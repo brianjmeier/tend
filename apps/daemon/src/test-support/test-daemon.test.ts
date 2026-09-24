@@ -17,6 +17,7 @@ const REAL_CHILD: Readonly<Record<string, string>> = {
   "apps/daemon/src/contexts/context-discovery-worker.test.ts": "the worker boundary itself: deadline, kill, memory release",
   "apps/daemon/src/contexts/context-source-build.test.ts": "the captured build through the real child",
   "apps/daemon/src/test-support/human-request-daemon.ts": "a real daemon process for the restart proof",
+  "apps/daemon/src/test-support/credential-redaction-daemon.ts": "a real daemon process whose own state and logs prove credential redaction",
   "apps/daemon/src/test-support/context-discovery-memory-harness.ts": "the real child's memory, measured",
   "apps/daemon/src/test-support/test-daemon.ts": "the factory itself",
   "apps/daemon/src/test-support/test-daemon.test.ts": "this guard, whose reader fixtures name the entries",

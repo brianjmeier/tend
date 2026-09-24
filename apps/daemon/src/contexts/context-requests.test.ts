@@ -1,4 +1,4 @@
-import { afterEach as afterRuntime, beforeEach as beforeRuntime, describe, expect, setDefaultTimeout, test } from "bun:test"
+import { afterEach as afterRuntime, beforeEach as beforeRuntime, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,7 +8,7 @@ import { createSessionHost } from "../sessions/session-host"
 import type { ContextRecord, RequestRecord, SessionRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Caller } from "../transport/caller"
-import { startContextHosting } from "./context-hosting"
+import { startTestHosting } from "../test-support/test-daemon"
 import {
   createContextRequests,
   pendingRequestsFor,
@@ -23,10 +23,6 @@ import {
   REQUESTS_SHUTDOWN_MESSAGE,
   type ContextRequests,
 } from "./context-requests"
-
-/* Discovery builds each context in a worker process; a loaded machine can
-   take longer than the default per-test bound without anything wrong. */
-setDefaultTimeout(30_000)
 
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -611,7 +607,7 @@ const writeContext = async (contextsRoot: string, name: string, source: string):
 const bootDaemon = async (root: string) => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
-  const host = startContextHosting({
+  const host = startTestHosting({
     runtime,
     contextsRoot: join(root, "contexts"),
     stateDirectory: join(root, "state"),
