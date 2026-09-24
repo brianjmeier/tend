@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, Suggestion, TimeBand, useControls } from "tend/kit";
 
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedTo, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
+import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnCorner, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -85,6 +85,44 @@ function Matches({ matches, selected, onSelect }: { readonly matches: readonly D
 				</div>
 			))}
 		</div>
+	);
+}
+
+const IN_A_FIELD = "input, textarea, [contenteditable='true'], [contenteditable='']";
+
+/** The step a key asks for: ⌘Z undo, ⌘⇧Z redo (ctrl off a Mac); none for any other key, or in a field. */
+const historyStepOf = (event: KeyboardEvent): string => {
+	const isHistoryKey = event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.altKey;
+	const isInAField = event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
+	if (!isHistoryKey || isInAField || event.defaultPrevented) return "";
+	return event.shiftKey ? "redo" : "undo";
+};
+
+/** ⌘Z and ⌘⇧Z heard while the page is where the keys land: on it, or on nothing else. */
+const useHistoryKeys = (page: { readonly current: HTMLElement | null }, walk: (action: string) => void): void => {
+	useEffect(() => {
+		const key = (event: KeyboardEvent) => {
+			const target = event.target as Node;
+			const isOnThePage = target === document.body || page.current?.contains(target) === true;
+			const action = historyStepOf(event);
+			if (!isOnThePage || action === "") return;
+			event.preventDefault();
+			walk(action);
+		};
+		window.addEventListener("keydown", key);
+		return () => window.removeEventListener("keydown", key);
+	});
+};
+
+/** The act or step just done, named in the corner with the press that walks back from it; one let go stays gone until the next. */
+function Corner({ corner, controls }: { readonly corner: DrawnCorner; readonly controls: Controls }) {
+	const [letGo, setLetGo] = useState("");
+	if (corner.key === "" || corner.key === letGo) return null;
+	const { action, label, icon } = corner.press;
+	return (
+		<Suggestion key={corner.key} action={{ label, icon, onPress: () => controls.run(action, action, {}) }} onDismiss={() => setLetGo(corner.key)}>
+			<span data-corner="" title={corner.reason === "" ? undefined : corner.reason}>{corner.words}</span>
+		</Suggestion>
 	);
 }
 
@@ -374,6 +412,10 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const refresh = controls.state("refresh");
 	const cutting = controls.state("cut");
 	const arranging = controls.state("arrange");
+	const undoing = controls.state("undo");
+	const redoing = controls.state("redo");
+	const page = useRef<HTMLDivElement>(null);
+	useHistoryKeys(page, (action) => controls.run(action, action, {}));
 	const [draft, setDraft] = useState<Span>(NO_SPAN);
 	const [drag, setDrag] = useState<Drag>(NO_DRAG);
 	const [carry, setCarry] = useState<Carry>(NO_CARRY);
@@ -444,7 +486,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				</span>
 				<IconButton name="refresh" label="Refresh" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
 			</RegionActions>
-			<div data-day-page="" className="px-2 pb-2 pt-[2px]">
+			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]">
 				<div data-norths="" className="mb-2">
 					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
 					<AddNorth names={draw.names} controls={controls} />
@@ -459,6 +501,8 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				<div data-refusals="" className="pb-2 pl-[60px] empty:hidden">
 					<Refusal text={cutting.failure} />
 					<Refusal text={arranging.failure} />
+					<Refusal text={undoing.failure} />
+					<Refusal text={redoing.failure} />
 				</div>
 				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel}>
 					<div className={cx(LANES, "h-full")}>
@@ -501,6 +545,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				</HourRail>
 				<p data-legend="" className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">{LEGEND}</p>
 			</div>
+			<Corner corner={draw.corner} controls={controls} />
 			{pressed === null ? null : <ContextMenu items={menuOf(pressed)} at={pressed.at} label={`More on ${pressed.id}`} onClose={() => setPressed(null)} />}
 		</>
 	);

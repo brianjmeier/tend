@@ -108,7 +108,7 @@ As Brian, I want ⌘Z to walk back every cut, move and resize I have made today,
 - [ ] The rule behind it, in Brian's words: the alternative to a unit is **two entries and two presses** — ⌘Z to put the block back here, ⌘Z again to put it back on Google. That makes a keystroke mean half an act. So: **an act is never split across entries, and an entry never spans two presses.** The stack's grain is the act, and local-plus-outbound is one act.
 - [ ] Which implies an order and a failure rule: the **outbound write goes first**, the local un-write follows, and an outbound that fails leaves the step **unapplied** with the reason on the row — never a day that disagrees with the calendar because half a step landed.
 - [ ] **Redo is real, not just a keystroke** (⌘⇧Z): the daemon-held stack keeps a **position**, not a pile it pops — undo walks back, redo walks forward, and a fresh edit made after an undo **truncates everything ahead of the position**. A redo that touches the calendar asks with the same press, worded forward.
-- [ ] The stack persists for the **planning day** — a reload does not discard it — and is dropped at the day's turn.
+- [ ] The stack survives a reload and a restart and is **never dropped at the day's turn** (ruling, and §8 #3) — only its height bounds it; an act from yesterday undoes like any other.
 - [ ] A corner line after each act names it (`moved Close the loop to 14:00 · undo`), so the press is discoverable without the legend.
 - Must not break: no modal; the undo affordance is a keystroke plus a corner line, never a dialog.
 

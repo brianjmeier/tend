@@ -127,7 +127,7 @@ describe("a block cut by hand", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-cut",
-      calendar: { blockCut: async (block) => { written.push(block) }, blockMoved: async () => {} },
+      calendar: { blockCut: async (block) => { written.push(block) }, blockMoved: async () => {}, blockDropped: async () => {} },
       names,
       ...seams,
     })
@@ -257,7 +257,7 @@ describe("a block carried by hand", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone, hours }, {}), statePath: path }, {
       now: () => utc(now),
       names: await namesOf(),
-      calendar: { blockCut: async () => {}, blockMoved: async (block) => { moved.push(block) } },
+      calendar: { blockCut: async () => {}, blockMoved: async (block) => { moved.push(block) }, blockDropped: async () => {} },
     })
     return { station, path, moved }
   }
@@ -300,5 +300,135 @@ describe("a block carried by hand", () => {
     await expect(station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-03-29T02:15:00Z"), end: utc("2026-03-29T03:15:00Z") } as never, user)).rejects.toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
     expect((await createDayStore(path).load()).blocks).toEqual([early])
     expect(moved).toEqual([])
+  })
+})
+
+describe("⌘Z and ⌘⇧Z walk the edit history", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const THIRTEEN = utc("2026-09-21T16:00:00Z")
+  const FIFTEEN = utc("2026-09-21T18:00:00Z")
+  const FOURTEEN = utc("2026-09-21T17:00:00Z")
+  const SIXTEEN = utc("2026-09-21T19:00:00Z")
+  type Call = [string, string, number]
+  const stationOn = async (path: string, calls: Call[], at = "2026-09-21T13:12:00Z", refusal = "") => {
+    const store = createDayStore(path)
+    const told = (kind: string) => async (block: Block) => {
+      const standing = (await store.load()).blocks.find((each) => each.id === block.id)
+      calls.push([kind, block.id, standing?.start ?? 0])
+      if (refusal !== "") throw new Error(refusal)
+    }
+    return createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+      now: () => utc(at),
+      newId: () => "b-loop",
+      names: await namesOf(),
+      calendar: { blockCut: told("cut"), blockMoved: told("moved"), blockDropped: told("dropped") },
+    })
+  }
+  const cutAndMove = async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const station = await stationOn(path, [])
+    await station.actions!.cut!.run(tendOf([]), { start: THIRTEEN, end: FIFTEEN, name: "Close the loop" } as never, user)
+    await station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: FOURTEEN, end: SIXTEEN } as never, user)
+    return path
+  }
+  const press = async (path: string, verb: "undo" | "redo", calls: Call[] = [], at?: string, refusal?: string) => {
+    const station = await stationOn(path, calls, at, refusal)
+    const draws: DayDraw[] = []
+    await station.actions![verb]!.run(tendOf(draws), {} as never, user)
+    return draws.at(-1)!
+  }
+  const spansOf = async (path: string) => (await createDayStore(path).load()).blocks.map((block) => [block.start, block.end])
+
+  test("undo and redo are Brian's presses and ask for nothing", async () => {
+    const station = await stationOn(join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json"), [])
+    expect(station.actions?.undo).toMatchObject({ access: "user", title: "Undo", input: {} })
+    expect(station.actions?.redo).toMatchObject({ access: "user", title: "Redo", input: {} })
+  })
+
+  test("undo walks back the move, then the cut; redo walks forward again — each a Day after a restart, reading the stack off disk", async () => {
+    const path = await cutAndMove()
+    await press(path, "undo")
+    expect(await spansOf(path)).toEqual([[THIRTEEN, FIFTEEN]])
+    await press(path, "undo")
+    expect(await spansOf(path)).toEqual([])
+    await press(path, "redo")
+    await press(path, "redo")
+    expect(await spansOf(path)).toEqual([[FOURTEEN, SIXTEEN]])
+    expect((await createDayStore(path).load()).log.map((line) => line.what)).toEqual([
+      "block cut · Close the loop · 13:00 – 15:00",
+      "block moved · Close the loop · 14:00 – 16:00",
+      "undone · moved Close the loop to 14:00",
+      "undone · cut Close the loop 13:00 – 15:00",
+      "redone · cut Close the loop 13:00 – 15:00",
+      "redone · moved Close the loop to 14:00",
+    ])
+  })
+
+  test("with nothing to undo, undo writes nothing and tells the calendar nothing", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const calls: Call[] = []
+    await press(path, "undo", calls)
+    expect(await createDayStore(path).load()).toEqual(EMPTY_STATE)
+    expect(calls).toEqual([])
+  })
+
+  test("the calendar is told first, while the block still stands where the act left it; the block moves here after", async () => {
+    const path = await cutAndMove()
+    const calls: Call[] = []
+    await press(path, "undo", calls)
+    await press(path, "undo", calls)
+    await press(path, "redo", calls)
+    expect(calls).toEqual([["moved", "b-loop", FOURTEEN], ["dropped", "b-loop", THIRTEEN], ["cut", "b-loop", 0]])
+  })
+
+  test("a calendar that refuses leaves the step unapplied: the block and the position stand, and the reason is on the row", async () => {
+    const path = await cutAndMove()
+    const before = await createDayStore(path).load()
+    const drawn = await press(path, "undo", [], "2026-09-21T13:20:00Z", "Google refused the write.")
+    const after = await createDayStore(path).load()
+    expect(after.blocks).toEqual(before.blocks)
+    expect(after.undo.position).toBe(before.undo.position)
+    expect(after.log).toEqual(before.log)
+    expect(drawn.blocks[0]).toMatchObject({ headline: "Not started · Google refused the write.", headlineTone: "warn" })
+    expect(drawn.corner).toMatchObject({ words: "moved Close the loop to 14:00 · not undone", press: { action: "undo", label: "Undo" } })
+  })
+
+  test("steps and acts take turns: two ⌘Z pressed together undo two acts, and a cut made while a step waits on the calendar is not lost", async () => {
+    const path = await cutAndMove()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+      now: () => utc("2026-09-21T13:12:00Z"),
+      newId: () => "b-wire",
+      names: await namesOf(),
+      calendar: { blockCut: async () => {}, blockMoved: () => held, blockDropped: async () => {} },
+    })
+    const first = station.actions!.undo!.run(tendOf([]), {} as never, user)
+    const cut = station.actions!.cut!.run(tendOf([]), { start: utc("2026-09-21T14:30:00Z"), end: utc("2026-09-21T15:00:00Z"), name: "Wire the cut" } as never, user)
+    const second = station.actions!.undo!.run(tendOf([]), {} as never, user)
+    release()
+    await Promise.all([first, cut, second])
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks.map((block) => [block.id, block.start])).toEqual([["b-loop", THIRTEEN]])
+    expect(stored.undo.entries.map((entry) => entry.what)).toEqual(["cut Close the loop 13:00 – 15:00", "cut Wire the cut 11:30 – 12:00"])
+    expect(stored.undo.position).toBe(1)
+  })
+
+  test("the stack is not dropped at the day's turn: tomorrow's undo takes back today's move", async () => {
+    const path = await cutAndMove()
+    await press(path, "undo", [], "2026-09-22T13:12:00Z")
+    expect(await spansOf(path)).toEqual([[THIRTEEN, FIFTEEN]])
+  })
+
+  test("after each act the corner names it with undo, and after an undo with redo", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const station = await stationOn(path, [])
+    const draws: DayDraw[] = []
+    await station.actions!.cut!.run(tendOf(draws), { start: THIRTEEN, end: FIFTEEN, name: "Close the loop" } as never, user)
+    await station.actions!.arrange!.run(tendOf(draws), { id: "b-loop", start: FOURTEEN, end: SIXTEEN } as never, user)
+    expect(draws.map((draw) => draw.corner.words)).toEqual(["cut Close the loop 13:00 – 15:00", "moved Close the loop to 14:00"])
+    expect(draws.at(-1)!.corner.press).toEqual({ action: "undo", label: "Undo", icon: "chevron_l" })
+    const undone = await press(path, "undo")
+    expect(undone.corner).toMatchObject({ words: "undone · moved Close the loop to 14:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } })
   })
 })

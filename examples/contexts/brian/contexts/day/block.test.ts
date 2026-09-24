@@ -42,6 +42,13 @@ describe("a cut", () => {
     expect(cut.log).toEqual([{ at: at("10:12"), what: "block cut · Close the loop · 13:00 – 15:00" }])
   })
 
+  test("is one entry in the edit history, named the way the corner says it", () => {
+    const block: Block = { id: "b-1", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "" }
+    const cut = cutBlock(EMPTY_STATE, block, clock, at("10:12"))
+    expect(cut.undo.entries).toEqual([{ what: "cut Close the loop 13:00 – 15:00", before: [], after: [block] }])
+    expect(cut.undo.last).toMatchObject({ kind: "act", what: "cut Close the loop 13:00 – 15:00", at: at("10:12") })
+  })
+
   test("a block ends after it starts, or it is refused and nothing is cut", () => {
     expect(() => cutBlock(EMPTY_STATE, { id: "b-1", name: TEXT, start: at("15:00"), end: at("15:00"), reason: "" }, clock, at("10:12"))).toThrow("A block ends after it starts.")
   })
@@ -105,6 +112,13 @@ describe("a block carried by hand", () => {
     expect(arranged.moved).toEqual([{ ...LOOP, start: at("14:00"), end: at("16:00") }])
     expect(arranged.state.blocks).toEqual([WIRE, { ...LOOP, start: at("14:00"), end: at("16:00") }])
     expect(arranged.state.log).toEqual([{ at: at("10:12"), what: "block moved · Close the loop · 14:00 – 16:00" }])
+  })
+
+  test("a move or a resize is one entry in the edit history, holding the block as it stood and as it stands", () => {
+    const move = arrangeBlock(DAY, "b-loop", { start: at("14:00"), end: at("16:00") }, RAIL, clock, at("10:12")).state
+    expect(move.undo.entries).toEqual([{ what: "moved Close the loop to 14:00", before: [LOOP], after: [{ ...LOOP, start: at("14:00"), end: at("16:00") }] }])
+    const resize = arrangeBlock(move, "b-wire", { start: at("11:30"), end: at("12:45") }, RAIL, clock, at("10:14")).state
+    expect(resize.undo.entries.map((entry) => entry.what)).toEqual(["moved Close the loop to 14:00", "resized Wire the cut to 11:30 – 12:45"])
   })
 
   test("an edge carried alone is a resize", () => {

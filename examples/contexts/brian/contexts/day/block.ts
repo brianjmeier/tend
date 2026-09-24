@@ -1,4 +1,4 @@
-// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports cutting, lib/decode; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
+// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, each one entry in the edit history, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports cutting, lib/decode, undo; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
 
 import type { LifeState } from "tend/kit"
 
@@ -6,6 +6,7 @@ import { isOnRail } from "./cutting"
 import { boundedLine, isRecord, isString } from "./lib/decode"
 import type { State } from "./memory"
 import type { Instant, PlanningClock } from "./time"
+import { acted } from "./undo"
 
 export type Ticket = { id: string; key: string; title: string; isDone: boolean }
 /** A line of text is `isResolving` while its words, which matched nothing published, wait on the publisher's answer to whether they name one of its items. */
@@ -32,11 +33,10 @@ export const textName = (line: string, isResolving: boolean): BlockName => ({ ki
 
 export const cutBlock = (state: State, block: Block, clock: PlanningClock, at: Instant): State => {
   if (!(block.end > block.start)) throw new Error("A block ends after it starts.")
-  return {
-    ...state,
-    blocks: [...state.blocks, block],
-    log: [...state.log, { at, what: `block cut · ${titleOf(block.name)} · ${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}` }],
-  }
+  const title = titleOf(block.name)
+  const span = `${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}`
+  const cut = { ...state, blocks: [...state.blocks, block], log: [...state.log, { at, what: `block cut · ${title} · ${span}` }] }
+  return acted(state, cut, { what: `cut ${title} ${span}`, before: [], after: [block] }, at)
 }
 
 type Span = { start: Instant; end: Instant }
@@ -57,14 +57,17 @@ export const arrangeBlock = (state: State, id: string, span: Span, rail: Span, c
   const offRail = carried.find((edge) => !isOnRail(span[edge], rail))
   if (offRail !== undefined) throw new Error(`${titleOf(block.name)} would ${offRail} at ${clock.timeOf(span[offRail])}, off the rail: a drag moves an edge only where the rail shows it (${clock.timeOf(rail.start)} – ${clock.timeOf(rail.end)}).`)
   const moved = { ...block, start: span.start, end: span.end }
-  return {
-    state: {
-      ...state,
-      blocks: state.blocks.map((each) => (each.id === id ? moved : each)),
-      log: [...state.log, { at, what: `block ${carried.length === EDGES.length ? "moved" : "resized"} · ${titleOf(block.name)} · ${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}` }],
-    },
-    moved: [moved],
+  const title = titleOf(block.name)
+  const spanLabel = `${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}`
+  const isMove = carried.length === EDGES.length
+  const verb = isMove ? "moved" : "resized"
+  const arranged = {
+    ...state,
+    blocks: state.blocks.map((each) => (each.id === id ? moved : each)),
+    log: [...state.log, { at, what: `block ${verb} · ${title} · ${spanLabel}` }],
   }
+  const what = isMove ? `moved ${title} to ${clock.timeOf(span.start)}` : `resized ${title} to ${spanLabel}`
+  return { state: acted(state, arranged, { what, before: [block], after: [moved] }, at), moved: [moved] }
 }
 
 const titleOf = (name: BlockName): string => {

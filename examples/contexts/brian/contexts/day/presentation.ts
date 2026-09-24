@@ -46,6 +46,11 @@ export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & { readonly chil
 /** An item another station published, as the name field lists it: its kind and opaque id, the key and title it is matched on, and what leads its row — its key, or `Project · <source>`. */
 export type DrawnName = { readonly kind: "ticket" | "project"; readonly id: string; readonly key: string; readonly title: string; readonly lead: string }
 
+/** The line in the corner after an act or a step: what it was, with the press that walks the history back from it — or, once a step was refused, the press that tries it again and the reason; `key` tells one act from the next, and is empty when nothing was just done. */
+export type DrawnCorner = { readonly key: string; readonly words: string; readonly reason: string; readonly press: DrawnPress }
+
+export const NO_CORNER: DrawnCorner = { key: "", words: "", reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" } }
+
 /** A north under the title: its scope, its line, `agreed 09:05` in Day's zone, and the revision an edit builds on. */
 export type DrawnNorth = { readonly scope: Scope; readonly line: string; readonly agreedLabel: string; readonly revision: number }
 
@@ -69,6 +74,7 @@ export type DayDrawLike = {
   readonly afk: "off" | "on"
   readonly blocks: readonly DrawnBlock[]
   readonly workers: readonly DrawnWorker[]
+  readonly corner: DrawnCorner
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
@@ -79,7 +85,7 @@ export const dayDrawOf = (draw: unknown): DayDrawLike | null => {
   return draw as DayDrawLike
 }
 
-export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · P park · L later · T take over · ⌘⇧W wrap up"
+export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up"
 
 export const AFK_MODES: readonly { readonly value: "off" | "on"; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 

@@ -11,6 +11,11 @@ const STATE: State = {
   ran: { "wrap-up": "2026-09-22" },
   norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
   approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
+  undo: {
+    entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "" }] }],
+    position: 1,
+    last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: utc("2026-09-23T12:10:00Z") },
+  },
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -22,6 +27,11 @@ describe("nothing in the store is a wall-clock string", () => {
       ran: { "wrap-up": "2026-09-22" },
       norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
       approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
+      undo: {
+        entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "" }] }],
+        position: 1,
+        last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: "2026-09-23T12:10:00.000Z" },
+      },
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
   })
@@ -57,6 +67,17 @@ describe("nothing in the store is a wall-clock string", () => {
 
   test("a store written before norths existed reads as a day with none", () => {
     expect(decodeState({ blocks: [], log: [], ran: {} })).toEqual(EMPTY_STATE)
+  })
+
+  test("a store written before the edit history existed reads with an empty one", () => {
+    const { undo: _, ...before } = encodeState(STATE)
+    expect(decodeState(before).undo).toEqual(EMPTY_STATE.undo)
+  })
+
+  test("an edit history standing at a position it does not hold is refused, and so is a block in it that is not one", () => {
+    const file = encodeState(STATE)
+    expect(() => decodeState({ ...file, undo: { ...file.undo, position: 2 } })).toThrow("day.json's edit history stands at a position it does not hold.")
+    expect(() => decodeState({ ...file, undo: { ...file.undo, entries: [{ what: "cut", before: [], after: [{ id: "b1", start: "14:00", end: "15:00" }] }] } })).toThrow("A block in day.json is not one")
   })
 
   test("two norths over one scope are refused: a scope has one north", () => {

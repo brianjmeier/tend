@@ -17,7 +17,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react"
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit"
 
 import DayView, { present } from "./tend.view"
-import { presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
 
 afterEach(cleanup)
 
@@ -72,6 +72,7 @@ const draw: DayDrawLike = {
     }),
     worker("review-3268", "Review #3268", { standing: "outside", word: "outside", age: "22m", createdAt: utc("2026-09-21T12:50:00Z") }),
   ],
+  corner: NO_CORNER,
 }
 
 const runtimeOf = (drawn: DayDrawLike | null, slot: HTMLElement): TendViewRuntime => ({
@@ -379,7 +380,7 @@ describe("the rail and the lanes", () => {
 
   test("the keyboard legend stands at the foot", () => {
     const { view } = mount(draw)
-    expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · P park · L later · T take over · ⌘⇧W wrap up")
+    expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up")
   })
 })
 
@@ -696,5 +697,64 @@ describe("the first-run empty day", () => {
     const { view } = mount(null)
     expect(view.container.querySelector("[aria-busy='true']")).not.toBeNull()
     expect(view.container.querySelector("[data-hour-rail]")).toBeNull()
+  })
+})
+
+describe("⌘Z and ⌘⇧Z", () => {
+  const moved = { key: `act:${NOW}`, words: "moved Close the loop to 14:00", reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" as const } }
+
+  test("⌘Z asks the daemon to undo and ⌘⇧Z to redo; ctrl stands in for ⌘ off a Mac", () => {
+    const { dispatched } = mount(draw)
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true })
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true, shiftKey: true })
+    fireEvent.keyDown(document.body, { key: "Z", ctrlKey: true, shiftKey: true })
+    expect(dispatched).toEqual([{ action: "undo", input: {} }, { action: "redo", input: {} }, { action: "redo", input: {} }])
+  })
+
+  test("in a field, ⌘Z is the field's own: the name being typed, a north being written", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(q(view, '[data-lane-head="you"] button[aria-label="Cut a block"]'))
+    fireEvent.keyDown(q(view, '[data-draft] input'), { key: "z", metaKey: true })
+    expect(dispatched).toEqual([])
+  })
+
+  test("z alone is not ⌘Z", () => {
+    const { dispatched } = mount(draw)
+    fireEvent.keyDown(document.body, { key: "z" })
+    expect(dispatched).toEqual([])
+  })
+
+  test("after an act the corner names it with undo — no dialog — and the press asks the daemon to undo", () => {
+    const { view, dispatched } = mount({ ...draw, corner: moved })
+    const corner = q(view, "[data-suggestion]")
+    expect(corner.textContent).toContain("moved Close the loop to 14:00")
+    expect(view.queryByRole("dialog")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Undo" }))
+    expect(dispatched).toEqual([{ action: "undo", input: {} }])
+  })
+
+  test("nothing just done draws no corner", () => {
+    const { view } = mount(draw)
+    expect(view.container.querySelector("[data-suggestion]")).toBeNull()
+  })
+
+  test("a corner let go stays gone when the same act is drawn again; the next act raises its own", () => {
+    const { view } = mount({ ...draw, corner: moved })
+    fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
+    const redraw = (drawn: DayDrawLike) => view.rerender(<TendViewProvider runtime={runtimeOf(drawn, slotOf())}><DayView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} /></TendViewProvider>)
+    return new Promise<void>((done) => setTimeout(() => {
+      redraw({ ...draw, corner: moved })
+      expect(view.container.querySelector("[data-suggestion]")).toBeNull()
+      redraw({ ...draw, corner: { ...moved, key: "undo:1", words: "undone · moved Close the loop to 14:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } } })
+      expect(q(view, "[data-suggestion]").textContent).toContain("undone · moved Close the loop to 14:00")
+      done()
+    }, 200))
+  })
+
+  test("a refused step's corner carries its reason for the pointer, and its press tries the step again", () => {
+    const { view, dispatched } = mount({ ...draw, corner: { ...moved, key: `undo:${NOW}`, words: "moved Close the loop to 14:00 · not undone", reason: "Google refused the write." } })
+    expect(q(view, "[data-suggestion] [data-corner]").getAttribute("title")).toBe("Google refused the write.")
+    fireEvent.click(view.getByRole("button", { name: "Undo" }))
+    expect(dispatched).toEqual([{ action: "undo", input: {} }])
   })
 })

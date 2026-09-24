@@ -1,15 +1,16 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one. Every time in it is an instant; a planning day is a key, never a time. Imports block, lib/decode, north and time. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, and the edit history ⌘Z walks with its position. Every time in it is an instant; a planning day is a key, never a time. Imports block, lib/decode, north, time and undo. No Tend import; nothing here reaches node.
 
 import { decodeName, encodeName, type Block } from "./block"
-import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
+import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
 import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
+import { EMPTY_UNDO, type Entry, type Last, type UndoStack } from "./undo"
 
 export type { Block } from "./block"
 export type LogLine = { at: Instant; what: string }
-export type State = { blocks: Block[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[] }
+export type State = { blocks: Block[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack }
 
-export const EMPTY_STATE: State = { blocks: [], log: [], ran: {}, norths: [], approvals: [] }
+export const EMPTY_STATE: State = { blocks: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -20,12 +21,19 @@ export const hasRunOn = (state: State, rule: string, day: PlanningDay): boolean 
 
 export const ranOn = (state: State, rule: string, day: PlanningDay): State => ({ ...state, ran: { ...state.ran, [rule]: day } })
 
+const encodeBlock = (block: Block): Written<Block> => ({ ...block, name: encodeName(block.name), start: writtenOf(block.start), end: writtenOf(block.end) })
+
+const encodeEntry = (entry: Entry) => ({ what: entry.what, before: entry.before.map(encodeBlock), after: entry.after.map(encodeBlock) })
+
+const encodeUndo = (undo: UndoStack) => ({ entries: undo.entries.map(encodeEntry), position: undo.position, last: { ...undo.last, ids: [...undo.last.ids], at: writtenOf(undo.last.at) } })
+
 export const encodeState = (state: State) => ({
-  blocks: state.blocks.map((block): Written<Block> => ({ ...block, name: encodeName(block.name), start: writtenOf(block.start), end: writtenOf(block.end) })),
+  blocks: state.blocks.map(encodeBlock),
   log: state.log.map((line): Written<LogLine> => ({ ...line, at: writtenOf(line.at) })),
   ran: { ...state.ran },
   norths: state.norths.map(encodeNorth),
   approvals: state.approvals.map(encodeApproval),
+  undo: encodeUndo(state.undo),
 })
 
 const isBlock = (value: unknown): value is Written<Block> =>
@@ -57,6 +65,25 @@ const oneNorthPerScope = (norths: North[]): North[] => {
   return norths
 }
 
+const LAST_KINDS: readonly Last["kind"][] = ["act", "undo", "redo"]
+
+const entryOf = (value: unknown): Entry => {
+  if (!isRecord(value) || !isString(value.what) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history is not one: it names the act and holds the blocks it touched, before and after.`)
+  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf) }
+}
+
+const isLast = (value: unknown): value is Written<Last> =>
+  isRecord(value) && LAST_KINDS.includes(value.kind as Last["kind"]) && typeof value.isRefused === "boolean" && isString(value.what) && isString(value.reason) && isStringArray(value.ids) && isTimestamp(value.at)
+
+const undoOf = (value: unknown): UndoStack => {
+  if (value === undefined) return EMPTY_UNDO
+  if (!isRecord(value) || !Array.isArray(value.entries)) throw new Error(`${STATE.name}'s edit history is not one.`)
+  const entries = value.entries.map(entryOf)
+  if (!Number.isInteger(value.position) || (value.position as number) < 0 || (value.position as number) > entries.length) throw new Error(`${STATE.name}'s edit history stands at a position it does not hold.`)
+  if (!isLast(value.last)) throw new Error(`${STATE.name}'s edit history does not say what it last did.`)
+  return { entries, position: value.position as number, last: { ...value.last, ids: [...value.last.ids], at: Date.parse(value.last.at) } }
+}
+
 export const decodeState = (value: unknown): State => {
   if (!isRecord(value) || !Array.isArray(value.blocks) || !Array.isArray(value.log)) throw new Error(`${STATE.name} is not Day's store.`)
   return {
@@ -65,5 +92,6 @@ export const decodeState = (value: unknown): State => {
     ran: ranOf(value.ran),
     norths: oneNorthPerScope(listOf(value.norths).map(decodeNorth)),
     approvals: listOf(value.approvals).map(decodeApproval),
+    undo: undoOf(value.undo),
   }
 }

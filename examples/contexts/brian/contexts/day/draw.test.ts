@@ -103,3 +103,29 @@ describe("the day as the daemon draws it", () => {
     })
   })
 })
+
+describe("the corner after an act", () => {
+  const LOOP = state.blocks[1]!
+  const last = (over: Partial<State["undo"]["last"]>): State => ({ ...state, undo: { ...EMPTY_STATE.undo, last: { kind: "act", isRefused: false, what: "moved Close the loop to 13:00", reason: "", ids: [LOOP.id], at: NOW, ...over } } })
+
+  test("names the act just done with undo; a step with the press that walks back from it", () => {
+    expect(dayDrawOf(last({}), clock, HOURS, NOW, NO_ITEMS).corner).toEqual({ key: `act:${NOW}`, words: "moved Close the loop to 13:00", reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" } })
+    expect(dayDrawOf(last({ kind: "undo" }), clock, HOURS, NOW, NO_ITEMS).corner).toMatchObject({ words: "undone · moved Close the loop to 13:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } })
+    expect(dayDrawOf(last({ kind: "redo" }), clock, HOURS, NOW, NO_ITEMS).corner).toMatchObject({ words: "redone · moved Close the loop to 13:00", press: { action: "undo", label: "Undo" } })
+  })
+
+  test("stands for half a minute after the act, then the draw carries none", () => {
+    expect(dayDrawOf(last({}), clock, HOURS, NOW + 29_000, NO_ITEMS).corner.key).toBe(`act:${NOW}`)
+    expect(dayDrawOf(last({}), clock, HOURS, NOW + 30_000, NO_ITEMS).corner.key).toBe("")
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS).corner.key).toBe("")
+  })
+
+  test("a refused step offers the same press again, and its reason stands on the rows it touched until the next act", () => {
+    const refused = last({ kind: "undo", isRefused: true, reason: "Google refused the write." })
+    const drawn = dayDrawOf(refused, clock, HOURS, NOW, NO_ITEMS)
+    expect(drawn.corner).toMatchObject({ key: `undo:${NOW}`, words: "moved Close the loop to 13:00 · not undone", reason: "Google refused the write.", press: { action: "undo", label: "Undo" } })
+    expect(drawn.blocks.map((block) => [block.id, block.headline, block.headlineTone])).toEqual([["b-day", "In progress · 1 of 3 tickets done", "none"], ["b-loop", "Not started · stop at useful · Google refused the write.", "warn"]])
+    expect(dayDrawOf(refused, clock, HOURS, NOW + 3_600_000, NO_ITEMS).blocks[1]!.headline).toContain("Google refused the write.")
+    expect(dayDrawOf(last({ kind: "redo", isRefused: true, reason: "No." }), clock, HOURS, NOW, NO_ITEMS).corner).toMatchObject({ words: "moved Close the loop to 13:00 · not redone", press: { action: "redo" } })
+  })
+})

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { crumbOf, dayDrawOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { crumbOf, dayDrawOf, LEGEND, NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
 import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 
 const utc = (iso: string): number => Date.parse(iso)
@@ -35,6 +35,7 @@ const draw: DayDrawLike = {
   afk: "off",
   blocks: [],
   workers: [intake, decoder, review, readPath],
+  corner: NO_CORNER,
 }
 
 describe("the workers' lane is the comparator's order, split between the clock and the foot", () => {
@@ -100,7 +101,7 @@ describe("what the shell reads", () => {
   })
 
   test("the keyboard legend names every key the page answers to", () => {
-    expect(LEGEND).toBe("↑↓ move · ↵ open ⌥↵ open beside · P park · L later · T take over · ⌘⇧W wrap up")
+    expect(LEGEND).toBe("↑↓ move · ↵ open ⌥↵ open beside · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up")
   })
 })
 
