@@ -1,4 +1,4 @@
-// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not and the link the source opens it at, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through lib/requests, whether some words name one of its items, and `file-ticket` asks it to file some words as a ticket. Imports decode, durable-file, private-state, text.
+// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through lib/requests, whether some words name one of its items, and `file-ticket` asks it to file some words as a ticket. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -8,8 +8,9 @@ import { stateRoot } from "./private-state";
 import { clip } from "./text";
 
 export type ItemTicket = { id: string; key: string; title: string; isDone: boolean };
-/** `url` is where the source opens the item, a web address; empty when it gave none. */
-export type Item = ({ kind: "ticket" } & ItemTicket & { url: string }) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket & { url: string });
+/** `url` is where the source opens the item, a web address; `repository` is the repository the publisher works it in, by the name its workers are cloned under; each empty when there is none. */
+type Placed = { url: string; repository: string };
+export type Item = ({ kind: "ticket" } & ItemTicket & Placed) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket & Placed);
 /** `publishedAt` is when the publisher last read its source: 0 when nothing was ever published. */
 export type Items = { source: string; publishedAt: number; items: Item[] };
 
@@ -20,7 +21,9 @@ export const TITLE_AT_MOST = 200;
 const ID_AT_MOST = 200;
 const KEY_AT_MOST = 64;
 const URL_AT_MOST = 2048;
+const REPOSITORY_AT_MOST = 200;
 const NO_URL = "";
+const NO_REPOSITORY = "";
 export const ITEMS_FILE = "items.json";
 
 /** The request a reader opens in the publisher's inbox: do these words name one of your items? */
@@ -40,8 +43,8 @@ const boundedTicket = (ticket: ItemTicket): ItemTicket => ({ id: ticket.id, key:
 
 const boundedItem = (item: Item): Item =>
 	item.kind === "project"
-		? { ...boundedTicket(item), kind: "project", url: item.url, tickets: item.tickets.slice(0, TICKETS_AT_MOST).map(boundedTicket) }
-		: { ...boundedTicket(item), kind: "ticket", url: item.url };
+		? { ...boundedTicket(item), kind: "project", url: item.url, repository: item.repository, tickets: item.tickets.slice(0, TICKETS_AT_MOST).map(boundedTicket) }
+		: { ...boundedTicket(item), kind: "ticket", url: item.url, repository: item.repository };
 
 export const boundedItems = (items: Items): Items => ({ source: lineOf(items.source), publishedAt: items.publishedAt, items: items.items.slice(0, ITEMS_AT_MOST).map(boundedItem) });
 
@@ -63,11 +66,18 @@ const isUrl = (value: unknown): value is string => isString(value) && value.leng
 /** A link of its own, or none when it was written before items had links. */
 const hasLinkOrNone = (value: Record<string, unknown>): boolean => value.url === undefined || isUrl(value.url);
 
+const isRepository = (value: unknown): value is string => value === NO_REPOSITORY || boundedLine(value, REPOSITORY_AT_MOST);
+
+/** A repository of its own, or none when it was written before items had repositories. */
+const hasRepositoryOrNone = (value: Record<string, unknown>): boolean => value.repository === undefined || isRepository(value.repository);
+
 type WrittenItem = Record<string, unknown> & ItemTicket;
 
-const isItem = (value: unknown): value is WrittenItem => isRecord(value) && hasLinkOrNone(value) && (value.kind === "ticket" || isProjectShape(value)) && isTicket(value);
+const isItem = (value: unknown): value is WrittenItem =>
+	isRecord(value) && hasLinkOrNone(value) && hasRepositoryOrNone(value) && (value.kind === "ticket" || isProjectShape(value)) && isTicket(value);
 
-const itemOf = (value: WrittenItem): Item => boundedItem({ ...value, url: isUrl(value.url) ? value.url : NO_URL } as Item);
+const itemOf = (value: WrittenItem): Item =>
+	boundedItem({ ...value, url: isUrl(value.url) ? value.url : NO_URL, repository: isRepository(value.repository) ? value.repository : NO_REPOSITORY } as Item);
 
 const decodeItems = (value: unknown): Items => {
 	if (!isRecord(value) || !isTitle(value.source) || !isTimestamp(value.publishedAt) || !Array.isArray(value.items)) throw new Error("Not published items.");

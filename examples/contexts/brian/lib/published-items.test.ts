@@ -39,7 +39,7 @@ const directory = (): string => {
 };
 
 const AT = Date.parse("2026-09-21T13:10:00Z");
-const ticket = (id: string, isDone = false): Item => ({ kind: "ticket", id, key: id, title: `Ticket ${id}`, isDone, url: `https://tracker.example/${id}` });
+const ticket = (id: string, isDone = false): Item => ({ kind: "ticket", id, key: id, title: `Ticket ${id}`, isDone, url: `https://tracker.example/${id}`, repository: "tend" });
 const PROJECT: Item = {
 	kind: "project",
 	id: "p-day",
@@ -47,6 +47,7 @@ const PROJECT: Item = {
 	title: "Bring the Day station to life",
 	isDone: false,
 	url: "",
+	repository: "tend",
 	tickets: [{ id: "ONE-1", key: "ONE-1", title: "Agree the scope", isDone: true }],
 };
 const ITEMS: Items = { source: "Tracker · ONE", publishedAt: AT, items: [ticket("ONE-1", true), ticket("ONE-2"), PROJECT] };
@@ -92,6 +93,21 @@ describe("the published items", () => {
 		const { url: _, ...unlinked } = ticket("ONE-3") as Item & { url: string };
 		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [unlinked] }));
 		expect((await readItems(path)).items).toEqual([{ ...ticket("ONE-3"), url: "" }]);
+	});
+
+	test("an item carries the repository its publisher works it in, or none; a file written before items had repositories reads each as none", async () => {
+		const path = join(directory(), "items.json");
+		const { repository: _, ...unplaced } = ticket("ONE-3") as Item & { repository: string };
+		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [unplaced, { ...ticket("ONE-4"), repository: "" }] }));
+		expect((await readItems(path)).items).toEqual([{ ...ticket("ONE-3"), repository: "" }, { ...ticket("ONE-4"), repository: "" }]);
+	});
+
+	test("a repository that is not one short line is refused on the way in", async () => {
+		const path = join(directory(), "items.json");
+		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [{ ...ticket("ONE-3"), repository: "two\nlines" }] }));
+		expect(await readItems(path)).toEqual(NO_ITEMS);
+		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [{ ...ticket("ONE-3"), repository: "r".repeat(201) }] }));
+		expect(await readItems(path)).toEqual(NO_ITEMS);
 	});
 
 	test("a link that is not a web address is refused on the way in", async () => {
