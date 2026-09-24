@@ -6,9 +6,9 @@ bun test v1.4.2 (744846f84)
 apps/daemon/src/contexts/context-hosting.test.ts:
 5254 |     expect(drawn?.plan?.shapes).toEqual([boardRect("parser")])
 5255 |     const revision = writer.current().revision
-5256 | 
+5256 |
 5257 |     await host.tick()
-5258 | 
+5258 |
 5259 |     expect(boardsOf(writer, "workers")).toEqual(drawn)
                                                ^
 error: expect(received).toEqual(expected)
@@ -40,7 +40,7 @@ error: expect(received).toEqual(expected)
 5278 |       stateDirectory: world.stateDirectory,
 5279 |     })
 5280 |     await restarted.host.tick()
-5281 | 
+5281 |
 5282 |     expect(boardsOf(restarted.writer, "workers")).toEqual(drawn)
                                                          ^
 error: expect(received).toEqual(expected)

@@ -140,9 +140,9 @@ branch:
  2 fail
 
 ## fault-harness
-branch   28 pass  2 skip  0 fail Ran 30 tests across 3 files. [8.16s] 
-main     28 pass  2 skip  0 fail Ran 30 tests across 3 files. [9.50s] 
+branch   28 pass  2 skip  0 fail Ran 30 tests across 3 files. [8.16s]
+main     28 pass  2 skip  0 fail Ran 30 tests across 3 files. [9.50s]
 
 ## streaming-performance
-branch   8 pass  0 fail Ran 8 tests across 2 files. [21.10s] 
-main     8 pass  0 fail Ran 8 tests across 2 files. [21.04s] 
+branch   8 pass  0 fail Ran 8 tests across 2 files. [21.10s]
+main     8 pass  0 fail Ran 8 tests across 2 files. [21.04s]
