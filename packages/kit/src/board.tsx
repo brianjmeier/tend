@@ -20,17 +20,24 @@ export function Island({
   children,
   className,
   label = "Selection",
+  tall = false,
 }: {
   readonly children: ReactNode
   readonly className?: string
   readonly label?: string
+  /** The island's height follows what it holds — keys sized for a finger,
+   *  or a row wrapped onto two — instead of the one 32px row. A prop, not a
+   *  class laid over `h-8`: which of two height utilities wins is the order
+   *  of the sheets on the page, and a context view's sheet can come later. */
+  readonly tall?: boolean
 }) {
   return (
     <div
       role="toolbar"
       aria-label={label}
       className={cx(
-        "inline-flex h-8 items-center gap-[10px] whitespace-nowrap rounded-card bg-surface px-[10px] shadow-pop",
+        "inline-flex items-center gap-[10px] whitespace-nowrap rounded-card bg-surface px-[10px] shadow-pop",
+        tall ? "h-auto" : "h-8",
         className,
       )}
     >

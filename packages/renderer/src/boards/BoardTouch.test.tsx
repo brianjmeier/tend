@@ -321,6 +321,10 @@ describe("the Ends control under a finger (BD-58)", () => {
       const it = world()
       const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withArrow()} {...(companion === undefined ? {} : { companion })} />)
       const ends = within(view.getByRole("toolbar", { name: "Selection" })).getByRole("group", { name: "Ends" })
+      /* The island's height follows its finger-sized keys: it wears no fixed 32px row
+         for a later sheet's height utility to reorder over it. */
+      const island = view.getByRole("toolbar", { name: "Selection" })
+      expect({ screen, fixedRow: island.classList.contains("h-8") }).toEqual({ screen, fixedRow: hitArea === 0 })
       const keys = [...ends.querySelectorAll("button, select")]
       expect(keys.map((key) => key.getAttribute("aria-label"))).toEqual(["From end", "Swap ends", "To end", "Dash"])
       const css = await compiledFor(keys)
