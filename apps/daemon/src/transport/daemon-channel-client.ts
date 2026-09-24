@@ -33,7 +33,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentFace, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -245,13 +245,6 @@ const decodeDefaults = (value: unknown): WireContext["defaults"] => {
   }
 }
 
-/** A declared agent's catalog id (AG-03): one non-empty string. */
-const expectProgramId = (value: unknown): string => {
-  const id = expectString(value)
-  if (id === "") refuse()
-  return id
-}
-
 const CONTEXT_REQUIRED_KEYS = [
   "id",
   "title",
@@ -316,8 +309,7 @@ const decodeContext = (value: unknown): WireContext => {
       : {}),
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
-    ...(Object.hasOwn(record, "agent") ? { agent: expectProgramId(record.agent) } : {}),
-    ...decodeAgentFace(record, "context", refuse),
+    ...decodeDeclaredAgent(record, "context", refuse),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, "context.requests", () => refuse()) } : {}),
     id: expectString(record.id),

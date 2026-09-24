@@ -244,19 +244,24 @@ export const decodeProgramFace = (
   }
 }
 
-/** A context's declared agent face (`CONTEXT_AGENT_FACE_KEYS`, AG-03),
- *  read hostile beside its `agent` id the way `decodeProgramFace` reads a
- *  glance's: the name one bounded line, the mark path data only, and
- *  neither without the id they describe. Each is optional — an older
- *  daemon's snapshot names neither. */
-export const decodeAgentFace = (
+/** A context's declared agent (AG-03), the same in all three decoders:
+ *  `agent`, its catalog id, one non-empty string; beside it its face
+ *  (`CONTEXT_AGENT_FACE_KEYS`), read hostile the way `decodeProgramFace`
+ *  reads a glance's — the name one bounded line, the mark path data only,
+ *  and neither without the id they describe. Each is optional: a context
+ *  declaring no agent names none, an older daemon's snapshot no face. */
+export const decodeDeclaredAgent = (
   record: Record<string, unknown>,
   where: string,
   refuse: Refuse,
-): { agentLabel?: string; agentIcon?: string } => {
+): { agent?: string; agentLabel?: string; agentIcon?: string } => {
+  const hasAgent = Object.hasOwn(record, "agent")
   const hasLabel = Object.hasOwn(record, "agentLabel")
   const hasIcon = Object.hasOwn(record, "agentIcon")
-  if ((hasLabel || hasIcon) && !Object.hasOwn(record, "agent")) {
+  if (hasAgent && (typeof record.agent !== "string" || record.agent === "")) {
+    refuse(`${where}.agent must be a non-empty program id`)
+  }
+  if ((hasLabel || hasIcon) && !hasAgent) {
     refuse(`${where}.agentLabel and ${where}.agentIcon ride beside ${where}.agent`)
   }
   if (hasLabel && !isProgramLabel(record.agentLabel)) {
@@ -264,6 +269,7 @@ export const decodeAgentFace = (
   }
   const icon = optionalProgramIcon(record, "agentIcon", where, refuse)
   return {
+    ...(hasAgent ? { agent: record.agent as string } : {}),
     ...(hasLabel ? { agentLabel: record.agentLabel as string } : {}),
     ...(icon === undefined ? {} : { agentIcon: icon }),
   }

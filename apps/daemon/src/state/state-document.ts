@@ -43,7 +43,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentFace, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type ContextRequestOutcome, type MessageAuthor, type SessionMessage, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
@@ -1496,13 +1496,6 @@ const expectStamp = (value: unknown, where: string): string => {
 
 /** A context's icon is drawn by name: a name the kit has no glyph for would
  *  print as nothing at all, so the decoder refuses it (ledger 177). */
-/** A declared agent's catalog id: one non-empty string. */
-const expectProgramId = (value: unknown, where: string): string => {
-  const id = expectString(value, where)
-  if (id === "") refuse(`${where} must be a non-empty program id`)
-  return id
-}
-
 const expectIconName = (value: unknown, where: string): string => {
   const name = expectString(value, where)
   if (!isIconName(name)) {
@@ -1662,10 +1655,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
     ...(Object.hasOwn(record, "actions")
       ? { actions: decodeContextActions(record.actions, `${where}.actions`) }
       : {}),
-    ...(Object.hasOwn(record, "agent")
-      ? { agent: expectProgramId(record.agent, `${where}.agent`) }
-      : {}),
-    ...decodeAgentFace(record, where, refuse),
+    ...decodeDeclaredAgent(record, where, refuse),
     ...(Object.hasOwn(record, "ownerSessionId")
       ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) }
       : {}),
