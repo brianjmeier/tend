@@ -24,6 +24,7 @@ import opensInSelect from "./board-scenarios/opens-in-select"
 import penProbe from "./board-scenarios/pen-probe"
 import shiftResize from "./board-scenarios/shift-resize"
 import smoke from "./board-scenarios/smoke"
+import snapAlign from "./board-scenarios/snap-align"
 
 describe("the arguments", () => {
   test("a scenario alone plays every profile it lists on the dev server", () => {
@@ -403,5 +404,6 @@ describe("a scenario file", () => {
     expect(scenarioOf("hit-areas", { default: hitAreas })).toMatchObject({ name: "hit-areas", profiles: ["desk", "ipad-land", "ipad-port"] })
     expect(scenarioOf("move-drag", { default: moveDrag })).toMatchObject({ name: "move-drag", profiles: ["desk", "ipad-land", "ipad-port"] })
     expect(scenarioOf("arrow-ends", { default: arrowEnds })).toMatchObject({ name: "arrow-ends", profiles: ["desk", "ipad-land", "ipad-port"] })
+    expect(scenarioOf("snap-align", { default: snapAlign })).toMatchObject({ name: "snap-align", profiles: ["desk", "ipad-land", "ipad-port"] })
   })
 })

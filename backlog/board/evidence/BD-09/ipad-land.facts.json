@@ -1,0 +1,27 @@
+{
+  "profile": "ipad-land",
+  "ok": true,
+  "facts": {
+    "intake and rank top, mid-drag (board units)": {
+      "intake": 60,
+      "rank": 60,
+      "guides": 1,
+      "scale": 0.85
+    },
+    "intake after release (board units)": {
+      "x": 40,
+      "y": 60,
+      "w": 160,
+      "h": 56,
+      "selected": null
+    }
+  },
+  "failures": [],
+  "video": "ipad-land.webm",
+  "shots": [
+    "ipad-land--01-initially-aligned.png",
+    "ipad-land--02-off-line.png",
+    "ipad-land--03-near-aligned-mid-drag.png",
+    "ipad-land--04-aligned-after-release.png"
+  ]
+}

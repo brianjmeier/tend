@@ -1,0 +1,49 @@
+harness http://127.0.0.1:5173/ (vite dev)
+snap-align: intake dragged to three screen pixels from rank's top shows one guide and lands exactly aligned on desk and iPad
+snap-align on desk (1440×1000, mouse)
+  ok   intake and rank stand on the board
+  shot initially-aligned
+  ok   intake moved off rank's top edge
+  ok   intake stands beyond the six-pixel snap threshold before the alignment drag
+  shot off-line
+  intake and rank top, mid-drag (board units): {"intake":60,"rank":60,"guides":1,"scale":0.9142857142857143}
+  ok   intake draws exactly at rank's top before release
+  ok   one horizontal alignment guide shows during the snap
+  shot near-aligned-mid-drag
+  intake after release (board units): {"x":40,"y":60,"w":160,"h":56,"selected":null}
+  ok   intake commits exactly at rank's top
+  ok   the guide leaves when the hand releases
+  shot aligned-after-release
+snap-align on ipad-land (1366×1024, touch and pen)
+  ok   intake and rank stand on the board
+  shot initially-aligned
+  ok   intake moved off rank's top edge
+  ok   intake stands beyond the six-pixel snap threshold before the alignment drag
+  shot off-line
+  intake and rank top, mid-drag (board units): {"intake":60,"rank":60,"guides":1,"scale":0.85}
+  ok   intake draws exactly at rank's top before release
+  ok   one horizontal alignment guide shows during the snap
+  shot near-aligned-mid-drag
+  intake after release (board units): {"x":40,"y":60,"w":160,"h":56,"selected":null}
+  ok   intake commits exactly at rank's top
+  ok   the guide leaves when the hand releases
+  shot aligned-after-release
+snap-align on ipad-port (1024×1366, touch and pen)
+  ok   intake and rank stand on the board
+  shot initially-aligned
+  ok   intake moved off rank's top edge
+  ok   intake stands beyond the six-pixel snap threshold before the alignment drag
+  shot off-line
+  intake and rank top, mid-drag (board units): {"intake":60,"rank":60,"guides":1,"scale":0.8514285714285714}
+  ok   intake draws exactly at rank's top before release
+  ok   one horizontal alignment guide shows during the snap
+  shot near-aligned-mid-drag
+  intake after release (board units): {"x":40,"y":60,"w":160,"h":56,"selected":null}
+  ok   intake commits exactly at rank's top
+  ok   the guide leaves when the hand releases
+  shot aligned-after-release
+
+PASS snap-align on desk: /private/tmp/tend-bd09-work/.cache/board-proof/snap-align/desk.webm, 4 screenshots
+PASS snap-align on ipad-land: /private/tmp/tend-bd09-work/.cache/board-proof/snap-align/ipad-land.webm, 4 screenshots
+PASS snap-align on ipad-port: /private/tmp/tend-bd09-work/.cache/board-proof/snap-align/ipad-port.webm, 4 screenshots
+output: /private/tmp/tend-bd09-work/.cache/board-proof/snap-align

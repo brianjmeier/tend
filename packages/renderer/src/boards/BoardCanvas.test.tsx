@@ -94,6 +94,36 @@ const world = (answer: () => Promise<void> = () => Promise.resolve()) => {
 }
 
 describe("the Board", () => {
+  test.each([
+    ["plain", {}, false],
+    ["Meta", { metaKey: true }, true],
+    ["Control", { ctrlKey: true }, true],
+  ] as const)("near-aligned drag with %s shows guides and commits the snap unless bypassed", (_label, modifiers, bypass) => {
+    const it = world()
+    const drawing: BoardRecord = {
+      revision: 1,
+      shapes: [
+        { id: "intake", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
+        { id: "rank", kind: "rect", x: 200, y: 100, w: 100, h: 40 },
+      ],
+      selection: [],
+    }
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: drawing })} />)
+    const svg = view.container.querySelector("svg[data-board]")!
+    const camera = fitCamera(drawing.shapes, { width: 800, height: 600 })
+    const from = { x: 50 * camera.scale + camera.x, y: 20 * camera.scale + camera.y }
+    const to = { x: from.x, y: from.y + 100 * camera.scale - 3 }
+    fireEvent.pointerDown(svg, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1, ...modifiers })
+    const intake = view.container.querySelector('[data-shape="intake"] rect')!
+    expect(Number(intake.getAttribute("y"))).toBeCloseTo(bypass ? 100 - 3 / camera.scale : 100)
+    const guides = view.container.querySelectorAll("[data-snap-guide]")
+    expect([...guides].map((guide) => guide.getAttribute("data-snap-guide"))).toEqual(bypass ? [] : ["y"])
+    fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1, ...modifiers })
+    expect(it.patches[0]?.ops).toMatchObject([{ op: "set", id: "intake", fields: { y: bypass ? 100 - 3 / camera.scale : 100 } }])
+    expect(view.container.querySelector("[data-snap-guide]")).toBeNull()
+  })
+
   test("linked subtitle occupies its own line when space permits and remains accessible on a small card", () => {
     const it = world()
     const linked = { ...worker, subtitle: "Authored secondary description", conversation: { ...worker.conversation!, statusLine: "Independent agent status" } }
@@ -1826,15 +1856,15 @@ describe("the Board", () => {
          move; the fifty moves after that are the drag. Its arrow "then"
          (a10) follows it (BD-06); nothing else is painted. */
       fireEvent.pointerDown(svg, { clientX: 80, clientY: 28, button: 0, pointerId: 1 })
-      fireEvent.pointerMove(svg, { clientX: 90, clientY: 28, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: 90, clientY: 28, pointerId: 1, metaKey: true })
       expect(Number(svg.querySelector('[data-shape="intake0"] rect')?.getAttribute("x"))).toBe(10)
       painted.clear()
-      for (let step = 1; step <= 50; step += 1) fireEvent.pointerMove(svg, { clientX: 90 + step * 2, clientY: 28 + step, pointerId: 1 })
+      for (let step = 1; step <= 50; step += 1) fireEvent.pointerMove(svg, { clientX: 90 + step * 2, clientY: 28 + step, pointerId: 1, metaKey: true })
       expect(Number(svg.querySelector('[data-shape="intake0"] rect')?.getAttribute("x"))).toBe(110)
       expect([...painted.keys()].sort()).toEqual(["a10", "intake0"])
       expect(painted.get("intake0")).toBe(50)
       expect(painted.get("a10")).toBe(50)
-      fireEvent.pointerUp(svg, { clientX: 190, clientY: 78, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: 190, clientY: 78, pointerId: 1, metaKey: true })
     })
 
     /** The counted board and a pinch: two fingers down, the second walked
@@ -2091,8 +2121,8 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     expect(routed).toEqual([])
     /* Two moves inside one frame: no routing in either move. The frame
        routes the latest geometry once, before it is drawn, and paints it. */
-    fireEvent.pointerMove(svg, { clientX: 50, clientY: 60, buttons: 1, pointerId: 1 })
-    fireEvent.pointerMove(svg, { clientX: 50, clientY: 100, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 60, buttons: 1, pointerId: 1, metaKey: true })
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 100, buttons: 1, pointerId: 1, metaKey: true })
     expect(routed).toEqual([])
     play()
     expect(routed).toEqual(["r1"])
@@ -2105,8 +2135,8 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
        next frame: still one routing in that frame, of the second. Until the
        frame, the arrow keeps the last frame's route, its end on the box
        where it stands now. */
-    fireEvent.pointerMove(svg, { clientX: 50, clientY: 70, buttons: 1, pointerId: 1 })
-    fireEvent.pointerMove(svg, { clientX: 50, clientY: 80, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 70, buttons: 1, pointerId: 1, metaKey: true })
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 80, buttons: 1, pointerId: 1, metaKey: true })
     expect(routed).toEqual(["r1"])
     expect(polylineOf(svg, "r1")!.split(" ").slice(6)).toEqual(atEighty!.split(" ").slice(6))
     expect(onEdge(drawnEnds(svg, "r1").from, { x: 0, y: 60, w: 100, h: 40 })).toBe(true)
@@ -2114,7 +2144,7 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     expect(routed).toEqual(["r1", "r1"])
     expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { y: 60 } })))
     /* Many moves within a frame are still one. */
-    for (let step = 1; step <= 10; step += 1) fireEvent.pointerMove(svg, { clientX: 50 + step, clientY: 80, buttons: 1, pointerId: 1 })
+    for (let step = 1; step <= 10; step += 1) fireEvent.pointerMove(svg, { clientX: 50 + step, clientY: 80, buttons: 1, pointerId: 1, metaKey: true })
     expect(routed).toEqual(["r1", "r1"])
     play()
     expect(routed).toEqual(["r1", "r1", "r1"])
@@ -2125,12 +2155,12 @@ describe("moving and resizing show the real shape, and its arrows follow (BD-06)
     /* Released with a frame still waiting: the frame is dropped, and the
        next drag routes in a frame of its own — its first move is not left
        on the stored route with nothing coming to route it. */
-    fireEvent.pointerMove(svg, { clientX: 70, clientY: 80, buttons: 1, pointerId: 1 })
-    fireEvent.pointerUp(svg, { clientX: 70, clientY: 80, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 70, clientY: 80, buttons: 1, pointerId: 1, metaKey: true })
+    fireEvent.pointerUp(svg, { clientX: 70, clientY: 80, pointerId: 1, metaKey: true })
     play()
     expect(routed).toEqual(["r1", "r1", "r1"])
     fireEvent.pointerDown(svg, { clientX: 80, clientY: 80, button: 0, buttons: 1, pointerId: 1 })
-    fireEvent.pointerMove(svg, { clientX: 80, clientY: 120, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 80, clientY: 120, buttons: 1, pointerId: 1, metaKey: true })
     expect(routed).toEqual(["r1", "r1", "r1"])
     play()
     expect(routed).toEqual(["r1", "r1", "r1", "r1"])

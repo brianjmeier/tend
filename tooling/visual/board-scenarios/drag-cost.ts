@@ -9,6 +9,7 @@
  *  moves' p95 is over 33 ms. The press and the release are printed too.
  *  Desk only: the numbers want `--prod` on an idle machine. */
 import type { Proof, Scenario } from "../board-proof/proof"
+import { SNAP_PX } from "../../../packages/renderer/src/boards/snap"
 
 /** The frame budget at which tldraw, Figma and Freeform drag hundreds of shapes. */
 const P95_AT_96_MS = 16.7
@@ -61,7 +62,10 @@ const dragIntake = async ({ board, mouse, settle, timing, fact, check, shot }: P
   const { scale } = await board.camera()
   fact(`intake before the ${label} drag`, before)
   fact(`intake after the ${label} drag`, after)
-  check(after !== null && Math.abs(after.x - before.x - 200 / scale) <= 1 && Math.abs(after.y - before.y - 160 / scale) <= 1, `intake moved 200 × 160 screen px (${label})`)
+  /* BD-09 may align the released box by up to six screen pixels. This
+   * scenario measures paint cost, while still proving the drag landed near
+   * the hand rather than silently going elsewhere. */
+  check(after !== null && Math.abs((after.x - before.x) * scale - 200) <= SNAP_PX + 0.01 && Math.abs((after.y - before.y) * scale - 160) <= SNAP_PX + 0.01, `intake moved 200 × 160 screen px, allowing at most ${SNAP_PX} px of alignment (${label})`)
   await shot(`${label}-after-drag`)
   return summary
 }

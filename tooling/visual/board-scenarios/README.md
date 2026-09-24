@@ -151,3 +151,7 @@ scenario to one finding, and name what it measures in `about`.
   rim); released, "then" ends on deliver's rim, and one ⌘Z puts it back on
   rank. Then a new arrow drawn from "gate" onto "rank" outlines rank
   mid-stroke and binds to it.
+- `snap-align` — BD-09: after moving "intake" off "rank"'s top, a desk mouse
+  or iPad finger returns it to three screen pixels from that line. The live
+  shape and one horizontal guide stand exactly aligned before release; the
+  committed shape stays aligned and the guide leaves after release.

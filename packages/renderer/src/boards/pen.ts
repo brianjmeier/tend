@@ -39,6 +39,9 @@ import {
 } from "../../../boards/src/board-geometry"
 import { boardArrowLabel, boardShapeBounds, type BoardBounds } from "../../../boards/src/board-layout"
 import type { BoardOp } from "../../../tend/src/index"
+import { screenToBoard } from "./screen-pixels"
+import { snapBounds, snapPoint, type SnapGuide, type SnapTarget } from "./snap"
+export { screenToBoard } from "./screen-pixels"
 
 export type Tool =
   | "select"
@@ -103,10 +106,6 @@ export const pointerOf = (type: string | undefined): Pointer => (type === "pen" 
  *  (BD-10): a mouse is precise, a fingertip and a pencil tip are not. Text
  *  is reached half as far. */
 export const REACH_PX: Readonly<Record<Pointer, number>> = { mouse: 6, touch: 12, pen: 12 }
-/** Screen pixels as board units at the camera's scale — the one
- *  conversion every on-screen distance on the sheet (reach, slop, snap,
- *  handle sizes) goes through. */
-export const screenToBoard = (px: number, scale: number): number => px / scale
 /** A handle's click slop, in board units, at the camera's scale: CLICK_SLOP
  *  read as screen pixels, so a small drag at a high zoom is still a drag. */
 export const slopAt = (scale: number): number => screenToBoard(CLICK_SLOP, scale)
@@ -723,7 +722,7 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
 
 /* ————— the gesture ————— */
 
-export type Gesture =
+export type Gesture = (
   | { kind: "idle" }
   | { kind: "pan"; from: BoardPoint }
   | { kind: "box"; tool: "rect" | "ellipse" | "diamond"; from: BoardPoint; to: BoardPoint; shift: boolean }
@@ -776,6 +775,7 @@ export type Gesture =
       target?: string
       refused?: true
     }
+) & { snap?: { from?: BoardPoint; to: BoardPoint; guides: readonly SnapGuide[]; bypass: boolean } }
 
 export const IDLE: Gesture = { kind: "idle" }
 
@@ -800,6 +800,55 @@ export type PenWorld = {
    *  drag: the canvas gives `slopAt` its camera's scale. Unsaid, CLICK_SLOP
    *  (the slop at 100 %). */
   readonly slop?: number
+  /** Candidate bounds are captured once per board revision, outside the
+   *  pointer frame. Unsaid in pure pen tests means no alignment snapping. */
+  readonly snap?: { readonly targets: readonly SnapTarget[]; readonly scale: number }
+}
+
+/** The original extent of a selected move, from the board revision's cached
+ * candidate bounds. Excluded ids never act as their own guides. */
+const snapExtent = (targets: readonly SnapTarget[], ids: readonly string[]): Box | undefined => {
+  const selected = new Set(ids)
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const target of targets) {
+    if (!selected.has(target.id)) continue
+    x0 = Math.min(x0, target.x)
+    y0 = Math.min(y0, target.y)
+    x1 = Math.max(x1, target.x + target.w)
+    y1 = Math.max(y1, target.y + target.h)
+  }
+  return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : undefined
+}
+
+const snapped = (at: BoardPoint, delta: BoardPoint, guides: readonly SnapGuide[], bypass: boolean) => ({
+  to: { x: at.x + delta.x, y: at.y + delta.y }, guides, bypass,
+})
+
+/** A square or aspect-held resize has one degree of freedom. Match the edge
+ * the constrained box actually draws, then choose one axis; showing two
+ * independent guides would promise an alignment the ratio cannot keep. */
+const constrainedSnap = (
+  anchor: BoardPoint,
+  point: BoardPoint,
+  box: Box,
+  ratio: number,
+  targets: readonly SnapTarget[],
+  scale: number,
+  excluded: ReadonlySet<string>,
+  bypass: boolean,
+) => {
+  if (!(ratio > 0) || !Number.isFinite(ratio)) return undefined
+  const sx = point.x < anchor.x ? -1 : 1
+  const sy = point.y < anchor.y ? -1 : 1
+  const corner = { x: anchor.x + sx * box.w, y: anchor.y + sy * box.h }
+  const match = snapPoint(corner, box, targets, scale, excluded, bypass)
+  const x = match.guides.find((guide) => guide.axis === "x")
+  const y = match.guides.find((guide) => guide.axis === "y")
+  const axis = x !== undefined && (y === undefined || Math.abs(match.delta.x) <= Math.abs(match.delta.y)) ? "x" : y === undefined ? undefined : "y"
+  if (axis === undefined) return { to: point, guides: [], bypass }
+  const width = axis === "x" ? Math.abs(corner.x + match.delta.x - anchor.x) : Math.abs(corner.y + match.delta.y - anchor.y) * ratio
+  const height = width / ratio
+  return { to: { x: anchor.x + sx * width, y: anchor.y + sy * height }, guides: axis === "x" ? [x!] : [y!], bypass }
 }
 
 /** The shape under a point, as far as the world's pointer reaches. */
@@ -935,14 +984,14 @@ const handleStill = (gesture: HandleGesture, world: PenWorld, at: BoardPoint): b
  *  the release commits. */
 const previewHandle = (gesture: HandleGesture, world: PenWorld): BoardPoint => {
   const pointer = { x: gesture.to.x - gesture.grab.x, y: gesture.to.y - gesture.grab.y }
-  return handleStill(gesture, world, pointer) ? grabbed(gesture, gesture.from) : gesture.to
+  return handleStill(gesture, world, pointer) ? grabbed(gesture, gesture.from) : gesture.snap?.to ?? gesture.to
 }
 
 /** Whether a press went anywhere: past the click slop it is a drag, under it a still press. */
 export const traveled = (from: BoardPoint, to: BoardPoint): boolean => distance(from, to) >= CLICK_SLOP
 
 const boxOf = (gesture: Extract<Gesture, { kind: "box" }>, to: BoardPoint): Box =>
-  gesture.shift ? squareBox(gesture.from, to) : normalizeBox(gesture.from, to)
+  gesture.shift ? squareBox(gesture.snap?.from ?? gesture.from, to) : normalizeBox(gesture.snap?.from ?? gesture.from, to)
 
 const lineEnd = (gesture: Extract<Gesture, { kind: "line" }>, to: BoardPoint): BoardPoint =>
   gesture.shift && gesture.fromShape === undefined ? snapAngle(gesture.from, to) : to
@@ -1038,14 +1087,27 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
 }
 
 /** Pointer move: the gesture advanced to a point. */
-export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift?: boolean): Gesture => {
+export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift?: boolean, bypass = false): Gesture => {
   switch (gesture.kind) {
     case "idle":
     case "pan":
     case "text":
       return gesture
-    case "box":
-      return { ...gesture, to: at, ...(shift === undefined ? {} : { shift }) }
+    case "box": {
+      const constrained = shift ?? gesture.shift
+      const start = world.snap === undefined ? undefined : snapPoint(gesture.from, { ...gesture.from, w: 0, h: 0 }, world.snap.targets, world.snap.scale, new Set(), bypass)
+      const anchor = start === undefined ? gesture.from : { x: gesture.from.x + start.delta.x, y: gesture.from.y + start.delta.y }
+      const box = constrained ? squareBox(anchor, at) : normalizeBox(anchor, at)
+      const match = world.snap === undefined || constrained ? undefined : snapPoint(at, box, world.snap.targets, world.snap.scale, new Set(), bypass)
+      const snap = constrained && world.snap !== undefined
+        ? constrainedSnap(anchor, at, box, 1, world.snap.targets, world.snap.scale, new Set(), bypass)
+        : match === undefined ? undefined : snapped(at, match.delta, match.guides, bypass)
+      const guides = ["x", "y"].flatMap((axis) => {
+        const guide = snap?.guides.find((candidate) => candidate.axis === axis) ?? start?.guides.find((candidate) => candidate.axis === axis)
+        return guide === undefined ? [] : [guide]
+      })
+      return { ...gesture, to: at, ...(shift === undefined ? {} : { shift }), ...(snap === undefined ? {} : { snap: { ...snap, from: anchor, guides } }) }
+    }
     case "line": {
       /* The shape under the end is the one it would bind to, and is
          outlined; never the shape the line starts from (BD-08). */
@@ -1068,13 +1130,30 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
         ? gesture
         : { ...gesture, ids: [...gesture.ids, under.id] }
     }
-    case "move":
-      return { ...gesture, to: at }
+    case "move": {
+      const origin = world.snap === undefined ? undefined : snapExtent(world.snap.targets, gesture.ids)
+      const dx = at.x - gesture.from.x, dy = at.y - gesture.from.y
+      const match = origin === undefined || world.snap === undefined ? undefined : snapBounds(
+        { ...origin, x: origin.x + dx, y: origin.y + dy }, world.snap.targets, world.snap.scale, new Set(gesture.ids), bypass,
+      )
+      return { ...gesture, to: at, ...(match === undefined ? {} : { snap: snapped(at, match.delta, match.guides, bypass) }) }
+    }
     case "waypoint":
       return { ...gesture, to: grabbed(gesture, at) }
     case "resize":
-    case "group":
-      return { ...gesture, to: grabbed(gesture, at), ...(shift === undefined ? {} : { shift }) }
+    case "group": {
+      const point = grabbed(gesture, at)
+      const held = { ...gesture, to: point, ...(shift === undefined ? {} : { shift }) }
+      const box = cornerDragged(held, point)
+      const match = world.snap === undefined || held.shift ? undefined : snapPoint(
+        point, box, world.snap.targets, world.snap.scale, new Set(gesture.kind === "resize" ? [gesture.id] : gesture.ids), bypass,
+      )
+      const excluded = new Set(gesture.kind === "resize" ? [gesture.id] : gesture.ids)
+      const snap = held.shift && world.snap !== undefined
+        ? constrainedSnap(cornersOf(gesture.box)[OPPOSITE[gesture.corner]], point, box, gesture.box.w / gesture.box.h, world.snap.targets, world.snap.scale, excluded, bypass)
+        : match === undefined ? undefined : snapped(point, match.delta, match.guides, bypass)
+      return { ...held, ...(snap === undefined ? {} : { snap }) }
+    }
     case "marquee":
       return { ...gesture, to: at }
   }
@@ -1135,7 +1214,9 @@ export const penUp = (
       const still = !traveled(gesture.from, at)
       const under = still ? hitIn(world, gesture.from) : undefined
       if (under !== undefined) return pickOf(tool, world, under.id)
-      const box = still ? { x: gesture.from.x, y: gesture.from.y, ...DEFAULT_BOX } : boxOf(gesture, at)
+      const raw = still ? { x: gesture.from.x, y: gesture.from.y, ...DEFAULT_BOX } : boxOf(gesture, gesture.snap?.to ?? at)
+      const match = still && world.snap !== undefined ? snapBounds(raw, world.snap.targets, world.snap.scale, new Set(), gesture.snap?.bypass ?? false) : undefined
+      const box = match === undefined ? raw : { ...raw, x: raw.x + match.delta.x, y: raw.y + match.delta.y }
       const made = id()
       return { kind: "patch", ops: [{ op: "add", shape: { id: made, kind: gesture.tool, ...box } }], select: [made] }
     }
@@ -1184,8 +1265,9 @@ export const penUp = (
         }
         return pickOf(tool, world, gesture.pressed)
       }
-      const dx = at.x - gesture.from.x
-      const dy = at.y - gesture.from.y
+      const end = gesture.snap?.to ?? at
+      const dx = end.x - gesture.from.x
+      const dy = end.y - gesture.from.y
       const ops = nudgeOps(world.shapes, new Set(gesture.ids), dx, dy)
       return ops.length === 0 ? { kind: "none" } : { kind: "patch", ops }
     }
@@ -1195,7 +1277,7 @@ export const penUp = (
        a hand that meant no resize). */
     case "resize": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
-      const fields = cornerDragged(gesture, grabbed(gesture, at))
+      const fields = cornerDragged(gesture, gesture.snap?.to ?? grabbed(gesture, at))
       return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields }] }
     }
     case "waypoint": {
@@ -1227,7 +1309,7 @@ export const penUp = (
     }
     case "group": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
-      const to = cornerDragged(gesture, grabbed(gesture, at))
+      const to = cornerDragged(gesture, gesture.snap?.to ?? grabbed(gesture, at))
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.length === 0 ? { kind: "none" } : { kind: "patch", ops }
     }
@@ -1257,7 +1339,7 @@ export const penCancel = (_gesture: Gesture): Gesture => IDLE
 export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
   switch (gesture.kind) {
     case "box":
-      return [{ id: "preview", kind: gesture.tool, ...boxOf(gesture, gesture.to) }]
+      return [{ id: "preview", kind: gesture.tool, ...boxOf(gesture, gesture.snap?.to ?? gesture.to) }]
     case "line":
       return [
         {
@@ -1271,8 +1353,9 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
       return [{ id: "preview", kind: "path", points: gesture.points }]
     case "move": {
       if (!traveled(gesture.from, gesture.to)) return []
-      const dx = gesture.to.x - gesture.from.x
-      const dy = gesture.to.y - gesture.from.y
+      const end = gesture.snap?.to ?? gesture.to
+      const dx = end.x - gesture.from.x
+      const dy = end.y - gesture.from.y
       return gesture.ids.flatMap((moved) => {
         const shape = world.shapes.find((candidate) => candidate.id === moved)
         if (shape === undefined || moveOp(shape, dx, dy) === undefined) return []

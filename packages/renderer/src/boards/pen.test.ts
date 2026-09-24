@@ -41,6 +41,7 @@ import {
   type Pointer,
   type PenWorld,
 } from "./pen"
+import { snapTargets } from "./snap"
 
 const shapes: BoardShape[] = [
   { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "a" },
@@ -93,6 +94,38 @@ const gesture = (tool: Parameters<typeof penDown>[0], w: PenWorld, points: { x: 
 }
 
 describe("the pen", () => {
+  test("move, resize and creation commit the snapped live geometry, with bypass staying raw", () => {
+    const moving = { ...world(["a"]), snap: { targets: snapTargets(shapes), scale: 1 } }
+    const down = penDown("select", moving, { at: { x: 10, y: 10 }, shift: false })
+    const moved = penMove(down, moving, { x: 107, y: 13 })
+    expect(previewOf(moved, moving)[0]).toMatchObject({ id: "a", x: 100, y: 0 })
+    expect(moved.snap?.guides.map((guide) => [guide.axis, guide.at])).toEqual([["x", 200], ["y", 0]])
+    expect(penUp("select", moved, moving, { x: 107, y: 13 })).toMatchObject({ ops: [{ op: "set", id: "a", fields: { x: 100, y: 0 } }] })
+    const bypassed = penMove(down, moving, { x: 107, y: 13 }, false, true)
+    expect(previewOf(bypassed, moving)[0]).toMatchObject({ x: 97, y: 3 })
+    expect(bypassed.snap?.guides).toEqual([])
+    expect(penUp("select", bypassed, moving, { x: 107, y: 13 })).toMatchObject({ ops: [{ fields: { x: 97, y: 3 } }] })
+
+    const resize = penDown("select", moving, { at: { x: 100, y: 40 }, shift: false, handle: { id: "a", corner: "se" } })
+    const grown = penMove(resize, moving, { x: 197, y: 80 })
+    expect(previewOf(grown, moving)[0]).toMatchObject({ w: 200, h: 80 })
+    expect(penUp("select", grown, moving, { x: 197, y: 80 })).toMatchObject({ ops: [{ fields: { x: 0, y: 0, w: 200, h: 80 } }] })
+    const ratio = penMove(resize, moving, { x: 197, y: 100 }, true)
+    expect(previewOf(ratio, moving)[0]).toMatchObject({ w: 250, h: 100 })
+    expect(ratio.snap?.guides.map((guide) => [guide.axis, guide.at])).toEqual([["y", 100]])
+
+    const createWorld = { ...world(), snap: { targets: snapTargets([{ id: "target", kind: "rect", x: 200, y: 100, w: 80, h: 40 }]), scale: 1 } }
+    const create = penMove(penDown("rect", createWorld, { at: { x: 120, y: 80 }, shift: false }), createWorld, { x: 196, y: 96 })
+    expect(previewOf(create, createWorld)[0]).toMatchObject({ x: 120, y: 80, w: 80, h: 20 })
+    expect(penUp("rect", create, createWorld, { x: 196, y: 96 }, id)).toMatchObject({ ops: [{ op: "add", shape: { x: 120, y: 80, w: 80, h: 20 } }] })
+    const square = penMove(penDown("rect", createWorld, { at: { x: 120, y: 80 }, shift: true }), createWorld, { x: 196, y: 96 }, true)
+    expect(previewOf(square, createWorld)[0]).toMatchObject({ x: 120, y: 80, w: 80, h: 80 })
+    expect(square.snap?.guides.map((guide) => [guide.axis, guide.at])).toEqual([["x", 200]])
+    const nearStart = penMove(penDown("rect", createWorld, { at: { x: 196, y: 96 }, shift: false }), createWorld, { x: 350, y: 250 })
+    expect(previewOf(nearStart, createWorld)[0]).toMatchObject({ x: 200, y: 100, w: 150, h: 150 })
+    expect(penUp("rect", nearStart, createWorld, { x: 350, y: 250 }, id)).toMatchObject({ ops: [{ shape: { x: 200, y: 100, w: 150, h: 150 } }] })
+  })
+
   test("HTML is selectable, movable, duplicable and resizable through ordinary gestures", () => {
     const html: BoardShape = { id: "html", kind: "html", x: 0, y: 0, w: 640, h: 480, html: "<h1>Hello</h1>" }
     const w: PenWorld = { shapes: [html], selection: new Set([html.id]), ends: () => undefined }

@@ -186,6 +186,7 @@ import {
   type Press,
   type Tool,
 } from "./pen"
+import { snapTargets } from "./snap"
 
 /** Zoom bounds, Excalidraw's. */
 export const ZOOM_MIN = 0.1
@@ -1818,6 +1819,7 @@ export function BoardCanvas({
   useEffect(() => () => liveRouter.dispose(), [liveRouter])
   const board = paint(stored, pending, activeId)
   const shapes = board?.shapes ?? NO_SHAPES
+  const alignmentTargets = useMemo(() => snapTargets(shapes), [shapes])
   const undrafted = useMemo(() => paintedOf(shapes), [shapes])
   const byId = undrafted.byId
   // A draft follows the same fitting and collision layout as the eventual patch.
@@ -1836,7 +1838,7 @@ export function BoardCanvas({
   const paintedShapes = painted.shapes
   const paintedById = painted.byId
   const selection = new Set(board?.selection ?? [])
-  const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId), reach: reachFor("mouse", camera.scale), slop: slopAt(camera.scale) }
+  const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId), reach: reachFor("mouse", camera.scale), slop: slopAt(camera.scale), snap: { targets: alignmentTargets, scale: camera.scale } }
   /** The world as far as a pointer reaches: reach is on screen, so it is
    *  the pointer's at the camera's scale (BD-10). */
   const worldFor = (pointerType: string): PenWorld => ({ ...world, reach: reachFor(pointerOf(pointerType), camera.scale) })
@@ -2604,7 +2606,7 @@ export function BoardCanvas({
       return
     }
     if (gestureRef.current.kind === "idle") return
-    paintGesture(penMove(gestureRef.current, worldFor(event.pointerType), toBoard(event), event.shiftKey))
+    paintGesture(penMove(gestureRef.current, worldFor(event.pointerType), toBoard(event), event.shiftKey, event.metaKey || event.ctrlKey))
   }
   const onPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
     const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
@@ -2642,7 +2644,10 @@ export function BoardCanvas({
       })
       return
     }
-    const effect = penUp(held, standing, reached, at)
+    const finalGesture = standing.kind === "move" || standing.kind === "resize" || standing.kind === "group" || standing.kind === "box"
+      ? penMove(standing, reached, at, event.shiftKey, event.metaKey || event.ctrlKey)
+      : standing
+    const effect = penUp(held, finalGesture, reached, at)
     switch (effect.kind) {
       case "patch": {
         const width = pen ? pathWidthOfSum(pressures.current) : undefined
@@ -3163,6 +3168,17 @@ export function BoardCanvas({
             })}
             {preview.map((shape) => (
               <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+            ))}
+            {(gesture.snap?.guides ?? []).map((guide) => (
+              <line
+                key={guide.axis}
+                data-snap-guide={guide.axis}
+                className="pointer-events-none stroke-accent"
+                strokeWidth={1 / camera.scale}
+                {...(guide.axis === "x"
+                  ? { x1: guide.at, x2: guide.at, y1: guide.from, y2: guide.to }
+                  : { x1: guide.from, x2: guide.to, y1: guide.at, y2: guide.at })}
+              />
             ))}
             {marquee === undefined ? null : (
               <rect
