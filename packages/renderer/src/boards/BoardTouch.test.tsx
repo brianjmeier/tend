@@ -348,4 +348,3 @@ describe("a finger on a handle", () => {
     expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "select", ids: ["rule"] }]])
   })
 })
-
