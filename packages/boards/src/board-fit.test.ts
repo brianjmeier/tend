@@ -33,6 +33,18 @@ test("an arrow between boxes runs from edge to edge, so it adds nothing beyond t
   expect(boardDrawingBounds(shapes)).toEqual({ x: 0, y: 0, w: 400, h: 50 })
 })
 
+test("an HTML page has bounds and clips an arrow at its visible edge", () => {
+  const page: BoardShape = { id: "page", kind: "html", x: 100, y: 200, w: 500, h: 300, html: "<h1>Plan</h1>" }
+  const next = box("next", 900, 325, 100, 50)
+  const link: BoardShape = { id: "link", kind: "arrow", from: "page", to: "next" }
+  const shapes = [page, next, link]
+  expect(boardDrawingBounds([page])).toEqual({ x: 100, y: 200, w: 500, h: 300 })
+  expect(boardArrowRoute(link, new Map(shapes.map((shape) => [shape.id, shape])))).toEqual([
+    { x: 600, y: 350 }, { x: 900, y: 350 },
+  ])
+  expect(boardDrawingBounds(shapes)).toEqual({ x: 100, y: 200, w: 900, h: 300 })
+})
+
 test("an arrow's label is part of the drawing a fit must show", () => {
   const arrow: BoardShape = { id: "e", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 40, y: 0 }, text: "a label much wider than its arrow" }
   const label = boardArrowLabel(arrow, { x: 20, y: 0 }, [arrow])

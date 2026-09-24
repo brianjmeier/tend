@@ -750,6 +750,17 @@ describe("the Board", () => {
     }
   })
 
+  test("the pure Fit frames an authored HTML page like the canvas", () => {
+    const shapes: BoardShape[] = [
+      { id: "page", kind: "html", x: 100, y: 200, w: 500, h: 300, html: "<h1>Plan</h1>" },
+      { id: "next", kind: "rect", x: 900, y: 325, w: 100, h: 50 },
+      { id: "link", kind: "arrow", from: "page", to: "next" },
+    ]
+    for (const sheet of Object.values(DRAWING_SHEETS)) {
+      expect(boardFitCamera(shapes, sheet)).toEqual(fitCamera(shapes, sheet))
+    }
+  })
+
   test("a board's first render fits the camera to its drawing; the camera is kept per board", () => {
     /* The drawing spans 0..280 × 0..540; the unmeasured canvas is 800×600
        with a 40px margin, so the height decides: 520/540, centered. */

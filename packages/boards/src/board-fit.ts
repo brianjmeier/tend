@@ -24,7 +24,7 @@ export const BOARD_ZOOM_MIN = 0.1
 
 export type BoardLineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
 export type BoardArrowEnds = { from: BoardPoint; to: BoardPoint }
-type Place = { center: BoardPoint; box?: { x: number; y: number; w: number; h: number }; kind?: "rect" | "ellipse" | "diamond" | "file" }
+type Place = { center: BoardPoint; box?: { x: number; y: number; w: number; h: number }; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
   if (points.length === 0) return { x: 0, y: 0 }
@@ -37,6 +37,7 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
     case "rect":
     case "ellipse":
     case "diamond":
+    case "html":
     case "file":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
@@ -126,6 +127,7 @@ export const boardDrawingBounds = (shapes: readonly BoardShape[]): BoardExtent |
       case "rect":
       case "ellipse":
       case "diamond":
+      case "html":
       case "file":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
