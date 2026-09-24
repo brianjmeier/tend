@@ -88,5 +88,5 @@ test("a machine is given only the Mac's phones that hold a key: a LAN phone's se
   const keyed = { id: "phone-key", name: "Phone", credential: { kind: "publicKey" as const, jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }, pairedAt }
   const lan = { id: "phone-lan", name: "LAN phone", credential: { kind: "secret" as const, digest: "a".repeat(64) }, pairedAt }
   expect(machinePhoneProjection({ port: 7420, devices: [lan, keyed] })).toEqual({ enabled: true, port: 7420, devices: [keyed] })
-  expect(() => machinePhoneProjection({ port: 7420, devices: [lan] })).toThrow("holds a device key")
+  expect(machinePhoneProjection({ port: 7420, devices: [lan] })).toEqual({ enabled: true, port: 7420, devices: [] })
 })
