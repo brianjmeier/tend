@@ -1,0 +1,129 @@
+# SDK-08's own suites at HEAD a5630346 (claude/sdk08-durable-requests-on-main)
+
+$ env TEND_ACCEPTANCE=1 bun test ./tests/acceptance/requests.test.ts
+tests/acceptance/requests.test.ts:
+(pass) a request between two contexts on one daemon > survives a daemon restart between the open and the settle, and the answer reaches the sender's props
+ 1 pass
+ 0 fail
+ 7 expect() calls
+Ran 1 test across 1 file.
+
+$ bun test apps/daemon/src/contexts/context-requests.test.ts
+apps/daemon/src/contexts/context-requests.test.ts:
+(pass) opening a request > the receiver's props hold it with its sender stamped from the caller, never from input
+(pass) opening a request > an agent is stamped as its session, and the user and a paired phone as the person
+(pass) opening a request > two concurrent opens from one sender stand in commit order, whatever their clocks say
+(pass) opening a request > a request reaches only a context this daemon holds
+(pass) opening a request > the kind is a label and the input is JSON: both are checked and neither is read
+(pass) the caller's key > the same sender reopening the same id, receiver, kind and input gets back the request that stands
+(pass) the caller's key > the same key with another input is refused, so a caller never takes a request it did not open for its own
+(pass) the caller's key > another kind or another receiver under the same id is refused, naming what stands
+(pass) the caller's key > another sender's id is refused, and the request it names is left alone
+(pass) the caller's key > a forgotten id is free again
+(pass) settling a request > the receiver answers once; the sender reads the outcome and forgets it
+(pass) settling a request > a refusal is one line the sender reads in its own words
+(pass) settling a request > the receiver settles, and so does the person; not the sender, not a session of another context
+(pass) settling a request > a request that stands nowhere cannot be settled
+(pass) forgetting a request > its sender forgets it once it is answered; forgetting nothing is fine
+(pass) forgetting a request > the person forgets any request, pending or answered, whoever opened it
+(pass) contexts coming and going > a receiver leaving the document refuses what waits for it, in its name, and the sender reads that
+(pass) contexts coming and going > a receiver that is only failing keeps its record, so what waits for it stays pending
+(pass) contexts coming and going > a request from a sender that has gone is kept while pending and dropped once it is answered
+(pass) contexts coming and going > a session that has gone takes its requests with it, pending ones included, so what it asked never holds a receiver's room
+(pass) contexts coming and going > a daemon that stopped between a departure and its sweep finishes the sweep as it starts
+(pass) contexts coming and going > an answered request is dropped when its sender goes after the answer
+(pass) bounds refuse, and nothing is dropped to make room > an input or a result over 16 KiB is refused
+(pass) bounds refuse, and nothing is dropped to make room > a receiver holds at most 256 waiting requests
+(pass) bounds refuse, and nothing is dropped to make room > one sender holds at most 64 of the requests waiting for one context, so it never fills the room for the others
+(pass) bounds refuse, and nothing is dropped to make room > a sender holds at most 256 requests it has not forgotten
+(pass) bounds refuse, and nothing is dropped to make room > once admission closes, every write is refused with the shutdown sentence
+(pass) an activation's lease > a write from an activation retired before its commit is refused at the commit
+(pass) reading requests > the person reads every request whole, or one context's, or one by id
+(pass) reading requests > a session reads the requests of the context that holds it and the ones it opened, and no others
+(pass) a request between two hosted contexts > survives a daemon restart between the open and the settle
+ 31 pass
+ 0 fail
+ 87 expect() calls
+Ran 31 tests across 1 file.
+
+$ bun test apps/daemon/src/state/state-document-version.test.ts -t v4|request
+apps/daemon/src/state/state-document-version.test.ts:
+(pass) version 3 → 4: requests arrive, none standing > a version-3 file (the fixture main wrote) gains an empty request list and nothing else
+(pass) version 3 → 4: requests arrive, none standing > what the rung lifts writes as a current file that restores as itself
+(pass) version 3 → 4: requests arrive, none standing > the strict decoder never backfills: a current file without the list is refused by name
+(pass) version 3 → 4: requests arrive, none standing > a current file's requests restore whole, input and outcome opaque
+(pass) version 3 → 4: requests arrive, none standing > a malformed request record is refused for what it is
+(pass) version 3 → 4: requests arrive, none standing > the list is one total order: a repeated id or a revision out of order is refused
+ 6 pass
+ 31 filtered out
+ 0 fail
+ 24 expect() calls
+Ran 6 tests across 1 file.
+
+$ bun test packages/tend/src/testing.test.ts packages/tend/src/index.test.ts apps/daemon/src/sessions/tend-handle.test.ts apps/daemon/src/transport/procedures.test.ts -t request|Refuse
+packages/tend/src/testing.test.ts:
+(pass) the request test kit > the receiver's props hold what waits for it, the sender's what it asked, stamped as the sender
+(pass) the request test kit > the daemon's rules: the key answers what stands, only the receiver settles once, only the sender forgets an answer
+(pass) the request test kit > the daemon's bounds and checks, not a looser copy of them
+(pass) the request test kit > the person settles and forgets any request
+(pass) the request test kit > a settle that names the context it read the request among answers only a request addressed to or opened by it
+packages/tend/src/index.test.ts:
+(pass) a request's kind is a label, its input and result are opaque, and a settle is exactly one answer
+(pass) agents hold every request verb and the read, with nothing implied away
+apps/daemon/src/sessions/tend-handle.test.ts:
+(pass) the request verbs on the handle > carry their input whole to the context's seam, and refuse from a retired activation before reaching it
+apps/daemon/src/transport/procedures.test.ts:
+(pass) the request procedures > agents are served open, settle, forget and list with nothing implied away
+(pass) the request procedures > the person opens, a session of the receiving context settles, and a session of another context may not
+(pass) the request procedures > Refuse by hand (Brian, 2026-09-24): the person, from the desk or a paired phone, refuses a pending request addressed to any station; a session on another station may not
+(pass) the request procedures > a session's request is stamped as its session, and it reads only its own context's
+(pass) the request procedures > an agent identity forwarded from another daemon reaches no request
+ 13 pass
+ 131 filtered out
+ 0 fail
+ 76 expect() calls
+Ran 13 tests across 4 files.
+
+# Refuse by hand (Brian, 2026-09-24): the kit's list, the renderer's rows and page, the client port
+$ bun test packages/kit/src/request-list.test.tsx packages/renderer/src/shell/request-rows.test.ts packages/renderer/src/shell/ContextPage.test.tsx packages/renderer/src/client/shared-verbs.test.ts packages/protocol/src/decode.test.ts -t request|Request|Refuse|refus
+packages/kit/src/request-list.test.tsx:
+(pass) the request list > each row prints its party, its kind verbatim, its age and where it stands
+(pass) the request list > input and result are the raw JSON, pretty-printed, never decoded
+(pass) the request list > an empty list says so in the caller's words, and no text calls it an inbox
+(pass) Refuse by hand (Brian, 2026-09-24) > without a hand, no row offers a verb; with one, each pending row offers Refuse and an answered row still offers nothing
+(pass) Refuse by hand (Brian, 2026-09-24) > Refuse asks for a one-line reason; an empty reason cannot be sent, and the reason goes to the hand with the row's id
+(pass) Refuse by hand (Brian, 2026-09-24) > Enter sends the reason, Escape and Keep put it away, and a refused hand keeps the reason and says why
+(pass) Refuse by hand (Brian, 2026-09-24) > Enter on Keep keeps the request: only the field's Enter sends
+(pass) Refuse by hand (Brian, 2026-09-24) > Enter while a candidate is being composed is the IME's, not a send
+(pass) Refuse by hand (Brian, 2026-09-24) > the field put away by Keep or Escape hands focus back to the row's Refuse; a refusal that lands hands it to the row, which offers nothing now
+(pass) Refuse by hand (Brian, 2026-09-24) > hung in a popover that closes on Escape, the list puts the field away first and closes on the next Escape
+packages/protocol/src/decode.test.ts:
+(pass) decode primitives > numbers and words refuse with the caller's own refusal
+(pass) decode primitives > decoderWith binds every primitive to one refusal
+packages/renderer/src/shell/request-rows.test.ts:
+(pass) a station's request rows > a waiting request names its sender; an asked one names where it went; kind and bodies pass through
+(pass) a station's request rows > the header's count is neutral words, and nothing when nothing stands
+packages/renderer/src/shell/ContextPage.test.tsx:
+(pass) the requests a station holds (SDK-08) > the header shows a neutral count; opening it lists the rows through requests.list, kind and JSON verbatim
+(pass) the requests a station holds (SDK-08) > an open list is read again as the station's requests move, keeping its rows until the read lands
+(pass) the requests a station holds (SDK-08) > a station nothing waits for and that asked nothing shows no count
+(pass) the requests a station holds (SDK-08) > Refuse by hand: a pending row's reason goes to requests.settle as the person, and the fresh rows show it refused by you
+(pass) the requests a station holds (SDK-08) > a refusal the daemon refuses stands under the row's field, and the row stays pending
+(pass) the requests a station holds (SDK-08) > Escape in the reason field puts the field away and leaves the list open, focus back on the row's Refuse; the next Escape closes the list
+(pass) the requests a station holds (SDK-08) > a press outside that closes the list while a row's Refuse holds focus hands focus back to the count
+packages/renderer/src/client/shared-verbs.test.ts:
+(pass) the closed-board archive port > refuses a malformed archive answer before the drawer sees it
+(pass) the user's hand on contexts.load (CB-01) > refuses a malformed receipt before the page opens anything
+(pass) the user's hand on stations > refuses a station whose settings field has no known kind
+(pass) the user's hand on stations > admits a declared switch and refuses a secret, which no station can declare
+(pass) the user's hand on stations > refuses an unknown station shape
+(pass) contexts.history from the page > refuses a malformed entry rather than drawing it
+(pass) the requests read (SDK-08) > asks the daemon for one context's requests and carries kind, input and result verbatim
+(pass) the requests read (SDK-08) > refuses a malformed row rather than drawing it
+(pass) the requests read (SDK-08) > Refuse by hand rides requests.settle with the person's one-line reason and the station it was read among, and nothing else
+ 30 pass
+ 22 filtered out
+ 0 fail
+ 117 expect() calls
+Ran 30 tests across 5 files.
+

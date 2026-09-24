@@ -1,0 +1,79 @@
+# The Day station on the verb (commit 393b7304, then 51e89cb2 and a5630346), at HEAD a5630346
+
+$ git grep -n 'lib/requests' -- examples/contexts/brian/contexts/day   # Day no longer imports the old file queue
+(no output: lib/requests is gone from Day)
+
+$ git grep -n 'tend.requests\.' -- examples/contexts/brian/contexts/day/context.ts   # Day's own calls on the verb
+examples/contexts/brian/contexts/day/context.ts:97:/** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the p
+examples/contexts/brian/contexts/day/context.ts:183:    for (const request of answered) if (!kept(request)) await pass.tend.requests.forget({ id: request.id })
+examples/contexts/brian/contexts/day/context.ts:187:    for (const request of open) await pass.tend.requests.open({ to: backlogId, ...request })
+examples/contexts/brian/contexts/day/context.ts:351:          await tend.requests.open({ to: backlogId, ...filed.request })
+
+$ git grep -n 'delegations(' -- examples/contexts/brian/contexts/day/context.ts   # Start asks Workers through lib/delegate-requests, itself on the verb
+examples/contexts/brian/contexts/day/context.ts:135:  const delegated = delegations(profile.state.contextId("workers"))
+
+# Day's station (tend.station.test.ts) runs the real station module on tend/testing's request kit, which applies the daemon's own
+# request rules (packages/tend/src/request-rules.ts). Backlog answers resolve-name and file-ticket; start.test.ts reads Workers' answers.
+$ bun test ./contexts/brian/contexts/day/tend.station.test.ts ./contexts/brian/contexts/day/start.test.ts ./contexts/brian/contexts/day/later.test.ts ./contexts/brian/contexts/backlog/tend.context.test.ts
+(pass) a block cut by hand > words that match nothing published cut a text block where it was dropped, to be resolved: on disk, in the log, handed to the calendar's seam, drawn at once
+(pass) a block cut by hand > words that match an item Brian did not pick stay his own words: a text block, never sent to be resolved
+(pass) a text block whose words matched nothing is asked of the publisher once > the tick opens one durable resolve-name request to the publisher with the words as typed; a tick after it opens no second
+(pass) a text block whose words matched nothing is asked of the publisher once > an answer naming an item makes the block that item on a later tick, and the request is forgotten
+(pass) a text block whose words matched nothing is asked of the publisher once > an answer naming nothing, or a refusal, leaves the block text for good: the request is forgotten and never opened again
+(pass) a text block whose words matched nothing is asked of the publisher once > a text block Brian kept as his own words over a match is never asked
+(pass) a block carried by hand > moving is Brian's press, and asks for the block and its two new instants
+(pass) a block carried by hand > a move is one write of the two instants: on disk, in the log, handed to the calendar's seam, drawn at once
+(pass) a block carried by hand > a drop where the block stood writes nothing and hands the calendar nothing
+(pass) a block carried by hand > an edge dropped off the rail, or a block no longer there, is refused with the reason: the block stays where it was
+(pass) a block carried by hand > on a day the clocks skip the rail's edge, a move is refused with the clock's reason and nothing moves
+(pass) Later and Park > a press on a row that is not there, or Park on a block not in progress, is refused with the reason and nothing is written
+(pass) Later and Park > File as a ticket opens one durable request to the publisher on the press; the publisher's answer, read on a later tick, makes the idea the ticket it filed
+(pass) Later and Park > a press whose row was never saved filing — Day stopped after the request was opened — keeps the publisher's answer, and the next press reads it back: no second ticket is filed
+(pass) Later and Park > an answer nothing will read — its row gone from Later — is forgotten on the tick
+(pass) Later and Park > a press the daemon refuses to carry to the publisher is refused with the reason, and the row is not filing
+(pass) Later and Park > a press filed on the old on-disk queue is carried into the daemon under its id on the tick, its answer read back as ever
+(pass) Later and Park > a request addressed to Day, which reads none, is refused on its tick, saying so
+(pass) Start needs a repository (A7a) > a block that resolves none says so in place, and its ⋯ offers the repositories the profile manages
+(pass) Start needs a repository (A7a) > Day's setting places a block named by an item, never one named by words
+(pass) Start needs a repository (A7a) > Attach is Brian's press: the repository stamped on the block, on disk and in the log, the day drawn again without the refusal
+(pass) Start needs a repository (A7a) > a repository the profile does not manage is refused with the reason, and nothing is stamped
+(pass) Start needs a repository (A7a) > a setting that names a repository the profile does not manage refuses Day at load
+(pass) Start a worker from a block (A7) > Start, Delegate to a worker and Plan with a worker are Brian's presses, each asking for the row it is pressed on
+(pass) Start a worker from a block (A7) > Start opens one delegate request to Workers from Day, its goal the brief; the block reads Starting… at once, and no edit is pushed
+(pass) Start a worker from a block (A7) > pressed again while the worker starts, nothing more is asked; Delegate on the same block is the same ask
+(pass) Start a worker from a block (A7) > Workers' answer, read on the tick, stamps the block accepted with the slot and forgets the request; the block still reads Starting…
+(pass) Start a worker from a block (A7) > a refusal stands on the block with Workers' reason, and Start asks anew under a new id
+(pass) Start a worker from a block (A7) > a block that resolves no repository is refused with the reason, and nothing is asked or stamped
+(pass) Start a worker from a block (A7) > Plan with a worker plans the row into today — one entry in the edit history, the calendar told — and asks Workers for its worker in the same press
+(pass) Start a worker from a block (A7) > Plan with a worker on a row that places no worker is refused before anything is planned
+(pass) Start asks Workers for a worker > the press stamps the block asked and hands back the request: the brief as its goal, the ticket as its ref, the block's workspace
+(pass) Start asks Workers for a worker > it is no edit of the day: the edit history is untouched
+(pass) Start asks Workers for a worker > a block whose worker is already starting asks nothing again
+(pass) Start asks Workers for a worker > a block that resolves no repository, or one not in the day, is refused with the reason and nothing is asked
+(pass) Start asks Workers for a worker > a block with no start stamped stands at none
+(pass) the tick reads Workers' answer back > while Workers has not answered, the stamp stays asked and nothing is forgotten
+(pass) the tick reads Workers' answer back > an answer with a slot stamps the block accepted — a slot, not a session — logs it, and hands back the request to forget
+(pass) the tick reads Workers' answer back > an answer already heard changes nothing when it is read again
+(pass) the tick reads Workers' answer back > a refusal stamps the block refused with Workers' reason
+(pass) the tick reads Workers' answer back > a stamp whose request never reached Workers — Day stopped between the two writes — is asked again under the same id
+(pass) the tick reads Workers' answer back > one that can no longer be asked — its block gone, or no repository to rebuild it from — is refused with the reason, and nothing is asked
+(pass) the tick reads Workers' answer back > a request asked again that Workers could not take refuses its stamp with the reason; a stamp already answered is left as it stands
+(pass) Later holds only work that is not running > a block whose worker Workers refused holds none, and goes to Later as any other
+(pass) filing a parked idea as a ticket > Brian's press is one file-ticket request to open with the publisher, keyed by the row, with the idea's words, and the row says it is filing — no entry in the edit history
+(pass) filing a parked idea as a ticket > the publisher's answer, read on a later tick, makes the idea the ticket it filed; a refusal leaves the idea with the reason
+(pass) filing a parked idea as a ticket > while the publisher has not answered, the row keeps filing
+(pass) filing a parked idea as a ticket > an answer no filing row read is kept only for a row that stands in Later without filing — the press opened it and Day stopped before it saved the row — so the next press reads it back
+(pass) who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; refresh is the one titled verb
+(pass) a session's ask on a ticket goes onto it as a comment in the session's name; the next comment answers it and reaches the session as mail; the row waits on the ticket meanwhile, with no dot
+(pass) a session's ask to Brian stands on the ticket's row as Asks you, with the row's answer; his answer settles it and reaches the session as mail
+(pass) a resolve-name request waiting for Backlog is settled on its tick with Backlog's own source: words naming one of its items answer with it, anything else with none
+(pass) a file-ticket request Brian pressed for in another station is settled on Backlog's tick by filing the ticket with its own source; words that are no title are refused with the reason
+(pass) a file-ticket the old on-disk queue already answered is answered through the verb as its file says once Day re-opens it — no second ticket is filed — and a request of a kind Backlog reads not is refused, saying so
+(pass) a builder asked on the old on-disk queue stays on its row through the upgrade's first pass: the carried request stands for it, so Start asks Workers for no second builder
+(... the files' other tests, not about requests, pass too; the counts below are every test in the files)
+(fail) Wrap up (A9) > a tick arms one timer for the Wrap up time through tend.manage, converted from local time; when it fires, Wrap up runs
+(fail) Wrap up (A9) > a tick arms one timer for the Wrap up time through tend.manage, converted from local time; when it fires, Wrap up runs
+ 129 pass
+ 1 fail
+Ran 130 tests across 4 files.
+

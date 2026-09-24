@@ -1,0 +1,68 @@
+#!/bin/bash
+# SDK-08 evidence driver (#335's, re-run on this branch): a real daemon process
+# (sidecar-entry) on an isolated TEND_RUN (never ~/.config/tend), two stations,
+# the tend CLI.
+set -u
+export TEND_RUN=<scratch>/q9run
+. <scratch>/q9kit/common.sh
+setup_run
+echo "# SDK-08: a durable request from one station to another"
+echo "# branch claude/sdk08-durable-requests-on-main @ $(git -C $TEND_REPO rev-parse --short HEAD); isolated TEND_RUN=<run>, a scratch directory (never ~/.config/tend)"
+echo "# stations: <run>/home/.config/tend/contexts/{asker,answerer}/tend.context.ts"
+
+say "1. Start the real daemon: apps/daemon/src/bootstrap/sidecar-entry.ts with the flags the desktop shell passes"
+start
+wait_for "draws | grep -q Waiting"
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+harness
+
+say "2. One station opens a request to another: the asker's action runs tend.requests.open({ to: \"answerer\", kind: \"errand\", input: { goal } })"
+tend call actions.asker.ask "goal=water the plants"
+ID=$(jq -r .id $LAST)
+tend call requests.list contextId=answerer
+wait_for "draws | grep -q 'water the plants'"
+echo "# the answerer's ordinary loop sees it in ctx.requests, the sender stamped by the daemon:"
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+shot Answerer 02-app-answerer-request-waiting.png "water the plants"
+shot Asker 03-app-asker-request-pending.png "water the plants"
+
+say "3. Forged senders are refused"
+echo "# 3a. a caller cannot name its own sender: the verb has no 'from' field"
+tend call requests.open to=answerer kind=errand 'input={"goal":"empty the bins"}' 'from={"kind":"context","contextId":"asker"}'
+echo "# 3b. a caller cannot speak as a session it does not hold: a made-up session token"
+tend call requests.open to=answerer kind=errand 'input={"goal":"empty the bins"}' --token forged-session-token
+echo "# 3c. the person may open a request, but claiming 'asker' inside the input does not make it the asker's: the daemon stamps {kind:user}"
+tend call requests.open to=answerer kind=errand 'input={"goal":"empty the bins","from":"asker"}'
+FORGED=$(jq -r .id $LAST)
+echo "# 3d. the sender cannot settle its own request: only the receiver (or a session it holds, or the person) settles"
+tend call actions.asker.settle-it-myself id=$ID
+
+say "4. Restart the daemon with both requests pending"
+echo "\$ jq -c '.requests[]' <run>/state/state-document.json   # durable at the writer's commit"; ondisk
+echo "\$ kill -TERM \$(cat <run>/daemon.pid)"; stop
+start
+wait_for "draws | grep -q 'empty the bins'"
+tend call requests.list contextId=answerer
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+shot Answerer 04-app-answerer-after-restart.png "empty the bins"
+
+say "5. The receiver's loop reads and settles them: the person drops <run>/answer, the answerer's next loop pass settles"
+echo "\$ touch <run>/answer"; touch $ANSWER
+wait_for "tendq call requests.list id=$FORGED | grep -q refused"
+wait_for "tendq call requests.list id=$ID | grep -q settled"
+tend call requests.list id=$ID
+tend call requests.list id=$FORGED
+wait_for "draws | grep -q 'settled'"
+echo "# the asker's own loop reads the outcome from ctx.asked, with no polling of its own:"
+echo "\$ tend board | jq '<the two stations and what they drew>'"; draws
+shot Asker 05-app-asker-request-settled.png "result"
+shot Answerer 06-app-answerer-nothing-waiting.png
+
+say "6. A request reaches only a station this daemon holds"
+tend call requests.open to=elsewhere kind=errand 'input={}'
+
+say "7. The sender forgets what it no longer needs (the person may forget any request)"
+tend call requests.forget id=$FORGED
+tend call requests.list contextId=answerer
+stop
+stop_harnesses

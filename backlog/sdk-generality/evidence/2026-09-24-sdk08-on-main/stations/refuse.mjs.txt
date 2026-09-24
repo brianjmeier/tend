@@ -1,0 +1,55 @@
+// node refuse.mjs <desktop|phone> <light|dark> <goal> <reason>
+// The person's Refuse, pressed in the app on a real daemon: the answerer's
+// page, its request count, the pending row's Refuse, a one-line reason, Enter.
+// Writes refuse-<n>-<form>-<scheme>-{reason,refused}.png and a .webm video.
+import { chromium } from "/home/user/wt-sdk08-main/node_modules/playwright/index.mjs"
+import { renameSync, mkdirSync, rmSync } from "node:fs"
+const [form, scheme, goal, reason] = process.argv.slice(2)
+const K = "<scratch>/q9kit"
+const shots = `${K}/shots`, vids = `${K}/video-${form}-${scheme}`
+rmSync(vids, { recursive: true, force: true }); mkdirSync(vids, { recursive: true })
+const phone = form === "phone"
+const size = phone ? { width: 390, height: 844 } : { width: 1440, height: 820 }
+const url = phone ? "http://127.0.0.1:5192/?unpaired" : "http://127.0.0.1:5191/live.html"
+const name = `${({ "desktop-light": "11", "desktop-dark": "12", "phone-light": "13", "phone-dark": "14" })[`${form}-${scheme}`]}-refuse-${form}-${scheme}`
+const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", args: ["--no-sandbox"] })
+const context = await browser.newContext({
+  viewport: size, colorScheme: scheme, deviceScaleFactor: phone ? 2 : 1,
+  ...(phone ? { isMobile: true, hasTouch: true } : {}),
+  recordVideo: { dir: vids, size },
+})
+const page = await context.newPage()
+page.on("pageerror", (e) => console.error("pageerror", e.message))
+const pause = (ms) => page.waitForTimeout(ms)
+try {
+  await page.goto(url, { waitUntil: "load" })
+  await page.getByText("Answerer", { exact: true }).first().waitFor({ timeout: 90000 })
+  await pause(800)
+  await page.getByText("Answerer", { exact: true }).first().click()
+  const count = page.locator("[data-request-count]").first()
+  await count.waitFor({ timeout: 60000 })
+  await pause(900)
+  await count.click()
+  const row = page.locator("section[data-request]", { hasText: goal }).first()
+  await row.waitFor({ timeout: 30000 })
+  await row.scrollIntoViewIfNeeded()
+  await pause(900)
+  await row.getByRole("button", { name: /^Refuse/ }).first().click()
+  const field = row.locator("input").first()
+  await field.waitFor()
+  await pause(500)
+  await field.pressSequentially(reason, { delay: 35 })
+  await pause(700)
+  await page.screenshot({ path: `${shots}/${name}-1-reason.png` })
+  await field.press("Enter")
+  await row.getByText("refused by you").waitFor({ timeout: 30000 })
+  await row.scrollIntoViewIfNeeded()
+  await pause(1500)
+  await page.screenshot({ path: `${shots}/${name}-2-refused.png` })
+  console.log(`${form} ${scheme}: refused "${goal}" by hand; the row reads "${(await row.innerText()).replace(/\s+/g, " ").slice(0, 160)}"`)
+} finally {
+  const video = page.video()
+  await context.close()
+  if (video) renameSync(await video.path(), `${shots}/${name}.webm`)
+  await browser.close()
+}

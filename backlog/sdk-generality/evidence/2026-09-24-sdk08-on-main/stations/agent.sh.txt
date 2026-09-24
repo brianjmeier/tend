@@ -1,0 +1,12 @@
+#!/bin/bash
+# Runs inside a Tend session a station spawned. TEND_SOCKET and
+# TEND_SESSION_TOKEN are the daemon's: this is the agent's own credential.
+ID=$1; WHO=$2; OUT=$3
+{
+  echo "# inside the ${WHO}'s session: TEND_SESSION_TOKEN is set by the daemon (${#TEND_SESSION_TOKEN} characters, not shown); TEND_SOCKET=<run>/state/tend.sock"
+  echo "\$ tend call requests.settle id=$ID 'refusal=Not now, the agent says.'"
+  cd /home/user/wt-sdk08-main && /root/.bun142/bin/bun apps/cli/src/cli-entry.ts call requests.settle id=$ID "refusal=Not now, the agent says." 2>&1 | sed "s|$(dirname "$(dirname "$TEND_SOCKET")")|<run>|g"
+  echo "  [exit ${PIPESTATUS[0]}]"
+} > "$OUT.tmp" 2>&1
+mv "$OUT.tmp" "$OUT"
+exec sleep infinity

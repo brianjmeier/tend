@@ -1,0 +1,27 @@
+#!/bin/bash
+export PATH=/root/.bun142/bin:$PATH
+SP=<scratch>
+B=examples/contexts/brian
+run() { echo "\$ bun test $*"; (env -u CLAUDECODE bun test "$@" 2>&1) | sed 's/ \[[0-9.]*ms\]$//; /^bun test v/d; /^$/d; s|^Ran \(.*\) \[.*\]$|Ran \1|'; echo; }
+echo "# Brian's three request protocols, first through the adapter, then speaking the verb directly"
+echo "#   1. delegate  (lib/delegate-requests.ts): the Backlog asks Workers for a builder"
+echo "#   2. babysit   (lib/babysit.ts): a Worker hands its PR session to PRs"
+echo "#   3. node lines (contexts/workers/workflows/workflow-node.ts + workflow-inbox.ts): a workflow node asks Workers"
+echo "# The tests run on tend/testing's requestTestKit, which applies the daemon's own request rules (packages/tend/src/request-rules.ts)."
+echo
+echo "## Step 3/5, commit 41c876cd (#335's a2767684): lib/requests.ts is an adapter over tend.requests"
+cd $SP/wt-sdk08main-adapter
+echo "\$ git diff --stat a67a2402 41c876cd -- $B/lib/delegate-requests.ts $B/lib/babysit.ts   # this branch's base on main -> the adapter commit"
+git diff --stat a67a2402 41c876cd -- $B/lib/delegate-requests.ts $B/lib/babysit.ts
+echo "(no output: both protocols run byte-for-byte unchanged on the adapter)"
+echo
+echo "\$ git show 41c876cd:$B/lib/requests.ts | grep -n 'tend.requests\\|ctx.requests\\|ctx.asked' | head -8   # the adapter: the old API, over the verb and the props"
+git show 41c876cd:$B/lib/requests.ts | grep -n "tend.requests\|ctx.requests\|ctx.asked" | head -8
+echo
+run $B/lib/requests.test.ts $B/lib/delegate-requests.test.ts $B/lib/babysit.test.ts $B/contexts/backlog/builders.test.ts $B/contexts/workers/workflows/workflow-node.test.ts $B/contexts/workers/workflows/workflow-actions.test.ts
+echo "## HEAD $(git -C /home/user/wt-sdk08-main rev-parse --short HEAD): the protocols call tend.requests and read ctx.requests / ctx.asked themselves; lib/requests.ts is gone"
+cd /home/user/wt-sdk08-main
+echo "\$ git ls-files $B/lib/requests.ts $B/lib/requests.test.ts"
+git ls-files $B/lib/requests.ts $B/lib/requests.test.ts; echo "(no output: the adapter and its test are gone)"
+echo
+run $B/lib/delegate-requests.test.ts $B/lib/babysit.test.ts $B/lib/request-pass.test.ts $B/lib/legacy-requests.test.ts $B/contexts/backlog/builders.test.ts $B/contexts/workers/workflows/workflow-node.test.ts $B/contexts/workers/workflows/workflow-actions.test.ts

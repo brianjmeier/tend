@@ -1,0 +1,29 @@
+#!/bin/bash
+# The Day station through the verb: Day asks Backlog (resolve-name, file-ticket)
+# and Workers (delegate) with tend.requests, and reads the answers off ctx.asked.
+export PATH=/root/.bun142/bin:$PATH
+R=/home/user/wt-sdk08-main; D=examples/contexts/brian/contexts/day
+cd $R
+echo "# The Day station on the verb (commit 393b7304, then 51e89cb2 and a5630346), at HEAD $(git rev-parse --short HEAD)"
+echo
+echo "\$ git grep -n 'lib/requests' -- $D   # Day no longer imports the old file queue"
+git grep -n "lib/requests\"" -- $D; echo "(no output: lib/requests is gone from Day)"
+echo
+echo "\$ git grep -n 'tend.requests\\.' -- $D/context.ts   # Day's own calls on the verb"
+git grep -n "tend\.requests\." -- $D/context.ts | cut -c1-170
+echo
+echo "\$ git grep -n 'delegations(' -- $D/context.ts   # Start asks Workers through lib/delegate-requests, itself on the verb"
+git grep -n "delegations(" -- $D/context.ts | cut -c1-170
+echo
+run() {
+  echo "\$ bun test $*"
+  (env -u CLAUDECODE bun test "$@" 2>&1) | sed 's/ \[[0-9.]*ms\]$//; /^bun test v/d; /^$/d; s|^Ran \(.*\) \[.*\]$|Ran \1|' > <scratch>/q9kit/day.run
+  grep -E '^\(pass\).*(request|publisher|Workers|carried|resolve|File as a ticket|a press|answer|delegate|Start)' <scratch>/q9kit/day.run | grep -v -iE 'undo|Back-burner|AFK|wrap' 
+  echo "(... the files' other tests, not about requests, pass too; the counts below are every test in the files)"
+  grep -E '^\(fail\)| pass$| fail$| skip$|^Ran ' <scratch>/q9kit/day.run
+  echo
+}
+echo "# Day's station (tend.station.test.ts) runs the real station module on tend/testing's request kit, which applies the daemon's own"
+echo "# request rules (packages/tend/src/request-rules.ts). Backlog answers resolve-name and file-ticket; start.test.ts reads Workers' answers."
+cd $R/examples
+run ./contexts/brian/contexts/day/tend.station.test.ts ./contexts/brian/contexts/day/start.test.ts ./contexts/brian/contexts/day/later.test.ts ./contexts/brian/contexts/backlog/tend.context.test.ts

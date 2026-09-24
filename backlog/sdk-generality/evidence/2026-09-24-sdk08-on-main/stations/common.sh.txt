@@ -1,0 +1,46 @@
+# Shared by drive.sh and refuse.sh: a real daemon (sidecar-entry) from this
+# branch on an isolated TEND_RUN (never ~/.config/tend), the tend CLI.
+SP=<scratch>
+K=$SP/q9kit
+export TEND_REPO=/home/user/wt-sdk08-main
+BUN=/root/.bun142/bin/bun
+NODE=/opt/node22/bin/node
+SOCK=$TEND_RUN/state/tend.sock
+ANSWER=$TEND_RUN/answer
+DPORT=5191; MPORT=5192
+setup_run() {
+  [ -f $TEND_RUN/daemon.pid ] && kill $(cat $TEND_RUN/daemon.pid) 2>/dev/null; sleep 1
+  rm -rf "$TEND_RUN"; mkdir -p "$TEND_RUN/home/.config/tend/contexts" "$TEND_RUN/bundle/native" "$TEND_RUN/home/.config/zellij"
+  cp -r $K/contexts/* "$TEND_RUN/home/.config/tend/contexts/"
+  sed -i "s|__ANSWER_FILE__|$ANSWER|" "$TEND_RUN/home/.config/tend/contexts/answerer/tend.context.ts"
+  sed -i "s|__AGENT__|$K/agent.sh|" "$TEND_RUN/home/.config/tend/contexts/"*/tend.context.ts
+  { zellij setup --dump-config; printf '\nshow_startup_tips false\nshow_release_notes false\n'; } > "$TEND_RUN/home/.config/zellij/config.kdl"
+}
+say() { echo; echo "# $*"; }
+LAST=$TEND_RUN.last.out
+scrub() { sed "s|$TEND_RUN|<run>|g"; }
+tend() {
+  echo "\$ tend $*" | scrub
+  (cd $TEND_REPO && env -i PATH=/usr/bin:/bin HOME=/nonexistent $BUN apps/cli/src/cli-entry.ts "$@" --socket "$SOCK" > $LAST 2>&1); local rc=$?
+  scrub < $LAST
+  echo "  [exit $rc]"
+}
+tendq() { (cd $TEND_REPO && env -i PATH=/usr/bin:/bin HOME=/nonexistent $BUN apps/cli/src/cli-entry.ts "$@" --socket "$SOCK" 2>/dev/null); }
+draws() { tendq board | jq -c '.contexts[] | select(.id=="asker" or .id=="answerer") | {station: .id, (.draw.sections[0].label // "draw"): [.draw.sections[0].items[]? | {title, chips}]}'; }
+SHOTS=$K/shots; mkdir -p $SHOTS
+shot() { (cd $TEND_REPO && $NODE $K/shot.mjs "$1" "$SHOTS/$2" "${3:-}" >/dev/null 2>>$K/shot.err) && echo "# [screenshot of the app: $2]"; }
+harness() {
+  pkill -f "[q]9kit/live-harness.mjs"; sleep 1
+  (cd $TEND_REPO && TEND_REPO=$TEND_REPO TEND_LIVE_SOCKET=$SOCK setsid $NODE $K/live-harness.mjs $DPORT > $TEND_RUN.harness.log 2>&1 & echo $! > $TEND_RUN/harness.pid)
+  for i in $(seq 1 120); do curl -s -o /dev/null http://127.0.0.1:$DPORT/live.html && return 0; sleep 0.5; done; echo "harness did not start"
+}
+mharness() {
+  pkill -f "[q]9kit/mobile-harness.mjs"; sleep 1
+  (cd $TEND_REPO && TEND_REPO=$TEND_REPO TEND_LIVE_SOCKET=$SOCK setsid $NODE $K/mobile-harness.mjs $MPORT > $TEND_RUN.mharness.log 2>&1 & echo $! > $TEND_RUN/mharness.pid)
+  for i in $(seq 1 120); do curl -s -o /dev/null "http://127.0.0.1:$MPORT/" && return 0; sleep 0.5; done; echo "mobile harness did not start"
+}
+wait_for() { for i in $(seq 1 240); do eval "$1" >/dev/null 2>&1 && return 0; sleep 0.5; done; echo "timed out waiting for: $1"; return 1; }
+start() { TEND_REPO=$TEND_REPO $SP/tend-run-kit/start-daemon.sh | scrub; }
+stop() { local pid=$(cat $TEND_RUN/daemon.pid); kill -TERM $pid; for i in $(seq 1 60); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done; kill -0 $pid 2>/dev/null && echo "daemon pid $pid still alive" || echo "daemon pid $pid exited"; }
+ondisk() { jq -c '.requests[] | {id, from, to, kind, input, outcome}' $TEND_RUN/state/state-document.json; }
+stop_harnesses() { pkill -f "[q]9kit/live-harness.mjs"; pkill -f "[q]9kit/mobile-harness.mjs"; true; }

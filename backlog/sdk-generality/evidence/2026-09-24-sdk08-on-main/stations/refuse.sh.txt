@@ -1,0 +1,60 @@
+#!/bin/bash
+# SDK-08 on main: an agent's refuse is rejected outside its station, and the
+# person refuses by hand in the app (Brian's ruling, 2026-09-24). A real daemon
+# on an isolated TEND_RUN (never ~/.config/tend), the tend CLI, the desktop
+# renderer and the phone entry in headless Chromium.
+set -u
+export TEND_RUN=<scratch>/q9refuse
+. <scratch>/q9kit/common.sh
+setup_run
+AGENT_OUT=$TEND_RUN/agent
+app() { (cd $TEND_REPO && $NODE $K/refuse.mjs "$@" 2>>$K/refuse.err) | sed 's/^/# [app] /'; }
+
+echo "# SDK-08 on main: an agent's refuse, and the person's Refuse in the app"
+echo "# branch claude/sdk08-durable-requests-on-main @ $(git -C $TEND_REPO rev-parse --short HEAD); isolated TEND_RUN=<run> (never ~/.config/tend)"
+
+say "1. Start the real daemon, and open six errands from the asker to the answerer"
+start
+wait_for "draws | grep -q Waiting"
+for goal in "water the plants" "empty the bins" "walk the dog" "sort the post" "fold the laundry" "feed the cat"; do
+  tendq call actions.asker.ask "goal=$goal" > /dev/null
+done
+echo "\$ tend call actions.asker.ask goal=<each of six errands>"
+echo "\$ tend call requests.list contextId=answerer | jq -c '.requests[] | {id, from, goal: .input.goal, outcome}'"
+tendq call requests.list contextId=answerer | jq -c '.requests[] | {id, from, goal: .input.goal, outcome}'
+id_of() { tendq call requests.list contextId=answerer | jq -r --arg g "$1" '.requests[] | select(.input.goal==$g) | .id'; }
+PLANTS=$(id_of "water the plants"); BINS=$(id_of "empty the bins")
+
+say "2. An agent in a session the ASKER holds tries to refuse a request addressed to the answerer"
+echo "# the asker's action spawns a session (zellij); inside it, the agent calls the verb with its own TEND_SESSION_TOKEN"
+tend call actions.asker.agent-refuses id=$PLANTS out=$AGENT_OUT.asker
+wait_for "test -f $AGENT_OUT.asker"
+echo "# --- captured inside the asker's session ---"; cat $AGENT_OUT.asker; echo "# --- end of the session's capture ---"
+echo "# the request is untouched: still pending"
+tend call requests.list id=$PLANTS
+
+say "3. For contrast: an agent in a session the ANSWERER holds refuses a request addressed to its own station"
+tend call actions.answerer.agent-refuses id=$BINS out=$AGENT_OUT.answerer
+wait_for "test -f $AGENT_OUT.answerer"
+echo "# --- captured inside the answerer's session ---"; cat $AGENT_OUT.answerer; echo "# --- end of the session's capture ---"
+tend call requests.list id=$BINS
+echo "# the daemon stamped who answered: an agent's session, not the person"
+
+say "4. The person refuses by hand in the app: the answerer's page, its neutral request count, Refuse on a pending row, a one-line reason"
+harness; mharness
+app desktop light "walk the dog" "The dog was walked at noon."
+app desktop dark "sort the post" "The post goes out on Monday."
+app phone light "fold the laundry" "The laundry is still in the wash."
+app phone dark "feed the cat" "The cat has been fed twice today."
+
+say "5. What the daemon holds now: each hand's refusal, stamped with who answered"
+tend call requests.list contextId=answerer
+echo "\$ tend call requests.list contextId=answerer | jq -c '.requests[] | {goal: .input.goal, outcome}'   # the same, one line each"
+tendq call requests.list contextId=answerer | jq -c '.requests[] | {goal: .input.goal, outcome}'
+wait_for "draws | grep -q 'The cat has been fed'"
+echo "# the asker's own loop reads every outcome from ctx.asked:"
+echo "\$ tend board | jq '<the asker and what it drew>'"; draws | grep '"asker"' | jq -c '.[keys_unsorted[1]][] | {title, chips}' 2>/dev/null || draws
+shot Asker 15-app-asker-reads-the-refusals.png "The cat has been fed"
+
+stop
+stop_harnesses

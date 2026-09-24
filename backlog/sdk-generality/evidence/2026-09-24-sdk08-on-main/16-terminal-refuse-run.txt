@@ -1,0 +1,72 @@
+# SDK-08 on main: an agent's refuse, and the person's Refuse in the app
+# branch claude/sdk08-durable-requests-on-main @ a5630346; isolated TEND_RUN=<run> (never ~/.config/tend)
+
+# 1. Start the real daemon, and open six errands from the asker to the answerer
+daemon up: pid 23890 socket <run>/state/tend.sock
+$ tend call actions.asker.ask goal=<each of six errands>
+$ tend call requests.list contextId=answerer | jq -c '.requests[] | {id, from, goal: .input.goal, outcome}'
+{"id":"req_83596b89-dce4-4888-9aad-f606b0375247","from":{"kind":"context","contextId":"asker"},"goal":"water the plants","outcome":{"state":"pending"}}
+{"id":"req_7e16ca22-78be-4c2c-9626-526d4b25a684","from":{"kind":"context","contextId":"asker"},"goal":"empty the bins","outcome":{"state":"pending"}}
+{"id":"req_f4dd621a-e620-404d-9c17-3a06754b230a","from":{"kind":"context","contextId":"asker"},"goal":"walk the dog","outcome":{"state":"pending"}}
+{"id":"req_35e758b2-5b29-40bd-a1a7-c61fa20e0ada","from":{"kind":"context","contextId":"asker"},"goal":"sort the post","outcome":{"state":"pending"}}
+{"id":"req_ddaf4503-c88a-402a-83f8-3309491d135d","from":{"kind":"context","contextId":"asker"},"goal":"fold the laundry","outcome":{"state":"pending"}}
+{"id":"req_356d4b5a-94c3-4e2b-94e0-790eb464d751","from":{"kind":"context","contextId":"asker"},"goal":"feed the cat","outcome":{"state":"pending"}}
+
+# 2. An agent in a session the ASKER holds tries to refuse a request addressed to the answerer
+# the asker's action spawns a session (zellij); inside it, the agent calls the verb with its own TEND_SESSION_TOKEN
+$ tend call actions.asker.agent-refuses id=req_83596b89-dce4-4888-9aad-f606b0375247 out=<run>/agent.asker
+{"id":"sess-8468b634-c4b3"}
+  [exit 0]
+# --- captured inside the asker's session ---
+# inside the asker's session: TEND_SESSION_TOKEN is set by the daemon (32 characters, not shown); TEND_SOCKET=<run>/state/tend.sock
+$ tend call requests.settle id=req_83596b89-dce4-4888-9aad-f606b0375247 'refusal=Not now, the agent says.'
+tend: A request is settled by the context it is addressed to, by a session that context holds, or by the person. Request "req_83596b89-dce4-4888-9aad-f606b0375247" is addressed to answerer.
+  [exit 1]
+# --- end of the session's capture ---
+# the request is untouched: still pending
+$ tend call requests.list id=req_83596b89-dce4-4888-9aad-f606b0375247
+{"requests":[{"id":"req_83596b89-dce4-4888-9aad-f606b0375247","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"water the plants"},"openedAt":"2026-09-24T06:17:22.020Z","outcome":{"state":"pending"}}]}
+  [exit 0]
+
+# 3. For contrast: an agent in a session the ANSWERER holds refuses a request addressed to its own station
+$ tend call actions.answerer.agent-refuses id=req_7e16ca22-78be-4c2c-9626-526d4b25a684 out=<run>/agent.answerer
+{"id":"sess-7112010b-fb0c"}
+  [exit 0]
+# --- captured inside the answerer's session ---
+# inside the answerer's session: TEND_SESSION_TOKEN is set by the daemon (32 characters, not shown); TEND_SOCKET=<run>/state/tend.sock
+$ tend call requests.settle id=req_7e16ca22-78be-4c2c-9626-526d4b25a684 'refusal=Not now, the agent says.'
+{}
+  [exit 0]
+# --- end of the session's capture ---
+$ tend call requests.list id=req_7e16ca22-78be-4c2c-9626-526d4b25a684
+{"requests":[{"id":"req_7e16ca22-78be-4c2c-9626-526d4b25a684","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"empty the bins"},"openedAt":"2026-09-24T06:17:22.583Z","outcome":{"state":"refused","refusal":"Not now, the agent says.","at":"2026-09-24T06:17:34.386Z","by":{"kind":"agent","sessionId":"sess-7112010b-fb0c"}}}]}
+  [exit 0]
+# the daemon stamped who answered: an agent's session, not the person
+
+# 4. The person refuses by hand in the app: the answerer's page, its neutral request count, Refuse on a pending row, a one-line reason
+# [app] desktop light: refused "walk the dog" by hand; the row reads "from Asker errand 1m refused by you INPUT { "goal": "walk the dog" } REFUSAL The dog was walked at noon."
+# [app] desktop dark: refused "sort the post" by hand; the row reads "from Asker errand 1m refused by you INPUT { "goal": "sort the post" } REFUSAL The post goes out on Monday."
+# [app] phone light: refused "fold the laundry" by hand; the row reads "from Asker errand 1m refused by you INPUT { "goal": "fold the laundry" } REFUSAL The laundry is still in the wash."
+# [app] phone dark: refused "feed the cat" by hand; the row reads "from Asker errand 1m refused by you INPUT { "goal": "feed the cat" } REFUSAL The cat has been fed twice today."
+
+# 5. What the daemon holds now: each hand's refusal, stamped with who answered
+$ tend call requests.list contextId=answerer
+{"requests":[{"id":"req_83596b89-dce4-4888-9aad-f606b0375247","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"water the plants"},"openedAt":"2026-09-24T06:17:22.020Z","outcome":{"state":"pending"}},{"id":"req_7e16ca22-78be-4c2c-9626-526d4b25a684","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"empty the bins"},"openedAt":"2026-09-24T06:17:22.583Z","outcome":{"state":"refused","refusal":"Not now, the agent says.","at":"2026-09-24T06:17:34.386Z","by":{"kind":"agent","sessionId":"sess-7112010b-fb0c"}}},{"id":"req_f4dd621a-e620-404d-9c17-3a06754b230a","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"walk the dog"},"openedAt":"2026-09-24T06:17:22.963Z","outcome":{"state":"refused","refusal":"The dog was walked at noon.","at":"2026-09-24T06:17:57.298Z","by":{"kind":"user"}}},{"id":"req_35e758b2-5b29-40bd-a1a7-c61fa20e0ada","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"sort the post"},"openedAt":"2026-09-24T06:17:23.338Z","outcome":{"state":"refused","refusal":"The post goes out on Monday.","at":"2026-09-24T06:18:10.607Z","by":{"kind":"user"}}},{"id":"req_ddaf4503-c88a-402a-83f8-3309491d135d","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"fold the laundry"},"openedAt":"2026-09-24T06:17:23.769Z","outcome":{"state":"refused","refusal":"The laundry is still in the wash.","at":"2026-09-24T06:18:23.144Z","by":{"kind":"user"}}},{"id":"req_356d4b5a-94c3-4e2b-94e0-790eb464d751","from":{"kind":"context","contextId":"asker"},"to":"answerer","kind":"errand","input":{"goal":"feed the cat"},"openedAt":"2026-09-24T06:17:24.214Z","outcome":{"state":"refused","refusal":"The cat has been fed twice today.","at":"2026-09-24T06:18:36.513Z","by":{"kind":"user"}}}]}
+  [exit 0]
+$ tend call requests.list contextId=answerer | jq -c '.requests[] | {goal: .input.goal, outcome}'   # the same, one line each
+{"goal":"water the plants","outcome":{"state":"pending"}}
+{"goal":"empty the bins","outcome":{"state":"refused","refusal":"Not now, the agent says.","at":"2026-09-24T06:17:34.386Z","by":{"kind":"agent","sessionId":"sess-7112010b-fb0c"}}}
+{"goal":"walk the dog","outcome":{"state":"refused","refusal":"The dog was walked at noon.","at":"2026-09-24T06:17:57.298Z","by":{"kind":"user"}}}
+{"goal":"sort the post","outcome":{"state":"refused","refusal":"The post goes out on Monday.","at":"2026-09-24T06:18:10.607Z","by":{"kind":"user"}}}
+{"goal":"fold the laundry","outcome":{"state":"refused","refusal":"The laundry is still in the wash.","at":"2026-09-24T06:18:23.144Z","by":{"kind":"user"}}}
+{"goal":"feed the cat","outcome":{"state":"refused","refusal":"The cat has been fed twice today.","at":"2026-09-24T06:18:36.513Z","by":{"kind":"user"}}}
+# the asker's own loop reads every outcome from ctx.asked:
+$ tend board | jq '<the asker and what it drew>'
+{"title":"errand to answerer: {\"goal\":\"water the plants\"}","chips":["pending","req_83596b89-dce4-4888-9aad-f606b0375247"]}
+{"title":"errand to answerer: {\"goal\":\"empty the bins\"}","chips":["refused","Not now, the agent says.","req_7e16ca22-78be-4c2c-9626-526d4b25a684"]}
+{"title":"errand to answerer: {\"goal\":\"walk the dog\"}","chips":["refused","The dog was walked at noon.","req_f4dd621a-e620-404d-9c17-3a06754b230a"]}
+{"title":"errand to answerer: {\"goal\":\"sort the post\"}","chips":["refused","The post goes out on Monday.","req_35e758b2-5b29-40bd-a1a7-c61fa20e0ada"]}
+{"title":"errand to answerer: {\"goal\":\"fold the laundry\"}","chips":["refused","The laundry is still in the wash.","req_ddaf4503-c88a-402a-83f8-3309491d135d"]}
+{"title":"errand to answerer: {\"goal\":\"feed the cat\"}","chips":["refused","The cat has been fed twice today.","req_356d4b5a-94c3-4e2b-94e0-790eb464d751"]}
+# [screenshot of the app: 15-app-asker-reads-the-refusals.png]
+daemon pid 23890 exited

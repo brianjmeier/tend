@@ -1,0 +1,58 @@
+import { defineStation, local } from "tend"
+import { zellij } from "tend/terminals"
+
+/* SDK-08 evidence: a station that asks another for an errand through the verb. */
+export default defineStation({
+  id: "asker",
+  title: "Asker",
+  machine: local({ terminal: zellij() }),
+  loop: {
+    every: "1s",
+    async run(tend, ctx) {
+      /* Drawn in the default view's shape, so the station's own board shows what it asked. */
+      await tend.draw({
+        note: "What this station asked of others: ctx.asked, read by its ordinary loop.",
+        sections: [{
+          label: "Asked (ctx.asked)",
+          items: ctx.asked.map((request) => ({
+            key: request.id,
+            title: `${request.kind} to ${request.to}: ${JSON.stringify(request.input)}`,
+            chips: [
+              request.outcome.state,
+              ...(request.outcome.state === "settled" ? [`result ${JSON.stringify(request.outcome.result)}`] : []),
+              ...(request.outcome.state === "refused" ? [request.outcome.refusal] : []),
+              request.id,
+            ],
+            tone: request.outcome.state === "settled" ? "active" : request.outcome.state === "refused" ? "warning" : "neutral",
+          })),
+        }],
+      })
+    },
+  },
+  actions: {
+    "agent-refuses": {
+      description: "Spawn a session of this station's; the agent in it tries to refuse a request through its own credential.",
+      input: { id: "string", out: "string" },
+      async run(tend, input) {
+        return tend.sessions.spawn({
+          displayName: "Asker's agent",
+          launch: { executable: "/bin/bash", args: ["__AGENT__", input.id, "asker", input.out] },
+        })
+      },
+    },
+    ask: {
+      description: "Ask the answerer for an errand.",
+      input: { goal: "string" },
+      async run(tend, input) {
+        return tend.requests.open({ to: "answerer", kind: "errand", input: { goal: input.goal } })
+      },
+    },
+    "settle-it-myself": {
+      description: "Try to settle, as the asker, a request the asker opened.",
+      input: { id: "string" },
+      async run(tend, input) {
+        return tend.requests.settle({ id: input.id, result: { done: "settled by the asker itself" } })
+      },
+    },
+  },
+})

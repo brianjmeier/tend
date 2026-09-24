@@ -1,0 +1,12 @@
+#!/bin/bash
+export PATH=/root/.bun142/bin:$PATH
+cd /home/user/wt-sdk08-main
+run() { echo "\$ $*"; (env -u CLAUDECODE "$@" 2>&1) | sed 's/ \[[0-9.]*ms\]$//; /^bun test v/d; /^$/d; s|^Ran \(.*\) \[.*\]$|Ran \1|'; echo; }
+echo "# SDK-08's own suites at HEAD $(git rev-parse --short HEAD) (claude/sdk08-durable-requests-on-main)"
+echo
+run env TEND_ACCEPTANCE=1 bun test ./tests/acceptance/requests.test.ts
+run bun test apps/daemon/src/contexts/context-requests.test.ts
+run bun test apps/daemon/src/state/state-document-version.test.ts -t 'v4|request'
+run bun test packages/tend/src/testing.test.ts packages/tend/src/index.test.ts apps/daemon/src/sessions/tend-handle.test.ts apps/daemon/src/transport/procedures.test.ts -t 'request|Refuse'
+echo "# Refuse by hand (Brian, 2026-09-24): the kit's list, the renderer's rows and page, the client port"
+run bun test packages/kit/src/request-list.test.tsx packages/renderer/src/shell/request-rows.test.ts packages/renderer/src/shell/ContextPage.test.tsx packages/renderer/src/client/shared-verbs.test.ts packages/protocol/src/decode.test.ts -t 'request|Request|Refuse|refus'
