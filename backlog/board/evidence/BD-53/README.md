@@ -9,4 +9,4 @@ Branch `claude/board-mermaid-diagrams`, stacked on `claude/board-edge-labels-and
 
 The four calls answered `kept: "diagram"` three times (`patchflow` at 0,0; `orders` right of it; `pets` below it, 400×260) and `kept: "native"` once (`steps`, right of `pets`), each with the note that Tend cannot check Mermaid syntax.
 
-Not here yet: the canvas screenshots, the editor, the phone sheet and the iPad video belong to part A (`claude/board-mermaid-canvas`). The try-it with a real agent is still to run.
+Part A (`claude/board-mermaid-canvas`) is under `canvas/`: every type drawn on the canvas at desktop and phone sizes in both appearances, the faces, the desktop panel and the phone sheet, the iPad recording, the gate and the sizes — see `canvas/README.md`. The try-it with a real agent is still to run.
