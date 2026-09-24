@@ -352,11 +352,21 @@ if (ui === "dock-tip") {
    the empty Home's New station… (CB-01) so Settings › Stations' offer
    shows; `ui=cut` presses the Day page's + (A3) so the draft's name field
    stands open; `ui=north` presses the + at the foot of the norths (A2) so
-   the empty north line stands open. Each presses the drawn control once the shell has painted. */
+   the empty north line stands open. Each presses the drawn control once the shell has painted.
+   `typed=<words>` beside any of them then types the words into the field
+   the press focused, the way a keyboard lands them (A3b: the matches the
+   Day page lists under a name). */
 /* `ui=press:<verb>` presses the header state slot's verb by its label once
    it stands (UX-09-4: Retry, Reload, Use default view) — focused first, the
    way a keyboard press lands, so the recovery's focus handoff is the real
    one; `bun run shot … --wait=<ms>` then leaves time for the answer. */
+const typed = params.get("typed") ?? ""
+const typeIntoFocus = () => {
+  const field = document.activeElement
+  if (typed === "" || !(field instanceof HTMLInputElement)) return
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, typed)
+  field.dispatchEvent(new Event("input", { bubbles: true }))
+}
 const PRESSED_BY_UI: Readonly<Record<string, string | RegExp>> = {
   "context-menu": "Context menu",
   cut: "Cut a block",
@@ -379,6 +389,7 @@ if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
     if (button !== undefined) {
       if (verb !== null) button.focus()
       button.click()
+      window.setTimeout(typeIntoFocus, 50)
     } else if (attempt < 40) window.setTimeout(() => press(attempt + 1), 50)
   }
   window.setTimeout(() => press(0), 100)

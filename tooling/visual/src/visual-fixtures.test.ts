@@ -320,15 +320,22 @@ describe("the Day scenes", () => {
     expect(dayOf("day-back").day.nowLabel).toBe("13:34")
   })
 
-  test("day-cut is the morning after three cuts by hand: a project with its tickets, a ticket by its id, a line of text, and empty time between them", () => {
+  test("day-cut is the morning after three cuts by hand: a project with its tickets, a picked ticket wearing its key, a line of text, and empty time between them", () => {
     const draw = dayOf("day-cut") as unknown as { blocks: { title: string; chips: string[]; headline: string; spanLabel: string; children: { id: string }[] }[] }
     expect(draw.blocks.map((block) => [block.title, block.chips, block.headline, block.spanLabel])).toEqual([
-      ["Bring the Day station to life", ["Project · Linear"], "In progress · 1 of 3 tickets done", "09:00 – 11:30"],
-      ["THE-4410", [], "Not begun", "11:30 – 12:00"],
-      ["Close the loop", [], "Not begun", "13:00 – 15:00"],
+      ["Bring the Day station to life", ["Project · Linear · THE"], "In progress · 1 of 3 tickets done", "09:00 – 11:30"],
+      ["Wire the cut into the day", ["THE-4410"], "Not started", "11:30 – 12:00"],
+      ["Close the loop", [], "Not started", "13:00 – 15:00"],
     ])
     expect(draw.blocks[0]!.children.map((child) => child.id)).toEqual(["THE-4401", "THE-4402", "THE-4403"])
     expect(getVisualState("day-cut-dark").settings?.appearance).toBe("dark")
+  })
+
+  test("every scene carries the items Backlog publishes, a project led by Project · the source's label; day-stale says the projection's age in the crumb", () => {
+    const names = (dayOf("day") as unknown as { names: { kind: string; title: string; lead: string }[] }).names
+    expect(names.filter((name) => name.kind === "project").map((name) => [name.title, name.lead])).toEqual([["Bring the Day station to life", "Project · Linear · THE"], ["Backlog intake", "Project · Linear · THE"]])
+    expect(names.filter((name) => name.kind === "ticket").length).toBeGreaterThan(0)
+    expect((dayOf("day-stale") as unknown as { sources: string[] }).sources).toEqual(["Google Calendar", "Linear · THE 42m old"])
   })
 
   test("day-empty is the first run: no north, no block, no worker", () => {
