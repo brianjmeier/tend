@@ -35,6 +35,22 @@ isolated frame with a bounded message bridge. Direct browser access to the
 maintenance machine remains the D037 exception described above. This native
 shell step does not lift D038's automatic multi-machine gate.
 
+The first bridge boundary is in `packages/renderer/src/contexts/isolated-view-bridge.ts`:
+an iframe with exactly `sandbox="allow-scripts"` gets a private `MessagePort`
+whose parent accepts only bounded actions for the current context. A browser
+proof (`TEND_LD10_BROWSER_PROOF=1 bun test
+tooling/verification/ld10-opaque-view.browser.test.ts`) shows that such a
+frame has an opaque origin and cannot open the phone's IndexedDB key or reach
+the parent's vault. The protocol test proves that a request to sign for the
+home or a peer is not a message the parent accepts. The frame renderer and its
+connection to `RegionView` are not installed
+yet; `/v1/views` stays blocked. The remaining bridge must load the trusted
+React/kit runtime inside that frame, deliver opaque draw/session props under
+a size bound, and return only context-scoped action outcomes. Authored `Desk`,
+`present`, and conversation exports need their own bounded projection or stay
+on the generic fallback; no compiled view source may be imported in the key
+origin.
+
 ## Code ownership
 
 - `apps/mobile/bootstrap/pair-url.js` parses addresses, invitations and native
