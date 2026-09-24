@@ -44,7 +44,12 @@ const NONCE_PATH: &str = "/v1/session/nonce";
 /// authored view bundle is executable JavaScript and cannot be imported here.
 fn machine_api_path(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path);
-    path.starts_with("/v1/") && path != "/v1/views" && !path.starts_with("/v1/views/")
+    if !path.starts_with("/v1/") || path == "/v1/views" || path.starts_with("/v1/views/") { return false; }
+    /* The daemon and browser may decode or normalize in different orders.
+       Admit one plain spelling only; an encoded slash, dot or letter could
+       turn an apparently safe API path into executable /v1/views. */
+    if path.bytes().any(|byte| byte == b'%' || byte == b'\\' || !byte.is_ascii() || byte.is_ascii_uppercase() || byte.is_ascii_control()) || path.contains("//") { return false; }
+    !path.split('/').any(|segment| segment == "." || segment == "..")
 }
 fn machine_route_guard(serves_home: bool, path: &str) -> Option<Response<Body>> {
     (!serves_home && !machine_api_path(path)).then(|| plain(StatusCode::FORBIDDEN,
@@ -53,9 +58,24 @@ fn machine_route_guard(serves_home: bool, path: &str) -> Option<Response<Body>> 
 fn harden_machine_response(response: hyper::http::response::Builder) -> hyper::http::response::Builder {
     /* A machine API answer navigated as a document has an opaque sandbox;
        the response cannot become active content in the key origin. */
+    let response = if response.headers_ref().is_some_and(|headers| !headers.contains_key("content-type")) {
+        response.header("content-type", "application/octet-stream")
+    } else { response };
     response.header("content-security-policy", "sandbox; default-src 'none'; script-src 'none'")
         .header("content-disposition", "attachment")
         .header("x-content-type-options", "nosniff")
+}
+/// Module imports require a JavaScript MIME type even with nosniff; reject
+/// every active or unrecognized type rather than trusting disposition or CSP
+/// on a subresource fetch. Known data types are all the machine may supply.
+fn machine_active_content(headers: &[(String, String)]) -> bool {
+    let types: Vec<_> = headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case("content-type")).map(|(_, value)| value.as_str()).collect();
+    if types.len() > 1 { return true; }
+    let Some(value) = types.first() else { return false; }; // The door adds octet-stream.
+    let mime = value.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    !matches!(mime.as_str(), "application/json" | "application/x-ndjson" | "application/x-tend-objects" |
+        "application/octet-stream" | "text/plain" | "text/event-stream" |
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp")
 }
 
 enum DoorCommand {
@@ -277,6 +297,9 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         Ok(answered) => answered,
         Err(error) => return Ok(not_on_the_line(error)),
     };
+    if !keeper.serves_home() && machine_active_content(&answered.headers) {
+        return Ok(plain(StatusCode::BAD_GATEWAY, "A machine API answer cannot serve executable content."));
+    }
     let mut response = Response::builder().status(answered.status);
     if path == "/v1/session" && method == "POST" && answered.status == 200 {
         let cookies: Vec<_> = answered.headers.iter().filter(|(name, value)| name.eq_ignore_ascii_case("set-cookie") && value.starts_with("tend_session=")).collect();
@@ -343,16 +366,32 @@ mod tests {
         assert_eq!(headers.get("content-security-policy").and_then(|value| value.to_str().ok()), Some("sandbox; default-src 'none'; script-src 'none'"));
         assert_eq!(headers.get("content-disposition").and_then(|value| value.to_str().ok()), Some("attachment"));
         assert_eq!(headers.get("x-content-type-options").and_then(|value| value.to_str().ok()), Some("nosniff"));
+        assert_eq!(headers.get("content-type").and_then(|value| value.to_str().ok()), Some("application/octet-stream"));
     }
 
     #[test]
     fn machine_script_paths_cannot_enter_the_phone_key_origin() {
-        for path in ["/", "/index.html", "/assets/app.js", "/v1/views/workers/fingerprint", "/v1/views/workers/fingerprint?x=1", "/v1", "/v1evil/health"] {
+        for path in ["/", "/index.html", "/assets/app.js", "/v1/views/workers/fingerprint", "/v1/views/workers/fingerprint?x=1", "/v1", "/v1evil/health",
+            "/v1/%76iews/workers/fingerprint", "/v1/%2e/views/workers/fingerprint", "/v1%2fviews/workers/fingerprint",
+            "/v1/./views/workers/fingerprint", "/v1//views/workers/fingerprint", "/v1/..%2fviews/workers/fingerprint",
+            "/v1/\\views/workers/fingerprint", "/v1/Views/workers/fingerprint"] {
             assert!(!machine_api_path(path), "machine served {path}");
         }
         for path in ["/v1/health", "/v1/session/nonce", "/v1/board/stream", "/v1/rpc/tools"] {
             assert!(machine_api_path(path), "machine API {path}");
         }
+    }
+
+    #[test]
+    fn a_machine_api_answer_cannot_be_a_module_or_document() {
+        for content_type in ["text/javascript", "application/javascript; charset=utf-8", "application/ecmascript", "text/html", "application/xhtml+xml", "image/svg+xml"] {
+            assert!(machine_active_content(&[("content-type".into(), content_type.into())]), "{content_type}");
+        }
+        assert!(!machine_active_content(&[("content-type".into(), "application/json".into())]));
+        assert!(!machine_active_content(&[("content-type".into(), "text/event-stream".into())]));
+        assert!(!machine_active_content(&[("content-type".into(), "application/x-tend-objects".into())]));
+        assert!(machine_active_content(&[("content-type".into(), "application/json".into()), ("content-type".into(), "text/javascript".into())]));
+        assert!(machine_active_content(&[("content-type".into(), "application/pdf".into())]));
     }
 
     #[test]
