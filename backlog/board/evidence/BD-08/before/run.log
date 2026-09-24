@@ -8,7 +8,7 @@ arrow-ends on desk (1440×1000, mouse)
   shot mouse-new-arrow-over-rank
   the outlines as the mouse drew a new arrow over rank: []
   FAIL mouse: drawing onto rank: exactly one outline, on rank (none)
-  the mouse's new arrow (board units): {"added":["s-f3m2i7"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the mouse's new arrow (board units): {"added":["s-9h4ilo"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   mouse: the new arrow is bound to rank, ending on its outline
   pointers mouse re-point and draw: {"events":24,"doubleClicks":0,"pointerTypes":["mouse"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0"],"widestContact":1}
   ok   the mouse's gestures reached the page as mouse pointer events
@@ -19,7 +19,7 @@ arrow-ends on desk (1440×1000, mouse)
   shot finger-new-arrow-over-rank
   the outlines as the finger drew a new arrow over rank: []
   FAIL finger: drawing onto rank: exactly one outline, on rank (none)
-  the finger's new arrow (board units): {"added":["s-w73nqm"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the finger's new arrow (board units): {"added":["s-pf8tld"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   finger: the new arrow is bound to rank, ending on its outline
   pointers finger re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the finger's gestures reached the page as touch pointer events
@@ -30,7 +30,7 @@ arrow-ends on desk (1440×1000, mouse)
   shot pen-new-arrow-over-rank
   the outlines as the pen drew a new arrow over rank: []
   FAIL pen: drawing onto rank: exactly one outline, on rank (none)
-  the pen's new arrow (board units): {"added":["s-kcfblo"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the pen's new arrow (board units): {"added":["s-qfl9zm"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   pen: the new arrow is bound to rank, ending on its outline
   pointers pen re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0","30/10"],"widestContact":1}
   ok   the pen's gestures reached the page as pen pointer events
@@ -42,7 +42,7 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   shot mouse-new-arrow-over-rank
   the outlines as the mouse drew a new arrow over rank: []
   FAIL mouse: drawing onto rank: exactly one outline, on rank (none)
-  the mouse's new arrow (board units): {"added":["s-9ekl4i"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the mouse's new arrow (board units): {"added":["s-6fa1q4"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   mouse: the new arrow is bound to rank, ending on its outline
   pointers mouse re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the mouse's gestures reached the page as mouse pointer events
@@ -53,7 +53,7 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   shot finger-new-arrow-over-rank
   the outlines as the finger drew a new arrow over rank: []
   FAIL finger: drawing onto rank: exactly one outline, on rank (none)
-  the finger's new arrow (board units): {"added":["s-7kjrl1"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the finger's new arrow (board units): {"added":["s-h52uh9"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   finger: the new arrow is bound to rank, ending on its outline
   pointers finger re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the finger's gestures reached the page as touch pointer events
@@ -64,7 +64,7 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   shot pen-new-arrow-over-rank
   the outlines as the pen drew a new arrow over rank: []
   FAIL pen: drawing onto rank: exactly one outline, on rank (none)
-  the pen's new arrow (board units): {"added":["s-zg4zmu"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the pen's new arrow (board units): {"added":["s-6xk9yu"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   pen: the new arrow is bound to rank, ending on its outline
   pointers pen re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["pen","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0","30/10"],"widestContact":2}
   ok   the pen's gestures reached the page as pen pointer events
@@ -76,7 +76,7 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   shot mouse-new-arrow-over-rank
   the outlines as the mouse drew a new arrow over rank: []
   FAIL mouse: drawing onto rank: exactly one outline, on rank (none)
-  the mouse's new arrow (board units): {"added":["s-3vr2jf"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the mouse's new arrow (board units): {"added":["s-u0p392"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   mouse: the new arrow is bound to rank, ending on its outline
   pointers mouse re-point and draw: {"events":22,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the mouse's gestures reached the page as mouse pointer events
@@ -87,7 +87,7 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   shot finger-new-arrow-over-rank
   the outlines as the finger drew a new arrow over rank: []
   FAIL finger: drawing onto rank: exactly one outline, on rank (none)
-  the finger's new arrow (board units): {"added":["s-mdlk9k"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the finger's new arrow (board units): {"added":["s-5c5c55"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   finger: the new arrow is bound to rank, ending on its outline
   pointers finger re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the finger's gestures reached the page as touch pointer events
@@ -98,7 +98,7 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   shot pen-new-arrow-over-rank
   the outlines as the pen drew a new arrow over rank: []
   FAIL pen: drawing onto rank: exactly one outline, on rank (none)
-  the pen's new arrow (board units): {"added":["s-xufsw4"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the pen's new arrow (board units): {"added":["s-db6afk"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   pen: the new arrow is bound to rank, ending on its outline
   pointers pen re-point and draw: {"events":20,"doubleClicks":0,"pointerTypes":["pen","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0","30/10"],"widestContact":2}
   ok   the pen's gestures reached the page as pen pointer events
@@ -125,3 +125,4 @@ FAIL arrow-ends on ipad-port: <base>/.cache/board-proof/arrow-ends/ipad-port.web
   - "then" wears a handle at each end under the pen
   - pen: drawing onto rank: exactly one outline, on rank (none)
 output: <base>/.cache/board-proof/arrow-ends
+exit 1

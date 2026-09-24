@@ -6,9 +6,12 @@ arrow-ends on desk (1440×1000, mouse)
   "then"'s end handles under the mouse (screen px): {"from":{"x":430.1000061035156,"y":425.6142883300781,"width":8.371429443359375,"height":8.371429443359375},"to":{"x":521.528564453125,"y":425.6142883300781,"width":8.3714599609375,"height":8.371429443359375}}
   ok   "then" wears a handle at each end under the mouse
   ok   "then" starts on rank's left side
+  shot mouse-then-over-intake
   shot mouse-then-over-deliver
   the outlines as the mouse walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.1875,"box":{"x":555.625,"y":43.625,"w":188.75,"h":88.75}}]]
   ok   mouse: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the mouse (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   mouse: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   mouse: over the bare sheet nothing is outlined
   ok   mouse: over deliver: exactly one outline, on deliver (deliver)
   ok   mouse: over deliver: the outline is 2 screen px wide (2.00)
@@ -25,7 +28,7 @@ arrow-ends on desk (1440×1000, mouse)
   ok   mouse: drawing onto rank: exactly one outline, on rank (rank)
   ok   mouse: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   mouse: drawing onto rank: the outline stands outside rank's outline
-  the mouse's new arrow (board units): {"added":["s-zg4h66"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the mouse's new arrow (board units): {"added":["s-c2k6qb"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   mouse: the new arrow is bound to rank, ending on its outline
   pointers mouse re-point and draw: {"events":63,"doubleClicks":0,"pointerTypes":["mouse"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0"],"widestContact":1}
   ok   the mouse's gestures reached the page as mouse pointer events
@@ -34,9 +37,12 @@ arrow-ends on desk (1440×1000, mouse)
   "then"'s end handles under the finger (screen px): {"from":{"x":427.6000061035156,"y":423.1142883300781,"width":13.371429443359375,"height":13.371429443359375},"to":{"x":519.028564453125,"y":423.1142883300781,"width":13.3714599609375,"height":13.371429443359375}}
   ok   "then" wears a handle at each end under the finger
   ok   "then" starts on rank's left side
+  shot finger-then-over-intake
   shot finger-then-over-deliver
   the outlines as the finger walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.1875,"box":{"x":555.625,"y":43.625,"w":188.75,"h":88.75}}]]
   ok   finger: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the finger (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   finger: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   finger: over the bare sheet nothing is outlined
   ok   finger: over deliver: exactly one outline, on deliver (deliver)
   ok   finger: over deliver: the outline is 2 screen px wide (2.00)
@@ -53,7 +59,7 @@ arrow-ends on desk (1440×1000, mouse)
   ok   finger: drawing onto rank: exactly one outline, on rank (rank)
   ok   finger: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   finger: drawing onto rank: the outline stands outside rank's outline
-  the finger's new arrow (board units): {"added":["s-tsg0sn"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the finger's new arrow (board units): {"added":["s-0s0wrg"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   finger: the new arrow is bound to rank, ending on its outline
   pointers finger re-point and draw: {"events":60,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the finger's gestures reached the page as touch pointer events
@@ -62,9 +68,12 @@ arrow-ends on desk (1440×1000, mouse)
   "then"'s end handles under the pen (screen px): {"from":{"x":427.6000061035156,"y":423.1142883300781,"width":13.371429443359375,"height":13.371429443359375},"to":{"x":519.028564453125,"y":423.1142883300781,"width":13.3714599609375,"height":13.371429443359375}}
   ok   "then" wears a handle at each end under the pen
   ok   "then" starts on rank's left side
+  shot pen-then-over-intake
   shot pen-then-over-deliver
   the outlines as the pen walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.1875,"box":{"x":555.625,"y":43.625,"w":188.75,"h":88.75}}]]
   ok   pen: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the pen (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   pen: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   pen: over the bare sheet nothing is outlined
   ok   pen: over deliver: exactly one outline, on deliver (deliver)
   ok   pen: over deliver: the outline is 2 screen px wide (2.00)
@@ -81,7 +90,7 @@ arrow-ends on desk (1440×1000, mouse)
   ok   pen: drawing onto rank: exactly one outline, on rank (rank)
   ok   pen: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   pen: drawing onto rank: the outline stands outside rank's outline
-  the pen's new arrow (board units): {"added":["s-ts66q9"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the pen's new arrow (board units): {"added":["s-wfupjg"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   pen: the new arrow is bound to rank, ending on its outline
   pointers pen re-point and draw: {"events":60,"doubleClicks":0,"pointerTypes":["mouse","pen"],"pressure":{"min":0.5,"max":0.5},"tilts":["0/0","30/10"],"widestContact":1}
   ok   the pen's gestures reached the page as pen pointer events
@@ -91,9 +100,12 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   "then"'s end handles under the mouse (screen px): {"from":{"x":419.86248779296875,"y":445.7625427246094,"width":8.2750244140625,"height":8.274993896484375},"to":{"x":504.86248779296875,"y":445.7625427246094,"width":8.27496337890625,"height":8.274993896484375}}
   ok   "then" wears a handle at each end under the mouse
   ok   "then" starts on rank's left side
+  shot mouse-then-over-intake
   shot mouse-then-over-deliver
   the outlines as the mouse walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.3529411764705883,"box":{"x":555.2941284179688,"y":43.29411697387695,"w":189.41175842285156,"h":89.4117660522461}}]]
   ok   mouse: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the mouse (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   mouse: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   mouse: over the bare sheet nothing is outlined
   ok   mouse: over deliver: exactly one outline, on deliver (deliver)
   ok   mouse: over deliver: the outline is 2 screen px wide (2.00)
@@ -110,7 +122,7 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   ok   mouse: drawing onto rank: exactly one outline, on rank (rank)
   ok   mouse: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   mouse: drawing onto rank: the outline stands outside rank's outline
-  the mouse's new arrow (board units): {"added":["s-6ltxnm"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the mouse's new arrow (board units): {"added":["s-b868hm"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   mouse: the new arrow is bound to rank, ending on its outline
   pointers mouse re-point and draw: {"events":61,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the mouse's gestures reached the page as mouse pointer events
@@ -119,9 +131,12 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   "then"'s end handles under the finger (screen px): {"from":{"x":417.36248779296875,"y":443.2625427246094,"width":13.2750244140625,"height":13.274993896484375},"to":{"x":502.36248779296875,"y":443.2625427246094,"width":13.27496337890625,"height":13.274993896484375}}
   ok   "then" wears a handle at each end under the finger
   ok   "then" starts on rank's left side
+  shot finger-then-over-intake
   shot finger-then-over-deliver
   the outlines as the finger walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.3529411764705883,"box":{"x":555.2941284179688,"y":43.29411697387695,"w":189.41175842285156,"h":89.4117660522461}}]]
   ok   finger: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the finger (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   finger: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   finger: over the bare sheet nothing is outlined
   ok   finger: over deliver: exactly one outline, on deliver (deliver)
   ok   finger: over deliver: the outline is 2 screen px wide (2.00)
@@ -138,7 +153,7 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   ok   finger: drawing onto rank: exactly one outline, on rank (rank)
   ok   finger: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   finger: drawing onto rank: the outline stands outside rank's outline
-  the finger's new arrow (board units): {"added":["s-z8357z"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the finger's new arrow (board units): {"added":["s-qc694o"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   finger: the new arrow is bound to rank, ending on its outline
   pointers finger re-point and draw: {"events":58,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the finger's gestures reached the page as touch pointer events
@@ -147,9 +162,12 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   "then"'s end handles under the pen (screen px): {"from":{"x":417.36248779296875,"y":443.2625427246094,"width":13.2750244140625,"height":13.274993896484375},"to":{"x":502.36248779296875,"y":443.2625427246094,"width":13.27496337890625,"height":13.274993896484375}}
   ok   "then" wears a handle at each end under the pen
   ok   "then" starts on rank's left side
+  shot pen-then-over-intake
   shot pen-then-over-deliver
   the outlines as the pen walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.3529411764705883,"box":{"x":555.2941284179688,"y":43.29411697387695,"w":189.41175842285156,"h":89.4117660522461}}]]
   ok   pen: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the pen (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   pen: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   pen: over the bare sheet nothing is outlined
   ok   pen: over deliver: exactly one outline, on deliver (deliver)
   ok   pen: over deliver: the outline is 2 screen px wide (2.00)
@@ -166,7 +184,7 @@ arrow-ends on ipad-land (1366×1024, touch and pen)
   ok   pen: drawing onto rank: exactly one outline, on rank (rank)
   ok   pen: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   pen: drawing onto rank: the outline stands outside rank's outline
-  the pen's new arrow (board units): {"added":["s-3r1sk8"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the pen's new arrow (board units): {"added":["s-esw3z6"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   pen: the new arrow is bound to rank, ending on its outline
   pointers pen re-point and draw: {"events":58,"doubleClicks":0,"pointerTypes":["pen","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0","30/10"],"widestContact":2}
   ok   the pen's gestures reached the page as pen pointer events
@@ -176,9 +194,12 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   "then"'s end handles under the mouse (screen px): {"from":{"x":172.0900115966797,"y":616.5814208984375,"width":8.277145385742188,"height":8.27716064453125},"to":{"x":257.23284912109375,"y":616.5814208984375,"width":8.277130126953125,"height":8.27716064453125}}
   ok   "then" wears a handle at each end under the mouse
   ok   "then" starts on rank's left side
+  shot mouse-then-over-intake
   shot mouse-then-over-deliver
   the outlines as the mouse walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.348993288590604,"box":{"x":555.302001953125,"y":43.3020133972168,"w":189.39596557617188,"h":89.3959732055664}}]]
   ok   mouse: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the mouse (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   mouse: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   mouse: over the bare sheet nothing is outlined
   ok   mouse: over deliver: exactly one outline, on deliver (deliver)
   ok   mouse: over deliver: the outline is 2 screen px wide (2.00)
@@ -195,7 +216,7 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   ok   mouse: drawing onto rank: exactly one outline, on rank (rank)
   ok   mouse: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   mouse: drawing onto rank: the outline stands outside rank's outline
-  the mouse's new arrow (board units): {"added":["s-egs7jz"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the mouse's new arrow (board units): {"added":["s-7i67nm"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   mouse: the new arrow is bound to rank, ending on its outline
   pointers mouse re-point and draw: {"events":61,"doubleClicks":0,"pointerTypes":["mouse","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the mouse's gestures reached the page as mouse pointer events
@@ -204,9 +225,12 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   "then"'s end handles under the finger (screen px): {"from":{"x":169.5900115966797,"y":614.0814208984375,"width":13.277145385742188,"height":13.27716064453125},"to":{"x":254.73287963867188,"y":614.0814208984375,"width":13.277130126953125,"height":13.27716064453125}}
   ok   "then" wears a handle at each end under the finger
   ok   "then" starts on rank's left side
+  shot finger-then-over-intake
   shot finger-then-over-deliver
   the outlines as the finger walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.348993288590604,"box":{"x":555.302001953125,"y":43.3020133972168,"w":189.39596557617188,"h":89.3959732055664}}]]
   ok   finger: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the finger (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   finger: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   finger: over the bare sheet nothing is outlined
   ok   finger: over deliver: exactly one outline, on deliver (deliver)
   ok   finger: over deliver: the outline is 2 screen px wide (2.00)
@@ -223,7 +247,7 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   ok   finger: drawing onto rank: exactly one outline, on rank (rank)
   ok   finger: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   finger: drawing onto rank: the outline stands outside rank's outline
-  the finger's new arrow (board units): {"added":["s-d5l9w7"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the finger's new arrow (board units): {"added":["s-fii8tp"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   finger: the new arrow is bound to rank, ending on its outline
   pointers finger re-point and draw: {"events":58,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
   ok   the finger's gestures reached the page as touch pointer events
@@ -232,9 +256,12 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   "then"'s end handles under the pen (screen px): {"from":{"x":169.5900115966797,"y":614.0814208984375,"width":13.277145385742188,"height":13.27716064453125},"to":{"x":254.73287963867188,"y":614.0814208984375,"width":13.277130126953125,"height":13.27716064453125}}
   ok   "then" wears a handle at each end under the pen
   ok   "then" starts on rank's left side
+  shot pen-then-over-intake
   shot pen-then-over-deliver
   the outlines as the pen walked "then"'s end over intake, the bare sheet and deliver: [[],[],[{"id":"deliver","tag":"ellipse","strokeWidth":2.348993288590604,"box":{"x":555.302001953125,"y":43.3020133972168,"w":189.39596557617188,"h":89.3959732055664}}]]
   ok   pen: over intake, which the other end holds, nothing is outlined
+  "then"'s ends mid-drag over intake, under the pen (board units): {"from":{"x":200,"y":88},"to":{"x":300,"y":88}}
+  ok   pen: over intake (refused) "then" is drawn as it stands, still ending on rank
   ok   pen: over the bare sheet nothing is outlined
   ok   pen: over deliver: exactly one outline, on deliver (deliver)
   ok   pen: over deliver: the outline is 2 screen px wide (2.00)
@@ -251,12 +278,13 @@ arrow-ends on ipad-port (1024×1366, touch and pen)
   ok   pen: drawing onto rank: exactly one outline, on rank (rank)
   ok   pen: drawing onto rank: the outline is 2 screen px wide (2.00)
   ok   pen: drawing onto rank: the outline stands outside rank's outline
-  the pen's new arrow (board units): {"added":["s-fc85yf"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
+  the pen's new arrow (board units): {"added":["s-pcghxj"],"ends":{"from":{"x":200,"y":340},"to":{"x":300,"y":88}}}
   ok   pen: the new arrow is bound to rank, ending on its outline
   pointers pen re-point and draw: {"events":58,"doubleClicks":0,"pointerTypes":["pen","touch"],"pressure":{"min":0.5,"max":1},"tilts":["0/0","30/10"],"widestContact":2}
   ok   the pen's gestures reached the page as pen pointer events
 
-PASS arrow-ends on desk: <repo>/.cache/board-proof/arrow-ends/desk.webm, 12 screenshots
-PASS arrow-ends on ipad-land: <repo>/.cache/board-proof/arrow-ends/ipad-land.webm, 12 screenshots
-PASS arrow-ends on ipad-port: <repo>/.cache/board-proof/arrow-ends/ipad-port.webm, 12 screenshots
+PASS arrow-ends on desk: <repo>/.cache/board-proof/arrow-ends/desk.webm, 15 screenshots
+PASS arrow-ends on ipad-land: <repo>/.cache/board-proof/arrow-ends/ipad-land.webm, 15 screenshots
+PASS arrow-ends on ipad-port: <repo>/.cache/board-proof/arrow-ends/ipad-port.webm, 15 screenshots
 output: <repo>/.cache/board-proof/arrow-ends
+exit 0

@@ -33,6 +33,16 @@
         }
       ]
     ],
+    "\"then\"'s ends mid-drag over intake, under the mouse (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 300,
+        "y": 88
+      }
+    },
     "\"then\"'s ends after the mouse re-point (board units)": {
       "from": {
         "x": 200,
@@ -68,7 +78,7 @@
     ],
     "the mouse's new arrow (board units)": {
       "added": [
-        "s-6ltxnm"
+        "s-b868hm"
       ],
       "ends": {
         "from": {
@@ -128,6 +138,16 @@
         }
       ]
     ],
+    "\"then\"'s ends mid-drag over intake, under the finger (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 300,
+        "y": 88
+      }
+    },
     "\"then\"'s ends after the finger re-point (board units)": {
       "from": {
         "x": 200,
@@ -163,7 +183,7 @@
     ],
     "the finger's new arrow (board units)": {
       "added": [
-        "s-z8357z"
+        "s-qc694o"
       ],
       "ends": {
         "from": {
@@ -222,6 +242,16 @@
         }
       ]
     ],
+    "\"then\"'s ends mid-drag over intake, under the pen (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 300,
+        "y": 88
+      }
+    },
     "\"then\"'s ends after the pen re-point (board units)": {
       "from": {
         "x": 200,
@@ -257,7 +287,7 @@
     ],
     "the pen's new arrow (board units)": {
       "added": [
-        "s-3r1sk8"
+        "s-esw3z6"
       ],
       "ends": {
         "from": {
@@ -292,16 +322,19 @@
   "video": "ipad-land.webm",
   "shots": [
     "ipad-land--01-mouse-then-picked.png",
-    "ipad-land--02-mouse-then-over-deliver.png",
-    "ipad-land--03-mouse-then-on-deliver.png",
-    "ipad-land--04-mouse-new-arrow-over-rank.png",
-    "ipad-land--05-finger-then-picked.png",
-    "ipad-land--06-finger-then-over-deliver.png",
-    "ipad-land--07-finger-then-on-deliver.png",
-    "ipad-land--08-finger-new-arrow-over-rank.png",
-    "ipad-land--09-pen-then-picked.png",
-    "ipad-land--10-pen-then-over-deliver.png",
-    "ipad-land--11-pen-then-on-deliver.png",
-    "ipad-land--12-pen-new-arrow-over-rank.png"
+    "ipad-land--02-mouse-then-over-intake.png",
+    "ipad-land--03-mouse-then-over-deliver.png",
+    "ipad-land--04-mouse-then-on-deliver.png",
+    "ipad-land--05-mouse-new-arrow-over-rank.png",
+    "ipad-land--06-finger-then-picked.png",
+    "ipad-land--07-finger-then-over-intake.png",
+    "ipad-land--08-finger-then-over-deliver.png",
+    "ipad-land--09-finger-then-on-deliver.png",
+    "ipad-land--10-finger-new-arrow-over-rank.png",
+    "ipad-land--11-pen-then-picked.png",
+    "ipad-land--12-pen-then-over-intake.png",
+    "ipad-land--13-pen-then-over-deliver.png",
+    "ipad-land--14-pen-then-on-deliver.png",
+    "ipad-land--15-pen-new-arrow-over-rank.png"
   ]
 }

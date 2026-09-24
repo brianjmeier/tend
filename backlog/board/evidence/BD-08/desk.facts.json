@@ -33,6 +33,16 @@
         }
       ]
     ],
+    "\"then\"'s ends mid-drag over intake, under the mouse (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 300,
+        "y": 88
+      }
+    },
     "\"then\"'s ends after the mouse re-point (board units)": {
       "from": {
         "x": 200,
@@ -68,7 +78,7 @@
     ],
     "the mouse's new arrow (board units)": {
       "added": [
-        "s-zg4h66"
+        "s-c2k6qb"
       ],
       "ends": {
         "from": {
@@ -127,6 +137,16 @@
         }
       ]
     ],
+    "\"then\"'s ends mid-drag over intake, under the finger (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 300,
+        "y": 88
+      }
+    },
     "\"then\"'s ends after the finger re-point (board units)": {
       "from": {
         "x": 200,
@@ -162,7 +182,7 @@
     ],
     "the finger's new arrow (board units)": {
       "added": [
-        "s-tsg0sn"
+        "s-0s0wrg"
       ],
       "ends": {
         "from": {
@@ -222,6 +242,16 @@
         }
       ]
     ],
+    "\"then\"'s ends mid-drag over intake, under the pen (board units)": {
+      "from": {
+        "x": 200,
+        "y": 88
+      },
+      "to": {
+        "x": 300,
+        "y": 88
+      }
+    },
     "\"then\"'s ends after the pen re-point (board units)": {
       "from": {
         "x": 200,
@@ -257,7 +287,7 @@
     ],
     "the pen's new arrow (board units)": {
       "added": [
-        "s-ts66q9"
+        "s-wfupjg"
       ],
       "ends": {
         "from": {
@@ -292,16 +322,19 @@
   "video": "desk.webm",
   "shots": [
     "desk--01-mouse-then-picked.png",
-    "desk--02-mouse-then-over-deliver.png",
-    "desk--03-mouse-then-on-deliver.png",
-    "desk--04-mouse-new-arrow-over-rank.png",
-    "desk--05-finger-then-picked.png",
-    "desk--06-finger-then-over-deliver.png",
-    "desk--07-finger-then-on-deliver.png",
-    "desk--08-finger-new-arrow-over-rank.png",
-    "desk--09-pen-then-picked.png",
-    "desk--10-pen-then-over-deliver.png",
-    "desk--11-pen-then-on-deliver.png",
-    "desk--12-pen-new-arrow-over-rank.png"
+    "desk--02-mouse-then-over-intake.png",
+    "desk--03-mouse-then-over-deliver.png",
+    "desk--04-mouse-then-on-deliver.png",
+    "desk--05-mouse-new-arrow-over-rank.png",
+    "desk--06-finger-then-picked.png",
+    "desk--07-finger-then-over-intake.png",
+    "desk--08-finger-then-over-deliver.png",
+    "desk--09-finger-then-on-deliver.png",
+    "desk--10-finger-new-arrow-over-rank.png",
+    "desk--11-pen-then-picked.png",
+    "desk--12-pen-then-over-intake.png",
+    "desk--13-pen-then-over-deliver.png",
+    "desk--14-pen-then-on-deliver.png",
+    "desk--15-pen-new-arrow-over-rank.png"
   ]
 }
