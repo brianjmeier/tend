@@ -1,0 +1,97 @@
+# AG-03 capture output: the driver's printed facts per frame. Desktop frames from the first world; phone frames from the third (after the phone menu fix and a rebuilt phone page). Failed attempts' logs are kept.
+
+## desktop-light drv-desktop-light-1790209788641.log
+07 workers picker default {"label":"Provider: claude-code","title":"claude-code","mark":"claude-code"}
+07 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+08 landed {"id":"sess-2051c376-2785","ws":{"mode":"isolated","cwd":"/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run/xdg/state/tend/workers/workspaces/e29d11ae-5724-4606-ae9a-bf39def75249/checkout","repository":"sandbox","branch":"main"}}
+08 worker conversation {"label":"Provider: Pi","title":"Pi","line":"Switch after this turn settles Fake Pi high","notes":[]}
+09 board.patch {"status":200,"body":{}}
+09 regions []
+ERROR locator.waitFor: Timeout 20000ms exceeded.
+[2m  - waiting for getByRole('button', { name: 'Delegate…' }) to be visible[22m
+
+
+## desktop-light drv-desktop-light-1790209628380.log
+01 picker default {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
+02 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed | fake-agent | Installed | Acme agent | H | House agent | House agent is not signed in: run `house login` in a terminal. | K | Kimi CLI | Kimi CLI is not installed: "kimi" is not on the launch PATH — install it with `uv tool install kimi-cli`.
+02 blocked ["House agent","Kimi CLI"]
+02 checked ["Pi"]
+02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
+03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+06 palette intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
+07 board.patch {"status":200,"body":{}}
+07 delegate intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""} name: rank the open PRs by project
+07 delegated conversation {"label":"Provider: Claude Code","title":"Claude Code","line":"Sonnet high","linked":"proof › rank the open PRs by pr…"}
+
+## desktop-dark drv-desktop-dark-1790210051757.log
+07 board.patch {"status":200,"body":{}}
+07 delegate intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""} name: rank the open PRs by project (desktop dark)
+07 delegated conversation {"label":"Provider: Claude Code","title":"Claude Code","line":"Sonnet high","linked":"proof › rank the open PRs by pr…"}
+
+## desktop-dark drv-desktop-dark-1790210016208.log
+07 board.patch {"status":400,"body":{"error":{"message":"ops[0] (add): the board already holds a shape \"ag03-box\"."}}}
+ERROR locator.waitFor: Timeout 20000ms exceeded.
+[2m  - waiting for locator('main[aria-label=Stage]').locator('[data-board]').getByText('rank the open PRs by project (desktop dark)', { exact: true }).first() to be visible[22m
+
+
+## desktop-dark drv-desktop-dark-1790209848331.log
+07 workers picker default {"label":"Provider: claude-code","title":"claude-code","mark":"claude-code"}
+07 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+08 landed {"id":"sess-edcc43a6-9d99","ws":{"mode":"isolated","cwd":"/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run/xdg/state/tend/workers/workspaces/6a3a1cf9-0bb5-4db8-a055-96b18f784b70/checkout","repository":"sandbox","branch":"main"}}
+08 worker conversation {"label":"Provider: Pi","title":"Pi","line":"Switch after this turn settles Fake Pi high","notes":[]}
+09 board.patch {"status":200,"body":{}}
+09 regions []
+ERROR locator.waitFor: Timeout 20000ms exceeded.
+[2m  - waiting for getByRole('button', { name: 'Delegate…' }) to be visible[22m
+
+
+## desktop-dark drv-desktop-dark-1790209674636.log
+01 picker default {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
+02 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed | fake-agent | Installed | Acme agent | H | House agent | House agent is not signed in: run `house login` in a terminal. | K | Kimi CLI | Kimi CLI is not installed: "kimi" is not on the launch PATH — install it with `uv tool install kimi-cli`.
+02 blocked ["House agent","Kimi CLI"]
+02 checked ["Pi"]
+02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
+03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+06 palette intake picker {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
+07 board.patch {"status":200,"body":{}}
+ERROR locator.waitFor: Timeout 20000ms exceeded.
+[2m  - waiting for getByRole('button', { name: 'Delegate…' }) to be visible[22m
+
+
+## phone-light drv-phone-light-1790211005365.log
+paired in /tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run/shots/phone-profile
+01 picker default {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
+02 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed | fake-agent | Installed | Acme agent | H | House agent | House agent is not signed in: run `house login` in a terminal. | K | Kimi CLI | Kimi CLI is not installed: "kimi" is not on the launch PATH — install it with `uv tool install kimi-cli`.
+02 blocked ["House agent","Kimi CLI"]
+02 checked ["Pi"]
+02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
+03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+
+## phone-light drv-phone-light-1790211051420.log
+07 workers picker default {"label":"Provider: claude-code","title":"claude-code","mark":"claude-code"}
+07 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+08 landed {"id":"sess-6d4e345d-452b","ws":{"mode":"isolated","cwd":"/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run/xdg/state/tend/workers/workspaces/33ee93ec-abc1-4806-b586-55fe1e0499dd/checkout","repository":"sandbox","branch":"main"}}
+08 worker conversation {"label":"Provider: Pi","title":"Pi","line":"Switch after this turn settles Fake Pi high context 210 / 100k (0%) · cost $0.01 · cache 44%","notes":[]}
+
+## phone-dark drv-phone-dark-1790211028447.log
+01 picker default {"label":"Provider: pi","title":"pi","mark":"pi","text":""}
+02 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed | fake-agent | Installed | Acme agent | H | House agent | House agent is not signed in: run `house login` in a terminal. | K | Kimi CLI | Kimi CLI is not installed: "kimi" is not on the launch PATH — install it with `uv tool install kimi-cli`.
+02 blocked ["House agent","Kimi CLI"]
+02 checked ["Pi"]
+02 after pressing Kimi {"label":"Provider: Pi","title":"Pi","mark":"pi","text":""} menu open: 1
+03 picked {"label":"Provider: Codex","title":"Codex","mark":"codex","text":""}
+04 conversation {"label":"Provider: Codex","title":"Codex","line":"gpt-5.3-codex medium","notes":[]}
+
+## phone-dark drv-phone-dark-1790211076560.log
+07 workers picker default {"label":"Provider: claude-code","title":"claude-code","mark":"claude-code"}
+07 rows Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+08 landed {"id":"sess-0942e2cc-9fa2","ws":{"mode":"isolated","cwd":"/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run/xdg/state/tend/workers/workspaces/9f9097b4-77e4-477b-b5a4-d46caa972f33/checkout","repository":"sandbox","branch":"main"}}
+08 worker conversation {"label":"Provider: Pi","title":"Pi","line":"Switch after this turn settles Fake Pi high context 210 / 100k (0%) · cost $0.01 · cache 44%","notes":[]}
+

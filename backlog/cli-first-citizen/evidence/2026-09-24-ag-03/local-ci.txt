@@ -1,0 +1,33 @@
+Local CI for AG-03 (branch claude/ag03-pick-program-at-start, stacked on claude/ag04-revive-refusal-cause), 2026-09-24, bun 1.4.2.
+
+check-types (core, ui, examples): clean.
+check-deps (boundaries: 791 modules; runtime ownership: 163 daemon modules): clean.
+
+Affected suites, run from the worktree:
+  packages/kit, packages/renderer/src/{sessions,contexts,client}, packages/renderer/src/boards/board-stream.test.ts, packages/protocol: 940 pass, 3 fail
+  apps/daemon/src/{sessions,transport,state,machines}: 1555 pass, 14 fail (under six parallel runs)
+  apps/daemon/src/machines alone: 810 pass, 3 fail
+  apps/daemon/src/contexts/context-hosting.test.ts: 152 pass, 1 fail
+  apps/daemon/src/conversations/conversation-host.test.ts: 218 pass, 1 fail (+ the new contextPrograms test: pass)
+  packages/renderer/src/contexts/tend-view-runtime.test.ts alone: 13 pass, 0 fail
+
+Whole suite (bun run test, all shards, while the proof capture ran beside it): exit 1
+  core 2622 pass 5 fail · ui 1997 pass 2 fail · examples 1436 pass 2 fail · contexts 674 pass 2 fail · machines 809 pass 4 fail
+
+Every failure is a known sandbox failure, shown failing identically on the base branch (a detached worktree of origin/claude/ag04-revive-refusal-cause) or passing alone:
+  root ignores chmod:
+    conversation-host "accepted kill stays successful when source cleanup fails and reconciliation retries it" — fails on base
+    context-hosting "an unreadable context source stays framed and retains its activation while healthy contexts run" — fails on base
+    contexts "discoverContextDirectories > an unreadable root is a loud failure, never an empty board"
+    resting-transcript "a permission failure refuses rather than passing for an empty history" — fails on base
+    lifecycle fixture "real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry" — fails on base
+  no systemd / ssh login profile prints (nvm):
+    machines "systemd accepts the rendered lock-first reconstruction unit", "remote attach uses the user's existing login environment without changing it", "a remote daemon runs in the user's existing login environment without changing it" — the same 3 fail on base (base: 809 pass, 3 fail)
+  git 2.43 grep order:
+    desk-backend "grep finds the lines holding the words …" — fails on base
+  load timeouts that pass alone:
+    ui "the complete view runtime surface" (3 tests): 13 pass 0 fail alone
+    daemon-sidecar "remote manifest startup failures happen before server publication": pass alone
+    machines' 5 s deadline tests (11 more under the six-way parallel run): 810 pass 3 fail alone
+    conversation-host "an ask leaves the queue only when the transport accepts the answer": pass alone
+    worker-desk "LSP going off keeps the very buffer …": pass alone
