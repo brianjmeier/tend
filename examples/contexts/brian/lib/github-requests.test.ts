@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ContextRequest, Tend } from "tend";
 import { requestTestKit } from "tend/testing";
 
-import { answerGitHubRequests, routedGitHubRunner } from "./github-requests";
+import { answerGitHubRequests, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
 import { createManagedCommandRunner, type ManagedCommandRunner } from "./managed-command";
 
 const policy = { workers: "workers", repository: "brian/tend" };
@@ -27,7 +27,7 @@ const coordinated = (kit: ReturnType<typeof requestTestKit>) => {
 				return result;
 			},
 			list: async (input?: Parameters<typeof source.list>[0]) => {
-				await answered.promise;
+				if (input?.id !== undefined) await answered.promise;
 				return source.list(input);
 			},
 		},
@@ -53,14 +53,90 @@ describe("Workers' GitHub request to PRs", () => {
 		expect(kit.standing).toEqual([]);
 	});
 
-	test("the monitor's exact checks read is admitted", async () => {
+	test("the monitor's checks read uses PRs' configured repository, not its workspace", async () => {
 		const kit = requestTestKit({ contexts: ["workers", "prs"] });
 		const c = coordinated(kit);
-		const waiting = routedGitHubRunner(c.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }).run(checks);
+		const runner = createManagedCommandRunner({ requests: c.requests, manage: (start) => start().result }, { githubRequests: { to: "prs" } });
+		const waiting = runner.run(checks, { cwd: "/tmp/foreign-repository", source: "monitor" });
 		await c.opened.promise;
-		await answerGitHubRequests(kit.handle("prs"), kit.props("prs").requests, { run: async () => ({ exitCode: 0, stdout: "[]", stderr: "" }) }, policy);
+		const executed: Array<{ argv: string[]; cwd: string | undefined }> = [];
+		await answerGitHubRequests(kit.handle("prs"), kit.props("prs").requests, { run: async (argv, options) => {
+			executed.push({ argv: [...argv], cwd: options?.cwd });
+			return { exitCode: 0, stdout: "[]", stderr: "" };
+		} }, policy);
 		c.answered.release();
 		expect(await waiting).toMatchObject({ stdout: "[]" });
+		expect(executed).toEqual([{ argv: ["gh", "pr", "checks", "42", "--repo", "brian/tend", "--json", "name,state"], cwd: undefined }]);
+	});
+
+	test("recovery forgets an interrupted read only after it is answered, and leaves an active waiter its answer", async () => {
+		const kit = requestTestKit({ contexts: ["workers", "prs"] });
+		const first = coordinated(kit);
+		const controller = new AbortController();
+		const interrupted = routedGitHubRunner(first.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, async () => {}, controller.signal).run(view);
+		await first.opened.promise;
+		const firstId = kit.standing[0]!.id;
+		controller.abort();
+		first.answered.release();
+		await expect(interrupted).rejects.toThrow("activation ended");
+		await recoverGitHubRequests(kit.handle("workers"), "prs");
+		expect(kit.standing.map((request) => request.id)).toContain(firstId);
+		await kit.handle("prs").settle({ id: firstId, result: { exitCode: 0, stdout: "old", stderr: "" } });
+		await recoverGitHubRequests(kit.handle("workers"), "prs");
+		expect(kit.standing).toEqual([]);
+
+		const second = coordinated(kit);
+		const active = routedGitHubRunner(second.requests, "prs", { run: async () => { throw new Error("local gh ran"); } }).run(view);
+		await second.opened.promise;
+		const secondId = kit.standing[0]!.id;
+		await kit.handle("prs").settle({ id: secondId, result: { exitCode: 0, stdout: "new", stderr: "" } });
+		await recoverGitHubRequests(kit.handle("workers"), "prs");
+		expect(kit.standing.map((request) => request.id)).toContain(secondId);
+		second.answered.release();
+		expect(await active).toMatchObject({ stdout: "new" });
+		expect(kit.standing).toEqual([]);
+	});
+
+	test("recovery cannot take an answer while open is still returning to its caller", async () => {
+		const kit = requestTestKit({ contexts: ["workers", "prs"] });
+		const source = kit.handle("workers");
+		const opened = gate();
+		const returnOpen = gate();
+		const requests = {
+			...source,
+			open: async (input: Parameters<typeof source.open>[0]) => {
+				const answer = await source.open(input);
+				opened.release();
+				await returnOpen.promise;
+				return answer;
+			},
+		};
+		const waiting = routedGitHubRunner(requests, "prs", { run: async () => { throw new Error("local gh ran"); } }, async () => {}).run(view);
+		await opened.promise;
+		const id = kit.standing[0]!.id;
+		await kit.handle("prs").settle({ id, result: { exitCode: 0, stdout: "early", stderr: "" } });
+		await recoverGitHubRequests(kit.handle("workers"), "prs");
+		expect(kit.standing.map((request) => request.id)).toContain(id);
+		returnOpen.release();
+		expect(await waiting).toMatchObject({ stdout: "early" });
+		expect(kit.standing).toEqual([]);
+	});
+
+	test("a timed-out read stays pending while PRs is away and is recovered after PRs answers", async () => {
+		const kit = requestTestKit({ contexts: ["workers", "prs"] });
+		let now = 0;
+		const runner = routedGitHubRunner(
+			kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } },
+			async () => { now = 180_001; }, undefined, () => now,
+		);
+		await expect(runner.run(view)).rejects.toThrow("still pending after 3 minutes");
+		expect(kit.standing).toMatchObject([{ outcome: { state: "pending" } }]);
+		const id = kit.standing[0]!.id;
+		await recoverGitHubRequests(kit.handle("workers"), "prs");
+		expect(kit.standing.map((request) => request.id)).toContain(id);
+		await kit.handle("prs").settle({ id, result: { exitCode: 0, stdout: "late", stderr: "" } });
+		await recoverGitHubRequests(kit.handle("workers"), "prs");
+		expect(kit.standing).toEqual([]);
 	});
 
 	test("an oversized answer is refused explicitly and forgotten", async () => {
@@ -99,6 +175,7 @@ describe("Workers' GitHub request to PRs", () => {
 			["gh", "api", "user"],
 			["gh", "pr", "comment", "42", "--body", "post"],
 			[...view.slice(0, 5), "somebody/private", ...view.slice(6)],
+			["gh", "pr", "checks", "42", "--repo", "somebody/private", "--json", "name,state"],
 			[...view, "--jq", "."],
 			["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number,headRefName,author,state,body"],
 		];

@@ -29,6 +29,7 @@ import { opt } from "./lib/decode";
 import { boundedProse } from "./lib/durable-file";
 import { quietly } from "./lib/errors";
 import { createManagedCommandRunner } from "./lib/managed-command";
+import { recoverGitHubRequests } from "./lib/github-requests";
 import { deliverMessage, deliveryOf } from "./messaging/message-delivery";
 import { createMonitorActions } from "./monitors/monitor-actions";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
@@ -319,6 +320,10 @@ export const createWorkersContext = (
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
+				/* A retired or timed-out read leaves its pending request with PRs.
+				 * Once PRs answers, this sender drops that answer without taking it
+				 * from a waiter still running in this activation. */
+				await quietly(recoverGitHubRequests(tend.requests, prsId));
 				await babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
