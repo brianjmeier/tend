@@ -1017,11 +1017,21 @@ describe("the pen", () => {
       expect(fromOnC.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { from: "C" } }] })
       const fromOnSheet = drag(w, "from", [{ x: 60, y: 90 }, { x: 40, y: 150 }])
       expect(fromOnSheet.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { from: { x: 40, y: 150 } } }] })
-      /* Esc mid-drag: the gesture is gone, and the release sends nothing. */
-      const cancelled = penCancel(drag(w, "to", [{ x: 240, y: 220 }]).held)
-      expect(bindTargetOf(cancelled)).toBeUndefined()
-      expect(previewOf(cancelled, w)).toEqual([])
-      expect(penUp("select", cancelled, w, { x: 240, y: 220 })).toEqual({ kind: "none" })
+      /* Esc mid-drag, over C with a bind standing: the pointer is still
+         down, so the moves and the release that follow reach the pen with
+         the cancelled gesture. They draw nothing, outline nothing and send
+         nothing, though the same release without the Esc binds C. The key
+         wiring itself (Escape in the canvas cancels the held gesture) is
+         BoardCanvas.test.tsx's "Esc mid-drag drops the re-point". */
+      const standing = drag(w, "to", [{ x: 210, y: 60 }, { x: 240, y: 220 }]).held
+      expect(penUp("select", standing, w, { x: 245, y: 222 })).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: "C" } }] })
+      let afterEsc = penCancel(standing)
+      for (const point of [{ x: 242, y: 221 }, { x: 245, y: 222 }]) {
+        afterEsc = penMove(afterEsc, w, point)
+        expect(bindTargetOf(afterEsc)).toBeUndefined()
+        expect(previewOf(afterEsc, w)).toEqual([])
+      }
+      expect(penUp("select", afterEsc, w, { x: 245, y: 222 })).toEqual({ kind: "none" })
     })
 
     test("mid-drag the arrow is drawn with its end where it would land: at the target, or at the pointer", () => {
@@ -1079,6 +1089,33 @@ describe("the pen", () => {
       expect(bindTargetOf(fromOnB.held)).toBeUndefined()
       expect(fromOnB.up).toEqual({ kind: "none" })
       expect(bindAt(w, { x: 50, y: 20 }, "ab", "A")).toEqual({ kind: "refused" })
+    })
+
+    test("while refused, the arrow is drawn as the release will leave it: unchanged, not ended at the pointer", () => {
+      const bends = [{ x: 150, y: -40 }, { x: 180, y: -40 }]
+      /* A free end sheds an auto route (routed again for where it goes);
+         a hand route keeps its points; a plain arrow just moves its end. */
+      const endpointPreview = (line: BoardShape, to: { x: number; y: number }): BoardShape => {
+        if (line.kind === "arrow" && line.route === "auto") {
+          const { points: _route, ...rest } = line
+          return { ...rest, to }
+        }
+        return { ...line, to } as BoardShape
+      }
+      for (const line of [ab, { ...ab, points: bends, route: "auto" as const }, { ...ab, points: bends, route: "hand" as const }]) {
+        const w = endsWorld(line)
+        const onA = drag(w, "to", [{ x: 150, y: 80 }, { x: 50, y: 20 }])
+        expect(previewOf(onA.held, w)).toEqual([line])
+        expect(onA.up).toEqual({ kind: "none" })
+        const fromOnB = drag(w, "from", [{ x: 150, y: 80 }, { x: 240, y: 20 }])
+        expect(previewOf(fromOnB.held, w)).toEqual([line])
+        expect(fromOnB.up).toEqual({ kind: "none" })
+        /* Carried on past the refused shape, the end follows the pointer
+           again, and the release lands where it is drawn. */
+        const past = drag(w, "to", [{ x: 150, y: 80 }, { x: 50, y: 20 }, { x: 50, y: 120 }])
+        expect(previewOf(past.held, w)).toEqual([endpointPreview(line, { x: 50, y: 120 })])
+        expect(past.up).toEqual({ kind: "patch", ops: [{ op: "set", id: "ab", fields: { to: { x: 50, y: 120 } } }] })
+      }
     })
 
     test("a hand route keeps its points and only the moved end changes; an auto route is drawn without its old route", () => {

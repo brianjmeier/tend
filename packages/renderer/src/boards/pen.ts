@@ -761,7 +761,9 @@ export type Gesture =
   /** One end of the selected arrow or line dragged (BD-08). It stays bound
    *  until the pointer has travelled `slop` board units from the press (the
    *  pointer's END_SLOP_PX on screen); from then on the end stands at `to`,
-   *  and `target` is the shape it would bind to there, if any. */
+   *  and `target` is the shape it would bind to there, if any. `refused`
+   *  while `to` is over the shape the other end holds: the release will
+   *  leave the arrow as it is, so it is drawn as it is. */
   | {
       kind: "endpoint"
       id: string
@@ -772,6 +774,7 @@ export type Gesture =
       slop: number
       detached: boolean
       target?: string
+      refused?: true
     }
 
 export const IDLE: Gesture = { kind: "idle" }
@@ -896,8 +899,9 @@ const endMoved = (gesture: EndGesture, world: PenWorld, at: BoardPoint): EndGest
   const to = grabbed(gesture, at)
   const line = world.shapes.find((shape) => shape.id === gesture.id)
   const bind = bindAt(world, to, gesture.id, line !== undefined && isLine(line) ? line[OTHER_END[gesture.end]] : undefined)
-  const { target: _old, ...rest } = gesture
-  return { ...rest, to, detached, ...(bind.kind === "shape" ? { target: bind.id } : {}) }
+  const { target: _target, refused: _refused, ...rest } = gesture
+  const over = bind.kind === "shape" ? { target: bind.id } : bind.kind === "refused" ? { refused: true as const } : {}
+  return { ...rest, to, detached, ...over }
 }
 
 /** The line with the dragged end where the gesture stands: bound to its
@@ -1209,10 +1213,9 @@ export const penUp = (
       if (!standing.detached) return { kind: "none" }
       const line = world.shapes.find((shape) => shape.id === gesture.id)
       if (line === undefined || !isLine(line)) return { kind: "none" }
-      const bind = bindAt(world, standing.to, line.id, line[OTHER_END[gesture.end]])
       /* Onto the shape the other end holds: refused, the arrow unchanged. */
-      if (bind.kind === "refused") return { kind: "none" }
-      const anchor: BoardAnchor = bind.kind === "shape" ? bind.id : standing.to
+      if (standing.refused) return { kind: "none" }
+      const anchor: BoardAnchor = standing.target ?? standing.to
       if (typeof anchor === "string" && anchor === line[gesture.end]) return { kind: "none" }
       return { kind: "patch", ops: [{ op: "set", id: line.id, fields: { [gesture.end]: anchor } }] }
     }
@@ -1286,8 +1289,9 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
     case "endpoint": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || !isLine(shape)) return []
-      /* Still bound: the arrow as it stands. */
-      return [gesture.detached ? endRepointed(shape, gesture) : shape]
+      /* Still bound, or over the shape the other end holds (refused): the
+         arrow as it stands, which is what the release leaves. */
+      return [gesture.detached && gesture.refused === undefined ? endRepointed(shape, gesture) : shape]
     }
     case "resize": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
