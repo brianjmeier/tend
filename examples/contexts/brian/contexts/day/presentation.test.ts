@@ -38,6 +38,7 @@ const draw: DayDrawLike = {
   workers: [intake, decoder, review, readPath],
   wrapUp: { span: { start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T20:00:00Z") }, isOnRail: true, timeLabel: "16:00", state: "resting", headline: "writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" }, menu: [] },
   corner: NO_CORNER,
+  log: { count: 0, day: "2026-09-21", dayLabel: "Mon 21 Sep", filters: [], lines: [], earlier: { day: "", label: "Earlier day", reason: "Nothing is logged before Mon 21 Sep." }, later: { day: "", label: "Later day", reason: "This is today." } },
 }
 
 describe("the workers' lane is the comparator's order, split between the clock and the foot", () => {

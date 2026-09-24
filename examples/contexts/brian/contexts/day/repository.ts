@@ -1,9 +1,10 @@
-// repository.ts — where a block's worker would start: the workspace a delegate request demands (`lib/delegate-requests`), resolved deterministically — the repository attached to the block by hand, else its ticket's as the publisher published it, else the project holding that ticket's, else a project's own, else Day's setting; a block named by words resolves none until one is attached. Only a repository Workers manages counts, on that repository's default branch, the branch Workers clones when a caller names none. Attaching one by hand is an act in the edit history. Imports block, lib/managed-repositories, undo; types from lib/delegate-requests, lib/published-items, memory, time. No Tend value; nothing here reaches node.
+// repository.ts — where a block's worker would start: the workspace a delegate request demands (`lib/delegate-requests`), resolved deterministically — the repository attached to the block by hand, else its ticket's as the publisher published it, else the project holding that ticket's, else a project's own, else Day's setting; a block named by words resolves none until one is attached. Only a repository Workers manages counts, on that repository's default branch, the branch Workers clones when a caller names none. Attaching one by hand is an act in the edit history. Imports block, lib/managed-repositories, log, undo; types from lib/delegate-requests, lib/published-items, memory, time. No Tend value; nothing here reaches node.
 
 import { titleOf, type Block, type BlockName } from "./block"
 import type { Delegation } from "./lib/delegate-requests"
 import { isManagedRepository, managedDefaultBranch, type ManagedRepositories } from "./lib/managed-repositories"
 import type { Items } from "./lib/published-items"
+import { lineOf, refersTo } from "./log"
 import type { State } from "./memory"
 import type { Instant } from "./time"
 import { acted, LATER_UNTOUCHED } from "./undo"
@@ -41,6 +42,6 @@ export const attachRepository = (state: State, id: string, repository: string, c
   if (block === undefined) throw new Error(`There is no block ${id} in the day to attach a repository to.`)
   const attached = { ...block, repository }
   const title = titleOf(block.name)
-  const next = { ...state, blocks: state.blocks.map((each) => (each.id === id ? attached : each)), log: [...state.log, { at, what: `repository attached · ${title} · ${repository}` }] }
+  const next = { ...state, blocks: state.blocks.map((each) => (each.id === id ? attached : each)), log: [...state.log, lineOf(at, `repository attached · ${title} · ${repository}`, refersTo(id))] }
   return acted(state, next, { what: `attached ${repository} to ${title}`, before: [block], after: [attached], later: LATER_UNTOUCHED }, at)
 }

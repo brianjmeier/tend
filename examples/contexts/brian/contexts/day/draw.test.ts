@@ -4,6 +4,7 @@ import { dayDrawOf } from "./draw"
 import { crumbOf } from "./presentation"
 import { NO_ITEMS, type Items } from "./lib/published-items"
 import type { LaterRow } from "./later"
+import { lineOf, refersTo, refersToNorth } from "./log"
 import { EMPTY_STATE, type State } from "./memory"
 import { repositoriesOf } from "./lib/managed-repositories"
 import type { DayRepositories } from "./repository"
@@ -428,5 +429,70 @@ describe("the Wrap up band (A9)", () => {
     const band = dayDrawOf(EMPTY_STATE, madrid, { from: "01:00", to: "09:00" }, utc("2026-03-29T03:00:00Z"), NO_ITEMS, REPOS, { time: "02:30", isReportWired: false }).wrapUp
     expect(band).toMatchObject({ timeLabel: "03:30", isOnRail: true })
     expect(band.span.start).toBe(utc("2026-03-29T01:30:00Z"))
+  })
+})
+
+describe("Log, the record (A10)", () => {
+  const north = { scope: { kind: "project" as const, id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-21T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-21T12:05:00Z") }] }
+  const idea = { id: "l-idea", at: NOW, isParked: true, isFiling: false, reason: "", name: { kind: "text" as const, line: "A richer station layout", isResolving: false } }
+  const logged: State = {
+    ...state,
+    norths: [north],
+    later: [idea],
+    focus: [],
+    log: [
+      lineOf(utc("2026-09-20T15:00:00Z"), "block cut · Yesterday's block · 10:00 – 11:00", refersTo("b-yesterday")),
+      lineOf(utc("2026-09-21T13:00:00Z"), "block cut · Close the loop · 13:00 – 15:00", refersTo("b-loop")),
+      lineOf(utc("2026-09-21T12:05:00Z"), "north agreed · Tend · One working station flow, end to end.", refersToNorth(north.scope)),
+      lineOf(utc("2026-09-21T13:05:00Z"), "parked · A richer station layout", refersTo("l-idea")),
+      lineOf(utc("2026-09-21T13:06:00Z"), "block dropped · Gone for good", refersTo("b-gone")),
+      lineOf(utc("2026-09-21T13:07:00Z"), "Wrap up skipped tonight"),
+    ],
+  }
+  const logOf = (logDay = "", at = NOW) => dayDrawOf(logged, clock, HOURS, at, NO_ITEMS, REPOS, undefined, logDay).log
+
+  test("the plate counts today's lines; the list reads `time · what` in Day's zone, oldest first", () => {
+    const log = logOf()
+    expect(log.count).toBe(5)
+    expect(log.lines.map((line) => [line.timeLabel, line.what])).toEqual([
+      ["09:05", "north agreed · Tend · One working station flow, end to end."],
+      ["10:00", "block cut · Close the loop · 13:00 – 15:00"],
+      ["10:05", "parked · A richer station layout"],
+      ["10:06", "block dropped · Gone for good"],
+      ["10:07", "Wrap up skipped tonight"],
+    ])
+  })
+
+  test("the filters stand across the top: all counts the day, the four a double settles stand at none until the doubles fill them", () => {
+    expect(logOf().filters).toEqual([
+      { value: "all", label: "all 5", empty: "Nothing is logged on Mon 21 Sep." },
+      { value: "answered", label: "answered 0", empty: "Nothing answered on Mon 21 Sep." },
+      { value: "held", label: "held 0", empty: "Nothing held on Mon 21 Sep." },
+      { value: "declined", label: "declined 0", empty: "Nothing declined on Mon 21 Sep." },
+      { value: "nothing needed", label: "nothing needed 0", empty: "Nothing settled as nothing needed on Mon 21 Sep." },
+    ])
+    expect(logOf().lines.every((line) => line.settlement === "")).toBe(true)
+  })
+
+  test("a line has no lead press; its ⋯ opens what it refers to where it stands on the page, and waits with the reason where it does not", () => {
+    const opens = logOf().lines.map((line) => line.menu)
+    expect(opens).toEqual([
+      [{ label: "Open what it refers to", action: "openRefers", opens: { kind: "north", id: "project:p-tend" } }],
+      [{ label: "Open what it refers to", action: "openRefers", opens: { kind: "block", id: "b-loop" } }],
+      [{ label: "Open what it refers to", action: "openRefers", opens: { kind: "later", id: "l-idea" } }],
+      [{ label: "Open what it refers to", action: "openRefers", reason: "It is no longer in the day or in Later." }],
+      [{ label: "Open what it refers to", action: "openRefers", reason: "This line names nothing to open." }],
+    ])
+  })
+
+  test("a block standing on another day is not on today's page to open", () => {
+    expect(logOf("2026-09-20").lines[0]!.menu).toEqual([{ label: "Open what it refers to", action: "openRefers", reason: "It stands on Sun 20 Sep: the page draws today." }])
+  })
+
+  test("the days behind today are one press away: the day shown, the nearest earlier day holding lines, and back towards today", () => {
+    expect(logOf()).toMatchObject({ day: "2026-09-21", dayLabel: "Mon 21 Sep", earlier: { day: "2026-09-20", label: "Earlier day · Sun 20 Sep" }, later: { day: "", label: "Later day", reason: "This is today." } })
+    const sunday = logOf("2026-09-20")
+    expect(sunday).toMatchObject({ day: "2026-09-20", dayLabel: "Sun 20 Sep", count: 5, earlier: { day: "", label: "Earlier day", reason: "Nothing is logged before Sun 20 Sep." }, later: { day: "2026-09-21", label: "Later day · Mon 21 Sep" } })
+    expect(sunday.lines.map((line) => line.what)).toEqual(["block cut · Yesterday's block · 10:00 – 11:00"])
   })
 })

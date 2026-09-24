@@ -62,9 +62,9 @@ describe("undo walks back and redo walks forward", () => {
 
   test("each step is a line in the day's log, and the corner names what it did", () => {
     const once = undo(day)
-    expect(once.log.at(-1)).toEqual({ at: at("10:30"), what: "undone · moved b-loop" })
+    expect(once.log.at(-1)).toEqual({ at: at("10:30"), what: "undone · moved b-loop", refers: { kind: "block", id: "b-loop" } })
     expect(once.undo.last).toEqual({ kind: "undo", isRefused: false, what: "moved b-loop", reason: "", ids: ["b-loop"], at: at("10:30") })
-    expect(redo(once).log.at(-1)).toEqual({ at: at("10:31"), what: "redone · moved b-loop" })
+    expect(redo(once).log.at(-1)).toEqual({ at: at("10:31"), what: "redone · moved b-loop", refers: { kind: "block", id: "b-loop" } })
   })
 
   test("a fresh act after an undo drops everything ahead of the position", () => {

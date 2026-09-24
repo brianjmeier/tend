@@ -70,7 +70,7 @@ describe("Start asks Workers for a worker", () => {
       delegation: { role: "frontline", goal: briefOf(block("b-1", TICKET), ITEMS, OTHER_NORTH), refs: [{ kind: "ticket", id: "ONE-10", url: "https://tracker.example/ONE-10" }], workspace: { mode: "isolated", repository: "tend", branch: "main" } } satisfies Delegation,
     }])
     expect(startOf(asked.state.starts, "b-1")).toEqual({ state: "asked", requestId, block: "b-1", at: at("10:12") })
-    expect(asked.state.log).toEqual([{ at: at("10:12"), what: "worker asked · Wire the cut" }])
+    expect(asked.state.log).toEqual([{ at: at("10:12"), what: "worker asked · Wire the cut", refers: { kind: "block", id: "b-1" } }])
   })
 
   test("it is no edit of the day: the edit history is untouched", () => {
@@ -115,7 +115,7 @@ describe("the tick reads Workers' answer back", () => {
     await launchRequested(workers, async () => ({ slot: "slot-7" }))
     const heard = heardStarts(state, workers, "day", rebuild, at("10:13"))
     expect(startOf(heard.state.starts, "b-1")).toEqual({ state: "accepted", requestId: request.id, slot: "slot-7", block: "b-1", at: at("10:13") })
-    expect(heard.state.log.at(-1)).toEqual({ at: at("10:13"), what: "worker accepted · Wire the cut" })
+    expect(heard.state.log.at(-1)).toEqual({ at: at("10:13"), what: "worker accepted · Wire the cut", refers: { kind: "block", id: "b-1" } })
     expect(heard.answered).toEqual([request.id])
   })
 
@@ -132,7 +132,7 @@ describe("the tick reads Workers' answer back", () => {
     await launchRequested(workers, async () => { throw new Error("The repository is not managed here: nowhere.") })
     const heard = heardStarts(state, workers, "day", rebuild, at("10:13"))
     expect(startOf(heard.state.starts, "b-1")).toEqual({ state: "refused", requestId: request.id, refusal: "The repository is not managed here: nowhere.", block: "b-1", at: at("10:13") })
-    expect(heard.state.log.at(-1)).toEqual({ at: at("10:13"), what: "worker refused · Wire the cut · The repository is not managed here: nowhere." })
+    expect(heard.state.log.at(-1)).toEqual({ at: at("10:13"), what: "worker refused · Wire the cut · The repository is not managed here: nowhere.", refers: { kind: "block", id: "b-1" } })
     expect(heard.answered).toEqual([request.id])
   })
 

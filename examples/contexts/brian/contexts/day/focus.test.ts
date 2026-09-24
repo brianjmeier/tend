@@ -31,7 +31,7 @@ describe("Back-burner sets a running block beside the plan", () => {
   test("it stamps the block back-burner with the instant it left focus, and logs it", () => {
     expect(burned.focus).toEqual([{ block: "b-intake", focusState: "back-burner", leftFocusAt: at("10:12") }])
     expect(focusOf(burned.focus, "b-intake")).toEqual({ block: "b-intake", focusState: "back-burner", leftFocusAt: at("10:12") })
-    expect(burned.log.at(-1)).toEqual({ at: at("10:12"), what: "back-burner · Backlog intake" })
+    expect(burned.log.at(-1)).toEqual({ at: at("10:12"), what: "back-burner · Backlog intake", refers: { kind: "block", id: "b-intake" } })
   })
 
   test("the block stays in the day with its worker: nothing leaves, nothing goes to Later", () => {
@@ -71,7 +71,7 @@ describe("Bring back returns it to the plan", () => {
     expect(brought.focus).toEqual([])
     expect(focusOf(brought.focus, "b-intake")).toBe(PLANNED)
     expect(brought.blocks).toEqual([INTAKE, LOOP])
-    expect(brought.log.at(-1)).toEqual({ at: at("10:40"), what: "brought back · Backlog intake" })
+    expect(brought.log.at(-1)).toEqual({ at: at("10:40"), what: "brought back · Backlog intake", refers: { kind: "block", id: "b-intake" } })
   })
 
   test("it is one act, and one undo puts the block back on the back burner with the instant it first left focus", () => {
@@ -97,7 +97,7 @@ describe("the closure list: a back-burner block past one day", () => {
     const next = at("10:13", "2026-09-22")
     const listed = closedState(burned, next)
     expect(listed.closure).toEqual([{ block: "b-intake", leftFocusAt: at("10:12"), listedAt: next }])
-    expect(listed.log.at(-1)).toEqual({ at: next, what: "back-burner past a day · Backlog intake" })
+    expect(listed.log.at(-1)).toEqual({ at: next, what: "back-burner past a day · Backlog intake", refers: { kind: "block", id: "b-intake" } })
     expect(closedState(listed, at("18:00", "2026-09-22"))).toBe(listed)
   })
 

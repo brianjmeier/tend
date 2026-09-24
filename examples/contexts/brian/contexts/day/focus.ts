@@ -1,7 +1,8 @@
-// focus.ts — whether a running block is in today's plan or has left its focus. Back-burner on a block whose worker Workers accepted stamps it `back-burner` with the instant it left focus; Bring back takes the stamp away, and a block with no stamp is planned. Each press is one entry in the edit history; the block, its worker and its span stay as they were. A back-burner block past one day stands on the closure list, in the order each left focus, kept in the store for the planner to word — the list is a rule, never a model's. Imports block, lib/decode, start, time, undo; types from memory. No Tend import; nothing here reaches node.
+// focus.ts — whether a running block is in today's plan or has left its focus. Back-burner on a block whose worker Workers accepted stamps it `back-burner` with the instant it left focus; Bring back takes the stamp away, and a block with no stamp is planned. Each press is one entry in the edit history; the block, its worker and its span stay as they were. A back-burner block past one day stands on the closure list, in the order each left focus, kept in the store for the planner to word — the list is a rule, never a model's. Imports block, lib/decode, log, start, time, undo; types from memory. No Tend import; nothing here reaches node.
 
 import { titleOf, type Block } from "./block"
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
+import { lineOf, refersTo } from "./log"
 import type { State } from "./memory"
 import { startOf } from "./start"
 import { writtenOf, type Instant } from "./time"
@@ -29,7 +30,7 @@ const blockIn = (state: State, id: string): Block => {
   return block
 }
 
-const logged = (state: State, at: Instant, what: string): State["log"] => [...state.log, { at, what }]
+const logged = (state: State, at: Instant, what: string, id: string): State["log"] => [...state.log, lineOf(at, what, refersTo(id))]
 
 export const backBurner = (state: State, id: string, at: Instant): State => {
   const block = blockIn(state, id)
@@ -37,7 +38,7 @@ export const backBurner = (state: State, id: string, at: Instant): State => {
   if (startOf(state.starts, id).state !== "accepted") throw new Error(`${title} has no worker running: Back-burner sets aside a block whose worker runs.`)
   if (isBackBurner(focusOf(state.focus, id))) throw new Error(`${title} is already on the back burner.`)
   const stamp: FocusStamp = { block: id, focusState: "back-burner", leftFocusAt: at }
-  const burned = { ...state, focus: [...state.focus, stamp], log: logged(state, at, `back-burner · ${title}`) }
+  const burned = { ...state, focus: [...state.focus, stamp], log: logged(state, at, `back-burner · ${title}`, id) }
   return acted(state, burned, { what: `back-burnered ${title}`, before: [], after: [], focus: { before: [], after: [stamp] } }, at)
 }
 
@@ -46,7 +47,7 @@ export const bringBack = (state: State, id: string, at: Instant): State => {
   const title = titleOf(block.name)
   const stamp = focusOf(state.focus, id)
   if (!isBackBurner(stamp)) throw new Error(`${title} is not on the back burner.`)
-  const brought = { ...state, focus: state.focus.filter((each) => each.block !== id), log: logged(state, at, `brought back · ${title}`) }
+  const brought = { ...state, focus: state.focus.filter((each) => each.block !== id), log: logged(state, at, `brought back · ${title}`, id) }
   return closedState(acted(state, brought, { what: `brought back ${title}`, before: [], after: [], focus: { before: [stamp], after: [] } }, at), at)
 }
 
@@ -62,7 +63,7 @@ export const closedState = (state: State, now: Instant): State => {
   const aged = state.focus.filter((stamp) => isBackBurner(stamp) && inDay.has(stamp.block) && now - stamp.leftFocusAt > CLOSURE_AFTER).sort(byLeavingFocus)
   const closure = aged.map((stamp): Closing => ({ block: stamp.block, leftFocusAt: stamp.leftFocusAt, listedAt: listed.get(stamp.block)?.listedAt ?? now }))
   if (isSameList(closure, state.closure)) return state
-  const added = closure.filter((entry) => !listed.has(entry.block)).map((entry) => ({ at: now, what: `back-burner past a day · ${titleOf(blockIn(state, entry.block).name)}` }))
+  const added = closure.filter((entry) => !listed.has(entry.block)).map((entry) => lineOf(now, `back-burner past a day · ${titleOf(blockIn(state, entry.block).name)}`, refersTo(entry.block)))
   return { ...state, closure, log: [...state.log, ...added] }
 }
 

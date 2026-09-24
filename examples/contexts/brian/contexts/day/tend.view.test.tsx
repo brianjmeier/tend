@@ -95,6 +95,26 @@ const draw: DayDrawLike = {
     ],
   },
   corner: NO_CORNER,
+  log: {
+    count: 4,
+    day: "2026-09-21",
+    dayLabel: "Mon 21 Sep",
+    filters: [
+      { value: "all", label: "all 4", empty: "Nothing is logged on Mon 21 Sep." },
+      { value: "answered", label: "answered 0", empty: "Nothing answered on Mon 21 Sep." },
+      { value: "held", label: "held 0", empty: "Nothing held on Mon 21 Sep." },
+      { value: "declined", label: "declined 0", empty: "Nothing declined on Mon 21 Sep." },
+      { value: "nothing needed", label: "nothing needed 0", empty: "Nothing settled as nothing needed on Mon 21 Sep." },
+    ],
+    lines: [
+      { key: "1", timeLabel: "09:05", what: "north agreed · Tend · One working station flow, end to end.", settlement: "", menu: [{ label: "Open what it refers to", action: "openRefers", opens: { kind: "north", id: "project:p-tend" } }] },
+      { key: "2", timeLabel: "09:48", what: "parked · Retire Planner", settlement: "", menu: [{ label: "Open what it refers to", action: "openRefers", opens: { kind: "later", id: "l-4266" } }] },
+      { key: "3", timeLabel: "10:00", what: "block moved · Close the loop · 13:00 – 15:00", settlement: "", menu: [{ label: "Open what it refers to", action: "openRefers", opens: { kind: "block", id: "b-loop" } }] },
+      { key: "4", timeLabel: "10:05", what: "block dropped · Gone for good", settlement: "", menu: [{ label: "Open what it refers to", action: "openRefers", reason: "It is no longer in the day or in Later." }] },
+    ],
+    earlier: { day: "2026-09-20", label: "Earlier day · Sun 20 Sep" },
+    later: { day: "", label: "Later day", reason: "This is today." },
+  },
 }
 
 const opened: string[] = []
@@ -586,6 +606,83 @@ describe("Later, under the timeline", () => {
     fireEvent.click(rowIn(view, "l-4266").querySelector('[data-lead] button[aria-label="Plan"]') as HTMLElement)
     const refusal = await view.findByText("There is no empty time left today to plan Retire Planner into.")
     expect(plate(view).contains(refusal)).toBe(true)
+  })
+})
+
+describe("Log, the record (A10)", () => {
+  const plate = (view: ReturnType<typeof render>): HTMLElement => q(view, "[data-log]")
+  const open = (view: ReturnType<typeof render>) => fireEvent.click(plate(view).querySelector("button[aria-expanded]") as HTMLElement)
+  const lineIn = (view: ReturnType<typeof render>, key: string): HTMLElement => q(view, `[data-log-line="${key}"]`)
+
+  test("a plate beside Later, Log and today's count, folded: its lead is the Open glyph and the list stands only once it is pressed", () => {
+    const { view } = mount(draw)
+    expect(plate(view).textContent).toContain("Log4")
+    expect(q(view, "[data-later]").compareDocumentPosition(plate(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const lead = plate(view).querySelector("button[aria-expanded]") as HTMLElement
+    expect(lead.getAttribute("aria-expanded")).toBe("false")
+    expect(qa(view, "[data-log-line]")).toHaveLength(0)
+    open(view)
+    expect(lead.getAttribute("aria-expanded")).toBe("true")
+    expect(view.queryAllByRole("dialog")).toHaveLength(0)
+  })
+
+  test("opened in place, it reads one list `time · what`, oldest first, and no line has a lead press", () => {
+    const { view } = mount(draw)
+    open(view)
+    expect(qa(view, "[data-log-line]").map((line) => [line.querySelector("[data-time]")!.textContent, line.querySelector("[data-what]")!.textContent])).toEqual([
+      ["09:05", "north agreed · Tend · One working station flow, end to end."],
+      ["09:48", "parked · Retire Planner"],
+      ["10:00", "block moved · Close the loop · 13:00 – 15:00"],
+      ["10:05", "block dropped · Gone for good"],
+    ])
+    for (const line of qa(view, "[data-log-line]")) {
+      expect(line.querySelector("[data-lead]")).toBeNull()
+      expect([...line.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["More"])
+    }
+  })
+
+  test("the filters stand across the top with their counts; all is chosen, and another reads what it holds on that day", () => {
+    const { view } = mount(draw)
+    open(view)
+    const filters = within(plate(view)).getByRole("radiogroup", { name: "Filter the log" })
+    expect(within(filters).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["all 4", "answered 0", "held 0", "declined 0", "nothing needed 0"])
+    fireEvent.click(within(filters).getByRole("radio", { name: "held 0" }))
+    expect(qa(view, "[data-log-line]")).toHaveLength(0)
+    expect(plate(view).textContent).toContain("Nothing held on Mon 21 Sep.")
+  })
+
+  test("the days behind today are one press away: the day it shows between the two presses, the earlier one asking the daemon for that day", () => {
+    const { view, dispatched } = mount(draw)
+    open(view)
+    expect(q(view, "[data-log-day]").textContent).toBe("Mon 21 Sep")
+    const later = plate(view).querySelector('button[aria-label="Later day"]') as HTMLButtonElement
+    expect(later.disabled).toBe(true)
+    fireEvent.click(plate(view).querySelector('button[aria-label="Earlier day · Sun 20 Sep"]') as HTMLElement)
+    expect(dispatched).toEqual([{ action: "showLogDay", input: { day: "2026-09-20" } }])
+  })
+
+  test("a click on a line only selects it", () => {
+    const { view, dispatched } = mount(draw)
+    open(view)
+    fireEvent.click(lineIn(view, "3").querySelector("[data-what]") as HTMLElement)
+    expect(lineIn(view, "3").hasAttribute("data-selected")).toBe(true)
+    expect(dispatched).toEqual([])
+  })
+
+  test("⋯ opens what the line refers to: the block selected where it stands, a row of Later likewise, the daemon asked nothing; one that is gone waits with the reason", () => {
+    const { view, dispatched } = mount(draw)
+    open(view)
+    fireEvent.click(lineIn(view, "3").querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open what it refers to"])
+    fireEvent.click(view.getByRole("menuitem", { name: "Open what it refers to" }))
+    expect(q(view, '[data-block="b-loop"] [data-selected]')).not.toBeNull()
+    fireEvent.click(q(view, "[data-later]").querySelector("button[aria-expanded]") as HTMLElement)
+    fireEvent.click(lineIn(view, "2").querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Open what it refers to" }))
+    expect(q(view, '[data-later-row="l-4266"] [data-selected]')).not.toBeNull()
+    fireEvent.click(lineIn(view, "4").querySelector('button[aria-label="More"]') as HTMLElement)
+    expect((view.getByRole("menuitem", { name: "Open what it refers to" }) as HTMLElement).getAttribute("aria-disabled")).toBe("true")
+    expect(dispatched).toEqual([])
   })
 })
 

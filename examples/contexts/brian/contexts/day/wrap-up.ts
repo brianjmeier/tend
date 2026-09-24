@@ -1,8 +1,9 @@
-// wrap-up.ts — the day's end, once per planning day, on Brian's press or at the Wrap up time. What is left over today — not done, and no worker asked for or running — leaves the day for Later, a row each; what finished is filed to the Log, a line each, and stays drawn where it stood; running work stays where it is, and the north is not moved. One press is one entry in the edit history. The planning day keys it: once it ran, nothing runs it again that day, an undo included. Skip tonight skips that evening's run and leaves the press. When the evening run is due: from the instant the Wrap up time is today (a time the clocks skip shifts forward) until it ran or was skipped. Merged blocks join what finished once Day reads review states (B4). Imports block, later, memory, names, start, undo; types from lib/published-items and time. No Tend import; nothing here reaches node.
+// wrap-up.ts — the day's end, once per planning day, on Brian's press or at the Wrap up time. What is left over today — not done, and no worker asked for or running — leaves the day for Later, a row each; what finished is filed to the Log, a line each, and stays drawn where it stood; running work stays where it is, and the north is not moved. One press is one entry in the edit history. The planning day keys it: once it ran, nothing runs it again that day, an undo included. Skip tonight skips that evening's run and leaves the press. When the evening run is due: from the instant the Wrap up time is today (a time the clocks skip shifts forward) until it ran or was skipped. Merged blocks join what finished once Day reads review states (B4). Imports block, later, log, memory, names, start, undo; types from lib/published-items and time. No Tend import; nothing here reaches node.
 
 import { isNameDone, overlaps, titleOf, type Block } from "./block"
 import { laterRowOf } from "./later"
 import type { Items } from "./lib/published-items"
+import { lineOf, refersTo, type LogLine } from "./log"
 import { hasRunOn, ranOn, type State } from "./memory"
 import { latestName } from "./names"
 import { isStarting, startOf } from "./start"
@@ -17,9 +18,7 @@ export const SKIPPED_REASON = "Tonight's Wrap up is already skipped."
 /** What Wrap up left: the day after it, and the blocks it took out of the day for the calendar to drop. */
 export type WrappedUp = { state: State; dropped: Block[] }
 
-type LogLine = State["log"][number]
-
-export const NO_WRAP_UP_LINE: LogLine = { at: 0, what: "" }
+export const NO_WRAP_UP_LINE: LogLine = lineOf(0, "")
 
 /** The Log line Wrap up wrote on a planning day, or none. */
 export const wrapUpLineOf = (state: State, clock: PlanningClock, day: PlanningDay): LogLine =>
@@ -45,9 +44,9 @@ export const wrapUp = (state: State, clock: PlanningClock, items: Items, at: Ins
   const summary = `${WRAPPED_UP} · ${leftovers.length} to Later · ${finished.length} to the log`
   const log = [
     ...state.log,
-    { at, what: summary },
-    ...finished.map((block) => ({ at, what: `done · ${titleOf(block.name)}` })),
-    ...leftovers.map((block) => ({ at, what: `to Later · ${titleOf(block.name)}` })),
+    lineOf(at, summary),
+    ...finished.map((block) => lineOf(at, `done · ${titleOf(block.name)}`, refersTo(block.id))),
+    ...leftovers.map((block) => lineOf(at, `to Later · ${titleOf(block.name)}`, refersTo(block.id))),
   ]
   const after = ranOn({ ...state, blocks: state.blocks.filter((block) => !leaving.has(block.id)), later: [...state.later, ...rows], log }, WRAP_UP, day)
   if (leftovers.length === 0) return { state: after, dropped: [] }
@@ -58,7 +57,7 @@ export const skipTonight = (state: State, clock: PlanningClock, at: Instant): St
   const day = clock.dayOf(at)
   refuseWrappedUp(state, clock, day)
   if (isSkippedOn(state, day)) throw new Error(SKIPPED_REASON)
-  return ranOn({ ...state, log: [...state.log, { at, what: "Wrap up skipped tonight" }] }, SKIPPED_TONIGHT, day)
+  return ranOn({ ...state, log: [...state.log, lineOf(at, "Wrap up skipped tonight")] }, SKIPPED_TONIGHT, day)
 }
 
 export const isSkippedOn = (state: State, day: PlanningDay): boolean => hasRunOn(state, SKIPPED_TONIGHT, day)

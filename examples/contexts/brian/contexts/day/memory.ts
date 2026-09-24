@@ -1,8 +1,9 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, and the edit history ⌘Z walks with its position. Every time in it is an instant; a planning day is a key, never a time. Imports block, focus, later, lib/decode, north, start, time and undo. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, and the edit history ⌘Z walks with its position. Every time in it is an instant; a planning day is a key, never a time. Imports block, focus, later, lib/decode, log, north, start, time and undo. No Tend import; nothing here reaches node.
 
 import { decodeName, encodeName, type Block } from "./block"
 import { decodeClosing, decodeFocus, encodeClosing, encodeFocus, type Closing, type FocusStamp } from "./focus"
 import { decodeLaterRow, encodeLaterRow, type LaterRow } from "./later"
+import { decodeLogLine, encodeLogLine, type LogLine } from "./log"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
 import { decodeStart, encodeStart, type WorkerStart } from "./start"
@@ -10,7 +11,7 @@ import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time
 import { EMPTY_UNDO, FOCUS_UNTOUCHED, LATER_UNTOUCHED, type Entry, type Last, type Sides, type UndoStack } from "./undo"
 
 export type { Block } from "./block"
-export type LogLine = { at: Instant; what: string }
+export type { LogLine } from "./log"
 export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[] }
 
 export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [] }
@@ -39,7 +40,7 @@ const encodeUndo = (undo: UndoStack) => ({ entries: undo.entries.map(encodeEntry
 export const encodeState = (state: State) => ({
   blocks: state.blocks.map(encodeBlock),
   later: state.later.map(encodeLaterRow),
-  log: state.log.map((line): Written<LogLine> => ({ ...line, at: writtenOf(line.at) })),
+  log: state.log.map(encodeLogLine),
   ran: { ...state.ran },
   norths: state.norths.map(encodeNorth),
   approvals: state.approvals.map(encodeApproval),
@@ -57,16 +58,9 @@ const isRepositoryOrAbsent = (value: unknown): boolean => value === undefined ||
 const isBlock = (value: unknown): value is Written<Block> =>
   isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isRepositoryOrAbsent(value.repository) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
 
-const isLogLine = (value: unknown): value is Written<LogLine> => isRecord(value) && isTimestamp(value.at) && isString(value.what)
-
 const blockOf = (value: unknown): Block => {
   if (!isBlock(value)) throw new Error(`A block in ${STATE.name} is not one: its edges must be UTC instants and its end after its start.`)
   return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason, repository: value.repository ?? "" }
-}
-
-const logLineOf = (value: unknown): LogLine => {
-  if (!isLogLine(value)) throw new Error(`A log line in ${STATE.name} is not one: it must carry a UTC instant and what happened.`)
-  return { at: Date.parse(value.at), what: value.what }
 }
 
 const ranOf = (value: unknown): Record<string, PlanningDay> => {
@@ -115,7 +109,7 @@ export const decodeState = (value: unknown): State => {
   return {
     blocks: value.blocks.map(blockOf),
     later: listOf(value.later).map(decodeLaterRow),
-    log: value.log.map(logLineOf),
+    log: value.log.map(decodeLogLine),
     ran: ranOf(value.ran),
     norths: oneNorthPerScope(listOf(value.norths).map(decodeNorth)),
     approvals: listOf(value.approvals).map(decodeApproval),

@@ -1,15 +1,16 @@
-// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, the Wrap up band at the Wrap up time — on the rail when its hour fits there, under the rail otherwise, its headline naming the closure list and what the press writes (or, once it ran, what it did), its worded pill with the moon, Skip tonight, Change the time and the report B9 owns behind its ⋯ — and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane and the rail's state arrive with later slices. Imports block, focus, names, presentation, repository, start, undo, wrap-up; types from later, lib/published-items, memory, north, settings, time.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, the Wrap up band at the Wrap up time — on the rail when its hour fits there, under the rail otherwise, its headline naming the closure list and what the press writes (or, once it ran, what it did), its worded pill with the moon, Skip tonight, Change the time and the report B9 owns behind its ⋯ — and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane and the rail's state arrive with later slices. Log draws one planning day of the record — today unless an earlier one was asked for, so a long history ships one day —: its lines `time · what` oldest first, today's count, the filters across the top, the days either side one press away, and each line's ⋯ opening what it refers to where it still stands on today's page, waiting with the reason where it does not. Imports block, focus, log, names, presentation, repository, start, undo, wrap-up; types from later, lib/published-items, memory, north, settings, time.
 
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, overlaps, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import { focusOf, isBackBurner, type FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
 import type { Item, Items } from "./lib/published-items"
+import { logPageOf, northKeyOf, type LogLine } from "./log"
 import type { State } from "./memory"
 import { latestName, linkOf } from "./names"
 import type { North } from "./north"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
 import { isStarting, startOf, type WorkerStart } from "./start"
-import { NO_CORNER, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp } from "./presentation"
+import { LOG_FILTERS, NO_CORNER, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
 import { PAST, type Direction, type Last } from "./undo"
@@ -290,11 +291,68 @@ const wrapUpDrawn = (state: State, clock: PlanningClock, now: Instant, rail: { s
   }
 }
 
-export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }): DayDrawLike => {
+const OPEN_REFERS = { label: "Open what it refers to", action: "openRefers" }
+const NAMES_NOTHING: DrawnMenuItem = { ...OPEN_REFERS, reason: "This line names nothing to open." }
+const GONE: DrawnMenuItem = { ...OPEN_REFERS, reason: "It is no longer in the day or in Later." }
+const NORTH_GONE: DrawnMenuItem = { ...OPEN_REFERS, reason: "That north is no longer on the page." }
+
+/** What today's page stands, by id: the blocks drawn on the clock or on the back burner, the rows of Later, the norths by scope. */
+type OnThePage = { blocks: ReadonlySet<string>; later: ReadonlySet<string>; norths: ReadonlySet<string> }
+
+const dayLabelOf = (clock: PlanningClock, day: PlanningDay): string => clock.dateOf(clock.boundsOf(day).start)
+
+/** Open what it refers to: where it stands on today's page, or waiting with where it went. */
+const openRefersOf = (line: LogLine, state: State, page: OnThePage, clock: PlanningClock): DrawnMenuItem => {
+  const { kind, id } = line.refers
+  if (kind === "none") return NAMES_NOTHING
+  if (kind === "north") return page.norths.has(id) ? { ...OPEN_REFERS, opens: { kind: "north", id } } : NORTH_GONE
+  if (page.blocks.has(id)) return { ...OPEN_REFERS, opens: { kind: "block", id } }
+  if (page.later.has(id)) return { ...OPEN_REFERS, opens: { kind: "later", id } }
+  const block = state.blocks.find((each) => each.id === id)
+  if (block === undefined) return GONE
+  return { ...OPEN_REFERS, reason: `It stands on ${dayLabelOf(clock, clock.dayOf(block.start))}: the page draws today.` }
+}
+
+const EMPTY_WORDS: Record<LogFilter, (day: string) => string> = {
+  all: (day) => `Nothing is logged on ${day}.`,
+  answered: (day) => `Nothing answered on ${day}.`,
+  held: (day) => `Nothing held on ${day}.`,
+  declined: (day) => `Nothing declined on ${day}.`,
+  "nothing needed": (day) => `Nothing settled as nothing needed on ${day}.`,
+}
+
+const stepOf = (clock: PlanningClock, day: PlanningDay | "", word: string, reason: string): DrawnLogStep =>
+  day === "" ? { day, label: word, reason } : { day, label: `${word} · ${dayLabelOf(clock, day)}` }
+
+/** Log as the page draws it: one planning day — today unless an earlier one was asked for — and nothing past it, so a long history ships one day. */
+const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay | "", page: OnThePage): DrawnLog => {
+  const shown = logPageOf(state.log, clock, asked, now)
+  const dayLabel = dayLabelOf(clock, shown.day)
+  const lines: DrawnLogLine[] = shown.lines.map((line, index) => ({ key: `${line.at}:${index}`, timeLabel: clock.timeOf(line.at), what: line.what, settlement: "", menu: [openRefersOf(line, state, page, clock)] }))
+  const countOf = (filter: LogFilter): number => (filter === "all" ? lines.length : lines.filter((line) => line.settlement === filter).length)
+  return {
+    count: shown.today,
+    day: shown.day,
+    dayLabel,
+    filters: LOG_FILTERS.map((filter) => ({ value: filter, label: `${filter} ${countOf(filter)}`, empty: EMPTY_WORDS[filter](dayLabel) })),
+    lines,
+    earlier: stepOf(clock, shown.earlier, "Earlier day", `Nothing is logged before ${dayLabel}.`),
+    later: stepOf(clock, shown.later, "Later day", "This is today."),
+  }
+}
+
+export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = ""): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const { start, end } = railOf(clock, day, hours)
   const rows = Math.round((end - start) / HOUR)
+  const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))
+  const burning = state.focus.filter(isBackBurner)
+  const page: OnThePage = {
+    blocks: new Set([...today.map((block) => block.id), ...burning.map((stamp) => stamp.block)]),
+    later: new Set(state.later.map((row) => row.id)),
+    norths: new Set(state.norths.map((north) => northKeyOf(north.scope))),
+  }
   return {
     day: {
       label: clock.dateOf(now),
@@ -308,10 +366,11 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     sources: sourcesOf(items, now),
     names: items.items.map(nameDrawn(items.source)),
     afk: "off",
-    blocks: state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id))).map(blockDrawn(clock, now, items, state, repositories)),
+    blocks: today.map(blockDrawn(clock, now, items, state, repositories)),
     later: state.later.map(laterDrawn(clock, now, items, repositories)),
-    workers: state.focus.filter(isBackBurner).flatMap(backBurnerDrawn(now, items, state)),
+    workers: burning.flatMap(backBurnerDrawn(now, items, state)),
     wrapUp: wrapUpDrawn(state, clock, now, { start, end }, evening),
     corner: cornerOf(state.undo.last, now),
+    log: logDrawn(state, clock, now, logDay, page),
   }
 }

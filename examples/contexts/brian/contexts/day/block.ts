@@ -1,9 +1,10 @@
-// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and the repository attached to it by hand, and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, each one entry in the edit history, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports cutting, lib/decode, undo; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
+// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and the repository attached to it by hand, and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, each one entry in the edit history, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports cutting, lib/decode, log, undo; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
 
 import type { LifeState } from "tend/kit"
 
 import { isOnRail } from "./cutting"
 import { boundedLine, isRecord, isString } from "./lib/decode"
+import { lineOf, refersTo } from "./log"
 import type { State } from "./memory"
 import type { Instant, PlanningClock } from "./time"
 import { acted, LATER_UNTOUCHED } from "./undo"
@@ -36,7 +37,7 @@ export const cutBlock = (state: State, block: Block, clock: PlanningClock, at: I
   if (!(block.end > block.start)) throw new Error("A block ends after it starts.")
   const title = titleOf(block.name)
   const span = `${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}`
-  const cut = { ...state, blocks: [...state.blocks, block], log: [...state.log, { at, what: `block cut · ${title} · ${span}` }] }
+  const cut = { ...state, blocks: [...state.blocks, block], log: [...state.log, lineOf(at, `block cut · ${title} · ${span}`, refersTo(block.id))] }
   return acted(state, cut, { what: `cut ${title} ${span}`, before: [], after: [block], later: LATER_UNTOUCHED }, at)
 }
 
@@ -65,7 +66,7 @@ export const arrangeBlock = (state: State, id: string, span: Span, rail: Span, c
   const arranged = {
     ...state,
     blocks: state.blocks.map((each) => (each.id === id ? moved : each)),
-    log: [...state.log, { at, what: `block ${verb} · ${title} · ${spanLabel}` }],
+    log: [...state.log, lineOf(at, `block ${verb} · ${title} · ${spanLabel}`, refersTo(id))],
   }
   const what = isMove ? `moved ${title} to ${clock.timeOf(span.start)}` : `resized ${title} to ${spanLabel}`
   return { state: acted(state, arranged, { what, before: [block], after: [moved], later: LATER_UNTOUCHED }, at), moved: [moved] }

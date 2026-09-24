@@ -82,7 +82,7 @@ describe("✎ agrees a north", () => {
     const stored = await createDayStore(path).load()
     expect(stored.norths).toEqual([{ scope: TEND, line: "One working station flow, end to end.", agreedAt: utc("2026-09-21T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-21T12:05:00Z") }] }])
     expect(stored.approvals).toEqual([{ scope: TEND, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-21T12:05:00Z") }])
-    expect(stored.log).toEqual([{ at: utc("2026-09-21T12:05:00Z"), what: "north agreed · Tend · One working station flow, end to end." }])
+    expect(stored.log).toEqual([{ at: utc("2026-09-21T12:05:00Z"), what: "north agreed · Tend · One working station flow, end to end.", refers: { kind: "north", id: "project:p-tend" } }])
     expect(draws).toHaveLength(1)
     expect(draws[0]!.norths).toEqual([{ scope: TEND, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 1 }])
   })
@@ -151,7 +151,7 @@ describe("a block cut by hand", () => {
     const block: Block = { id: "b-cut", name: { kind: "text", line: "Close the loop", isResolving: true }, start: THIRTEEN, end: FIFTEEN, reason: "", repository: "" }
     const stored = await createDayStore(path).load()
     expect(stored.blocks).toEqual([block])
-    expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "block cut · Close the loop · 13:00 – 15:00" }])
+    expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "block cut · Close the loop · 13:00 – 15:00", refers: { kind: "block", id: "b-cut" } }])
     expect(written).toEqual([block])
     expect(draws.at(-1)!.blocks).toMatchObject([{ id: "b-cut", title: "Close the loop", spanLabel: "13:00 – 15:00", headline: "Not started · Start needs a repository" }])
   })
@@ -276,7 +276,7 @@ describe("a block carried by hand", () => {
     await station.actions!.arrange!.run(tendOf(draws), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
     const stored = await createDayStore(path).load()
     expect(stored.blocks).toEqual([{ ...LOOP, start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") }])
-    expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "block moved · Close the loop · 14:00 – 16:00" }])
+    expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "block moved · Close the loop · 14:00 – 16:00", refers: { kind: "block", id: "b-loop" } }])
     expect(moved).toEqual(stored.blocks)
     expect(draws.at(-1)!.blocks.map((block) => block.spanLabel)).toEqual(["14:00 – 16:00"])
   })
@@ -580,7 +580,7 @@ describe("Start needs a repository (A7a)", () => {
     await station.actions!.attach!.run(tendOf(draws), { id: "b-free", repository: "tend" } as never, user)
     const stored = await createDayStore(path).load()
     expect(stored.blocks[0]).toEqual({ ...FREE, repository: "tend" })
-    expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "repository attached · Tidy the notes · tend" }])
+    expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "repository attached · Tidy the notes · tend", refers: { kind: "block", id: "b-free" } }])
     expect(draws.at(-1)!.blocks[0]).toMatchObject({ headline: "Not started", headlineTone: "none" })
   })
 
@@ -844,7 +844,7 @@ describe("Wrap up (A9)", () => {
     const stored = await createDayStore(path).load()
     expect(stored.blocks.map((block) => block.id)).toEqual(["b-intake"])
     expect(stored.later.map((row) => row.id)).toEqual(["b-loop"])
-    expect(stored.log[0]).toEqual({ at: FIVE, what: "wrapped up · 1 to Later · 0 to the log" })
+    expect(stored.log[0]).toEqual({ at: FIVE, what: "wrapped up · 1 to Later · 0 to the log", refers: { kind: "none", id: "" } })
     expect(calls).toEqual(["dropped b-loop"])
     expect(reports).toEqual(["2026-09-21"])
     expect(drawn.wrapUp).toMatchObject({ state: "settled", headline: "Wrapped up 17:00 · 1 to Later · 0 to the log" })
@@ -883,7 +883,7 @@ describe("Wrap up (A9)", () => {
     down.clock.at = utc("2026-09-21T22:30:00Z")
     await down.tick()
     const stored = await createDayStore(down.path).load()
-    expect(stored.log.filter((line) => line.what.startsWith("wrapped up"))).toEqual([{ at: utc("2026-09-21T22:30:00Z"), what: "wrapped up · 1 to Later · 0 to the log" }])
+    expect(stored.log.filter((line) => line.what.startsWith("wrapped up"))).toEqual([{ at: utc("2026-09-21T22:30:00Z"), what: "wrapped up · 1 to Later · 0 to the log", refers: { kind: "none", id: "" } }])
     expect(down.timers).toEqual([])
     const restarted = await stationWith(down.path)
     restarted.clock.at = utc("2026-09-21T23:00:00Z")
@@ -917,5 +917,48 @@ describe("Wrap up (A9)", () => {
     clock.at = utc("2026-09-21T20:30:00Z")
     await tick()
     expect((await createDayStore(path).load()).later).toEqual([])
+  })
+})
+
+describe("Log, the record (A10)", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const stationWithLog = async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    await createDayStore(path).save({
+      ...EMPTY_STATE,
+      log: [
+        { at: utc("2026-09-18T13:00:00Z"), what: "block cut · Friday's block · 10:00 – 11:00", refers: { kind: "block", id: "b-fri" } },
+        { at: utc("2026-09-21T12:05:00Z"), what: "Wrap up skipped tonight", refers: { kind: "none", id: "" } },
+      ],
+    })
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
+    return { station, path }
+  }
+
+  test("the draw carries today's lines, read from Day's own store", async () => {
+    const { station } = await stationWithLog()
+    const draws: DayDraw[] = []
+    await station.loop!.run(tendOf(draws), props)
+    expect(draws.at(-1)!.log).toMatchObject({ count: 1, day: "2026-09-21", earlier: { day: "2026-09-18" } })
+    expect(draws.at(-1)!.log.lines.map((line) => line.what)).toEqual(["Wrap up skipped tonight"])
+  })
+
+  test("the days behind today are one press away: Brian's press draws the day asked for, and it stays drawn until he steps back to today", async () => {
+    const { station } = await stationWithLog()
+    expect(station.actions?.showLogDay).toMatchObject({ access: "user", title: "Show a day of the log" })
+    const draws: DayDraw[] = []
+    await station.actions!.showLogDay!.run(tendOf(draws), { day: "2026-09-18" } as never, user)
+    expect(draws.at(-1)!.log).toMatchObject({ day: "2026-09-18", count: 1, later: { day: "2026-09-21" } })
+    await station.loop!.run(tendOf(draws), props)
+    expect(draws.at(-1)!.log.day).toBe("2026-09-18")
+    await station.actions!.showLogDay!.run(tendOf(draws), { day: "2026-09-21" } as never, user)
+    expect(draws.at(-1)!.log.day).toBe("2026-09-21")
+  })
+
+  test("a day that is not a planning day is refused and nothing moves", async () => {
+    const { station, path } = await stationWithLog()
+    const before = await createDayStore(path).load()
+    await expect(station.actions!.showLogDay!.run(tendOf([]), { day: "Friday" } as never, user)).rejects.toThrow("A day of the log is a planning day, YYYY-MM-DD — got \"Friday\".")
+    expect(await createDayStore(path).load()).toEqual(before)
   })
 })

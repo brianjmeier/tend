@@ -43,7 +43,7 @@ describe("Later moves a block out of today", () => {
   })
 
   test("it is one act: logged, named in the corner, and one undo puts the block back and takes the row away", () => {
-    expect(moved.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block to Later · Close the loop" })
+    expect(moved.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block to Later · Close the loop", refers: { kind: "block", id: "b-loop" } })
     expect(moved.state.undo.last).toMatchObject({ kind: "act", what: "moved Close the loop to Later" })
     expect(undo(moved.state)).toMatchObject({ blocks: [DAY, LOOP], later: [TICKET] })
   })
@@ -59,7 +59,7 @@ describe("Park sets aside the block Brian is in", () => {
     expect(parked.state.blocks).toEqual([LOOP])
     expect(parked.state.later.at(-1)).toEqual({ id: "b-day", name: PROJECT, at: at("10:12"), isParked: true, isFiling: false, reason: "" })
     expect(parked.dropped).toEqual([DAY])
-    expect(parked.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block parked · Bring the Day station to life · 10:12" })
+    expect(parked.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block parked · Bring the Day station to life · 10:12", refers: { kind: "block", id: "b-day" } })
     expect(parked.state.undo.last).toMatchObject({ what: "parked Bring the Day station to life at 10:12" })
     expect(undo(parked.state)).toMatchObject({ blocks: [LOOP, DAY], later: [TICKET] })
   })
@@ -72,7 +72,7 @@ describe("Park sets aside the block Brian is in", () => {
   test("Park on a row already in Later stamps it parked now; one undo takes the stamp back", () => {
     const parked = parkRow(day, "l-4266", at("10:12"))
     expect(parked.later).toEqual([{ ...TICKET, at: at("10:12"), isParked: true }])
-    expect(parked.log.at(-1)).toEqual({ at: at("10:12"), what: "parked · Retire Planner" })
+    expect(parked.log.at(-1)).toEqual({ at: at("10:12"), what: "parked · Retire Planner", refers: { kind: "block", id: "l-4266" } })
     expect(undo(parked).later).toEqual([TICKET])
   })
 })
@@ -99,7 +99,7 @@ describe("Plan puts a row into today", () => {
     expect(planned.cut).toEqual([block])
     expect(planned.state.blocks).toEqual([DAY, LOOP, block])
     expect(planned.state.later).toEqual([TICKET])
-    expect(planned.state.log.at(-1)).toEqual({ at: at("10:12"), what: "planned · A richer station layout · 11:30 – 12:30" })
+    expect(planned.state.log.at(-1)).toEqual({ at: at("10:12"), what: "planned · A richer station layout · 11:30 – 12:30", refers: { kind: "block", id: "l-idea" } })
     expect(planned.state.undo.last).toMatchObject({ what: "planned A richer station layout 11:30 – 12:30" })
   })
 
@@ -120,7 +120,7 @@ describe("Drop", () => {
     const dropped = dropBlock(day, "b-loop", at("10:12"))
     expect(dropped.state.blocks).toEqual([DAY])
     expect(dropped.dropped).toEqual([LOOP])
-    expect(dropped.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block dropped · Close the loop" })
+    expect(dropped.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block dropped · Close the loop", refers: { kind: "block", id: "b-loop" } })
     expect(dropped.state.undo.last).toMatchObject({ what: "dropped Close the loop" })
     expect(undo(dropped.state).blocks).toEqual([DAY, LOOP])
   })
@@ -128,7 +128,7 @@ describe("Drop", () => {
   test("drops a row from Later: logged, one undo puts it back", () => {
     const dropped = dropRow(day, "l-4266", at("10:12"))
     expect(dropped.later).toEqual([])
-    expect(dropped.log.at(-1)).toEqual({ at: at("10:12"), what: "dropped from Later · Retire Planner" })
+    expect(dropped.log.at(-1)).toEqual({ at: at("10:12"), what: "dropped from Later · Retire Planner", refers: { kind: "block", id: "l-4266" } })
     expect(dropped.undo.last).toMatchObject({ what: "dropped Retire Planner from Later" })
     expect(undo(dropped).later).toEqual([TICKET])
   })
@@ -155,7 +155,7 @@ describe("filing a parked idea as a ticket", () => {
     expect(inbox.opened).toEqual([[FILE_TICKET, { title: "A richer station layout" }, { id: "file-l-idea", from: "day" }]])
     expect(FILE_REQUEST("l-idea")).toBe("file-l-idea")
     expect(filed.later).toEqual([{ ...IDEA, isFiling: true }])
-    expect(filed.log.at(-1)).toEqual({ at: at("10:12"), what: "filing as a ticket · A richer station layout" })
+    expect(filed.log.at(-1)).toEqual({ at: at("10:12"), what: "filing as a ticket · A richer station layout", refers: { kind: "block", id: "l-idea" } })
     expect(filed.undo).toEqual(day.undo)
   })
 
@@ -174,7 +174,7 @@ describe("filing a parked idea as a ticket", () => {
       { ...IDEA, name: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false } },
       { ...IDEA, id: "l-two", reason: "The source is down." },
     ])
-    expect(filed.state.log.slice(-2)).toEqual([{ at: at("10:20"), what: "filed as a ticket · A richer station layout · ONE-99" }, { at: at("10:20"), what: "not filed · A richer station layout · The source is down." }])
+    expect(filed.state.log.slice(-2)).toEqual([{ at: at("10:20"), what: "filed as a ticket · A richer station layout · ONE-99", refers: { kind: "block", id: "l-idea" } }, { at: at("10:20"), what: "not filed · A richer station layout · The source is down.", refers: { kind: "block", id: "l-two" } }])
   })
 
   test("while the publisher has not answered, the row keeps filing", () => {

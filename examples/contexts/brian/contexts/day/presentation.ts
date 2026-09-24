@@ -13,8 +13,10 @@ export type Tone = "bad" | "warn" | "ok" | "none"
 export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName; readonly reason?: string }
 /** A choice a ⋯ entry makes in place: the input field the value chosen goes under, and the values with the word each wears. */
 export type DrawnChoice = { readonly field: string; readonly options: readonly { readonly value: string; readonly label: string }[] }
-/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen; with `reason`, drawn disabled, the reason naming what is missing. */
-export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly reason?: string }
+/** Something on the page a ⋯ entry brings into view: a block in the day or on the back burner, a row of Later, a north by its scope. */
+export type DrawnTarget = { readonly kind: "block" | "later" | "north"; readonly id: string }
+/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen, or — with `opens` — that thing on the page selected and brought into view, the daemon asked nothing; with `reason`, drawn disabled, the reason naming what is missing. */
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly opens?: DrawnTarget; readonly reason?: string }
 
 type DrawnRow = {
   readonly id: string
@@ -67,6 +69,28 @@ export type DrawnWrapUp = {
   readonly menu: readonly DrawnMenuItem[]
 }
 
+export const LOG_FILTERS = ["all", "answered", "held", "declined", "nothing needed"] as const
+export type LogFilter = (typeof LOG_FILTERS)[number]
+/** How a double's call settled, the filters a line stands under besides all; empty for the day's own events. */
+export type Settlement = Exclude<LogFilter, "all"> | ""
+
+/** A line of Log: `time · what`, in Day's zone; no lead press — nothing in Log is pending — and a ⋯ that opens what it refers to. */
+export type DrawnLogLine = { readonly key: string; readonly timeLabel: string; readonly what: string; readonly settlement: Settlement; readonly menu: readonly DrawnMenuItem[] }
+/** A press to another planning day of Log: the day it shows, the word in its tooltip; with `reason`, drawn disabled. */
+export type DrawnLogStep = { readonly day: string; readonly label: string; readonly reason?: string }
+/** Log, the record: today's count on the plate, one planning day's lines, the filters across the top with what each says when it holds none, and the presses to the days either side. */
+export type DrawnLog = {
+  readonly count: number
+  readonly day: string
+  /** `Mon 21 Sep`, in Day's zone. */
+  readonly dayLabel: string
+  readonly filters: readonly { readonly value: LogFilter; readonly label: string; readonly empty: string }[]
+  /** Oldest first. */
+  readonly lines: readonly DrawnLogLine[]
+  readonly earlier: DrawnLogStep
+  readonly later: DrawnLogStep
+}
+
 /** A north under the title: its scope, its line, `agreed 09:05` in Day's zone, and the revision an edit builds on. */
 export type DrawnNorth = { readonly scope: Scope; readonly line: string; readonly agreedLabel: string; readonly revision: number }
 
@@ -94,6 +118,7 @@ export type DayDrawLike = {
   readonly workers: readonly DrawnWorker[]
   readonly wrapUp: DrawnWrapUp
   readonly corner: DrawnCorner
+  readonly log: DrawnLog
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null

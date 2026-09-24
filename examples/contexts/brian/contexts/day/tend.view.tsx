@@ -7,10 +7,10 @@ import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPA
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp } from "./presentation";
+import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnTarget, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail, ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; Wrap up now asks the daemon as the band's pill does; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge by the pointer's travel, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it carrying its own two edges, the band's none (`page.ts`); one dragged or resized out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Across both lanes at the Wrap up time stands its band: the time, the headline the daemon wrote, a worded pill with the moon (⌘⇧W too), and ⋯ holding Skip tonight, Change the time — the settings sheet again — and the report its story owns. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Plan with a worker, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail, ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; Wrap up now asks the daemon as the band's pill does; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge by the pointer's travel, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it carrying its own two edges, the band's none (`page.ts`); one dragged or resized out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Across both lanes at the Wrap up time stands its band: the time, the headline the daemon wrote, a worded pill with the moon (⌘⇧W too), and ⋯ holding Skip tonight, Change the time — the settings sheet again — and the report its story owns. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Plan with a worker, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. Beside it stands Log, the record, folded: its chevron opens it in place into one list `time · what` for the day it shows, the filters across its top (the daemon counts each; the choice is the page's own) and the days either side one press away; a line has no lead press, and its ⋯ opens what it refers to — the block or the row selected where it stands, Later opened onto it, the daemon asked nothing. A click on a block, a row or a line only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -487,13 +487,12 @@ function RowRefusals({ row, controls }: { readonly row: DrawnBlock | DrawnLater;
 	);
 }
 
-/** Later: a plate under the rail that folds, a row per thing on the radar, each selected by a click. */
-function LaterPlate({ rows, selected, controls, more, select }: { readonly rows: readonly DrawnLater[]; readonly selected: string; readonly controls: Controls; readonly more: More; readonly select: Select }) {
-	const [isOpen, setIsOpen] = useState(true);
+/** Later: a plate under the rail that folds, a row per thing on the radar, each selected by a click. Its fold is the page's, so a line of Log can open it onto the row it names. */
+function LaterPlate({ rows, selected, isOpen, onToggle, controls, more, select }: { readonly rows: readonly DrawnLater[]; readonly selected: string; readonly isOpen: boolean; readonly onToggle: () => void; readonly controls: Controls; readonly more: More; readonly select: Select }) {
 	if (rows.length === 0) return null;
 	return (
 		<div data-later="" className="mt-3">
-			<Plate label="Later" count={rows.length} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
+			<Plate label="Later" count={rows.length} open={isOpen} onToggle={onToggle} />
 			{isOpen
 				? rows.map((row) => (
 						<div key={row.id} data-later-row={row.id} onClick={select(row.id)}>
@@ -508,11 +507,68 @@ function LaterPlate({ rows, selected, controls, more, select }: { readonly rows:
 	);
 }
 
-function Worker({ worker, controls, more, depth = 0 }: { readonly worker: DrawnWorker; readonly controls: Controls; readonly more: More; readonly depth?: number }) {
+/** A press to another planning day of Log: a bare glyph, the day in its tooltip, disabled saying why where there is none. */
+function DayStep({ step, icon, controls }: { readonly step: DrawnLogStep; readonly icon: "chevron_l" | "chevron_r"; readonly controls: Controls }) {
+	const waiting = step.reason === undefined ? {} : { disabled: true, reason: step.reason };
+	return <IconButton name={icon} label={step.label} size={13} box={24} busy={controls.state("showLogDay").busy === true} {...waiting} onClick={() => controls.run("showLogDay", "showLogDay", { day: step.day })} />;
+}
+
+const LOG_LINE = "grid h-[26px] cursor-default items-center gap-[10px] rounded-press pl-[10px] text-note";
+
+/** A line of Log: its time, what happened, and ⋯ at rest — no lead press, since nothing in Log is pending. */
+function LogLine({ line, isSelected, more, select }: { readonly line: DrawnLogLine; readonly isSelected: boolean; readonly more: More; readonly select: Select }) {
+	return (
+		<div data-log-line={line.key} data-selected={isSelected ? "" : undefined} className={cx(LOG_LINE, isSelected ? "bg-selected" : "hover:bg-hover")} style={{ gridTemplateColumns: "46px minmax(0, 1fr) auto" }} onClick={select(`log:${line.key}`)}>
+			<span data-time="" className="font-mono text-fact text-muted">{line.timeLabel}</span>
+			<span data-what="" className="min-w-0 truncate text-muted" title={line.what}>{line.what}</span>
+			<IconButton name="dots" label="More" size={13} box={24} tone="faint" onClick={more(line.key, line.menu)} />
+		</div>
+	);
+}
+
+/** Log, the record: a plate beside Later with today's count, folded until its chevron — the Open glyph — expands it in place into one list, the filters across its top and the day it shows between the presses to the days either side. */
+function LogPlate({ log, selected, controls, more, select }: { readonly log: DrawnLog; readonly selected: string; readonly controls: Controls; readonly more: More; readonly select: Select }) {
+	const [isOpen, setIsOpen] = useState(false);
+	const [filter, setFilter] = useState<LogFilter>("all");
+	const shown = filter === "all" ? log.lines : log.lines.filter((line) => line.settlement === filter);
+	const empty = log.filters.find((each) => each.value === filter)?.empty ?? "";
+	return (
+		<div data-log="" className="mt-1">
+			<Plate label="Log" count={log.count} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
+			{isOpen ? (
+				<div data-log-open="" className="pl-[22px]">
+					<div className="flex min-h-7 flex-wrap items-center gap-2 pb-2 pt-[2px]">
+						<Segmented label="Filter the log" value={filter} options={log.filters} onChange={setFilter} />
+						<span className="ml-auto flex items-center">
+							<DayStep step={log.earlier} icon="chevron_l" controls={controls} />
+							<span data-log-day="" className="px-[6px] font-mono text-fact text-muted">{log.dayLabel}</span>
+							<DayStep step={log.later} icon="chevron_r" controls={controls} />
+						</span>
+					</div>
+					{shown.length === 0 ? (
+						<p data-log-empty="" className="pl-[10px] text-note text-muted">{empty}</p>
+					) : (
+						shown.map((line) => <LogLine key={line.key} line={line} isSelected={selected === `log:${line.key}`} more={more} select={select} />)
+					)}
+				</div>
+			) : null}
+			<Refusal text={controls.state("showLogDay").failure} />
+		</div>
+	);
+}
+
+/** Where a thing a line of Log names stands on the page. */
+const TARGET_SELECTOR: Readonly<Record<DrawnTarget["kind"], (id: string) => string>> = {
+	block: (id) => `[data-block="${id}"], [data-member="${id}"], [data-foot-worker="${id}"]`,
+	later: (id) => `[data-later-row="${id}"]`,
+	north: (id) => `[data-north="${id}"]`,
+};
+
+function Worker({ worker, controls, more, selected = "", depth = 0 }: { readonly worker: DrawnWorker; readonly controls: Controls; readonly more: More; readonly selected?: string; readonly depth?: number }) {
 	return (
 		<>
-			<Row {...rowOf(worker, controls, more)} depth={depth} />
-			{worker.children.map((child) => <Worker key={child.id} worker={child} controls={controls} more={more} depth={depth + 1} />)}
+			<Row {...rowOf(worker, controls, more)} selected={selected === worker.id} depth={depth} />
+			{worker.children.map((child) => <Worker key={child.id} worker={child} controls={controls} more={more} selected={selected} depth={depth + 1} />)}
 		</>
 	);
 }
@@ -528,8 +584,17 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [selected, setSelected] = useState("");
 	const more = (id: string, menu: readonly DrawnMenuItem[]): RowProps["onMore"] => (event) => setPressed({ id, menu, at: { x: event.clientX, y: event.clientY } });
 	const press = (id: string, action: string, input: Readonly<Record<string, string>> = {}) => controls.run(controlKey(action, id), action, { id, ...input });
+	const page = useRef<HTMLDivElement>(null);
+	const [isLaterOpen, setIsLaterOpen] = useState(true);
+	/** A thing on the page a line of Log names: selected, Later opened onto it, and brought into view once it is drawn. */
+	const openTarget = (target: DrawnTarget) => {
+		if (target.kind === "later") setIsLaterOpen(true);
+		setSelected(target.kind === "north" ? "" : target.id);
+		requestAnimationFrame(() => page.current?.querySelector(TARGET_SELECTOR[target.kind](target.id))?.scrollIntoView({ block: "nearest" }));
+	};
 	const choose = (id: string, item: DrawnMenuItem) => () => {
-		if (item.href === undefined) press(id, item.action);
+		if (item.opens !== undefined) openTarget(item.opens);
+		else if (item.href === undefined) press(id, item.action);
 		else openOutside(openExternal, item.href);
 	};
 	const [choosing, setChoosing] = useState<Choosing | null>(null);
@@ -550,7 +615,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const arranging = controls.state("arrange");
 	const undoing = controls.state("undo");
 	const redoing = controls.state("redo");
-	const page = useRef<HTMLDivElement>(null);
 	const walk = (action: string) => controls.run(action, action, {});
 	usePageKeys(page, historyStepOf, walk);
 	usePageKeys(page, wrapUpKeyOf, (action) => {
@@ -697,7 +761,11 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 							{workers.foot.length === 0 ? null : (
 								<div data-foot-group="" className={BOX}>
 									<Row name="Beside the plan" state="resting" word={`${workers.foot.length} running`} age="" />
-									{workers.foot.map((worker) => <Worker key={worker.id} worker={worker} controls={controls} more={more} depth={1} />)}
+									{workers.foot.map((worker) => (
+										<div key={worker.id} data-foot-worker={worker.id}>
+											<Worker worker={worker} controls={controls} more={more} selected={selected} depth={1} />
+										</div>
+									))}
 								</div>
 							)}
 						</div>
@@ -705,7 +773,8 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					{draw.wrapUp.isOnRail ? wrapUpBand : null}
 				</HourRail>
 				{draw.wrapUp.isOnRail ? null : wrapUpBand}
-				<LaterPlate rows={draw.later} selected={selected} controls={controls} more={more} select={select} />
+				<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
+				<LogPlate log={draw.log} selected={selected} controls={controls} more={more} select={select} />
 				<p data-legend="" className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">{LEGEND}</p>
 			</div>
 			<Corner corner={draw.corner} walk={walk} />

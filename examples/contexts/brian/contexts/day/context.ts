@@ -1,4 +1,4 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, Wrap up (the press, and a timer at the Wrap up time held through tend.manage, caught up on the tick after a Day that was down) and Skip tonight, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, start, store, time, undo, wrap-up.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, Wrap up (the press, and a timer at the Wrap up time held through tend.manage, caught up on the tick after a Day that was down) and Skip tonight, ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has — and the day of the log the page shows, held here and not in the store: today until an earlier one is asked for. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, log, names, north, repository, resolving, settings, start, store, time, undo, wrap-up.
 
 import { randomUUID } from "node:crypto"
 
@@ -15,6 +15,7 @@ import { managedRepositoryOf } from "./lib/managed-repositories"
 import { itemsPath, readItems, type Item, type Items } from "./lib/published-items"
 import { requests, type Inbox } from "./lib/requests"
 import type { WorkflowProfile } from "./lib/workflow-profile"
+import { lineOf, refersToNorth } from "./log"
 import { pickedName, textNameOf } from "./names"
 import { agreeNorth, SCOPE_KINDS } from "./north"
 import type { DayDrawLike } from "./presentation"
@@ -24,7 +25,7 @@ import { resolvedState } from "./resolving"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
 import { askStart, delegationOf, heardStarts, type Asked } from "./start"
 import { createDayStore } from "./store"
-import { planningClockOf, type Instant, type PlanningDay } from "./time"
+import { isPlanningDay, planningClockOf, type Instant, type PlanningDay } from "./time"
 import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction, type Outbound } from "./undo"
 import { isWrapUpDue, skipTonight, wrapUp } from "./wrap-up"
 
@@ -86,6 +87,10 @@ const arrangeInput = {
   end: { type: "number", description: "Where it now ends: an instant after the start." },
 } as const
 
+const logDayInput = {
+  day: { type: "string", description: "The planning day of the log to draw, YYYY-MM-DD in Day's zone; today's, or a later one, draws today." },
+} as const
+
 /** Where Day's names come from: the items the publisher last wrote, and its inbox for words that matched none of them. */
 export type DayNames = { read: () => Promise<Items>; inbox: Inbox }
 /** The calendar Day owns (`Tend · Day`). Until the calendar slice fills it, a cut, a move or a drop is written nowhere else. An undo or a redo goes out through the same three verbs. */
@@ -125,6 +130,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const asked = delegations(workers, dayId)
   const catalog = profile.repositories.catalog
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
+  let logDay: PlanningDay | "" = ""
   let turn: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = turn.then(run, run)
@@ -132,7 +138,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     return next
   }
   const drawn = async (tend: Tend<DayDraw>): Promise<void> => {
-    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories, evening))
+    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories, evening, logDay))
   }
   /** Wrap up in its turn: the day after it saved, what it took out of the day told to the calendar, the evening report triggered, the day drawn again. */
   const wrappingUp = async (tend: Tend<DayDraw>, at: Instant): Promise<void> => {
@@ -254,7 +260,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
             ...state,
             norths: agreed.norths,
             approvals: [...state.approvals, agreed.approval],
-            log: [...state.log, { at, what: `north agreed · ${input.scope.name} · ${input.line}` }],
+            log: [...state.log, lineOf(at, `north agreed · ${input.scope.name} · ${input.line}`, refersToNorth(input.scope))],
           })
           await drawn(tend)
           return { revision: agreed.approval.revision }
@@ -365,6 +371,16 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",
         input: {}, title: "Undo", access: "user",
         run: (tend) => step(tend, "undo"),
+      },
+      showLogDay: {
+        description: "Draw one planning day of the log — a day behind today, or today again. What the page shows, not an act on the day: nothing is written.",
+        input: logDayInput, title: "Show a day of the log", access: "user",
+        run: async (tend, input: InferActionInput<typeof logDayInput>) => {
+          if (!isPlanningDay(input.day)) throw new Error(`A day of the log is a planning day, YYYY-MM-DD — got ${JSON.stringify(input.day)}.`)
+          logDay = input.day
+          await drawn(tend)
+          return {}
+        },
       },
       redo: {
         description: "Walk the edit history forward one act again, told to the calendar first like any other change.",

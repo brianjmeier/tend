@@ -1,4 +1,4 @@
-// start.ts — a block's worker, asked of Workers: Start (or Delegate to a worker, or Plan with a worker) stamps the block `asked` and opens a durable `delegate` request in Workers' inbox (lib/delegate-requests), its goal the brief — the block's title, its ticket's key, the north of the scope it belongs to, and nothing of where Brian is, his calendar, his zone or a budget. Workers launches the worker as its own and answers with the slot it stands in; the tick reads the answer back and stamps the block `accepted` (a slot is acceptance, not a session) or `refused` with Workers' reason. A stamp whose request never reached the inbox is asked again under the same id. Starting is a request to another station, not an edit of the day: no entry in the edit history. Imports block, lib/decode, lib/delegate-requests, lib/errors, names, north, repository, time; types from lib/published-items, lib/requests, memory. No Tend import.
+// start.ts — a block's worker, asked of Workers: Start (or Delegate to a worker, or Plan with a worker) stamps the block `asked` and opens a durable `delegate` request in Workers' inbox (lib/delegate-requests), its goal the brief — the block's title, its ticket's key, the north of the scope it belongs to, and nothing of where Brian is, his calendar, his zone or a budget. Workers launches the worker as its own and answers with the slot it stands in; the tick reads the answer back and stamps the block `accepted` (a slot is acceptance, not a session) or `refused` with Workers' reason. A stamp whose request never reached the inbox is asked again under the same id. Starting is a request to another station, not an edit of the day: no entry in the edit history. Imports block, lib/decode, lib/delegate-requests, lib/errors, log, names, north, repository, time; types from lib/published-items, lib/requests, memory. No Tend import.
 
 import { titleOf, type Block, type BlockName } from "./block"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
@@ -6,6 +6,7 @@ import { delegations, type Delegation, type Standing } from "./lib/delegate-requ
 import { messageOf } from "./lib/errors"
 import type { Items } from "./lib/published-items"
 import type { Inbox } from "./lib/requests"
+import { lineOf, refersTo } from "./log"
 import type { State } from "./memory"
 import { latestName, linkOf } from "./names"
 import { northOf, type North } from "./north"
@@ -67,7 +68,7 @@ export const delegationOf = (stored: Block, items: Items, norths: readonly North
   return { role: "frontline", goal: briefOf(block, items, norths), refs: refsOf(block.name, items), workspace }
 }
 
-const logged = (state: State, at: Instant, what: string): State["log"] => [...state.log, { at, what }]
+const logged = (state: State, at: Instant, what: string, id: string): State["log"] => [...state.log, lineOf(at, what, refersTo(id))]
 
 const blockIn = (state: State, id: string): Block | undefined => state.blocks.find((each) => each.id === id)
 
@@ -79,7 +80,7 @@ export const askStart = (state: State, id: string, items: Items, repositories: D
   const delegation = delegationOf(block, items, state.norths, repositories)
   const requestId = requestIdOf(id, at)
   const asked: WorkerStart = { state: "asked", requestId, block: id, at }
-  return { state: { ...state, starts: [...state.starts, asked], log: logged(state, at, `worker asked · ${titleOf(block.name)}`) }, requests: [{ id: requestId, delegation }] }
+  return { state: { ...state, starts: [...state.starts, asked], log: logged(state, at, `worker asked · ${titleOf(block.name)}`, id) }, requests: [{ id: requestId, delegation }] }
 }
 
 type Heard = { start: WorkerStart; log: string; isAnswered: boolean }
@@ -127,7 +128,7 @@ export const heardStarts = (state: State, inbox: Inbox, from: string, rebuild: (
   if (heard.length === 0) return { state, answered: [] }
   const byRequest = new Map(heard.map((each) => [each.start.requestId, each.start]))
   return {
-    state: { ...state, starts: state.starts.map((start) => byRequest.get(start.requestId) ?? start), log: [...state.log, ...heard.map((each) => ({ at, what: each.log }))] },
+    state: { ...state, starts: state.starts.map((start) => byRequest.get(start.requestId) ?? start), log: [...state.log, ...heard.map((each) => lineOf(at, each.log, refersTo(each.start.block)))] },
     answered: heard.filter((each) => each.isAnswered).map((each) => each.start.requestId),
   }
 }

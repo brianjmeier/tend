@@ -57,10 +57,10 @@ describe("Wrap up files what finished and moves what is left over to Later", () 
   test("what finished is filed to the Log, and stays drawn where it stood today", () => {
     expect(wrapped.state.blocks).toContainEqual(WIRE)
     expect(wrapped.state.log).toEqual([
-      { at: FIVE, what: `${WRAPPED_UP} · 2 to Later · 1 to the log` },
-      { at: FIVE, what: "done · Wire the day cut" },
-      { at: FIVE, what: "to Later · Close the loop" },
-      { at: FIVE, what: "to Later · Tidy the intake notes" },
+      { at: FIVE, what: `${WRAPPED_UP} · 2 to Later · 1 to the log`, refers: { kind: "none", id: "" } },
+      { at: FIVE, what: "done · Wire the day cut", refers: { kind: "block", id: "b-wire" } },
+      { at: FIVE, what: "to Later · Close the loop", refers: { kind: "block", id: "b-loop" } },
+      { at: FIVE, what: "to Later · Tidy the intake notes", refers: { kind: "block", id: "b-notes" } },
     ])
   })
 
@@ -84,13 +84,14 @@ describe("Wrap up files what finished and moves what is left over to Later", () 
     const undone = steppedState(wrapped.state, stepOf(wrapped.state.undo, "undo"), at("17:05"))
     expect(undone.blocks.map((each) => each.id).sort()).toEqual(day.blocks.map((each) => each.id).sort())
     expect(undone.later).toEqual([])
+    expect(undone.log.at(-1)).toEqual({ at: at("17:05"), what: "undone · wrapped up · 2 to Later · 1 to the log", refers: { kind: "none", id: "" } })
   })
 
   test("with nothing left over it writes the log and pushes nothing onto the edit history", () => {
     const quiet = wrapUp({ ...day, blocks: [WIRE, INTAKE] }, clock, NO_ITEMS, FIVE)
     expect(quiet.state.undo).toBe(day.undo)
     expect(quiet.dropped).toEqual([])
-    expect(quiet.state.log[0]).toEqual({ at: FIVE, what: `${WRAPPED_UP} · 0 to Later · 1 to the log` })
+    expect(quiet.state.log[0]).toEqual({ at: FIVE, what: `${WRAPPED_UP} · 0 to Later · 1 to the log`, refers: { kind: "none", id: "" } })
   })
 })
 
@@ -132,7 +133,7 @@ describe("Skip tonight", () => {
   test("skips tonight's run: it is not due, and it says so in the log", () => {
     expect(isWrapUpDue(skipped, clock, "17:00", at("18:00"))).toBe(false)
     expect(hasRunOn(skipped, SKIPPED_TONIGHT, "2026-09-21")).toBe(true)
-    expect(skipped.log).toEqual([{ at: at("15:00"), what: "Wrap up skipped tonight" }])
+    expect(skipped.log).toEqual([{ at: at("15:00"), what: "Wrap up skipped tonight", refers: { kind: "none", id: "" } }])
     expect(skipped.blocks).toBe(day.blocks)
   })
 

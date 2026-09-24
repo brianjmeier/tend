@@ -445,6 +445,30 @@ if (ui.startsWith("more:") || isDaySettings) {
   }
   window.setTimeout(() => open(0), 200)
 }
+/* `ui=log` presses the Log plate's chevron on the Day page so the record
+   stands open (A10); `ui=log-more:<line>` opens it and presses that line's
+   ⋯; `ui=log-filter:<filter>` opens it and chooses that filter. */
+const [logVerb = "", logArgument = ""] = ui.split(/:(.*)/s)
+if (logVerb === "log" || logVerb === "log-more" || logVerb === "log-filter") {
+  const then = (): void => {
+    const more = document.querySelector<HTMLButtonElement>(`[data-log-line="${logArgument}"] button[aria-label="More"]`)
+    if (logVerb === "log-more" && more !== null) {
+      const box = more.getBoundingClientRect()
+      more.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.bottom }))
+    }
+    if (logVerb === "log-filter") [...document.querySelectorAll<HTMLElement>("[data-log] [role='radio']")].find((radio) => radio.textContent?.startsWith(logArgument))?.click()
+  }
+  const openLog = (attempt: number) => {
+    const chevron = document.querySelector<HTMLButtonElement>("[data-log] button[aria-expanded]")
+    if (chevron === null) {
+      if (attempt < 60) window.setTimeout(() => openLog(attempt + 1), 50)
+      return
+    }
+    if (chevron.getAttribute("aria-expanded") === "false") chevron.click()
+    window.setTimeout(then, 100)
+  }
+  window.setTimeout(() => openLog(0), 200)
+}
 /* `ui=plan-open:<node>` opens that node's brief in the desk's plan region
    ("Before it runs"): the file glyph on the box whose title matches,
    pressed once the desk has painted — a person's press, so the view still

@@ -1,8 +1,9 @@
-// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. Types from block, focus, later, memory and time. No Tend import; nothing here reaches node.
+// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. Types from block, focus, later, memory and time. Imports log. No Tend import; nothing here reaches node.
 
 import type { Block, BlockName } from "./block"
 import type { FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
+import { lineOf, NO_REFERENCE, refersTo, type Refers } from "./log"
 import type { State } from "./memory"
 import type { Instant } from "./time"
 
@@ -82,6 +83,12 @@ const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(b
 
 export const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
 
+/** What a step's log line refers to: the one thing its entry touched, or nothing when it touched several. */
+const refersOfEntry = (entry: Entry): Refers => {
+  const ids = idsOf(entry)
+  return ids.length === 1 ? refersTo(ids[0]!) : NO_REFERENCE
+}
+
 export const steppedState = (state: State, step: Step, at: Instant): State => {
   if (step === NO_STEP) return state
   return {
@@ -89,7 +96,7 @@ export const steppedState = (state: State, step: Step, at: Instant): State => {
     blocks: blocksAfter(state.blocks, step),
     later: putBack(state.later, step.entry.later, step.laterTo),
     focus: stampsPutBack(state.focus, step.entry.focus, step.focusTo),
-    log: [...state.log, { at, what: `${PAST[step.direction]} · ${step.entry.what}` }],
+    log: [...state.log, lineOf(at, `${PAST[step.direction]} · ${step.entry.what}`, refersOfEntry(step.entry))],
     undo: { ...state.undo, position: step.position, last: { kind: step.direction, isRefused: false, what: step.entry.what, reason: "", ids: idsOf(step.entry), at } },
   }
 }

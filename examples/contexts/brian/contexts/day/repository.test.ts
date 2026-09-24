@@ -64,7 +64,7 @@ describe("attaching a repository by hand", () => {
   test("stamps it on the block, writes the log and is one entry in the edit history", () => {
     const attached = attachRepository(day, "b-1", "tend", CATALOG, at("10:12"))
     expect(attached.blocks).toEqual([{ ...LOOP, repository: "tend" }])
-    expect(attached.log).toEqual([{ at: at("10:12"), what: "repository attached · Close the loop · tend" }])
+    expect(attached.log).toEqual([{ at: at("10:12"), what: "repository attached · Close the loop · tend", refers: { kind: "block", id: "b-1" } }])
     expect(attached.undo.entries).toEqual([{ what: "attached tend to Close the loop", before: [LOOP], after: [{ ...LOOP, repository: "tend" }], later: LATER_UNTOUCHED, focus: FOCUS_UNTOUCHED }])
   })
 

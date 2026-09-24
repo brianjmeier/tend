@@ -40,7 +40,7 @@ describe("a cut", () => {
   test("adds the block where it was dropped and writes the day's log", () => {
     const cut = cutBlock(EMPTY_STATE, { id: "b-1", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "", repository: "" }, clock, at("10:12"))
     expect(cut.blocks).toEqual([{ id: "b-1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: at("13:00"), end: at("15:00"), reason: "", repository: "" }])
-    expect(cut.log).toEqual([{ at: at("10:12"), what: "block cut · Close the loop · 13:00 – 15:00" }])
+    expect(cut.log).toEqual([{ at: at("10:12"), what: "block cut · Close the loop · 13:00 – 15:00", refers: { kind: "block", id: "b-1" } }])
   })
 
   test("is one entry in the edit history, named the way the corner says it", () => {
@@ -112,7 +112,7 @@ describe("a block carried by hand", () => {
     const arranged = arrangeBlock(DAY, "b-loop", { start: at("14:00"), end: at("16:00") }, RAIL, clock, at("10:12"))
     expect(arranged.moved).toEqual([{ ...LOOP, start: at("14:00"), end: at("16:00") }])
     expect(arranged.state.blocks).toEqual([WIRE, { ...LOOP, start: at("14:00"), end: at("16:00") }])
-    expect(arranged.state.log).toEqual([{ at: at("10:12"), what: "block moved · Close the loop · 14:00 – 16:00" }])
+    expect(arranged.state.log).toEqual([{ at: at("10:12"), what: "block moved · Close the loop · 14:00 – 16:00", refers: { kind: "block", id: "b-loop" } }])
   })
 
   test("a move or a resize is one entry in the edit history, holding the block as it stood and as it stands", () => {
@@ -123,7 +123,7 @@ describe("a block carried by hand", () => {
   })
 
   test("an edge carried alone is a resize", () => {
-    expect(arrangeBlock(DAY, "b-wire", { start: at("11:30"), end: at("12:45") }, RAIL, clock, at("10:12")).state.log).toEqual([{ at: at("10:12"), what: "block resized · Wire the cut · 11:30 – 12:45" }])
+    expect(arrangeBlock(DAY, "b-wire", { start: at("11:30"), end: at("12:45") }, RAIL, clock, at("10:12")).state.log).toEqual([{ at: at("10:12"), what: "block resized · Wire the cut · 11:30 – 12:45", refers: { kind: "block", id: "b-wire" } }])
   })
 
   test("whatever else a block holds stays with it: the stamp does not care what time it is", () => {

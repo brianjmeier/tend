@@ -9,7 +9,7 @@ const IDEA = { id: "l-1", name: { kind: "text" as const, line: "A richer station
 const STATE: State = {
   blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "", repository: "" }],
   later: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }],
-  log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed" }],
+  log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed", refers: { kind: "north", id: "project:p-tend" } }],
   ran: { "wrap-up": "2026-09-22" },
   norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
   approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
@@ -32,7 +32,7 @@ describe("nothing in the store is a wall-clock string", () => {
     expect(written).toEqual({
       blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "", repository: "" }],
       later: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }],
-      log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed" }],
+      log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed", refers: { kind: "north", id: "project:p-tend" } }],
       ran: { "wrap-up": "2026-09-22" },
       norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
       approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
