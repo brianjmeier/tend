@@ -25,8 +25,10 @@ export const runManagedPhoneActivation = async (port: ManagedPhoneActivationPort
   await port.proveHomeEnabled()
   await port.ensureEnrollment()
   await port.stageProjection()
-  await port.fenceManagedClient()
   try {
+    /* A fence can fail after taking effect; the prior client still needs its
+     * admission restored even though no service stop has been attempted. */
+    await port.fenceManagedClient()
     await port.stopPersistent()
     await port.publishProjection()
     await port.publishRelay()

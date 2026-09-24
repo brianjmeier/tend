@@ -297,6 +297,10 @@ const decodeDevice = (value: unknown): GatewayDevice | undefined => {
 
 /** Tolerant: a malformed document is the default one, a malformed device
  *  is dropped — the daemon must boot whatever the file holds. */
+class InvalidGrantRevision extends Error {
+  constructor() { super("The phone grant revision is invalid; the saved grants were left in place.") }
+}
+
 export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
   if (!isRecord(value)) return DEFAULT_GATEWAY_DOCUMENT
   const port =
@@ -322,7 +326,11 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
       : undefined
   const seal = decodeSealKey(value.seal)
   const relayUrl = decodeRelayUrl(value.relayUrl)
-  const grantRevision = typeof value.grantRevision === "number" && Number.isSafeInteger(value.grantRevision) && value.grantRevision >= 0 ? value.grantRevision : undefined
+  if (Object.hasOwn(value, "grantRevision") &&
+      (typeof value.grantRevision !== "number" || !Number.isSafeInteger(value.grantRevision) || value.grantRevision < 0)) {
+    throw new InvalidGrantRevision()
+  }
+  const grantRevision = value.grantRevision as number | undefined
   return {
     enabled: value.enabled === true,
     port,
@@ -337,7 +345,8 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
 export const parseGatewayDocument = (text: string): GatewayDocument => {
   try {
     return decodeGatewayDocument(JSON.parse(text))
-  } catch {
+  } catch (error) {
+    if (error instanceof InvalidGrantRevision) throw error
     return DEFAULT_GATEWAY_DOCUMENT
   }
 }

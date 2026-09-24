@@ -16,6 +16,7 @@ const harness = () => {
       provePersistentPrerequisites: step("prove linger and manager"),
       prepareCandidate: step("prepare inert service"),
       fenceUnpublishedClient: step("fence unpublished client"),
+      unfenceUnpublishedClient: step("unfence unpublished client"),
       releaseTransientConvergence: step("release transient convergence"),
       stopTransient: step("stop exact transient"),
       migrate: step("migrate private state"),
@@ -62,4 +63,37 @@ test("an ambiguous stop answer also restores the transient service", async () =>
   fail.add("stop exact transient")
   await expect(runManagedPersistentSetup(port)).rejects.toThrow("stop exact transient refused")
   expect(calls.slice(-2)).toEqual(["stop exact transient", "restore exact transient"])
+})
+
+test("a failed transient convergence never releases an admission it did not acquire", async () => {
+  const { calls, fail, port } = harness()
+  fail.add("converge transient")
+  await expect(runManagedPersistentSetup(port)).rejects.toThrow("converge transient refused")
+  expect(calls).toEqual(["converge transient"])
+})
+
+test("a release failure retries cleanup and un-fences the still-running transient client", async () => {
+  const { calls, port } = harness()
+  let attempts = 0
+  await expect(runManagedPersistentSetup({
+    ...port,
+    releaseTransientConvergence: async () => {
+      calls.push("release transient convergence")
+      if (++attempts === 1) throw new Error("release refused")
+    },
+  })).rejects.toThrow("release refused")
+  expect(calls).toEqual([
+    "converge transient", "prove linger and manager", "prepare inert service",
+    "fence unpublished client", "release transient convergence",
+    "release transient convergence", "unfence unpublished client",
+  ])
+})
+
+test("an ambiguous pre-stop fence is un-fenced and the convergence released", async () => {
+  const { calls, fail, port } = harness()
+  fail.add("fence unpublished client")
+  await expect(runManagedPersistentSetup(port)).rejects.toThrow("fence unpublished client refused")
+  expect(calls.slice(-3)).toEqual([
+    "fence unpublished client", "release transient convergence", "unfence unpublished client",
+  ])
 })

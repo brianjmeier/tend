@@ -11,7 +11,7 @@ const mkdtemp = async (prefix: string): Promise<string> => {
 import { afterEach } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { describe, expect, test } from "bun:test"
-import { mkdtemp as createTemporaryDirectory, readFile, stat, writeFile } from "node:fs/promises"
+import { mkdtemp as createTemporaryDirectory, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -163,7 +163,18 @@ describe("the document", () => {
     expect(decoded.port).toBe(DEFAULT_GATEWAY_PORT)
     expect(decoded.devices.map((device) => device.id)).toEqual(["a"])
     expect(decodeGatewayDocument({ enabled: true, port: 7420, devices: [], grantRevision: 7 }).grantRevision).toBe(7)
-    expect(decodeGatewayDocument({ enabled: true, port: 7420, devices: [], grantRevision: -1 }).grantRevision).toBeUndefined()
+    expect(() => decodeGatewayDocument({ enabled: true, port: 7420, devices: [], grantRevision: -1 })).toThrow(/grant revision/)
+    expect(() => parseGatewayDocument(JSON.stringify({ enabled: true, port: 7420, devices: [], grantRevision: -1 }))).toThrow(/grant revision/)
+  })
+
+  test("a saved grant revision that is present but malformed refuses load instead of restarting the count", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-revision-"))
+    try {
+      await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 7420, devices: [], grantRevision: -1 }))
+      await expect(gatewayDocumentAt(directory).load()).rejects.toThrow(/grant revision/)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   test("the store writes 0600, whole, and reads back what it wrote", async () => {

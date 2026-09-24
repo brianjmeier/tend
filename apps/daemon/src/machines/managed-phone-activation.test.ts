@@ -60,3 +60,11 @@ test("an ambiguous stop and a failed restore keep both causes", async () => {
   await expect(runManagedPhoneActivation(port)).rejects.toBeInstanceOf(AggregateError)
   expect(calls.slice(-2)).toEqual(["stop persistent", "restore prior state and service"])
 })
+
+test("an ambiguous client fence restores prior admission before reporting failure", async () => {
+  const { calls, fail, port } = harness()
+  fail.add("fence managed client")
+  await expect(runManagedPhoneActivation(port)).rejects.toThrow("fence managed client refused")
+  expect(calls.slice(-2)).toEqual(["fence managed client", "restore prior state and service"])
+  expect(calls).not.toContain("stop persistent")
+})
