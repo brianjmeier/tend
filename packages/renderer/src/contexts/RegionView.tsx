@@ -684,15 +684,23 @@ function IsolatedRegionView({ context, client, onPresentationSettled }: RegionVi
         referrerPolicy="no-referrer"
         className="min-h-[480px] w-full border-0"
         style={{ display: error === null ? undefined : "none" }}
+        onError={() => {
+          setError("The trusted isolated frame could not load.")
+          if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
+        }}
         onLoad={() => {
           if (channel.current !== null) {
             channel.current.close()
             setError("The isolated view navigated away from its trusted frame.")
+            if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
             return
           }
           if (frame.current === null) return
           channel.current = openIsolatedViewChannel(frame.current, context.id, client.dispatchAction, status => {
-            if (status.kind === "error") setError(status.message)
+            if (status.kind === "error") {
+              setError(status.message)
+              if (context.view !== null) onPresentationSettled?.(context.view.fingerprint)
+            }
             else { setError(null); if (context.view !== null) onPresentationSettled?.(context.view.fingerprint) }
           })
           setReady(true)
