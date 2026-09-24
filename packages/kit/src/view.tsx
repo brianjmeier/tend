@@ -126,7 +126,7 @@ export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePref
  *  view's submit is plain async code and needs no hand of its own). It
  *  ends with the answer: a submit that throws, or whose answer rejects,
  *  leaves untied as it does, the next intake starts untied, and a submit
- *  standing beside another wears its own pick, the latest called first.
+ *  attempted beside another is refused before the second action runs.
  *  While a submit stands, a dispatch the region makes beside it (a row's
  *  action pressed while the start is pending) wears the same pick. */
 export type RegionStart = {
@@ -564,10 +564,9 @@ export function RegionIntake({
     const standing = awaited.current
     if (standing === null) return
     if (!context.sessions.some((session) => !standing.has(session.id))) return
-    awaited.current = null
     setPending(false)
-    setOpen(false)
-  }, [roster, context.sessions])
+    close()
+  }, [roster, context.sessions, close])
   const insideIntake = useCallback(
     (target: EventTarget | null) =>
       target instanceof Node && (card.current?.contains(target) === true || press.current?.contains(target) === true),
@@ -620,7 +619,7 @@ export function RegionIntake({
   if (titleActions === undefined || titleActions === null || addsSessions === false) return null
   return createPortal(
     <>
-      <Press ref={press} kind="primary" size="sm" icon="plus" onClick={() => setOpen((held) => !held)}>
+      <Press ref={press} kind="primary" size="sm" icon="plus" onClick={() => { if (open) close(); else setOpen(true) }}>
         {label}
       </Press>
       {open ? (

@@ -399,6 +399,62 @@ const phoneScreen = () => {
 }
 
 describe("the intake's provider picker (AG-03)", () => {
+  test("closing with the opener forgets the pick before the next intake", async () => {
+    const bound: Array<string | null> = []
+    const view = render(
+      <WithStart bound={bound}>
+        <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve({})}>
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    expect(view.queryByRole("dialog", { name: "New worker" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    await waitFor(() => expect(bound).toEqual([null, null]))
+  })
+
+  test("an arriving session closes the pending intake and the next one defaults to the station agent", async () => {
+    let land: (() => void) | undefined
+    const bound: Array<string | null> = []
+    function Standing() {
+      const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      land = () => setSessions([aSession("w-1")])
+      return (
+        <TendViewProvider runtime={{
+          context: aContext({ agent: "pi", agentLabel: "Pi", sessions }), titleId: "context-title-0",
+          titleActions: slot, addsSessions: true,
+          start: {
+            agent: { program: "pi", label: "Pi" },
+            programs: async () => ({ currentProgram: "pi", programs: CATALOG }),
+            run: (program, submit) => { bound.push(program); return submit() },
+          },
+        }}>
+          <span data-title-actions-for="workers" ref={setSlot} />
+          <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => new Promise(() => {})}>
+            <input aria-label="Goal" />
+          </RegionIntake>
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Standing />)
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    expect(bound).toEqual(["claude-code"])
+    land?.()
+    await waitFor(() => expect(view.queryByRole("dialog", { name: "New worker" })).toBeNull())
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
+  })
+
   test("wears the station's agent by its mark, named by the snapshot before any read, and a submit without a pick runs on nothing", async () => {
     const bound: Array<string | null> = []
     const order: string[] = []

@@ -192,8 +192,7 @@ export const useRegionStart = (
   context: Pick<TendBoardStation, "id" | "agent" | "agentLabel" | "agentIcon">,
   client: Pick<TendClientPort, "dispatchAction" | "contextPrograms">,
 ): { readonly dispatch: RegionProps["dispatch"]; readonly start: RegionStart | undefined } => {
-  /* The submits standing on a pick, in the order they were called: a
-     dispatch wears the latest one's. A run leaves as its answer settles —
+  /* The one submit standing on a pick. A run leaves as its answer settles —
      at once for a submit that answers or throws synchronously, else when
      the promise it returned does — so nothing dispatched after that (a
      later dispatch after a submit that threw, the next intake) wears it.
@@ -201,13 +200,14 @@ export const useRegionStart = (
      a row's action included: the region cannot tell a submit's own
      continuation from a press beside it, and a pick dropped on the first
      await would be worse than one worn by a row's action for the seconds
-     a start takes. */
-  const standing = useRef<readonly StandingRun[]>([])
+     a start takes. A second intake is refused before its action runs: its
+     asynchronous continuation could otherwise wear the first one's pick. */
+  const standing = useRef<StandingRun | null>(null)
   const contextId = context.id
   const { agent, agentLabel, agentIcon } = context
   const dispatch = useCallback<RegionProps["dispatch"]>(
     (action, input) => {
-      const program = standing.current.at(-1)?.program ?? null
+      const program = standing.current?.program ?? null
       return client.dispatchAction(contextId, action, input, program === null ? undefined : { program })
     },
     [client, contextId],
@@ -224,10 +224,11 @@ export const useRegionStart = (
             },
             programs: (signal) => client.contextPrograms(contextId, signal),
             run: (program, submit) => {
+              if (standing.current !== null) throw new Error("A session start is already pending in this station.")
               const run: StandingRun = { program }
-              standing.current = [...standing.current, run]
+              standing.current = run
               const leave = () => {
-                standing.current = standing.current.filter((held) => held !== run)
+                if (standing.current === run) standing.current = null
               }
               let answer: ReturnType<typeof submit>
               try {

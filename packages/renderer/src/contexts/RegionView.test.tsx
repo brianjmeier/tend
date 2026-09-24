@@ -489,6 +489,64 @@ describe("RegionView", () => {
     expect(dispatched[2]).toEqual({ action: "stop", start: undefined })
   })
 
+  test("an overlapping intake is refused before its action runs, leaving an awaited start on its own program", async () => {
+    const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
+    let finishValidation: (() => void) | undefined
+    const client: Parameters<typeof RegionView>[0]["client"] = {
+      fetchViewBundle: () => Promise.resolve(globalsReactSource(
+        `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
+         export default (props) => runtime.createElement("div", null,
+           runtime.createElement(ui.RegionIntake,
+             { label: "New A", submitLabel: "Start A", onSubmit: async () => {
+               await props.dispatch("validateA", {}); return props.dispatch("spawnA", {})
+             } }, runtime.createElement("p", null, "A fields")),
+           runtime.createElement(ui.RegionIntake,
+             { label: "New B", submitLabel: "Start B", onSubmit: () => props.dispatch("spawnB", {}) },
+             runtime.createElement("p", null, "B fields")))`,
+      )),
+      dispatchAction: (_contextId, action, _input, start) => {
+        dispatched.push({ action, start })
+        return action === "validateA" ? new Promise((resolve) => { finishValidation = () => resolve({}) }) : Promise.resolve({})
+      },
+      contextPrograms: async () => ({
+        currentProgram: "pi",
+        programs: [
+          { id: "pi", label: "Pi", state: "ready", available: true },
+          { id: "codex", label: "Codex", state: "installed", available: true },
+          { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+        ],
+      }),
+    }
+    const context = aContext("overlapping-starts", "fp1", { agent: "pi", agentLabel: "Pi" })
+    function Host() {
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      return (
+        <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+          <span data-title-actions-for="overlapping-starts" ref={setSlot} />
+          <RegionView context={context} client={client} revision={1} titleActions={slot} addsSessions />
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Host />)
+    await waitFor(() => expect(view.getByRole("button", { name: "New A" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "New A" }))
+    const a = view.getByRole("dialog", { name: "New A" })
+    fireEvent.click(within(a).getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await within(a).findByRole("menuitemradio", { name: "Codex" }))
+    fireEvent.click(within(a).getByRole("button", { name: "Start A" }))
+    expect(dispatched).toEqual([{ action: "validateA", start: { program: "codex" } }])
+    fireEvent.click(view.getByRole("button", { name: "New B" }))
+    const b = view.getByRole("dialog", { name: "New B" })
+    fireEvent.click(within(b).getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await within(b).findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(within(b).getByRole("button", { name: "Start B" }))
+    await waitFor(() => expect(within(b).getByText("A session start is already pending in this station.")).toBeDefined())
+    expect(dispatched).toEqual([{ action: "validateA", start: { program: "codex" } }])
+    finishValidation?.()
+    await waitFor(() => expect(dispatched).toHaveLength(2))
+    expect(dispatched[1]).toEqual({ action: "spawnA", start: { program: "codex" } })
+  })
+
   test("the pick is the submit's from its call to its answer: a row's action pressed while the start is pending wears it, a dispatch after the answer settles or after a submit that threw carries no start (AG-03)", async () => {
     const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
     let settle: (() => void) | undefined
