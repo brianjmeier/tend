@@ -518,7 +518,7 @@ describe("the pen", () => {
     expect(down).toMatchObject({ kind: "waypoint", id: "routed", index: 0 })
     const moved = penMove(down, routedWorld, { x: 260, y: -40 })
     expect(previewOf(moved, routedWorld)).toEqual([
-      { ...routed, id: "preview", route: "hand", points: [{ x: 260, y: -40 }, { x: 200, y: 100 }] } as BoardShape,
+      { ...routed, route: "hand", points: [{ x: 260, y: -40 }, { x: 200, y: 100 }] } as BoardShape,
     ])
     expect(penUp("select", moved, routedWorld, { x: 260, y: -40 }, id)).toEqual({
       kind: "patch",
@@ -611,7 +611,7 @@ describe("the pen", () => {
     expect(moveOp(evidence, 5, 7)).toEqual({ op: "set", id: "ev", fields: { x: 205, y: 7 } })
     /* The preview moves with the hand. */
     const mid = penMove(penDown("select", world(), { at: { x: 10, y: 10 }, shift: false }), world(), { x: 30, y: 10 })
-    expect(previewOf(mid, world())).toEqual([{ ...shapes[0]!, id: "preview-a", x: 20, y: 0 } as BoardShape])
+    expect(previewOf(mid, world())).toEqual([{ ...shapes[0]!, x: 20, y: 0 } as BoardShape])
   })
 
   test("moving a curved arrow carries its route with its free endpoints", () => {
@@ -768,7 +768,7 @@ describe("the pen", () => {
     expect(box.x).toBe(100)
     expect(box.y + box.h).toBeCloseTo(303, 6)
     /* The preview shows the same box while the drag stands. */
-    expect(previewOf(held, w)[0]).toMatchObject({ id: "preview", x: 100, w: box.w, h: box.h })
+    expect(previewOf(held, w)[0]).toMatchObject({ id: "wide", x: 100, w: box.w, h: box.h })
     /* The y drive from the SE corner: −10 on 228 wide is less than +30 on 103 tall, so the height leads. */
     let tall = penDown("select", w, { at: { x: 328, y: 303 }, shift: true, handle: { id: "wide", corner: "se" } })
     tall = penMove(tall, w, { x: 318, y: 333 }, true)
@@ -827,7 +827,7 @@ describe("the pen", () => {
         { op: "set", id: "b", fields: { x: 300, y: 0, w: 120, h: 60 } },
       ],
     })
-    expect(previewOf(held, w).map((shape) => shape.id)).toEqual(["preview-a", "preview-b"])
+    expect(previewOf(held, w).map((shape) => shape.id)).toEqual(["a", "b"])
   })
 
   describe("reach is measured on screen (BD-10)", () => {

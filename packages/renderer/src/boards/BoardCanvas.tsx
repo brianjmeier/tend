@@ -135,6 +135,8 @@ import { BoardViewerChips } from "./BoardHands"
 import { useBoardPresence, type PresenceTimers } from "./presence"
 import { probeFromSearch, type ProbeMode } from "./pen-probe"
 import { PenProbe, type ProbeFrames } from "./PenProbe"
+import { animationFrame, frameRouter, liveBoardOf, type ArrowRouter, type FrameRequest } from "./live-edit"
+import { routeArrow as routeArrowAmong } from "../../../boards/src/board-route"
 import { type BoardCompanion } from "../../../kit/src/screen"
 import { ownerSessionIdOf } from "../contexts/owned-context"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
@@ -156,6 +158,7 @@ import {
   IDLE,
   isBox,
   isLine,
+  isLiveEdit,
   isResizable,
   newShapeId,
   normalizeBox,
@@ -1436,8 +1439,15 @@ export function BoardCanvas({
   onRetainedShapeCaches,
   probe,
   probeFrames,
+  liveFrames = animationFrame,
+  routeArrow = routeArrowAmong,
 }: {
   readonly client: TendClientPort
+  /** Test seam: the animation frames a live drag's routes wait on (BD-06). */
+  readonly liveFrames?: FrameRequest
+  /** Test seam: routes one arrow among the shapes — `routeArrow`, counted
+   *  by a test to show a drag re-routes only what it moved, once a frame. */
+  readonly routeArrow?: ArrowRouter
   /** Test seam: told each shape the sheet paints, by id, each time its
    *  element is painted — a drag is shown to paint only what moved (BD-05). */
   readonly onShapePainted?: (id: string) => void
@@ -1732,6 +1742,13 @@ export function BoardCanvas({
      the stored one with every unanswered patch applied. Answered ones
      (the store's revision caught up) fall away on their own. */
   const [paint] = useState(() => boardPainter())
+  /* A live drag's routed arrows, routed at most once a frame (BD-06): a
+     geometry the frame could not route is painted by the frame itself. */
+  const [, setRouteFrame] = useState(0)
+  const [liveRouter] = useState(() =>
+    frameRouter({ route: routeArrow, frame: liveFrames, onStale: () => flushSync(() => setRouteFrame((frame) => frame + 1)) }),
+  )
+  useEffect(() => () => liveRouter.dispose(), [liveRouter])
   const board = paint(stored, pending, activeId)
   const shapes = board?.shapes ?? NO_SHAPES
   const undrafted = useMemo(() => paintedOf(shapes), [shapes])
@@ -2579,18 +2596,19 @@ export function BoardCanvas({
   }
 
   const penWidth = penDownId.current === null ? undefined : pathWidthOfSum(pressures.current)
-  const preview =
+  const drafted =
     penWidth === undefined
       ? previewOf(gesture, world)
       : previewOf(gesture, world).map((shape) => (shape.kind === "path" ? { ...shape, width: penWidth } : shape))
+  /* A move, a resize, a group scale or a re-pointed route is drawn as the
+     shapes themselves at the live geometry (BD-06), and what is anchored to
+     them follows; only a shape still to be made is a dashed preview. */
+  const held = isLiveEdit(gesture) ? drafted : NO_SHAPES
+  const preview = held === NO_SHAPES ? drafted : NO_SHAPES
+  if (held.length === 0) liveRouter.reset()
+  const live = held.length === 0 ? undefined : liveBoardOf(paintedShapes, held, liveRouter.routes(paintedShapes, held))
+  const livePainted = live === undefined ? painted : paintedOf(live.shapes)
   const erasing = erasingOf(gesture)
-  const previewed = new Set(
-    gesture.kind === "move" || gesture.kind === "group"
-      ? preview.map((shape) => shape.id.replace(/^preview-/, ""))
-      : (gesture.kind === "resize" || gesture.kind === "waypoint") && preview.length > 0
-        ? [gesture.id]
-        : [],
-  )
   /* Half a handle's square, and half its zone, in board units. */
   const handleSize = screenToBoard(HANDLE_PX[handleHand] / 2, camera.scale)
   const handleReach = screenToBoard(HANDLE_HIT_PX[handleHand] / 2, camera.scale)
@@ -2922,9 +2940,6 @@ export function BoardCanvas({
     htmlHooksHeld.current.set(id, hooks)
     return hooks
   }
-  /* A moving or resizing page keeps its document mounted: the preview's
-     geometry is drawn on the real shape, never on a copy. */
-  const previewById = new Map(preview.map((shape) => [shape.id.replace(/^preview-/, ""), shape]))
   const panelRows = numbered.map(({ comment, number }) => ({ comment, number, label: targetLabel(comment.target, paintedById.get(comment.target.shape)) }))
 
   return (
@@ -3005,18 +3020,19 @@ export function BoardCanvas({
                 ))}
               </g>
             ) : null}
-            {paintedShapes.map((held) => {
-              const moving = previewed.has(held.id) ? previewById.get(held.id) : undefined
-              if (previewed.has(held.id) && (held.kind !== "html" || moving === undefined)) return null
-              const shape = moving === undefined ? held : { ...moving, id: held.id }
+            {paintedShapes.map((standing) => {
+              /* What the hand holds, and every line anchored to it, is drawn
+                 from the live board; a moving page keeps its document. */
+              const following = live?.touched.has(standing.id) === true
+              const shape = following ? (livePainted.byId.get(standing.id) ?? standing) : standing
               const glance = glanceFor(shape)
-              const selected = moving === undefined && selection.has(shape.id)
+              const selected = selection.has(shape.id)
               return (
                 <Shape
                   key={shape.id}
                   shape={shape}
                   {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
-                  painted={painted}
+                  painted={following ? livePainted : painted}
                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
                   selected={selected}
                   /* The ring's pad and its owner are a selected shape's alone:
@@ -3038,7 +3054,7 @@ export function BoardCanvas({
                 />
               )
             })}
-            {preview.filter((shape) => shape.kind !== "html").map((shape) => (
+            {preview.map((shape) => (
               <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {marquee === undefined ? null : (

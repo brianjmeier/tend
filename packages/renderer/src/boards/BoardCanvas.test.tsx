@@ -17,6 +17,7 @@ import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession } from "../../../protocol/src/client"
 import { TOOL_GLYPH, TOOL_LETTER } from "../sheet/sheet-keys"
+import { routeArrow, routeBoard } from "../../../boards/src/board-route"
 import { applyOpsLocally } from "./apply-ops"
 import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
 import { TOOL_KEYS, type Tool } from "./pen"
@@ -841,7 +842,7 @@ describe("the Board", () => {
     expect(svg.querySelectorAll(`[data-shape="${made.id}"]`)).toHaveLength(1)
   })
 
-  test("a dragged shape has one painted position while its preview stands", () => {
+  test("a dragged shape has one painted position while the drag stands: its own, moved (BD-06)", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
@@ -850,10 +851,13 @@ describe("the Board", () => {
     /* Deliver starts selected. Its fitted centre is near (496, 59). */
     fireEvent.pointerDown(svg, { clientX: 496, clientY: 59, button: 0, pointerId: 1 })
     expect(svg.querySelector('[data-shape="deliver"]')).not.toBeNull()
+    const cx = () => Number(svg.querySelector('[data-shape="deliver"] ellipse')?.getAttribute("cx"))
+    const before = cx()
     fireEvent.pointerMove(svg, { clientX: 536, clientY: 59, pointerId: 1 })
 
-    expect(svg.querySelector('[data-preview="ellipse"]')).not.toBeNull()
-    expect(svg.querySelector('[data-shape="deliver"]')).toBeNull()
+    expect(svg.querySelector("[data-preview]")).toBeNull()
+    expect(svg.querySelectorAll('[data-shape="deliver"]')).toHaveLength(1)
+    expect(cx()).toBeGreaterThan(before)
   })
 
   test("what the hand sent is on the sheet before the daemon answers, and leaves with a refusal", async () => {
@@ -1365,10 +1369,22 @@ describe("the Board", () => {
       const to = onScreen({ x: 150, y: -140 })
       fireEvent.pointerDown(handle, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
       fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
-      /* The handles stand down while the hand is drawing; the arrow is its
-         own preview until the up. */
+      /* The handles stand down while the hand is drawing; the arrow is
+         drawn as itself, solid, on its new route until the up (BD-06). */
       expect(svg.querySelector("[data-waypoint]")).toBeNull()
-      expect(svg.querySelector('[data-preview="arrow"]')).not.toBeNull()
+      expect(svg.querySelector("[data-preview]")).toBeNull()
+      const shaft = svg.querySelector('[data-shape="a1"] > polyline:not([data-arrowhead])')!
+      expect(shaft.hasAttribute("stroke-dasharray") || svg.querySelector('[data-shape="a1"]')!.hasAttribute("stroke-dasharray")).toBe(false)
+      /* The curve through the moved waypoint: the route the up will set. */
+      const moved = { ...arrow, points: [{ x: 150, y: -140 }, waypoints[1]!], route: "hand" as const }
+      const movedEnds = arrowEnds(moved, new Map(routedBoard.shapes.map((shape) => [shape.id, shape])))!
+      const curve = renderedArrowRoute(moved, movedEnds.from, movedEnds.to)
+      const drawn = shaft.getAttribute("points")!.split(" ").map((pair) => pair.split(",").map(Number))
+      expect(drawn).toHaveLength(curve.length)
+      drawn.forEach(([x, y], index) => {
+        expect(x!).toBeCloseTo(curve[index]!.x, 6)
+        expect(y!).toBeCloseTo(curve[index]!.y, 6)
+      })
       fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
       await Promise.resolve()
 
@@ -1802,20 +1818,22 @@ describe("the Board", () => {
       return { view, svg: view.getByRole("img", { name: "many" }), painted }
     }
 
-    test("on a 96-shape board, fifty pointermoves of a one-box drag paint no shape but the moved one", () => {
+    test("on a 96-shape board, fifty pointermoves of a one-box drag paint no shape but the moved one and the arrow anchored to it", () => {
       const { svg, painted } = counted()
       expect(svg.querySelectorAll("[data-shape]")).toHaveLength(96)
       expect(painted.size).toBe(96)
-      /* The press picks intake0 and the first move past the slop lifts it
-         into its preview; the fifty moves after that are the drag. */
+      /* The press picks intake0 and the first move past the slop starts the
+         move; the fifty moves after that are the drag. Its arrow "then"
+         (a10) follows it (BD-06); nothing else is painted. */
       fireEvent.pointerDown(svg, { clientX: 80, clientY: 28, button: 0, pointerId: 1 })
       fireEvent.pointerMove(svg, { clientX: 90, clientY: 28, pointerId: 1 })
-      expect(svg.querySelector('[data-preview="rect"]')).not.toBeNull()
+      expect(Number(svg.querySelector('[data-shape="intake0"] rect')?.getAttribute("x"))).toBe(10)
       painted.clear()
       for (let step = 1; step <= 50; step += 1) fireEvent.pointerMove(svg, { clientX: 90 + step * 2, clientY: 28 + step, pointerId: 1 })
-      expect(Number(svg.querySelector('[data-preview="rect"] rect')?.getAttribute("x"))).toBe(110)
-      expect([...painted.keys()]).toEqual(["preview-intake0"])
-      expect(painted.get("preview-intake0")).toBe(50)
+      expect(Number(svg.querySelector('[data-shape="intake0"] rect')?.getAttribute("x"))).toBe(110)
+      expect([...painted.keys()].sort()).toEqual(["a10", "intake0"])
+      expect(painted.get("intake0")).toBe(50)
+      expect(painted.get("a10")).toBe(50)
       fireEvent.pointerUp(svg, { clientX: 190, clientY: 78, pointerId: 1 })
     })
 
@@ -1894,6 +1912,237 @@ describe("the phone's sheets (UX-20)", () => {
     tap(within(rows!).getByRole("menuitem", { name: "200%" }))
     expect(view.getByRole("button", { name: "Zoom to 100%" }).getAttribute("data-zoom")).toBe("200")
     expect(sheet()).toBeNull()
+  })
+})
+
+/* BD-06: a move, a resize and a group scale are drawn as the shapes
+   themselves, solid, at the live geometry; every line anchored to them
+   ends on their edge each frame, and an auto-routed arrow attached to them
+   re-routes at most once a frame. Creation previews stay dashed. */
+describe("moving and resizing show the real shape, and its arrows follow (BD-06)", () => {
+  type Line = Extract<BoardShape, { kind: "arrow" | "line" }>
+  /* intake → rank by a plain arrow; intake → deliver by a routed one that
+     bends round "block"; far → further by a routed one, round "stone", that
+     nothing here moves. */
+  const live = (selection: string[] = []): BoardRecord =>
+    routeBoard({
+      name: "live",
+      revision: 2,
+      shapes: [
+        { id: "intake", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
+        { id: "rank", kind: "rect", x: 300, y: 0, w: 100, h: 40, text: "rank" },
+        { id: "deliver", kind: "rect", x: 300, y: 200, w: 100, h: 40, text: "deliver" },
+        { id: "block", kind: "rect", x: 170, y: 90, w: 60, h: 60 },
+        { id: "far", kind: "rect", x: 700, y: 400, w: 100, h: 40 },
+        { id: "stone", kind: "rect", x: 730, y: 490, w: 40, h: 40 },
+        { id: "further", kind: "rect", x: 700, y: 600, w: 100, h: 40 },
+        { id: "a1", kind: "arrow", from: "intake", to: "rank", text: "then" },
+        { id: "r1", kind: "arrow", from: "intake", to: "deliver", route: "auto" },
+        { id: "r2", kind: "arrow", from: "far", to: "further", route: "auto" },
+      ],
+      selection,
+    })
+  /** The frames the live drag waits on, played by hand. */
+  const framesByHand = () => {
+    const waiting: (() => void)[] = []
+    const frames = (callback: () => void) => {
+      waiting.push(callback)
+      return () => {
+        const at = waiting.indexOf(callback)
+        if (at >= 0) waiting.splice(at, 1)
+      }
+    }
+    const play = () => {
+      const due = waiting.splice(0)
+      act(() => {
+        for (const callback of due) callback()
+      })
+    }
+    return { frames, play }
+  }
+  /** The board at 1:1, so a client point is a board point; each arrow the
+   *  canvas routes is counted by id. */
+  const mount = (record: BoardRecord) => {
+    const it = world()
+    const hand = framesByHand()
+    const routed: string[] = []
+    const counting = (arrow: Line, shapes: readonly BoardShape[]) => {
+      routed.push(arrow.id)
+      return routeArrow(arrow, shapes)
+    }
+    const view = render(
+      <BoardCanvas
+        client={it.client}
+        session={session({ plan: record })}
+        initialCamera={{ x: 0, y: 0, scale: 1 }}
+        liveFrames={hand.frames}
+        routeArrow={counting}
+      />,
+    )
+    return { ...it, view, svg: view.getByRole("img", { name: "live" }), routed, play: hand.play }
+  }
+  const rectOf = (svg: Element, id: string) => {
+    const rect = svg.querySelector(`[data-shape="${id}"] rect`)!
+    return { x: Number(rect.getAttribute("x")), y: Number(rect.getAttribute("y")), w: Number(rect.getAttribute("width")), h: Number(rect.getAttribute("height")) }
+  }
+  /** Whether the element or anything in it is drawn dashed. */
+  const dashed = (element: Element): boolean =>
+    element.hasAttribute("stroke-dasharray") || element.querySelector("[stroke-dasharray]") !== null
+  /** The two ends of an arrow as drawn. */
+  const drawnEnds = (svg: Element, id: string) => {
+    const group = svg.querySelector(`[data-shape="${id}"]`)!
+    const line = group.querySelector(":scope > line")
+    if (line !== null) {
+      return { from: { x: Number(line.getAttribute("x1")), y: Number(line.getAttribute("y1")) }, to: { x: Number(line.getAttribute("x2")), y: Number(line.getAttribute("y2")) } }
+    }
+    const points = group.querySelector(":scope > polyline")!.getAttribute("points")!.split(" ").map((pair) => pair.split(",").map(Number))
+    return { from: { x: points[0]![0]!, y: points[0]![1]! }, to: { x: points.at(-1)![0]!, y: points.at(-1)![1]! } }
+  }
+  /** Whether a point lies on a box's outline. */
+  const onEdge = (point: { x: number; y: number }, box: { x: number; y: number; w: number; h: number }): boolean => {
+    const within = (value: number, from: number, to: number) => value >= from - 1e-6 && value <= to + 1e-6
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+    return (
+      ((near(point.x, box.x) || near(point.x, box.x + box.w)) && within(point.y, box.y, box.y + box.h)) ||
+      ((near(point.y, box.y) || near(point.y, box.y + box.h)) && within(point.x, box.x, box.x + box.w))
+    )
+  }
+  /** An arrow's shaft as drawn: a line's two ends, or a polyline's points. */
+  const polylineOf = (svg: Element, id: string) => {
+    const { from, to } = drawnEnds(svg, id)
+    const shaft = svg.querySelector(`[data-shape="${id}"] > polyline:not([data-arrowhead])`)
+    return shaft === null ? `${from.x},${from.y} ${to.x},${to.y}` : shaft.getAttribute("points")
+  }
+  const drawnRoute = (arrow: Line, shapes: readonly BoardShape[]) => {
+    const byId = new Map(shapes.map((shape) => [shape.id, shape]))
+    const points = routeArrow(arrow, shapes)
+    const placed = { ...arrow, ...(points === undefined ? {} : { points }) } as Line
+    const ends = arrowEnds(placed, byId)!
+    return renderedArrowRoute(placed, ends.from, ends.to).map((point) => `${point.x},${point.y}`).join(" ")
+  }
+  const shapesWith = (record: BoardRecord, moved: Record<string, Partial<{ x: number; y: number; w: number; h: number }>>): BoardShape[] =>
+    record.shapes.map((shape) => (moved[shape.id] === undefined ? shape : ({ ...shape, ...moved[shape.id] } as BoardShape)))
+
+  test("mid-drag, the moved box is itself — solid, at the new x — and the arrow anchored to it ends on its edge", () => {
+    const { svg, patches } = mount(live())
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 90, clientY: 50, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 130, clientY: 80, buttons: 1, pointerId: 1 })
+    /* No pointerup: the drag stands. */
+    expect(patches).toEqual([])
+    expect(svg.querySelector("[data-preview]")).toBeNull()
+    const intake = svg.querySelector('[data-shape="intake"]')!
+    expect(dashed(intake)).toBe(false)
+    expect(rectOf(svg, "intake")).toEqual({ x: 80, y: 60, w: 100, h: 40 })
+    const ends = drawnEnds(svg, "a1")
+    expect(onEdge(ends.from, { x: 80, y: 60, w: 100, h: 40 })).toBe(true)
+    expect(onEdge(ends.to, { x: 300, y: 0, w: 100, h: 40 })).toBe(true)
+    expect(ends.from.x).toBe(180)
+  })
+
+  test("the same holds for a corner resize", () => {
+    const { svg, patches } = mount(live(["intake"]))
+    const se = svg.querySelector('[data-handle="se"]:not([data-hit])')!
+    fireEvent.pointerDown(se, { clientX: 100, clientY: 40, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 150, clientY: 80, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 160, clientY: 100, buttons: 1, pointerId: 1 })
+    expect(patches).toEqual([])
+    expect(svg.querySelector("[data-preview]")).toBeNull()
+    expect(dashed(svg.querySelector('[data-shape="intake"]')!)).toBe(false)
+    expect(rectOf(svg, "intake")).toEqual({ x: 0, y: 0, w: 160, h: 100 })
+    const ends = drawnEnds(svg, "a1")
+    expect(onEdge(ends.from, { x: 0, y: 0, w: 160, h: 100 })).toBe(true)
+    expect(ends.from.x).toBe(160)
+  })
+
+  test("the same holds for a group resize of two boxes", () => {
+    const { svg, patches } = mount(live(["intake", "rank"]))
+    /* The pair's bounds are 0..400 × 0..40: its SE corner is (400, 40). */
+    const se = svg.querySelector('[data-handle="se"]:not([data-hit])')!
+    fireEvent.pointerDown(se, { clientX: 400, clientY: 40, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 440, clientY: 50, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 480, clientY: 60, buttons: 1, pointerId: 1 })
+    expect(patches).toEqual([])
+    expect(svg.querySelector("[data-preview]")).toBeNull()
+    /* ×1.2 across and ×1.5 down, from the NW corner. */
+    const intake = { x: 0, y: 0, w: 120, h: 60 }
+    const rank = { x: 360, y: 0, w: 120, h: 60 }
+    for (const [id, box] of [["intake", intake], ["rank", rank]] as const) {
+      expect(dashed(svg.querySelector(`[data-shape="${id}"]`)!)).toBe(false)
+      const drawn = rectOf(svg, id)
+      for (const key of ["x", "y", "w", "h"] as const) expect(drawn[key]).toBeCloseTo(box[key], 6)
+    }
+    const ends = drawnEnds(svg, "a1")
+    expect(ends.from.x).toBeCloseTo(120, 6)
+    expect(ends.to.x).toBeCloseTo(360, 6)
+    expect(ends.from.y).toBeCloseTo(30, 6)
+  })
+
+  test("during a drag only the routed arrows attached to what moved are re-routed, at most once a frame", () => {
+    const record = live()
+    const { svg, routed, play } = mount(record)
+    const r1 = record.shapes.find((shape) => shape.id === "r1") as Line
+    const r2Before = polylineOf(svg, "r2")
+    const r1Before = polylineOf(svg, "r1")
+    /* Both arrows bend: the routes are real. */
+    expect(r1Before!.split(" ").length).toBeGreaterThan(2)
+    expect(r2Before!.split(" ").length).toBeGreaterThan(2)
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, button: 0, buttons: 1, pointerId: 1 })
+    expect(routed).toEqual([])
+    /* Two moves inside one frame: one routing, of r1, at the first. */
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 60, buttons: 1, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 100, buttons: 1, pointerId: 1 })
+    expect(routed).toEqual(["r1"])
+    /* The frame routes the latest geometry, and paints it. */
+    expect(polylineOf(svg, "r1")).not.toBe(r1Before)
+    play()
+    expect(routed).toEqual(["r1", "r1"])
+    expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { y: 80 } })))
+    /* A frame with nothing new routes nothing. */
+    play()
+    expect(routed).toEqual(["r1", "r1"])
+    /* One move in the next frame: one routing, drawn in that move. */
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 80, buttons: 1, pointerId: 1 })
+    expect(routed).toEqual(["r1", "r1", "r1"])
+    expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { y: 60 } })))
+    /* Many moves within a frame are still one. */
+    for (let step = 1; step <= 10; step += 1) fireEvent.pointerMove(svg, { clientX: 50 + step, clientY: 80, buttons: 1, pointerId: 1 })
+    expect(routed).toEqual(["r1", "r1", "r1"])
+    play()
+    expect(routed).toEqual(["r1", "r1", "r1", "r1"])
+    /* The arrow nothing moved is never routed and never repainted. */
+    expect(routed).not.toContain("r2")
+    expect(polylineOf(svg, "r2")).toBe(r2Before)
+    expect(polylineOf(svg, "r1")).toBe(drawnRoute(r1, shapesWith(record, { intake: { x: 10, y: 60 } })))
+    fireEvent.pointerUp(svg, { clientX: 60, clientY: 80, pointerId: 1 })
+  })
+
+  test("creation previews — a box, a line, an arrow — the rubber band and a carried card's footprint stay dashed", () => {
+    const { view, svg } = mount(live())
+    const draw = (title: string, from: { x: number; y: number }, to: { x: number; y: number }, check: () => void) => {
+      fireEvent.click(view.getByRole("button", { name: title }))
+      fireEvent.pointerDown(svg, { clientX: from.x, clientY: from.y, button: 0, buttons: 1, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, buttons: 1, pointerId: 1 })
+      check()
+      fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
+    }
+    for (const [title, kind] of [["Rectangle", "rect"], ["Line", "line"], ["Arrow", "arrow"]] as const) {
+      draw(title, { x: 500, y: 100 }, { x: 600, y: 160 }, () => {
+        const preview = svg.querySelector(`[data-preview="${kind}"]`)!
+        expect(preview.getAttribute("stroke-dasharray")).toBe("4 3")
+      })
+    }
+    draw("Select", { x: 500, y: 300 }, { x: 600, y: 360 }, () => {
+      expect(svg.querySelector("[data-marquee]")?.getAttribute("stroke-dasharray")).toBe("4 3")
+    })
+    const over = new window.Event("dragover", { bubbles: true, cancelable: true })
+    Object.assign(over, {
+      clientX: 100,
+      clientY: 300,
+      dataTransfer: { types: [BOARD_CARD_DRAG_TYPE, cardKindType("file")], getData: () => "", setData: () => {}, dropEffect: "none", effectAllowed: "none" },
+    })
+    fireEvent(svg, over)
+    expect(view.container.querySelector("[data-board-drop-footprint]")?.getAttribute("stroke-dasharray")).toBe("6 4")
   })
 })
 

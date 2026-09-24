@@ -1107,9 +1107,17 @@ export const penUp = (
   }
 }
 
+/** The gestures that edit shapes the board holds: while one stands, its
+ *  preview IS those shapes, under their own ids, at the live geometry
+ *  (BD-06) — drawn solid, with their lines following. Every other preview
+ *  is a shape still to be made, drawn dashed. */
+export const isLiveEdit = (gesture: Gesture): gesture is Extract<Gesture, { kind: "move" | "resize" | "group" | "waypoint" }> =>
+  gesture.kind === "move" || gesture.kind === "resize" || gesture.kind === "group" || gesture.kind === "waypoint"
+
 /** The preview a gesture paints while it stands: the shape as it would be
- *  added, the selection moved, the box resized. Nothing for a pick, a pan
- *  or an erase (the erase dims what it will take, by id). */
+ *  added (id "preview"), or the selection moved, the box resized, the group
+ *  scaled, the route re-pointed (each under its own id). Nothing for a
+ *  pick, a pan or an erase (the erase dims what it will take, by id). */
 export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
   switch (gesture.kind) {
     case "box":
@@ -1132,7 +1140,7 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
       return gesture.ids.flatMap((moved) => {
         const shape = world.shapes.find((candidate) => candidate.id === moved)
         if (shape === undefined || moveOp(shape, dx, dy) === undefined) return []
-        return [{ ...movedShape(shape, dx, dy), id: `preview-${shape.id}` }]
+        return [movedShape(shape, dx, dy)]
       })
     }
     case "waypoint": {
@@ -1140,20 +1148,20 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
       if (shape === undefined || shape.kind !== "arrow") return []
       /* Drawn as the hand's own already: what the drag shows is what the
          `set` at the up will make it. */
-      return [{ ...shape, points: movedWaypoints(gesture, previewHandle(gesture, world)), route: "hand", id: "preview" }]
+      return [{ ...shape, points: movedWaypoints(gesture, previewHandle(gesture, world)), route: "hand" }]
     }
     case "resize": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || !isResizable(shape)) return []
       const box = cornerDragged(gesture, previewHandle(gesture, world))
-      return [{ ...shape, ...box, id: "preview" }]
+      return [{ ...shape, ...box }]
     }
     case "group": {
       const to = cornerDragged(gesture, previewHandle(gesture, world))
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.flatMap((op) => {
         const shape = world.shapes.find((candidate) => op.op === "set" && candidate.id === op.id)
-        return shape === undefined || op.op !== "set" ? [] : [{ ...shape, ...op.fields, id: `preview-${shape.id}` } as BoardShape]
+        return shape === undefined || op.op !== "set" ? [] : [{ ...shape, ...op.fields } as BoardShape]
       })
     }
     default:
