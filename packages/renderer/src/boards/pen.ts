@@ -1159,6 +1159,22 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
   }
 }
 
+/** Modifier keys can change while a captured pointer stands still. Revisit
+ * the last raw point so the preview, guides and release all tell one story. */
+export const penResnap = (gesture: Gesture, world: PenWorld, bypass: boolean): Gesture => {
+  switch (gesture.kind) {
+    case "box":
+      return penMove(gesture, world, gesture.to, gesture.shift, bypass)
+    case "move":
+      return penMove(gesture, world, gesture.to, undefined, bypass)
+    case "resize":
+    case "group":
+      return penMove(gesture, world, { x: gesture.to.x - gesture.grab.x, y: gesture.to.y - gesture.grab.y }, gesture.shift, bypass)
+    default:
+      return gesture
+  }
+}
+
 /** A still press on a shape: it becomes the selection. Under the select
  *  tool, a shape already the one selected has nothing to say; a drawing
  *  tool holds no selection of its own (picking the tool clears it), so

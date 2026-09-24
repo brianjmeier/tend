@@ -170,6 +170,7 @@ import {
   penCancel,
   penDown,
   penMove,
+  penResnap,
   penUp,
   pointerOf,
   previewOf,
@@ -2141,7 +2142,13 @@ export function BoardCanvas({
      own Esc waits. */
   useEffect(() => {
     if (!active) return
+    const updateSnapModifier = (event: KeyboardEvent) => {
+      if (event.key !== "Meta" && event.key !== "Control") return
+      const next = penResnap(gestureRef.current, world, event.metaKey || event.ctrlKey)
+      if (next !== gestureRef.current) paintGesture(next)
+    }
     const onKey = (event: KeyboardEvent) => {
+      updateSnapModifier(event)
       if (event.defaultPrevented || event.isComposing) return
       const target = event.target
       const editable =
@@ -2223,6 +2230,7 @@ export function BoardCanvas({
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
+      updateSnapModifier(event)
       if (event.key === " ") spaceHeld.current = false
     }
     window.addEventListener("keydown", onKey)

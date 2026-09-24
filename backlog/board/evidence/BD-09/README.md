@@ -36,6 +36,8 @@ bun run check-types
 bun run check-deps
 ```
 
-The board/proof tests passed (477 tests across 26 files); type and dependency
-gates passed. These iPad captures use Chromium's emulated touch profile. A
+The board/proof tests passed (483 tests across 26 files), including stationary
+Meta/Control transitions during move, resize and creation: the preview and
+guides update before the hand moves again, and the drop matches that preview.
+Type and dependency gates passed. These iPad captures use Chromium's emulated touch profile. A
 physical iPad Safari check has not been run in this checkout.

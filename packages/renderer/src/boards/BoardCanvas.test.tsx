@@ -124,6 +124,57 @@ describe("the Board", () => {
     expect(view.container.querySelector("[data-snap-guide]")).toBeNull()
   })
 
+  test.each([
+    ["move", "Meta"], ["resize", "Meta"], ["create", "Meta"],
+    ["move", "Control"], ["resize", "Control"], ["create", "Control"],
+  ] as const)("a stationary %s modifier transition with %s redraws the shape and guide before drop", (kind, modifier) => {
+    const it = world()
+    const drawing: BoardRecord = {
+      revision: 1,
+      shapes: [
+        { id: "intake", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
+        { id: "rank", kind: "rect", x: 200, y: 100, w: 100, h: 40 },
+      ],
+      selection: kind === "resize" ? ["intake"] : [],
+    }
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: drawing })} />)
+    const svg = view.container.querySelector("svg[data-board]")!
+    const camera = fitCamera(drawing.shapes, { width: 800, height: 600 })
+    const screen = (x: number, y: number) => ({ x: x * camera.scale + camera.x, y: y * camera.scale + camera.y })
+    const from = kind === "move" ? screen(50, 20) : kind === "resize" ? screen(100, 40) : screen(120, 50)
+    const to = kind === "move"
+      ? screen(50, 120 - 3 / camera.scale)
+      : kind === "resize"
+        ? screen(200 - 3 / camera.scale, 80)
+        : screen(200 - 3 / camera.scale, 100 - 3 / camera.scale)
+    if (kind === "create") fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
+    const downTarget = kind === "resize" ? view.container.querySelector('[data-handle="se"]')! : svg
+    fireEvent.pointerDown(downTarget, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
+    const shape = () => view.container.querySelector(kind === "create" ? '[data-preview="rect"] rect' : '[data-shape="intake"] rect')!
+    const attribute = kind === "move" ? "y" : "width"
+    const aligned = kind === "move" ? 100 : kind === "resize" ? 200 : 80
+    const raw = aligned - 3 / camera.scale
+    expect(Number(shape().getAttribute(attribute))).toBeCloseTo(aligned)
+    expect(view.container.querySelectorAll("[data-snap-guide]").length).toBeGreaterThan(0)
+
+    const heldModifier = modifier === "Meta" ? { metaKey: true } : { ctrlKey: true }
+    fireEvent.keyDown(window, { key: modifier, ...heldModifier })
+    expect(Number(shape().getAttribute(attribute))).toBeCloseTo(raw)
+    expect(view.container.querySelectorAll("[data-snap-guide]")).toHaveLength(0)
+    fireEvent.keyUp(window, { key: modifier, metaKey: false, ctrlKey: false })
+    expect(Number(shape().getAttribute(attribute))).toBeCloseTo(aligned)
+    expect(view.container.querySelectorAll("[data-snap-guide]").length).toBeGreaterThan(0)
+
+    fireEvent.keyDown(window, { key: modifier, ...heldModifier })
+    fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1, ...heldModifier })
+    const op = it.patches[0]?.ops[0]
+    const committed = op?.op === "set" ? op.fields : op?.op === "add" ? op.shape : undefined
+    expect((committed as Record<string, unknown> | undefined)?.[kind === "move" ? "y" : "w"] as number | undefined).toBeCloseTo(raw)
+    expect(view.container.querySelectorAll("[data-snap-guide]")).toHaveLength(0)
+    view.unmount()
+  })
+
   test("linked subtitle occupies its own line when space permits and remains accessible on a small card", () => {
     const it = world()
     const linked = { ...worker, subtitle: "Authored secondary description", conversation: { ...worker.conversation!, statusLine: "Independent agent status" } }
