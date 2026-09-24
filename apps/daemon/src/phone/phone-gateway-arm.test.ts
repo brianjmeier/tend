@@ -59,6 +59,7 @@ const world = async (
     extra?: Record<string, Procedure>
     keepaliveMs?: number
     remoteHosting?: RemoteHostingController
+    machineLines?: () => Promise<readonly { machineId: string; routeId: string; fingerprint: string; line: string }[]>
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-arm-"))
@@ -79,6 +80,7 @@ const world = async (
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
+    ...(options.machineLines === undefined ? {} : { machineLines: options.machineLines }),
     ...(phoneApp === undefined ? {} : { phoneApp }),
   })
   const server = await startDaemonServer({
@@ -147,6 +149,17 @@ const pairPhone = async (it: Awaited<ReturnType<typeof world>>, base: string) =>
 }
 
 describe("the gateway arm", () => {
+  test("a secret-holding LAN phone is not handed machine routes", async () => {
+    let catalogReads = 0
+    const it = await world({ machineLines: async () => { catalogReads++; return [{ machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }] } })
+    const base = await it.enable()
+    const paired = await pairPhone(it, base)
+    const lines = await arm(base, "/v1/lines", { headers: bearer(paired.token) })
+    expect(lines.status).toBe(200)
+    expect(await lines.json()).not.toHaveProperty("machines")
+    expect(catalogReads).toBe(0)
+  })
+
   test("off, nothing listens; on, the status names the bound address", async () => {
     const it = await world()
     const { body: off } = await it.socketRpc("gateway.status")
@@ -485,7 +498,8 @@ describe("the gateway arm", () => {
   }
 
   test("a key-holding phone: pair with a public key, prove with a signature, ride a cookie", async () => {
-    const it = await world()
+    const machine = { machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }
+    const it = await world({ machineLines: async () => [machine] })
     const base = await it.enable()
     const key = await deviceKey()
     const { body: minted } = await it.socketRpc("devices.pair")
@@ -549,6 +563,8 @@ describe("the gateway arm", () => {
     /* Plain http on the LAN: no Secure flag, or the browser would drop it. */
     expect(line).not.toContain("Secure")
     const cookie = cookieOf(opened)
+    const lines = await arm(base, "/v1/lines", { headers: { cookie } })
+    expect(await lines.json()).toMatchObject({ machines: [machine] })
 
     /* The cookie is the door now: a rpc and a stream, no bearer anywhere. */
     expect((await rpcOn(base, "tools", {}, { cookie })).status).toBe(200)

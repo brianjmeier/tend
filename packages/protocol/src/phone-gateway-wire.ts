@@ -107,6 +107,15 @@ export type LinesAnswer = {
   /** Null on a door that owns no key: its pipes are refused unopened. */
   readonly fingerprint: string | null
   readonly lines: readonly GatewayLine[]
+  /** Home-authored machine routes. A machine door never publishes peers. */
+  readonly machines?: readonly MachineLine[]
+}
+
+export type MachineLine = {
+  readonly machineId: string
+  readonly routeId: string
+  readonly fingerprint: string
+  readonly line: string
 }
 
 // ---------------------------------------------------------------------------
@@ -231,11 +240,30 @@ const decodeLine = (value: unknown, where: string): GatewayLine => {
 
 export const decodeLinesAnswer = (value: unknown): LinesAnswer => {
   if (!isRecord(value)) refuse("the lines answer must be an object")
-  expectKeys(value, ["fingerprint", "lines"], "lines")
+  expectKeys(value, ["fingerprint", "lines", "machines"], "lines")
   if (!Array.isArray(value.lines)) refuse("lines.lines must be a list")
+  let machines: MachineLine[] | undefined
+  if (value.machines !== undefined) {
+    if (!Array.isArray(value.machines) || value.machines.length > 32) refuse("lines.machines must be a bounded list")
+    machines = value.machines.map((entry: unknown, index: number): MachineLine => {
+      const where = `machines[${index}]`
+      if (!isRecord(entry)) refuse(`${where} must be an object`)
+      expectKeys(entry, ["machineId", "routeId", "fingerprint", "line"], where)
+      if (typeof entry.machineId !== "string" || entry.machineId.length === 0 || entry.machineId.length > 512 ||
+          typeof entry.routeId !== "string" || !MACHINE_ROUTE.test(entry.routeId) ||
+          !isSealFingerprint(entry.fingerprint) || typeof entry.line !== "string") refuse(`${where} is invalid`)
+      let url: URL
+      try { url = new URL(entry.line) } catch { return refuse(`${where} has an invalid line`) }
+      const route = /^\/i\/[a-z2-7]{26}\/m\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)?.[1]
+      if (!(["ws:", "wss:"].includes(url.protocol)) || url.username || url.password || url.search || url.hash || route !== entry.routeId) refuse(`${where} names another route`)
+      return { machineId: entry.machineId, routeId: entry.routeId, fingerprint: entry.fingerprint, line: entry.line }
+    })
+    if (new Set(machines.map(machine => machine.routeId)).size !== machines.length) refuse("lines.machines repeats a route")
+  }
   return {
     fingerprint: expectNullableText(value.fingerprint, "lines.fingerprint"),
     lines: value.lines.map((entry, index) => decodeLine(entry, `lines[${index}]`)),
+    ...(machines === undefined ? {} : { machines }),
   }
 }
 

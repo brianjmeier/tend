@@ -87,6 +87,10 @@ describe("the gateway's wire shapes", () => {
     expect(decodeLinesAnswer({ fingerprint: null, lines: [] })).toEqual({ fingerprint: null, lines: [] })
     expect(() => decodeLinesAnswer({ fingerprint: 7, lines: [] })).toThrow("lines.fingerprint")
     expect(() => decodeLinesAnswer({ fingerprint: "f", lines: [{ kind: "lan" }] })).toThrow("lines[0].url")
+    const machine = { machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }
+    expect(decodeLinesAnswer({ ...lines, machines: [machine] })).toEqual({ ...lines, machines: [machine] })
+    expect(() => decodeLinesAnswer({ ...lines, machines: [{ ...machine, routeId: "d".repeat(26) }] })).toThrow("machines[0]")
+    expect(() => decodeLinesAnswer({ ...lines, machines: [{ ...machine, line: "https://evil.example/script" }] })).toThrow("machines[0]")
   })
 })
 

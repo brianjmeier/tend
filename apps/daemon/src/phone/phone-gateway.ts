@@ -79,6 +79,7 @@ import {
   type GatewayLine,
   type GatewayStatus,
   type LinesAnswer,
+  type MachineLine,
   type PairingCode,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
@@ -625,6 +626,9 @@ export const createPhoneGateway = async (options: {
    *  route a signed proof must name there. It comes from the machine's own
    *  credential; absent, a carried pipe opens no signed session. */
   machineRoute?: string
+  /** The home-authored routes and seals of enrolled machines. A machine door
+   *  and a secret-holding device receive none of this catalog. */
+  machineLines?: () => Promise<readonly MachineLine[]>
   listen?: ArmListen
   now?: () => number
   random?: RandomSource
@@ -1156,7 +1160,10 @@ export const createPhoneGateway = async (options: {
     }
     if (request.method === "GET" && pathname === "/v1/lines") {
       /* Today's doors, for the phone to try nearest first next time. */
-      return Response.json({ fingerprint, lines: lines() } satisfies LinesAnswer, {
+      const machines = via.route === HOME_ROUTE && device.credential.kind === "publicKey"
+        ? await options.machineLines?.().catch(() => undefined)
+        : undefined
+      return Response.json({ fingerprint, lines: lines(), ...(machines === undefined ? {} : { machines }) } satisfies LinesAnswer, {
         headers: { "cache-control": "no-store" },
       })
     }
