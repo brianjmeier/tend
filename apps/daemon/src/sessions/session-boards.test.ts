@@ -103,6 +103,23 @@ const own = { kind: "agent", sessionId: "sess-plan" } as const
 const worker = { kind: "agent", sessionId: "sess-worker" } as const
 
 describe("board.patch", () => {
+  test("inherited object names are ordinary board ids, not phantom boards", async () => {
+    const { boards, boardsOf } = await world()
+    for (const id of ["__proto__", "constructor"]) {
+      await expect(boards.patch({ session: "sess-plan", board: id, ops: [{ op: "clear" }] }, user)).rejects.toThrow(
+        `holds no board "${id}"`,
+      )
+      await expect(boards.read({ session: "sess-plan", board: id }, user)).rejects.toThrow(
+        `holds no board "${id}"`,
+      )
+      await boards.patch({ session: "sess-plan", board: id, create: true, ops: [{ op: "add", shape: rect(`on-${id}`) }] }, user)
+      expect(Object.hasOwn(boardsOf("sess-plan") ?? {}, id)).toBe(true)
+      const read = await boards.read({ session: "sess-plan", board: id }, user)
+      expect("boards" in read ? read.boards[id] : undefined).toMatchObject({ shapes: [{ id: `on-${id}`, kind: "rect" }] })
+      await boards.patch({ session: "sess-plan", board: id, ops: [{ op: "rename", name: id }] }, user)
+      expect(boardsOf("sess-plan")?.[id]?.name).toBe(id)
+    }
+  })
   test("an agent can author HTML, revise it and connect it to ordinary shapes", async () => {
     const { boards, boardsOf } = await world()
     const html = { id: "page", kind: "html" as const, x: 200, y: 0, w: 640, h: 480, html: '<h1 id="title">First</h1>' }

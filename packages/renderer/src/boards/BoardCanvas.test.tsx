@@ -838,6 +838,18 @@ describe("the Board", () => {
     expect(svg.querySelector('[data-shape]')).not.toBeNull()
   })
 
+  test("a wanted board named like an inherited object property can start", () => {
+    const it = world()
+    const empty: TendBoardStation = { ...prs, boards: {} }
+    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="__proto__" />)
+    const svg = view.getByRole("img", { name: "__proto__" })
+    fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
+    fireEvent.pointerDown(svg, { clientX: 120, clientY: 80, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 60, clientY: 30, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 20, clientY: 10, pointerId: 1 })
+    expect(it.patches[0]).toMatchObject({ board: "__proto__", create: true })
+  })
+
   /** A rectangle drawn on the wanted sheet, the way the two tests below draw one. */
   const drawRect = (view: ReturnType<typeof render>, svg: Element) => {
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))

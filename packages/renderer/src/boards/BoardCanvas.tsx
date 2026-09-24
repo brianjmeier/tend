@@ -304,6 +304,8 @@ export { newBoardId, nextBoardName, selectorOf, startBoard } from "./board-comma
 const EMPTY_BOARD: BoardRecord = { revision: 0, shapes: [] }
 /** A holder with no boards yet: one value across renders. */
 const NO_BOARDS: Readonly<Record<string, BoardRecord>> = {}
+const boardFrom = (boards: Readonly<Record<string, BoardRecord>>, id: string): BoardRecord | undefined =>
+  Object.hasOwn(boards, id) ? boards[id] : undefined
 
 /* The state word lives with the glance now; the canvas still exports it. */
 export { sessionStateWord }
@@ -1615,10 +1617,10 @@ export function BoardCanvas({
   /* A board the caller asked for by id that is not drawn yet (a desk's own
      `pr:3075`) stands in the strip and on the sheet, empty, until the first
      stroke creates it. */
-  const wanted = initialBoardId !== undefined && boards[initialBoardId] === undefined ? initialBoardId : undefined
+  const wanted = initialBoardId !== undefined && boardFrom(boards, initialBoardId) === undefined ? initialBoardId : undefined
   const ids = wanted === undefined ? Object.keys(boards) : [wanted, ...Object.keys(boards)]
   const [chosen, setChosen] = useState<string | undefined>(initialBoardId)
-  const activeId = chosen !== undefined && (boards[chosen] !== undefined || chosen === wanted) ? chosen : ids[0]
+  const activeId = chosen !== undefined && (boardFrom(boards, chosen) !== undefined || chosen === wanted) ? chosen : ids[0]
   /* The comments' chrome: the composer (a new one on its target, or one
      the board holds), the panel's filter, the verb in flight and what the
      daemon last said. Another board is another conversation. */
@@ -1675,7 +1677,7 @@ export function BoardCanvas({
     }
     composerStood.current = standing
   }, [composer])
-  const stored = activeId === undefined ? undefined : (boards[activeId] ?? (activeId === wanted ? EMPTY_BOARD : undefined))
+  const stored = activeId === undefined ? undefined : (boardFrom(boards, activeId) ?? (activeId === wanted ? EMPTY_BOARD : undefined))
   /* Presence is a conversation's: a context board announces no hand yet. */
   const ownFace = useBoardPresence({
     presence: client.presence,
@@ -1975,7 +1977,7 @@ export function BoardCanvas({
     const sent = [...ops]
     /* The revision this patch will carry: one past the last one in flight
        on this board, or one past the store's. */
-    const standing = boards[onBoard]
+    const standing = boardFrom(boards, onBoard)
     const inFlight = pending.filter((entry) => entry.board === onBoard)
     const revision = Math.max(standing?.revision ?? 0, ...inFlight.map((entry) => entry.revision)) + 1
     const entry: PendingPatch = { board: onBoard, revision, ops: sent }
@@ -2053,7 +2055,7 @@ export function BoardCanvas({
   }
   const addBoard = () => {
     setRefusal(undefined)
-    const started = startBoard(client, address, nextBoardName(ids.map((id) => boards[id]?.name)))
+    const started = startBoard(client, address, nextBoardName(ids.map((id) => boardFrom(boards, id)?.name)))
     started.done
       .then(() => setChosen(started.id))
       .catch((error: unknown) => {
@@ -2076,7 +2078,7 @@ export function BoardCanvas({
   }
 
   const archiveBoard = (id: string) => {
-    if (boards[id] === undefined) return
+    if (boardFrom(boards, id) === undefined) return
     patch([{ op: "drop" }], id)
   }
 
@@ -2362,7 +2364,7 @@ export function BoardCanvas({
         return
       case "tab": {
         const name = standing.value.trim()
-        if (name.length === 0 || name === boards[standing.board]?.name) return
+        if (name.length === 0 || name === boardFrom(boards, standing.board)?.name) return
         patch([{ op: "rename", name }], standing.board)
         return
       }
@@ -2877,7 +2879,7 @@ export function BoardCanvas({
     boardMenu === undefined
       ? []
       : [
-          { label: "Rename", onSelect: () => { setBoardMenu(undefined); setEditor({ kind: "tab", board: boardMenu.id, value: boards[boardMenu.id]?.name ?? "" }) } },
+          { label: "Rename", onSelect: () => { setBoardMenu(undefined); setEditor({ kind: "tab", board: boardMenu.id, value: boardFrom(boards, boardMenu.id)?.name ?? "" }) } },
           { label: "Archive", danger: true, onSelect: () => { setBoardMenu(undefined); archiveBoard(boardMenu.id) } },
         ]
   const zoomMenuItems: readonly MenuItem[] = [
@@ -3363,7 +3365,7 @@ export function BoardCanvas({
         {/* Boards: name pills · + (top-left); double-click renames; the
             pill's ⋯ archives; carried to the window's edge it detaches. */}
         <BoardTabs
-          boards={ids.map((id) => ({ id, name: boards[id]?.name ?? id, active: id === activeId }))}
+          boards={ids.map((id) => ({ id, name: boardFrom(boards, id)?.name ?? id, active: id === activeId }))}
           {...(editor?.kind === "tab"
             ? {
                 renaming: {
@@ -3380,7 +3382,7 @@ export function BoardCanvas({
             edgeDrag.current.consumed = false
           }}
           onAdd={addBoard}
-          onRename={(id) => setEditor({ kind: "tab", board: id, value: boards[id]?.name ?? "" })}
+          onRename={(id) => setEditor({ kind: "tab", board: id, value: boardFrom(boards, id)?.name ?? "" })}
           onMore={(id, at) => setBoardMenu({ id, at })}
           menuOpen={boardMenu !== undefined}
           touch={touchUi}

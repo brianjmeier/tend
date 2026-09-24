@@ -242,6 +242,9 @@ export const resolveBoardOwner = (
   return { session, run }
 }
 
+const ownBoard = (boards: BoardsRecord | undefined, id: string): BoardRecord | undefined =>
+  boards !== undefined && Object.hasOwn(boards, id) ? boards[id] : undefined
+
 /** The scope rule (Q12b), in one place: the user and context code draw
  *  anywhere; a session draws on its own boards and on any board it is
  *  linked on. */
@@ -254,7 +257,7 @@ export const assertMayDraw = (
   if (
     caller.kind === "agent" &&
     caller.sessionId !== ownerId &&
-    !linkedOn(run.boards?.[boardId], caller.sessionId)
+    !linkedOn(ownBoard(run.boards, boardId), caller.sessionId)
   ) {
     speakably(
       `A session draws on its own boards, or on a board it is linked on; "${caller.sessionId}" is neither for "${boardId}".`,
@@ -289,7 +292,7 @@ export const assertMayDrawContextBoard = (
   /* A paired phone is the user's own hand, like the socket. */
   if (caller.kind !== "agent") return
   if (hostingContextOf(document, caller.sessionId) === context.id) return
-  if (linkedOn(context.boards?.[boardId], caller.sessionId)) return
+  if (linkedOn(ownBoard(context.boards, boardId), caller.sessionId)) return
   speakably(
     `A session draws on its own boards, on a board it is linked on, or on its context's boards; "${caller.sessionId}" is none of those for "${context.id}/${boardId}".`,
   )
@@ -507,7 +510,7 @@ const assertBoardAddressed = (
   create: boolean,
   holder: string,
 ): void => {
-  const exists = boards[boardId] !== undefined
+  const exists = ownBoard(boards, boardId) !== undefined
   if (create && exists) {
     speakably(
       `${holder} already holds a board "${boardId}"; leave out "create" to draw on it, or choose a new id.`,
@@ -547,9 +550,9 @@ export const applyBoardPatch = (
     shelf = { limit: BOARDS_MAX_PER_SESSION, holder: "This conversation" },
     create = false,
   } = options
-  const boards: BoardsRecord = { ...(standing ?? {}) }
+  const boards: BoardsRecord = Object.assign(Object.create(null), standing ?? {})
   assertBoardAddressed(boards, boardId, create, shelf.holder)
-  const existing = boards[boardId]
+  const existing = ownBoard(boards, boardId)
   if (existing === undefined && Object.keys(boards).length >= shelf.limit) {
     speakably(
       `${shelf.holder} already holds ${shelf.limit} boards; drop one before drawing a new one.`,
@@ -796,7 +799,7 @@ export const createSessionBoards = (options: {
         if (ops.some((op) => op.op === "restore")) {
           speakably("A context's boards keep no history; there is nothing to restore.")
         }
-        assertMayClose(context.boards?.[boardId], boardId, ops, caller, true)
+        assertMayClose(ownBoard(context.boards, boardId), boardId, ops, caller, true)
         const boards = applyBoardPatch(
           context.boards,
           boardId,
@@ -834,10 +837,10 @@ export const createSessionBoards = (options: {
       }
       let nextRun: Extract<RunRecord, { kind: "conversation" }>
       if (restore) {
-        if (run.boards?.[boardId] !== undefined) {
+        if (ownBoard(run.boards, boardId) !== undefined) {
           speakably(`The board "${boardId}" is already live.`)
         }
-        const archived = run.archivedBoards?.[boardId]
+        const archived = ownBoard(run.archivedBoards, boardId)
         if (archived === undefined) {
           speakably(`There is no closed board "${boardId}" to restore.`)
         }
@@ -861,15 +864,15 @@ export const createSessionBoards = (options: {
         }
       } else {
         if (
-          run.boards?.[boardId] === undefined &&
-          run.archivedBoards?.[boardId] !== undefined
+          ownBoard(run.boards, boardId) === undefined &&
+          ownBoard(run.archivedBoards, boardId) !== undefined
         ) {
           speakably(
             `The board "${boardId}" is closed in history; restore it or use another id.`,
           )
         }
         const closing = ops.some((op) => op.op === "drop")
-        assertMayClose(run.boards?.[boardId], boardId, ops, caller, false)
+        assertMayClose(ownBoard(run.boards, boardId), boardId, ops, caller, false)
         let closedBoard: BoardRecord | undefined
         const boards = applyBoardPatch(
           run.boards,
@@ -966,7 +969,7 @@ export const createSessionBoards = (options: {
       }
     }
     if (boardId !== undefined) {
-      const board = held[boardId]
+      const board = ownBoard(held, boardId)
       if (board === undefined) {
         const live = boardsListed(Object.entries(held).filter(([id]) => visible(id)))
         speakably(
@@ -982,7 +985,7 @@ export const createSessionBoards = (options: {
       }
       return { boards: { [boardId]: pageOf(board, since) }, owner }
     }
-    const boards: Record<string, BoardReadBoard> = {}
+    const boards: Record<string, BoardReadBoard> = Object.create(null)
     for (const [id, board] of Object.entries(held)) {
       if (visible(id)) boards[id] = pageOf(board, since)
     }
