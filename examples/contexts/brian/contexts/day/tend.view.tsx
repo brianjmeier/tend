@@ -357,9 +357,9 @@ function DaySettings({ settings, onClose }: { readonly settings: NonNullable<Reg
 	);
 }
 
-/** A station-level ⋯ as the kit draws it — the header's, the Wrap up band's, the AFK band's: an entry waiting on its story disabled with the reason, Settings (and Change the time) opening the settings sheet when the stage carries it, every other entry asking the daemon with nothing more. */
 const AFK_ACTION: Readonly<Record<DayDrawLike["afk"], string>> = { on: "afk", off: "back" };
 
+/** A station-level ⋯ as the kit draws it — the header's, the Wrap up band's, the AFK band's: an entry waiting on its story disabled with the reason, Settings (and Change the time) opening the settings sheet when the stage carries it, every other entry asking the daemon with nothing more. */
 const stationMenuOf = (menu: readonly DrawnMenuItem[], hasSettings: boolean, openSettings: () => void, run: (action: string) => void): MenuEntry[] =>
 	menu.map((item) => {
 		if (item.reason !== undefined) return { label: item.label, ...waitingOf(item) };
@@ -463,31 +463,28 @@ function GroupBand({ group, label, rail, carried, selected, controls, more, pick
 
 const WRAP_UP_BAND = "border-transparent bg-paper-deep shadow-none";
 
-/** The Wrap up band across both lanes, as the meeting band stands: the time, Wrap up, the headline, the worded pill with the moon — a band's one-off — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
-function WrapUpBand({ band, controls, onMore }: { readonly band: DrawnWrapUp; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
-	const { press } = band;
+/** A band's worded pill: its one-off, waiting with the reason when its story has not landed. */
+function BandPill({ press, controls }: { readonly press: DrawnPress; readonly controls: Controls }) {
 	const waiting = press.reason === undefined ? {} : { disabled: true, title: press.reason };
-	const pill = (
+	return (
 		<Press kind="quiet" size="sm" icon={press.icon} busy={controls.state(press.action).busy === true} {...waiting} onClick={() => controls.run(press.action, press.action, {})}>
 			{press.label}
 		</Press>
 	);
-	const row = <Row name="Wrap up" state={band.state} word="" age="" hand={band.headline} trailing={spanCell(band.timeLabel)} lead={pill} atRest="more" onMore={onMore} />;
+}
+
+/** The Wrap up band across both lanes, as the meeting band stands: the time, Wrap up, the headline, the worded pill with the moon — a band's one-off — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
+function WrapUpBand({ band, controls, onMore }: { readonly band: DrawnWrapUp; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
+	const row = <Row name="Wrap up" state={band.state} word="" age="" hand={band.headline} trailing={spanCell(band.timeLabel)} lead={<BandPill press={band.press} controls={controls} />} atRest="more" onMore={onMore} />;
 	if (band.isOnRail) return <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)}>{row}</TimeBand>;
 	return <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border", WRAP_UP_BAND)}>{row}</div>;
 }
 
 /** The band while AFK is on, above the lanes: since when, what it means, Back as its worded pill — a band's one-off — and ⋯ holding what later stories fill. */
 function DoubledBand({ band, controls, onMore }: { readonly band: DrawnDoubled; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
-	const { press } = band;
-	const pill = (
-		<Press kind="quiet" size="sm" icon={press.icon} busy={controls.state(press.action).busy === true} onClick={() => controls.run(press.action, press.action, {})}>
-			{press.label}
-		</Press>
-	);
 	return (
 		<div data-doubled="" className={cx("mb-2 ml-[60px] overflow-hidden rounded-card border", WRAP_UP_BAND)}>
-			<Row name="AFK on" state="working" word="" age="" hand={band.headline} trailing={spanCell(band.fromLabel)} lead={pill} atRest="more" onMore={onMore} />
+			<Row name="AFK on" state="working" word="" age="" hand={band.headline} trailing={spanCell(band.fromLabel)} lead={<BandPill press={band.press} controls={controls} />} atRest="more" onMore={onMore} />
 		</div>
 	);
 }

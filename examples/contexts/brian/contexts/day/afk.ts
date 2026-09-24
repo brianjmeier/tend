@@ -43,7 +43,7 @@ export const encodeWindow = (window: AfkWindow) => ({
 
 const isEndAbsentOrAfter = (value: Record<string, unknown>): boolean => value.to === undefined || (isTimestamp(value.to) && Date.parse(value.to) >= Date.parse(value.from as string))
 
-const isWindow = (value: unknown): value is Record<string, unknown> =>
+const isWindow = (value: unknown): value is { from: string; to?: string; startedBy: StartedBy; occurrence?: string; calendarStale?: boolean } =>
   isRecord(value) &&
   isTimestamp(value.from) &&
   isEndAbsentOrAfter(value) &&
@@ -54,10 +54,10 @@ const isWindow = (value: unknown): value is Record<string, unknown> =>
 export const decodeWindow = (value: unknown): AfkWindow => {
   if (!isWindow(value)) throw new Error(`An AFK window in ${STORE} is not one: it starts at a UTC instant, ends no earlier if it ended, and names what started it.`)
   return {
-    from: Date.parse(value.from as string),
-    ...(value.to === undefined ? {} : { to: Date.parse(value.to as string) }),
-    startedBy: value.startedBy as StartedBy,
-    ...(value.occurrence === undefined ? {} : { occurrence: value.occurrence as string }),
-    ...(value.calendarStale === undefined ? {} : { calendarStale: value.calendarStale as boolean }),
+    from: Date.parse(value.from),
+    ...(value.to === undefined ? {} : { to: Date.parse(value.to) }),
+    startedBy: value.startedBy,
+    ...(value.occurrence === undefined ? {} : { occurrence: value.occurrence }),
+    ...(value.calendarStale === undefined ? {} : { calendarStale: value.calendarStale }),
   }
 }
