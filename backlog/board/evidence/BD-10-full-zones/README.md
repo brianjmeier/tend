@@ -14,19 +14,31 @@ instead of whichever square SVG painted last. A press on the box's body still
 moves the box, and a neighbouring shape under a zone still takes its own
 press.
 
+The tiny-box center is only 4.4×2.6 screen px from its nearest corner, so
+several 12 px visible squares can cover it. A follow-up test sends a center
+press through the topmost painted target for mouse, pen and touch. It failed
+on the first outward-zone implementation for pen and touch (the center
+resized); it passes after giving the body its central area and narrowing the
+*inside* corner patch only where opposite visible squares overlap. Outward hit
+areas remain full size, and near-corner presses still resize.
+
 Behavior-first `BoardCanvas.test.tsx` cases cover full width and height, zero
-zone overlap, opposite-corner resize, and the overlapping visible-square case
-for mouse, pen and touch. They failed against the original midpoint-clipped
-code. Focused `BoardCanvas`, `BoardTouch` and `pen` tests passed: 144/144.
-The full board plus proof-tooling suite passed 441/441; `bun run check-types`
+zone overlap, opposite-corner resize, overlapping visible squares and the tiny
+body center for mouse, pen and touch. The full-zone cases failed against the
+original midpoint-clipped code; the center case failed against the first
+outward-zone implementation. The full board plus proof-tooling suite passed
+441/441 with 2,528 assertions; `bun run check-types`
 and `bun run check-deps` passed.
 
-The BD-02 `hit-areas` scenario passed on desk, iPad landscape and iPad portrait
+The BD-02 `hit-areas` scenario was rerun after the center fix and passed on
+desk, iPad landscape and iPad portrait
 with 13 screenshots and a video per profile. Its facts report a 24.0×24.0 px
 mouse SE zone and 44.0×44.0 px touch/pen SE zones at 44% zoom. See [run.log](run.log),
 the profile facts, the `*-finger-intake-handles.png` screenshots and the
 `*.webm` videos here. The iPad profiles use Chromium touch/pen emulation; no
-physical iPad Safari check was run.
+physical iPad Safari check was run. The visual scenario measures full zones on
+the default fixture; tiny-box center and corner arbitration are proven by the
+`BoardCanvas` tests, not by those videos.
 
 The proof command used an existing local Playwright Chromium and cache; it
 installed nothing and touched no installed Tend configuration:

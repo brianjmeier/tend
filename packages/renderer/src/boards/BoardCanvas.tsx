@@ -2332,6 +2332,15 @@ export function BoardCanvas({
       undefined,
     )
     if (nearest === undefined) return {}
+    /* A tiny box can be smaller than the visible squares themselves. SVG
+       then paints a handle over its whole body; keep a real body press a
+       move. Only an axis on which opposite squares overlap needs a narrower
+       inside-corner patch. The full outward hit rects are unchanged. */
+    if (box !== undefined && nearest.corner !== null && at.x > box.x && at.x < box.x + box.w && at.y > box.y && at.y < box.y + box.h) {
+      const reachX = box.w < 2 * handleSize ? box.w / 4 : handleSize
+      const reachY = box.h < 2 * handleSize ? box.h / 4 : handleSize
+      if (Math.abs(nearest.point.x - at.x) > reachX || Math.abs(nearest.point.y - at.y) > reachY) return {}
+    }
     if (apart(nearest.point) > handleSize) {
       const under = hitIn(reached, at)
       if (under !== undefined && !(selection.has(under.id) && (isLine(under) || under.kind === "path"))) return {}

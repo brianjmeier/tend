@@ -2251,6 +2251,17 @@ describe("hit areas in screen pixels", () => {
           : { x: 0, y: 0, w: expect.closeTo(20 + grown, 6), h: expect.closeTo(12 + grown, 6) } }])
         view.unmount()
       }
+      {
+        const { it, view, svg } = mount()
+        const center = { x: cam.x + 10 * cam.scale, y: cam.y + 6 * cam.scale }
+        const target = hitAt(svg, cam, center)
+        dragFrom(svg, cam, pointerType, center, { x: 20, y: 0 }, target)
+        expect(it.patches[0]?.ops).toMatchObject([{ op: "set", id: "s", fields: {
+          x: expect.closeTo(20 / cam.scale, 6), y: 0,
+        } }])
+        expect((it.patches[0]?.ops[0] as { fields?: object } | undefined)?.fields).not.toHaveProperty("w")
+        view.unmount()
+      }
       if (pointerType === "touch") {
         const { it, view, svg } = mount()
         /* All four visible 12 px squares overlap on this 8.8×5.3 px box.
