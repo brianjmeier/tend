@@ -121,7 +121,7 @@ lead press, the return-queue question that the Fourth scene already answers, and
 **Slice 1 — the page, no agents, no calendar.** `examples/contexts/brian/contexts/day/` — with `lib -> ../../lib` as a symlink, the way every station is laid out; there is no `stations/` directory — drawing both lanes from its own
 store: norths, blocks with budgets, Later, Log, and every press that touches only Day's store
 (cut by hand, drag, Plan, Park, Later, Re-plan, Drop, Edit the north, Back-burner / Bring back,
-Wrap up). `Start` delegates through `lib/requests` to Workers and stamps the slot. The AFK rail
+Wrap up). `Start` delegates through `tend.requests` to Workers and stamps the slot. The AFK rail
 draws and flips and routes nothing.
 *Decide first:* Q1, Q3; the store schema; the action/input/description table; one ordering
 comparator; the kit pieces; and **WC-13**, so `Start` cannot double-launch.

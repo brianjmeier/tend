@@ -22,9 +22,10 @@ import { messageOf, quietly } from "./lib/errors"
 import { activationOf } from "./lib/lane-session"
 import { mailboxOf } from "./lib/lanes/mailbox"
 import { DELEGATE } from "./lib/delegate-requests"
-import { carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
+import { answerCarried, carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
+import { answerFor, refuseUnread, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
@@ -41,7 +42,7 @@ import { makeStore, type Store } from "./store"
 export type { Row } from "./view"
 export type BacklogDraw = BacklogDrawLike
 
-/** The seams a test stands in for: the source, Workers' inbox and roster, the asks record, the filters file, the spec sessions' workspaces. Production takes the profile's. */
+/** The seams a test stands in for: the source, Workers' roster, the asks record, the filters file, the spec sessions' workspaces. Production takes the profile's. */
 export type BacklogSeams = {
   tickets?: (tend: BacklogTend) => TicketSource
   entries?: () => Promise<readonly RosterEntry[]>
@@ -117,24 +118,30 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     if (refreshedAt === 0) return
     await publishItems(itemsFile, itemsOf(listedTicketsOf(standing), projects(), standing.io.tickets.name, refreshedAt, settings.workspaceRepo))
   }
+  /** The requests of `kind` waiting for Backlog on this pass, at most a tick's worth, less the ones the old queue's carry-over answered. */
+  const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
+    pass.ctx.requests.filter((request) => request.kind === kind && !carried.has(request.id)).slice(0, RESOLVES_PER_TICK)
+  const settle = (pass: RequestPass, id: string, answer: Answer<unknown>) => pass.tend.requests.settle({ id, ...answerFor(answer) })
+
   /** Whether some words name one of Backlog's items, asked by another station and answered from Backlog's own source. */
-  const resolves = requests(contextId)
-  const settleResolves = async (standing: Store) => {
-    for (const request of resolves.pending(RESOLVE_NAME).slice(0, RESOLVES_PER_TICK)) {
+  const settleResolves = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+    for (const request of waiting(pass, RESOLVE_NAME, carried)) {
       const words = wordsOf(request.input)
-      if (words === null) resolves.settle(request.id, { refusal: "A resolve-name request carries the words to resolve." })
-      else resolves.settle(request.id, { result: await resolveName(words, { listed: listedTicketsOf(standing), projects: projects(), source: standing.io.tickets, label: standing.io.tickets.name, repository: settings.workspaceRepo }) })
+      if (words === null) await settle(pass, request.id, { refusal: "A resolve-name request carries the words to resolve." })
+      else await settle(pass, request.id, { result: await resolveName(words, { listed: listedTicketsOf(standing), projects: projects(), source: standing.io.tickets, label: standing.io.tickets.name, repository: settings.workspaceRepo }) })
     }
   }
 
   /** A ticket another station asked Backlog to file on Brian's press there, filed with Backlog's own source. */
-  const settleFiles = async (standing: Store) => {
-    for (const request of resolves.pending(FILE_TICKET).slice(0, RESOLVES_PER_TICK)) {
+  const settleFiles = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+    for (const request of waiting(pass, FILE_TICKET, carried)) {
+      let answer: Answer<unknown>
       try {
-        resolves.settle(request.id, { result: await fileTicket(titleOf(request.input), { create: standing.actions.create, label: standing.io.tickets.name, repository: settings.workspaceRepo }) })
+        answer = { result: await fileTicket(titleOf(request.input), { create: standing.actions.create, label: standing.io.tickets.name, repository: settings.workspaceRepo }) }
       } catch (error) {
-        resolves.settle(request.id, { refusal: messageOf(error) })
+        answer = { refusal: messageOf(error) }
       }
+      await settle(pass, request.id, answer)
     }
   }
 
@@ -190,8 +197,15 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         await refreshFacets()
         await standing.tick()
         await publish(standing)
-        await settleResolves(standing)
-        await settleFiles(standing)
+        /* What another station asked on the old on-disk queue and the old
+           queue already answered is answered through the verb as the file
+           says, never filed again (SDK-08 carry-over). */
+        const pass: RequestPass = { tend, ctx }
+        const carried = (await quietly(answerCarried(pass, legacyQueue(contextId, legacyRequestsRoot()), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
+        await settleResolves(standing, pass, carried)
+        await settleFiles(standing, pass, carried)
+        /* Backlog reads no other request: one of any other kind is refused, saying so. */
+        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET], "Backlog"))
         await tend.draw(drawOf(standing))
       },
     },

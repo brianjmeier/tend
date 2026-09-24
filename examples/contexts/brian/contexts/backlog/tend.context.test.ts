@@ -1,7 +1,7 @@
 /**
  * The Backlog context as the daemon drives it — through `actions.<name>.run`
  * with the testing kit's sessions and an explicit caller — over a fake
- * Linear, a private state root and Workers' inbox. What is proven: who may
+ * Linear, a private state root and the daemon's requests. What is proven: who may
  * call what; a worker's report is filed and a person's refused; Brian's
  * update writes to the source and the draw shows it; the saved filter is a
  * file of its own that the draw reads back; a session's ask goes onto the
@@ -10,12 +10,12 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
-import { conversationTestKit } from "tend/testing"
+import { conversationTestKit, requestTestKit } from "tend/testing"
 
 import { createBacklogContext, type BacklogDraw } from "./context"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
@@ -23,7 +23,6 @@ import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
-import { requests } from "./lib/requests"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
@@ -77,11 +76,14 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     }),
   })
   const kit = conversationTestKit()
+  /* The daemon's requests, under its own rules: what another station asks Backlog. */
+  const requests = requestTestKit({ contexts: ["backlog", "day", "workers"] })
   const draws: BacklogDraw[] = []
   const mail: { id: string; body: string }[] = []
   const tend = {
     draw: async (draw: BacklogDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
+    requests: requests.handle("backlog"),
     sessions: {
       ...kit.sessions,
       send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
@@ -90,7 +92,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
   const machine = "brian@dev.internal"
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), requests: [], asked: [], caller })
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), ...requests.props("backlog"), caller })
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
     const action = context.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
@@ -99,7 +101,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => context.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
   return {
-    context, kit, draws, mail, happened, invoke, loop, worker, state, workspaces,
+    context, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces,
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
@@ -323,22 +325,40 @@ test("each tick publishes what Backlog holds for another station to name things 
   })
 })
 
-test("a resolve-name request in Backlog's inbox is settled on its tick with Backlog's own source: words naming one of its items answer with it, anything else with none", async () => {
+test("a resolve-name request waiting for Backlog is settled on its tick with Backlog's own source: words naming one of its items answer with it, anything else with none", async () => {
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
-  const inbox = requests("backlog")
-  inbox.open(RESOLVE_NAME, { words: "emit deadline events" }, { id: "resolve-b-1", from: "day" })
-  inbox.open(RESOLVE_NAME, { words: "Close the loop" }, { id: "resolve-b-2", from: "day" })
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: RESOLVE_NAME, input: { words: "emit deadline events" }, id: "resolve-b-1" })
+  await day.open({ to: "backlog", kind: RESOLVE_NAME, input: { words: "Close the loop" }, id: "resolve-b-2" })
   await f.loop()
-  expect(inbox.status("resolve-b-1")?.outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "monorepo" }, source: "Linear · THE" } })
-  expect(inbox.status("resolve-b-2")?.outcome).toMatchObject({ state: "settled", result: { item: null, source: "Linear · THE" } })
+  const outcomeOf = (id: string) => f.requests.props("day").asked.find((request) => request.id === id)?.outcome
+  expect(outcomeOf("resolve-b-1")).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "monorepo" }, source: "Linear · THE" } })
+  expect(outcomeOf("resolve-b-2")).toMatchObject({ state: "settled", result: { item: null, source: "Linear · THE" } })
 })
 
 test("a file-ticket request Brian pressed for in another station is settled on Backlog's tick by filing the ticket with its own source; words that are no title are refused with the reason", async () => {
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
-  const inbox = requests("backlog")
-  inbox.open(FILE_TICKET, { title: "A richer station layout" }, { id: "file-l-1", from: "day" })
-  inbox.open(FILE_TICKET, { title: " " }, { id: "file-l-2", from: "day" })
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
+  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: " " }, id: "file-l-2" })
   await f.loop()
-  expect(inbox.status("file-l-1")?.outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
-  expect(inbox.status("file-l-2")?.outcome).toMatchObject({ state: "refused", refusal: "A ticket's title needs some words." })
+  const outcomeOf = (id: string) => f.requests.props("day").asked.find((request) => request.id === id)?.outcome
+  expect(outcomeOf("file-l-1")).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
+  expect(outcomeOf("file-l-2")).toMatchObject({ state: "refused", refusal: "A ticket's title needs some words." })
+})
+
+test("a file-ticket the old on-disk queue already answered is answered through the verb as its file says once Day re-opens it — no second ticket is filed — and a request of a kind Backlog reads not is refused, saying so", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  const filed = { item: { kind: "ticket", id: "THE-7", key: "THE-7", title: "A richer station layout", isDone: false, url: "" }, source: "Linear · THE" }
+  const old = join(f.state, "tend", "requests", "backlog")
+  mkdirSync(old, { recursive: true })
+  writeFileSync(join(old, "file-l-1.json"), JSON.stringify({ id: "file-l-1", kind: FILE_TICKET, from: "day", to: "backlog", input: { title: "A richer station layout" }, openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: filed, at: "2026-09-21T12:01:00.000Z" } }))
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
+  await day.open({ to: "backlog", kind: "delegate", input: {}, id: "stray-1" })
+  await f.loop()
+  const asked = f.requests.props("day").asked
+  expect(asked.find((request) => request.id === "file-l-1")?.outcome).toMatchObject({ state: "settled", result: filed })
+  expect(asked.find((request) => request.id === "stray-1")?.outcome).toMatchObject({ state: "refused", refusal: "Backlog reads no delegate requests." })
+  expect(existsSync(join(old, "file-l-1.json"))).toBe(false)
 })

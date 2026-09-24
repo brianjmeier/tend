@@ -1,10 +1,11 @@
-// later.ts — what is on Brian's radar but not today, and never running — a block with a worker asked for or running is refused, pointed at Back-burner: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request in the publisher's inbox (lib/requests, idempotent by the row's id), opened on Brian's press and read back on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, log, names, start, time, undo; types from lib/requests and memory. No Tend import; nothing here reaches node.
+// later.ts — what is on Brian's radar but not today, and never running — a block with a worker asked for or running is refused, pointed at Back-burner: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request to the publisher (tend.requests, keyed by the row's id), opened on Brian's press and read back off what Day asked on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, log, names, start, time, undo; types from asked, lib/request-pass and memory. No Tend import; nothing here reaches node.
 
+import type { Asked, Opening } from "./asked"
 import { decodeName, encodeName, isInProgress, titleOf, type Block, type BlockName } from "./block"
 import { cutByPlus, hasLength, type Span } from "./cutting"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/published-items"
-import type { Inbox, Outcome } from "./lib/requests"
+import type { Outcome } from "./lib/request-pass"
 import { lineOf, logged, refersTo } from "./log"
 import type { State } from "./memory"
 import { nameOfItem } from "./names"
@@ -19,8 +20,6 @@ export type LaterRow = { id: string; name: BlockName; at: Instant; isParked: boo
 export type Moved = { state: State; dropped: Block[] }
 /** What Plan put into the day: the block the calendar is to cut. */
 export type Planned = { state: State; cut: Block[] }
-
-export type FileInbox = Pick<Inbox, "open" | "status">
 
 const STORE = "day.json"
 const ID_AT_MOST = 200
@@ -96,13 +95,15 @@ export const dropRow = (state: State, id: string, at: Instant): State => {
   return acted(state, dropped, { what: `dropped ${title} from Later`, before: [], after: [], later: { before: [row], after: [] } }, at)
 }
 
-/** Brian's press to file an idea: the request opened in the publisher's inbox, the row filing until it answers. A request to another station, not an edit of the day: no entry in the edit history. */
-export const fileRow = (state: State, id: string, inbox: FileInbox, from: string, at: Instant): State => {
+/** Brian's press to file an idea: the request to open with the publisher, and the row filing until it answers. A request to another station, not an edit of the day: no entry in the edit history. Open `request`, then save `state`. */
+export const fileRow = (state: State, id: string, at: Instant): { state: State; request: Opening } => {
   const row = rowIn(state, id)
   const title = titleOf(row.name)
   if (row.name.kind !== "text") throw new Error(`${title} is already a ticket or a project; only an idea is filed.`)
-  inbox.open<FileTicket>(FILE_TICKET, { title: row.name.line }, { id: FILE_REQUEST(row.id), from })
-  return { ...state, later: withRow(state, { ...row, isFiling: true, reason: "" }), log: logged(state, at, `filing as a ticket · ${title}`, id) }
+  return {
+    state: { ...state, later: withRow(state, { ...row, isFiling: true, reason: "" }), log: logged(state, at, `filing as a ticket · ${title}`, id) },
+    request: { id: FILE_REQUEST(row.id), kind: FILE_TICKET, input: { title: row.name.line } satisfies FileTicket },
+  }
 }
 
 type Answered = { row: LaterRow; log: string }
@@ -117,18 +118,15 @@ const answeredOf = (row: LaterRow, outcome: Outcome<unknown>): Answered => {
 
 const isFiling = (row: LaterRow): boolean => row.isFiling
 
-/** One tick's reading of the publisher's answers: each filing row it answered becomes the ticket it filed, or keeps its words with the reason. Save the state, then forget `answered`. */
-export const filedState = (state: State, inbox: Pick<Inbox, "status">, at: Instant): { state: State; answered: string[] } => {
+/** One tick's reading of the publisher's answers: each filing row it answered becomes the ticket it filed, or keeps its words with the reason. Save the state; the answers read here Day forgets. */
+export const filedState = (state: State, asked: Asked, at: Instant): State => {
   const answers = state.later.filter(isFiling).flatMap((row): Answered[] => {
-    const outcome = inbox.status(FILE_REQUEST(row.id))?.outcome ?? { state: "pending" }
+    const outcome = asked.get(FILE_REQUEST(row.id)) ?? { state: "pending" }
     return outcome.state === "pending" ? [] : [answeredOf(row, outcome)]
   })
-  if (answers.length === 0) return { state, answered: [] }
+  if (answers.length === 0) return state
   const byId = new Map(answers.map((answer) => [answer.row.id, answer.row]))
-  return {
-    state: { ...state, later: state.later.map((row) => byId.get(row.id) ?? row), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log, refersTo(answer.row.id)))] },
-    answered: answers.map((answer) => FILE_REQUEST(answer.row.id)),
-  }
+  return { ...state, later: state.later.map((row) => byId.get(row.id) ?? row), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log, refersTo(answer.row.id)))] }
 }
 
 export const encodeLaterRow = (row: LaterRow) => ({ ...row, name: encodeName(row.name), at: writtenOf(row.at) })

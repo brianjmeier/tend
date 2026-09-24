@@ -1,11 +1,10 @@
-// start.ts — a block's worker, asked of Workers: Start (or Delegate to a worker, or Plan with a worker) stamps the block `asked` and opens a durable `delegate` request in Workers' inbox (lib/delegate-requests), its goal the brief — the block's title, its ticket's key, the north of the scope it belongs to, the one line that says how a worker with no north, or one that no longer fits, proposes its goal, and nothing of where Brian is, his calendar, his zone or a budget. Workers launches the worker as its own and answers with the slot it stands in; the tick reads the answer back and stamps the block `accepted` (a slot is acceptance, not a session) or `refused` with Workers' reason. A stamp whose request never reached the inbox is asked again under the same id. Starting is a request to another station, not an edit of the day: no entry in the edit history. Imports block, lib/decode, lib/delegate-requests, lib/errors, log, names, north, repository, time; types from lib/published-items, lib/requests, memory. No Tend import.
+// start.ts — a block's worker, asked of Workers: Start, Delegate or Plan with a worker stamps the block `asked` and opens a durable `delegate` request through tend.requests. The brief includes the block's title, ticket key, north, and how to propose a new north through Day. Workers answers with a slot or refusal; a missing request is retried under the same id. Starting is not an edit of the day. No Tend import.
 
 import { titleOf, type Block, type BlockName } from "./block"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
-import { delegations, type Delegation, type Standing } from "./lib/delegate-requests"
+import type { Delegation, Standing } from "./lib/delegate-requests"
 import { messageOf } from "./lib/errors"
 import type { Items } from "./lib/published-items"
-import type { Inbox } from "./lib/requests"
 import { lineOf, logged, refersTo } from "./log"
 import type { State } from "./memory"
 import { latestName, linkOf } from "./names"
@@ -21,8 +20,11 @@ export type WorkerStart =
 
 export const NO_START: WorkerStart = { state: "refused", requestId: "", refusal: "", block: "", at: 0 }
 
-/** What a press asks of Workers: each request's id and the delegation it carries — none when the block's worker is already starting. */
-export type Asked = { state: State; requests: { id: string; delegation: Delegation }[] }
+/** A delegate request Day opens with Workers: its id and the delegation it carries. */
+export type StartRequest = { id: string; delegation: Delegation }
+
+/** What a press asks of Workers: the requests to open — none when the block's worker is already starting. */
+export type StartAsk = { state: State; requests: StartRequest[] }
 
 const STORE = "day.json"
 const ID_AT_MOST = 200
@@ -73,8 +75,8 @@ export const delegationOf = (stored: Block, items: Items, norths: readonly North
 
 const blockIn = (state: State, id: string): Block | undefined => state.blocks.find((each) => each.id === id)
 
-/** Brian's press: the block stamped asked, and the request to open in Workers' inbox — none while its worker is already starting. */
-export const askStart = (state: State, id: string, items: Items, repositories: DayRepositories, at: Instant): Asked => {
+/** Brian's press: the block stamped asked, and the request to open with Workers — none while its worker is already starting. */
+export const askStart = (state: State, id: string, items: Items, repositories: DayRepositories, at: Instant): StartAsk => {
   const block = blockIn(state, id)
   if (block === undefined) throw new Error(`There is no block ${id} in the day.`)
   if (isStarting(startOf(state.starts, id))) return { state, requests: [] }
@@ -85,6 +87,7 @@ export const askStart = (state: State, id: string, items: Items, repositories: D
 }
 
 type Heard = { start: WorkerStart; log: string; isAnswered: boolean }
+type Read = { heard: Heard[]; again: StartRequest[] }
 
 const titleIn = (state: State, blockId: string): string => {
   const block = blockIn(state, blockId)
@@ -97,15 +100,14 @@ const refusedFrom = (start: WorkerStart, refusal: string, title: string, at: Ins
   isAnswered,
 })
 
-/** A stamp whose request is not in the inbox: asked again under its id, or refused when it can no longer be. */
-const askedAgain = (state: State, start: WorkerStart, open: (id: string, delegation: Delegation) => unknown, rebuild: (block: Block) => Delegation, at: Instant): Heard[] => {
+/** A stamp whose request Workers does not hold: asked again under its id, or refused when it can no longer be. */
+const askedAgain = (state: State, start: WorkerStart, rebuild: (block: Block) => Delegation, at: Instant): Read => {
   const block = blockIn(state, start.block)
-  if (block === undefined) return [refusedFrom(start, "The block is no longer in the day.", start.block, at, false)]
+  if (block === undefined) return { heard: [refusedFrom(start, "The block is no longer in the day.", start.block, at, false)], again: [] }
   try {
-    open(start.requestId, rebuild(block))
-    return []
+    return { heard: [], again: [{ id: start.requestId, delegation: rebuild(block) }] }
   } catch (error) {
-    return [refusedFrom(start, messageOf(error), titleOf(block.name), at, false)]
+    return { heard: [refusedFrom(start, messageOf(error), titleOf(block.name), at, false)], again: [] }
   }
 }
 
@@ -115,23 +117,35 @@ const heardFrom = (standing: Standing, start: WorkerStart, title: string, at: In
   return [{ start: { state: "accepted", requestId: start.requestId, slot: standing.slot, block: start.block, at }, log: `worker accepted · ${title}`, isAnswered: true }]
 }
 
-/** One tick's reading of Workers' answers: every asked stamp accepted or refused as Workers answered, or asked again when its request never arrived. Save the state, then forget `answered`. An answer already heard is never read again: only an asked stamp reads the inbox. */
-export const heardStarts = (state: State, inbox: Inbox, from: string, rebuild: (block: Block) => Delegation, at: Instant): { state: State; answered: string[] } => {
-  const asked = state.starts.filter((start) => start.state === "asked")
-  if (asked.length === 0) return { state, answered: [] }
-  const requests = delegations(inbox, from)
-  const standings = new Map(requests.standing([]).map((standing) => [standing.id, standing]))
-  const heard = asked.flatMap((start) => {
-    const standing = standings.get(start.requestId)
-    if (standing === undefined) return askedAgain(state, start, requests.open, rebuild, at)
-    return heardFrom(standing, start, titleIn(state, start.block), at)
-  })
-  if (heard.length === 0) return { state, answered: [] }
+const withHeard = (state: State, heard: readonly Heard[], at: Instant): State => {
+  if (heard.length === 0) return state
   const byRequest = new Map(heard.map((each) => [each.start.requestId, each.start]))
+  return { ...state, starts: state.starts.map((start) => byRequest.get(start.requestId) ?? start), log: [...state.log, ...heard.map((each) => lineOf(at, each.log, refersTo(each.start.block)))] }
+}
+
+/** One tick's reading of Workers' answers, where each request Day asked stands: every asked stamp accepted or refused as Workers answered, or asked again when Workers never got its request. Save the state, forget `answered`, then open `again`. An answer already heard is never read again: only an asked stamp reads what Day asked. */
+export const heardStarts = (state: State, standings: readonly Standing[], rebuild: (block: Block) => Delegation, at: Instant): { state: State; answered: string[]; again: StartRequest[] } => {
+  const asked = state.starts.filter((start) => start.state === "asked")
+  if (asked.length === 0) return { state, answered: [], again: [] }
+  const byId = new Map(standings.map((standing) => [standing.id, standing]))
+  const read = asked.map((start): Read => {
+    const standing = byId.get(start.requestId)
+    if (standing === undefined) return askedAgain(state, start, rebuild, at)
+    return { heard: heardFrom(standing, start, titleIn(state, start.block), at), again: [] }
+  })
+  const heard = read.flatMap((each) => each.heard)
   return {
-    state: { ...state, starts: state.starts.map((start) => byRequest.get(start.requestId) ?? start), log: [...state.log, ...heard.map((each) => lineOf(at, each.log, refersTo(each.start.block)))] },
+    state: withHeard(state, heard, at),
     answered: heard.filter((each) => each.isAnswered).map((each) => each.start.requestId),
+    again: read.flatMap((each) => each.again),
   }
+}
+
+/** A request asked again that Workers could not take: its stamp refused with the reason. */
+export const refusedAgain = (state: State, requestId: string, refusal: string, at: Instant): State => {
+  const start = state.starts.find((each) => each.requestId === requestId && each.state === "asked")
+  if (start === undefined) return state
+  return withHeard(state, [refusedFrom(start, refusal, titleIn(state, start.block), at, false)], at)
 }
 
 export const encodeStart = (start: WorkerStart) => ({ ...start, at: writtenOf(start.at) })

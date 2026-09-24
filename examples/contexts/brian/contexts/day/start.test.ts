@@ -1,17 +1,16 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+
+import { requestTestKit, type RequestTestKit } from "tend/testing"
 
 import type { Block, BlockName } from "./block"
-import { DELEGATE, launchRequested, type Delegation } from "./lib/delegate-requests"
+import { delegations, launchRequested, type Delegation } from "./lib/delegate-requests"
 import { repositoriesOf } from "./lib/managed-repositories"
 import type { Item, Items } from "./lib/published-items"
-import { requests } from "./lib/requests"
+import type { RequestPass } from "./lib/request-pass"
 import { EMPTY_STATE, type State } from "./memory"
 import { agreeNorth } from "./north"
 import type { DayRepositories } from "./repository"
-import { askStart, briefOf, heardStarts, startOf, NO_START } from "./start"
+import { askStart, briefOf, heardStarts, refusedAgain, startOf, NO_START } from "./start"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 
@@ -31,7 +30,12 @@ const DAY_NORTH = agreeNorth([], { scope: { kind: "project", id: "p-day", name: 
 const OTHER_NORTH = agreeNorth(DAY_NORTH, { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror nothing yet.", steer: [], approver: { kind: "user" }, at: at("09:06") }).norths
 
 const dayWith = (blocks: Block[], over: Partial<State> = {}): State => ({ ...EMPTY_STATE, blocks, norths: OTHER_NORTH, ...over })
-const inbox = () => requests("workers", { root: mkdtempSync(join(tmpdir(), "day-start-")) })
+/** The daemon's requests under its own rules: Day asks, Workers answers. */
+const kitOf = (): RequestTestKit => requestTestKit({ contexts: ["day", "workers"] })
+/** One pass of `contextId`: its hand on the verbs and its props as of now. */
+const passOf = (kit: RequestTestKit, contextId: string): RequestPass => ({ tend: { requests: kit.handle(contextId) }, ctx: { id: contextId, ...kit.props(contextId) } })
+/** Where each delegate request Day asked stands, as Day's next pass reads it. */
+const standingsOf = (kit: RequestTestKit) => delegations("workers").standing(passOf(kit, "day"), [])
 
 const PROPOSE = "No north, or one that no longer fits: ask Brian what you need, suggest a ticket, then propose the goal through Day's proposeNorth."
 
@@ -101,60 +105,67 @@ describe("Start asks Workers for a worker", () => {
 })
 
 describe("the tick reads Workers' answer back", () => {
-  const asked = () => {
-    const workers = inbox()
+  const asked = async () => {
+    const kit = kitOf()
     const pressed = askStart(dayWith([block("b-1", TICKET)]), "b-1", ITEMS, REPOSITORIES, at("10:12"))
     const request = pressed.requests[0]!
-    workers.open(DELEGATE, request.delegation, { id: request.id, from: "day" })
-    return { workers, state: pressed.state, request }
+    await delegations("workers").open(passOf(kit, "day"), request.id, request.delegation)
+    return { kit, state: pressed.state, request }
   }
   const rebuild = () => { throw new Error("nothing to rebuild") }
 
-  test("while Workers has not answered, the stamp stays asked and nothing is forgotten", () => {
-    const { workers, state } = asked()
-    expect(heardStarts(state, workers, "day", rebuild, at("10:13"))).toEqual({ state, answered: [] })
+  test("while Workers has not answered, the stamp stays asked and nothing is forgotten", async () => {
+    const { kit, state } = await asked()
+    expect(heardStarts(state, standingsOf(kit), rebuild, at("10:13"))).toEqual({ state, answered: [], again: [] })
   })
 
   test("an answer with a slot stamps the block accepted — a slot, not a session — logs it, and hands back the request to forget", async () => {
-    const { workers, state, request } = asked()
-    await launchRequested(workers, async () => ({ slot: "slot-7" }))
-    const heard = heardStarts(state, workers, "day", rebuild, at("10:13"))
+    const { kit, state, request } = await asked()
+    await launchRequested(passOf(kit, "workers"), async () => ({ slot: "slot-7" }))
+    const heard = heardStarts(state, standingsOf(kit), rebuild, at("10:13"))
     expect(startOf(heard.state.starts, "b-1")).toEqual({ state: "accepted", requestId: request.id, slot: "slot-7", block: "b-1", at: at("10:13") })
     expect(heard.state.log.at(-1)).toEqual({ at: at("10:13"), what: "worker accepted · Wire the cut", refers: { kind: "block", id: "b-1" } })
     expect(heard.answered).toEqual([request.id])
   })
 
   test("an answer already heard changes nothing when it is read again", async () => {
-    const { workers, state } = asked()
-    await launchRequested(workers, async () => ({ slot: "slot-7" }))
-    const once = heardStarts(state, workers, "day", rebuild, at("10:13"))
-    const again = heardStarts(once.state, workers, "day", rebuild, at("10:14"))
-    expect(again).toEqual({ state: once.state, answered: [] })
+    const { kit, state } = await asked()
+    await launchRequested(passOf(kit, "workers"), async () => ({ slot: "slot-7" }))
+    const once = heardStarts(state, standingsOf(kit), rebuild, at("10:13"))
+    const again = heardStarts(once.state, standingsOf(kit), rebuild, at("10:14"))
+    expect(again).toEqual({ state: once.state, answered: [], again: [] })
   })
 
   test("a refusal stamps the block refused with Workers' reason", async () => {
-    const { workers, state, request } = asked()
-    await launchRequested(workers, async () => { throw new Error("The repository is not managed here: nowhere.") })
-    const heard = heardStarts(state, workers, "day", rebuild, at("10:13"))
+    const { kit, state, request } = await asked()
+    await launchRequested(passOf(kit, "workers"), async () => { throw new Error("The repository is not managed here: nowhere.") })
+    const heard = heardStarts(state, standingsOf(kit), rebuild, at("10:13"))
     expect(startOf(heard.state.starts, "b-1")).toEqual({ state: "refused", requestId: request.id, refusal: "The repository is not managed here: nowhere.", block: "b-1", at: at("10:13") })
     expect(heard.state.log.at(-1)).toEqual({ at: at("10:13"), what: "worker refused · Wire the cut · The repository is not managed here: nowhere.", refers: { kind: "block", id: "b-1" } })
     expect(heard.answered).toEqual([request.id])
   })
 
-  test("a stamp whose request never reached Workers' inbox — Day stopped between the two writes — is asked again under the same id", () => {
-    const workers = inbox()
+  test("a stamp whose request never reached Workers — Day stopped between the two writes — is asked again under the same id", () => {
     const pressed = askStart(dayWith([block("b-1", TICKET)]), "b-1", ITEMS, REPOSITORIES, at("10:12"))
-    const heard = heardStarts(pressed.state, workers, "day", () => pressed.requests[0]!.delegation, at("10:13"))
-    expect(heard).toEqual({ state: pressed.state, answered: [] })
-    expect(workers.pending(DELEGATE).map((request) => [request.id, request.from, request.input])).toEqual([[pressed.requests[0]!.id, "day", pressed.requests[0]!.delegation]])
+    const heard = heardStarts(pressed.state, standingsOf(kitOf()), () => pressed.requests[0]!.delegation, at("10:13"))
+    expect(heard).toEqual({ state: pressed.state, answered: [], again: [{ id: pressed.requests[0]!.id, delegation: pressed.requests[0]!.delegation }] })
   })
 
-  test("one that can no longer be asked — its block gone — is refused with the reason", () => {
-    const workers = inbox()
+  test("one that can no longer be asked — its block gone, or no repository to rebuild it from — is refused with the reason, and nothing is asked", () => {
     const pressed = askStart(dayWith([block("b-1", TICKET)]), "b-1", ITEMS, REPOSITORIES, at("10:12"))
-    const gone = { ...pressed.state, blocks: [] }
-    const heard = heardStarts(gone, workers, "day", rebuild, at("10:13"))
-    expect(startOf(heard.state.starts, "b-1")).toMatchObject({ state: "refused", refusal: "The block is no longer in the day." })
-    expect(workers.pending(DELEGATE)).toEqual([])
+    const gone = heardStarts({ ...pressed.state, blocks: [] }, [], rebuild, at("10:13"))
+    expect(startOf(gone.state.starts, "b-1")).toMatchObject({ state: "refused", refusal: "The block is no longer in the day." })
+    expect(gone.again).toEqual([])
+    const unbuilt = heardStarts(pressed.state, [], rebuild, at("10:13"))
+    expect(startOf(unbuilt.state.starts, "b-1")).toMatchObject({ state: "refused", refusal: "nothing to rebuild" })
+    expect(unbuilt.again).toEqual([])
+  })
+
+  test("a request asked again that Workers could not take refuses its stamp with the reason; a stamp already answered is left as it stands", () => {
+    const pressed = askStart(dayWith([block("b-1", TICKET)]), "b-1", ITEMS, REPOSITORIES, at("10:12"))
+    const refused = refusedAgain(pressed.state, pressed.requests[0]!.id, "Context workers already has 256 requests waiting.", at("10:13"))
+    expect(startOf(refused.starts, "b-1")).toMatchObject({ state: "refused", refusal: "Context workers already has 256 requests waiting." })
+    expect(refused.log.at(-1)).toEqual({ at: at("10:13"), what: "worker refused · Wire the cut · Context workers already has 256 requests waiting.", refers: { kind: "block", id: "b-1" } })
+    expect(refusedAgain(refused, pressed.requests[0]!.id, "again", at("10:14"))).toBe(refused)
   })
 })

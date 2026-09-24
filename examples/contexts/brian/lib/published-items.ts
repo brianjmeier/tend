@@ -1,4 +1,4 @@
-// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through lib/requests, whether some words name one of its items, and `file-ticket` asks it to file some words as a ticket. Imports decode, durable-file, private-state, text.
+// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, and `file-ticket` asks it to file some words as a ticket. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -26,11 +26,11 @@ const NO_URL = "";
 const NO_REPOSITORY = "";
 export const ITEMS_FILE = "items.json";
 
-/** The request a reader opens in the publisher's inbox: do these words name one of your items? */
+/** The request a reader opens with the publisher (tend.requests): do these words name one of your items? */
 export const RESOLVE_NAME = "resolve-name";
 export type ResolveName = { words: string };
 export type Resolved = { item: Item | null; source: string };
-/** The request a reader opens in the publisher's inbox once Brian pressed for it: file these words as a ticket of yours. The answer is a `Resolved` naming the ticket filed. */
+/** The request a reader opens with the publisher (tend.requests) once Brian pressed for it: file these words as a ticket of yours. The answer is a `Resolved` naming the ticket filed. */
 export const FILE_TICKET = "file-ticket";
 export type FileTicket = { title: string };
 const NOT_RESOLVED: Resolved = { item: null, source: "" };

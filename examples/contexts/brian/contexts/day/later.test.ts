@@ -10,8 +10,9 @@
 
 import { describe, expect, test } from "bun:test"
 
+import { NOTHING_ASKED, type Asked } from "./asked"
 import { textName, type Block, type BlockName } from "./block"
-import { decodeLaterRow, dropBlock, dropRow, encodeLaterRow, filedState, fileRow, FILE_REQUEST, parkBlock, parkRow, planRow, toLater, type FileInbox, type LaterRow } from "./later"
+import { decodeLaterRow, dropBlock, dropRow, encodeLaterRow, filedState, fileRow, FILE_REQUEST, parkBlock, parkRow, planRow, toLater, type LaterRow } from "./later"
 import { FILE_TICKET } from "./lib/published-items"
 import { EMPTY_STATE, type State } from "./memory"
 import { planningClockOf } from "./time"
@@ -135,51 +136,37 @@ describe("Drop", () => {
 })
 
 describe("filing a parked idea as a ticket", () => {
-  const inboxOf = () => {
-    const opened: [string, unknown, { id: string; from: string }][] = []
-    const answers = new Map<string, unknown>()
-    return {
-      opened,
-      answers,
-      open: (kind: string, input: unknown, by: { id: string; from: string }) => {
-        opened.push([kind, input, by])
-        return { id: by.id, kind, from: by.from, to: "backlog", input, openedAt: "", outcome: { state: "pending" as const } }
-      },
-      status: (id: string) => (answers.has(id) ? { id, kind: FILE_TICKET, from: "day", to: "backlog", input: {}, openedAt: "", outcome: answers.get(id) } : null),
-    } as unknown as FileInbox & { opened: typeof opened; answers: typeof answers }
-  }
-
-  test("Brian's press opens one durable file-ticket request in the publisher's inbox with the idea's words, and the row says it is filing — no entry in the edit history", () => {
-    const inbox = inboxOf()
-    const filed = fileRow({ ...day, later: [IDEA] }, "l-idea", inbox, "day", at("10:12"))
-    expect(inbox.opened).toEqual([[FILE_TICKET, { title: "A richer station layout" }, { id: "file-l-idea", from: "day" }]])
+  test("Brian's press is one file-ticket request to open with the publisher, keyed by the row, with the idea's words, and the row says it is filing — no entry in the edit history", () => {
+    const filed = fileRow({ ...day, later: [IDEA] }, "l-idea", at("10:12"))
+    expect(filed.request).toEqual({ id: "file-l-idea", kind: FILE_TICKET, input: { title: "A richer station layout" } })
     expect(FILE_REQUEST("l-idea")).toBe("file-l-idea")
-    expect(filed.later).toEqual([{ ...IDEA, isFiling: true }])
-    expect(filed.log.at(-1)).toEqual({ at: at("10:12"), what: "filing as a ticket · A richer station layout", refers: { kind: "block", id: "l-idea" } })
-    expect(filed.undo).toEqual(day.undo)
+    expect(filed.state.later).toEqual([{ ...IDEA, isFiling: true }])
+    expect(filed.state.log.at(-1)).toEqual({ at: at("10:12"), what: "filing as a ticket · A richer station layout", refers: { kind: "block", id: "l-idea" } })
+    expect(filed.state.undo).toEqual(day.undo)
   })
 
   test("only an idea is filed: a ticket or a project row is refused with the reason", () => {
-    expect(() => fileRow(day, "l-4266", inboxOf(), "day", at("10:12"))).toThrow("Retire Planner is already a ticket or a project; only an idea is filed.")
+    expect(() => fileRow(day, "l-4266", at("10:12"))).toThrow("Retire Planner is already a ticket or a project; only an idea is filed.")
   })
 
   test("the publisher's answer, read on a later tick, makes the idea the ticket it filed; a refusal leaves the idea with the reason", () => {
     const standing: State = { ...day, later: [{ ...IDEA, isFiling: true }, { ...IDEA, id: "l-two", isFiling: true }] }
-    const inbox = inboxOf()
-    inbox.answers.set("file-l-idea", { state: "settled", result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" }, at: "" })
-    inbox.answers.set("file-l-two", { state: "refused", refusal: "The source is down.", at: "" })
-    const filed = filedState(standing, inbox, at("10:20"))
-    expect(filed.answered).toEqual(["file-l-idea", "file-l-two"])
-    expect(filed.state.later).toEqual([
+    const asked: Asked = new Map([
+      ["file-l-idea", { state: "settled", result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" }, at: "" }],
+      ["file-l-two", { state: "refused", refusal: "The source is down.", at: "" }],
+    ])
+    const filed = filedState(standing, asked, at("10:20"))
+    expect(filed.later).toEqual([
       { ...IDEA, name: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false } },
       { ...IDEA, id: "l-two", reason: "The source is down." },
     ])
-    expect(filed.state.log.slice(-2)).toEqual([{ at: at("10:20"), what: "filed as a ticket · A richer station layout · ONE-99", refers: { kind: "block", id: "l-idea" } }, { at: at("10:20"), what: "not filed · A richer station layout · The source is down.", refers: { kind: "block", id: "l-two" } }])
+    expect(filed.log.slice(-2)).toEqual([{ at: at("10:20"), what: "filed as a ticket · A richer station layout · ONE-99", refers: { kind: "block", id: "l-idea" } }, { at: at("10:20"), what: "not filed · A richer station layout · The source is down.", refers: { kind: "block", id: "l-two" } }])
   })
 
   test("while the publisher has not answered, the row keeps filing", () => {
     const standing: State = { ...day, later: [{ ...IDEA, isFiling: true }] }
-    expect(filedState(standing, inboxOf(), at("10:20"))).toEqual({ state: standing, answered: [] })
+    expect(filedState(standing, new Map([["file-l-idea", { state: "pending" }]]), at("10:20"))).toEqual(standing)
+    expect(filedState(standing, NOTHING_ASKED, at("10:20"))).toEqual(standing)
   })
 })
 

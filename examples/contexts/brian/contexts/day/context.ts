@@ -1,10 +1,11 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, a worker Day stamped proposing one (the only act an agent reaches; its caller from the wire, placed by Workers' roster) and Brian agreeing, editing or dismissing the proposal or filing the ticket it suggests, read back on the tick, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, Wrap up (the press, and a timer at the Wrap up time held through tend.manage, caught up on the tick after a Day that was down) and Skip tonight, the AFK rail flipped on and Back — neither in the edit history, neither routing or telling anyone anything — ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has — and the day of the log the page shows, held here and not in the store: today until an earlier one is asked for. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports afk, block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, lib/worker-roster, log, names, north, proposal, repository, resolving, settings, start, store, time, undo, wrap-up.
+// context.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act.
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type InferActionInput, type ManagedWork, type Tend } from "tend"
+import { defineStation, type ActionProps, type ContextRequest, type InferActionInput, type ManagedWork, type Tend } from "tend"
 
 import { back, turnAfkOn } from "./afk"
+import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, type Block } from "./block"
 import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
 import { dayDrawOf, railOf } from "./draw"
@@ -12,9 +13,10 @@ import { backBurner, bringBack, closedState } from "./focus"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { messageOf, quietly } from "./lib/errors"
+import { carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
-import { itemsPath, readItems, type Item, type Items } from "./lib/published-items"
-import { requests, type Inbox } from "./lib/requests"
+import { FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, type Item, type Items } from "./lib/published-items"
+import { refuseUnread, type RequestPass } from "./lib/request-pass"
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
 import { lineOf, refersToNorth } from "./log"
@@ -26,7 +28,7 @@ import type { State } from "./memory"
 import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
-import { askStart, delegationOf, heardStarts, type Asked } from "./start"
+import { askStart, delegationOf, heardStarts, refusedAgain, type StartAsk } from "./start"
 import { createDayStore } from "./store"
 import { isPlanningDay, planningClockOf, type Instant, type PlanningDay } from "./time"
 import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction, type Outbound } from "./undo"
@@ -115,8 +117,8 @@ const logDayInput = {
   day: { type: "string", description: "The planning day of the log to draw, YYYY-MM-DD in Day's zone; today's, or a later one, draws today." },
 } as const
 
-/** Where Day's names come from: the items the publisher last wrote, and its inbox for words that matched none of them. */
-export type DayNames = { read: () => Promise<Items>; inbox: Inbox }
+/** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the publisher through tend.requests. */
+export type DayNames = { read: () => Promise<Items> }
 /** The calendar Day owns (`Tend · Day`). Until the calendar slice fills it, a cut, a move or a drop is written nowhere else. An undo or a redo goes out through the same three verbs. */
 export type DayCalendar = { blockCut: (block: Block) => Promise<void>; blockMoved: (block: Block) => Promise<void>; blockDropped: (block: Block) => Promise<void> }
 
@@ -135,8 +137,11 @@ const sleepFor = (ms: number): ManagedWork<void> => {
   return { result, teardown: () => clearTimeout(timer) }
 }
 
-/** The seams a test stands in for: the clock, a block's id, where names come from, Workers' inbox and the seats on its roster, the calendar, the evening report, the wait a timer is. Production takes the machine's clock and ids, the items Backlog publishes and Backlog's inbox, Workers' inbox and roster, writes no calendar, wires no report, and waits on the machine's timer. */
-export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; workers?: Inbox; seats?: () => Promise<readonly Seat[]>; calendar?: DayCalendar; report?: DayReport; sleep?: (ms: number) => ManagedWork<void> }
+/** The seams a test stands in for: time, ids, published names, Workers' roster, the calendar, the evening report and timer. */
+export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; seats?: () => Promise<readonly Seat[]>; calendar?: DayCalendar; report?: DayReport; sleep?: (ms: number) => ManagedWork<void> }
+
+/** The kinds Day asks the publisher; it reads no request of its own. */
+const ASKS: readonly string[] = [RESOLVE_NAME, FILE_TICKET]
 
 export const createDayContext = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams = {}) => {
   const clock = planningClockOf(settings)
@@ -145,13 +150,12 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const newId = seams.newId ?? (() => `b-${randomUUID()}`)
   const dayId = profile.state.contextId("day")
   const backlogId = profile.state.contextId("backlog")
-  const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)), inbox: requests(backlogId) }
+  const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
   const calendar = seams.calendar ?? NO_CALENDAR
   const report = seams.report ?? NO_REPORT
   const sleep = seams.sleep ?? sleepFor
   const evening = { time: settings.wrapUp, isReportWired: report.isWired }
-  const workers = seams.workers ?? requests(profile.state.contextId("workers"))
-  const asked = delegations(workers, dayId)
+  const delegated = delegations(profile.state.contextId("workers"))
   const catalog = profile.repositories.catalog
   const seats = seams.seats ?? (() => createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog }).entries())
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
@@ -186,24 +190,52 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     armedFor = due
     void tend.manage(() => sleep(due - at)).then(() => quietly(wrapUpIfDue(tend)), () => undefined)
   }
-  /** One tick's reading of the publisher's answers: the state they made saved, each answered request forgotten. */
-  const answered = (read: (state: State) => { state: State; answered: string[] }): Promise<void> => inTurn(async () => {
-    const heard = read(await store.load())
-    if (heard.answered.length === 0) return
-    await store.save(heard.state)
-    for (const id of heard.answered) names.inbox.forget(id)
+  /** What Day asked the publisher, as this pass's props carry it. */
+  const askedOf = (pass: RequestPass): ContextRequest[] => pass.ctx.asked.filter((request) => request.to === backlogId && ASKS.includes(request.kind))
+  /* The old queue's carry-over never fails the loop: a file the daemon
+     refuses stays on disk, and the refusal is said once, as it changes. */
+  let carryRefusal: string | null = null
+  const carryOld = async (pass: RequestPass) => {
+    let refusal: string | null = null
+    try { await carryAsked(pass, legacyQueue(backlogId, legacyRequestsRoot()), ASKS, { answered: true }) } catch (error) { refusal = messageOf(error) }
+    if (refusal !== null && refusal !== carryRefusal) console.error(`[${dayId}] ${refusal}`)
+    carryRefusal = refusal
+  }
+  /** One tick's hearing: the publisher's answers make the state they made, saved, and each answered request is forgotten. Answers the requests still to open: every resolving block not asked yet. */
+  const heard = (pass: RequestPass): Promise<Opening[]> => inTurn(async () => {
+    const mine = askedOf(pass)
+    const asked: Asked = new Map(mine.map((request) => [request.id, request.outcome]))
+    const answered = mine.filter((request) => request.outcome.state !== "pending")
+    const resolved = resolvedState(await store.load(), asked)
+    const at = now()
+    const filed = filedState(resolved.state, asked, at)
+    const tickets = ticketsFiledState(filed, asked, at)
+    if (answered.length > 0) await store.save(tickets)
+    for (const request of answered) {
+      // An open may have committed while the File press's store save failed.
+      // Keep its answer until a repeated press persists the asked proposal.
+      if (tickets.proposals.some((proposal) => request.id === `file-${proposal.id}` && proposal.ticket.filing === "suggested")) continue
+      await pass.tend.requests.forget({ id: request.id })
+    }
+    return resolved.open
   })
-  const resolveNames = () => answered((state) => resolvedState(state, names.inbox, dayId))
-  const fileAnswers = () => answered((state) => filedState(state, names.inbox, now()))
-  const ticketAnswers = () => answered((state) => ticketsFiledState(state, names.inbox, now()))
-  /** One tick's reading of Workers' answers for each block's worker: the state they made saved, each answered request forgotten. */
-  const hearStarts = () => inTurn(async () => {
+  const ask = async (pass: RequestPass, open: readonly Opening[]): Promise<void> => {
+    for (const request of open) await pass.tend.requests.open({ to: backlogId, ...request })
+  }
+  /** One tick's reading of Workers' answers for each block's worker: the state they made saved, each answered request forgotten, then each request Workers never got asked again — one Workers cannot take refuses its stamp. */
+  const hearStarts = (pass: RequestPass) => inTurn(async () => {
     const state = await store.load()
     const items = await names.read()
-    const heard = heardStarts(state, workers, dayId, (block) => delegationOf(block, items, state.norths, repositories), now())
-    if (heard.state === state) return
-    await store.save(heard.state)
-    for (const id of heard.answered) workers.forget(id)
+    const heard = heardStarts(state, delegated.standing(pass, []), (block) => delegationOf(block, items, state.norths, repositories), now())
+    if (heard.state !== state) await store.save(heard.state)
+    for (const id of heard.answered) await delegated.forget(pass, id)
+    for (const request of heard.again) {
+      try {
+        await delegated.open(pass, request.id, request.delegation)
+      } catch (error) {
+        await store.save(refusedAgain(await store.load(), request.id, messageOf(error), now()))
+      }
+    }
   })
   /** One tick's closure list: the back-burner blocks past a day, saved when the list changed. */
   const listClosures = () => inTurn(async () => {
@@ -211,15 +243,15 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     const closed = closedState(state, now())
     if (closed !== state) await store.save(closed)
   })
-  /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers' inbox is asked again on the tick. */
-  const askWorkers = async (tend: Tend<DayDraw>, ask: Asked, cut: readonly Block[] = []): Promise<Record<string, never>> => {
+  /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers is asked again on the tick. */
+  const askWorkers = async (tend: Tend<DayDraw>, ctx: ActionProps, ask: StartAsk, cut: readonly Block[] = []): Promise<Record<string, never>> => {
     await store.save(ask.state)
     for (const block of cut) await calendar.blockCut(block)
-    for (const request of ask.requests) asked.open(request.id, request.delegation)
+    for (const request of ask.requests) await delegated.open({ tend, ctx }, request.id, request.delegation)
     await drawn(tend)
     return {}
   }
-  const startWorker = (tend: Tend<DayDraw>, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, askStart(await store.load(), id, await names.read(), repositories, now())))
+  const startWorker = (tend: Tend<DayDraw>, ctx: ActionProps, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, ctx, askStart(await store.load(), id, await names.read(), repositories, now())))
   /** An act of Brian's over the store: the day after it saved, what it cut or took out of the day told to the calendar, the day drawn again. */
   const acting = (tend: Tend<DayDraw>, act: (state: State, at: Instant) => Done): Promise<Record<string, never>> => inTurn(async () => {
     const done = act(await store.load(), now())
@@ -255,15 +287,20 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     machine: profile.execution.machine(false),
     loop: {
       every: "30s",
-      run: async (tend) => {
-        await resolveNames()
-        await fileAnswers()
-        await ticketAnswers()
-        await quietly(hearStarts())
+      run: async (tend, ctx) => {
+        const pass: RequestPass = { tend, ctx }
+        /* What Day asked on the old on-disk queue is re-opened through the
+           verb, answered ones included (SDK-08 carry-over). */
+        await carryOld(pass)
+        const open = await heard(pass)
+        await quietly(hearStarts(pass))
         await listClosures()
         await wrapUpIfDue(tend)
         armWrapUp(tend)
         await drawn(tend)
+        /* Day reads no request: one addressed to it is refused, saying so. */
+        await quietly(refuseUnread(pass, [], "Day"))
+        await ask(pass, open)
       },
     },
     actions: {
@@ -322,7 +359,13 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       fileProposalTicket: {
         description: "File the ticket a proposal suggests: a request to the station that publishes Day's items, which files it with its own source.",
         input: proposalInput, title: "File the suggested ticket", access: "user",
-        run: (tend, input: InferActionInput<typeof proposalInput>) => acting(tend, (state, at) => withinDay(ticketAskedState(state, input.id, names.inbox, dayId, at))),
+        run: (tend, input: InferActionInput<typeof proposalInput>) => inTurn(async () => {
+          const filed = ticketAskedState(await store.load(), input.id, now())
+          await tend.requests.open({ to: backlogId, ...filed.request })
+          await store.save(filed.state)
+          await drawn(tend)
+          return {}
+        }),
       },
       cut: {
         description: "Cut a block in Brian's lane where he dropped it, named by an item he picked from what was published, or by his own words as a line of text.",
@@ -376,7 +419,13 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       file: {
         description: "File an idea in Later as a ticket: a request to the station that publishes Day's items, which files it with its own source.",
         input: rowInput, title: "File as a ticket", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(fileRow(state, input.id, names.inbox, dayId, at))),
+        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
+          const filed = fileRow(await store.load(), input.id, now())
+          await tend.requests.open({ to: backlogId, ...filed.request })
+          await store.save(filed.state)
+          await drawn(tend)
+          return {}
+        }),
       },
       attach: {
         description: "Attach a repository to a block that resolves none, so Start has one to ask Workers for; opens nothing.",
@@ -386,20 +435,20 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       start: {
         description: "Ask Workers for a worker on a block: a durable delegate request whose goal is the block's brief. The block reads Starting… until Workers answers with the slot the worker stands in.",
         input: rowInput, title: "Start a worker", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => startWorker(tend, input.id),
+        run: (tend, input: InferActionInput<typeof rowInput>, ctx) => startWorker(tend, ctx, input.id),
       },
       delegate: {
         description: "Hand a block to a worker: the same ask as Start, from the block's ⋯.",
         input: rowInput, title: "Delegate to a worker", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => startWorker(tend, input.id),
+        run: (tend, input: InferActionInput<typeof rowInput>, ctx) => startWorker(tend, ctx, input.id),
       },
       planWithWorker: {
         description: "Plan a row of Later into today, as Plan does, and ask Workers for its worker in the same press; refused before anything is planned when the row places no worker.",
         input: rowInput, title: "Plan with a worker", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
+        run: (tend, input: InferActionInput<typeof rowInput>, ctx) => inTurn(async () => {
           const at = now()
           const planned = planRow(await store.load(), input.id, railOf(clock, clock.dayOf(at), settings.hours), clock, at)
-          return askWorkers(tend, askStart(planned.state, input.id, await names.read(), repositories, at), planned.cut)
+          return askWorkers(tend, ctx, askStart(planned.state, input.id, await names.read(), repositories, at), planned.cut)
         }),
       },
       backBurner: {

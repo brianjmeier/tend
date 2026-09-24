@@ -1,10 +1,11 @@
-// proposal.ts — a north a worker proposes for its block's scope, standing until Brian agrees it, edits it or dismisses it. Only a worker Day stamped into a block may propose — placed by the request Day asked Workers by, or the slot Workers answered with, joined to the session on Workers' roster — and a block that belongs to a project proposes for that project alone. Agreeing writes the north through agreeNorth, Brian the approver, the history keeping whose proposal it was; a ticket the proposal suggests is filed only on Brian's press, as a `file-ticket` request in the publisher's inbox, read back on a later tick. The record, its states and the approval are code; the words are the worker's. None of it is an entry in the edit history. Imports block, lib/decode, lib/published-items, log, north, start, time; types from lib/caller, lib/requests, memory. No Tend import; nothing here reaches node.
+// proposal.ts — a north a worker proposes for its block's scope, standing until Brian agrees it, edits it or dismisses it. A suggested ticket becomes a durable file-ticket request only on Brian's press. The record, its states and the approval are code; the words are the worker's. No Tend import.
 
 import { titleOf } from "./block"
+import type { Asked, Opening } from "./asked"
 import type { Caller } from "./lib/caller"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { decodeResolved, FILE_TICKET, type FileTicket, type Items } from "./lib/published-items"
-import type { Inbox, Outcome } from "./lib/requests"
+import type { Outcome } from "./lib/request-pass"
 import { lineOf, refersToNorth } from "./log"
 import type { State } from "./memory"
 import { agreeNorth, isScope, type Scope } from "./north"
@@ -108,13 +109,15 @@ export const dismissedState = (state: State, id: string, at: Instant): State => 
 
 const withTicket = (state: State, id: string, ticket: SuggestedTicket): NorthProposal[] => state.proposals.map((proposal) => (proposal.id === id ? { ...proposal, ticket } : proposal))
 
-/** Brian's press to file the suggested ticket: the request opened in the publisher's inbox, the ticket asked until it answers. */
-export const ticketAskedState = (state: State, id: string, inbox: Pick<Inbox, "open">, from: string, at: Instant): State => {
+/** Brian's press to file the suggested ticket: open the request before saving the returned state. */
+export const ticketAskedState = (state: State, id: string, at: Instant): { state: State; request: Opening } => {
   const proposal = proposalIn(state, id)
   if (!hasTicket(proposal)) return refuse("This proposal suggests no ticket.")
   if (proposal.ticket.filing === "asked" || proposal.ticket.filing === "filed") return refuse("The ticket is already asked for.")
-  inbox.open<FileTicket>(FILE_TICKET, { title: proposal.ticket.title }, { id: ticketRequestOf(id), from })
-  return { ...state, proposals: withTicket(state, id, { ...proposal.ticket, filing: "asked", note: "" }), log: [...state.log, lineOf(at, `filing as a ticket · ${proposal.ticket.title}`)] }
+  return {
+    state: { ...state, proposals: withTicket(state, id, { ...proposal.ticket, filing: "asked", note: "" }), log: [...state.log, lineOf(at, `filing as a ticket · ${proposal.ticket.title}`)] },
+    request: { id: ticketRequestOf(id), kind: FILE_TICKET, input: { title: proposal.ticket.title } satisfies FileTicket },
+  }
 }
 
 type Answered = { id: string; ticket: SuggestedTicket; log: string }
@@ -129,18 +132,15 @@ const answeredOf = (proposal: NorthProposal, outcome: Outcome<unknown>): Answere
 
 const isAsked = (proposal: NorthProposal): boolean => proposal.ticket.filing === "asked"
 
-/** One tick's reading of the publisher's answers for suggested tickets: each asked one filed with its key, or refused with the reason. Save the state, then forget `answered`. */
-export const ticketsFiledState = (state: State, inbox: Pick<Inbox, "status">, at: Instant): { state: State; answered: string[] } => {
+/** One tick's reading of the publisher's answers for suggested tickets: each asked one filed with its key, or refused with the reason. */
+export const ticketsFiledState = (state: State, asked: Asked, at: Instant): State => {
   const answers = state.proposals.filter(isAsked).flatMap((proposal): Answered[] => {
-    const outcome = inbox.status(ticketRequestOf(proposal.id))?.outcome ?? { state: "pending" }
+    const outcome = asked.get(ticketRequestOf(proposal.id)) ?? { state: "pending" }
     return outcome.state === "pending" ? [] : [answeredOf(proposal, outcome)]
   })
-  if (answers.length === 0) return { state, answered: [] }
+  if (answers.length === 0) return state
   const byId = new Map(answers.map((answer) => [answer.id, answer.ticket]))
-  return {
-    state: { ...state, proposals: state.proposals.map((proposal) => ({ ...proposal, ticket: byId.get(proposal.id) ?? proposal.ticket })), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log))] },
-    answered: answers.map((answer) => ticketRequestOf(answer.id)),
-  }
+  return { ...state, proposals: state.proposals.map((proposal) => ({ ...proposal, ticket: byId.get(proposal.id) ?? proposal.ticket })), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log))] }
 }
 
 /** The words a block's title gives a proposal row: whose block it came from. */

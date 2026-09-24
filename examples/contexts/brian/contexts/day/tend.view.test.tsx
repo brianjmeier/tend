@@ -9,7 +9,7 @@
  * a short block on one line, and the first-run empty day.
  */
 
-import "./lib/test-dom"
+import "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
