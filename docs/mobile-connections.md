@@ -52,6 +52,10 @@ its parent loader refuses a bundle import. Authored `Desk`, `present`, and
 conversation exports remain on the generic fallback: those surfaces need
 separate bounded projections before their code may run. No compiled view source
 is imported in the key origin.
+If an isolated region fails while the machine is away, its fallback offers
+**Retry view**. A person can use it after reconnecting even when the last
+snapshot revision is unchanged; a newer snapshot also retries once. Neither
+path polls or starts a timed retry loop.
 
 ## Code ownership
 

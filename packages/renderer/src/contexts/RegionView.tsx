@@ -663,14 +663,20 @@ function IsolatedRegionView({ context, client, revision, onPresentationSettled }
     if (context.view !== null) settled.current?.(context.view.fingerprint)
   }
 
-  useEffect(() => {
-    if (error === null || failedRevision.current === null || revision <= failedRevision.current) return
+  const retry = () => {
+    channel.current?.close()
+    channel.current = null
     failedRevision.current = null
     sentHref.current = null
     setLoaded(null)
     setReady(false)
     setError(null)
     setAttempt(previous => previous + 1)
+  }
+
+  useEffect(() => {
+    if (error === null || failedRevision.current === null || revision <= failedRevision.current) return
+    retry()
   }, [revision, error])
 
   useEffect(() => {
@@ -702,7 +708,11 @@ function IsolatedRegionView({ context, client, revision, onPresentationSettled }
 
   return (
     <>
-      {error === null ? null : <div role="alert">{error}<DefaultContextView /></div>}
+      {error === null ? null : <div role="alert">
+        <p>{error}</p>
+        <button type="button" className="rounded-md border border-line px-3 py-2 type-stamp" onClick={retry}>Retry view</button>
+        <DefaultContextView />
+      </div>}
       {error === null && <iframe
         ref={frame}
         title={`${context.title} isolated view`}

@@ -296,6 +296,32 @@ test("a newer snapshot retries an isolated bundle fetch refused at the same href
   expect(view.container.querySelector("iframe")).not.toBeNull()
 })
 
+test("a recovered connection can retry the same isolated href without a new snapshot revision", async () => {
+  const context = aContext("workers", "same-revision-reconnect")
+  let connected = false
+  let attempts = 0
+  const client = {
+    fetchViewBundle: async () => { throw new Error("parent import attempted") },
+    dispatchAction: async () => ({}),
+    isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => {
+      attempts++
+      if (!connected) throw new Error("machine is away")
+      return "export default function Region() { return null }"
+    } },
+  }
+  const view = renderRegion(context, client, 7)
+  await waitFor(() => expect(view.container.querySelector("iframe")).toBeNull())
+  expect(attempts).toBe(1)
+  connected = true
+  view.rerender(<TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+    <RegionView context={context} client={client} revision={7} />
+  </TendViewProvider>)
+  expect(attempts).toBe(1)
+  fireEvent.click(view.getByRole("button", { name: "Retry view" }))
+  await waitFor(() => expect(attempts).toBe(2))
+  expect(view.container.querySelector("iframe")).not.toBeNull()
+})
+
 test("replacing an isolated view retires the previous frame's action port", async () => {
   const context = aContext("workers", "first-module")
   const dispatched: string[] = []
