@@ -2445,7 +2445,7 @@ describe("the phone's sheets (UX-20)", () => {
 
   test("the print line's ⋯ sheet holds facts, not picks: a tap on a row leaves the sheet standing; the scrim closes it", async () => {
     setScreenWidth(390)
-    const { view } = mount({ status: "idle", revision: 1, messages: [], statusLines: ["lsp: 2 servers"] })
+    const { view } = mount({ status: "idle", revision: 1, items: [], statusLine: "lsp: 2 servers" })
     await ready(view)
     fireEvent.click(view.getByRole("button", { name: "Print line" }))
     const rows = sheet()
