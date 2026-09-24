@@ -168,6 +168,7 @@ import {
   previewOf,
   reachFor,
   screenToBoard,
+  slopAt,
   stillPressedShape,
   waypointArrowOf,
   type Corner,
@@ -1752,7 +1753,7 @@ export function BoardCanvas({
   const paintedShapes = painted.shapes
   const paintedById = painted.byId
   const selection = new Set(board?.selection ?? [])
-  const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId), reach: reachFor("mouse", camera.scale) }
+  const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId), reach: reachFor("mouse", camera.scale), slop: slopAt(camera.scale) }
   /** The world as far as a pointer reaches: reach is on screen, so it is
    *  the pointer's at the camera's scale (BD-10). */
   const worldFor = (pointerType: string): PenWorld => ({ ...world, reach: reachFor(pointerOf(pointerType), camera.scale) })

@@ -2106,6 +2106,42 @@ describe("hit areas in screen pixels", () => {
     }
   })
 
+  test("zoomed in past 400 %, a handle dragged 8 screen px resizes by that much, and a 2 px tap on it sends nothing", async () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: picked })} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    /* ⌘-wheel about intake's SE corner: the corner stays under the cursor. */
+    const se = { x: 100 * camera.scale + camera.x, y: 40 * camera.scale + camera.y }
+    const scaleNow = () => 800 / Number(svg.getAttribute("viewBox")!.split(" ")[2])
+    for (let notch = 0; notch < 12 && scaleNow() < 4; notch += 1) {
+      await act(async () => {
+        /* The DOM under test drops a WheelEvent's modifier and pointer from
+           its init, so they are set on the event itself. */
+        const wheel = new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 })
+        for (const [key, value] of Object.entries({ metaKey: true, clientX: se.x, clientY: se.y })) Object.defineProperty(wheel, key, { value })
+        svg.dispatchEvent(wheel)
+        await new Promise<void>((done) => requestAnimationFrame(() => done()))
+      })
+    }
+    const scale = scaleNow()
+    expect(scale).toBeGreaterThan(4)
+    const handle = () => svg.querySelector('[data-handle="se"]:not([data-hit])')!
+    /* Zoomed about it, the corner is still at `se` on screen. */
+    const at = se
+    /* 2 px is a tap: nothing is sent. */
+    fireEvent.pointerDown(handle(), { clientX: at.x, clientY: at.y, button: 0, buttons: 1, pointerId: 2 })
+    fireEvent.pointerMove(svg, { clientX: at.x + 2, clientY: at.y, buttons: 1, pointerId: 2 })
+    fireEvent.pointerUp(svg, { clientX: at.x + 2, clientY: at.y, pointerId: 2 })
+    expect(it.patches).toEqual([])
+    /* 8 px is a drag: under 3 board units at this zoom, and still a resize. */
+    fireEvent.pointerDown(handle(), { clientX: at.x, clientY: at.y, button: 0, buttons: 1, pointerId: 3 })
+    fireEvent.pointerMove(svg, { clientX: at.x + 8, clientY: at.y, buttons: 1, pointerId: 3 })
+    fireEvent.pointerUp(svg, { clientX: at.x + 8, clientY: at.y, pointerId: 3 })
+    expect(8 / scale).toBeLessThan(3)
+    const resized = it.patches[0]?.ops[0] as { op: string; id: string; fields: { w: number; h: number } }
+    expect([resized.op, resized.id, resized.fields.w, resized.fields.h]).toEqual(["set", "intake", 100 + 8 / scale, 40])
+  })
+
   test("zoomed out to 44 %, a click 5 screen px off an arrow's line picks the arrow", () => {
     /* A long arrow fits the 800 px fallback viewport at 44 %. */
     const wide: BoardRecord = {

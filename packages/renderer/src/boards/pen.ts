@@ -107,6 +107,9 @@ export const REACH_PX: Readonly<Record<Pointer, number>> = { mouse: 6, touch: 12
  *  conversion every on-screen distance on the sheet (reach, slop, snap,
  *  handle sizes) goes through. */
 export const screenToBoard = (px: number, scale: number): number => px / scale
+/** A handle's click slop, in board units, at the camera's scale: CLICK_SLOP
+ *  read as screen pixels, so a small drag at a high zoom is still a drag. */
+export const slopAt = (scale: number): number => screenToBoard(CLICK_SLOP, scale)
 /** A pointer's reach, in board units, at the camera's scale. */
 export const reachFor = (pointer: Pointer, scale: number): number => screenToBoard(REACH_PX[pointer], scale)
 /** What a duplicate is offset by. */
@@ -771,6 +774,10 @@ export type PenWorld = {
    *  the canvas gives `reachFor` the pointer at its camera's scale (BD-10).
    *  Unsaid, a mouse's at 100 %. */
   readonly reach?: number
+  /** How far, in board units, a handle must travel before its press is a
+   *  drag: the canvas gives `slopAt` its camera's scale. Unsaid, CLICK_SLOP
+   *  (the slop at 100 %). */
+  readonly slop?: number
 }
 
 /** The shape under a point, as far as the world's pointer reaches. */
@@ -812,6 +819,20 @@ const movedWaypoints = (
  *  the handle kept. */
 const grabbed = (gesture: { readonly grab: BoardPoint }, at: BoardPoint): BoardPoint => ({ x: at.x + gesture.grab.x, y: at.y + gesture.grab.y })
 const offset = (handle: BoardPoint, at: BoardPoint): BoardPoint => ({ x: handle.x - at.x, y: handle.y - at.y })
+
+type HandleGesture = Extract<Gesture, { kind: "resize" | "waypoint" | "group" }>
+/** Whether a handle's press, with the pointer at `at`, has stayed within the
+ *  slop on SCREEN (BD-10): a tap sends nothing, but any drag the eye can see
+ *  counts, however far the camera is zoomed in. */
+const handleStill = (gesture: HandleGesture, world: PenWorld, at: BoardPoint): boolean =>
+  distance(gesture.from, at) < (world.slop ?? CLICK_SLOP)
+/** Where a standing handle's preview puts it: at the pointer once it has
+ *  travelled, and where it stood until then, so what the drag shows is what
+ *  the release commits. */
+const previewHandle = (gesture: HandleGesture, world: PenWorld): BoardPoint => {
+  const pointer = { x: gesture.to.x - gesture.grab.x, y: gesture.to.y - gesture.grab.y }
+  return handleStill(gesture, world, pointer) ? grabbed(gesture, gesture.from) : gesture.to
+}
 
 /** Whether a press went anywhere: past the click slop it is a drag, under it a still press. */
 export const traveled = (from: BoardPoint, to: BoardPoint): boolean => distance(from, to) >= CLICK_SLOP
@@ -1054,13 +1075,13 @@ export const penUp = (
        undo stack (BD-10: a handle's zone is wide enough to be tapped by
        a hand that meant no resize). */
     case "resize": {
-      if (!traveled(gesture.from, at)) return { kind: "none" }
+      if (handleStill(gesture, world, at)) return { kind: "none" }
       const to = grabbed(gesture, at)
       const fields = gesture.shift ? keepAspect(gesture.box, gesture.corner, to) : resizeBox(gesture.box, gesture.corner, to)
       return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields }] }
     }
     case "waypoint": {
-      if (!traveled(gesture.from, at)) return { kind: "none" }
+      if (handleStill(gesture, world, at)) return { kind: "none" }
       /* A grabbed waypoint hands the route to the person: the points are
          theirs from here, and the daemon leaves the arrow alone. */
       return {
@@ -1075,7 +1096,7 @@ export const penUp = (
       return { kind: "select", ids: marqueeHits(world, normalizeBox(gesture.from, at)) }
     }
     case "group": {
-      if (!traveled(gesture.from, at)) return { kind: "none" }
+      if (handleStill(gesture, world, at)) return { kind: "none" }
       const corner = grabbed(gesture, at)
       const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, corner) : resizeBox(gesture.box, gesture.corner, corner)
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
@@ -1117,16 +1138,18 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
       if (shape === undefined || shape.kind !== "arrow") return []
       /* Drawn as the hand's own already: what the drag shows is what the
          `set` at the up will make it. */
-      return [{ ...shape, points: movedWaypoints(gesture, gesture.to), route: "hand", id: "preview" }]
+      return [{ ...shape, points: movedWaypoints(gesture, previewHandle(gesture, world)), route: "hand", id: "preview" }]
     }
     case "resize": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || !isResizable(shape)) return []
-      const box = gesture.shift ? keepAspect(gesture.box, gesture.corner, gesture.to) : resizeBox(gesture.box, gesture.corner, gesture.to)
+      const at = previewHandle(gesture, world)
+      const box = gesture.shift ? keepAspect(gesture.box, gesture.corner, at) : resizeBox(gesture.box, gesture.corner, at)
       return [{ ...shape, ...box, id: "preview" }]
     }
     case "group": {
-      const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, gesture.to) : resizeBox(gesture.box, gesture.corner, gesture.to)
+      const at = previewHandle(gesture, world)
+      const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, at) : resizeBox(gesture.box, gesture.corner, at)
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)
       return ops.flatMap((op) => {
         const shape = world.shapes.find((candidate) => op.op === "set" && candidate.id === op.id)

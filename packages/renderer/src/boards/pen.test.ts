@@ -27,6 +27,7 @@ import {
   screenToBoard,
   scaleOps,
   simplifyPath,
+  slopAt,
   snapAngle,
   squareBox,
   stillPressedShape,
@@ -930,6 +931,40 @@ describe("the pen", () => {
     const rw: PenWorld = { shapes: [routed], selection: new Set(["r"]), ends: () => ({ from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }) }
     const point = penDown("select", rw, { at: { x: 55, y: 55 }, shift: false, waypoint: { id: "r", index: 0 } })
     expect(penUp("select", point, rw, { x: 55, y: 55 })).toEqual({ kind: "none" })
+  })
+
+  test("a handle's slop is read on screen: a small drag at a high zoom commits what its preview showed, and a tap still sends nothing (BD-10)", () => {
+    /* "a" is 0..100 × 0..40. At 400 % a 10 px drag is 2.5 board units,
+       under the 3-unit slop at 100 %, yet plainly a drag on screen. */
+    for (const scale of [4, 10]) {
+      const w: PenWorld = { ...world(["a"]), slop: slopAt(scale) }
+      const step = screenToBoard(10, scale)
+      const to = { x: 100 + step, y: 40 }
+      const held = penMove(penDown("select", w, { at: { x: 100, y: 40 }, shift: false, handle: { id: "a", corner: "se" } }), w, to)
+      expect(previewOf(held, w)[0]).toMatchObject({ w: 100 + step, h: 40 })
+      expect(penUp("select", held, w, to)).toEqual({ kind: "patch", ops: [{ op: "set", id: "a", fields: { x: 0, y: 0, w: 100 + step, h: 40 } }] })
+      /* 2 px on screen is a tap: the preview holds the shape still, and
+         the release sends nothing. */
+      const jitter = { x: 100 + screenToBoard(2, scale), y: 40 }
+      const tap = penMove(penDown("select", w, { at: { x: 100, y: 40 }, shift: false, handle: { id: "a", corner: "se" } }), w, jitter)
+      expect(previewOf(tap, w)[0]).toMatchObject({ w: 100, h: 40 })
+      expect(penUp("select", tap, w, jitter)).toEqual({ kind: "none" })
+      /* A group's corner and a waypoint read the same slop. */
+      const g: PenWorld = { ...world(["a", "b"]), slop: slopAt(scale) }
+      const corner = { x: 280 + step, y: 40 }
+      const group = penMove(penDown("select", g, { at: { x: 280, y: 40 }, shift: false, group: "se" }), g, corner)
+      expect(previewOf(group, g)[1]).toMatchObject({ x: 200 * ((280 + step) / 280) })
+      expect(penUp("select", group, g, corner).kind).toBe("patch")
+      const routed: BoardShape = { id: "r", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, points: [{ x: 50, y: 50 }] }
+      const rw: PenWorld = { shapes: [routed], selection: new Set(["r"]), ends: () => ({ from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }), slop: slopAt(scale) }
+      const nudged = { x: 50 + step, y: 50 }
+      const point = penMove(penDown("select", rw, { at: { x: 50, y: 50 }, shift: false, waypoint: { id: "r", index: 0 } }), rw, nudged)
+      expect(previewOf(point, rw)[0]).toMatchObject({ points: [nudged] })
+      expect(penUp("select", point, rw, nudged)).toEqual({
+        kind: "patch",
+        ops: [{ op: "set", id: "r", fields: { points: [nudged], route: "hand" } }],
+      })
+    }
   })
 })
 
