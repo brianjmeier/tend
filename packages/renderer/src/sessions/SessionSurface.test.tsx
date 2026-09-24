@@ -1416,3 +1416,64 @@ test("pending notes wait across explicit freeform handoff until Use as message r
   expect(field(view).value).toContain("Keep review separate")
   expect(spoken.prompts).toEqual([])
 })
+
+/* UX-20's general case on this surface: on the phone every kit Menu is a
+   sheet portaled to the body, past the surface's own `floating` ref — so a
+   finger on one of its rows must not read as a press outside the menu
+   (use-dismiss's sheet rule), or the row leaves before its click lands. */
+describe("the phone's sheets (UX-20)", () => {
+  afterEach(() => setScreenWidth(1440))
+  /* A finger on a row: the pointer lands (what use-dismiss hears, in the
+     capture phase) and then the tap's click follows. */
+  const tap = (element: Element) => {
+    fireEvent.pointerDown(element, { pointerType: "touch", isPrimary: true })
+    fireEvent.click(element)
+  }
+  const sheet = () => document.querySelector("[data-menu-sheet]") as HTMLElement | null
+
+  test("a tap on a child card's ⋯ sheet row opens the child beside, instead of dismissing the sheet", async () => {
+    setScreenWidth(390)
+    const draw = {
+      workers: [
+        { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+      ],
+    }
+    const opened: string[] = []
+    const { view } = mount(
+      { status: "running", messages: [{ role: "user", content: "split the work" }] },
+      { draw, also: [{ ...session("c1"), displayName: "rank the boxes" }], onOpenSession: (id, how) => opened.push(`${id}:${how}`) },
+    )
+    const card = await waitFor(() => {
+      const found = view.container.querySelector("[data-subagent='rank the boxes']")
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    fireEvent.click(within(card).getByRole("button", { name: "More" }))
+    const rows = sheet()
+    expect(rows).not.toBeNull()
+    expect(view.container.contains(rows)).toBe(false)
+    expect(rows!.getAttribute("aria-label")).toBe("rank the boxes")
+    tap(within(rows!).getByRole("menuitem", { name: "Open beside" }))
+    expect(opened).toEqual(["c1:beside"])
+    expect(sheet()).toBeNull()
+  })
+
+  test("the print line's ⋯ sheet holds facts, not picks: a tap on a row leaves the sheet standing; the scrim closes it", async () => {
+    setScreenWidth(390)
+    const { view } = mount({ status: "idle", revision: 1, messages: [], statusLines: ["lsp: 2 servers"] })
+    await ready(view)
+    fireEvent.click(view.getByRole("button", { name: "Print line" }))
+    const rows = sheet()
+    expect(rows).not.toBeNull()
+    expect(view.container.contains(rows)).toBe(false)
+    expect(rows!.getAttribute("aria-label")).toBe("More")
+    const fact = within(rows!).getByRole("menuitem", { name: "lsp: 2 servers" }) as HTMLButtonElement
+    expect(fact.disabled).toBe(true)
+    tap(fact)
+    expect(sheet()).toBe(rows)
+    expect(within(sheet()!).getByRole("menuitem", { name: "lsp: 2 servers" })).toBe(fact)
+    fireEvent.pointerDown(document.querySelector("[data-scrim]")!, { pointerType: "touch", isPrimary: true })
+    expect(sheet()).toBeNull()
+  })
+})

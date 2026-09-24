@@ -6,6 +6,7 @@
  */
 
 import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, jest, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
@@ -1637,5 +1638,48 @@ describe("the Board", () => {
       expect(Number(line!.getAttribute("x2"))).toBeLessThan(Number(onScreen({ x: 210, y: 0 }).x))
     })
 
+  })
+})
+
+/* UX-20's general case on the board: on the phone every kit Menu is a sheet
+   portaled to the body, past the canvas's own `floatingRef` — so a finger on
+   one of its rows must not read as a press outside the menu (use-dismiss's
+   sheet rule), or the row leaves before its click lands. */
+describe("the phone's sheets (UX-20)", () => {
+  afterEach(() => setScreenWidth(1440))
+  /* A finger on a row: the pointer lands (what use-dismiss hears, in the
+     capture phase) and then the tap's click follows. */
+  const tap = (element: Element) => {
+    fireEvent.pointerDown(element, { pointerType: "touch", isPrimary: true })
+    fireEvent.click(element)
+  }
+  const sheet = () => document.querySelector("[data-menu-sheet]") as HTMLElement | null
+
+  test("a tap on the Board sheet's Rename row opens the name field, instead of dismissing the sheet", () => {
+    setScreenWidth(390)
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} companion="phone" />)
+    fireEvent.click(view.getByRole("button", { name: "Board menu · rollout" }))
+    const rows = sheet()
+    expect(rows).not.toBeNull()
+    expect(view.container.contains(rows)).toBe(false)
+    expect(rows!.getAttribute("aria-label")).toBe("Board")
+    tap(within(rows!).getByRole("menuitem", { name: "Rename" }))
+    expect((view.getByRole("textbox", { name: "Board name" }) as HTMLInputElement).value).toBe("rollout")
+    expect(sheet()).toBeNull()
+  })
+
+  test("a tap on the Zoom sheet's 200% row zooms, instead of dismissing the sheet", () => {
+    setScreenWidth(390)
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} companion="phone" />)
+    fireEvent.click(view.getByRole("button", { name: "Zoom menu" }))
+    const rows = sheet()
+    expect(rows).not.toBeNull()
+    expect(view.container.contains(rows)).toBe(false)
+    expect(rows!.getAttribute("aria-label")).toBe("Zoom")
+    tap(within(rows!).getByRole("menuitem", { name: "200%" }))
+    expect(view.getByRole("button", { name: "Zoom to 100%" }).getAttribute("data-zoom")).toBe("200")
+    expect(sheet()).toBeNull()
   })
 })
