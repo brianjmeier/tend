@@ -3375,6 +3375,7 @@ describe("board comments over the wire", () => {
     await asPerson("board.patch", {
       session: "sess-plan",
       board: "review",
+      create: true,
       ops: [{ op: "add", shape: { id: "page", kind: "html", x: 0, y: 0, w: 320, h: 200, html: "<h1 id=\"t\">Hi</h1>" } }],
     })
     return { socketPath, asPerson, asAgent, heard, sessions }

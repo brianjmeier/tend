@@ -105,7 +105,7 @@ const openWorld = async (directory?: string): Promise<World> => {
       contexts: [planner(), elsewhere()],
       archived: [{ contextId: "planner", session: conversation("sess-old") }],
     }))
-    await boards.patch({ session: "sess-plan", board: "review", ops: [
+    await boards.patch({ session: "sess-plan", board: "review", create: true, ops: [
       { op: "add", shape: note }, { op: "add", shape: page }, { op: "add", shape: pointer },
     ] }, own)
   }
@@ -424,7 +424,7 @@ describe("the thread", () => {
     /* A context board's comment sent to a session since archived: the
        thread is the person's still, and there is nobody to tell. */
     const notes = { context: "planner", board: "notes" }
-    await world.boards.patch({ ...notes, ops: [{ op: "add", shape: note }] }, person)
+    await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     await world.comments.send({ ...notes, to: "sess-worker" }, person)
     await world.writer.write((document: StateDocument) => ({
@@ -508,7 +508,7 @@ describe("who reads the comments", () => {
   test("a context's board: the person comments, a session hosted there receives and resolves; one hosted elsewhere is not a recipient", async () => {
     const world = await openWorld()
     const notes = { context: "planner", board: "notes" }
-    await world.boards.patch({ ...notes, ops: [{ op: "add", shape: note }] }, person)
+    await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     expect(await refusal(world.comments.send({ ...notes, to: "sess-away" }, person))).toContain('"sess-away" is none of those')
     expect(await world.comments.send({ ...notes, to: "sess-worker" }, person)).toEqual({ sent: ["bc-1"] })
@@ -545,7 +545,7 @@ describe("closing a board the person is commenting on", () => {
     const world = await openWorld()
     const notes = { context: "planner", board: "notes" }
     const standing = () => world.writer.current().contexts.find((context) => context.id === "planner")!.boards?.notes
-    await world.boards.patch({ ...notes, ops: [{ op: "add", shape: note }] }, person)
+    await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     for (const hand of [worker, plannerCode]) {
       expect(await refusal(world.boards.patch({ ...notes, ops: [{ op: "drop" }] }, hand))).toContain("has not sent them")
