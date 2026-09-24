@@ -1,7 +1,8 @@
 # UX-20 — On the phone, ⋯ → Move to… lists the destinations
 
 Ticket: `backlog/ui-ux-audit-2026-09-04/issues/20-phone-move-to-lists-destinations.md`.
-Branch `claude/ux-20-phone-move-to`, on top of main `10a144ac`.
+Branch `claude/ux-20-phone-move-to`, on top of main `10a144ac`; before-shots on plain main `6fff9d60`
+(no change to `packages/kit`, `packages/renderer` or `apps/mobile` between the two).
 
 ## Root cause
 
@@ -47,37 +48,52 @@ Two more on the pane's Move to…, both from the review:
 - `bun test packages/renderer/src/shell/Shell.test.tsx` — the desktop test of the same
   flow, now asserting the first destination's focus; the existing tests are unchanged.
 - All four new tests fail with the hook's sheet rule removed and pass with it.
-- `bun test packages/renderer/src/sessions/SessionSurface.test.tsx packages/renderer/src/boards packages/kit/src`
-  (the other `useDismiss` callers): 752 pass.
-- `bun run test:ui`: 1921 pass, 0 fail (an earlier run under load had the two known
-  `tend-view-runtime.test.ts` load timeouts, which pass alone: 13 pass).
-- `bun run check-types`, `bun run check-deps`: clean.
+
+### Local CI (2026-09-24, head `5de47a2e`, Bun 1.4.2, one job at a time)
+
+| Job | Branch | Failures, and the same on plain main (`6fff9d60`) |
+|---|---|---|
+| `test-shards.ts --list` | core 167, contexts 23, machines 48, ui 147, examples 133, gate 5 files | — |
+| core | 2047 pass, 2 fail, 25 skip | 2 root-ignores-chmod: `conversation-host.test.ts` (accepted kill … source cleanup fails), `lifecycle/fixture.test.ts` (refused cleanup) — both fail alone on main |
+| contexts | 652 pass, 2 fail | 2 root-ignores-chmod: `context-discovery.test.ts` (unreadable root), `context-hosting.test.ts` (unreadable context source) — fail on main |
+| machines | 806 pass, 3 fail | 2 nvm login profile (`machine-provisioner`, `machine-ssh`: "existing login environment"), 1 no systemd (`remote-user-service`) — fail on main |
+| ui | **1921 pass, 0 fail** | — |
+| examples | 1625 pass, 1 fail, 12 skip | git 2.43 grep order (`contexts/brian/lib/desk-backend.test.ts`) — fails on main |
+| `test:gate` | 26 pass, 15 fail, 2 skip | 15 macOS-only (`/private/tmp/…`: packaged-daemon and paired native-UI cases) — the same 15 fail on main |
+| fault harness (`real-socket.test.ts`) | 8 pass, 2 skip, 0 fail | — (skips are the soak cases) |
+| streaming performance (`mobile-streaming-performance.test.ts`) | 6 pass, 0 fail | — |
+| `check-types` | clean | — |
+| `check-deps` | clean | — |
 
 ## Visual proof
 
-A real daemon from this worktree (isolated `TEND_RUN`, gateway on 127.0.0.1:7431 so
-no other daemon shared the port), the phone page served from `build:mobile` of main's
-SessionPane (before) and of the fix (after), driven in Chromium at 390×844 with touch
-taps. The desktop is the live harness at 1440×900.
+A real daemon (isolated `TEND_RUN`, the gateway on 127.0.0.1:7431), the phone page served
+from `build:mobile`, driven in Chromium at 390×844 as a touch device with real touch taps,
+each run recorded. **Before** is plain main: the daemon and the phone page are both built
+from `origin/main` `6fff9d60`. **After** is this branch's head `5de47a2e`, daemon and page.
+The desktop is the live harness at 1440×900, from the branch.
 
-Before, on main (light and dark): the ⋯ sheet, then the screen after tapping
+Before, on plain main (light and dark): the ⋯ sheet, then the screen after tapping
 **Move to…** — the sheet is gone and nothing is listed.
 
 - `phone-light-before-01-menu.png`, `phone-light-before-02-after-move-to.png`
 - `phone-dark-before-01-menu.png`, `phone-dark-before-02-after-move-to.png`
+- `phone-light-before.webm`, `phone-dark-before.webm`: the whole run, pairing included.
 
 After (light and dark): the ⋯ sheet, the destinations after **Move to…** under the
 header `Shell · Move to…` (Context builder, Workers — never the session's own Shells;
-the first destination has focus), then the moved session, whose crumb names the new
-context.
+the first destination, Context builder, has focus), then the moved session, whose crumb
+names the new context.
 
 - `phone-light-after-01-menu.png`, `phone-light-after-02-destinations.png`,
   `phone-light-after-03-moved.png` (moved to Workers)
 - `phone-dark-after-01-menu.png`, `phone-dark-after-02-destinations.png`,
   `phone-dark-after-03-moved.png` (moved to Context builder)
+- `phone-light-after.webm`, `phone-dark-after.webm`: the whole run, pairing included.
 
-The desktop, once, for comparison: `desktop-light-01-menu.png`,
-`desktop-light-02-destinations.png`.
+The desktop, once, for comparison: `desktop-light-01-menu.png` (the ⋯ menu),
+`desktop-light-02-destinations.png` (Move to… swapped the rows for Context builder and
+Workers).
 
 ## The ticket's comment
 
@@ -94,4 +110,4 @@ when both land. Whoever lands the backlog branch appends this under the ticket's
 > `packages/kit/src/use-dismiss.ts`: a target inside `[data-menu-sheet]` is inside the
 > menu that hung it — which also fixes `ContextPage`'s ⋯, `SessionSurface`'s footer ⋯ and
 > `Shell`'s floating menus on the phone. Evidence:
-> `backlog/ui-ux-audit-2026-09-04/evidence/2026-09-24-ux-20/`.
+> `backlog/ui-ux-audit-2026-09-04/evidence/2026-09-23-ux-20/`.
