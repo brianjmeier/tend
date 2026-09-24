@@ -36,8 +36,14 @@ const anchoredTo = (line: Line, ids: ReadonlySet<string>): boolean =>
 
 /** The auto-routed arrows a live gesture re-routes: those with an end on a
  *  held shape, never one the hand holds itself (its points travel with it). */
-export const attachedRoutes = (shapes: readonly BoardShape[], held: ReadonlySet<string>): Arrow[] =>
+const attachedRoutes = (shapes: readonly BoardShape[], held: ReadonlySet<string>): Arrow[] =>
   shapes.filter((shape): shape is Arrow => shape.kind === "arrow" && shape.route === "auto" && !held.has(shape.id) && anchoredTo(shape, held))
+
+/* An arrow given a route: no points when the router found none. */
+const routedAs = (arrow: Arrow, points: BoardPoint[] | undefined): Arrow => {
+  const { points: _standing, ...rest } = arrow
+  return points === undefined || points.length === 0 ? rest : { ...rest, points }
+}
 
 /** The shapes with the held ones replaced by their live selves, and the
  *  attached routed arrows given the routes `routes` hands back by id. */
@@ -62,10 +68,7 @@ export const liveBoardOf = (
   const next = shapes.map((shape): BoardShape => {
     const live = byId.get(shape.id)
     if (live !== undefined) return live
-    if (!routes.has(shape.id) || shape.kind !== "arrow") return shape
-    const points = routes.get(shape.id)
-    const { points: _standing, ...rest } = shape
-    return points === undefined || points.length === 0 ? rest : { ...rest, points }
+    return routes.has(shape.id) && shape.kind === "arrow" ? routedAs(shape, routes.get(shape.id)) : shape
   })
   return { shapes: next, touched }
 }
@@ -118,15 +121,14 @@ export const frameRouter = ({ route, frame, onStale }: { readonly route: ArrowRo
   const routeAll = (arrows: readonly Arrow[], shapes: readonly BoardShape[], moving: readonly BoardShape[]): Map<string, BoardPoint[] | undefined> => {
     /* In stack order, each routed among the shapes as routed so far, the
        way the daemon routes a board. */
-    const standing = [...liveBoardOf(shapes, moving, NO_ROUTES).shapes]
+    const live = new Map(moving.map((shape) => [shape.id, shape]))
+    const standing = shapes.map((shape) => live.get(shape.id) ?? shape)
     const index = new Map(standing.map((shape, at) => [shape.id, at]))
     const routes = new Map<string, BoardPoint[] | undefined>()
     for (const arrow of arrows) {
       const points = route(arrow, standing)
       routes.set(arrow.id, points)
-      const at = index.get(arrow.id)!
-      const { points: _standing, ...rest } = arrow
-      standing[at] = points === undefined || points.length === 0 ? rest : { ...rest, points }
+      standing[index.get(arrow.id)!] = routedAs(arrow, points)
     }
     return routes
   }

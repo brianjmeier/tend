@@ -2603,8 +2603,9 @@ export function BoardCanvas({
   /* A move, a resize, a group scale or a re-pointed route is drawn as the
      shapes themselves at the live geometry (BD-06), and what is anchored to
      them follows; only a shape still to be made is a dashed preview. */
-  const held = isLiveEdit(gesture) ? drafted : NO_SHAPES
-  const preview = held === NO_SHAPES ? drafted : NO_SHAPES
+  const liveEdit = isLiveEdit(gesture)
+  const held = liveEdit ? drafted : NO_SHAPES
+  const preview = liveEdit ? NO_SHAPES : drafted
   if (held.length === 0) liveRouter.reset()
   const live = held.length === 0 ? undefined : liveBoardOf(paintedShapes, held, liveRouter.routes(paintedShapes, held))
   const livePainted = live === undefined ? painted : paintedOf(live.shapes)
