@@ -99,16 +99,16 @@ const historyStepOf = (event: KeyboardEvent): string => {
 	return event.shiftKey ? "redo" : "undo";
 };
 
-/** ⌘Z and ⌘⇧Z heard while the page is where the keys land: on it, or on nothing else. */
-const useHistoryKeys = (page: { readonly current: HTMLElement | null }, walk: (action: string) => void): void => {
+/** Keys heard while the page is where they land — on it, or on nothing else — each handed to `act` as the action `actionOf` reads from it. */
+const usePageKeys = (page: { readonly current: HTMLElement | null }, actionOf: (event: KeyboardEvent) => string, act: (action: string) => void): void => {
 	useEffect(() => {
 		const key = (event: KeyboardEvent) => {
 			const target = event.target as Node;
 			const isOnThePage = target === document.body || page.current?.contains(target) === true;
-			const action = historyStepOf(event);
+			const action = actionOf(event);
 			if (!isOnThePage || action === "") return;
 			event.preventDefault();
-			walk(action);
+			act(action);
 		};
 		window.addEventListener("keydown", key);
 		return () => window.removeEventListener("keydown", key);
@@ -122,22 +122,6 @@ const rowActionOf = (event: KeyboardEvent): string => {
 	const isInAField = event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
 	if (event.metaKey || event.ctrlKey || event.altKey || isInAField || event.defaultPrevented) return "";
 	return ROW_KEYS[event.key.toLowerCase()] ?? "";
-};
-
-/** P and L heard while the page is where the keys land, handed to `act` with the act they ask. */
-const useRowKeys = (page: { readonly current: HTMLElement | null }, act: (action: string) => void): void => {
-	useEffect(() => {
-		const key = (event: KeyboardEvent) => {
-			const target = event.target as Node;
-			const isOnThePage = target === document.body || page.current?.contains(target) === true;
-			const action = rowActionOf(event);
-			if (!isOnThePage || action === "") return;
-			event.preventDefault();
-			act(action);
-		};
-		window.addEventListener("keydown", key);
-		return () => window.removeEventListener("keydown", key);
-	});
 };
 
 /** The act or step just done, named in the corner with the press that walks back from it; one let go stays gone until the next. */
@@ -487,8 +471,8 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const redoing = controls.state("redo");
 	const page = useRef<HTMLDivElement>(null);
 	const walk = (action: string) => controls.run(action, action, {});
-	useHistoryKeys(page, walk);
-	useRowKeys(page, (action) => {
+	usePageKeys(page, historyStepOf, walk);
+	usePageKeys(page, rowActionOf, (action) => {
 		const isBlock = draw?.blocks.some((block) => block.id === selected) === true;
 		const isRow = draw?.later.some((row) => row.id === selected) === true;
 		if (isBlock || (isRow && action === "park")) press(selected, action);

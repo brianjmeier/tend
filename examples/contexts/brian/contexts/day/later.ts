@@ -1,6 +1,6 @@
 // later.ts — what is on Brian's radar but not today, and never running: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request in the publisher's inbox (lib/requests, idempotent by the row's id), opened on Brian's press and read back on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, names, time, undo; types from lib/requests and memory. No Tend import; nothing here reaches node.
 
-import { decodeName, encodeName, isNameDone, titleOf, type Block, type BlockName } from "./block"
+import { decodeName, encodeName, isInProgress, titleOf, type Block, type BlockName } from "./block"
 import { cutByPlus, hasLength, type Span } from "./cutting"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/published-items"
@@ -52,8 +52,6 @@ export const toLater = (state: State, id: string, at: Instant): Moved => {
   const title = titleOf(block.name)
   return intoLater(state, block, rowOf(block, at, false), { what: `moved ${title} to Later`, log: `block to Later · ${title}` }, at)
 }
-
-const isInProgress = (block: Block, at: Instant): boolean => !isNameDone(block.name) && block.start <= at && at < block.end
 
 export const parkBlock = (state: State, id: string, clock: PlanningClock, at: Instant): Moved => {
   const block = blockIn(state, id)

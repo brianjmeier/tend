@@ -1,6 +1,6 @@
 // draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, each with Later and Drop behind its ⋯ — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation, undo; types from later, lib/published-items, memory, north, settings, time.
 
-import { blockWordsOf, chipsOf, isNameDone, projectChipOf, ticketsOf, titleOf, type Block, type BlockName } from "./block"
+import { blockWordsOf, chipsOf, isNameDone, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import type { LaterRow } from "./later"
 import type { Item, Items } from "./lib/published-items"
 import type { State } from "./memory"
@@ -59,8 +59,8 @@ const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, last: Last
 }
 
 const countOf = (name: BlockName): string[] => {
-  const tickets = ticketsOf(name)
-  return name.kind === "project" ? [`${tickets.filter((ticket) => ticket.isDone).length} of ${tickets.length}`] : []
+  if (name.kind !== "project") return []
+  return [`${name.tickets.filter((ticket) => ticket.isDone).length} of ${name.tickets.length}`]
 }
 
 const parkedWordOf = (clock: PlanningClock, row: LaterRow, now: Instant): string[] => {

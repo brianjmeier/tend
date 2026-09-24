@@ -103,18 +103,15 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const drawn = async (tend: Tend<DayDraw>): Promise<void> => {
     await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read()))
   }
-  const resolveNames = (): Promise<void> => inTurn(async () => {
-    const resolved = resolvedState(await store.load(), names.inbox, dayId)
-    if (resolved.answered.length === 0) return
-    await store.save(resolved.state)
-    for (const id of resolved.answered) names.inbox.forget(id)
+  /** One tick's reading of the publisher's answers: the state they made saved, each answered request forgotten. */
+  const answered = (read: (state: State) => { state: State; answered: string[] }): Promise<void> => inTurn(async () => {
+    const heard = read(await store.load())
+    if (heard.answered.length === 0) return
+    await store.save(heard.state)
+    for (const id of heard.answered) names.inbox.forget(id)
   })
-  const fileAnswers = (): Promise<void> => inTurn(async () => {
-    const filed = filedState(await store.load(), names.inbox, now())
-    if (filed.answered.length === 0) return
-    await store.save(filed.state)
-    for (const id of filed.answered) names.inbox.forget(id)
-  })
+  const resolveNames = () => answered((state) => resolvedState(state, names.inbox, dayId))
+  const fileAnswers = () => answered((state) => filedState(state, names.inbox, now()))
   /** An act of Brian's over the store: the day after it saved, what it cut or took out of the day told to the calendar, the day drawn again. */
   const acting = (tend: Tend<DayDraw>, act: (state: State, at: Instant) => Done): Promise<Record<string, never>> => inTurn(async () => {
     const done = act(await store.load(), now())

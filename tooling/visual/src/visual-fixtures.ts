@@ -2159,15 +2159,17 @@ const DAY_NAMES: readonly DayName[] = [
   dayName("ticket", "THE-4405", "THE-4405", "Decode the board stream"),
   dayName("ticket", "THE-4410", "THE-4410", "Wire the cut into the day"),
 ]
-const LATER_MENU = [{ label: "Park", action: "park" }, { label: "Drop", action: "drop", danger: true }]
+const PARK_ITEM = { label: "Park", action: "park" }
+const DROP_ITEM = { label: "Drop", action: "drop", danger: true }
+const LATER_MENU = [PARK_ITEM, DROP_ITEM]
 const dayLater = (id: string, title: string, over: Partial<DayLater> = {}): DayLater => ({
   id, title, span: null, spanLabel: "", state: "resting", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: { action: "plan", label: "Plan", icon: "clock" }, menu: LATER_MENU,
   ...over,
 })
 const DAY_LATER: readonly DayLater[] = [
   dayLater("l-storage", "Storage cleanup follow-ups", { chips: [DAY_PROJECT_CHIP], word: "2 of 6" }),
-  dayLater("l-4266", "Retire Planner", { chips: ["THE-4266"], menu: [LATER_MENU[0]!, { label: "Open the ticket", action: "openTicket", href: "https://linear.app/the/issue/THE-4266" }, LATER_MENU[1]!] }),
-  dayLater("l-layout", "A richer station layout", { word: "parked 09:48", menu: [LATER_MENU[0]!, { label: "File as a ticket", action: "file" }, LATER_MENU[1]!] }),
+  dayLater("l-4266", "Retire Planner", { chips: ["THE-4266"], menu: [PARK_ITEM, { label: "Open the ticket", action: "openTicket", href: "https://linear.app/the/issue/THE-4266" }, DROP_ITEM] }),
+  dayLater("l-layout", "A richer station layout", { word: "parked 09:48", menu: [PARK_ITEM, { label: "File as a ticket", action: "file" }, DROP_ITEM] }),
 ]
 const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[], norths: readonly DayNorth[] = [TEND_NORTH], later: readonly DayLater[] = DAY_LATER): DayDrawLike => ({
   day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, hours: DAY_HOURS },

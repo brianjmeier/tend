@@ -31,7 +31,6 @@ export const NO_STEP: Step = { direction: "undo", entry: { what: "", before: [],
 export type Outbound = { kind: "blockCut" | "blockMoved" | "blockDropped"; block: Block }
 
 const idsIn = (sides: Sides<{ id: string }>): string[] => [...new Set([...sides.before, ...sides.after].map((each) => each.id))]
-const blockIdsOf = (entry: Entry): Set<string> => new Set(idsIn(entry))
 const idsOf = (entry: Entry): string[] => [...new Set([...idsIn(entry), ...idsIn(entry.later)])]
 
 /** The day after an act, its entry pushed at the position: everything ahead of the position dropped, the oldest entry past the height fallen off. */
@@ -52,7 +51,8 @@ export const stepOf = (stack: UndoStack, direction: Direction): Step => {
 }
 
 /** A collection with a step's side put back: each thing it touched as that side had it, keeping the name the publisher gave it since; one that side lacks gone, one only that side has added. */
-const putBack = <T extends { id: string; name: BlockName }>(standing: readonly T[], touched: ReadonlySet<string>, to: readonly T[]): T[] => {
+const putBack = <T extends { id: string; name: BlockName }>(standing: readonly T[], sides: Sides<T>, to: readonly T[]): T[] => {
+  const touched = new Set(idsIn(sides))
   const wanted = new Map(to.map((each) => [each.id, each]))
   const present = new Set(standing.map((each) => each.id))
   const kept = standing.flatMap((each) => {
@@ -64,7 +64,7 @@ const putBack = <T extends { id: string; name: BlockName }>(standing: readonly T
   return [...kept, ...to.filter((each) => !present.has(each.id))]
 }
 
-const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(blocks, blockIdsOf(step.entry), step.to)
+const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(blocks, step.entry, step.to)
 
 export const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
 
@@ -73,7 +73,7 @@ export const steppedState = (state: State, step: Step, at: Instant): State => {
   return {
     ...state,
     blocks: blocksAfter(state.blocks, step),
-    later: putBack(state.later, new Set(idsIn(step.entry.later)), step.laterTo),
+    later: putBack(state.later, step.entry.later, step.laterTo),
     log: [...state.log, { at, what: `${PAST[step.direction]} · ${step.entry.what}` }],
     undo: { ...state.undo, position: step.position, last: { kind: step.direction, isRefused: false, what: step.entry.what, reason: "", ids: idsOf(step.entry), at } },
   }
@@ -87,7 +87,7 @@ export const refusedStep = (state: State, step: Step, reason: string, at: Instan
 
 /** What the calendar is told for a step, before anything lands here: each block the step touched as it will stand — moved where it stands now, cut where it does not — and dropped where the step takes it away. */
 export const outboundOf = (blocks: readonly Block[], step: Step): Outbound[] => {
-  const touched = blockIdsOf(step.entry)
+  const touched = new Set(idsIn(step.entry))
   const standing = new Set(blocks.map((block) => block.id))
   const next = blocksAfter(blocks, step).filter((block) => touched.has(block.id))
   const staying = new Set(next.map((block) => block.id))

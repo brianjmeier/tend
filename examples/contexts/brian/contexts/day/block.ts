@@ -93,11 +93,13 @@ const isEveryTicketDone = (tickets: readonly Ticket[]): boolean => tickets.lengt
 
 export const isNameDone = (name: BlockName): boolean => (name.kind === "ticket" ? name.isDone : isEveryTicketDone(ticketsOf(name)))
 
+/** The block Brian is in: not done, and now within its span. */
+export const isInProgress = (block: Block, now: Instant): boolean => !isNameDone(block.name) && block.start <= now && now < block.end
+
 const stateOf = (block: Block, now: Instant): { word: string; life: LifeState } => {
   if (isNameDone(block.name)) return { word: "Done", life: "settled" }
-  if (now < block.start) return { word: "Not started", life: "resting" }
-  if (now < block.end) return { word: "In progress", life: "working" }
-  return { word: "Ended", life: "resting" }
+  if (isInProgress(block, now)) return { word: "In progress", life: "working" }
+  return { word: now < block.start ? "Not started" : "Ended", life: "resting" }
 }
 
 const ticketFacts = (tickets: readonly Ticket[]): string[] =>
