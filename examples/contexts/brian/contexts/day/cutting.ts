@@ -1,4 +1,4 @@
-// cutting.ts — where a hand cuts a block in my lane: the instant a pointer stands on, to the quarter hour; the empty time around it; the span a drag across it cuts; the hour `+` cuts from now. Every edge is an instant; the rail's positions are elapsed time from its start. No Tend import; safe in a view bundle.
+// cutting.ts — where a hand cuts and carries a block in my lane: the instant a pointer stands on, to the quarter hour; the empty time around it; the span a drag across it cuts; the hour `+` cuts from now; where a block, or one of its edges, lands when carried. Every edge is an instant; the rail's positions are elapsed time from its start. No Tend import; safe in a view bundle.
 
 export type Span = { readonly start: number; readonly end: number }
 
@@ -54,3 +54,17 @@ export const cutByPlus = (blocks: readonly Span[], rail: Span, now: number): Spa
   if (!hasLength(empty)) return NO_SPAN
   return { start: empty.start, end: Math.min(empty.start + HOUR, empty.end) }
 }
+
+const isWithin = (span: Span, rail: Span): boolean => span.start >= rail.start && span.end <= rail.end
+
+/** A block carried from one instant to another: start and end together, the start on the quarter hour, its length kept. A block wholly on the rail stays on it; one that runs past it moves by the same quarters, held to nothing. */
+export const movedBy = (block: Span, from: number, to: number, rail: Span): Span => {
+  const length = block.end - block.start
+  const onQuarter = rail.start + Math.round((block.start + to - from - rail.start) / QUARTER) * QUARTER
+  const start = isWithin(block, rail) ? Math.min(rail.end - length, Math.max(rail.start, onQuarter)) : onQuarter
+  return { start, end: start + length }
+}
+
+/** One edge of a block carried to an instant already on the rail; the other stays, and the block keeps a quarter hour. */
+export const resizedTo = (block: Span, edge: "start" | "end", at: number): Span =>
+  edge === "start" ? { start: Math.min(at, block.end - QUARTER), end: block.end } : { start: block.start, end: Math.max(at, block.start + QUARTER) }

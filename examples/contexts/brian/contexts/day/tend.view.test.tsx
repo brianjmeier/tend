@@ -4,8 +4,9 @@
  * blocks positioned on the clock, the workers' lane stacked in the
  * comparator's order with each row's own span, the foot group for work
  * never placed on the clock, the now-line across both lanes, the legend,
- * cutting a block by hand with + or a drag across empty time, and the
- * first-run empty day.
+ * cutting a block by hand with + or a drag across empty time, carrying a
+ * block or its edge by hand, blocks over the same time folded into one,
+ * a short block on one line, and the first-run empty day.
  */
 
 import "./lib/test-dom"
@@ -90,12 +91,17 @@ const slotOf = () => {
 }
 afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove() })
 
-const mount = (drawn: DayDrawLike | null) => {
+const mount = (drawn: DayDrawLike | null, refusal = "") => {
   const dispatched: { action: string; input: object }[] = []
   const slot = slotOf()
+  const answer = async (action: string, input: object) => {
+    dispatched.push({ action, input })
+    if (refusal !== "") throw new Error(refusal)
+    return {}
+  }
   const view = render(
     <TendViewProvider runtime={runtimeOf(drawn, slot)}>
-      <DayView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { dispatched.push({ action, input }); return {} }} stage={stage} />
+      <DayView draw={drawn} sessions={[]} frame={null} dispatch={answer} stage={stage} />
     </TendViewProvider>,
   )
   return { view, dispatched, slot }
@@ -517,6 +523,157 @@ describe("cutting a block by hand", () => {
     fireEvent.pointerUp(window, {})
     expect(q(view, "[data-draft]").textContent).toContain("11:00 – 13:00")
     expect(view.container.querySelector("[data-empty-span]")).toBeNull()
+  })
+})
+
+describe("carrying a block by hand", () => {
+  const hour = 64
+  const at = (time: string): number => utc(`2026-09-21T${time}:00-03:00`)
+  const carry = (view: ReturnType<typeof render>, from: HTMLElement, fromY: number, toY: number) => {
+    fireEvent.pointerDown(from, { button: 0, clientY: fromY, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: toY })
+  }
+
+  test("a drag on a block carries it whole: while carried it stands where it would land, on the quarter hour; dropped, it asks the daemon to move it there", () => {
+    const { view, dispatched } = mount(draw)
+    carry(view, q(view, '[data-block="b-loop"] [data-hand]'), 4.5 * hour, 5.5 * hour + 5)
+    const carried = q(view, '[data-carry="b-loop"]')
+    expect([carried.style.top, carried.style.height]).toEqual([`${5 * hour}px`, `${2 * hour}px`])
+    expect(carried.textContent).toContain("14:00 – 16:00")
+    expect(dispatched).toEqual([])
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([{ action: "arrange", input: { id: "b-loop", start: at("14:00"), end: at("16:00") } }])
+    expect(view.container.querySelector("[data-carry]")).toBeNull()
+    expect(view.container.querySelector("[data-draft]")).toBeNull()
+  })
+
+  test("a block carried is held to the rail, its length kept", () => {
+    const { view, dispatched } = mount(draw)
+    carry(view, q(view, '[data-block="b-loop"] [data-hand]'), 4.5 * hour, 9 * hour)
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([{ action: "arrange", input: { id: "b-loop", start: at("15:00"), end: at("17:00") } }])
+  })
+
+  test("a block's edge carries that edge alone, to the quarter hour", () => {
+    const { view, dispatched } = mount(draw)
+    carry(view, q(view, '[data-block="b-loop"] [data-edge="end"]'), 6 * hour, 7 * hour - 10)
+    expect(q(view, '[data-carry="b-loop"]').textContent).toContain("13:00 – 15:45")
+    fireEvent.pointerUp(window, {})
+    carry(view, q(view, '[data-block="b-loop"] [data-edge="start"]'), 4 * hour, 3.25 * hour)
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([
+      { action: "arrange", input: { id: "b-loop", start: at("13:00"), end: at("15:45") } },
+      { action: "arrange", input: { id: "b-loop", start: at("12:15"), end: at("15:00") } },
+    ])
+  })
+
+  test("a press on a block that does not move is a click: it only selects, and nothing is dispatched", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.pointerDown(q(view, '[data-block="b-loop"] [data-hand]'), { button: 0, clientY: 4.5 * hour, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: 4.5 * hour + 2 })
+    fireEvent.pointerUp(window, {})
+    fireEvent.click(q(view, '[data-block="b-loop"] [data-hand]'))
+    expect(view.container.querySelector("[data-carry]")).toBeNull()
+    expect(dispatched).toEqual([])
+  })
+
+  test("a block dropped where it stood asks for nothing", () => {
+    const { view, dispatched } = mount(draw)
+    carry(view, q(view, '[data-block="b-loop"] [data-hand]'), 4.5 * hour, 4.5 * hour + 5)
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([])
+  })
+
+  test("a press on a block's own glyph presses it and carries nothing", () => {
+    const { view, dispatched } = mount(draw)
+    const lead = q(view, '[data-block="b-day"] [data-lead] button[aria-label="Park"]')
+    fireEvent.pointerDown(lead, { button: 0, clientY: 10, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: 2 * hour })
+    fireEvent.pointerUp(window, {})
+    expect(view.container.querySelector("[data-carry]")).toBeNull()
+    expect(dispatched).toEqual([])
+  })
+
+  test("what the daemon refused is said in place, and the block stays where it stood", () => {
+    const { view } = mount(draw, "Close the loop would end at 18:00, off the rail: a drag moves an edge only where the rail shows it (09:00 – 17:00).")
+    carry(view, q(view, '[data-block="b-loop"] [data-hand]'), 4.5 * hour, 5.5 * hour)
+    fireEvent.pointerUp(window, {})
+    return new Promise<void>((done) => setTimeout(() => {
+      expect(view.getByRole("alert").textContent).toBe("Close the loop would end at 18:00, off the rail: a drag moves an edge only where the rail shows it (09:00 – 17:00).")
+      expect(q(view, '[data-block="b-loop"]').style.top).toBe(`${4 * hour}px`)
+      done()
+    }))
+  })
+
+  test("an edge the rail does not show has nothing to carry it by", () => {
+    const late = block("b-late", "Past the rail", "2026-09-21T19:00:00Z", "2026-09-21T21:00:00Z", "16:00 – 18:00", { headline: "Not started" })
+    const { view } = mount({ ...draw, blocks: [late] })
+    expect(q(view, '[data-block="b-late"] [data-edge="start"]')).not.toBeNull()
+    expect(q(view, '[data-block="b-late"] [data-edge="end"]')).toBeNull()
+  })
+})
+
+describe("blocks over the same time", () => {
+  const hour = 64
+  const at = (time: string): number => utc(`2026-09-21T${time}:00-03:00`)
+  const wire = block("b-wire", "Wire the cut into the day", "2026-09-21T17:30:00Z", "2026-09-21T18:30:00Z", "14:30 – 15:30", { chips: ["ONE-10"], headline: "Not started" })
+  const folded: DayDrawLike = { ...draw, blocks: [...draw.blocks, wire] }
+
+  test("fold into one band over the time of them all, a head that counts them, each block a row inside it with its own span", () => {
+    const { view } = mount(folded)
+    const group = q(view, '[data-group="group:b-loop"]')
+    expect([group.style.top, group.style.height]).toEqual([`${4 * hour}px`, `${2.5 * hour}px`])
+    expect(group.getAttribute("data-time-band")).toBe("")
+    const rows = [...group.querySelectorAll<HTMLElement>("[data-depth]")]
+    expect(rows.map((row) => row.getAttribute("data-depth"))).toEqual(["0", "1", "1"])
+    expect(rows[0]!.textContent).toContain("2 blocks")
+    expect(rows[0]!.textContent).toContain("13:00 – 15:30")
+    expect(rows[1]!.textContent).toContain("Close the loop")
+    expect(rows[1]!.textContent).toContain("13:00 – 15:00")
+    expect(rows[2]!.textContent).toContain("Wire the cut into the day")
+    expect(rows[2]!.textContent).toContain("14:30 – 15:30")
+    expect(view.container.querySelector('[data-block="b-loop"]')).toBeNull()
+    expect(q(view, '[data-block="b-day"]')).not.toBeNull()
+  })
+
+  test("a block's tickets stand under it inside the group, one level deeper", () => {
+    const early = block("b-early", "Early start", "2026-09-21T13:00:00Z", "2026-09-21T14:00:00Z", "10:00 – 11:00", { headline: "In progress" })
+    const { view } = mount({ ...draw, blocks: [...draw.blocks, early] })
+    const group = q(view, '[data-group="group:b-day"]')
+    expect([...group.querySelectorAll("[data-depth]")].map((row) => row.getAttribute("data-depth"))).toEqual(["0", "1", "2", "2", "1"])
+  })
+
+  test("a block dragged out of the group asks the daemon to move it; the group is drawn from where the blocks stand", () => {
+    const { view, dispatched } = mount(folded)
+    carry(view, q(view, '[data-member="b-wire"] [data-hand]'), 5.75 * hour, 7.75 * hour)
+    expect(q(view, '[data-carry="b-wire"]').textContent).toContain("16:00 – 17:00")
+    fireEvent.pointerUp(window, {})
+    expect(dispatched).toEqual([{ action: "arrange", input: { id: "b-wire", start: at("16:00"), end: at("17:00") } }])
+  })
+
+  const carry = (view: ReturnType<typeof render>, from: HTMLElement, fromY: number, toY: number) => {
+    fireEvent.pointerDown(from, { button: 0, clientY: fromY, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientY: toY })
+  }
+})
+
+describe("a short block", () => {
+  test("a block too short for two lines stands on one — its title, then its state — at its true height", () => {
+    const short = block("b-wire", "Wire the cut into the day", "2026-09-21T14:30:00Z", "2026-09-21T15:00:00Z", "11:30 – 12:00", { chips: ["ONE-10"], headline: "Not started", word: "flexible" })
+    const { view } = mount({ ...draw, blocks: [short] })
+    const band = q(view, '[data-block="b-wire"]')
+    expect(band.style.height).toBe("32px")
+    expect(band.className.split(" ")).not.toContain("min-h-fit")
+    expect(band.querySelector("[data-hand]")).toBeNull()
+    expect(band.textContent).toContain("Wire the cut into the day")
+    expect(band.textContent).toContain("flexible · Not started")
+    expect(band.textContent).toContain("11:30 – 12:00")
+  })
+
+  test("a block of three quarters holds its two lines", () => {
+    const three = block("b-wire", "Wire the cut into the day", "2026-09-21T14:30:00Z", "2026-09-21T15:15:00Z", "11:30 – 12:15", { headline: "Not started" })
+    const { view } = mount({ ...draw, blocks: [three] })
+    expect(q(view, '[data-block="b-wire"] [data-hand]').textContent).toBe("Not started")
   })
 })
 

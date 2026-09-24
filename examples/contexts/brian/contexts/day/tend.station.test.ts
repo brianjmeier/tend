@@ -127,7 +127,7 @@ describe("a block cut by hand", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-cut",
-      calendar: { blockCut: async (block) => { written.push(block) } },
+      calendar: { blockCut: async (block) => { written.push(block) }, blockMoved: async () => {} },
       names,
       ...seams,
     })
@@ -244,5 +244,61 @@ describe("a text block whose words matched nothing is asked of the publisher onc
     await station.actions!.cut!.run(tendOf([]), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "wire" } as never, user)
     await station.loop!.run(tendOf([]), props)
     expect(names.inbox.pending(RESOLVE_NAME)).toEqual([])
+  })
+})
+
+describe("a block carried by hand", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const LOOP: Block = { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "" }
+  const stationWith = async (zone = "America/Argentina/Buenos_Aires", hours = "09:00–17:00", now = "2026-09-21T13:12:00Z", blocks: Block[] = [LOOP]) => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    await createDayStore(path).save({ ...EMPTY_STATE, blocks })
+    const moved: Block[] = []
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone, hours }, {}), statePath: path }, {
+      now: () => utc(now),
+      names: await namesOf(),
+      calendar: { blockCut: async () => {}, blockMoved: async (block) => { moved.push(block) } },
+    })
+    return { station, path, moved }
+  }
+
+  test("moving is Brian's press, and asks for the block and its two new instants", async () => {
+    const { station } = await stationWith()
+    expect(station.actions?.arrange).toMatchObject({ access: "user", title: "Move a block" })
+    expect(Object.keys(station.actions!.arrange!.input)).toEqual(["id", "start", "end"])
+  })
+
+  test("a move is one write of the two instants: on disk, in the log, handed to the calendar's seam, drawn at once", async () => {
+    const { station, path, moved } = await stationWith()
+    const draws: DayDraw[] = []
+    await station.actions!.arrange!.run(tendOf(draws), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks).toEqual([{ ...LOOP, start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") }])
+    expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "block moved · Close the loop · 14:00 – 16:00" }])
+    expect(moved).toEqual(stored.blocks)
+    expect(draws.at(-1)!.blocks.map((block) => block.spanLabel)).toEqual(["14:00 – 16:00"])
+  })
+
+  test("a drop where the block stood writes nothing and hands the calendar nothing", async () => {
+    const { station, path, moved } = await stationWith()
+    await station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: LOOP.start, end: LOOP.end } as never, user)
+    expect(await createDayStore(path).load()).toEqual({ ...EMPTY_STATE, blocks: [LOOP] })
+    expect(moved).toEqual([])
+  })
+
+  test("an edge dropped off the rail, or a block no longer there, is refused with the reason: the block stays where it was", async () => {
+    const { station, path, moved } = await stationWith()
+    await expect(station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T21:00:00Z") } as never, user)).rejects.toThrow("Close the loop would end at 18:00, off the rail: a drag moves an edge only where the rail shows it (09:00 – 17:00).")
+    await expect(station.actions!.arrange!.run(tendOf([]), { id: "b-gone", start: LOOP.start, end: LOOP.end } as never, user)).rejects.toThrow("There is no block b-gone in the day to move.")
+    expect(await createDayStore(path).load()).toEqual({ ...EMPTY_STATE, blocks: [LOOP] })
+    expect(moved).toEqual([])
+  })
+
+  test("on a day the clocks skip the rail's edge, a move is refused with the clock's reason and nothing moves", async () => {
+    const early: Block = { ...LOOP, start: utc("2026-03-29T02:00:00Z"), end: utc("2026-03-29T03:00:00Z") }
+    const { station, path, moved } = await stationWith("Europe/Madrid", "02:30–05:30", "2026-03-29T01:30:00Z", [early])
+    await expect(station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-03-29T02:15:00Z"), end: utc("2026-03-29T03:15:00Z") } as never, user)).rejects.toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
+    expect((await createDayStore(path).load()).blocks).toEqual([early])
+    expect(moved).toEqual([])
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { crumbOf, dayDrawOf, LEGEND, presentDay, type DayDrawLike, type DrawnWorker } from "./presentation"
-import { laneCountsOf, workersLaneOf } from "./page"
+import { crumbOf, dayDrawOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 
 const utc = (iso: string): number => Date.parse(iso)
 const MINUTE = 60 * 1000
@@ -101,5 +101,45 @@ describe("what the shell reads", () => {
 
   test("the keyboard legend names every key the page answers to", () => {
     expect(LEGEND).toBe("↑↓ move · ↵ open ⌥↵ open beside · P park · L later · T take over · ⌘⇧W wrap up")
+  })
+})
+
+describe("my lane: blocks over the same time fold into one", () => {
+  const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
+  const block = (id: string, from: string, to: string, over: Partial<DrawnBlock> = {}): DrawnBlock => ({
+    id, title: id, span: { start: at(from), end: at(to) }, spanLabel: "", state: "resting", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: null, menu: [], children: [],
+    ...over,
+  })
+  const shape = (lane: ReturnType<typeof myLaneOf>) => lane.map((group) => [group.id, group.blocks.map((member) => member.id), group.span.start, group.span.end])
+
+  test("blocks apart each stand alone, in the order they start", () => {
+    expect(shape(myLaneOf([block("loop", "13:00", "15:00"), block("day", "09:00", "11:30")]))).toEqual([
+      ["day", ["day"], at("09:00"), at("11:30")],
+      ["loop", ["loop"], at("13:00"), at("15:00")],
+    ])
+  })
+
+  test("two blocks over the same time become one group over both, holding each in the order it starts", () => {
+    expect(shape(myLaneOf([block("loop", "13:00", "15:00"), block("wire", "14:30", "15:30"), block("day", "09:00", "11:30")]))).toEqual([
+      ["day", ["day"], at("09:00"), at("11:30")],
+      ["group:loop", ["loop", "wire"], at("13:00"), at("15:30")],
+    ])
+  })
+
+  test("a block that ends as another starts shares no time: both stand alone", () => {
+    expect(shape(myLaneOf([block("day", "09:00", "11:30"), block("wire", "11:30", "12:00")])).map(([id]) => id)).toEqual(["day", "wire"])
+  })
+
+  test("a block over two others joins them all", () => {
+    expect(shape(myLaneOf([block("a", "09:00", "10:00"), block("c", "10:45", "12:00"), block("b", "09:30", "11:00")]))).toEqual([["group:a", ["a", "b", "c"], at("09:00"), at("12:00")]])
+  })
+
+  test("a group is titled by how many blocks it holds, and its dot is live while any of them is", () => {
+    const [working] = myLaneOf([block("a", "09:00", "10:00", { state: "working" }), block("b", "09:30", "11:00")])
+    expect([working!.title, working!.state]).toEqual(["2 blocks", "working"])
+    const [settled] = myLaneOf([block("a", "09:00", "10:00", { state: "settled" }), block("b", "09:30", "11:00", { state: "settled" })])
+    expect(settled!.state).toBe("settled")
+    const [resting] = myLaneOf([block("a", "09:00", "10:00", { state: "settled" }), block("b", "09:30", "11:00")])
+    expect(resting!.state).toBe("resting")
   })
 })

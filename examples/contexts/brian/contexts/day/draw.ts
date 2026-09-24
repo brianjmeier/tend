@@ -1,4 +1,4 @@
-// draw.ts — the store as the daemon draws it: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand, the source by the label it published (its age once it is older than half an hour), and every published item ready for the name field. Workers and the rail's state arrive with later slices. Imports block, names; types from lib/published-items, memory, north, presentation, settings, time.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand, the source by the label it published (its age once it is older than half an hour), and every published item ready for the name field. Workers and the rail's state arrive with later slices. Imports block, names; types from lib/published-items, memory, north, presentation, settings, time.
 
 import { blockWordsOf, projectChipOf, type Block } from "./block"
 import type { Item, Items } from "./lib/published-items"
@@ -19,6 +19,9 @@ const edgeOf = (clock: PlanningClock, day: PlanningDay, time: LocalTime): Instan
   if (edge.kind === "gap") throw new Error(edge.reason)
   return edge.at
 }
+
+/** The rail over a planning day's working hours, two instants; working hours the clocks skip that day are refused with the reason. */
+export const railOf = (clock: PlanningClock, day: PlanningDay, hours: WorkingHours): { start: Instant; end: Instant } => ({ start: edgeOf(clock, day, hours.from), end: edgeOf(clock, day, hours.to) })
 
 const overlaps = (block: Block, from: Instant, to: Instant): boolean => block.start < to && block.end > from
 
@@ -70,8 +73,7 @@ const nameDrawn = (source: string) => (item: Item): DrawnName => ({
 export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
-  const start = edgeOf(clock, day, hours.from)
-  const end = edgeOf(clock, day, hours.to)
+  const { start, end } = railOf(clock, day, hours)
   const rows = Math.round((end - start) / HOUR)
   return {
     day: {

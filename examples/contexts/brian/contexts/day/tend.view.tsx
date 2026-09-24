@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, RAIL_HOUR_PX, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
 
-import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, type Span, underThePointer } from "./cutting";
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, movedBy, NO_SPAN, onTheRail, resizedTo, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
-import { workersLaneOf } from "./page";
+import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
 import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -17,9 +17,18 @@ type Pressed = { readonly id: string; readonly menu: readonly DrawnMenuItem[]; r
 /** A pointer held down on empty time: the instant it went down on, the empty time around it, where it went down on the screen, and whether it has moved far enough to be a drag. */
 type Drag = { readonly from: number; readonly empty: Span; readonly y: number; readonly isDragging: boolean };
 
+/** A block held by the pointer: which one, by its body or one edge, the instant and screen height it was picked up at, whether it has moved far enough to be carried, and where it would land. */
+type Carry = { readonly id: string; readonly title: string; readonly state: LifeState; readonly span: Span; readonly edge: Handle; readonly from: number; readonly y: number; readonly isCarrying: boolean; readonly to: Span };
+type Handle = "move" | "start" | "end";
+
 const NO_DRAG: Drag = { from: 0, empty: NO_SPAN, y: 0, isDragging: false };
+const NO_CARRY: Carry = { id: "", title: "", state: "resting", span: NO_SPAN, edge: "move", from: 0, y: 0, isCarrying: false, to: NO_SPAN };
 const DRAG_SLOP_PX = 4;
-const OUTSIDE_EMPTY_TIME = "[data-block], [data-draft], button, input";
+/** Two lines of a row and the band's border: a block shorter than this stands on one line. */
+const TWO_LINES_PX = 48;
+const OUTSIDE_EMPTY_TIME = "[data-block], [data-group], [data-draft], [data-carry], button, input";
+const OUTSIDE_A_CARRY = "button, input, [role='menu']";
+const EDGE = "absolute inset-x-0 z-10 h-[6px] cursor-ns-resize";
 const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
 
 /** A field's keys: ↵ commits, esc leaves — esc stops there so nothing above it closes too. */
@@ -272,6 +281,11 @@ type More = (id: string, menu: readonly DrawnMenuItem[]) => RowProps["onMore"];
 
 const childOf = (child: DrawnChild): RowProps => ({ name: child.title, state: child.state, word: child.word, age: child.age, chips: [child.id] });
 
+const isWritten = (word: string): boolean => word !== "";
+
+/** A block on one line: its title, then its word and its state where the second line would have said them. */
+const oneLineOf = (props: RowProps, row: DrawnBlock): RowProps => ({ ...props, word: [row.word, row.headline].filter(isWritten).join(" · "), hand: undefined });
+
 /* A block's children stand under it as rows one level deep — always open, no fold: the design draws every ticket and every worker. */
 const rowOf = (row: DrawnBlock | DrawnWorker, controls: Controls, more: More): RowProps => ({
 	name: row.title,
@@ -285,12 +299,46 @@ const rowOf = (row: DrawnBlock | DrawnWorker, controls: Controls, more: More): R
 	...(row.menu.length === 0 ? {} : { atRest: "more", onMore: more(row.id, row.menu) }),
 });
 
-function Block({ block, controls, more }: { readonly block: DrawnBlock; readonly controls: Controls; readonly more: More }) {
+function Block({ block, controls, more, depth = 0, isOneLine = false }: { readonly block: DrawnBlock; readonly controls: Controls; readonly more: More; readonly depth?: number; readonly isOneLine?: boolean }) {
+	const row = rowOf(block, controls, more);
+	if (isOneLine) return <Row {...oneLineOf(row, block)} depth={depth} />;
 	return (
 		<>
-			<Row {...rowOf(block, controls, more)} />
-			{block.children.map((child) => <Row key={child.id} {...childOf(child)} depth={1} />)}
+			<Row {...row} depth={depth} />
+			{block.children.map((child) => <Row key={child.id} {...childOf(child)} depth={depth + 1} />)}
 		</>
+	);
+}
+
+type PickUp = (block: DrawnBlock) => (event: ReactPointerEvent<HTMLElement>) => void;
+
+const isShown = (at: number, rail: Span): boolean => at >= rail.start && at <= rail.end;
+
+/** A block alone on the rail, an edge to carry wherever the rail shows one; one too short for two lines stands on one, at its true height. */
+function BlockBand({ block, rail, isCarried, controls, more, pickUp }: { readonly block: DrawnBlock; readonly rail: DayDrawLike["day"]["rail"]; readonly isCarried: boolean; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp }) {
+	const isOneLine = railSpanOf(block.span, rail).height < TWO_LINES_PX;
+	return (
+		<TimeBand span={block.span} data-block={block.id} className={cx(isOneLine ? "flex items-center" : "min-h-fit", isCarried && "opacity-50")} onPointerDown={pickUp(block)}>
+			{isShown(block.span.start, rail) ? <div data-edge="start" className={cx(EDGE, "top-0")} /> : null}
+			<div className="min-w-0 flex-1">
+				<Block block={block} controls={controls} more={more} isOneLine={isOneLine} />
+			</div>
+			{isShown(block.span.end, rail) ? <div data-edge="end" className={cx(EDGE, "bottom-0")} /> : null}
+		</TimeBand>
+	);
+}
+
+/** Blocks over the same time: one band over them all, its head counting them, each block a row inside it with its own span, carried by its body alone. */
+function GroupBand({ group, label, carried, controls, more, pickUp }: { readonly group: BlockGroup; readonly label: string; readonly carried: string; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp }) {
+	return (
+		<TimeBand span={group.span} data-group={group.id} className="min-h-fit">
+			<Row name={group.title} state={group.state} word="" age="" trailing={spanCell(label)} />
+			{group.blocks.map((block) => (
+				<div key={block.id} data-member={block.id} className={cx(carried === block.id && "opacity-50")} onPointerDown={pickUp(block)}>
+					<Block block={block} controls={controls} more={more} depth={1} />
+				</div>
+			))}
+		</TimeBand>
 	);
 }
 
@@ -310,8 +358,10 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, onSelect: () => controls.run(controlKey(item.action, held.id), item.action, { id: held.id }) }));
 	const refresh = controls.state("refresh");
 	const cutting = controls.state("cut");
+	const arranging = controls.state("arrange");
 	const [draft, setDraft] = useState<Span>(NO_SPAN);
 	const [drag, setDrag] = useState<Drag>(NO_DRAG);
+	const [carry, setCarry] = useState<Carry>(NO_CARRY);
 	const lane = useRef<HTMLDivElement>(null);
 	const rail = draw === null ? NO_SPAN : draw.day.rail;
 	const offsetOf = (clientY: number): number => clientY - (lane.current?.getBoundingClientRect().top ?? 0);
@@ -325,6 +375,28 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 			setDraft(cutByDrag(drag.from, instantAt(event.clientY, true), drag.empty));
 		};
 		const up = () => setDrag(NO_DRAG);
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up);
+		window.addEventListener("pointercancel", up);
+		return () => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			window.removeEventListener("pointercancel", up);
+		};
+	});
+
+	useEffect(() => {
+		if (!hasLength(carry.span)) return;
+		const landing = (clientY: number): Span => (carry.edge === "move" ? movedBy(carry.span, carry.from, instantAt(clientY, false), rail) : resizedTo(carry.span, carry.edge, instantAt(clientY, true)));
+		const move = (event: PointerEvent) => {
+			if (!carry.isCarrying && Math.abs(event.clientY - carry.y) < DRAG_SLOP_PX) return;
+			setCarry({ ...carry, isCarrying: true, to: landing(event.clientY) });
+		};
+		const up = () => {
+			const hasMoved = carry.isCarrying && (carry.to.start !== carry.span.start || carry.to.end !== carry.span.end);
+			if (hasMoved) controls.run("arrange", "arrange", { id: carry.id, start: carry.to.start, end: carry.to.end });
+			setCarry(NO_CARRY);
+		};
 		window.addEventListener("pointermove", move);
 		window.addEventListener("pointerup", up);
 		window.addEventListener("pointercancel", up);
@@ -358,6 +430,13 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 		controls.run("cut", "cut", { start: draft.start, end: draft.end, name, ...item });
 		setDraft(NO_SPAN);
 	};
+	const spanLabelOf = (span: Span): string => `${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}`;
+	const pickUp: PickUp = (block) => (event) => {
+		if (event.button !== 0 || (event.target as Element).closest(OUTSIDE_A_CARRY) !== null) return;
+		const edge = ((event.target as Element).closest("[data-edge]")?.getAttribute("data-edge") ?? "move") as Handle;
+		setCarry({ id: block.id, title: block.title, state: block.state, span: block.span, edge, from: instantAt(event.clientY, false), y: event.clientY, isCarrying: false, to: block.span });
+	};
+	const carried = carry.isCarrying ? carry.id : "";
 	const pressEmptyTime = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (event.button !== 0 || (event.target as Element).closest(OUTSIDE_EMPTY_TIME) !== null) return;
 		const empty = emptyTimeAt(instantAt(event.clientY, false), spans, draw.day.rail);
@@ -386,16 +465,28 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 						<LaneHead lane="workers" word="Workers" counts={lanes.workers} />
 					</div>
 				</div>
-				<Refusal text={cutting.failure} />
+				<div data-refusals="" className="pb-2 pl-[60px] empty:hidden">
+					<Refusal text={cutting.failure} />
+					<Refusal text={arranging.failure} />
+				</div>
 				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel}>
 					<div className={cx(LANES, "h-full")}>
 						<div ref={lane} data-lane="you" className="relative select-none" onPointerDown={pressEmptyTime}>
-							{draw.blocks.map((block) => (
-								<TimeBand key={block.id} span={block.span} data-block={block.id} className="min-h-fit">
-									<Block block={block} controls={controls} more={more} />
+							{myLaneOf(draw.blocks).map((group) =>
+								group.blocks.length === 1 ? (
+									<BlockBand key={group.id} block={group.blocks[0]!} rail={draw.day.rail} isCarried={carried === group.id} controls={controls} more={more} pickUp={pickUp} />
+								) : (
+									<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} carried={carried} controls={controls} more={more} pickUp={pickUp} />
+								),
+							)}
+							{carry.isCarrying ? (
+								<TimeBand span={carry.to} data-carry={carry.id} className={cx("pointer-events-none z-20 border-line-strong shadow-pop", railSpanOf(carry.to, draw.day.rail).height < TWO_LINES_PX && "flex items-center")}>
+									<div className="min-w-0 flex-1">
+										<Row name={carry.title} state={carry.state} word="" age="" trailing={spanCell(spanLabelOf(carry.to))} />
+									</div>
 								</TimeBand>
-							))}
-							{isDrafting ? <Draft span={draft} label={`${clock.timeOf(draft.start)} – ${clock.timeOf(draft.end)}`} names={draw.names} onCut={cut} onCancel={() => setDraft(NO_SPAN)} /> : null}
+							) : null}
+							{isDrafting ? <Draft span={draft} label={spanLabelOf(draft)} names={draw.names} onCut={cut} onCancel={() => setDraft(NO_SPAN)} /> : null}
 							{draw.blocks.length > 0 || isDrafting ? null : (
 								<TimeBand span={{ start: emptyFrom, end: draw.day.rail.end }} data-empty-span="" className="grid place-content-center border-dashed bg-transparent shadow-none">
 									<Press kind="ghost" icon="list" disabled title="Pulling from Backlog is not built yet">Pull from Backlog</Press>

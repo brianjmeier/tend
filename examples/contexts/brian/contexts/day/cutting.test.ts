@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, underThePointer } from "./cutting"
+import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, movedBy, NO_SPAN, onTheRail, resizedTo, underThePointer } from "./cutting"
 
 const utc = (iso: string): number => Date.parse(iso)
 /** Monday 21 September 2026 in Buenos Aires, three hours behind UTC. */
@@ -82,5 +82,48 @@ describe("+ on my lane", () => {
   test("a day with no empty time left cuts nothing", () => {
     expect(cutByPlus(BLOCKS, RAIL, at("16:50"))).toBe(NO_SPAN)
     expect(cutByPlus([{ start: at("09:00"), end: at("17:00") }], RAIL, at("10:00"))).toBe(NO_SPAN)
+  })
+})
+
+describe("a block carried by the pointer", () => {
+  const block = { start: at("13:00"), end: at("15:00") }
+
+  test("moves start and end together by how far the pointer went, the start on the quarter hour", () => {
+    expect(movedBy(block, at("13:40"), at("14:47"), RAIL)).toEqual({ start: at("14:00"), end: at("16:00") })
+    expect(movedBy(block, at("14:10"), at("12:50"), RAIL)).toEqual({ start: at("11:45"), end: at("13:45") })
+  })
+
+  test("stays on the rail: a block on the rail is held to its edges, its length kept", () => {
+    expect(movedBy(block, at("13:30"), at("16:50"), RAIL)).toEqual({ start: at("15:00"), end: at("17:00") })
+    expect(movedBy(block, at("13:30"), at("09:05"), RAIL)).toEqual({ start: at("09:00"), end: at("11:00") })
+  })
+
+  test("a block that runs past the rail moves by the same quarters, both edges, held to nothing", () => {
+    expect(movedBy({ start: at("16:00"), end: at("18:00") }, at("16:20"), at("15:20"), RAIL)).toEqual({ start: at("15:00"), end: at("17:00") })
+    expect(movedBy({ start: at("16:00"), end: at("18:00") }, at("16:20"), at("16:50"), RAIL)).toEqual({ start: at("16:30"), end: at("18:30") })
+  })
+})
+
+describe("a block's edge carried by the pointer", () => {
+  const block = { start: at("13:00"), end: at("15:00") }
+
+  test("moves that edge alone to where it was dropped", () => {
+    expect(resizedTo(block, "start", at("12:15"))).toEqual({ start: at("12:15"), end: at("15:00") })
+    expect(resizedTo(block, "end", at("16:30"))).toEqual({ start: at("13:00"), end: at("16:30") })
+  })
+
+  test("never past the other edge: a block keeps a quarter hour", () => {
+    expect(resizedTo(block, "start", at("16:00"))).toEqual({ start: at("14:45"), end: at("15:00") })
+    expect(resizedTo(block, "end", at("12:00"))).toEqual({ start: at("13:00"), end: at("13:15") })
+  })
+})
+
+describe("a day across a shift", () => {
+  /** Sunday 29 March 2026 in Madrid: the clocks go from 02:00 to 03:00; the rail 00:00 – 06:00 runs five hours. */
+  const madrid = { start: utc("2026-03-28T23:00:00Z"), end: utc("2026-03-29T04:00:00Z"), hours: 5 }
+
+  test("the rail has no row for the hour the clocks skip, so a block carried across the shift lands on a time the clocks show, where it was dropped", () => {
+    expect(onTheRail(2 * HOUR_PX, madrid, HOUR_PX)).toBe(utc("2026-03-29T01:00:00Z"))
+    expect(movedBy({ start: utc("2026-03-29T00:00:00Z"), end: utc("2026-03-29T00:30:00Z") }, utc("2026-03-29T00:10:00Z"), utc("2026-03-29T01:10:00Z"), madrid)).toEqual({ start: utc("2026-03-29T01:00:00Z"), end: utc("2026-03-29T01:30:00Z") })
   })
 })

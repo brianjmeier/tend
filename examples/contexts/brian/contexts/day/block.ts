@@ -1,4 +1,4 @@
-// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and nothing else; no budget. The cut that adds one, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports lib/decode; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
+// block.ts — a block in my lane: a start, an end and a name — a ticket or a project as its source published it (the key it prints, its tickets inside it, done or not), or a line of text — and nothing else; no budget. The cut that adds one, the move or resize that carries one by hand, and the words a block wears: its title, its chips, its tickets, and `State · fact · fact` with the decider's reason after the dot. Imports lib/decode; types from memory, time and tend/kit. No Tend value; nothing here reaches node.
 
 import type { LifeState } from "tend/kit"
 
@@ -35,6 +35,36 @@ export const cutBlock = (state: State, block: Block, clock: PlanningClock, at: I
     ...state,
     blocks: [...state.blocks, block],
     log: [...state.log, { at, what: `block cut · ${titleOf(block.name)} · ${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}` }],
+  }
+}
+
+type Span = { start: Instant; end: Instant }
+type Edge = "start" | "end"
+
+/** What a hand's move or resize wrote: the day after it, and the blocks it moved — none when the drop was where the block already stood. */
+export type Arranged = { state: State; moved: Block[] }
+
+const EDGES: readonly Edge[] = ["start", "end"]
+
+const isOnRail = (at: Instant, rail: Span): boolean => at >= rail.start && at <= rail.end
+
+/** A move or a resize: the block's two new instants and nothing else of it. An edge moves only to where the rail shows it; an edge that stays may stand anywhere. */
+export const arrangeBlock = (state: State, id: string, span: Span, rail: Span, clock: PlanningClock, at: Instant): Arranged => {
+  const block = state.blocks.find((each) => each.id === id)
+  if (block === undefined) throw new Error(`There is no block ${id} in the day to move.`)
+  if (!(span.end > span.start)) throw new Error("A block ends after it starts.")
+  const carried = EDGES.filter((edge) => span[edge] !== block[edge])
+  if (carried.length === 0) return { state, moved: [] }
+  const offRail = carried.find((edge) => !isOnRail(span[edge], rail))
+  if (offRail !== undefined) throw new Error(`${titleOf(block.name)} would ${offRail} at ${clock.timeOf(span[offRail])}, off the rail: a drag moves an edge only where the rail shows it (${clock.timeOf(rail.start)} – ${clock.timeOf(rail.end)}).`)
+  const moved = { ...block, start: span.start, end: span.end }
+  return {
+    state: {
+      ...state,
+      blocks: state.blocks.map((each) => (each.id === id ? moved : each)),
+      log: [...state.log, { at, what: `block ${carried.length === EDGES.length ? "moved" : "resized"} · ${titleOf(block.name)} · ${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}` }],
+    },
+    moved: [moved],
   }
 }
 

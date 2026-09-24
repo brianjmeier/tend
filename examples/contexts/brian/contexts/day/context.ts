@@ -1,11 +1,11 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing and draws the day from the store and the published items, Refresh, ✎ agreeing a north, and cutting a block by hand. Imports block, draw, lib/caller, lib/published-items, lib/requests, names, north, resolving, settings, store, time.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, and moving or resizing one. Imports block, draw, lib/caller, lib/published-items, lib/requests, names, north, resolving, settings, store, time.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type InferActionInput, type Tend } from "tend"
 
-import { cutBlock, readName, type Block } from "./block"
-import { dayDrawOf } from "./draw"
+import { arrangeBlock, cutBlock, readName, type Block } from "./block"
+import { dayDrawOf, railOf } from "./draw"
 import { callerOf } from "./lib/caller"
 import { itemsPath, readItems, type Item, type Items } from "./lib/published-items"
 import { requests, type Inbox } from "./lib/requests"
@@ -44,12 +44,18 @@ const cutInput = {
   },
 } as const
 
+const arrangeInput = {
+  id: { type: "string", description: "The block carried." },
+  start: { type: "number", description: "Where it now starts: an instant, milliseconds since the epoch." },
+  end: { type: "number", description: "Where it now ends: an instant after the start." },
+} as const
+
 /** Where Day's names come from: the items the publisher last wrote, and its inbox for words that matched none of them. */
 export type DayNames = { read: () => Promise<Items>; inbox: Inbox }
-/** The calendar Day owns (`Tend · Day`). Until the calendar slice fills it, a cut is written nowhere else. */
-export type DayCalendar = { blockCut: (block: Block) => Promise<void> }
+/** The calendar Day owns (`Tend · Day`). Until the calendar slice fills it, a cut or a move is written nowhere else. */
+export type DayCalendar = { blockCut: (block: Block) => Promise<void>; blockMoved: (block: Block) => Promise<void> }
 
-const NO_CALENDAR: DayCalendar = { blockCut: async () => {} }
+const NO_CALENDAR: DayCalendar = { blockCut: async () => {}, blockMoved: async () => {} }
 
 /** The seams a test stands in for: the clock, a block's id, where names come from, the calendar. Production takes the machine's clock and ids, the items Backlog publishes and Backlog's inbox, and writes no calendar. */
 export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; calendar?: DayCalendar }
@@ -125,6 +131,20 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           await calendar.blockCut(block)
           await drawn(tend)
           return { id: block.id }
+        },
+      },
+      arrange: {
+        description: "Move a block Brian carried, or one of its edges, to its two new instants.",
+        input: arrangeInput, title: "Move a block", access: "user",
+        run: async (tend, input: InferActionInput<typeof arrangeInput>) => {
+          const at = now()
+          const rail = railOf(clock, clock.dayOf(at), settings.hours)
+          const arranged = arrangeBlock(await store.load(), input.id, { start: input.start, end: input.end }, rail, clock, at)
+          if (arranged.moved.length === 0) return {}
+          await store.save(arranged.state)
+          for (const block of arranged.moved) await calendar.blockMoved(block)
+          await drawn(tend)
+          return {}
         },
       },
     },
