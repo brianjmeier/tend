@@ -22,6 +22,8 @@ import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
+import { NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
+import { requests } from "./lib/requests"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
@@ -303,4 +305,30 @@ test("the draw carries what the desk reads off the ticket: its description and c
   f.pass(2)
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ changedSinceSpec: false, spec: posted })
+})
+
+test("each tick publishes what Backlog holds for another station to name things by — its listed tickets and the source's projects, the source's name, stamped with when the source was read — and nothing before the first read", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Close the old ones", status: "done" }])
+  const path = join(f.state, "tend", "backlog", "items.json")
+  expect(await readItems(path)).toEqual(NO_ITEMS)
+  await f.loop()
+  expect(await readItems(path)).toEqual({
+    source: "Linear · THE",
+    publishedAt: NOW,
+    items: [
+      { kind: "project", id: "p1", key: "", title: "Deadlines", isDone: false, tickets: [{ id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false }, { id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true }] },
+      { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false },
+      { kind: "ticket", id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true },
+    ],
+  })
+})
+
+test("a resolve-name request in Backlog's inbox is settled on its tick with Backlog's own source: words naming one of its items answer with it, anything else with none", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  const inbox = requests("backlog")
+  inbox.open(RESOLVE_NAME, { words: "emit deadline events" }, { id: "resolve-b-1", from: "day" })
+  inbox.open(RESOLVE_NAME, { words: "Close the loop" }, { id: "resolve-b-2", from: "day" })
+  await f.loop()
+  expect(inbox.status("resolve-b-1")?.outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false }, source: "Linear · THE" } })
+  expect(inbox.status("resolve-b-2")?.outcome).toMatchObject({ state: "settled", result: { item: null, source: "Linear · THE" } })
 })

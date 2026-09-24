@@ -17,10 +17,12 @@ import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { askActions, responseIn } from "./lib/asks-actions"
 import { asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
+import { isRecord, isString } from "./lib/decode"
 import { quietly } from "./lib/errors"
 import { activationOf } from "./lib/lane-session"
 import { mailboxOf } from "./lib/lanes/mailbox"
 import { createManagedCommandRunner } from "./lib/managed-command"
+import { ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { requests, type Inbox } from "./lib/requests"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -28,6 +30,7 @@ import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/w
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import type { Mode, Report, SwitchName } from "./memory"
 import type { BacklogDrawLike, FilterClause } from "./presentation"
+import { itemsOf, resolveName } from "./published"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
 import type { Facets, TicketSource } from "./sources/contract"
@@ -49,6 +52,9 @@ export type BacklogSeams = {
 }
 
 const FILTERS_FILE = "backlog.filters.json"
+const RESOLVES_PER_TICK = 10
+
+const wordsOf = (input: unknown): string | null => (isRecord(input) && isString(input.words) ? input.words : null)
 
 export const createBacklogContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: BacklogSeams = {}) => {
   const contextId = profile.state.contextId("backlog")
@@ -88,6 +94,24 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
 
   let facets: Facets | null = null
   const refreshFacets = async () => { facets = (await quietly(store.io.tickets.facets())) ?? facets }
+
+  const projects = () => facets?.projects ?? []
+  const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
+  /** What Backlog holds, published for another station to name things by — once the source has been read, stamped with when. */
+  const publish = async (standing: Store) => {
+    const { refreshedAt } = standing.read()
+    if (refreshedAt === 0) return
+    await publishItems(itemsFile, itemsOf(standing.listed().map((subject) => subject.ticket), projects(), standing.io.tickets.name, refreshedAt))
+  }
+  /** Whether some words name one of Backlog's items, asked by another station and answered from Backlog's own source. */
+  const resolves = requests(contextId)
+  const settleResolves = async (standing: Store) => {
+    for (const request of resolves.pending(RESOLVE_NAME).slice(0, RESOLVES_PER_TICK)) {
+      const words = wordsOf(request.input)
+      if (words === null) resolves.settle(request.id, { refusal: "A resolve-name request carries the words to resolve." })
+      else resolves.settle(request.id, { result: await resolveName(words, { listed: standing.listed().map((subject) => subject.ticket), projects: projects(), source: standing.io.tickets, label: standing.io.tickets.name }) })
+    }
+  }
 
   const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
 
@@ -137,6 +161,8 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()
+        await publish(standing)
+        await settleResolves(standing)
         await tend.draw(drawOf(standing))
       },
     },

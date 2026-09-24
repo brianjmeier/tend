@@ -1,0 +1,77 @@
+/**
+ * What Backlog publishes for another station to name things by, mapped from
+ * its own source once and here: every ticket its read holds and every
+ * project the source lists, each project with the listed tickets inside it,
+ * done or not in the reader's own two words; and how Backlog answers a
+ * `resolve-name` request — words that name exactly one of its projects or
+ * tickets, by name, id or title, are that item; anything else is none.
+ */
+
+import { describe, expect, test } from "bun:test"
+
+import { itemsOf, resolveName } from "./published"
+import type { Ticket, TicketSource } from "./sources/contract"
+
+const ticket = (id: string, over: Partial<Ticket> = {}): Ticket => ({
+  id, title: `Ticket ${id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], assignee: "me", updatedAt: "", isGone: false,
+  ...over,
+})
+
+const LISTED = [
+  ticket("THE-1", { title: "Agree the scope", project: "Day", status: "done" }),
+  ticket("THE-2", { title: "Prototype the view", project: "Day" }),
+  ticket("THE-3", { title: "Untangle intake" }),
+]
+const PROJECTS = [{ id: "p-day", name: "Day" }, { id: "p-quiet", name: "Quiet" }]
+const AT = Date.parse("2026-09-21T13:10:00Z")
+
+describe("the items Backlog publishes", () => {
+  test("every listed ticket, its id as its key, done when the source says done; every project with its listed tickets inside it; the source's name as the label", () => {
+    expect(itemsOf(LISTED, PROJECTS, "Linear · THE", AT)).toEqual({
+      source: "Linear · THE",
+      publishedAt: AT,
+      items: [
+        { kind: "project", id: "p-day", key: "", title: "Day", isDone: false, tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }, { id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false }] },
+        { kind: "project", id: "p-quiet", key: "", title: "Quiet", isDone: false, tickets: [] },
+        { kind: "ticket", id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true },
+        { kind: "ticket", id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false },
+        { kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false },
+      ],
+    })
+  })
+
+  test("a ticket the source no longer lists is not published", () => {
+    expect(itemsOf([ticket("THE-9", { isGone: true })], [], "Linear · THE", AT).items).toEqual([])
+  })
+})
+
+describe("resolve-name", () => {
+  const sourceOf = (found: Ticket[] = []): Pick<TicketSource, "read" | "search"> => ({
+    read: async (id) => {
+      const hit = found.find((each) => each.id === id)
+      if (hit === undefined) throw new Error(`No ticket ${id}`)
+      return hit
+    },
+    search: async () => found,
+  })
+  const world = (found: Ticket[] = []) => ({ listed: LISTED, projects: PROJECTS, source: sourceOf(found), label: "Linear · THE" })
+
+  test("a project's name, in any case, is that project", async () => {
+    expect(await resolveName("day", world())).toEqual({ item: { kind: "project", id: "p-day", key: "", title: "Day", isDone: false, tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }, { id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false }] }, source: "Linear · THE" })
+  })
+
+  test("a listed ticket's id or title is that ticket", async () => {
+    expect((await resolveName("the-3", world())).item).toEqual({ kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false })
+    expect((await resolveName("Prototype the view", world())).item).toMatchObject({ id: "THE-2" })
+  })
+
+  test("a ticket the read does not hold is asked of the source: by its id, then by a search whose one exact hit names it", async () => {
+    expect((await resolveName("THE-77", world([ticket("THE-77", { title: "Wire the cut" })]))).item).toMatchObject({ kind: "ticket", id: "THE-77", title: "Wire the cut" })
+    expect((await resolveName("Wire the cut", world([ticket("THE-78", { title: "Wire the cut" }), ticket("THE-79", { title: "Wire the cut, again" })]))).item).toMatchObject({ id: "THE-78" })
+  })
+
+  test("words that name nothing, or more than one thing, are none", async () => {
+    expect(await resolveName("Close the loop", world())).toEqual({ item: null, source: "Linear · THE" })
+    expect((await resolveName("Twice", world([ticket("THE-80", { title: "Twice" }), ticket("THE-81", { title: "Twice" })]))).item).toBeNull()
+  })
+})
