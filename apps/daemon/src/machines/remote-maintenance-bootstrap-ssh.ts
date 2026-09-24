@@ -39,8 +39,6 @@ import {
 } from "./remote-daemon-plan"
 import { runRemoteMaintenanceCutover } from "./remote-maintenance-cutover"
 import {
-  preparePersistentRemoteRootCommand,
-  publishPersistentActiveCommand,
   publishPrivateRemoteFileCommand,
   stopLegacyRemoteDaemonCommand,
   withPersistentRemoteGate,
@@ -52,10 +50,9 @@ import {
 import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "./remote-state-migration-entry"
 import {
   createRemoteUserServicePlan,
-  proveRemoteUserServicePrerequisites,
-  remoteUserServiceInstallCommand,
   type RemoteUserServicePlan,
 } from "./remote-user-service"
+import { preparePersistentServiceCandidate } from "./persistent-service-candidate"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import {
   TEND_BUILD_ID,
@@ -483,33 +480,11 @@ export const bootstrapRemoteOverSsh = async (options: {
         report(`relay endpoint: enrolled (${intent.machineRouteId})`)
       },
       prepareCandidate: async () => {
-        await requireSuccess(
-          connection,
-          preparePersistentRemoteRootCommand({
-            daemon: service.daemon,
-            ownerUid: account.uid,
-          }),
-        )
-        await requireSuccess(
-          connection,
-          publishPersistentActiveCommand({
-            source: legacy,
-            target: service.daemon,
-            ownerUid: account.uid,
-            descriptor: artifacts.descriptor,
-            token: token(),
-          }),
-        )
-        await requireSuccess(
-          connection,
-          remoteUserServiceInstallCommand(service, token()),
-          service.service.unitText,
-        )
-        await requireSuccess(connection, service.lifecycle.daemonReload)
-        await requireSuccess(connection, service.lifecycle.enable)
-        await proveRemoteUserServicePrerequisites(service, (argv) =>
-          connection.runRemote(argv),
-        )
+        await preparePersistentServiceCandidate({
+          source: legacy, service, ownerUid: account.uid,
+          descriptor: artifacts.descriptor, token,
+          runRemote: (argv, options) => connection.runRemote(argv, options),
+        })
         report("persistent candidate: artifacts and inert service prepared")
       },
       proveMacClientClosed: async () => {

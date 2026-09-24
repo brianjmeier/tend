@@ -10,7 +10,10 @@ start after a host reboot.
 ## Fresh persistent transaction
 
 `managed-persistent-setup.ts` now owns the safety order, but its SSH adapter is
-not wired into ordinary provisioning yet. The ordinary managed SSH connection should complete this transaction before
+not wired into ordinary provisioning yet. The inert candidate command sequence
+is extracted into `persistent-service-candidate.ts` and is used by D037; this
+does not invoke D037's closed-Mac coordinator from the ordinary path. The
+ordinary managed SSH connection should complete this transaction before
 returning its daemon client to any context. Resolve calls for the same machine
 share one admission promise. Existing persistent installations keep the
 current adoption path; non-fresh legacy installations use a separately
