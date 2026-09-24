@@ -244,6 +244,31 @@ export const decodeProgramFace = (
   }
 }
 
+/** A context's declared agent face (`CONTEXT_AGENT_FACE_KEYS`, AG-03),
+ *  read hostile beside its `agent` id the way `decodeProgramFace` reads a
+ *  glance's: the name one bounded line, the mark path data only, and
+ *  neither without the id they describe. Each is optional — an older
+ *  daemon's snapshot names neither. */
+export const decodeAgentFace = (
+  record: Record<string, unknown>,
+  where: string,
+  refuse: Refuse,
+): { agentLabel?: string; agentIcon?: string } => {
+  const hasLabel = Object.hasOwn(record, "agentLabel")
+  const hasIcon = Object.hasOwn(record, "agentIcon")
+  if ((hasLabel || hasIcon) && !Object.hasOwn(record, "agent")) {
+    refuse(`${where}.agentLabel and ${where}.agentIcon ride beside ${where}.agent`)
+  }
+  if (hasLabel && !isProgramLabel(record.agentLabel)) {
+    refuse(`${where}.agentLabel must be one non-empty trimmed line of at most ${PROGRAM_LABEL_MAX} characters`)
+  }
+  const icon = optionalProgramIcon(record, "agentIcon", where, refuse)
+  return {
+    ...(hasLabel ? { agentLabel: record.agentLabel as string } : {}),
+    ...(icon === undefined ? {} : { agentIcon: icon }),
+  }
+}
+
 /** The glance's `ask` (R10), the same in all three decoders: an exact
  *  record — requestId · kind · options for a select or a permission ·
  *  allowFreeform and multiple for a select alone · open for a secret alone ·

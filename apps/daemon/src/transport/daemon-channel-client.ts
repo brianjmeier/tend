@@ -19,6 +19,7 @@ import {
   type WireSnapshot,
 } from "../state/state-document"
 import {
+  CONTEXT_AGENT_FACE_KEYS,
   CONVERSATION_PROGRAM_FACE_KEYS,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -32,7 +33,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentFace, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -272,8 +273,9 @@ const decodeContext = (value: unknown): WireContext => {
       key !== "boards" &&
       key !== "icon" &&
       key !== "actions" &&
-      key !== "ownerSessionId" &&
       key !== "agent" &&
+      !(CONTEXT_AGENT_FACE_KEYS as readonly string[]).includes(key) &&
+      key !== "ownerSessionId" &&
       key !== "requests"
     ) {
       refuse()
@@ -315,6 +317,7 @@ const decodeContext = (value: unknown): WireContext => {
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
     ...(Object.hasOwn(record, "agent") ? { agent: expectProgramId(record.agent) } : {}),
+    ...decodeAgentFace(record, "context", refuse),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, "context.requests", () => refuse()) } : {}),
     id: expectString(record.id),

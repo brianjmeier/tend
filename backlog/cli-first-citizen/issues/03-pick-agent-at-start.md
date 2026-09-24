@@ -7,7 +7,6 @@ Created: 2026-09-23
 Blocked by: AG-01 (lands through #307, the linear copy of #282)
 Spec: [Feature context](../spec.md)
 Difficulty: M
-Model: Fable 5.1
 Effort: high
 
 ## Problem
@@ -53,6 +52,20 @@ on the chosen program. Brian decided this on 2026-09-23 (decisions.md).
   picker's rows are `contexts.programs`, the catalog judged for a session
   not yet started. The board snapshot carries each context's declared
   `agent`, so the picker is right before any read and a station without
-  an agent gets none. Not covered: a station with no view of its own whose
-  bare primary action spawns a conversation runs it bare, on the station's
-  agent — there is no intake to hold a picker there.
+  an agent gets none.
+- 2026-09-24, after review: the snapshot carries the declared agent's name
+  and mark beside its id (`agentLabel`, `agentIcon`), so the picker's
+  tooltip and accessible name are the program's full name — never its id —
+  and an authored agent wears its own mark from the first paint. A station
+  with no view of its own that declares an agent starts through the same
+  picker: its + and ⌘K's row open the default interior's intake, holding
+  the picker alone (Shell.test.tsx). The pick is tied to the submit's own
+  run only (a row's action pressed meanwhile, another intake, a submit
+  that throws, all carry no start; RegionView.test.tsx). `contexts.start`
+  refuses a program the context does not offer before the action runs
+  (context-hosting.test.ts), and answers a pending load as the action
+  route does (procedures.test.ts). The field's word is *Provider*, the
+  same word the control and the menu answer to; on the phone the whole
+  44px row is the press and the menu hangs from it (view.test.tsx); a pick
+  or Esc hands focus back to the trigger, and Esc closes the innermost
+  open overlay alone.

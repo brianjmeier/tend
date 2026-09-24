@@ -6,6 +6,13 @@
  * `data-holds-escape` — hears an Escape pressed within it first; the
  * overlay closes on the next.
  *
+ * Every open overlay listens on the document, so one Esc would reach all
+ * of them at once — a picker's menu and the intake card it stands in.
+ * Instead the key is the innermost open overlay's alone: of the overlays
+ * standing, the one mounted last that holds the key's target (else, with
+ * focus on nothing, simply the one mounted last) closes, and the others
+ * hear the next Esc.
+ *
  * The same file holds the overlays' focus contract (ledger 15, UX-07):
  * an overlay remembers what opened it, takes focus as it opens, keeps Tab
  * inside itself, and hands focus back to its opener when it leaves —
@@ -23,40 +30,67 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
  */
 export const nothingBesidesTheSheet = (): boolean => false
 
+type Standing = {
+  /** Mount order of the hook's owner: an overlay inside another mounts
+   *  after it, so the highest order that holds the target is the innermost. */
+  readonly order: number
+  readonly inside: (target: EventTarget | null) => boolean
+  readonly onDismiss: () => void
+}
+
+/** The open overlays, each once, in their owners' mount order. */
+const standing: Standing[] = []
+let mounted = 0
+
+const onEscape = (event: KeyboardEvent): void => {
+  if (event.key !== "Escape") return
+  let owner = standing.at(-1)
+  for (let index = standing.length - 1; index >= 0; index -= 1) {
+    if (standing[index]!.inside(event.target)) {
+      owner = standing[index]
+      break
+    }
+  }
+  if (owner === undefined) return
+  const holder = event.target instanceof Element ? event.target.closest("[data-holds-escape]") : null
+  if (holder !== null && owner.inside(holder)) return
+  event.preventDefault()
+  event.stopPropagation()
+  owner.onDismiss()
+}
+
 export const useDismiss = (
   open: boolean,
   inside: (target: EventTarget | null) => boolean,
   onDismiss: () => void,
 ): void => {
+  const [order] = useState(() => (mounted += 1))
   useEffect(() => {
     if (!open) return
+    const entry: Standing = { order, inside, onDismiss }
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target
-      const under = (selector: string) => target instanceof Element && target.closest(selector) !== null
-      /* A sheet's scrim (the phone's menus) is outside whatever it wraps;
-         the sheet itself is inside, wherever the kit drew it: a phone Menu
-         portals its sheet to the body (ledger 283), past the caller's own
-         ref, and a row's press must not dismiss it before its click (UX-20). */
-      const scrim = under("[data-scrim]")
-      const sheet = under("[data-menu-sheet]")
-      const ownTrigger = under("[data-menu-trigger]")
-      if (scrim || (!ownTrigger && !sheet && !inside(target))) onDismiss()
+      const target = event.target instanceof Element ? event.target : null
+      /* A portal sheet and its scrim belong to the innermost open overlay.
+         Its row must get the press; its scrim closes only that overlay. */
+      const scrim = target !== null && target.closest("[data-scrim]") !== null
+      const sheet = target !== null && target.closest("[data-menu-sheet]") !== null
+      if (scrim || sheet) {
+        if (standing.at(-1) === entry && scrim) onDismiss()
+        return
+      }
+      const ownTrigger = target !== null && target.closest("[data-menu-trigger]") !== null
+      if (!ownTrigger && !inside(event.target)) onDismiss()
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      const holder = event.target instanceof Element ? event.target.closest("[data-holds-escape]") : null
-      if (holder !== null && inside(holder)) return
-      event.preventDefault()
-      event.stopPropagation()
-      onDismiss()
-    }
+    const at = standing.findIndex((other) => other.order > order)
+    standing.splice(at === -1 ? standing.length : at, 0, entry)
+    if (standing.length === 1) document.addEventListener("keydown", onEscape, true)
     document.addEventListener("pointerdown", onPointerDown, true)
-    document.addEventListener("keydown", onKeyDown, true)
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true)
-      document.removeEventListener("keydown", onKeyDown, true)
+      standing.splice(standing.indexOf(entry), 1)
+      if (standing.length === 0) document.removeEventListener("keydown", onEscape, true)
     }
-  }, [open, inside, onDismiss])
+  }, [open, order, inside, onDismiss])
 }
 
 /* ——— the focus contract ——— */

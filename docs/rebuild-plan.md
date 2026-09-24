@@ -1531,10 +1531,14 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   runs a context's action bound to the picked program: a conversation the
   action spawns without naming one starts on it, a named spawn and a
   terminal launch are untouched. Both are context-addressed and follow the
-  context to the machine holding it. The board snapshot carries each
-  context's declared agent as `agent`, so every intake — the station's +,
-  ⌘K, Delegate… from a shape, the phone — draws the one provider picker
-  before any read.
+  context to the machine holding it, and a program the context does not
+  offer refuses before the action runs. The board snapshot carries each
+  context's declared agent as `agent` with its name and mark
+  (`agentLabel`, `agentIcon`), so every intake — the station's +, ⌘K,
+  Delegate… from a shape, the phone, and a view-less station's + through
+  the default interior — draws the one provider picker, named and marked,
+  before any read. The pick rides the intake's own submit and nothing
+  else.
 - **The facts move with the turns.** At every settle the daemon re-reads
   the transcript through `history` and the program's facts through
   `describe`, so a context percentage, a model or an effort the turn

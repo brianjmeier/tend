@@ -473,6 +473,16 @@ export const CONVERSATION_PROGRAM_FACE_KEYS = Object.freeze([
   "programIcon",
 ] as const)
 
+/** The keys a context's snapshot adds for its declared agent's face, beside
+ *  `agent` (the catalog id, AG-03): the program's name and, for an authored
+ *  program that supplied one, its mark — so the start picker wears the
+ *  station's agent by its own name and mark before any read, exactly as a
+ *  conversation's glance carries its program. */
+export const CONTEXT_AGENT_FACE_KEYS = Object.freeze([
+  "agentLabel",
+  "agentIcon",
+] as const)
+
 // ---------------------------------------------------------------------------
 // Retired health statuses, pinned for the shell
 //

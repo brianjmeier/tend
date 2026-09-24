@@ -44,12 +44,12 @@ import {
   type SelectionState,
 } from "./selection"
 import type { CarriedCard } from "./board-card"
-import { Icon, type IconName } from "./icons"
+import { Icon, type IconName, type ProgramIdentity } from "./icons"
 import { Intake } from "./intake"
 import { Loader } from "./loader"
 import { cx } from "./cx"
 import { FOCUS_RING, Press } from "./primitives"
-import { ProgramPicker } from "./program-menu"
+import { ProgramPicker, PROVIDER_FIELD_LABEL } from "./program-menu"
 import { useDismiss } from "./use-dismiss"
 import { useScreen } from "./screen"
 
@@ -116,15 +116,18 @@ export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePref
 
 /** The program a session started from this region's intake wears (AG-03).
  *  Present when the context declares an agent: the intake then draws the
- *  same provider picker a conversation has, defaulting to that agent.
- *  `programs` is the picker's read (`contexts.programs`); `bind` ties the
- *  dispatches the intake's submit makes to the picked program — a
- *  conversation the action spawns without naming one starts on it — and
- *  `bind(null)` unties them. */
+ *  same provider picker a conversation has, defaulting to that agent, by
+ *  the name and mark the snapshot carries for it. `programs` is the
+ *  picker's read (`contexts.programs`); `run` runs the intake's submit
+ *  with the dispatches it makes tied to the picked program — a
+ *  conversation the action spawns without naming one starts on it. The
+ *  tie holds for the submit's own synchronous run and nothing else: a
+ *  row's action pressed while the start is pending, another intake's
+ *  submit, and a submit that throws are never bound to this pick. */
 export type RegionStart = {
-  readonly agent: string
+  readonly agent: ProgramIdentity
   readonly programs: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
-  readonly bind: (program: string | null) => void
+  readonly run: <T>(program: string | null, submit: () => T) => T
 }
 
 /** A renderer-local command-center mode supplied by a view. Search is pure
@@ -572,16 +575,18 @@ export function RegionIntake({
     setRefusal(undefined)
     awaited.current = new Set(context.sessions.map((session) => session.id))
     /* The pick rides the dispatches this submit makes (AG-03), and only
-       those: bound before the view's submit runs, untied when it settles. */
-    start?.bind(program)
-    void onSubmit().then(
+       those: the view's submit runs inside the start's own run, so its
+       dispatches are bound and nothing else's is. A submit that throws
+       instead of answering is a refusal like any other. */
+    const answer = new Promise<unknown>((resolve) => {
+      resolve(start === undefined ? onSubmit() : start.run(program, onSubmit))
+    })
+    void answer.then(
       () => {
-        start?.bind(null)
         setPending(false)
         close()
       },
       (failure: unknown) => {
-        start?.bind(null)
         setPending(false)
         awaited.current = null
         /* A refusal is always printed (h8), even where the card already
@@ -592,15 +597,17 @@ export function RegionIntake({
     )
   }
   /* The provider picker (AG-03), first among the fields: the same trigger
-     and rows as a conversation's, over the station's catalog. On the phone
-     it is one of the form's rows. */
+     and rows as a conversation's, over the station's catalog, under the
+     word its accessible name and menu open with. On the phone it is one of
+     the form's rows, whole: the row is the press, and the menu hangs from
+     it. */
   const picker =
-    start === undefined ? null : (
-      <div className={cx("flex", phone ? "relative mx-4 h-11 items-center gap-[10px] border-b border-line text-[15px] text-ink" : "flex-col gap-[5px]")}>
-        <span className={phone ? "w-24 flex-none text-muted" : "text-meta font-medium text-muted"}>Program</span>
-        {/* On the phone the menu hangs from the row, not the trigger, so it
-            opens from the row's left edge and stays on the screen. */}
-        <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} anchored={!phone} />
+    start === undefined ? null : phone ? (
+      <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row />
+    ) : (
+      <div className="flex flex-col gap-[5px]">
+        <span className="text-meta font-medium text-muted">{PROVIDER_FIELD_LABEL}</span>
+        <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} />
       </div>
     )
   if (titleActions === undefined || titleActions === null || addsSessions === false) return null

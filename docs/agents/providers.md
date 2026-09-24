@@ -29,24 +29,32 @@ you choose.*
 Every way to start a session offers the same picker the Provider menu is
 (AG-03, Brian's ruling of 2026-09-23): the station's **+** (its
 new-session action), ⌘K's row for it, **Delegate…** from a shape on a
-board, and the phone's intake screen. The intake's first field, *Program*,
-is the picker: the program's mark and a chevron, wearing the station's
-declared `agent` until you pick another, with the name in the tooltip and
-the accessible name only. Opening it reads `contexts.programs` — the
-context's catalog judged for a session that does not exist yet, exactly as
-`sessions.programs` judges it for a conversation — so each row carries the
-same states as the table below, and a program you cannot start on is
-dimmed with its reason. Nothing is read until the picker opens, and every
-new intake starts on the station's agent again.
+board, and the phone's intake screen. The intake's first field,
+*Provider*, is the picker: the program's mark and a chevron, wearing the
+station's declared `agent` until you pick another, with the program's full
+name in the tooltip and the accessible name only (`Provider: Claude
+Code`). On the phone the whole row is the press, and the menu hangs from
+it. Opening it reads `contexts.programs` — the context's catalog judged
+for a session that does not exist yet, exactly as `sessions.programs`
+judges it for a conversation — so each row carries the same states as the
+table below, and a program you cannot start on is dimmed with its reason.
+Nothing is read until the picker opens, and every new intake starts on the
+station's agent again. A station with no view of its own gets the same
+picker: its + opens an intake holding the picker alone, when its
+new-session action needs no other input.
 
 A pick rides the start: the intake's submit runs the station's own action
 through `contexts.start` instead of `actions.<context>.<action>`, and a
 conversation that action spawns without naming a program starts on the one
-you picked. A spawn that names its own `program` keeps its word, and a
-terminal launch is untouched. A station that declares no `agent` gets no
-picker, since it offers nothing to pick. The board snapshot carries each
-context's declared agent as `agent`, which is how the picker is right from
-the first paint.
+you picked. The pick is tied to that submit's own run and nothing else —
+a row's action pressed while the start is pending is not a start. A spawn
+that names its own `program` keeps its word, and a terminal launch is
+untouched; a program the context does not offer is refused before the
+action runs. A station that declares no `agent` gets no picker, since it
+offers nothing to pick. The board snapshot carries each context's declared
+agent as `agent` with its name and, for an adapter that brought one, its
+mark (`agentLabel`, `agentIcon`, the same face a conversation's glance
+carries), which is how the picker is right from the first paint.
 
 ## A conversation is shown by its program's mark
 
@@ -77,10 +85,11 @@ a name the glance's own readers refuse.
 the Provider menu's rows by an exact list of keys, and this build adds keys
 to all three: every conversation's glance now carries `programLabel` (and
 `programIcon` when there is one), a switch note carries `switched`, and a
-program row carries `icon`. So an older desktop that joins a machine whose
-daemon runs this build refuses that machine's snapshot as soon as it holds
-one conversation, and refuses its transcript pages and Provider menu the
-same way. Builds compare by order (CS-04): the older desktop joins the newer
+program row carries `icon`, and a context that declares an agent carries
+`agent` with `agentLabel` (and `agentIcon`). So an older desktop that joins
+a machine whose daemon runs this build refuses that machine's snapshot as
+soon as it holds one conversation or one such context, and refuses its
+transcript pages and Provider menu the same way. Builds compare by order (CS-04): the older desktop joins the newer
 daemon as it stands rather than downgrading it, and the undecodable snapshot
 is a refusal: the machine shows its `reconnecting` frame and the daemon log
 carries CS-04's skew sentence naming both versions. The skew is shown, not

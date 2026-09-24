@@ -165,11 +165,18 @@ export const makeActionProcedureResolver = (
                 contextId: execution.caller.contextId,
               }
             : execution.caller.token,
-      ).catch(error => {
-        if (error instanceof ContextLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
-        throw error
-      })
+      ).catch(infrastructureIfPending)
   }
+}
+
+/** A context whose load is still pending is the daemon's own state, not
+ *  the caller's: the action route and `contexts.start` (which runs the
+ *  same action) both answer it as an infrastructure failure, a 500 that is
+ *  never retained, so a retry with the same invocation id runs the action
+ *  rather than replaying the pending refusal. */
+const infrastructureIfPending = (error: unknown): never => {
+  if (error instanceof ContextLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
+  throw error
 }
 
 /** `gateway.status`, `gateway.configure`, `devices.pair`, `devices.revoke`
@@ -718,7 +725,7 @@ export const buildProcedures = (options: {
       const action = expectString(body.action, "action")
       const program = expectString(body.program, "program")
       if (options.startAction === undefined) throw new Error("Context actions are unavailable on this daemon.")
-      return options.startAction(contextId, action, body.input ?? {}, program)
+      return options.startAction(contextId, action, body.input ?? {}, program).catch(infrastructureIfPending)
     },
     "host.release": async (input, execution) => {
       requireUser(execution)

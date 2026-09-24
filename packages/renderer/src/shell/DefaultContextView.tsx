@@ -13,9 +13,9 @@
 import type { ReactNode } from "react"
 
 import type { TendBoardSession } from "../../../protocol/src/client"
-import { ageOf, Chip, EmptyState, Link, Plate, Press, Refusal, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
+import { ageOf, Chip, EmptyState, Link, Plate, Press, Refusal, RegionIntake, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
 import { useNow } from "./clock"
-import { insideChildrenOf, sessionState } from "./sidebar-model"
+import { insideChildrenOf, primaryActionOf, sessionState } from "./sidebar-model"
 
 /** The pinned shape a view-less context may draw (§9). */
 export type DefaultRegionDraw = {
@@ -173,6 +173,24 @@ function ObjectRow({ item }: { readonly item: ItemReading }) {
   )
 }
 
+/** The view-less station's start (AG-03): where the station declares an
+ *  agent and its primary action needs no input, the + opens the same
+ *  intake every start does, holding the provider picker and nothing else,
+ *  so the session starts on the program picked. Without an agent there is
+ *  nothing to pick, and the shell runs the action bare as before; an
+ *  action that needs input has no view to ask for it, and the shell says
+ *  so. */
+function DefaultStart() {
+  const { context, dispatch, start } = useRuntime()
+  const primary = primaryActionOf(context)
+  if (start === undefined || dispatch === undefined || primary === undefined || primary.takesInput) return null
+  return (
+    <RegionIntake label={primary.title} submitLabel={primary.title} onSubmit={() => dispatch(primary.name, {})}>
+      {null}
+    </RegionIntake>
+  )
+}
+
 export function DefaultContextView({ now: given }: { readonly now?: number }) {
   /* The rows' ages tick with the shell's clock (ledger 210 #11); a caller
      may still pin the stamp. */
@@ -180,6 +198,7 @@ export function DefaultContextView({ now: given }: { readonly now?: number }) {
   const now = given ?? ticking
   const { context, stage } = useRuntime()
   const reading = readRegionDraw(context.draw ?? null)
+  const startIntake = <DefaultStart />
   /* A child folds into the parent standing in the SAME list; one whose
      parent is not on this list keeps its own row, so nothing is hidden. */
   const rows = (sessions: readonly TendBoardSession[]): ReactNode => {
@@ -202,12 +221,17 @@ export function DefaultContextView({ now: given }: { readonly now?: number }) {
       .flatMap((session) => rendered.has(session.id) ? [] : [<Row key={session.id} {...nestedRowOf(session)} />])
   }
   if (reading === null) {
-    return context.sessions.length === 0 ? (
-      <EmptyState icon="leaf">No sessions</EmptyState>
-    ) : (
-      <div className="px-2 pb-2 pt-1" data-default-view="">
-        {rows(context.sessions)}
-      </div>
+    return (
+      <>
+        {startIntake}
+        {context.sessions.length === 0 ? (
+          <EmptyState icon="leaf">No sessions</EmptyState>
+        ) : (
+          <div className="px-2 pb-2 pt-1" data-default-view="">
+            {rows(context.sessions)}
+          </div>
+        )}
+      </>
     )
   }
   const placed = new Set<string>()
@@ -217,6 +241,7 @@ export function DefaultContextView({ now: given }: { readonly now?: number }) {
   const bySession = new Map(context.sessions.map((session) => [session.id, session] as const))
   return (
     <div className="px-2 pb-2 pt-1" data-default-view="">
+      {startIntake}
       {reading.note === undefined ? null : <p className="m-0 px-[10px] py-2 text-meta text-muted">{reading.note}</p>}
       {reading.sections.map((section, index) => (
         <div key={section.label ?? index} data-plate={section.label ?? index}>

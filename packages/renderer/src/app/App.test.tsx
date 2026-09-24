@@ -702,6 +702,7 @@ describe("a context's own view", () => {
         {
           ...aContext("planner", "Planner", []),
           agent: "pi",
+          agentLabel: "Pi",
           view: { href: "/v1/views/planner/addfp", fingerprint: "addfp" },
         },
       ]),
@@ -731,9 +732,10 @@ describe("a context's own view", () => {
         fireEvent.click(add)
     expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
     expect(view.getByText("choices")).toBeDefined()
-    /* The same picker a conversation has, wearing the station's agent; the
-       missing program is blocked with its reason. */
-    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    /* The same picker a conversation has, wearing the station's agent by
+       its name from the snapshot; the missing program is blocked with its
+       reason. */
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
     await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true"))
     expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("Codex is not installed.")
   })

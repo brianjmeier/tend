@@ -434,6 +434,40 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toContain("claude-board")
   })
 
+  test("a view-less station that declares an agent starts through the same provider picker every start has: its + opens the default interior's intake, and the pick rides the start (AG-03)", async () => {
+    const dispatched: Array<{ action: string; input: object; start: { program: string } | undefined }> = []
+    const state = world()
+    const station = context("claude-board", "Claude board", [], {
+      agent: "claude-code",
+      agentLabel: "Claude Code",
+      actions: [{ name: "new-conversation", title: "New conversation", primary: true, takesInput: false }],
+    })
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [...state.snapshot!.contexts, station] } }, {
+      dispatchAction: async (_contextId, action, input, start) => {
+        dispatched.push({ action, input, start })
+        return {}
+      },
+      contextPrograms: async () => ({
+        currentProgram: "claude-code",
+        programs: [
+          { id: "pi", label: "Pi", state: "ready", available: true },
+          { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+        ],
+      }),
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(view.getByRole("button", { name: "Add to Claude board" }))
+    /* Nothing ran bare: the intake opened instead, holding the picker on
+       the station's agent, named from the snapshot. */
+    const intake = await view.findByRole("dialog", { name: "New conversation" })
+    expect(dispatched).toEqual([])
+    fireEvent.click(within(intake).getByRole("button", { name: "Provider: Claude Code" }))
+    fireEvent.click(await within(intake).findByRole("menuitemradio", { name: "Pi" }))
+    fireEvent.click(within(intake).getByRole("button", { name: "New conversation" }))
+    await waitFor(() => expect(dispatched).toEqual([{ action: "new-conversation", input: {}, start: { program: "pi" } }]))
+    expect(tabIds(view)).toContain("claude-board")
+  })
+
   test("a view-less station's + shows the action's refusal, never swallows it", async () => {
     const client = viewless(async () => {
       throw new Error("Claude Code is not installed on this machine.")
@@ -774,7 +808,7 @@ describe("the sidebar and the panes", () => {
     const workers = state.snapshot!.contexts[0]!
     const owner = { ...workers.sessions[0]!, conversation: { ...workers.sessions[0]!.conversation!, boards: { proof: { name: "diagram-proof", revision: 2, selection: ["c1"], shapes: [{ id: "c1", kind: "rect" as const, x: 0, y: 0, w: 200, h: 96, text: "rank by project" }] } } } }
     const contexts = [
-      { ...workers, agent: "pi", sessions: [owner, ...workers.sessions.slice(1)], view: { href: "/v1/views/workers/intakefp", fingerprint: "intakefp" } },
+      { ...workers, agent: "pi", agentLabel: "Pi", sessions: [owner, ...workers.sessions.slice(1)], view: { href: "/v1/views/workers/intakefp", fingerprint: "intakefp" } },
       ...state.snapshot!.contexts.slice(1),
     ]
     /* The context's view, as production has it: `present` is the view's own
@@ -811,7 +845,7 @@ describe("the sidebar and the panes", () => {
     /* Delegate… offers the same provider picker every start does (AG-03),
        wearing the station's agent. */
     const picker = view.getByRole("dialog", { name: "New worker" }).querySelector("[data-start-picker] button")
-    expect(picker?.getAttribute("aria-label")).toBe("Provider: pi")
+    expect(picker?.getAttribute("aria-label")).toBe("Provider: Pi")
     expect(picker?.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("pi")
     /* The drawing is untouched: the shape stays selected and unlinked. */
     expect(view.container.querySelector("[data-link-chip]")).toBeNull()

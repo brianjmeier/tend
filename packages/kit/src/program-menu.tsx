@@ -21,6 +21,11 @@
  * overlapping. Closing, unmounting, hiding the surface or changing what the
  * rows are for aborts the read and clears its timer, and a late answer is
  * dropped rather than painted.
+ *
+ * The open menu keeps the overlays' focus contract (`use-dismiss.ts`): a
+ * pick or Esc that leaves focus on nothing hands it back to the trigger
+ * that opened the menu, so the keyboard never drops to the body inside an
+ * intake; a press elsewhere keeps the focus it took.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
@@ -29,7 +34,7 @@ import type { ConversationProgram, ConversationProgramsAnswer } from "../../tend
 import { cx } from "./cx"
 import { Icon, ProgramMark, programNameOf, type ProgramIdentity } from "./icons"
 import { FOCUS_RING } from "./primitives"
-import { useDismiss } from "./use-dismiss"
+import { useDismiss, useRestoreFocus } from "./use-dismiss"
 
 /** How long after a settled read the next one is scheduled while open. */
 export const PROVIDER_REFRESH_MS = 5_000
@@ -143,17 +148,26 @@ export const faceOfRow = (rows: readonly ConversationProgram[], id: string): Pro
   return row === undefined ? { program: id } : { program: row.id, label: row.label, icon: row.icon }
 }
 
+/** The field's visible word wherever the picker is a form's field: the
+ *  same word the trigger's accessible name and the menu open with, so a
+ *  screen reader and a voice command meet one name. */
+export const PROVIDER_FIELD_LABEL = "Provider"
+
 /** The trigger: the program's mark and a chevron, in the same 24px box as
  *  the model and effort presses beside it on a composer — on the phone
  *  too. Its name (`Provider: <name>`) and tooltip carry the program's name;
  *  nothing else does. Blocked with `aria-disabled` while `blocked`, still
- *  focusable, a press opening nothing. */
+ *  focusable, a press opening nothing. As a phone form's `row` it is the
+ *  whole 44px line — the field's word, the mark, a chevron — the target
+ *  every other choice row of the form is (G6), never a chip beside a dead
+ *  label. */
 export function ProgramTrigger({
   face,
   open,
   blocked = false,
   describedBy,
   onPress,
+  row = false,
 }: {
   readonly face: ProgramIdentity
   readonly open: boolean
@@ -161,6 +175,7 @@ export function ProgramTrigger({
   /** The id of the visible text saying why the trigger is blocked. */
   readonly describedBy?: string
   readonly onPress: () => void
+  readonly row?: boolean
 }) {
   const name = programNameOf(face)
   return (
@@ -168,13 +183,15 @@ export function ProgramTrigger({
       type="button"
       aria-haspopup="menu"
       aria-expanded={open}
-      aria-label={`Provider: ${name}`}
+      aria-label={`${PROVIDER_FIELD_LABEL}: ${name}`}
       aria-disabled={blocked || undefined}
       aria-describedby={blocked ? describedBy : undefined}
       title={name}
       className={cx(
-        "flex h-6 shrink-0 cursor-pointer items-center gap-[2px] rounded-chip border-0 bg-transparent px-[6px] text-meta text-muted hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
-        open && "bg-selected",
+        row
+          ? "flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 text-left text-[15px] text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          : "flex h-6 shrink-0 cursor-pointer items-center gap-[2px] rounded-chip border-0 bg-transparent px-[6px] text-meta text-muted hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+        open && !row && "bg-selected",
         FOCUS_RING,
       )}
       onClick={() => {
@@ -182,8 +199,15 @@ export function ProgramTrigger({
         onPress()
       }}
     >
+      {row ? <span className="w-24 flex-none text-muted">{PROVIDER_FIELD_LABEL}</span> : null}
       <ProgramMark program={face.program} label={name} icon={face.icon} size={14} />
-      <Icon name="chevron_d" size={10} />
+      {row ? (
+        <span className="ml-auto text-faint">
+          <Icon name="chevron_r" size={14} />
+        </span>
+      ) : (
+        <Icon name="chevron_d" size={10} />
+      )}
     </button>
   )
 }
@@ -209,10 +233,13 @@ export function ProgramMenu({
   readonly onChoose: (row: ConversationProgram) => void
   readonly children?: ReactNode
 }) {
+  /* Leaving with focus on nothing (a chosen row unmounted, Esc from a row)
+     hands it back to the trigger that opened the menu. */
+  useRestoreFocus()
   return (
     <div
       role="menu"
-      aria-label="Provider"
+      aria-label={PROVIDER_FIELD_LABEL}
       className={cx(
         "absolute left-0 z-[3] w-[300px] rounded-menu bg-surface p-1 shadow-pop",
         placement === "above" ? "bottom-full mb-1" : "top-full mt-1",
@@ -265,9 +292,11 @@ export function ProgramMenu({
 /**
  * The picker a session starts from (AG-03): the same trigger and rows as
  * the conversation's Provider menu, over the context's catalog. It wears
- * the station's declared agent until a program is picked, and the pick is
- * the caller's to carry — nothing here starts anything. The rows are read
- * while the menu is open, exactly as the conversation's are.
+ * the station's declared agent — by the name and mark the snapshot
+ * carries for it, before any read, as a conversation's control wears its
+ * glance — until a program is picked, and the pick is the caller's to
+ * carry: nothing here starts anything. The rows are read while the menu
+ * is open, exactly as the conversation's are.
  */
 export function ProgramPicker({
   contextId,
@@ -277,21 +306,21 @@ export function ProgramPicker({
   load,
   intervalMs,
   timers,
-  anchored = true,
+  row = false,
 }: {
   readonly contextId: string
-  /** The station's declared agent — the default. */
-  readonly agent: string
+  /** The station's declared agent — the default — with its face. */
+  readonly agent: ProgramIdentity
   /** The picked program, or null for the default. */
   readonly value: string | null
   readonly onPick: (program: string) => void
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly intervalMs?: number
   readonly timers?: ProgramMenuTimers
-  /** Whether the menu hangs from the trigger (the default) or from the
-   *  nearest positioned ancestor — a phone's form row, so a 300px menu
-   *  opens from the row's left edge rather than off the screen. */
-  readonly anchored?: boolean
+  /** A phone form's row: the picker is the whole 44px line and the menu
+   *  hangs from that line, so a 300px menu opens from the row's left edge
+   *  and stays on a 390px screen, rather than from a chip past its label. */
+  readonly row?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const container = useRef<HTMLDivElement | null>(null)
@@ -308,11 +337,23 @@ export function ProgramPicker({
     (target) => target instanceof Node && (container.current?.contains(target) ?? false),
     () => setOpen(false),
   )
-  const currentId = value ?? agent
-  const face = faceOfRow(availability.rows, currentId)
+  const currentId = value ?? agent.program
+  /* The face the trigger wears: the read's row for the current program
+     once there is one; before any read, the station's agent as the
+     snapshot names it, or a pick by its id alone. */
+  const face =
+    availability.rows.some((candidate) => candidate.id === currentId)
+      ? faceOfRow(availability.rows, currentId)
+      : value === null
+        ? agent
+        : { program: value }
   return (
-    <div ref={container} className={cx("flex shrink-0 items-center", anchored ? "relative" : "static")} data-start-picker={contextId}>
-      <ProgramTrigger face={face} open={open} onPress={() => setOpen((held) => !held)} />
+    <div
+      ref={container}
+      className={cx("relative flex items-center", row ? "mx-4 h-11 border-b border-line" : "shrink-0")}
+      data-start-picker={contextId}
+    >
+      <ProgramTrigger face={face} open={open} row={row} onPress={() => setOpen((held) => !held)} />
       {open ? (
         <ProgramMenu
           rows={availability.rows}

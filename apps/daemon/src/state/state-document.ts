@@ -23,6 +23,7 @@
 
 import { normalize } from "node:path"
 import {
+  CONTEXT_AGENT_FACE_KEYS,
   CONVERSATION_DRAFT_MAX_BYTES,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -42,7 +43,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentFace, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type ContextRequestOutcome, type MessageAuthor, type SessionMessage, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
@@ -480,6 +481,10 @@ export type ContextRecord = {
    *  conversation starts on unless its start names another. Absent when
    *  the definition declares no agent. */
   agent?: string
+  /** That program's face beside its id, as `programFaceOf` keeps a
+   *  conversation's: its name one glance line, and an authored mark. */
+  agentLabel?: string
+  agentIcon?: string
   /** The context's region draw — opaque. */
   draw: unknown
   view: { href: string; fingerprint: string } | null
@@ -634,6 +639,8 @@ export type WireContext = {
   icon?: string
   actions?: ContextActionFacts[]
   agent?: string
+  agentLabel?: string
+  agentIcon?: string
   draw: unknown
   view: { href: string; fingerprint: string } | null
   pendingVersion: { fingerprint: string } | null
@@ -727,6 +734,20 @@ export const programFaceOf = (
   }
 }
 
+/** What a context's record keeps of its declared agent (AG-03): the id,
+ *  and the same face a conversation on that program would wear — so the
+ *  start picker's trigger and the conversation's control agree. */
+export const declaredAgentOf = (
+  program: Pick<AgentProgram, "id" | "label" | "icon">,
+): Pick<ContextRecord, "agent" | "agentLabel" | "agentIcon"> => {
+  const face = programFaceOf(program)
+  return {
+    agent: program.id,
+    ...(face.programLabel === undefined ? {} : { agentLabel: face.programLabel }),
+    ...(face.programIcon === undefined ? {} : { agentIcon: face.programIcon }),
+  }
+}
+
 export const projectContext = (context: ContextRecord): WireContext => ({
   id: context.id,
   title: context.title,
@@ -739,6 +760,8 @@ export const projectContext = (context: ContextRecord): WireContext => ({
     ? {}
     : { actions: context.actions.map((action) => ({ ...action })) }),
   ...(context.agent === undefined ? {} : { agent: context.agent }),
+  ...(context.agentLabel === undefined ? {} : { agentLabel: context.agentLabel }),
+  ...(context.agentIcon === undefined ? {} : { agentIcon: context.agentIcon }),
   draw: context.draw,
   view: context.view === null ? null : { ...context.view },
   pendingVersion:
@@ -1614,7 +1637,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", "ownerSessionId"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", ...CONTEXT_AGENT_FACE_KEYS, "ownerSessionId"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1642,6 +1665,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
     ...(Object.hasOwn(record, "agent")
       ? { agent: expectProgramId(record.agent, `${where}.agent`) }
       : {}),
+    ...decodeAgentFace(record, where, refuse),
     ...(Object.hasOwn(record, "ownerSessionId")
       ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) }
       : {}),

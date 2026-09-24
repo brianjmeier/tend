@@ -9,7 +9,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -399,7 +399,7 @@ describe("RegionView", () => {
         }
       },
     }
-    const context = aContext("start-picker", "fp1", { agent: "pi" })
+    const context = aContext("start-picker", "fp1", { agent: "pi", agentLabel: "Pi" })
     function Host() {
       const [slot, setSlot] = useState<HTMLElement | null>(null)
       return (
@@ -413,9 +413,9 @@ describe("RegionView", () => {
     await waitFor(() => expect(view.getByRole("button", { name: "New chat" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "New chat" }))
     /* Nothing is read until the picker opens; the trigger already wears the
-       declared agent from the snapshot. */
+       declared agent from the snapshot, by its name. */
     expect(reads).toEqual([])
-    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
     await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Claude Code" })).toBeDefined())
     expect(reads).toEqual(["start-picker"])
     fireEvent.click(view.getByRole("menuitemradio", { name: "Claude Code" }))
@@ -428,6 +428,72 @@ describe("RegionView", () => {
     fireEvent.click(view.getByRole("button", { name: "Start" }))
     await waitFor(() => expect(dispatched).toHaveLength(2))
     expect(dispatched[1]?.start).toBeUndefined()
+  })
+
+  test("the pick rides the submit's own dispatches alone: a row's action pressed while the start is pending, and any dispatch after a submit that threw, carry no start (AG-03)", async () => {
+    const dispatched: Array<{ action: string; start: { program: string } | undefined }> = []
+    let settle: (() => void) | undefined
+    const client: Parameters<typeof RegionView>[0]["client"] = {
+      fetchViewBundle: () =>
+        Promise.resolve(
+          globalsReactSource(
+            `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
+             export default (props) => runtime.createElement("div", null,
+               runtime.createElement(ui.RegionIntake,
+                 { label: "New chat", submitLabel: "Start", onSubmit: () => props.dispatch("chat", {}) },
+                 runtime.createElement("p", null, "fields")),
+               runtime.createElement(ui.RegionIntake,
+                 { label: "New plan", submitLabel: "Plan", onSubmit: () => { throw new Error("The plan is empty.") } },
+                 runtime.createElement("p", null, "plan fields")),
+               runtime.createElement("button", { type: "button", onClick: () => props.dispatch("stop", {}) }, "Stop"))`,
+          ),
+        ),
+      dispatchAction: (_contextId, action, _input, start) => {
+        dispatched.push({ action, start })
+        return action === "chat" ? new Promise((resolve) => { settle = () => resolve({}) }) : Promise.resolve({})
+      },
+      contextPrograms: async () => ({
+        currentProgram: "pi",
+        programs: [
+          { id: "pi", label: "Pi", state: "ready", available: true },
+          { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+        ],
+      }),
+    }
+    const context = aContext("scoped-start", "fp1", { agent: "pi", agentLabel: "Pi" })
+    function Host() {
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      return (
+        <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+          <span data-title-actions-for="scoped-start" ref={setSlot} />
+          <RegionView context={context} client={client} revision={1} titleActions={slot} addsSessions />
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Host />)
+    await waitFor(() => expect(view.getByRole("button", { name: "New chat" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "New chat" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(view.getByRole("button", { name: "Start" }))
+    await waitFor(() => expect(dispatched).toHaveLength(1))
+    expect(dispatched[0]).toEqual({ action: "chat", start: { program: "claude-code" } })
+    /* The start is still pending; a row's action is not a start. */
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(dispatched).toHaveLength(2))
+    expect(dispatched[1]).toEqual({ action: "stop", start: undefined })
+    settle?.()
+    /* The second intake's submit throws before it dispatches; the pick it
+       was handed leaves with it, and the refusal prints. */
+    fireEvent.click(view.getByRole("button", { name: "New plan" }))
+    const plan = view.getByRole("dialog", { name: "New plan" })
+    fireEvent.click(within(plan).getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await within(plan).findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    await waitFor(() => expect(view.getByText("The plan is empty.")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(dispatched).toHaveLength(3))
+    expect(dispatched[2]).toEqual({ action: "stop", start: undefined })
   })
 
   test("the view runtime offers configuration application", async () => {

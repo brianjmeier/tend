@@ -42,6 +42,15 @@ test("a context's declared agent rides the snapshot as a program id (AG-03); an 
   expect("agent" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
   expect(decodeOne(wireContext({ agent: "" })).snapshots).toEqual([])
   expect(decodeOne(wireContext({ agent: 7 })).snapshots).toEqual([])
+  /* The agent's face beside its id — its name and an authored mark — so
+     the start picker wears it before any read; a face without the id, a
+     name that is not one glance line and a mark that is not path data
+     refuse the frame. */
+  const face = { agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" }
+  expect(decodeOne(wireContext(face)).snapshots[0]?.contexts[0]).toMatchObject(face)
+  expect(decodeOne(wireContext({ agentLabel: "Acme agent" })).snapshots).toEqual([])
+  expect(decodeOne(wireContext({ agent: "acme-agent", agentLabel: "Acme\nagent" })).snapshots).toEqual([])
+  expect(decodeOne(wireContext({ agent: "acme-agent", agentIcon: "<svg/>" })).snapshots).toEqual([])
 })
 
 test("a context's owner rides the snapshot as its session id; a non-string owner refuses the frame", () => {

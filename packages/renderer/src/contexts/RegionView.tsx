@@ -170,19 +170,24 @@ export const noStage: RegionStage = {
 
 /**
  * A region's dispatcher and its start picker's hands (AG-03). The context's
- * declared agent makes the picker: its rows are `contexts.programs`, and
- * `bind` ties the dispatches an intake's submit makes to the picked
- * program — read at each call, so the view's own `dispatch` needs no
- * re-render to carry it — until `bind(null)`. A context declaring no agent
- * gets the plain dispatcher and no picker.
+ * declared agent makes the picker, wearing the name and mark the snapshot
+ * carries for it: its rows are `contexts.programs`, and `run` ties the
+ * dispatches an intake's submit makes to the picked program — read at each
+ * call, so the view's own `dispatch` needs no re-render to carry it — for
+ * the submit's own run alone. A context declaring no agent gets the plain
+ * dispatcher and no picker.
  */
 export const useRegionStart = (
-  context: Pick<TendBoardStation, "id" | "agent">,
+  context: Pick<TendBoardStation, "id" | "agent" | "agentLabel" | "agentIcon">,
   client: Pick<TendClientPort, "dispatchAction" | "contextPrograms">,
 ): { readonly dispatch: RegionProps["dispatch"]; readonly start: RegionStart | undefined } => {
+  /* The pick a submit's dispatches ride: set for the submit's own
+     synchronous run and restored as it returns, so nothing dispatched
+     outside that run — a row's action while the start is pending, another
+     intake, a later dispatch after a submit that threw — wears it. */
   const bound = useRef<string | null>(null)
   const contextId = context.id
-  const agent = context.agent
+  const { agent, agentLabel, agentIcon } = context
   const dispatch = useCallback<RegionProps["dispatch"]>(
     (action, input) =>
       client.dispatchAction(contextId, action, input, bound.current === null ? undefined : { program: bound.current }),
@@ -193,13 +198,23 @@ export const useRegionStart = (
       agent === undefined
         ? undefined
         : {
-            agent,
+            agent: {
+              program: agent,
+              ...(agentLabel === undefined ? {} : { label: agentLabel }),
+              ...(agentIcon === undefined ? {} : { icon: agentIcon }),
+            },
             programs: (signal) => client.contextPrograms(contextId, signal),
-            bind: (program) => {
+            run: (program, submit) => {
+              const held = bound.current
               bound.current = program
+              try {
+                return submit()
+              } finally {
+                bound.current = held
+              }
             },
           },
-    [agent, client, contextId],
+    [agent, agentLabel, agentIcon, client, contextId],
   )
   return { dispatch, start }
 }

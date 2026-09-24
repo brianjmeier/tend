@@ -1320,6 +1320,18 @@ test("an authored action's pending context publication remains infrastructure-pe
   await expect(resolve("actions.author.publish")!({})).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
 })
 
+test("contexts.start answers a pending context publication as the action route does — infrastructure, never a retained refusal (AG-03)", async () => {
+  const { ContextLoadPendingError } = await import("../contexts/context-load")
+  const { ProcedureInfrastructureFailure } = await import("./daemon-server")
+  const { writer, procedures } = await openWorld({
+    startAction: async () => { throw new ContextLoadPendingError("publication pending") },
+  })
+  await expect(
+    procedures["contexts.start"]({ contextId: "workers", action: "delegate", program: "pi" }),
+  ).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
+  await runtime.dispose(); await writer.close()
+})
+
 describe("connections.rearm", () => {
   test("starts every redial over for the reason given, to the desktop user alone", async () => {
     const rearmed: string[] = []

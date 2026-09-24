@@ -2386,45 +2386,66 @@ describe("the walking skeleton", () => {
     )
   })
 
-  test("a context declaring an agent records it on the board, and a start through its action binds the conversation it spawns to the picked program from the machine's catalog (AG-03)", async () => {
+  test("a context declaring an agent records it on the board with its face, and a start through its action binds the conversation it spawns to the picked program from the machine's catalog (AG-03)", async () => {
     const { contextsRoot, writer, host, sessions } = await openWorld()
-    await writeContextDirectory(
-      contextsRoot,
-      "chats",
-      `
-      import { defineContext, local, type Terminal } from "tend"
-      import { pi } from "tend/agents"
-      const terminal: Terminal = {
-        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
-        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
-      }
-      export default defineContext({
-        id: "chats", title: "Chats", machine: local({ terminal, agent: pi() }),
-        actions: {
-          chat: {
-            description: "Start a conversation", input: {},
-            async run(tend) { return tend.sessions.spawn({ displayName: "Chat", conversation: {} }) },
+    /* An authored program as the station's agent, with its own name and
+       mark: the board carries both, so the start picker wears them before
+       any read (the same face a conversation on it would wear). The
+       action prepares something before it spawns — as Workers prepares a
+       workspace — so a refused start must refuse before the action runs. */
+    const prepared = Symbol.for("ag03-prepared")
+    Reflect.set(globalThis, prepared, 0)
+    try {
+      await writeContextDirectory(
+        contextsRoot,
+        "chats",
+        `
+        import { defineContext, local, type Terminal } from "tend"
+        import { pi } from "tend/agents"
+        const terminal: Terminal = {
+          id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+          kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+        }
+        const acme = { ...pi(), id: "acme-agent", label: "Acme agent", icon: "M12 3 L22 20 L2 20 Z" }
+        export default defineContext({
+          id: "chats", title: "Chats", machine: local({ terminal, agent: acme }),
+          actions: {
+            chat: {
+              description: "Start a conversation", input: {},
+              async run(tend) {
+                const symbol = Symbol.for("ag03-prepared")
+                Reflect.set(globalThis, symbol, (Reflect.get(globalThis, symbol) ?? 0) + 1)
+                return tend.sessions.spawn({ displayName: "Chat", conversation: {} })
+              },
+            },
           },
+        })
+        `,
+      )
+      await host.tick()
+      const face = { agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" }
+      expect(writer.current().contexts.find((context) => context.id === "chats")).toMatchObject(face)
+      expect(host.declaredFacts("chats")?.agent).toBe("acme-agent")
+      const spawned: string[] = []
+      sessions.wireConversations({
+        spawnInto: async (_contextId: string, input: { program: { id: string } }) => {
+          spawned.push(input.program.id)
+          return { id: `conv-${spawned.length}` }
         },
-      })
-      `,
-    )
-    await host.tick()
-    expect(writer.current().contexts.find((context) => context.id === "chats")?.agent).toBe("pi")
-    expect(host.declaredFacts("chats")?.agent).toBe("pi")
-    const spawned: string[] = []
-    sessions.wireConversations({
-      spawnInto: async (_contextId: string, input: { program: { id: string } }) => {
-        spawned.push(input.program.id)
-        return { id: `conv-${spawned.length}` }
-      },
-    } as never)
-    expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1" })
-    expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex" })).toEqual({ id: "conv-2" })
-    await expect(host.invokeAction("chats", "chat", {}, undefined, { program: "kimi" })).rejects.toThrow(
-      'The context "chats" does not offer a program "kimi".',
-    )
-    expect(spawned).toEqual(["pi", "codex"])
+      } as never)
+      expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1" })
+      expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex" })).toEqual({ id: "conv-2" })
+      expect(Reflect.get(globalThis, prepared)).toBe(2)
+      /* A program the context does not offer refuses before the action
+         prepares anything: nothing runs, nothing spawns. */
+      await expect(host.invokeAction("chats", "chat", {}, undefined, { program: "kimi" })).rejects.toThrow(
+        'The context "chats" does not offer a program "kimi".',
+      )
+      expect(Reflect.get(globalThis, prepared)).toBe(2)
+      expect(spawned).toEqual(["acme-agent", "codex"])
+    } finally {
+      Reflect.deleteProperty(globalThis, prepared)
+    }
   })
 
   test("old actions keep dispatching until reload, then the new action answers", async () => {

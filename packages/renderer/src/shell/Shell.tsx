@@ -602,11 +602,12 @@ export function Shell({
      stands (codex). */
   /* A station's + (the sidebar's, ⌘K's primary row): its page opens and
      its primary action starts. A view's own RegionIntake takes the request
-     and asks what it needs. A station with no view of its own has no
-     intake to take it (the default interior draws none), so a primary
-     action that needs no input runs bare — as ⌘K runs any such verb — and
-     one that needs a form says why nothing can ask for it. A refusal is
-     always shown (CH-09). */
+     and asks what it needs. A station with no view of its own has no form
+     of its own, so a primary action that needs one says why nothing can
+     ask for it; one that needs no input starts through the default
+     interior's start intake — the provider picker alone — where the
+     station declares an agent (AG-03), and runs bare where it declares
+     none, as ⌘K runs any such verb. A refusal is always shown (CH-09). */
   const startPrimary = (contextId: string): void => {
     const context = contexts.find((candidate) => candidate.id === contextId)
     const primary = context === undefined ? undefined : primaryActionOf(context)
@@ -616,6 +617,10 @@ export function Shell({
     }
     if (primary.takesInput) {
       toast(`"${primary.title}" needs input, and ${context.title} has no view of its own to ask for it.`)
+      return
+    }
+    if (context.agent !== undefined) {
+      requestIntake(contextId)
       return
     }
     void client.dispatchAction(contextId, primary.name, {}).catch(refuse)

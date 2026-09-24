@@ -17,6 +17,7 @@ import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_B
 import { decodeBoards } from "../../../boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../boards/src/board-hands"
 import {
+  CONTEXT_AGENT_FACE_KEYS,
   CONVERSATION_PROGRAM_FACE_KEYS,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -28,7 +29,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeAgentFace, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -286,7 +287,7 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions", "agent", "ownerSessionId", "requests"],
+    ["defaults", "boards", "icon", "actions", "agent", ...CONTEXT_AGENT_FACE_KEYS, "ownerSessionId", "requests"],
     where,
   )
   let defaults: TendBoardStation["defaults"]
@@ -379,6 +380,7 @@ const decodeContext = (value: unknown, where: string): TendBoardStation => {
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, `${where}.requests`, refuse) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeContextActions(record.actions, `${where}.actions`) } : {}),
     ...(Object.hasOwn(record, "agent") ? { agent: expectProgramId(record.agent, `${where}.agent`) } : {}),
+    ...decodeAgentFace(record, where, refuse),
   }
 }
 

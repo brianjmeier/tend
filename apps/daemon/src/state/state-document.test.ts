@@ -15,6 +15,7 @@ import {
   type RawLaunchSessionRecord,
   type SessionRecord,
   type StateDocument,
+  declaredAgentOf,
   projectContext,
 } from "./state-document"
 import { restoreStateDocument } from "./state-document-version"
@@ -1266,7 +1267,9 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
           ...workers,
           icon: "users",
           actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }],
-          agent: "pi",
+          agent: "acme-agent",
+          agentLabel: "Acme agent",
+          agentIcon: "M12 3 L22 20 L2 20 Z",
           sessions: [
             {
               ...workers.sessions[0]!,
@@ -1293,10 +1296,23 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     const wire = projectContext(extended.contexts[0]!)
     expect(wire.icon).toBe("users")
     expect(wire.actions).toEqual([{ name: "delegate", title: "New worker…", primary: true, takesInput: true }])
-    /* The declared agent (AG-03) rides as its program id, or not at all. */
-    expect(wire.agent).toBe("pi")
+    /* The declared agent (AG-03) rides as its program id with its name and
+       mark beside it — the face a conversation on it would wear — or not
+       at all; a face without an id, a name that is not one glance line and
+       a mark that is not path data refuse. */
+    expect(wire).toMatchObject({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })
     expect("agent" in projectContext(workers)).toBe(false)
-    expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...extended, contexts: [{ ...extended.contexts[0]!, agent: "" }] })))).toThrow(/contexts\[0\]\.agent must be a non-empty program id/)
+    expect("agentLabel" in projectContext(workers)).toBe(false)
+    const withContext = (patch: Record<string, unknown>) => {
+      const { agent: _agent, agentLabel: _label, agentIcon: _icon, ...bare } = extended.contexts[0]!
+      return JSON.parse(JSON.stringify({ ...extended, contexts: [{ ...bare, ...patch }] }))
+    }
+    expect(() => decodeStateDocument(withContext({ agent: "" }))).toThrow(/contexts\[0\]\.agent must be a non-empty program id/)
+    expect(() => decodeStateDocument(withContext({ agentLabel: "Acme agent" }))).toThrow(/contexts\[0\]\.agentLabel and contexts\[0\]\.agentIcon ride beside contexts\[0\]\.agent/)
+    expect(() => decodeStateDocument(withContext({ agent: "acme-agent", agentLabel: "Acme\nagent" }))).toThrow(/contexts\[0\]\.agentLabel must be one non-empty trimmed line/)
+    expect(() => decodeStateDocument(withContext({ agent: "acme-agent", agentIcon: "<svg/>" }))).toThrow(/contexts\[0\]\.agentIcon must be SVG path data/)
+    expect(declaredAgentOf({ id: "acme-agent", label: "  Acme   agent  ", icon: "M12 3 L22 20 L2 20 Z" })).toEqual({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })
+    expect(declaredAgentOf({ id: "pi" })).toEqual({ agent: "pi" })
     expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z" })
     expect(wire.sessions[1]?.parentId).toBe(workers.sessions[0]!.id)
     expect(projectSnapshot(extended).composer).toEqual({ recents: [{ provider: "litellm", modelId: "kimi" }] })

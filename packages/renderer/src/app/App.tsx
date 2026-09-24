@@ -270,6 +270,11 @@ function ContextRegion({
     openExternal: openExternalHref,
     dispatch,
     ...(start === undefined ? {} : { start }),
+    /* The shell's standing request for this context's intake (⌘K, the
+       sidebar's +): the default interior's own start intake takes it
+       where the station has no view of its own (AG-03). */
+    ...(stage.intakeRequest === undefined ? {} : { intakeRequest: stage.intakeRequest }),
+    ...(stage.consumeIntake === undefined ? {} : { consumeIntake: stage.consumeIntake }),
     ...(reloadContexts === undefined ? {} : { reloadContexts }),
     ...(applyContextConfiguration === undefined ? {} : { applyContextConfiguration }),
     stage,

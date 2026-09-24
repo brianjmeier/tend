@@ -342,18 +342,41 @@ const CATALOG: readonly ConversationProgram[] = [
 ]
 
 /** A region whose context declares an agent: the runtime lends the picker
- *  its read and the binding, and records every binding it is handed. */
-function WithStart({ children, bound }: { readonly children: ReactNode; readonly bound: Array<string | null> }) {
+ *  its read and the start's run, and records every program a run was
+ *  handed, then `null` as the run returned. `agent` is the station's
+ *  declared program as the snapshot names it. */
+function WithStart({
+  children,
+  bound,
+  agent = { program: "pi", label: "Pi" },
+}: {
+  readonly children: ReactNode
+  readonly bound: Array<string | null>
+  readonly agent?: RegionStart["agent"]
+}) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const start: RegionStart = {
-    agent: "pi",
+    agent,
     programs: async () => ({ currentProgram: "pi", programs: CATALOG }),
-    bind: (program) => {
+    run: (program, submit) => {
       bound.push(program)
+      try {
+        return submit()
+      } finally {
+        bound.push(null)
+      }
     },
   }
   return (
-    <TendViewProvider runtime={{ context: aContext({ agent: "pi" }), titleId: "context-title-0", titleActions: slot, addsSessions: true, start }}>
+    <TendViewProvider
+      runtime={{
+        context: aContext({ agent: agent.program, ...(agent.label === undefined ? {} : { agentLabel: agent.label }), ...(agent.icon === undefined ? {} : { agentIcon: agent.icon }) }),
+        titleId: "context-title-0",
+        titleActions: slot,
+        addsSessions: true,
+        start,
+      }}
+    >
       <span data-title-actions-for="workers" ref={setSlot} />
       {children}
     </TendViewProvider>
@@ -376,7 +399,7 @@ const phoneScreen = () => {
 }
 
 describe("the intake's provider picker (AG-03)", () => {
-  test("wears the station's agent by its mark before any read, and a submit without a pick binds nothing", async () => {
+  test("wears the station's agent by its mark, named by the snapshot before any read, and a submit without a pick runs on nothing", async () => {
     const bound: Array<string | null> = []
     const order: string[] = []
     const view = render(
@@ -394,11 +417,14 @@ describe("the intake's provider picker (AG-03)", () => {
       </WithStart>,
     )
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
-    expect(view.getByText("Program")).toBeDefined()
+    /* The field's word is the one the control and the menu answer to. */
+    expect(view.getByText("Provider")).toBeDefined()
+    expect(view.queryByText("Program")).toBeNull()
     /* Icon first (Brian, 2026-09-23): the trigger is the mark and a chevron;
-       the name is its tooltip and accessible name only. */
-    const trigger = view.getByRole("button", { name: "Provider: pi" })
-    expect(trigger.getAttribute("title")).toBe("pi")
+       the program's full name — not its id — is its tooltip and accessible
+       name, from the first paint, with nothing read. */
+    const trigger = view.getByRole("button", { name: "Provider: Pi" })
+    expect(trigger.getAttribute("title")).toBe("Pi")
     expect(trigger.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("pi")
     expect(trigger.textContent).toBe("")
     fireEvent.click(view.getByRole("button", { name: "Delegate" }))
@@ -406,7 +432,24 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(bound).toEqual([null, null])
   })
 
-  test("lists the station's catalog with the unavailable program blocked and its reason visible; a pick rides the submit's dispatches and is forgotten with the card", async () => {
+  test("an authored agent wears its own mark and name from the snapshot, before the menu has ever opened", () => {
+    const view = render(
+      <WithStart bound={[]} agent={{ program: "acme-agent", label: "Acme agent", icon: "M12 3 L22 20 L2 20 Z" }}>
+        <RegionIntake label="New chat" submitLabel="Start" onSubmit={() => Promise.resolve({})}>
+          <input aria-label="Name" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New chat" }))
+    const trigger = view.getByRole("button", { name: "Provider: Acme agent" })
+    expect(trigger.getAttribute("title")).toBe("Acme agent")
+    const mark = trigger.querySelector("[data-program-mark]")!
+    expect(mark.getAttribute("data-program-mark")).toBe("acme-agent")
+    expect(mark.getAttribute("data-mark")).toBe("path")
+    expect(mark.querySelector("path")?.getAttribute("d")).toBe("M12 3 L22 20 L2 20 Z")
+  })
+
+  test("lists the station's catalog with the unavailable program blocked and its reason visible; a pick rides the submit's own run and is forgotten with the card", async () => {
     const bound: Array<string | null> = []
     const order: string[] = []
     let submit: () => Promise<unknown> = () => Promise.resolve({})
@@ -418,7 +461,7 @@ describe("the intake's provider picker (AG-03)", () => {
       </WithStart>,
     )
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
-    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
     const menu = await view.findByRole("menu", { name: "Provider" })
     const rowNamed = (name: string) => view.getByRole("menuitemradio", { name })
     await waitFor(() => expect(rowNamed("Pi")).toBeDefined())
@@ -426,8 +469,8 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(rowNamed("Codex").getAttribute("aria-disabled")).toBe("true")
     expect(menu.textContent).toContain('Codex is not installed: "codex" is not on the launch PATH.')
     expect(rowNamed("Claude Code").getAttribute("aria-disabled")).toBeNull()
-    /* The read names the current program (its label, not its id); a
-       blocked row is pressed and nothing changes. */
+    /* The read agrees with the snapshot's name; a blocked row is pressed
+       and nothing changes. */
     expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
     fireEvent.click(rowNamed("Codex"))
     expect(view.getByRole("menu", { name: "Provider" })).toBeDefined()
@@ -436,9 +479,8 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(view.queryByRole("menu")).toBeNull()
     const picked = view.getByRole("button", { name: "Provider: Claude Code" })
     expect(picked.querySelector("[data-program-mark]")?.getAttribute("data-program-mark")).toBe("claude-code")
-    /* The pick is bound before the view's submit runs and untied once it
-       settles — a refusal unties it too, and keeps the pick on the open
-       card. */
+    /* The pick is bound for the view's submit's own run and no longer —
+       a refusal keeps the pick on the open card. */
     submit = () => {
       order.push(`submit:${String(bound.at(-1))}`)
       return Promise.reject(new Error("The clone is busy."))
@@ -458,7 +500,61 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(bound).toEqual(["claude-code", null, "claude-code", null])
     /* The next intake starts on the station's agent again. */
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
-    expect(view.getByRole("button", { name: "Provider: pi" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Provider: Pi" })).toBeDefined()
+  })
+
+  test("a submit that throws instead of answering is a refusal, and its pick is untied as it returns", async () => {
+    const bound: Array<string | null> = []
+    const view = render(
+      <WithStart bound={bound}>
+        <RegionIntake
+          label="New worker"
+          submitLabel="Delegate"
+          onSubmit={() => {
+            throw new Error("The goal is empty.")
+          }}
+        >
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    await waitFor(() => expect(view.getByText("The goal is empty.")).toBeDefined())
+    expect(bound).toEqual(["claude-code", null])
+    /* The card stands, ready for another try. */
+    expect(view.getByRole("button", { name: "Delegate" })).toBeDefined()
+  })
+
+  test("a pick or Esc hands focus back to the trigger, never to the body of the open intake", async () => {
+    const view = render(
+      <WithStart bound={[]}>
+        <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve({})}>
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    const trigger = view.getByRole("button", { name: "Provider: Pi" })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const row = await view.findByRole("menuitemradio", { name: "Claude Code" })
+    row.focus()
+    fireEvent.click(row)
+    expect(view.queryByRole("menu")).toBeNull()
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "Provider: Claude Code" }))
+
+    const picked = view.getByRole("button", { name: "Provider: Claude Code" })
+    fireEvent.click(picked)
+    const pi = await view.findByRole("menuitemradio", { name: "Pi" })
+    pi.focus()
+    fireEvent.keyDown(pi, { key: "Escape" })
+    expect(view.queryByRole("menu")).toBeNull()
+    /* Esc closed the menu alone: the intake still stands. */
+    expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()
+    expect(document.activeElement).toBe(picked)
   })
 
   test("a context declaring no agent gets no picker", () => {
@@ -471,11 +567,11 @@ describe("the intake's provider picker (AG-03)", () => {
     )
     fireEvent.click(view.getByRole("button", { name: "Open shell" }))
     expect(view.getByRole("dialog", { name: "Open shell" })).toBeDefined()
-    expect(view.queryByText("Program")).toBeNull()
+    expect(view.queryByText("Provider")).toBeNull()
     expect(view.queryByRole("button", { name: /^Provider:/ })).toBeNull()
   })
 
-  test("on the phone the picker is a row of the intake screen, the same trigger and the same rows", async () => {
+  test("on the phone the picker is a whole row of the intake screen — the row is the press and the menu hangs from it — with the same trigger name and the same rows", async () => {
     phoneScreen()
     const bound: Array<string | null> = []
     const view = render(
@@ -488,9 +584,25 @@ describe("the intake's provider picker (AG-03)", () => {
     fireEvent.click(view.getByRole("button", { name: "New worker" }))
     const screen = view.getByRole("dialog", { name: "New worker" })
     expect(screen.hasAttribute("data-intake-screen")).toBe(true)
-    expect(view.getByText("Program")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+    /* The whole 44px line is the press, the field's word inside it, as
+       every other choice row of the form (G6): no chip beside a dead label. */
+    const trigger = view.getByRole("button", { name: "Provider: Pi" })
+    expect(trigger.className).toContain("h-11")
+    expect(trigger.className).toContain("flex-1")
+    expect(trigger.textContent).toBe("Provider")
+    expect(view.getByText("Provider").closest("button")).toBe(trigger as HTMLButtonElement)
+    fireEvent.click(trigger)
     await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true"))
+    /* The menu hangs from the row (the picker's own positioned line, the
+       form's width), not from a chip past the label, so a 300px menu opens
+       from the row's left edge and stays on a 390px screen. */
+    const menu = view.getByRole("menu", { name: "Provider" })
+    const row = trigger.parentElement!
+    expect(menu.parentElement).toBe(row)
+    expect(row.hasAttribute("data-start-picker")).toBe(true)
+    expect(row.className).toContain("relative")
+    expect(row.className).toContain("h-11")
+    expect(menu.className).toContain("left-0")
     fireEvent.click(view.getByRole("menuitemradio", { name: "Claude Code" }))
     expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Delegate" }))

@@ -124,6 +124,7 @@ import {
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
 import {
   cloneRefs,
+  declaredAgentOf,
   type ContextActionFacts,
   type ContextRecord,
   type StateDocument,
@@ -1193,6 +1194,12 @@ export const startContextHosting = (options: {
       )
     }
     const decoded = validateActionInput(action.input, input ?? {})
+    /* A start's program is judged against the machine's catalog before the
+       action runs (AG-03): a name the context does not offer refuses here,
+       before the action prepares anything for a spawn it could never make. */
+    if (start !== undefined && !agentPrograms(contextId).some((program) => program.id === start.program)) {
+      throw new Error(`The context "${contextId}" does not offer a program "${start.program}".`)
+    }
     const props = contextProps(activation.config)()
     const result = await action.run(
       activation.handleFor(actorOf(caller, props), start),
@@ -1347,9 +1354,12 @@ export const startContextHosting = (options: {
     /** The definition's icon and titled actions (ledger 177). */
     icon?: string
     actions?: ContextActionFacts[]
-    /** The declared agent program's id (AG-03): what a new conversation
-     *  starts on unless the start names another. */
+    /** The declared agent program (AG-03): what a new conversation starts
+     *  on unless the start names another — its id, name and mark, as the
+     *  record keeps them (`declaredAgentOf`). */
     agent?: string
+    agentLabel?: string
+    agentIcon?: string
     conditions: Array<{ kind: FrameKind; detail: string }>
     real: boolean
     /** Whether the version that will run has a loop — a loop-failing
@@ -1690,7 +1700,7 @@ export const startContextHosting = (options: {
             title: running.title,
             ...(running.icon === undefined ? {} : { icon: running.icon }),
             actions: stationActionFacts(running),
-            ...(running.machine.agent === undefined ? {} : { agent: running.machine.agent.id }),
+            ...(running.machine.agent === undefined ? {} : declaredAgentOf(running.machine.agent)),
             conditions,
             real: true,
             hasLoop: running.loop !== undefined,
@@ -1736,7 +1746,7 @@ export const startContextHosting = (options: {
           title: willRun.title,
           ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
           actions: stationActionFacts(willRun),
-          ...(willRun.machine.agent === undefined ? {} : { agent: willRun.machine.agent.id }),
+          ...(willRun.machine.agent === undefined ? {} : declaredAgentOf(willRun.machine.agent)),
           conditions,
           real: true,
           hasLoop: willRun.loop !== undefined,
@@ -1888,13 +1898,15 @@ export const startContextHosting = (options: {
             )
             const icon = entry.real ? entry.icon : record?.icon
             const actions = entry.real ? entry.actions : record?.actions
-            const agent = entry.real ? entry.agent : record?.agent
+            const declared = entry.real ? entry : record
             return {
               id: entry.id,
               title: entry.real ? entry.title : (record?.title ?? entry.title),
               ...(icon === undefined ? {} : { icon }),
               ...(actions === undefined ? {} : { actions }),
-              ...(agent === undefined ? {} : { agent }),
+              ...(declared?.agent === undefined ? {} : { agent: declared.agent }),
+              ...(declared?.agentLabel === undefined ? {} : { agentLabel: declared.agentLabel }),
+              ...(declared?.agentIcon === undefined ? {} : { agentIcon: declared.agentIcon }),
               updatedRevision: record?.updatedRevision ?? 0,
               /* The user's defaults are the record's, not the version's: a
                  reload or a standoff never resets what a context's sessions

@@ -243,6 +243,13 @@ export interface TendBoardStation {
    *  what a new conversation starts on, and the start picker's default.
    *  Absent when the context declares no agent, so nothing here offers one. */
   readonly agent?: string
+  /** That program's name — the picker's tooltip and accessible name before
+   *  any read — and, for an authored program that brought one, its mark
+   *  (SVG path data, as a conversation's `programIcon`). Absent from an
+   *  older daemon's snapshot, and the icon from a shipped program's, whose
+   *  mark the renderer finds by `agent`. */
+  readonly agentLabel?: string
+  readonly agentIcon?: string
   /** The context's own whiteboards, by id — a drawing that outlives any one
    *  of its conversations (a PR's board), exactly as a conversation carries
    *  its own. Absent when the context holds none. */
