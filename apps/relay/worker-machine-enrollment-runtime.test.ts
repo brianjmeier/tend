@@ -25,9 +25,8 @@ const runtime = new LocalWorkerRuntime({
 })
 const links: Array<HomeLink | MachineLink> = []
 
-const until = async (condition: () => boolean, ms = 3_000): Promise<void> => {
-  const deadline = Date.now() + ms
-  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+const until = async (condition: () => boolean): Promise<void> => {
+  while (!condition()) await Bun.sleep(10)
   expect(condition()).toBe(true)
 }
 

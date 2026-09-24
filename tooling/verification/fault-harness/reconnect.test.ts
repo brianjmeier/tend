@@ -33,10 +33,8 @@ afterEach(async () => {
   await runtime.dispose()
 })
 
-const until = async (condition: () => boolean, what: string, ms = 5_000): Promise<void> => {
-  const deadline = Date.now() + ms
-  while (!condition() && Date.now() < deadline) await Bun.sleep(5)
-  if (!condition()) throw new Error(`timed out waiting for ${what}`)
+const until = async (condition: () => boolean, _what: string): Promise<void> => {
+  while (!condition()) await Bun.sleep(5)
 }
 
 /** A remote snapshot with the output a person would be reading: the

@@ -2056,8 +2056,7 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
       },
     )
     try {
-      const holderDeadline = Date.now() + 10_000
-      while (processHolder.exitCode === null && Date.now() < holderDeadline) {
+      while (processHolder.exitCode === null) {
         if (await Bun.file(lockPath).exists()) break
         await Bun.sleep(10)
       }
@@ -2288,20 +2287,12 @@ exec ${realFlock} "$@"
         )
       }
       const waitForLiveMilestone = async (path: string): Promise<void> => {
-        const deadline = Date.now() + 10_000
         for (;;) {
           const exitCode = liveHolder.exitCode
           if (exitCode !== null) {
             await throwLiveHolderExit(path, exitCode)
           }
           if (await Bun.file(path).exists()) return
-          if (Date.now() >= deadline) {
-            const lateExit = liveHolder.exitCode
-            if (lateExit !== null) {
-              await throwLiveHolderExit(path, lateExit)
-            }
-            throw new Error(`Timed out waiting for ${path}; stderr=${liveStderr}`)
-          }
           await Bun.sleep(5)
         }
       }

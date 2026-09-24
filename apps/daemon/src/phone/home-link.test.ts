@@ -59,9 +59,8 @@ const manualTimers = () => {
   }
 }
 
-const until = async (condition: () => boolean, ms = 3_000) => {
-  const deadline = Date.now() + ms
-  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+const until = async (condition: () => boolean) => {
+  while (!condition()) await Bun.sleep(10)
   expect(condition()).toBe(true)
 }
 

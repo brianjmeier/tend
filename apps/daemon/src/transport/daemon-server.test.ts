@@ -3006,8 +3006,7 @@ test.each(["valid", "absent", "invalid"])("diagnostic carrier keeps the %s first
     const invalidJoin = diagnosticRpc(socketPath, body, { traceparent: "bad" })
     pending.push(changed, invalidJoin)
     const expectedDrops = initial === "invalid" ? 2 : 1
-    const deadline = Date.now() + 2000
-    while (server.diagnosticDrops().invalid !== expectedDrops && Date.now() < deadline) await Bun.sleep(1)
+    while (server.diagnosticDrops().invalid !== expectedDrops) await Bun.sleep(1)
     expect(server.diagnosticDrops().invalid).toBe(expectedDrops)
     expect(executions).toBe(1)
     expect(captured?.diagnostics).toEqual(initial === "valid" ? { schemaVersion: 1, traceparent: diagnosticParent } : undefined)

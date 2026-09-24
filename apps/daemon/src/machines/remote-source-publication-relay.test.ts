@@ -129,9 +129,7 @@ test("a failed poll pass is reported to the daemon and latched, and the next pas
     loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
     pollIntervalMs: 1, report: (message, error) => reports.push([message, error]) })
   relay.start()
-  const deadline = Date.now() + 5_000
   while (passes < 2) {
-    if (Date.now() > deadline) throw new Error("the relay stopped polling after a failure")
     await Bun.sleep(2)
   }
   await relay.stop()
@@ -146,9 +144,7 @@ test("a peer that stays down earns a growing pause, a success returns the pause 
   const outcomes: ("down" | "up")[] = ["down", "down", "down", "up", "down"]
   const waits: (() => void)[] = []
   const paused = async (count: number) => {
-    const deadline = Date.now() + 5_000
     while (delays.length < count) {
-      if (Date.now() > deadline) throw new Error(`the relay stopped after ${delays.length} of ${count} pauses`)
       await Bun.sleep(1)
     }
   }

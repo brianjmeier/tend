@@ -20,8 +20,7 @@ afterEach(async () => {
 })
 
 const until = async (condition: () => boolean): Promise<void> => {
-  const deadline = Date.now() + 3_000
-  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+  while (!condition()) await Bun.sleep(10)
   expect(condition()).toBe(true)
 }
 

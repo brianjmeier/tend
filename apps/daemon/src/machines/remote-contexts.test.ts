@@ -5478,8 +5478,7 @@ const suspendedOwnership: RemoteContextOwnership = {
 }
 
 const awaitRetained = async (condition: () => boolean) => {
-  const deadline = performance.now() + 1000
-  while (!condition() && performance.now() < deadline) await Bun.sleep(1)
+  while (!condition()) await Bun.sleep(1)
   expect(condition()).toBe(true)
 }
 

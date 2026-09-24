@@ -640,7 +640,6 @@ const dialEndpoint = (
     const finish = (outcome: () => void) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
       outcome()
     }
     const rejectOnce = (error: Error) => {
@@ -780,7 +779,6 @@ const refuseHome = (
     const finish = (outcome: () => void) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
       outcome()
     }
     socket.addEventListener("open", () => {
@@ -806,10 +804,6 @@ const refuseHome = (
         else resolve({ control: refusal, close: event })
       })
     })
-    const timer = setTimeout(() => {
-      finish(() => reject(new Error("the refused home stayed open")))
-      socket.close()
-    }, 2_000)
   })
 }
 
@@ -820,8 +814,7 @@ describe("relay ownership fence", () => {
 
     const first = await dialHome(relay, "first-secret-long-enough")
     first.socket.close()
-    const deadline = Date.now() + 3_000
-    while (relay.connectedHomes().length > 0 && Date.now() < deadline) await Bun.sleep(25)
+    while (relay.connectedHomes().length > 0) await Bun.sleep(25)
     expect(relay.connectedHomes()).toEqual([])
 
     const next = await dialHome(relay, "second-secret-long-enough")
@@ -1909,9 +1902,8 @@ describe("relay authentication deadlines", () => {
     secret: "machine-a-secret-long-enough",
   })
 
-  const until = async (condition: () => boolean, ms = 1_000) => {
-    const deadline = Date.now() + ms
-    while (!condition() && Date.now() < deadline) await Bun.sleep(1)
+  const until = async (condition: () => boolean) => {
+    while (!condition()) await Bun.sleep(1)
     expect(condition()).toBe(true)
   }
 

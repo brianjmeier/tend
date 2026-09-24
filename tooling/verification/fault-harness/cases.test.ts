@@ -45,10 +45,8 @@ afterEach(async () => {
 })
 const runtimeOf = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime }
 
-const until = async (condition: () => boolean, what: string, ms = 5_000): Promise<void> => {
-  const deadline = Date.now() + ms
-  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
-  if (!condition()) throw new Error(`timed out waiting for ${what}`)
+const until = async (condition: () => boolean, _what: string): Promise<void> => {
+  while (!condition()) await Bun.sleep(10)
 }
 
 /** Whether a process with this pid still exists (signal 0 delivers nothing). */

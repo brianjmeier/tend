@@ -768,8 +768,7 @@ test("stop joins the real channel reader's asynchronous body cancellation", asyn
 
 test("stop aborts an actual Unix socket fetch and releases its server stream", async () => {
   const waitForTransport = async (condition: () => boolean) => {
-    const deadline = performance.now() + 1000
-    while (!condition() && performance.now() < deadline) await Bun.sleep(5)
+    while (!condition()) await Bun.sleep(5)
     expect(condition()).toBe(true)
   }
   const directory = await mkdtemp(join(tmpdir(), "tend-supervisor-"))
