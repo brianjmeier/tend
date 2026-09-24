@@ -69,7 +69,8 @@ current local LD-10b stack; this is the blocking peer-machine gap.
 
 Current tests cover the home desktop procedure guard, direct machine route
 404, relay machine-code refusal, route-audience proof, native catalog group,
-and scoped grant-token/durable-ACK behavior individually. They do not prove
+and scoped grant-token/durable-ACK behavior individually. A peer token,
+installation id, or machine id is refused by the machine grant owner. They do not prove
 the two-installation and peer-machine scenarios above. The typed fallback
 and peer-machine scenarios are expected to fail against current code. Keep
 those red proofs before implementing the trusted bundle, sandbox, and QR-only
