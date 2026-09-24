@@ -85,23 +85,16 @@ const oneNorthPerScope = (norths: North[]): North[] => {
 
 const LAST_KINDS: readonly Last["kind"][] = ["act", "undo", "redo"]
 
-/** The rows of Later an entry touched; an entry written before Later touched none. */
-const laterSidesOf = (value: unknown): Sides<LaterRow> => {
-  if (value === undefined) return LATER_UNTOUCHED
-  if (!isRecord(value) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history holds rows of Later that are not: before and after.`)
-  return { before: value.before.map(decodeLaterRow), after: value.after.map(decodeLaterRow) }
-}
-
-/** The back-burner stamps an entry touched; an entry written before back-burner touched none. */
-const focusSidesOf = (value: unknown): Sides<FocusStamp> => {
-  if (value === undefined) return FOCUS_UNTOUCHED
-  if (!isRecord(value) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history holds back-burner stamps that are not: before and after.`)
-  return { before: value.before.map(decodeFocus), after: value.after.map(decodeFocus) }
+/** What an entry touched in one collection, each side decoded; an entry written before the collection existed touched none. */
+const sidesOf = <T>(value: unknown, untouched: Sides<T>, decode: (each: unknown) => T, held: string): Sides<T> => {
+  if (value === undefined) return untouched
+  if (!isRecord(value) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history holds ${held} that are not: before and after.`)
+  return { before: value.before.map(decode), after: value.after.map(decode) }
 }
 
 const entryOf = (value: unknown): Entry => {
   if (!isRecord(value) || !isString(value.what) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history is not one: it names the act and holds the blocks it touched, before and after.`)
-  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: laterSidesOf(value.later), focus: focusSidesOf(value.focus) }
+  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: sidesOf(value.later, LATER_UNTOUCHED, decodeLaterRow, "rows of Later"), focus: sidesOf(value.focus, FOCUS_UNTOUCHED, decodeFocus, "back-burner stamps") }
 }
 
 const isLast = (value: unknown): value is Written<Last> =>

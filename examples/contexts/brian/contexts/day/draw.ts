@@ -41,6 +41,8 @@ const START_NEEDS_REPOSITORY: DrawnPress = { ...START, reason: `${NEEDS_REPOSITO
 const PLAN: DrawnPress = { action: "plan", label: "Plan", icon: "clock" }
 const LATER_ITEM: DrawnMenuItem = { label: "Later", action: "later" }
 const HAS_A_WORKER = "It has a worker: Later holds only work that is not running."
+const PARK_HAS_A_WORKER: DrawnPress = { ...PARK, reason: HAS_A_WORKER }
+const LATER_HAS_A_WORKER: DrawnMenuItem = { ...LATER_ITEM, reason: HAS_A_WORKER }
 const BRING_BACK: DrawnPress = { action: "bringBack", label: "Bring back", icon: "arrow_ur" }
 const OPEN_SESSION_ITEM: DrawnMenuItem = { label: "Open the session", action: "openSession", reason: "The session opens once Workers' roster lists the worker (B2)." }
 const REPLAN_ITEM: DrawnMenuItem = { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." }
@@ -87,7 +89,7 @@ const delegableOf = (isOnItsWay: boolean, isUnplaced: boolean, word: BlockStateW
 /** The lead: none for a block not begun whose worker is on its way — it asks for one — Park waiting while one is, else Start waiting on a repository, else the state's own. */
 const blockPressOf = (word: BlockStateWord, needsRepository: boolean, isOnItsWay: boolean): DrawnPress | null => {
   if (isOnItsWay && word === "Not started") return null
-  if (isOnItsWay && word === "In progress") return { ...PARK, reason: HAS_A_WORKER }
+  if (isOnItsWay && word === "In progress") return PARK_HAS_A_WORKER
   return needsRepository ? START_NEEDS_REPOSITORY : BLOCK_PRESS[word]
 }
 
@@ -115,7 +117,7 @@ const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, state: Sta
     word: "",
     age: "",
     press: blockPressOf(word, needsRepository, isOnItsWay),
-    menu: blockMenuOf(linkOf(named.name, items), isOnItsWay ? { ...LATER_ITEM, reason: HAS_A_WORKER } : LATER_ITEM, DELEGATE_BY[delegableOf(isOnItsWay, isUnplaced, word)], isAttachable ? [attachItemOf(repositories)] : []),
+    menu: blockMenuOf(linkOf(named.name, items), isOnItsWay ? LATER_HAS_A_WORKER : LATER_ITEM, DELEGATE_BY[delegableOf(isOnItsWay, isUnplaced, word)], isAttachable ? [attachItemOf(repositories)] : []),
   }
 }
 

@@ -2147,6 +2147,7 @@ const BLOCK_MENU = [
 ]
 const START_PRESS = { action: "start", label: "Start", icon: "bolt" } as const
 const WORKER_MENU = [{ label: "Back-burner", action: "backBurner" }, { label: "Open the session", action: "openSession" }, { label: "Open the ticket", action: "openTicket" }]
+const BRING_BACK_PRESS = { action: "bringBack", label: "Bring back", icon: "arrow_ur" } as const
 const FOOT_MENU = [{ label: "Open the session", action: "openSession" }, { label: "Open the ticket", action: "openTicket" }]
 const dayTicket = (id: string, title: string, state: DayChild["state"]): DayChild => ({ id, title, state, word: "", age: "" })
 const dayBlock = (id: string, title: string, from: string, to: string, over: Partial<DayBlock> = {}): DayBlock => ({
@@ -2163,7 +2164,7 @@ const dayWorkerBlock = (id: string, title: string, from: string, to: string, ove
 const asksYou = (id: string, title: string, age: string): DayWorker => dayWorker(id, title, { needsYou: true, state: "needs", word: "needs you", age })
 const besideThePlan: DayWorker[] = [
   dayWorker("review-3268", "Review #3268", { standing: "outside", word: "outside", age: "22m", createdAt: dayAt("09:50"), press: { action: "adopt", label: "Adopt", icon: "plus" }, menu: FOOT_MENU }),
-  dayWorker("decoder", "Speed up the board decoder", { standing: "back-burner", word: "back-burner", age: "3d", createdAt: dayAt("09:00") - 3 * 86_400_000, press: { action: "bringBack", label: "Bring back", icon: "arrow_ur" }, menu: FOOT_MENU }),
+  dayWorker("decoder", "Speed up the board decoder", { standing: "back-burner", word: "back-burner", age: "3d", createdAt: dayAt("09:00") - 3 * 86_400_000, press: BRING_BACK_PRESS, menu: FOOT_MENU }),
 ]
 const TEND_NORTH: DayNorth = { scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 1 }
 const SHARING_NORTH: DayNorth = { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror Day into the setup once it holds a whole morning.", agreedLabel: "agreed Sun 20 Sep", revision: 3 }
@@ -2344,7 +2345,6 @@ const dayPlannedWorker: DayDrawLike = {
   corner: NO_DAY_CORNER,
 }
 /* A8: the morning at 10:40, Backlog intake set on the back burner at 10:12 — off the clock, at the foot with the decoder, Bring back to lead; and the morning with the decoder back-burner needing Brian, lifted to the head of the foot. */
-const BRING_BACK_PRESS = { action: "bringBack", label: "Bring back", icon: "arrow_ur" } as const
 const dayBackBurner: DayDrawLike = {
   ...dayScene("10:40", dayMorning.blocks, [
     dayMorning.workers[0]!,
