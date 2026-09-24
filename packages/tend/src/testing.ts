@@ -31,12 +31,14 @@ import type {
   SessionRef,
 } from "./index"
 import {
+  askedBy,
   decodeRequestForget,
   decodeRequestList,
   decodeRequestOpen,
   decodeRequestSettle,
   forgetRequest,
   openRequest,
+  pendingFor,
   readableRequests,
   settleRequest,
   type RequestWorld,
@@ -325,9 +327,6 @@ export const requestTestKit = (options: {
     holdingContextOf: () => undefined,
     senderGone: (from) => from.kind === "context" && !held(from.contextId),
   }
-  const isSender = (request: ContextRequest, contextId: string) =>
-    request.from.kind === "context" && request.from.contextId === contextId
-
   const verbsOf = (author: MessageAuthor): TestRequestVerbs => ({
     open: async (input) => {
       const call = decodeRequestOpen(input)
@@ -350,8 +349,8 @@ export const requestTestKit = (options: {
     handle: (contextId) => verbsOf({ kind: "context", contextId }),
     person: () => verbsOf({ kind: "user" }),
     props: (contextId) => ({
-      requests: standing.filter((request) => request.to === contextId && request.outcome.state === "pending").map(copy),
-      asked: standing.filter((request) => isSender(request, contextId)).map(copy),
+      requests: pendingFor(standing, contextId).map(copy),
+      asked: askedBy(standing, contextId).map(copy),
     }),
     get standing() {
       return standing.map(copy)

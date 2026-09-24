@@ -45,12 +45,14 @@ import type {
   RequestListAnswer,
 } from "../../../../packages/tend/src/index"
 import {
+  askedBy,
   decodeRequestForget,
   decodeRequestList,
   decodeRequestOpen,
   decodeRequestSettle,
   forgetRequest,
   openRequest,
+  pendingFor,
   readableRequests,
   settleRequest,
   sweptRequests,
@@ -132,15 +134,11 @@ export const publicRequest = (record: RequestRecord): ContextRequest => ({
 
 /** `ctx.requests`: what is still waiting for this context, oldest first. */
 export const pendingRequestsFor = (document: StateDocument, contextId: string): ContextRequest[] =>
-  document.requests
-    .filter((request) => request.to === contextId && request.outcome.state === "pending")
-    .map(publicRequest)
+  pendingFor(document.requests, contextId).map(publicRequest)
 
 /** `ctx.asked`: what this context opened, in any state, oldest first. */
 export const requestsAskedBy = (document: StateDocument, contextId: string): ContextRequest[] =>
-  document.requests
-    .filter((request) => request.from.kind === "context" && request.from.contextId === contextId)
-    .map(publicRequest)
+  askedBy(document.requests, contextId).map(publicRequest)
 
 /** The whole sweep a committed document may need, or undefined. */
 const swept = (document: StateDocument, at: () => string): StateDocument | undefined => {
@@ -183,49 +181,48 @@ export const createContextRequests = (options: {
   })
   sweep()
 
-  const open: ContextRequests["open"] = async (input, caller, callOptions) => {
-    const call = decodeRequestOpen(input)
-    const id = call.id ?? mintId()
-    const from = requestAuthorOf(caller)
+  /** One verb's commit: refused while stopping, checked against the
+   *  activation's authority inside the commit, and written only when the
+   *  transition changes the list. */
+  const commit = async (
+    callOptions: RequestWriteOptions | undefined,
+    transition: (document: StateDocument) => RequestRecord[] | undefined,
+  ): Promise<void> => {
     assertAccepting()
     await writer.writeIfChanged((document) => {
       assertAccepting()
       callOptions?.assertLive?.()
-      const requests = openRequest(
-        document.requests,
-        { ...call, id },
-        from,
-        worldOf(document),
-        (request): RequestRecord => ({ ...request, openedRevision: document.revision + 1 }),
-        clock().toISOString(),
-      )
+      const requests = transition(document)
       return requests === undefined ? undefined : { ...document, requests }
     })
+  }
+
+  const open: ContextRequests["open"] = async (input, caller, callOptions) => {
+    const call = decodeRequestOpen(input)
+    const id = call.id ?? mintId()
+    const from = requestAuthorOf(caller)
+    await commit(callOptions, (document) => openRequest(
+      document.requests,
+      { ...call, id },
+      from,
+      worldOf(document),
+      (request): RequestRecord => ({ ...request, openedRevision: document.revision + 1 }),
+      clock().toISOString(),
+    ))
     return { id }
   }
 
   const settle: ContextRequests["settle"] = async (input, caller, callOptions) => {
     const call = decodeRequestSettle(input)
     const by = requestAuthorOf(caller)
-    assertAccepting()
-    await writer.writeIfChanged((document) => {
-      assertAccepting()
-      callOptions?.assertLive?.()
-      const requests = settleRequest(document.requests, call, by, worldOf(document), clock().toISOString())
-      return { ...document, requests }
-    })
+    await commit(callOptions, (document) =>
+      settleRequest(document.requests, call, by, worldOf(document), clock().toISOString()))
   }
 
   const forget: ContextRequests["forget"] = async (input, caller, callOptions) => {
     const { id } = decodeRequestForget(input)
     const by = requestAuthorOf(caller)
-    assertAccepting()
-    await writer.writeIfChanged((document) => {
-      assertAccepting()
-      callOptions?.assertLive?.()
-      const requests = forgetRequest(document.requests, id, by)
-      return requests === undefined ? undefined : { ...document, requests }
-    })
+    await commit(callOptions, (document) => forgetRequest(document.requests, id, by))
   }
 
   const list: ContextRequests["list"] = async (input, caller) => {

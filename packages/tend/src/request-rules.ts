@@ -230,8 +230,20 @@ export const forgetRequest = <T extends ContextRequest>(
   return requests.filter((request) => request.id !== id)
 }
 
+/** Whether context code `contextId` opened this request. */
+export const openedByContext = (request: Pick<ContextRequest, "from">, contextId: string): boolean =>
+  request.from.kind === "context" && request.from.contextId === contextId
+
+/** `ctx.requests`: what still waits for this context, oldest first. */
+export const pendingFor = <T extends ContextRequest>(requests: readonly T[], contextId: string): T[] =>
+  requests.filter((request) => request.to === contextId && request.outcome.state === "pending")
+
+/** `ctx.asked`: what this context opened, in any state, oldest first. */
+export const askedBy = <T extends ContextRequest>(requests: readonly T[], contextId: string): T[] =>
+  requests.filter((request) => openedByContext(request, contextId))
+
 const touches = (request: ContextRequest, contextId: string): boolean =>
-  request.to === contextId || (request.from.kind === "context" && request.from.contextId === contextId)
+  request.to === contextId || openedByContext(request, contextId)
 
 /** The requests within the reader's reach, oldest first. The person reads
  *  every one; context code its own by default and any context by name; a
