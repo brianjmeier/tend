@@ -303,10 +303,23 @@ const SVG_ELEMENTS = new Set([
 const SAFE_REFERENCE = /^(#|data:image\/(png|jpeg|gif|webp)[;,])/i
 const isReference = (name: string): boolean => name === "href" || name === "src" || name.endsWith(":href")
 
+/** CSS as the browser reads it: a `\` escape — `\72` or `\000072 ` for
+ *  `r`, `\(` for `(` — stands for its character, so `u\72l(` is the `url(`
+ *  token. Every check below reads this form and never the raw text. */
+const unescapeCss = (css: string): string =>
+  css.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\f\r]?|\\(.)/g, (whole, hex: string | undefined, char: string | undefined) => {
+    if (hex === undefined) return char ?? whole
+    const code = Number.parseInt(hex, 16)
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : String.fromCharCode(0xfffd)
+  })
+
+const namesUrl = (css: string): boolean => /url\(/i.test(unescapeCss(css))
+
 /** Every `url(…)` in `css` points inside the document (`#…`). */
 const urlsAreLocal = (css: string): boolean => {
   const urls = /url\(\s*(["']?)\s*([^"')]*)/gi
-  for (let found = urls.exec(css); found !== null; found = urls.exec(css)) {
+  const read = unescapeCss(css)
+  for (let found = urls.exec(read); found !== null; found = urls.exec(read)) {
     if (!found[2]!.startsWith("#")) return false
   }
   return true
@@ -314,7 +327,7 @@ const urlsAreLocal = (css: string): boolean => {
 
 /** A declaration that fetches from outside, or runs anything, is dropped. */
 const isSafeDeclaration = (declaration: string): boolean =>
-  urlsAreLocal(declaration) && !/image-set\(|expression\(|-moz-binding|(^|[\s;])behavior\s*:|@import/i.test(declaration)
+  urlsAreLocal(declaration) && !/image-set\(|image\(|cross-fade\(|expression\(|-moz-binding|(^|[\s;])behavior\s*:|@import/i.test(unescapeCss(declaration))
 
 /** Split at `separator` outside strings, parentheses and brackets. */
 const splitTopLevel = (text: string, separator: string): string[] => {
@@ -428,7 +441,7 @@ const keptAttributes = (attributes: readonly Attribute[]): string =>
         const kept = declarations(value)
         return kept === "" ? [] : [` ${name}="${escapeAttribute(kept)}"`]
       }
-      return /url\(/i.test(value) && !urlsAreLocal(value) ? [] : [` ${name}="${escapeAttribute(value)}"`]
+      return namesUrl(value) && !urlsAreLocal(value) ? [] : [` ${name}="${escapeAttribute(value)}"`]
     })
     .join("")
 
@@ -449,7 +462,8 @@ const format = (n: number): string => String(Math.round(n * 1000) / 1000)
  *   unwrapped, keeping what it held;
  * - every `on…` handler goes; `href`, `xlink:href` and `src` stay only for
  *   a `#fragment` or a PNG, JPEG, GIF or WebP `data:` image; a paint or
- *   style that fetches a `url(…)` from outside goes;
+ *   style that fetches a `url(…)` from outside goes — read with its CSS
+ *   escapes resolved, so `u\72l(` is `url(` here as it is to the browser;
  * - a `foreignObject` becomes SVG `<text>` of the words inside it;
  * - a `<style>` keeps only the rules whose every selector starts with
  *   `#<renderId>`, so it styles this drawing and nothing else on the page.

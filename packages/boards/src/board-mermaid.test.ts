@@ -287,6 +287,14 @@ describe("cleanMermaidSvg", () => {
     expect(out).toBe(`<svg id="${id}"><rect style="stroke:#000" stroke="url(#ok)"/></svg>`)
   })
 
+  test("reads a CSS escape as the browser does: u\\72l( is url(, in a rule, a style and a paint", () => {
+    const out = clean(
+      `<svg id="${id}"><style>#${id} rect{cursor:u\\72l(https://evil.example/a.png),auto}#${id} g{fill:u\\000072 l(#ok)}#${id} .l{background:image\\28 "https://evil.example/i.png")}</style>` +
+        `<rect style="cursor:u\\72l(https://evil.example/b.png),auto;fill:#000" fill="u\\72l(https://evil.example/f.svg#p)"/><rect fill="u\\72l(#p)"/></svg>`,
+    )
+    expect(out).toBe(`<svg id="${id}"><style>#${id} g{fill:u\\000072 l(#ok)}</style><rect style="fill:#000"/><rect fill="u\\72l(#p)"/></svg>`)
+  })
+
   test("drops comments, doctypes and processing instructions, and re-escapes what it keeps", () => {
     const out = clean(
       `<?xml version="1.0"?><!DOCTYPE svg><svg id="${id}"><!-- <script>alert(1)</script> --><text title='say "hi"'>1 &lt; 2 &#x26; &#62; &nbsp;<![CDATA[<b>raw</b>]]></text></svg>`,
