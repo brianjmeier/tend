@@ -4,9 +4,8 @@ ID: ST-21
 Status: needs-triage
 Type: task
 Created: 2026-09-24
-Blocked by: ST-16 (needs-info: the provider, the model and the budget are Brian's)
+Blocked by: [ST-16](16-inference-endpoint.md) (needs-info: the provider, the model and the budget are Brian's)
 Spec: [Stations](../spec.md)
-Project: Stations
 Was: CFG-05's last open criterion, split out by Brian's ruling q12 (2026-09-24)
 
 ## Problem
