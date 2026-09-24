@@ -216,8 +216,8 @@ type TranscriptRead = NonNullable<ConversationRead["read"]>
 const TRANSCRIPT_READS = ["recent", "older", "newer", "content"] as const satisfies readonly TranscriptRead[]
 
 /**
- * The SDK's schemas, written once beside its interface (§5) — the twenty
- * verbs and the five reads, each wearing its `kind`. The procedure table and the
+ * The SDK's schemas, written once beside its interface (§5) — the verbs
+ * and reads each wear their `kind`. The procedure table and the
  * `tools` read both consume this one list; agent scope only filters it and
  * removes targets already implied by the credential.
  */
@@ -1030,4 +1030,3 @@ export const decodeTendToolInput = (
   if (name === "requests.settle") expectRequestSettleInput(decoded)
   return decoded
 }
-
