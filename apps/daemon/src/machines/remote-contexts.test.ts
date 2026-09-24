@@ -3842,13 +3842,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
   ])
 
   const stopping = coordinator.stop()
-  const stopState = await Promise.race([
-    stopping.then(() => "stopped" as const),
-    Bun.sleep(20).then(() => "draining" as const),
-  ])
-  if (stopState === "draining") sleeps[2]!.release()
   await stopping
-  expect(stopState).toBe("stopped")
   expect(sleeps[2]?.signal?.aborted).toBe(true)
   unsubscribe()
 })

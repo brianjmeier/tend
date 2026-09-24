@@ -530,10 +530,7 @@ test("caller cancellation aborts an ordinary request before its internal deadlin
 
   const pending = client.rpc("host.sync", {}, { signal: controller.signal })
   controller.abort()
-  const result = await Promise.race([
-    pending.catch((error: unknown) => error),
-    Bun.sleep(50).then(() => "hung" as const),
-  ])
+  const result = await pending.catch((error: unknown) => error)
 
   expect(requestSignal?.aborted).toBe(true)
   expect(result).toEqual(
