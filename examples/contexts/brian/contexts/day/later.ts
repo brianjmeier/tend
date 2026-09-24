@@ -1,0 +1,143 @@
+// later.ts — what is on Brian's radar but not today, and never running: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request in the publisher's inbox (lib/requests, idempotent by the row's id), opened on Brian's press and read back on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, names, time, undo; types from lib/requests and memory. No Tend import; nothing here reaches node.
+
+import { decodeName, encodeName, isNameDone, titleOf, type Block, type BlockName } from "./block"
+import { cutByPlus, hasLength, type Span } from "./cutting"
+import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
+import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/published-items"
+import type { Inbox, Outcome } from "./lib/requests"
+import type { State } from "./memory"
+import { nameOfItem } from "./names"
+import { writtenOf, type Instant, type PlanningClock } from "./time"
+import { acted, LATER_UNTOUCHED } from "./undo"
+
+/** `at` is when the row came into Later, or when Park last set it aside; `isFiling` while the publisher has not answered a press to file it, and `reason` what it answered when it refused. */
+export type LaterRow = { id: string; name: BlockName; at: Instant; isParked: boolean; isFiling: boolean; reason: string }
+
+/** What an act took out of the day: the blocks the calendar is to drop. */
+export type Moved = { state: State; dropped: Block[] }
+/** What Plan put into the day: the block the calendar is to cut. */
+export type Planned = { state: State; cut: Block[] }
+
+export type FileInbox = Pick<Inbox, "open" | "status">
+
+const STORE = "day.json"
+const ID_AT_MOST = 200
+
+export const FILE_REQUEST = (rowId: string): string => `file-${rowId}`
+
+const blockIn = (state: State, id: string): Block => {
+  const block = state.blocks.find((each) => each.id === id)
+  if (block === undefined) throw new Error(`There is no block ${id} in the day.`)
+  return block
+}
+
+const rowIn = (state: State, id: string): LaterRow => {
+  const row = state.later.find((each) => each.id === id)
+  if (row === undefined) throw new Error(`There is no row ${id} in Later.`)
+  return row
+}
+
+const rowOf = (block: Block, at: Instant, isParked: boolean): LaterRow => ({ id: block.id, name: block.name, at, isParked, isFiling: false, reason: "" })
+
+const logged = (state: State, at: Instant, what: string): State["log"] => [...state.log, { at, what }]
+
+/** A block out of today into Later, as a row: one act, the block and the row in one entry. */
+const intoLater = (state: State, block: Block, row: LaterRow, words: { what: string; log: string }, at: Instant): Moved => {
+  const moved = { ...state, blocks: state.blocks.filter((each) => each.id !== block.id), later: [...state.later, row], log: logged(state, at, words.log) }
+  return { state: acted(state, moved, { what: words.what, before: [block], after: [], later: { before: [], after: [row] } }, at), dropped: [block] }
+}
+
+export const toLater = (state: State, id: string, at: Instant): Moved => {
+  const block = blockIn(state, id)
+  const title = titleOf(block.name)
+  return intoLater(state, block, rowOf(block, at, false), { what: `moved ${title} to Later`, log: `block to Later · ${title}` }, at)
+}
+
+const isInProgress = (block: Block, at: Instant): boolean => !isNameDone(block.name) && block.start <= at && at < block.end
+
+export const parkBlock = (state: State, id: string, clock: PlanningClock, at: Instant): Moved => {
+  const block = blockIn(state, id)
+  const title = titleOf(block.name)
+  if (!isInProgress(block, at)) throw new Error(`${title} is not in progress: Park sets aside the block you are in; Later moves one out of today.`)
+  const time = clock.timeOf(at)
+  return intoLater(state, block, rowOf(block, at, true), { what: `parked ${title} at ${time}`, log: `block parked · ${title} · ${time}` }, at)
+}
+
+const withRow = (state: State, row: LaterRow): LaterRow[] => state.later.map((each) => (each.id === row.id ? row : each))
+
+export const parkRow = (state: State, id: string, at: Instant): State => {
+  const row = rowIn(state, id)
+  const title = titleOf(row.name)
+  const parked = { ...row, at, isParked: true }
+  return acted(state, { ...state, later: withRow(state, parked), log: logged(state, at, `parked · ${title}`) }, { what: `parked ${title}`, before: [], after: [], later: { before: [row], after: [parked] } }, at)
+}
+
+export const planRow = (state: State, id: string, rail: Span, clock: PlanningClock, at: Instant): Planned => {
+  const row = rowIn(state, id)
+  const title = titleOf(row.name)
+  const span = cutByPlus(state.blocks, rail, at)
+  if (!hasLength(span)) throw new Error(`There is no empty time left today to plan ${title} into.`)
+  const block: Block = { id: row.id, name: row.name, start: span.start, end: span.end, reason: "" }
+  const label = `${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}`
+  const planned = { ...state, blocks: [...state.blocks, block], later: state.later.filter((each) => each.id !== id), log: logged(state, at, `planned · ${title} · ${label}`) }
+  return { state: acted(state, planned, { what: `planned ${title} ${label}`, before: [], after: [block], later: { before: [row], after: [] } }, at), cut: [block] }
+}
+
+export const dropBlock = (state: State, id: string, at: Instant): Moved => {
+  const block = blockIn(state, id)
+  const title = titleOf(block.name)
+  const dropped = { ...state, blocks: state.blocks.filter((each) => each.id !== id), log: logged(state, at, `block dropped · ${title}`) }
+  return { state: acted(state, dropped, { what: `dropped ${title}`, before: [block], after: [], later: LATER_UNTOUCHED }, at), dropped: [block] }
+}
+
+export const dropRow = (state: State, id: string, at: Instant): State => {
+  const row = rowIn(state, id)
+  const title = titleOf(row.name)
+  const dropped = { ...state, later: state.later.filter((each) => each.id !== id), log: logged(state, at, `dropped from Later · ${title}`) }
+  return acted(state, dropped, { what: `dropped ${title} from Later`, before: [], after: [], later: { before: [row], after: [] } }, at)
+}
+
+/** Brian's press to file an idea: the request opened in the publisher's inbox, the row filing until it answers. A request to another station, not an edit of the day: no entry in the edit history. */
+export const fileRow = (state: State, id: string, inbox: FileInbox, from: string, at: Instant): State => {
+  const row = rowIn(state, id)
+  const title = titleOf(row.name)
+  if (row.name.kind !== "text") throw new Error(`${title} is already a ticket or a project; only an idea is filed.`)
+  inbox.open<FileTicket>(FILE_TICKET, { title: row.name.line }, { id: FILE_REQUEST(row.id), from })
+  return { ...state, later: withRow(state, { ...row, isFiling: true, reason: "" }), log: logged(state, at, `filing as a ticket · ${title}`) }
+}
+
+type Answered = { row: LaterRow; log: string }
+
+const answeredOf = (row: LaterRow, outcome: Outcome<unknown>): Answered => {
+  const title = titleOf(row.name)
+  if (outcome.state === "refused") return { row: { ...row, isFiling: false, reason: outcome.refusal }, log: `not filed · ${title} · ${outcome.refusal}` }
+  const filed = decodeResolved(outcome.state === "settled" ? outcome.result : null)
+  if (filed.item === null) return { row: { ...row, isFiling: false, reason: "Nothing was filed." }, log: `not filed · ${title} · Nothing was filed.` }
+  return { row: { ...row, name: nameOfItem(filed.item, filed.source), isFiling: false, reason: "" }, log: `filed as a ticket · ${title} · ${filed.item.key}` }
+}
+
+const isFiling = (row: LaterRow): boolean => row.isFiling
+
+/** One tick's reading of the publisher's answers: each filing row it answered becomes the ticket it filed, or keeps its words with the reason. Save the state, then forget `answered`. */
+export const filedState = (state: State, inbox: Pick<Inbox, "status">, at: Instant): { state: State; answered: string[] } => {
+  const answers = state.later.filter(isFiling).flatMap((row): Answered[] => {
+    const outcome = inbox.status(FILE_REQUEST(row.id))?.outcome ?? { state: "pending" }
+    return outcome.state === "pending" ? [] : [answeredOf(row, outcome)]
+  })
+  if (answers.length === 0) return { state, answered: [] }
+  const byId = new Map(answers.map((answer) => [answer.row.id, answer.row]))
+  return {
+    state: { ...state, later: state.later.map((row) => byId.get(row.id) ?? row), log: [...state.log, ...answers.map((answer) => ({ at, what: answer.log }))] },
+    answered: answers.map((answer) => FILE_REQUEST(answer.row.id)),
+  }
+}
+
+export const encodeLaterRow = (row: LaterRow) => ({ ...row, name: encodeName(row.name), at: writtenOf(row.at) })
+
+const isLaterRow = (value: unknown): value is Record<string, unknown> & { id: string; at: string; isParked: boolean; isFiling: boolean; reason: string } =>
+  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isTimestamp(value.at) && typeof value.isParked === "boolean" && typeof value.isFiling === "boolean" && isString(value.reason)
+
+export const decodeLaterRow = (value: unknown): LaterRow => {
+  if (!isLaterRow(value)) throw new Error(`A row in Later in ${STORE} is not one: an id, a name, a UTC instant, and whether it is parked or filing.`)
+  return { id: value.id, name: decodeName(value.name), at: Date.parse(value.at), isParked: value.isParked, isFiling: value.isFiling, reason: value.reason }
+}

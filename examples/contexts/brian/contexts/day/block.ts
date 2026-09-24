@@ -6,7 +6,7 @@ import { isOnRail } from "./cutting"
 import { boundedLine, isRecord, isString } from "./lib/decode"
 import type { State } from "./memory"
 import type { Instant, PlanningClock } from "./time"
-import { acted } from "./undo"
+import { acted, LATER_UNTOUCHED } from "./undo"
 
 export type Ticket = { id: string; key: string; title: string; isDone: boolean }
 /** A line of text is `isResolving` while its words, which matched nothing published, wait on the publisher's answer to whether they name one of its items. */
@@ -36,7 +36,7 @@ export const cutBlock = (state: State, block: Block, clock: PlanningClock, at: I
   const title = titleOf(block.name)
   const span = `${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}`
   const cut = { ...state, blocks: [...state.blocks, block], log: [...state.log, { at, what: `block cut · ${title} · ${span}` }] }
-  return acted(state, cut, { what: `cut ${title} ${span}`, before: [], after: [block] }, at)
+  return acted(state, cut, { what: `cut ${title} ${span}`, before: [], after: [block], later: LATER_UNTOUCHED }, at)
 }
 
 type Span = { start: Instant; end: Instant }
@@ -67,10 +67,10 @@ export const arrangeBlock = (state: State, id: string, span: Span, rail: Span, c
     log: [...state.log, { at, what: `block ${verb} · ${title} · ${spanLabel}` }],
   }
   const what = isMove ? `moved ${title} to ${clock.timeOf(span.start)}` : `resized ${title} to ${spanLabel}`
-  return { state: acted(state, arranged, { what, before: [block], after: [moved] }, at), moved: [moved] }
+  return { state: acted(state, arranged, { what, before: [block], after: [moved], later: LATER_UNTOUCHED }, at), moved: [moved] }
 }
 
-const titleOf = (name: BlockName): string => {
+export const titleOf = (name: BlockName): string => {
   if (name.kind === "text") return name.line
   if (name.kind === "ticket") return name.title === "" ? name.key : name.title
   return name.name
@@ -81,17 +81,17 @@ const isWritten = (word: string): boolean => word !== ""
 /** `Project · <the source's label>`, the label as the source published it. */
 export const projectChipOf = (source: string): string => ["Project", source].filter(isWritten).join(" · ")
 
-const chipsOf = (name: BlockName): string[] => {
+export const chipsOf = (name: BlockName): string[] => {
   if (name.kind === "project") return [projectChipOf(name.source)]
   if (name.kind === "ticket" && name.title !== "") return [name.key].filter(isWritten)
   return []
 }
 
-const ticketsOf = (name: BlockName): Ticket[] => (name.kind === "project" ? name.tickets : [])
+export const ticketsOf = (name: BlockName): Ticket[] => (name.kind === "project" ? name.tickets : [])
 
 const isEveryTicketDone = (tickets: readonly Ticket[]): boolean => tickets.length > 0 && tickets.every((ticket) => ticket.isDone)
 
-const isNameDone = (name: BlockName): boolean => (name.kind === "ticket" ? name.isDone : isEveryTicketDone(ticketsOf(name)))
+export const isNameDone = (name: BlockName): boolean => (name.kind === "ticket" ? name.isDone : isEveryTicketDone(ticketsOf(name)))
 
 const stateOf = (block: Block, now: Instant): { word: string; life: LifeState } => {
   if (isNameDone(block.name)) return { word: "Done", life: "settled" }

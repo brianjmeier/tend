@@ -11,8 +11,8 @@ export type Tone = "bad" | "warn" | "ok" | "none"
 
 /** A row's lead press, drawn as a bare glyph: the action it dispatches with the row's id, the word in its tooltip. */
 export type DrawnPress = { readonly action: string; readonly label: string; readonly icon: IconName }
-/** One entry of a row's ⋯. */
-export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean }
+/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend. */
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string }
 
 type DrawnRow = {
   readonly id: string
@@ -39,6 +39,9 @@ export type DrawnBlock = DrawnRow & {
   readonly children: readonly DrawnChild[]
 }
 export type DrawnChild = { readonly id: string; readonly title: string; readonly state: LifeState; readonly word: string; readonly age: string }
+
+/** A row of Later: on the radar, not today, never placed on the clock. */
+export type DrawnLater = DrawnRow & { readonly span: null }
 
 /** A row in the workers' lane: what the comparator reads (`LaneRow`) with what the page prints; its workers are its children. */
 export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & { readonly children: DrawnWorker[] }
@@ -73,6 +76,8 @@ export type DayDrawLike = {
   readonly names: readonly DrawnName[]
   readonly afk: "off" | "on"
   readonly blocks: readonly DrawnBlock[]
+  /** Later, in the order each row came. */
+  readonly later: readonly DrawnLater[]
   readonly workers: readonly DrawnWorker[]
   readonly corner: DrawnCorner
 }

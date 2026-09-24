@@ -422,6 +422,21 @@ if (carryVerb in CARRIED_BY_UI) {
   }
   window.setTimeout(() => pick(0), 200)
 }
+/* `ui=more:<row>` presses the ⋯ on the Day page's block or row of Later
+   by its id (A5), so the menu behind it stands open for the camera. */
+if (ui.startsWith("more:")) {
+  const row = ui.slice("more:".length)
+  const open = (attempt: number) => {
+    const more = document.querySelector<HTMLButtonElement>(`[data-later-row="${row}"] button[aria-label="More"], [data-block="${row}"] button[aria-label="More"]`)
+    if (more === null) {
+      if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
+      return
+    }
+    const box = more.getBoundingClientRect()
+    more.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.bottom }))
+  }
+  window.setTimeout(() => open(0), 200)
+}
 /* `ui=plan-open:<node>` opens that node's brief in the desk's plan region
    ("Before it runs"): the file glyph on the box whose title matches,
    pressed once the desk has painted — a person's press, so the view still

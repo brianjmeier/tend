@@ -17,7 +17,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react"
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit"
 
 import DayView, { present } from "./tend.view"
-import { NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnWorker } from "./presentation"
 
 afterEach(cleanup)
 
@@ -35,6 +35,10 @@ const block = (id: string, title: string, from: string, to: string, label: strin
 const worker = (id: string, title: string, over: Partial<DrawnWorker> = {}): DrawnWorker => ({
   id, title, standing: "working", needsYou: false, edges: [], children: [],
   span: null, spanLabel: "", state: "working", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: null, menu: [],
+  ...over,
+})
+const laterRow = (id: string, title: string, over: Partial<DrawnLater> = {}): DrawnLater => ({
+  id, title, span: null, spanLabel: "", state: "resting", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: { action: "plan", label: "Plan", icon: "clock" }, menu: [{ label: "Park", action: "park" }, { label: "Drop", action: "drop", danger: true }],
   ...over,
 })
 const spanned = (id: string, title: string, from: string, to: string, label: string, over: Partial<DrawnWorker> = {}): DrawnWorker =>
@@ -72,10 +76,22 @@ const draw: DayDrawLike = {
     }),
     worker("review-3268", "Review #3268", { standing: "outside", word: "outside", age: "22m", createdAt: utc("2026-09-21T12:50:00Z") }),
   ],
+  later: [
+    laterRow("l-storage", "Storage cleanup follow-ups", { chips: ["Project · Tracker · ONE"], word: "2 of 6" }),
+    laterRow("l-4266", "Retire Planner", { chips: ["ONE-4266"], menu: [{ label: "Park", action: "park" }, { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-4266" }, { label: "Drop", action: "drop", danger: true }] }),
+    laterRow("l-layout", "A richer station layout", { word: "parked 09:48", headline: "The source is down.", headlineTone: "warn", menu: [{ label: "Park", action: "park" }, { label: "File as a ticket", action: "file" }, { label: "Drop", action: "drop", danger: true }] }),
+  ],
   corner: NO_CORNER,
 }
 
+const opened: string[] = []
+afterEach(() => { opened.length = 0 })
+
 const runtimeOf = (drawn: DayDrawLike | null, slot: HTMLElement): TendViewRuntime => ({
+  openExternal: (href) => {
+    opened.push(href)
+    return true
+  },
   context: { id: "day", title: "Day", updatedRevision: 0, draw: drawn, view: null, pendingVersion: null, sessions: [], frame: null } as unknown as TendViewRuntime["context"],
   titleId: "day-title",
   titleActions: slot,
@@ -381,6 +397,99 @@ describe("the rail and the lanes", () => {
   test("the keyboard legend stands at the foot", () => {
     const { view } = mount(draw)
     expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up")
+  })
+})
+
+describe("Later, under the timeline", () => {
+  const plate = (view: ReturnType<typeof render>): HTMLElement => q(view, "[data-later]")
+  const rowIn = (view: ReturnType<typeof render>, id: string): HTMLElement => q(view, `[data-later-row="${id}"]`)
+
+  test("a plate under the rail, Later and its count, each row with its title, its chips and its word — no dialog", () => {
+    const { view } = mount(draw)
+    const lane = laneOf(view, "you")
+    expect(plate(view).textContent).toContain("Later3")
+    expect(qa(view, "[data-later-row]").map((row) => row.getAttribute("data-later-row"))).toEqual(["l-storage", "l-4266", "l-layout"])
+    expect(rowIn(view, "l-storage").textContent).toContain("Storage cleanup follow-ups")
+    expect(rowIn(view, "l-storage").textContent).toContain("2 of 6")
+    expect(rowIn(view, "l-4266").textContent).toContain("ONE-4266")
+    expect(rowIn(view, "l-layout").textContent).toContain("parked 09:48")
+    expect(rowIn(view, "l-layout").textContent).toContain("The source is down.")
+    expect(lane.compareDocumentPosition(plate(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.queryAllByRole("dialog")).toHaveLength(0)
+  })
+
+  test("the plate's chevron folds the rows away and opens them again", () => {
+    const { view } = mount(draw)
+    fireEvent.click(plate(view).querySelector("button[aria-expanded]") as HTMLElement)
+    expect(qa(view, "[data-later-row]")).toHaveLength(0)
+    fireEvent.click(plate(view).querySelector("button[aria-expanded]") as HTMLElement)
+    expect(qa(view, "[data-later-row]")).toHaveLength(3)
+  })
+
+  test("nothing in Later draws no plate", () => {
+    const { view } = mount({ ...draw, later: [] })
+    expect(view.container.querySelector("[data-later]")).toBeNull()
+  })
+
+  test("a row leads with Plan, a bare glyph that asks the daemon to plan it into today", () => {
+    const { view, dispatched } = mount(draw)
+    const lead = rowIn(view, "l-4266").querySelector('[data-lead] button[aria-label="Plan"]') as HTMLElement
+    expect(lead.textContent).toBe("")
+    fireEvent.click(lead)
+    expect(dispatched).toEqual([{ action: "plan", input: { id: "l-4266" } }])
+  })
+
+  test("a row's ⋯ holds Park, Open the ticket and Drop; Open opens the ticket where its source keeps it and asks the daemon nothing", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(rowIn(view, "l-4266").querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Park", "Open the ticket", "Drop"])
+    fireEvent.click(view.getByRole("menuitem", { name: "Open the ticket" }))
+    expect(opened).toEqual(["https://tracker.example/ONE-4266"])
+    expect(dispatched).toEqual([])
+    fireEvent.click(rowIn(view, "l-layout").querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "File as a ticket" }))
+    expect(dispatched).toEqual([{ action: "file", input: { id: "l-layout" } }])
+  })
+
+  test("what the daemon refused of a row is said in place, under the plate", async () => {
+    const { view } = mount(draw, "There is no empty time left today to plan Retire Planner into.")
+    fireEvent.click(rowIn(view, "l-4266").querySelector('[data-lead] button[aria-label="Plan"]') as HTMLElement)
+    const refusal = await view.findByText("There is no empty time left today to plan Retire Planner into.")
+    expect(plate(view).contains(refusal)).toBe(true)
+  })
+})
+
+describe("a click selects; P parks and L moves to Later", () => {
+  const rowIn = (view: ReturnType<typeof render>, id: string): HTMLElement => q(view, `[data-later-row="${id}"]`)
+  const key = (letter: string, over: object = {}) => fireEvent.keyDown(document.body, { key: letter, ...over })
+
+  test("a click on a block selects it and dispatches nothing; P then parks it, L moves it to Later", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(q(view, '[data-block="b-day"] [data-hand]'))
+    expect(q(view, '[data-block="b-day"] [data-selected]')).not.toBeNull()
+    expect(dispatched).toEqual([])
+    key("p")
+    key("L")
+    expect(dispatched).toEqual([{ action: "park", input: { id: "b-day" } }, { action: "later", input: { id: "b-day" } }])
+  })
+
+  test("a click on a row of Later selects it; P parks it again, and L asks nothing — it is already there", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(rowIn(view, "l-4266").firstElementChild as HTMLElement)
+    expect(q(view, '[data-later-row="l-4266"] [data-selected]')).not.toBeNull()
+    key("l")
+    key("p")
+    expect(dispatched).toEqual([{ action: "park", input: { id: "l-4266" } }])
+  })
+
+  test("with nothing selected, or in a field, or with ⌘ held, P and L do nothing", () => {
+    const { view, dispatched } = mount(draw)
+    key("p")
+    fireEvent.click(q(view, '[data-block="b-day"] [data-hand]'))
+    key("p", { metaKey: true })
+    fireEvent.click(view.container.querySelector('button[aria-label="Cut a block"]') as HTMLElement)
+    fireEvent.keyDown(view.getByLabelText("Name the block"), { key: "p" })
+    expect(dispatched).toEqual([])
   })
 })
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { arrangeBlock, blockWordsOf, cutBlock, decodeName, encodeName, readName, textName, type Block, type BlockName } from "./block"
 import { EMPTY_STATE } from "./memory"
+import { LATER_UNTOUCHED } from "./undo"
 import { planningClockOf } from "./time"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
@@ -45,7 +46,7 @@ describe("a cut", () => {
   test("is one entry in the edit history, named the way the corner says it", () => {
     const block: Block = { id: "b-1", name: TEXT, start: at("13:00"), end: at("15:00"), reason: "" }
     const cut = cutBlock(EMPTY_STATE, block, clock, at("10:12"))
-    expect(cut.undo.entries).toEqual([{ what: "cut Close the loop 13:00 – 15:00", before: [], after: [block] }])
+    expect(cut.undo.entries).toEqual([{ what: "cut Close the loop 13:00 – 15:00", before: [], after: [block], later: LATER_UNTOUCHED }])
     expect(cut.undo.last).toMatchObject({ kind: "act", what: "cut Close the loop 13:00 – 15:00", at: at("10:12") })
   })
 
@@ -116,7 +117,7 @@ describe("a block carried by hand", () => {
 
   test("a move or a resize is one entry in the edit history, holding the block as it stood and as it stands", () => {
     const move = arrangeBlock(DAY, "b-loop", { start: at("14:00"), end: at("16:00") }, RAIL, clock, at("10:12")).state
-    expect(move.undo.entries).toEqual([{ what: "moved Close the loop to 14:00", before: [LOOP], after: [{ ...LOOP, start: at("14:00"), end: at("16:00") }] }])
+    expect(move.undo.entries).toEqual([{ what: "moved Close the loop to 14:00", before: [LOOP], after: [{ ...LOOP, start: at("14:00"), end: at("16:00") }], later: LATER_UNTOUCHED }])
     const resize = arrangeBlock(move, "b-wire", { start: at("11:30"), end: at("12:45") }, RAIL, clock, at("10:14")).state
     expect(resize.undo.entries.map((entry) => entry.what)).toEqual(["moved Close the loop to 14:00", "resized Wire the cut to 11:30 – 12:45"])
   })

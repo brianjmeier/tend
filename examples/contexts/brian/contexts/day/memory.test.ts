@@ -5,30 +5,33 @@ import { planningClockOf } from "./time"
 
 const utc = (iso: string): number => Date.parse(iso)
 
+const IDEA = { id: "l-1", name: { kind: "text" as const, line: "A richer station layout", isResolving: false }, isParked: true, isFiling: false, reason: "" }
 const STATE: State = {
   blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "" }],
+  later: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }],
   log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed" }],
   ran: { "wrap-up": "2026-09-22" },
   norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
   approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
   undo: {
-    entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "" }] }],
+    entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "" }], later: { before: [], after: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }] } }],
     position: 1,
     last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: utc("2026-09-23T12:10:00Z") },
   },
 }
 
 describe("nothing in the store is a wall-clock string", () => {
-  test("blocks and log lines are written as UTC instants and read back as the same instants", () => {
+  test("blocks, rows of Later and log lines are written as UTC instants and read back as the same instants", () => {
     const written = encodeState(STATE)
     expect(written).toEqual({
       blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "" }],
+      later: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }],
       log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed" }],
       ran: { "wrap-up": "2026-09-22" },
       norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
       approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
       undo: {
-        entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "" }] }],
+        entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "" }], later: { before: [], after: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }] } }],
         position: 1,
         last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: "2026-09-23T12:10:00.000Z" },
       },
@@ -72,6 +75,19 @@ describe("nothing in the store is a wall-clock string", () => {
   test("a store written before the edit history existed reads with an empty one", () => {
     const { undo: _, ...before } = encodeState(STATE)
     expect(decodeState(before).undo).toEqual(EMPTY_STATE.undo)
+  })
+
+  test("a store written before Later existed reads with nothing in it, and its entries touched no row of Later", () => {
+    const { later: _, ...before } = encodeState(STATE)
+    const entries = before.undo.entries.map(({ later: __, ...entry }) => entry)
+    const read = decodeState({ ...before, undo: { ...before.undo, entries } })
+    expect(read.later).toEqual([])
+    expect(read.undo.entries[0]!.later).toEqual({ before: [], after: [] })
+  })
+
+  test("a row of Later stamped with a wall-clock time is refused", () => {
+    const file = encodeState(STATE)
+    expect(() => decodeState({ ...file, later: [{ ...file.later[0]!, at: "10:18" }] })).toThrow("A row in Later in day.json is not one")
   })
 
   test("an edit history standing at a position it does not hold is refused, and so is a block in it that is not one", () => {

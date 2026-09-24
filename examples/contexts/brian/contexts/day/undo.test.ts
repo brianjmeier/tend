@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { textName, type Block } from "./block"
 import { EMPTY_STATE, type State } from "./memory"
-import { acted, NO_STEP, outboundOf, refusedStep, stepOf, steppedState, UNDO_HEIGHT } from "./undo"
+import { acted, LATER_UNTOUCHED, NO_STEP, outboundOf, refusedStep, stepOf, steppedState, UNDO_HEIGHT } from "./undo"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 
@@ -11,10 +11,10 @@ const WIRE: Block = { id: "b-wire", name: textName("Wire the cut", false), start
 const moved = (block: Block, start: string, end: string): Block => ({ ...block, start: at(start), end: at(end) })
 
 const cut = (state: State, block: Block, when = "10:12"): State =>
-  acted(state, { ...state, blocks: [...state.blocks, block] }, { what: `cut ${block.id}`, before: [], after: [block] }, at(when))
+  acted(state, { ...state, blocks: [...state.blocks, block] }, { what: `cut ${block.id}`, before: [], after: [block], later: LATER_UNTOUCHED }, at(when))
 
 const move = (state: State, block: Block, to: Block, when = "10:20"): State =>
-  acted(state, { ...state, blocks: state.blocks.map((each) => (each.id === block.id ? to : each)) }, { what: `moved ${block.id}`, before: [block], after: [to] }, at(when))
+  acted(state, { ...state, blocks: state.blocks.map((each) => (each.id === block.id ? to : each)) }, { what: `moved ${block.id}`, before: [block], after: [to], later: LATER_UNTOUCHED }, at(when))
 
 const undo = (state: State, when = "10:30"): State => steppedState(state, stepOf(state.undo, "undo"), at(when))
 const redo = (state: State, when = "10:31"): State => steppedState(state, stepOf(state.undo, "redo"), at(when))
@@ -22,14 +22,14 @@ const redo = (state: State, when = "10:31"): State => steppedState(state, stepOf
 describe("every act pushes one entry at the position", () => {
   test("an act is one entry, and the corner names it", () => {
     const after = cut(EMPTY_STATE, LOOP)
-    expect(after.undo.entries).toEqual([{ what: "cut b-loop", before: [], after: [LOOP] }])
+    expect(after.undo.entries).toEqual([{ what: "cut b-loop", before: [], after: [LOOP], later: LATER_UNTOUCHED }])
     expect(after.undo.position).toBe(1)
     expect(after.undo.last).toEqual({ kind: "act", isRefused: false, what: "cut b-loop", reason: "", ids: ["b-loop"], at: at("10:12") })
   })
 
   test("an act that moves several blocks is one entry, and one undo puts every one of them back together", () => {
     const day = { ...EMPTY_STATE, blocks: [WIRE, LOOP] }
-    const recut = acted(day, { ...day, blocks: [moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")] }, { what: "took the re-cut", before: [WIRE, LOOP], after: [moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")] }, at("10:12"))
+    const recut = acted(day, { ...day, blocks: [moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")] }, { what: "took the re-cut", before: [WIRE, LOOP], after: [moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")], later: LATER_UNTOUCHED }, at("10:12"))
     expect(recut.undo.entries).toHaveLength(1)
     expect(undo(recut).blocks).toEqual([WIRE, LOOP])
   })

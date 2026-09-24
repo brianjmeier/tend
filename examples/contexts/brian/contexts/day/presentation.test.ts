@@ -32,6 +32,7 @@ const draw: DayDrawLike = {
   norths: [],
   sources: [],
   names: [],
+  later: [],
   afk: "off",
   blocks: [],
   workers: [intake, decoder, review, readPath],

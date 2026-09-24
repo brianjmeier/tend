@@ -1,0 +1,174 @@
+/**
+ * Later: what is on Brian's radar but not today, and never running. A
+ * block leaves today for it (`Later`), a block he is in is set aside into it
+ * stamped with the time (`Park`), a row goes back into today at the first
+ * empty time from now (`Plan`), and a row or a block is dropped. Each act is
+ * one entry in the edit history, and one undo puts the day and Later back
+ * together. Filing a parked idea as a ticket is a request to the publisher,
+ * opened on Brian's press and answered on a later tick.
+ */
+
+import { describe, expect, test } from "bun:test"
+
+import { textName, type Block, type BlockName } from "./block"
+import { decodeLaterRow, dropBlock, dropRow, encodeLaterRow, filedState, fileRow, FILE_REQUEST, parkBlock, parkRow, planRow, toLater, type FileInbox, type LaterRow } from "./later"
+import { FILE_TICKET } from "./lib/published-items"
+import { EMPTY_STATE, type State } from "./memory"
+import { planningClockOf } from "./time"
+import { stepOf, steppedState } from "./undo"
+
+const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
+const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
+const RAIL = { start: at("09:00"), end: at("17:00") }
+
+const PROJECT: BlockName = {
+  kind: "project", id: "p-day", name: "Bring the Day station to life", source: "Tracker · ONE",
+  tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }],
+}
+const DAY: Block = { id: "b-day", name: PROJECT, start: at("09:00"), end: at("11:30"), reason: "" }
+const LOOP: Block = { id: "b-loop", name: textName("Close the loop", false), start: at("13:00"), end: at("15:00"), reason: "" }
+const IDEA: LaterRow = { id: "l-idea", name: textName("A richer station layout", false), at: at("09:40"), isParked: true, isFiling: false, reason: "" }
+const TICKET: LaterRow = { id: "l-4266", name: { kind: "ticket", id: "t-4266", key: "ONE-4266", title: "Retire Planner", isDone: false }, at: at("08:00"), isParked: false, isFiling: false, reason: "" }
+
+const day: State = { ...EMPTY_STATE, blocks: [DAY, LOOP], later: [TICKET] }
+const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("10:30"))
+
+describe("Later moves a block out of today", () => {
+  const moved = toLater(day, "b-loop", at("10:12"))
+
+  test("the block leaves the day and stands in Later under its own name, stamped with when it went", () => {
+    expect(moved.state.blocks).toEqual([DAY])
+    expect(moved.state.later).toEqual([TICKET, { id: "b-loop", name: LOOP.name, at: at("10:12"), isParked: false, isFiling: false, reason: "" }])
+    expect(moved.dropped).toEqual([LOOP])
+  })
+
+  test("it is one act: logged, named in the corner, and one undo puts the block back and takes the row away", () => {
+    expect(moved.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block to Later · Close the loop" })
+    expect(moved.state.undo.last).toMatchObject({ kind: "act", what: "moved Close the loop to Later" })
+    expect(undo(moved.state)).toMatchObject({ blocks: [DAY, LOOP], later: [TICKET] })
+  })
+
+  test("a block no longer in the day is refused with the reason", () => {
+    expect(() => toLater(day, "b-gone", at("10:12"))).toThrow("There is no block b-gone in the day.")
+  })
+})
+
+describe("Park sets aside the block Brian is in", () => {
+  test("an in-progress block leaves the day for Later, stamped parked at the time; one undo puts it back", () => {
+    const parked = parkBlock(day, "b-day", clock, at("10:12"))
+    expect(parked.state.blocks).toEqual([LOOP])
+    expect(parked.state.later.at(-1)).toEqual({ id: "b-day", name: PROJECT, at: at("10:12"), isParked: true, isFiling: false, reason: "" })
+    expect(parked.dropped).toEqual([DAY])
+    expect(parked.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block parked · Bring the Day station to life · 10:12" })
+    expect(parked.state.undo.last).toMatchObject({ what: "parked Bring the Day station to life at 10:12" })
+    expect(undo(parked.state)).toMatchObject({ blocks: [LOOP, DAY], later: [TICKET] })
+  })
+
+  test("a block not begun, or one already over, is refused with the reason: Park is for the block in progress", () => {
+    expect(() => parkBlock(day, "b-loop", clock, at("10:12"))).toThrow("Close the loop is not in progress: Park sets aside the block you are in; Later moves one out of today.")
+    expect(() => parkBlock(day, "b-day", clock, at("11:30"))).toThrow("Bring the Day station to life is not in progress")
+  })
+
+  test("Park on a row already in Later stamps it parked now; one undo takes the stamp back", () => {
+    const parked = parkRow(day, "l-4266", at("10:12"))
+    expect(parked.later).toEqual([{ ...TICKET, at: at("10:12"), isParked: true }])
+    expect(parked.log.at(-1)).toEqual({ at: at("10:12"), what: "parked · Retire Planner" })
+    expect(undo(parked).later).toEqual([TICKET])
+  })
+})
+
+describe("Plan puts a row into today", () => {
+  test("a block with an end at the first empty time from now — an hour on the quarter, stopping at the next block — named as the row was; the row leaves Later", () => {
+    const planned = planRow({ ...day, later: [TICKET, IDEA] }, "l-idea", RAIL, clock, at("10:12"))
+    const block: Block = { id: "l-idea", name: IDEA.name, start: at("11:30"), end: at("12:30"), reason: "" }
+    expect(planned.cut).toEqual([block])
+    expect(planned.state.blocks).toEqual([DAY, LOOP, block])
+    expect(planned.state.later).toEqual([TICKET])
+    expect(planned.state.log.at(-1)).toEqual({ at: at("10:12"), what: "planned · A richer station layout · 11:30 – 12:30" })
+    expect(planned.state.undo.last).toMatchObject({ what: "planned A richer station layout 11:30 – 12:30" })
+  })
+
+  test("one undo takes the block back out of today and puts the row back in Later", () => {
+    const planned = planRow(day, "l-4266", RAIL, clock, at("10:12"))
+    expect(undo(planned.state)).toMatchObject({ blocks: [DAY, LOOP], later: [TICKET] })
+  })
+
+  test("a day with no empty time left, or a row no longer in Later, is refused with the reason and nothing moves", () => {
+    const full: State = { ...day, blocks: [{ ...DAY, end: at("17:00") }] }
+    expect(() => planRow(full, "l-4266", RAIL, clock, at("10:12"))).toThrow("There is no empty time left today to plan Retire Planner into.")
+    expect(() => planRow(day, "l-gone", RAIL, clock, at("10:12"))).toThrow("There is no row l-gone in Later.")
+  })
+})
+
+describe("Drop", () => {
+  test("drops a block from the day: logged, one undo puts it back", () => {
+    const dropped = dropBlock(day, "b-loop", at("10:12"))
+    expect(dropped.state.blocks).toEqual([DAY])
+    expect(dropped.dropped).toEqual([LOOP])
+    expect(dropped.state.log.at(-1)).toEqual({ at: at("10:12"), what: "block dropped · Close the loop" })
+    expect(dropped.state.undo.last).toMatchObject({ what: "dropped Close the loop" })
+    expect(undo(dropped.state).blocks).toEqual([DAY, LOOP])
+  })
+
+  test("drops a row from Later: logged, one undo puts it back", () => {
+    const dropped = dropRow(day, "l-4266", at("10:12"))
+    expect(dropped.later).toEqual([])
+    expect(dropped.log.at(-1)).toEqual({ at: at("10:12"), what: "dropped from Later · Retire Planner" })
+    expect(dropped.undo.last).toMatchObject({ what: "dropped Retire Planner from Later" })
+    expect(undo(dropped).later).toEqual([TICKET])
+  })
+})
+
+describe("filing a parked idea as a ticket", () => {
+  const inboxOf = () => {
+    const opened: [string, unknown, { id: string; from: string }][] = []
+    const answers = new Map<string, unknown>()
+    return {
+      opened,
+      answers,
+      open: (kind: string, input: unknown, by: { id: string; from: string }) => {
+        opened.push([kind, input, by])
+        return { id: by.id, kind, from: by.from, to: "backlog", input, openedAt: "", outcome: { state: "pending" as const } }
+      },
+      status: (id: string) => (answers.has(id) ? { id, kind: FILE_TICKET, from: "day", to: "backlog", input: {}, openedAt: "", outcome: answers.get(id) } : null),
+    } as unknown as FileInbox & { opened: typeof opened; answers: typeof answers }
+  }
+
+  test("Brian's press opens one durable file-ticket request in the publisher's inbox with the idea's words, and the row says it is filing — no entry in the edit history", () => {
+    const inbox = inboxOf()
+    const filed = fileRow({ ...day, later: [IDEA] }, "l-idea", inbox, "day", at("10:12"))
+    expect(inbox.opened).toEqual([[FILE_TICKET, { title: "A richer station layout" }, { id: "file-l-idea", from: "day" }]])
+    expect(FILE_REQUEST("l-idea")).toBe("file-l-idea")
+    expect(filed.later).toEqual([{ ...IDEA, isFiling: true }])
+    expect(filed.log.at(-1)).toEqual({ at: at("10:12"), what: "filing as a ticket · A richer station layout" })
+    expect(filed.undo).toEqual(day.undo)
+  })
+
+  test("only an idea is filed: a ticket or a project row is refused with the reason", () => {
+    expect(() => fileRow(day, "l-4266", inboxOf(), "day", at("10:12"))).toThrow("Retire Planner is already a ticket or a project; only an idea is filed.")
+  })
+
+  test("the publisher's answer, read on a later tick, makes the idea the ticket it filed; a refusal leaves the idea with the reason", () => {
+    const standing: State = { ...day, later: [{ ...IDEA, isFiling: true }, { ...IDEA, id: "l-two", isFiling: true }] }
+    const inbox = inboxOf()
+    inbox.answers.set("file-l-idea", { state: "settled", result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "" }, source: "Tracker · ONE" }, at: "" })
+    inbox.answers.set("file-l-two", { state: "refused", refusal: "The source is down.", at: "" })
+    const filed = filedState(standing, inbox, at("10:20"))
+    expect(filed.answered).toEqual(["file-l-idea", "file-l-two"])
+    expect(filed.state.later).toEqual([
+      { ...IDEA, name: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false } },
+      { ...IDEA, id: "l-two", reason: "The source is down." },
+    ])
+    expect(filed.state.log.slice(-2)).toEqual([{ at: at("10:20"), what: "filed as a ticket · A richer station layout · ONE-99" }, { at: at("10:20"), what: "not filed · A richer station layout · The source is down." }])
+  })
+
+  test("while the publisher has not answered, the row keeps filing", () => {
+    const standing: State = { ...day, later: [{ ...IDEA, isFiling: true }] }
+    expect(filedState(standing, inboxOf(), at("10:20"))).toEqual({ state: standing, answered: [] })
+  })
+})
+
+test("a row is written and read back the same", () => {
+  for (const row of [IDEA, TICKET, { ...IDEA, isFiling: true, reason: "No." }]) expect(decodeLaterRow(JSON.parse(JSON.stringify(encodeLaterRow(row))))).toEqual(row)
+  expect(() => decodeLaterRow({ id: "l-1", at: "yesterday" })).toThrow("A row in Later in day.json is not one")
+})

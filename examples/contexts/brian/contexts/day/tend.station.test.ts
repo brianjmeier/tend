@@ -7,7 +7,8 @@ import type { Tend } from "tend"
 
 import type { Block } from "./block"
 import { createDayContext, type DayDraw, type DayNames, type DaySeams } from "./context"
-import { NO_ITEMS, RESOLVE_NAME, type Items } from "./lib/published-items"
+import type { LaterRow } from "./later"
+import { FILE_TICKET, NO_ITEMS, RESOLVE_NAME, type Items } from "./lib/published-items"
 import { requests } from "./lib/requests"
 import { EMPTY_STATE } from "./memory"
 import { agreeNorth } from "./north"
@@ -113,8 +114,8 @@ const PUBLISHED: Items = {
   source: "Tracker · ONE",
   publishedAt: utc("2026-09-21T13:10:00Z"),
   items: [
-    { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }] },
-    { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false },
+    { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, url: "", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }] },
+    { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "" },
   ],
 }
 
@@ -218,7 +219,7 @@ describe("a text block whose words matched nothing is asked of the publisher onc
   test("an answer naming an item makes the block that item on a later tick, and the request is forgotten", async () => {
     const { path, names, tick } = await cutText()
     await tick()
-    names.inbox.settle("resolve-b-cut", { result: { item: { kind: "ticket", id: "t-77", key: "ONE-77", title: "Name the block", isDone: false }, source: "Tracker · ONE" } })
+    names.inbox.settle("resolve-b-cut", { result: { item: { kind: "ticket", id: "t-77", key: "ONE-77", title: "Name the block", isDone: false, url: "" }, source: "Tracker · ONE" } })
     const drawn = await tick()
     expect((await createDayStore(path).load()).blocks[0]!.name).toEqual({ kind: "ticket", id: "t-77", key: "ONE-77", title: "Name the block", isDone: false })
     expect(drawn.blocks[0]).toMatchObject({ title: "Name the block", chips: ["ONE-77"] })
@@ -430,5 +431,116 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
     expect(draws.at(-1)!.corner.press).toEqual({ action: "undo", label: "Undo", icon: "chevron_l" })
     const undone = await press(path, "undo")
     expect(undone.corner).toMatchObject({ words: "undone · moved Close the loop to 14:00", press: { action: "redo", label: "Redo", icon: "chevron_r" } })
+  })
+})
+
+describe("Later and Park", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const DAY: Block = { id: "b-day", name: { kind: "text", line: "Bring the Day station to life", isResolving: false }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z"), reason: "" }
+  const LOOP: Block = { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "" }
+  const IDEA: LaterRow = { id: "l-idea", name: { kind: "text", line: "A richer station layout", isResolving: false }, at: utc("2026-09-21T12:40:00Z"), isParked: true, isFiling: false, reason: "" }
+  type Call = [string, string]
+  const stationWith = async (later: LaterRow[] = [IDEA]) => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    await createDayStore(path).save({ ...EMPTY_STATE, blocks: [DAY, LOOP], later })
+    const calls: Call[] = []
+    const told = (kind: string) => async (block: Block) => { calls.push([kind, block.id]) }
+    const names = await namesOf(PUBLISHED)
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+      now: () => utc("2026-09-21T13:12:00Z"),
+      names,
+      calendar: { blockCut: told("cut"), blockMoved: told("moved"), blockDropped: told("dropped") },
+    })
+    const run = async (verb: string, id: string) => {
+      const draws: DayDraw[] = []
+      await station.actions![verb]!.run(tendOf(draws), { id } as never, user)
+      return draws.at(-1)!
+    }
+    return { station, path, calls, names, run }
+  }
+
+  test("each is Brian's press, and asks for the row it is pressed on", async () => {
+    const { station } = await stationWith()
+    for (const [verb, title] of [["later", "Move a block to Later"], ["park", "Park"], ["plan", "Plan into today"], ["drop", "Drop"], ["file", "File as a ticket"]] as const) {
+      expect(station.actions?.[verb]).toMatchObject({ access: "user", title })
+      expect(Object.keys(station.actions![verb]!.input)).toEqual(["id"])
+    }
+  })
+
+  test("Later moves a block out of today: stored, the calendar told to drop it, drawn at once with its row in Later and the corner naming it", async () => {
+    const { path, calls, run } = await stationWith()
+    const drawn = await run("later", "b-loop")
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks).toEqual([DAY])
+    expect(stored.later.map((row) => row.id)).toEqual(["l-idea", "b-loop"])
+    expect(calls).toEqual([["dropped", "b-loop"]])
+    expect(drawn.later.map((row) => row.title)).toEqual(["A richer station layout", "Close the loop"])
+    expect(drawn.corner.words).toBe("moved Close the loop to Later")
+  })
+
+  test("Park on the block in progress parks it to Later stamped with the time; Park on a row in Later stamps it again", async () => {
+    const { path, calls, run } = await stationWith()
+    const drawn = await run("park", "b-day")
+    expect((await createDayStore(path).load()).blocks).toEqual([LOOP])
+    expect(calls).toEqual([["dropped", "b-day"]])
+    expect(drawn.later.at(-1)).toMatchObject({ title: "Bring the Day station to life", word: "parked 10:12" })
+    await run("park", "l-idea")
+    expect((await createDayStore(path).load()).later[0]).toMatchObject({ id: "l-idea", at: utc("2026-09-21T13:12:00Z") })
+  })
+
+  test("Plan cuts the row's block at the first empty time from now, tells the calendar, and the row leaves Later", async () => {
+    const { path, calls, run } = await stationWith()
+    const drawn = await run("plan", "l-idea")
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks.at(-1)).toEqual({ id: "l-idea", name: IDEA.name, start: utc("2026-09-21T14:30:00Z"), end: utc("2026-09-21T15:30:00Z"), reason: "" })
+    expect(stored.later).toEqual([])
+    expect(calls).toEqual([["cut", "l-idea"]])
+    expect(drawn.corner.words).toBe("planned A richer station layout 11:30 – 12:30")
+  })
+
+  test("Drop takes a block from the day — the calendar told — or a row from Later", async () => {
+    const { path, calls, run } = await stationWith()
+    await run("drop", "b-loop")
+    await run("drop", "l-idea")
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks).toEqual([DAY])
+    expect(stored.later).toEqual([])
+    expect(calls).toEqual([["dropped", "b-loop"]])
+  })
+
+  test("each act is one entry: ⌘Z after Plan takes the block out of today — the calendar told first — and puts the row back in Later", async () => {
+    const { station, path, calls, run } = await stationWith()
+    await run("plan", "l-idea")
+    await station.actions!.undo!.run(tendOf([]), {} as never, user)
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks).toEqual([DAY, LOOP])
+    expect(stored.later).toEqual([IDEA])
+    expect(calls).toEqual([["cut", "l-idea"], ["dropped", "l-idea"]])
+  })
+
+  test("a press on a row that is not there, or Park on a block not in progress, is refused with the reason and nothing is written", async () => {
+    const { path, calls, run } = await stationWith()
+    const before = await createDayStore(path).load()
+    await expect(run("park", "b-loop")).rejects.toThrow("Close the loop is not in progress")
+    await expect(run("later", "l-idea")).rejects.toThrow("There is no block l-idea in the day.")
+    await expect(run("plan", "b-loop")).rejects.toThrow("There is no row b-loop in Later.")
+    await expect(run("drop", "b-gone")).rejects.toThrow("There is no block or row b-gone.")
+    expect(await createDayStore(path).load()).toEqual(before)
+    expect(calls).toEqual([])
+  })
+
+  test("File as a ticket opens one durable request in the publisher's inbox on the press; the publisher's answer, read on a later tick, makes the idea the ticket it filed", async () => {
+    const { station, path, names, run } = await stationWith()
+    const drawn = await run("file", "l-idea")
+    expect(names.inbox.pending(FILE_TICKET).map((request) => [request.id, request.from, request.input])).toEqual([["file-l-idea", "day", { title: "A richer station layout" }]])
+    expect(drawn.later[0]).toMatchObject({ word: "parked 09:40 · filing" })
+    await station.loop!.run(tendOf([]), props)
+    expect(names.inbox.pending(FILE_TICKET)).toHaveLength(1)
+    names.inbox.settle("file-l-idea", { result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "" }, source: "Tracker · ONE" } })
+    const draws: DayDraw[] = []
+    await station.loop!.run(tendOf(draws), props)
+    expect((await createDayStore(path).load()).later[0]!.name).toEqual({ kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false })
+    expect(draws.at(-1)!.later[0]).toMatchObject({ chips: ["ONE-99"] })
+    expect(names.inbox.status("file-l-idea")).toBeNull()
   })
 })

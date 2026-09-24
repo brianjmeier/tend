@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
 import type { Item, Items } from "./lib/published-items"
-import { latestName, MATCHES_AT_MOST, matchesOf, nameOfItem, pickedName, textNameOf } from "./names"
+import { latestName, linkOf, MATCHES_AT_MOST, matchesOf, nameOfItem, pickedName, textNameOf } from "./names"
 
-const ticket = (id: string, key: string, title: string, isDone = false): Item => ({ kind: "ticket", id, key, title, isDone })
+const ticket = (id: string, key: string, title: string, isDone = false): Item => ({ kind: "ticket", id, key, title, isDone, url: `https://tracker.example/${key}` })
 const PROJECT: Item = {
-  kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false,
+  kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, url: "",
   tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }],
 }
 const ITEMS: Items = {
@@ -71,5 +71,14 @@ describe("what a block is named", () => {
     expect(latestName(gone, ITEMS)).toBe(gone)
     const text = { kind: "text" as const, line: "ONE-2", isResolving: false }
     expect(latestName(text, ITEMS)).toBe(text)
+  })
+})
+
+describe("where the source opens an item", () => {
+  test("a name picked from a published item opens where the item's source keeps it; words, an item no longer published, or one published without a link open nowhere", () => {
+    expect(linkOf(pickedName(ITEMS, { kind: "ticket", id: ITEMS.items.find((item) => item.kind === "ticket")!.id }), ITEMS)).toMatch(/^https:\/\/tracker\.example\//)
+    expect(linkOf({ kind: "text", line: "Close the loop", isResolving: false }, ITEMS)).toBe("")
+    expect(linkOf({ kind: "ticket", id: "t-gone", key: "ONE-0", title: "Gone", isDone: false }, ITEMS)).toBe("")
+    expect(linkOf(nameOfItem(PROJECT, "Tracker · ONE"), ITEMS)).toBe("")
   })
 })

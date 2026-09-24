@@ -381,6 +381,44 @@ describe("the Day scenes", () => {
     expect(draw.corner).toMatchObject({ words: "moved Close the loop to 14:00 · not undone", reason: "Google refused the write.", press: { action: "undo" } })
   })
 
+  test("Later stands under every scene but the first run: a project counting its tickets done, a ticket by its key, an idea parked at a time — each led by Plan, its ⋯ holding Park, Open where the source gave a link, and Drop", () => {
+    type Latered = { later: { id: string; title: string; chips: string[]; word: string; press: { action: string }; menu: { label: string; href?: string }[] }[] }
+    const later = (dayOf("day") as unknown as Latered).later
+    expect(later.map((row) => [row.title, row.chips, row.word])).toEqual([
+      ["Storage cleanup follow-ups", ["Project · Linear · THE"], "2 of 6"],
+      ["Retire Planner", ["THE-4266"], ""],
+      ["A richer station layout", [], "parked 09:48"],
+    ])
+    expect(later.every((row) => row.press.action === "plan")).toBe(true)
+    expect(later.map((row) => row.menu.map((item) => item.label))).toEqual([["Park", "Drop"], ["Park", "Open the ticket", "Drop"], ["Park", "File as a ticket", "Drop"]])
+    expect(later[1]!.menu[1]!.href).toBe("https://linear.app/the/issue/THE-4266")
+    expect((dayOf("day-empty") as unknown as Latered).later).toEqual([])
+    expect(getVisualState("day-later-dark").settings?.appearance).toBe("dark")
+  })
+
+  test("day-parked is the morning just after Park on the block in progress: it has left the day for Later, stamped 10:12, and the corner names it with Undo", () => {
+    type Scene = { blocks: { id: string }[]; later: { id: string; word: string }[]; corner: { words: string; press: { action: string } } }
+    const draw = dayOf("day-parked") as unknown as Scene
+    expect(draw.blocks.map((block) => block.id)).toEqual(["b-loop"])
+    expect(draw.later.at(-1)).toMatchObject({ id: "b-day", word: "1 of 3 · parked 10:12" })
+    expect(draw.corner).toMatchObject({ words: "parked Bring the Day station to life at 10:12", press: { action: "undo" } })
+  })
+
+  test("day-planned is the morning just after Plan on Retire Planner: a block with an end at the first empty time, the row gone from Later", () => {
+    type Scene = { blocks: { id: string; title: string; spanLabel: string; headline: string }[]; later: { title: string }[]; corner: { words: string } }
+    const draw = dayOf("day-planned") as unknown as Scene
+    expect(draw.blocks.find((block) => block.title === "Retire Planner")).toMatchObject({ spanLabel: "11:30 – 12:30", headline: "Not started" })
+    expect(draw.later.map((row) => row.title)).toEqual(["Storage cleanup follow-ups", "A richer station layout"])
+    expect(draw.corner.words).toBe("planned Retire Planner 11:30 – 12:30")
+  })
+
+  test("day-filing is the morning after File as a ticket on the idea: the row says filing until Backlog answers, and a refused one says why", () => {
+    type Scene = { later: { title: string; word: string; headline: string; headlineTone: string }[] }
+    const draw = dayOf("day-filing") as unknown as Scene
+    expect(draw.later.map((row) => [row.title, row.word, row.headline, row.headlineTone])).toContainEqual(["A richer station layout", "parked 09:48 · filing", "", "none"])
+    expect(draw.later.map((row) => [row.title, row.headline, row.headlineTone])).toContainEqual(["Split the retry ladder", "Linear is not answering.", "warn"])
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

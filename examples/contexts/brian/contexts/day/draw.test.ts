@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { dayDrawOf } from "./draw"
 import { NO_ITEMS, type Items } from "./lib/published-items"
+import type { LaterRow } from "./later"
 import { EMPTY_STATE, type State } from "./memory"
 import { planningClockOf } from "./time"
 
@@ -37,7 +38,13 @@ describe("the day as the daemon draws it", () => {
   test("today's blocks stand in the You lane with their span in words; another day's do not", () => {
     const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS)
     expect(drawn.blocks.map((block) => [block.id, block.spanLabel])).toEqual([["b-day", "09:00 – 11:30"], ["b-loop", "13:00 – 15:00"]])
-    expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") }, menu: [], press: null })
+    expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") } })
+  })
+
+  test("the block in progress leads with Park, a bare glyph; every block's ⋯ holds Later, then Drop — destructive last", () => {
+    const [inProgress, notBegun] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS).blocks
+    expect(inProgress).toMatchObject({ press: { action: "park", label: "Park", icon: "square" }, menu: [{ label: "Later", action: "later" }, { label: "Drop", action: "drop", danger: true }] })
+    expect(notBegun).toMatchObject({ press: null, menu: [{ label: "Later", action: "later" }, { label: "Drop", action: "drop", danger: true }] })
   })
 
   test("each block wears its name's words: a project its chip and its tickets counted, a line of text its reason after the dot", () => {
@@ -79,8 +86,8 @@ describe("the day as the daemon draws it", () => {
       source: "Tracker · ONE",
       publishedAt: NOW - minutesAgo * 60_000,
       items: [
-        { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: true }] },
-        { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false },
+        { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, url: "", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: true }] },
+        { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10" },
       ],
     })
 
@@ -101,6 +108,53 @@ describe("the day as the daemon draws it", () => {
       const [project] = dayDrawOf(state, clock, HOURS, NOW, published(42)).blocks
       expect(project).toMatchObject({ state: "settled", headline: "Done · 2 of 2 tickets done", children: [{ id: "ONE-1" }, { id: "ONE-2" }] })
     })
+  })
+})
+
+describe("Later, under the timeline", () => {
+  const project: LaterRow = {
+    id: "l-day", at: utc("2026-09-20T20:00:00Z"), isParked: false, isFiling: false, reason: "",
+    name: { kind: "project", id: "p-day", name: "Bring the Day station to life", source: "Tracker · ONE", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }, { id: "t-3", key: "ONE-3", title: "Walk through one complete day", isDone: false }] },
+  }
+  const ticket: LaterRow = { id: "l-10", at: utc("2026-09-20T20:00:00Z"), isParked: false, isFiling: false, reason: "", name: { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false } }
+  const idea: LaterRow = { id: "l-idea", at: utc("2026-09-21T13:18:00Z"), isParked: true, isFiling: false, reason: "", name: { kind: "text", line: "A richer station layout", isResolving: false } }
+  const items: Items = {
+    source: "Tracker · ONE",
+    publishedAt: NOW,
+    items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut, end to end", isDone: false, url: "https://tracker.example/ONE-10" }],
+  }
+  const later = (rows: LaterRow[], at = NOW + 10 * 60_000) => dayDrawOf({ ...EMPTY_STATE, later: rows }, clock, HOURS, at, items).later
+
+  test("every row in the order it came, whatever day: a project counts its tickets done, a ticket wears its key and its latest title, a parked idea the time it was parked", () => {
+    expect(later([project, ticket, idea]).map((row) => [row.id, row.title, row.chips, row.word])).toEqual([
+      ["l-day", "Bring the Day station to life", ["Project · Tracker · ONE"], "1 of 3"],
+      ["l-10", "Wire the day cut, end to end", ["ONE-10"], ""],
+      ["l-idea", "A richer station layout", [], "parked 10:18"],
+    ])
+  })
+
+  test("a row parked another day says the day it was parked", () => {
+    expect(later([idea], NOW + 86_400_000)[0]!.word).toBe("parked Mon 21 Sep")
+  })
+
+  test("each row leads with Plan, a bare glyph; its ⋯ holds Park, then what reads it, then Drop — Open the ticket only where the source gave a link", () => {
+    const [drawnProject, drawnTicket] = later([project, ticket])
+    expect(drawnTicket).toMatchObject({ press: { action: "plan", label: "Plan", icon: "clock" }, menu: [{ label: "Park", action: "park" }, { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" }, { label: "Drop", action: "drop", danger: true }] })
+    expect(drawnProject!.menu).toEqual([{ label: "Park", action: "park" }, { label: "Drop", action: "drop", danger: true }])
+  })
+
+  test("an idea's ⋯ offers to file it as a ticket; while the publisher has not answered the row says filing, and a refusal stands on the row", () => {
+    const [drawnIdea] = later([idea])
+    expect(drawnIdea!.menu).toEqual([{ label: "Park", action: "park" }, { label: "File as a ticket", action: "file" }, { label: "Drop", action: "drop", danger: true }])
+    const [filing] = later([{ ...idea, isFiling: true }])
+    expect(filing).toMatchObject({ word: "parked 10:18 · filing" })
+    expect(filing!.menu.map((item) => item.label)).toEqual(["Park", "Drop"])
+    expect(later([{ ...idea, reason: "The source is down." }])[0]).toMatchObject({ headline: "The source is down.", headlineTone: "warn" })
+  })
+
+  test("a row whose item the publisher now says is done rests settled; any other rests", () => {
+    expect(later([ticket])[0]!.state).toBe("resting")
+    expect(dayDrawOf({ ...EMPTY_STATE, later: [ticket] }, clock, HOURS, NOW, { ...items, items: [{ ...items.items[0]!, isDone: true }] }).later[0]!.state).toBe("settled")
   })
 })
 

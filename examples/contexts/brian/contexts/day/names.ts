@@ -65,6 +65,12 @@ export const pickedName = (items: Items, pick: Pick): BlockName => {
 /** Brian's own words: a text block, sent to be resolved only when they matched nothing published. */
 export const textNameOf = (words: string, items: readonly Item[]): BlockName => textName(words, matchesOf(items, words).length === 0)
 
+/** Where the source opens the item a name was named by; none for words, an item no longer published, or one published without a link. */
+export const linkOf = (name: BlockName, items: Items): string => {
+  if (name.kind === "text") return ""
+  return items.items.find(isPicked(name))?.url ?? ""
+}
+
 /** The name as its item now stands, when it was named by one still published. */
 export const latestName = (name: BlockName, items: Items): BlockName => {
   if (name.kind === "text") return name

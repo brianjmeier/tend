@@ -1,10 +1,11 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, lib/caller, lib/errors, lib/published-items, lib/requests, names, north, resolving, settings, store, time, undo.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop and filing an idea as a ticket, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, later, lib/caller, lib/errors, lib/published-items, lib/requests, names, north, resolving, settings, store, time, undo.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type InferActionInput, type Tend } from "tend"
 
 import { arrangeBlock, cutBlock, readName, type Block } from "./block"
+import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
 import { dayDrawOf, railOf } from "./draw"
 import { callerOf } from "./lib/caller"
 import { messageOf, quietly } from "./lib/errors"
@@ -14,6 +15,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile"
 import { pickedName, textNameOf } from "./names"
 import { agreeNorth, SCOPE_KINDS } from "./north"
 import type { DayDrawLike } from "./presentation"
+import type { State } from "./memory"
 import { resolvedState } from "./resolving"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
 import { createDayStore } from "./store"
@@ -44,6 +46,27 @@ const cutInput = {
     description: "The item picked from the matches under the name, by its kind and id as it was published; without one, the words are a line of text.",
     properties: { kind: { type: "string", enum: ITEM_KINDS }, id: "string" },
   },
+} as const
+
+/** What an act left: the day after it, the blocks it cut into the day and the ones it took out. */
+type Done = { state: State; cut: Block[]; dropped: Block[] }
+
+const outOfTheDay = (moved: Moved): Done => ({ ...moved, cut: [] })
+const intoTheDay = (planned: Planned): Done => ({ ...planned, dropped: [] })
+const withinDay = (state: State): Done => ({ state, cut: [], dropped: [] })
+
+const isBlock = (state: State, id: string): boolean => state.blocks.some((block) => block.id === id)
+const isRow = (state: State, id: string): boolean => state.later.some((row) => row.id === id)
+
+/** A press that reads the same on a block and on a row of Later: the block's act, else the row's. */
+const onEither = (id: string, onBlock: (state: State, at: Instant) => Moved, onRow: (state: State, at: Instant) => State) => (state: State, at: Instant): Done => {
+  if (isBlock(state, id)) return outOfTheDay(onBlock(state, at))
+  if (isRow(state, id)) return withinDay(onRow(state, at))
+  throw new Error(`There is no block or row ${id}.`)
+}
+
+const rowInput = {
+  id: { type: "string", description: "The block in the day, or the row in Later, pressed on." },
 } as const
 
 const arrangeInput = {
@@ -86,6 +109,21 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     await store.save(resolved.state)
     for (const id of resolved.answered) names.inbox.forget(id)
   })
+  const fileAnswers = (): Promise<void> => inTurn(async () => {
+    const filed = filedState(await store.load(), names.inbox, now())
+    if (filed.answered.length === 0) return
+    await store.save(filed.state)
+    for (const id of filed.answered) names.inbox.forget(id)
+  })
+  /** An act of Brian's over the store: the day after it saved, what it cut or took out of the day told to the calendar, the day drawn again. */
+  const acting = (tend: Tend<DayDraw>, act: (state: State, at: Instant) => Done): Promise<Record<string, never>> => inTurn(async () => {
+    const done = act(await store.load(), now())
+    await store.save(done.state)
+    for (const block of done.cut) await calendar.blockCut(block)
+    for (const block of done.dropped) await calendar.blockDropped(block)
+    await drawn(tend)
+    return {}
+  })
   const refusalOf = async (calls: readonly Outbound[]): Promise<string> => {
     try {
       for (const call of calls) await calendar[call.kind](call.block)
@@ -114,6 +152,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       every: "30s",
       run: async (tend) => {
         await resolveNames()
+        await fileAnswers()
         await drawn(tend)
       },
     },
@@ -172,6 +211,31 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           await drawn(tend)
           return {}
         }),
+      },
+      later: {
+        description: "Move a block out of today into Later: on the radar, not today.",
+        input: rowInput, title: "Move a block to Later", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => outOfTheDay(toLater(state, input.id, at))),
+      },
+      park: {
+        description: "Set aside the block in progress into Later, stamped with the time; on a row already in Later, stamp it parked now.",
+        input: rowInput, title: "Park", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, onEither(input.id, (state, at) => parkBlock(state, input.id, clock, at), (state, at) => parkRow(state, input.id, at))),
+      },
+      plan: {
+        description: "Plan a row of Later into today: a block with an end at the first empty time from now.",
+        input: rowInput, title: "Plan into today", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => intoTheDay(planRow(state, input.id, railOf(clock, clock.dayOf(at), settings.hours), clock, at))),
+      },
+      drop: {
+        description: "Drop a block from the day, or a row from Later.",
+        input: rowInput, title: "Drop", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, onEither(input.id, (state, at) => dropBlock(state, input.id, at), (state, at) => dropRow(state, input.id, at))),
+      },
+      file: {
+        description: "File an idea in Later as a ticket: a request to the station that publishes Day's items, which files it with its own source.",
+        input: rowInput, title: "File as a ticket", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(fileRow(state, input.id, names.inbox, dayId, at))),
       },
       undo: {
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",

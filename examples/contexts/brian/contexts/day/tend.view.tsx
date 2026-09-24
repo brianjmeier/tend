@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, Suggestion, TimeBand, useControls } from "tend/kit";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, Suggestion, TimeBand, useControls, useRuntime } from "tend/kit";
 
+import { openOutside } from "./lib/open-outside";
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedTo, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnCorner, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
+import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it (`page.ts`); one dragged out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. A click on a block or a row only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -108,6 +109,31 @@ const useHistoryKeys = (page: { readonly current: HTMLElement | null }, walk: (a
 			if (!isOnThePage || action === "") return;
 			event.preventDefault();
 			walk(action);
+		};
+		window.addEventListener("keydown", key);
+		return () => window.removeEventListener("keydown", key);
+	});
+};
+
+/** The act a letter asks of the row selected: P parks, L moves to Later; none with a modifier held, or in a field. */
+const ROW_KEYS: Readonly<Record<string, string>> = { p: "park", l: "later" };
+
+const rowActionOf = (event: KeyboardEvent): string => {
+	const isInAField = event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
+	if (event.metaKey || event.ctrlKey || event.altKey || isInAField || event.defaultPrevented) return "";
+	return ROW_KEYS[event.key.toLowerCase()] ?? "";
+};
+
+/** P and L heard while the page is where the keys land, handed to `act` with the act they ask. */
+const useRowKeys = (page: { readonly current: HTMLElement | null }, act: (action: string) => void): void => {
+	useEffect(() => {
+		const key = (event: KeyboardEvent) => {
+			const target = event.target as Node;
+			const isOnThePage = target === document.body || page.current?.contains(target) === true;
+			const action = rowActionOf(event);
+			if (!isOnThePage || action === "") return;
+			event.preventDefault();
+			act(action);
 		};
 		window.addEventListener("keydown", key);
 		return () => window.removeEventListener("keydown", key);
@@ -325,7 +351,7 @@ const isWritten = (word: string): boolean => word !== "";
 const oneLineOf = (props: RowProps, row: DrawnBlock): RowProps => ({ ...props, word: [row.word, row.headline].filter(isWritten).join(" · "), hand: undefined });
 
 /* A block's children stand under it as rows one level deep — always open, no fold: the design draws every ticket and every worker. */
-const rowOf = (row: DrawnBlock | DrawnWorker, controls: Controls, more: More): RowProps => ({
+const rowOf = (row: DrawnBlock | DrawnWorker | DrawnLater, controls: Controls, more: More): RowProps => ({
 	name: row.title,
 	state: row.state,
 	word: row.word,
@@ -337,8 +363,8 @@ const rowOf = (row: DrawnBlock | DrawnWorker, controls: Controls, more: More): R
 	...(row.menu.length === 0 ? {} : { atRest: "more", onMore: more(row.id, row.menu) }),
 });
 
-function Block({ block, controls, more, depth = 0, isOneLine = false }: { readonly block: DrawnBlock; readonly controls: Controls; readonly more: More; readonly depth?: number; readonly isOneLine?: boolean }) {
-	const row = rowOf(block, controls, more);
+function Block({ block, controls, more, depth = 0, isOneLine = false, isSelected = false }: { readonly block: DrawnBlock; readonly controls: Controls; readonly more: More; readonly depth?: number; readonly isOneLine?: boolean; readonly isSelected?: boolean }) {
+	const row = { ...rowOf(block, controls, more), selected: isSelected };
 	if (isOneLine) return <Row {...oneLineOf(row, block)} depth={depth} />;
 	return (
 		<>
@@ -349,6 +375,8 @@ function Block({ block, controls, more, depth = 0, isOneLine = false }: { readon
 }
 
 type PickUp = (block: DrawnBlock) => (event: ReactPointerEvent<HTMLElement>) => void;
+/** A click that selects the row it lands on — never one on a press inside it. */
+type Select = (id: string) => (event: { readonly target: EventTarget }) => void;
 
 /** While a pointer is held, the window's moves go to `move` and its release, or its loss, to `up`. */
 const usePointerHeld = (isHeld: boolean, move: (event: PointerEvent) => void, up: () => void): void => {
@@ -368,13 +396,13 @@ const usePointerHeld = (isHeld: boolean, move: (event: PointerEvent) => void, up
 const isOneLineOf = (span: Span, rail: DayDrawLike["day"]["rail"]): boolean => railSpanOf(span, rail).height < TWO_LINES_PX;
 
 /** A block alone on the rail, an edge to carry wherever the rail shows one; one too short for two lines stands on one, at its true height. */
-function BlockBand({ block, rail, isCarried, controls, more, pickUp }: { readonly block: DrawnBlock; readonly rail: DayDrawLike["day"]["rail"]; readonly isCarried: boolean; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp }) {
+function BlockBand({ block, rail, isCarried, isSelected, controls, more, pickUp, select }: { readonly block: DrawnBlock; readonly rail: DayDrawLike["day"]["rail"]; readonly isCarried: boolean; readonly isSelected: boolean; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp; readonly select: Select }) {
 	const isOneLine = isOneLineOf(block.span, rail);
 	return (
-		<TimeBand span={block.span} data-block={block.id} className={cx(isOneLine ? "flex items-center" : "min-h-fit", isCarried && "opacity-50")} onPointerDown={pickUp(block)}>
+		<TimeBand span={block.span} data-block={block.id} className={cx(isOneLine ? "flex items-center" : "min-h-fit", isCarried && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
 			{isOnRail(block.span.start, rail) ? <div data-edge="start" className={cx(EDGE, "top-0")} /> : null}
 			<div className="min-w-0 flex-1">
-				<Block block={block} controls={controls} more={more} isOneLine={isOneLine} />
+				<Block block={block} controls={controls} more={more} isOneLine={isOneLine} isSelected={isSelected} />
 			</div>
 			{isOnRail(block.span.end, rail) ? <div data-edge="end" className={cx(EDGE, "bottom-0")} /> : null}
 		</TimeBand>
@@ -382,16 +410,49 @@ function BlockBand({ block, rail, isCarried, controls, more, pickUp }: { readonl
 }
 
 /** Blocks over the same time: one band over them all, its head counting them, each block a row inside it with its own span, carried by its body alone. */
-function GroupBand({ group, label, carried, controls, more, pickUp }: { readonly group: BlockGroup; readonly label: string; readonly carried: string; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp }) {
+function GroupBand({ group, label, carried, selected, controls, more, pickUp, select }: { readonly group: BlockGroup; readonly label: string; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp; readonly select: Select }) {
 	return (
 		<TimeBand span={group.span} data-group={group.id} className="min-h-fit">
 			<Row name={group.title} state={group.state} word="" age="" trailing={spanCell(label)} />
 			{group.blocks.map((block) => (
-				<div key={block.id} data-member={block.id} className={cx(carried === block.id && "opacity-50")} onPointerDown={pickUp(block)}>
-					<Block block={block} controls={controls} more={more} depth={1} />
+				<div key={block.id} data-member={block.id} className={cx(carried === block.id && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
+					<Block block={block} controls={controls} more={more} depth={1} isSelected={selected === block.id} />
 				</div>
 			))}
 		</TimeBand>
+	);
+}
+
+/** The acts a row's presses dispatch, whose refusals stand under it. */
+const actionsOf = (row: DrawnBlock | DrawnLater): string[] => [...(row.press === null ? [] : [row.press.action]), ...row.menu.filter((item) => item.href === undefined).map((item) => item.action)];
+
+/** What the daemon refused of a row's presses, said in place. */
+function RowRefusals({ row, controls }: { readonly row: DrawnBlock | DrawnLater; readonly controls: Controls }) {
+	return (
+		<>
+			{actionsOf(row).map((action) => <Refusal key={action} text={controls.state(controlKey(action, row.id)).failure} />)}
+		</>
+	);
+}
+
+/** Later: a plate under the rail that folds, a row per thing on the radar, each selected by a click. */
+function LaterPlate({ rows, selected, controls, more, select }: { readonly rows: readonly DrawnLater[]; readonly selected: string; readonly controls: Controls; readonly more: More; readonly select: Select }) {
+	const [isOpen, setIsOpen] = useState(true);
+	if (rows.length === 0) return null;
+	return (
+		<div data-later="" className="mt-3">
+			<Plate label="Later" count={rows.length} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
+			{isOpen
+				? rows.map((row) => (
+						<div key={row.id} data-later-row={row.id} onClick={select(row.id)}>
+							<Row {...rowOf(row, controls, more)} selected={selected === row.id} />
+						</div>
+					))
+				: null}
+			<div data-later-refusals="" className="pl-3 empty:hidden">
+				{rows.map((row) => <RowRefusals key={row.id} row={row} controls={controls} />)}
+			</div>
+		</div>
 	);
 }
 
@@ -406,9 +467,19 @@ function Worker({ worker, controls, more, depth = 0 }: { readonly worker: DrawnW
 
 export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const controls = useControls(dispatch);
+	const { openExternal } = useRuntime();
 	const [pressed, setPressed] = useState<Pressed | null>(null);
+	const [selected, setSelected] = useState("");
 	const more = (id: string, menu: readonly DrawnMenuItem[]): RowProps["onMore"] => (event) => setPressed({ id, menu, at: { x: event.clientX, y: event.clientY } });
-	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, onSelect: () => controls.run(controlKey(item.action, held.id), item.action, { id: held.id }) }));
+	const press = (id: string, action: string) => controls.run(controlKey(action, id), action, { id });
+	const choose = (id: string, item: DrawnMenuItem) => () => {
+		if (item.href === undefined) press(id, item.action);
+		else openOutside(openExternal, item.href);
+	};
+	const menuOf = (held: Pressed): MenuEntry[] => held.menu.map((item) => ({ label: item.label, danger: item.danger === true, onSelect: choose(held.id, item) }));
+	const select: Select = (id) => (event) => {
+		if ((event.target as Element).closest("button, input, [role='menu']") === null) setSelected(id);
+	};
 	const refresh = controls.state("refresh");
 	const cutting = controls.state("cut");
 	const arranging = controls.state("arrange");
@@ -417,6 +488,11 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const page = useRef<HTMLDivElement>(null);
 	const walk = (action: string) => controls.run(action, action, {});
 	useHistoryKeys(page, walk);
+	useRowKeys(page, (action) => {
+		const isBlock = draw?.blocks.some((block) => block.id === selected) === true;
+		const isRow = draw?.later.some((row) => row.id === selected) === true;
+		if (isBlock || (isRow && action === "park")) press(selected, action);
+	});
 	const [draft, setDraft] = useState<Span>(NO_SPAN);
 	const [drag, setDrag] = useState<Drag>(NO_DRAG);
 	const [carry, setCarry] = useState<Carry>(NO_CARRY);
@@ -504,15 +580,16 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 					<Refusal text={arranging.failure} />
 					<Refusal text={undoing.failure} />
 					<Refusal text={redoing.failure} />
+					{draw.blocks.map((block) => <RowRefusals key={block.id} row={block} controls={controls} />)}
 				</div>
 				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel}>
 					<div className={cx(LANES, "h-full")}>
 						<div ref={lane} data-lane="you" className="relative select-none" onPointerDown={pressEmptyTime}>
 							{myLaneOf(draw.blocks).map((group) =>
 								group.blocks.length === 1 ? (
-									<BlockBand key={group.id} block={group.blocks[0]!} rail={draw.day.rail} isCarried={carried === group.id} controls={controls} more={more} pickUp={pickUp} />
+									<BlockBand key={group.id} block={group.blocks[0]!} rail={draw.day.rail} isCarried={carried === group.id} isSelected={selected === group.id} controls={controls} more={more} pickUp={pickUp} select={select} />
 								) : (
-									<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} carried={carried} controls={controls} more={more} pickUp={pickUp} />
+									<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} carried={carried} selected={selected} controls={controls} more={more} pickUp={pickUp} select={select} />
 								),
 							)}
 							{carry.isCarrying ? (
@@ -544,6 +621,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 						</div>
 					</div>
 				</HourRail>
+				<LaterPlate rows={draw.later} selected={selected} controls={controls} more={more} select={select} />
 				<p data-legend="" className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">{LEGEND}</p>
 			</div>
 			<Corner corner={draw.corner} walk={walk} />

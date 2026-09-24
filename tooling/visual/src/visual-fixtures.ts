@@ -33,7 +33,7 @@ import type {
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
-import { NO_CORNER as NO_DAY_CORNER, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
+import { NO_CORNER as NO_DAY_CORNER, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
 import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/contexts/workers/workflows/workflow-record"
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2106,6 +2106,12 @@ const backlogContexts: readonly TendBoardStation[] = [
    pointer); day-undone is the same morning after ⌘Z, the corner offering
    Redo; day-undo-refused is ⌘Z the calendar refused — the move stands,
    its row says why, and the corner offers Undo again.
+   Later stands under every scene but the first run (A5): a project
+   counting its tickets done, a ticket by its key, an idea parked at 09:48;
+   day-later is the morning again, for `ui=more:<row>` to open a row's ⋯;
+   day-parked is just after Park on the block in progress, day-planned just
+   after Plan on Retire Planner, day-filing after File as a ticket on the
+   idea (filing) beside one Backlog refused.
    `ui=carry:<block>:<px>` over any of them
    holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
    its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
@@ -2153,7 +2159,17 @@ const DAY_NAMES: readonly DayName[] = [
   dayName("ticket", "THE-4405", "THE-4405", "Decode the board stream"),
   dayName("ticket", "THE-4410", "THE-4410", "Wire the cut into the day"),
 ]
-const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[], norths: readonly DayNorth[] = [TEND_NORTH]): DayDrawLike => ({
+const LATER_MENU = [{ label: "Park", action: "park" }, { label: "Drop", action: "drop", danger: true }]
+const dayLater = (id: string, title: string, over: Partial<DayLater> = {}): DayLater => ({
+  id, title, span: null, spanLabel: "", state: "resting", word: "", headline: "", headlineTone: "none", chips: [], age: "", press: { action: "plan", label: "Plan", icon: "clock" }, menu: LATER_MENU,
+  ...over,
+})
+const DAY_LATER: readonly DayLater[] = [
+  dayLater("l-storage", "Storage cleanup follow-ups", { chips: [DAY_PROJECT_CHIP], word: "2 of 6" }),
+  dayLater("l-4266", "Retire Planner", { chips: ["THE-4266"], menu: [LATER_MENU[0]!, { label: "Open the ticket", action: "openTicket", href: "https://linear.app/the/issue/THE-4266" }, LATER_MENU[1]!] }),
+  dayLater("l-layout", "A richer station layout", { word: "parked 09:48", menu: [LATER_MENU[0]!, { label: "File as a ticket", action: "file" }, LATER_MENU[1]!] }),
+]
+const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[], norths: readonly DayNorth[] = [TEND_NORTH], later: readonly DayLater[] = DAY_LATER): DayDrawLike => ({
   day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, hours: DAY_HOURS },
   zone: DAY_ZONE,
   norths,
@@ -2161,6 +2177,7 @@ const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly D
   names: DAY_NAMES,
   afk: "off",
   blocks,
+  later,
   workers,
   corner: NO_DAY_CORNER,
 })
@@ -2208,7 +2225,7 @@ const dayCut = dayScene("10:12", [
   dayBlock("b-4410", "Wire the cut into the day", "11:30", "12:00", { chips: ["THE-4410"], headline: "Not started", menu: [] }),
   dayBlock("b-loop", "Close the loop", "13:00", "15:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
-const dayEmpty = dayScene("10:12", [], [], [])
+const dayEmpty = dayScene("10:12", [], [], [], [])
 const dayGroup = dayScene("10:12", [
   dayCut.blocks[0]!,
   dayCut.blocks[2]!,
@@ -2250,6 +2267,28 @@ const dayUndoRefused: DayDrawLike = {
   ...dayUndo,
   blocks: [dayCut.blocks[0]!, dayCut.blocks[1]!, dayLoopAt("14:00", "16:00", { headline: `Not started · ${DAY_REFUSED}`, headlineTone: "warn" })],
   corner: { key: `undo:${DAY_UNDO_AT}`, words: `${DAY_MOVED} · not undone`, reason: DAY_REFUSED, press: DAY_UNDO_PRESS },
+}
+/* A5: the morning just after Park on the block in progress, just after Plan on Retire Planner, and after File as a ticket on the idea. */
+const dayParked: DayDrawLike = {
+  ...dayMorning,
+  blocks: [dayMorning.blocks[1]!],
+  later: [...DAY_LATER, dayLater("b-day", "Bring the Day station to life", { chips: [DAY_PROJECT_CHIP], word: "1 of 3 · parked 10:12" })],
+  corner: { key: `act:${DAY_UNDO_AT}`, words: "parked Bring the Day station to life at 10:12", reason: "", press: DAY_UNDO_PRESS },
+}
+const dayPlanned: DayDrawLike = {
+  ...dayMorning,
+  blocks: [dayMorning.blocks[0]!, dayBlock("l-4266", "Retire Planner", "11:30", "12:30", { chips: ["THE-4266"], headline: "Not started" }), dayMorning.blocks[1]!],
+  later: [DAY_LATER[0]!, DAY_LATER[2]!],
+  corner: { key: `act:${DAY_UNDO_AT}`, words: "planned Retire Planner 11:30 – 12:30", reason: "", press: DAY_UNDO_PRESS },
+}
+const dayFiling: DayDrawLike = {
+  ...dayMorning,
+  later: [
+    DAY_LATER[0]!,
+    DAY_LATER[1]!,
+    { ...DAY_LATER[2]!, word: "parked 09:48 · filing", menu: LATER_MENU },
+    dayLater("l-retry", "Split the retry ladder", { word: "parked Sun 20 Sep", headline: "Linear is not answering.", headlineTone: "warn", menu: DAY_LATER[2]!.menu }),
+  ],
 }
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
@@ -2779,6 +2818,13 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-undone-dark": ready(dayContextsOf(dayUndone), "dark", s2Pins),
   "day-undo-refused": ready(dayContextsOf(dayUndoRefused), "light", s2Pins),
   "day-undo-refused-dark": ready(dayContextsOf(dayUndoRefused), "dark", s2Pins),
+  "day-later": ready(dayContextsOf(dayMorning), "light", s2Pins),
+  "day-later-dark": ready(dayContextsOf(dayMorning), "dark", s2Pins),
+  "day-parked": ready(dayContextsOf(dayParked), "light", s2Pins),
+  "day-parked-dark": ready(dayContextsOf(dayParked), "dark", s2Pins),
+  "day-planned": ready(dayContextsOf(dayPlanned), "light", s2Pins),
+  "day-filing": ready(dayContextsOf(dayFiling), "light", s2Pins),
+  "day-filing-dark": ready(dayContextsOf(dayFiling), "dark", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -3081,7 +3127,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view; a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */
