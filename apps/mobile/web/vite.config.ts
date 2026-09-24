@@ -2,6 +2,8 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
+import { codeSplitting } from "../../../tooling/build/vite-chunks"
+
 export default defineConfig({
   root: new URL("./", import.meta.url).pathname,
   publicDir: new URL("../../../packages/renderer/public", import.meta.url).pathname,
@@ -11,11 +13,13 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         app: new URL("./index.html", import.meta.url).pathname,
         isolatedView: new URL("./isolated-view.html", import.meta.url).pathname,
       },
+      /* Mermaid rides in chunks of its own, behind the board's lazy import (BD-53). */
+      output: { codeSplitting },
     },
   },
   server: {

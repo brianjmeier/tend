@@ -2,9 +2,15 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
+import { codeSplitting } from "../../tooling/build/vite-chunks"
+
 export default defineConfig({
   root: new URL("./", import.meta.url).pathname,
   publicDir: new URL("../../packages/renderer/public", import.meta.url).pathname,
+  build: {
+    /* Mermaid rides in chunks of its own, behind the board's lazy import (BD-53). */
+    rolldownOptions: { output: { codeSplitting } },
+  },
   server: {
     proxy: {
       /* The live harness (live.html): /v1 rides straight to the local
