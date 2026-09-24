@@ -13,7 +13,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { mermaidDigest } from "../../../boards/src/board-mermaid"
@@ -396,6 +396,26 @@ describe("a Mermaid diagram on the Board", () => {
     expect(drawing(view, "b")?.querySelector("[data-diagram-mount]")?.getAttribute("id")).toBe("tend-mmd-b")
     expect(drawing(view, named.id)?.querySelector("[data-diagram-mount]")?.getAttribute("id")).toBe(`tend-mmd-${named.id}`)
     expect(document.querySelector(`[id="${token}"]`)).toBeNull()
+  })
+
+  test("the island's swatches recolour what beside the diagram can wear a colour, and never ask the daemon to paint the diagram", async () => {
+    const it = world()
+    const box: BoardShape = { id: "box", kind: "rect", x: 500, y: 0, w: 120, h: 60, text: "beside" }
+    const both = open(it, recording().renderer, { revision: 2, shapes: [diagram, box], selection: ["flow", "box"] })
+    await settle()
+    const island = both.getByRole("toolbar", { name: "Selection" })
+    expect(island.textContent).toContain("2 selected")
+    fireEvent.click(within(island).getByRole("button", { name: "green" }))
+    expect(it.patches.map((sent) => sent.ops)).toEqual([[{ op: "set", id: "box", fields: { color: "green" } }]])
+    cleanup()
+    /* A diagram alone wears no swatches: there is nothing to paint. */
+    const alone = open(it, recording().renderer, { revision: 2, shapes: [diagram], selection: ["flow"] })
+    await settle()
+    const its = alone.getByRole("toolbar", { name: "Selection" })
+    expect(its.textContent).toContain("1 selected")
+    expect(within(its).queryByRole("group", { name: "Colour" })).toBeNull()
+    expect(within(its).getByRole("button", { name: "Duplicate" })).toBeTruthy()
+    expect(it.patches).toHaveLength(1)
   })
 })
 

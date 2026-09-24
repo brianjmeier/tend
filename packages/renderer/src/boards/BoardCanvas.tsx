@@ -2271,11 +2271,6 @@ export function BoardCanvas({
     patch([...made.ops, { op: "select", ids: made.ids }])
   }
   /** One `set` per selected shape: the island's swatches and S·M·L·B. */
-  const setSelection = (fields: Record<string, unknown>) => {
-    if (selection.size === 0) return
-    patch([...selection].map((id) => ({ op: "set", id, fields }) as BoardOp))
-  }
-
   const archiveBoard = (id: string) => {
     if (boardFrom(boards, id) === undefined) return
     patch([{ op: "drop" }], id)
@@ -3110,10 +3105,18 @@ export function BoardCanvas({
   /* Delegate… only where an intake can answer it (never in a window of its own). */
   const islandModel = onDelegate === undefined ? { ...islandRaw, verbs: islandRaw.verbs.filter((verb) => verb !== "delegate") } : islandRaw
   const textShapes = selectedShapes.filter((shape): shape is Extract<BoardShape, { kind: "text" }> => shape.kind === "text")
+  /* A diagram carries no colour on the wire — Mermaid draws it in the
+     board's theme — so the swatches recolour the rest of the selection and
+     never ask the daemon to paint a diagram, which it would refuse. */
+  const colourable = selectedShapes.filter((shape) => shape.kind !== "mermaid")
   const selectionColor = (() => {
-    const colors = new Set(selectedShapes.map(colorOf))
+    const colors = new Set(colourable.map(colorOf))
     return colors.size === 1 ? [...colors][0] : undefined
   })()
+  const recolour = (color: BoardColor) => {
+    if (colourable.length === 0) return
+    patch(colourable.map((shape) => ({ op: "set", id: shape.id, fields: { color } }) as BoardOp))
+  }
   const textSize = textShapes.length > 0 && textShapes.every((shape) => (shape.size ?? "s") === (textShapes[0]!.size ?? "s")) ? textShapes[0]!.size ?? "s" : undefined
   const textBold = textShapes.length > 0 && textShapes.every((shape) => shape.bold === true)
   /* S · M · L · B act on the selection's text (h4): the text shapes carry
@@ -3736,17 +3739,21 @@ export function BoardCanvas({
             >
               <span className="text-meta text-muted">{islandModel.count} selected</span>
               <IslandRule />
-              <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">
-                {SWATCHES.map((name) => (
-                  <IslandSwatch
-                    key={name}
-                    colour={name}
-                    on={selectionColor !== undefined && SWATCH_OF[selectionColor] === name}
-                    onPick={() => setSelection({ color: COLOR_OF_SWATCH[name] })}
-                  />
-                ))}
-              </span>
-              <IslandRule />
+              {colourable.length === 0 ? null : (
+                <>
+                  <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">
+                    {SWATCHES.map((name) => (
+                      <IslandSwatch
+                        key={name}
+                        colour={name}
+                        on={selectionColor !== undefined && SWATCH_OF[selectionColor] === name}
+                        onPick={() => recolour(COLOR_OF_SWATCH[name])}
+                      />
+                    ))}
+                  </span>
+                  <IslandRule />
+                </>
+              )}
               <span className="flex gap-[2px]">
                 {(["s", "m", "l"] as const).map((size) => (
                   <IslandKey key={size} label={`Text size ${size.toUpperCase()}`} on={textSize === size} onPick={() => setText({ size })}>
