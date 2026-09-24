@@ -21,16 +21,20 @@ export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHos
 /** The activation the Io reads through: the daemon's `tend` and the sessions as of now. */
 export type Activation = { tend: PrsTend; ctx: StationProps };
 
+const runners = new WeakMap<object, ManagedCommandRunner>();
+export const githubRunnerOf = (tend: PrsTend): ManagedCommandRunner => {
+	const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend));
+	runners.set(tend, runner);
+	return runner;
+};
+
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
-	const runners = new WeakMap<object, ManagedCommandRunner>();
 	const gh = (tend: PrsTend, args: string[]) => {
-		const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend));
-		runners.set(tend, runner);
-		return runChecked(runner, ["gh", ...args], { source: "prs" });
+		return runChecked(githubRunnerOf(tend), ["gh", ...args], { source: "prs" });
 	};
 	return {
 		settings,

@@ -210,32 +210,18 @@ const createGitHubCommandService = (
 	};
 };
 
-const SHARED_SERVICE = Symbol.for("tend.github-command-service");
 const SERVICE_RUNNER = Symbol.for("tend.github-command-runner");
-
-const isCurrentGitHubCommandService = (
-	value: unknown,
-): value is GitHubCommandService =>
-	typeof value === "object" &&
-	value !== null &&
-	Reflect.get(value, "version") === GITHUB_COMMAND_SERVICE_VERSION &&
-	typeof Reflect.get(value, "run") === "function";
-
-const sharedGitHubCommandService = (): GitHubCommandService => {
-	const standing = Reflect.get(globalThis, SHARED_SERVICE);
-	if (isCurrentGitHubCommandService(standing)) return standing;
-	const service = createGitHubCommandService({ record: createGitHubTelemetry().record });
-	Reflect.set(globalThis, SHARED_SERVICE, service);
-	return service;
-};
+/* Only PRs runs gh. Its context bundle owns this queue for that activation's
+ * process; other stations send it durable requests instead of sharing state. */
+const localService = createGitHubCommandService({ record: createGitHubTelemetry().record });
 
 type ServiceRunner = ManagedCommandRunner & { [SERVICE_RUNNER]?: true };
 
 /** Wrap any runner at a subsystem seam. Managed runners are already wrapped;
  * the brand makes additional wrapping idempotent. */
 export const cautiousGitHubRunner = (
-	runner: ManagedCommandRunner,
-	service: GitHubCommandService = sharedGitHubCommandService(),
+	 runner: ManagedCommandRunner,
+	service: GitHubCommandService = localService,
 ): ManagedCommandRunner => {
 	if ((runner as ServiceRunner)[SERVICE_RUNNER] === true) return runner;
 	const wrapped: ServiceRunner = {

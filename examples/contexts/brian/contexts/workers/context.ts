@@ -112,7 +112,10 @@ export const createWorkersContext = (
 ) => {
 	const id = profile.state.contextId("workers");
 	const machine = profile.execution.machine();
-	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
+	const prsId = profile.state.contextId("prs");
+	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile, {
+		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
+	});
 	const prsSettings = prsSettingsOf(process.env, profile.identity.login, profile.repositories.catalog);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") }, profile.repositories.catalog);
 	const login = profile.identity.login;
@@ -166,7 +169,7 @@ export const createWorkersContext = (
 	const monitorRunner = createMonitorRunner({
 		store: monitorStore,
 		roster,
-		runnerFor: (tend) => createManagedCommandRunner(tend),
+		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
 	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner });
 	/* The last monitor facts the loop drew: a cue redraws with them. */

@@ -329,7 +329,8 @@ export const babysittingOf = (settings: Settings, contexts: Contexts, catalog: M
 			return handoff.request({
 				pass: { tend, ctx }, pr: prNumber, sessionId: babysitter, source: contexts.me,
 				prepare: async () => {
-					const parsed = JSON.parse(await runChecked(createManagedCommandRunner(tend), ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
+					const runner = createManagedCommandRunner(tend, contexts.me === contexts.prs ? {} : { githubRequests: { to: contexts.prs } });
+					const parsed = JSON.parse(await runChecked(runner, ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
 					if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
 					return babysitterOf(tend, babysitter, parsed.headRefName, contexts.me, catalog);

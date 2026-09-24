@@ -16,9 +16,10 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
 import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { refuseUnread } from "./lib/request-pass";
+import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
-import { tendIoOf, type Activation, type PrsTend } from "./io";
+import { githubRunnerOf, tendIoOf, type Activation, type PrsTend } from "./io";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Mode, Report } from "./memory";
@@ -96,6 +97,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			every: "30s",
 			run: async (tend, ctx) => {
 				const standing = await storeOf(tend as PrsTend, ctx);
+				await answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf(tend as PrsTend));
 				await babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
@@ -110,7 +112,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 					legacy: legacyQueue(contextId, legacyRequestsRoot()),
 				});
 				/* What no protocol here reads is refused, not left to hold PRs' room. */
-				await quietly(refuseUnread({ tend, ctx }, BABYSIT_KINDS, "Pull Requests"));
+				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				await standing.tick();
 				await tend.draw(drawOf(standing));
 				/* Retire takes a worker's clone with its record; this is the backstop for the clones a Stop, a kill, or an older retire kept — there is no fold here for a person to reach them. */

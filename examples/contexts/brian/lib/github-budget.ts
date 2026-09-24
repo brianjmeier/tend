@@ -20,7 +20,8 @@ import {
  * rather than per context: PR Babysitters and PR Reviewers poll the same
  * token, and one context's refusal is the other's too. Each context is bundled
  * on its own — a module-level variable would give each its own copy — so the
- * shared rest hangs off the daemon process the two of them run inside.
+ * shared rest belongs to the PRs context, which answers the other stations'
+ * GitHub requests.
  */
 
 /** The wait a refusal earns when nobody named a reset: long enough that the
@@ -82,24 +83,8 @@ export const createRateLimitGate = (
 	};
 };
 
-/* The one rest both PR contexts keep, found on the process they share rather
-   than in either bundle. The daemon reaches its own SDK across bundles the
-   same way. */
-const SHARED_GATE = Symbol.for("tend.github-rate-limit");
-
-const isGate = (value: unknown): value is RateLimitGate =>
-	isRecord(value) &&
-	typeof value.restingUntil === "function" &&
-	typeof value.refuse === "function" &&
-	typeof value.answer === "function";
-
-export const sharedRateLimitGate = (): RateLimitGate => {
-	const standing = Reflect.get(globalThis, SHARED_GATE);
-	if (isGate(standing)) return standing;
-	const gate = createRateLimitGate();
-	Reflect.set(globalThis, SHARED_GATE, gate);
-	return gate;
-};
+const gate = createRateLimitGate();
+export const sharedRateLimitGate = (): RateLimitGate => gate;
 
 /* How GitHub says "no more", in each wording `gh` passes along: the hourly
    budget, the burst guard, and the older name the burst guard answered under.

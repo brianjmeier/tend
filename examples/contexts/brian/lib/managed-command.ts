@@ -1,5 +1,7 @@
 import { cautiousGitHubRunner } from "./github-service";
+import { routedGitHubRunner } from "./github-requests";
 import { isRecord } from "./decode";
+import type { Tend } from "tend";
 
 export type ManagedCommandResult = {
 	exitCode: number;
@@ -14,6 +16,8 @@ export type ManagedCommandOptions = {
 	timeoutMs?: number;
 	/** Stable telemetry label for the code path that requested the command. */
 	source?: string;
+	/** Stable key across retries of a routed GitHub write. */
+	requestId?: string;
 };
 
 export interface ManagedCommandRunner {
@@ -70,7 +74,7 @@ export const runJson = async (
 	return parsed;
 };
 
-type Defaults = { timeoutMs?: number };
+type Defaults = { timeoutMs?: number; githubRequests?: { to: string } };
 
 /** The patience one command gets by default; the budgeted runner escalates
  *  from it on a read that timed out. */
@@ -133,9 +137,10 @@ const waitsFor = async (
 };
 
 export const createManagedCommandRunner = (
-	tend: ManagedCommandHost,
+	tend: ManagedCommandHost & Partial<Pick<Tend, "requests">>,
 	defaults: Defaults = {},
-): ManagedCommandRunner => cautiousGitHubRunner({
+): ManagedCommandRunner => {
+	const local: ManagedCommandRunner = {
 	run: (argv, options: ManagedCommandOptions = {}): Promise<ManagedCommandResult> => {
 		if (argv.length === 0 || argv.some((argument) => typeof argument !== "string")) {
 			return Promise.reject(new Error("The command arguments are invalid."));
@@ -207,4 +212,22 @@ export const createManagedCommandRunner = (
 			};
 		});
 	},
-});
+};
+	if (defaults.githubRequests !== undefined) {
+		if (tend.requests === undefined) return {
+			run: (argv, options) => argv[0] === "gh"
+				? Promise.reject(new Error("GitHub routing needs the Tend request handle."))
+				: local.run(argv, options),
+		};
+		return {
+			run: (argv, options) => argv[0] !== "gh" ? local.run(argv, options) : tend.manage(() => {
+				const controller = new AbortController();
+				return {
+					result: routedGitHubRunner(tend.requests!, defaults.githubRequests!.to, local, undefined, controller.signal).run(argv, options),
+					teardown: () => controller.abort(),
+				};
+			}),
+		};
+	}
+	return cautiousGitHubRunner(local);
+};
