@@ -42,6 +42,16 @@ describe("the hour rail", () => {
     expect(line.textContent).toBe("10:15")
   })
 
+  test("the stamp stands in the hour column, off the lanes: right-aligned to the rule's start, never over a lane's right edge", () => {
+    const view = render(<HourRail bounds={WORKING} hours={LABELS} now={utc("2026-09-23T08:15:00Z")} nowLabel="10:15" />)
+    const stamp = nowLineOf(view)!.querySelector("[data-now-stamp]") as HTMLElement
+    expect(stamp.textContent).toBe("10:15")
+    expect(stamp.style.left).toBe("0px")
+    expect(stamp.style.width).toBe("44px")
+    expect(stamp.className).toContain("text-right")
+    expect(stamp.className).not.toContain("right-0")
+  })
+
   test("outside the rail's hours there is no now-line", () => {
     const before = render(<HourRail bounds={WORKING} hours={LABELS} now={WORKING.start - HOUR} nowLabel="07:00" />)
     expect(nowLineOf(before)).toBeNull()

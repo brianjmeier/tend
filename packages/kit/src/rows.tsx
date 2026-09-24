@@ -642,10 +642,11 @@ export function Row({
                 /* Chips keep to two fifths of the line so a long branch never
                    starves the name; the first chip (the repo) keeps its word
                    up to 12ch, the ones after it absorb the truncation
-                   (ledger 270). */
+                   (ledger 270). A chip alone shares the line with no other,
+                   so it keeps its whole word up to the two fifths. */
                 <span className="flex min-w-0 max-w-[40%] shrink-0 gap-1">
                   {chips.map((chip, index) => (
-                    <Chip key={chipText(chip)} tone={chipTone(chip)} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
+                    <Chip key={chipText(chip)} tone={chipTone(chip)} className={index === 0 && chips.length > 1 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
                       {chipText(chip)}
                     </Chip>
                   ))}

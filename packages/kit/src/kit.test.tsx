@@ -1202,6 +1202,13 @@ describe("floating menus and rows with a menu open (ledger 270)", () => {
        starves the name (F1). */
     expect(repo!.parentElement?.className).toContain("max-w-[40%]")
   })
+
+  test("a row's one chip keeps its whole word: the 12ch cap is for a first chip that shares the line with others", () => {
+    const view = render(<Row name="Bring the Day station to life" state="working" word="" age="" chips={["Project · Linear · THE"]} />)
+    const chip = view.container.querySelector("[title='Project · Linear · THE']") as HTMLElement
+    expect(chip.className).not.toContain("max-w-[12ch]")
+    expect(chip.className).toContain("max-w-full")
+  })
 })
 
 describe("a phone's worker row (ledger 268 a)", () => {

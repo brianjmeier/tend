@@ -56,7 +56,7 @@ export function HourRail({
   /** One label per hour row, top to bottom, in the caller's zone. */
   readonly hours: readonly string[]
   readonly now?: number
-  /** The stamp at the now-line's right end, as the caller writes the time. */
+  /** The stamp on the now-line, in the hour column, as the caller writes the time. */
   readonly nowLabel?: string
   readonly hourPx?: number
   readonly className?: string
@@ -86,10 +86,15 @@ export function HourRail({
   )
 }
 
+/** The rule across the rail, its stamp in the hour column — over the hour label there, never over a lane's right edge. */
 function NowLine({ top, label }: { readonly top: number; readonly label?: string }) {
   return (
     <div data-now-line="" className="pointer-events-none absolute inset-x-0 z-10 border-t border-accent" style={{ top }}>
-      {label === undefined ? null : <span className="absolute -top-2 right-0 bg-surface pr-1 font-mono text-fact font-medium leading-none text-accent-text">{label}</span>}
+      {label === undefined ? null : (
+        <span data-now-stamp="" className="absolute -top-2 bg-surface pr-1 text-right font-mono text-fact font-medium leading-none text-accent-text" style={{ left: 0, width: RAIL_RULE_LEFT_PX }}>
+          {label}
+        </span>
+      )}
     </div>
   )
 }
