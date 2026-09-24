@@ -115,12 +115,12 @@ const useHistoryKeys = (page: { readonly current: HTMLElement | null }, walk: (a
 };
 
 /** The act or step just done, named in the corner with the press that walks back from it; one let go stays gone until the next. */
-function Corner({ corner, controls }: { readonly corner: DrawnCorner; readonly controls: Controls }) {
+function Corner({ corner, walk }: { readonly corner: DrawnCorner; readonly walk: (action: string) => void }) {
 	const [letGo, setLetGo] = useState("");
 	if (corner.key === "" || corner.key === letGo) return null;
 	const { action, label, icon } = corner.press;
 	return (
-		<Suggestion key={corner.key} action={{ label, icon, onPress: () => controls.run(action, action, {}) }} onDismiss={() => setLetGo(corner.key)}>
+		<Suggestion key={corner.key} action={{ label, icon, onPress: () => walk(action) }} onDismiss={() => setLetGo(corner.key)}>
 			<span data-corner="" title={corner.reason === "" ? undefined : corner.reason}>{corner.words}</span>
 		</Suggestion>
 	);
@@ -415,7 +415,8 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const undoing = controls.state("undo");
 	const redoing = controls.state("redo");
 	const page = useRef<HTMLDivElement>(null);
-	useHistoryKeys(page, (action) => controls.run(action, action, {}));
+	const walk = (action: string) => controls.run(action, action, {});
+	useHistoryKeys(page, walk);
 	const [draft, setDraft] = useState<Span>(NO_SPAN);
 	const [drag, setDrag] = useState<Drag>(NO_DRAG);
 	const [carry, setCarry] = useState<Carry>(NO_CARRY);
@@ -545,7 +546,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 				</HourRail>
 				<p data-legend="" className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">{LEGEND}</p>
 			</div>
-			<Corner corner={draw.corner} controls={controls} />
+			<Corner corner={draw.corner} walk={walk} />
 			{pressed === null ? null : <ContextMenu items={menuOf(pressed)} at={pressed.at} label={`More on ${pressed.id}`} onClose={() => setPressed(null)} />}
 		</>
 	);

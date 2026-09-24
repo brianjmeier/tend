@@ -1,4 +1,4 @@
-// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation; types from lib/published-items, memory, north, settings, time, undo.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation, undo; types from lib/published-items, memory, north, settings, time.
 
 import { blockWordsOf, projectChipOf, type Block } from "./block"
 import type { Item, Items } from "./lib/published-items"
@@ -8,7 +8,7 @@ import type { North } from "./north"
 import { NO_CORNER, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnName, type DrawnNorth, type DrawnPress } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
-import type { Direction, Last } from "./undo"
+import { PAST, type Direction, type Last } from "./undo"
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -51,12 +51,11 @@ const PRESSES: Record<Direction, DrawnPress> = {
   redo: { action: "redo", label: "Redo", icon: "chevron_r" },
 }
 const BACK_FROM: Record<Last["kind"], Direction> = { act: "undo", undo: "redo", redo: "undo" }
-const DONE: Record<Direction, string> = { undo: "undone", redo: "redone" }
 
 const cornerWordsOf = (last: Last): string => {
   if (last.kind === "act") return last.what
-  if (last.isRefused) return `${last.what} · not ${DONE[last.kind]}`
-  return `${DONE[last.kind]} · ${last.what}`
+  if (last.isRefused) return `${last.what} · not ${PAST[last.kind]}`
+  return `${PAST[last.kind]} · ${last.what}`
 }
 
 /** The act or step just done, for half a minute after it: its words and the press that walks back from it, or a refused step's own press again. */

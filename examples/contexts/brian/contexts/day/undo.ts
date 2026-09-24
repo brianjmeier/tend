@@ -44,8 +44,6 @@ export const stepOf = (stack: UndoStack, direction: Direction): Step => {
   return { direction, entry, to: entry.after, position: stack.position + 1 }
 }
 
-const isStep = (step: Step): boolean => step !== NO_STEP
-
 /** The blocks with a step's side put back: each block it touched as that side had it, keeping the name the publisher gave it since; one that side lacks gone, one only that side has added. */
 const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => {
   const touched = new Set(idsOf(step.entry))
@@ -60,10 +58,10 @@ const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => {
   return [...kept, ...step.to.filter((block) => !standing.has(block.id))]
 }
 
-const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
+export const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
 
 export const steppedState = (state: State, step: Step, at: Instant): State => {
-  if (!isStep(step)) return state
+  if (step === NO_STEP) return state
   return {
     ...state,
     blocks: blocksAfter(state.blocks, step),

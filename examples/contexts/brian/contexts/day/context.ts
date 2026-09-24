@@ -7,7 +7,7 @@ import { defineStation, type InferActionInput, type Tend } from "tend"
 import { arrangeBlock, cutBlock, readName, type Block } from "./block"
 import { dayDrawOf, railOf } from "./draw"
 import { callerOf } from "./lib/caller"
-import { messageOf } from "./lib/errors"
+import { messageOf, quietly } from "./lib/errors"
 import { itemsPath, readItems, type Item, type Items } from "./lib/published-items"
 import { requests, type Inbox } from "./lib/requests"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -74,7 +74,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   let turn: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = turn.then(run, run)
-    turn = next.catch(() => {})
+    turn = quietly(next)
     return next
   }
   const drawn = async (tend: Tend<DayDraw>): Promise<void> => {

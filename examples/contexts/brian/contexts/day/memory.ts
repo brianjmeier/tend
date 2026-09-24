@@ -79,9 +79,10 @@ const undoOf = (value: unknown): UndoStack => {
   if (value === undefined) return EMPTY_UNDO
   if (!isRecord(value) || !Array.isArray(value.entries)) throw new Error(`${STATE.name}'s edit history is not one.`)
   const entries = value.entries.map(entryOf)
-  if (!Number.isInteger(value.position) || (value.position as number) < 0 || (value.position as number) > entries.length) throw new Error(`${STATE.name}'s edit history stands at a position it does not hold.`)
+  const position = value.position
+  if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position > entries.length) throw new Error(`${STATE.name}'s edit history stands at a position it does not hold.`)
   if (!isLast(value.last)) throw new Error(`${STATE.name}'s edit history does not say what it last did.`)
-  return { entries, position: value.position as number, last: { ...value.last, ids: [...value.last.ids], at: Date.parse(value.last.at) } }
+  return { entries, position, last: { ...value.last, ids: [...value.last.ids], at: Date.parse(value.last.at) } }
 }
 
 export const decodeState = (value: unknown): State => {
