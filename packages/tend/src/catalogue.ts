@@ -517,6 +517,7 @@ export const TEND_TOOL_DEFINITIONS = [
         session: nonEmptyStringToolSchema,
         context: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
+        create: { type: "boolean" },
         ops: {
           type: "array",
           items: {
