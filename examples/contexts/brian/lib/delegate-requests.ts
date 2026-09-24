@@ -87,13 +87,28 @@ const answerOf = async (pending: ContextRequest, launch: (request: Held<Delegati
 	catch (error) { return { refusal: messageOf(error) }; }
 };
 
-/** One request answered, unless another pass — or the person's Refuse — answered it first: that answer stands, and this one is a no-op. */
-const answered = async (pass: RequestPass, pending: ContextRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
-	if (!(await isStillPending(pass.tend.requests, pending.id))) return;
-	await settleOnce(pass.tend.requests, pending.id, await answerOf(pending, launch));
+/** A Worker launched for a request that another hand answered while it
+ *  launched — the person's Refuse, or the person dropped it. The answer that
+ *  stands is theirs; the Worker is Workers' own, and its caller says so. */
+export type Unwanted = { id: string; slot: string; refusal: string | null };
+
+/** One request answered, unless another pass — or the person's Refuse — answered it first: that answer stands, and this one is a no-op. Answers the Worker it launched when that other answer was not the same Worker (WC-13's second pass is). */
+const answered = async (pass: RequestPass, pending: ContextRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Unwanted | null> => {
+	if (!(await isStillPending(pass.tend.requests, pending.id))) return null;
+	const answer = await answerOf(pending, launch);
+	if (await settleOnce(pass.tend.requests, pending.id, answer)) return null;
+	if (!("result" in answer)) return null;
+	const [standing] = (await pass.tend.requests.list({ id: pending.id })).requests;
+	if (standing?.outcome.state === "settled") return null;
+	return { id: pending.id, slot: answer.result.slot, refusal: standing?.outcome.state === "refused" ? standing.outcome.refusal : null };
 };
 
-/** Workers' side: every delegate request waiting for this context is launched on this pass and settled with its slot, or refused with the reason — one at a time, oldest first. The launch is idempotent on the request's id (WC-13), so a request replayed after a crash, or read pending by two passes at once, answers with the one Worker it started. */
-export const launchRequested = async (pass: RequestPass, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<void> => {
-	for (const pending of pass.ctx.requests.filter((request) => request.kind === DELEGATE)) await answered(pass, pending, launch);
+/** Workers' side: every delegate request waiting for this context is launched on this pass and settled with its slot, or refused with the reason — one at a time, oldest first. The launch is idempotent on the request's id (WC-13), so a request replayed after a crash, or read pending by two passes at once, answers with the one Worker it started. Answers the Workers launched for a request the person refused, or dropped, while it launched: the launch was already under way, so the caller says where each stands. */
+export const launchRequested = async (pass: RequestPass, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Unwanted[]> => {
+	const unwanted: Unwanted[] = [];
+	for (const pending of pass.ctx.requests.filter((request) => request.kind === DELEGATE)) {
+		const stray = await answered(pass, pending, launch);
+		if (stray !== null) unwanted.push(stray);
+	}
+	return unwanted;
 };

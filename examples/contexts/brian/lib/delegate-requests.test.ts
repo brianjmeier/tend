@@ -94,7 +94,7 @@ describe("a builder asked of Workers", () => {
 		await backlog.open(pass(kit, "backlog"), "start-the-2-a", delegation("THE-2"));
 		await backlog.open(pass(kit, "backlog"), "start-the-3-a", delegation("THE-3"));
 		const launched: string[] = [];
-		await launchRequested(pass(kit, "workers"), async (request) => {
+		const unwanted = await launchRequested(pass(kit, "workers"), async (request) => {
 			launched.push(request.id);
 			if (request.id === "start-the-1-a") {
 				await kit.person().settle({ id: "start-the-1-a", refusal: "Not this week." });
@@ -103,7 +103,21 @@ describe("a builder asked of Workers", () => {
 			return { slot: `slot-${request.id}` };
 		});
 		expect(launched).toEqual(["start-the-1-a", "start-the-3-a"]);
+		/* The first one's launch was under way when the person refused it: its Worker is answered, for Workers to say where it stands. */
+		expect(unwanted).toEqual([{ id: "start-the-1-a", slot: "slot-start-the-1-a", refusal: "Not this week." }]);
 		expect(backlog.standing(pass(kit, "backlog"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-the-1-a", "refused"], ["start-the-2-a", "refused"], ["start-the-3-a", "launched"]]);
+	});
+
+	test("a request the person drops while its Worker launches answers that Worker too, with no refusal to quote", async () => {
+		const kit = requestTestKit({ contexts: ["backlog", "workers"] });
+		const backlog = delegations("workers");
+		await backlog.open(pass(kit, "backlog"), "start-the-4-a", delegation("THE-4"));
+		const unwanted = await launchRequested(pass(kit, "workers"), async (request) => {
+			await kit.person().forget({ id: request.id });
+			return { slot: "slot-4" };
+		});
+		expect(unwanted).toEqual([{ id: "start-the-4-a", slot: "slot-4", refusal: null }]);
+		expect(kit.standing).toEqual([]);
 	});
 
 	test("two passes that both read a request pending answer it once: the later answer is a no-op, not a refusal, and the rest of the pass goes on (WC-13)", async () => {
@@ -119,9 +133,10 @@ describe("a builder asked of Workers", () => {
 		const launched: string[] = [];
 		const launch = async (request: { id: string }) => { launched.push(request.id); return { slot: `slot-${request.id}` }; };
 		const slow = launchRequested(slowPass, async (request) => { await held; return launch(request); });
-		await launchRequested(fastPass, launch);
+		expect(await launchRequested(fastPass, launch)).toEqual([]);
 		release();
-		await slow;
+		/* The other pass's answer is the same Worker: nothing launched stands unwanted. */
+		expect(await slow).toEqual([]);
 		expect(day.standing(pass(kit, "day"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-b-1-a", "launched"], ["start-b-2-a", "launched"]]);
 		expect(launched).toEqual(["start-b-1-a", "start-b-2-a", "start-b-1-a"]);
 	});

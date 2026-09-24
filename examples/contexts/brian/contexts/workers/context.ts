@@ -329,7 +329,12 @@ export const createWorkersContext = (
 				   already answered is answered through the verb as it said, and
 				   not launched again. */
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot()), [DELEGATE]))) ?? new Set<string>();
-				await quietly(launchRequests(tend, { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) }));
+				const unwanted = (await quietly(launchRequests(tend, { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) }))) ?? [];
+				/* Refused, or dropped, by the person while its Worker was
+				   admitted: the refusal stands for the asker, and the Worker the
+				   launch had already begun stands here — the log says where, for
+				   the person to archive it on this page. */
+				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
 				const projection = await workerController.reconcile(tend, ctx);
 				/* The kit's traversal lines and the Workers that landed in a
 				   node this tick: neither fails the loop. */
