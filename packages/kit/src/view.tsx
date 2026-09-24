@@ -121,9 +121,14 @@ export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePref
  *  picker's read (`contexts.programs`); `run` runs the intake's submit
  *  with the dispatches it makes tied to the picked program — a
  *  conversation the action spawns without naming one starts on it. The
- *  tie holds for the submit's own synchronous run and nothing else: a
- *  row's action pressed while the start is pending, another intake's
- *  submit, and a submit that throws are never bound to this pick. */
+ *  tie holds from the submit's call until the answer it returns settles,
+ *  so a submit written with `await` keeps its pick across its awaits (a
+ *  view's submit is plain async code and needs no hand of its own). It
+ *  ends with the answer: a submit that throws, or whose answer rejects,
+ *  leaves untied as it does, the next intake starts untied, and a submit
+ *  standing beside another wears its own pick, the latest called first.
+ *  While a submit stands, a dispatch the region makes beside it (a row's
+ *  action pressed while the start is pending) wears the same pick. */
 export type RegionStart = {
   readonly agent: ProgramIdentity
   readonly programs: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
@@ -574,10 +579,10 @@ export function RegionIntake({
     setPending(true)
     setRefusal(undefined)
     awaited.current = new Set(context.sessions.map((session) => session.id))
-    /* The pick rides the dispatches this submit makes (AG-03), and only
-       those: the view's submit runs inside the start's own run, so its
-       dispatches are bound and nothing else's is. A submit that throws
-       instead of answering is a refusal like any other. */
+    /* The pick rides the dispatches this submit makes (AG-03): the view's
+       submit runs inside the start's own run, which holds the pick until
+       the answer settles — across the submit's awaits. A submit that
+       throws instead of answering is a refusal like any other. */
     const answer = new Promise<unknown>((resolve) => {
       resolve(start === undefined ? onSubmit() : start.run(program, onSubmit))
     })
@@ -599,8 +604,8 @@ export function RegionIntake({
   /* The provider picker (AG-03), first among the fields: the same trigger
      and rows as a conversation's, over the station's catalog, under the
      word its accessible name and menu open with. On the phone it is one of
-     the form's rows, whole: the row is the press, and the menu hangs from
-     it. */
+     the form's rows, whole: the row is the press, and the rows open as a
+     bottom sheet, as every other choice row of the screen opens. */
   const picker =
     start === undefined ? null : phone ? (
       <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row />

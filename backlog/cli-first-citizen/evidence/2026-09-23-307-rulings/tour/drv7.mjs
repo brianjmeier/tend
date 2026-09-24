@@ -31,7 +31,7 @@ const log = (...a) => { const s = a.map((x) => typeof x === "string" ? x : JSON.
 page.on("pageerror", (e) => log(`pageerror: ${e.message}`))
 page.on("console", (m) => { if (m.type() === "error") log(`console.error: ${m.text().slice(0, 300)}`) })
 const shot = async (name, opts = {}) => { const f = join(outDir, `${prefix}-${name}.png`); await page.waitForTimeout(opts.wait ?? 700); await page.screenshot({ path: f, scale: opts.clip || phone ? "device" : "css", ...(opts.clip ? { clip: opts.clip } : {}) }); log(`shot ${f}`); return f }
-const rpc = async (name, input = {}) => { const r = await fetch(`http://127.0.0.1:5207/v1/rpc/${name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return { status: r.status, body: await r.json().catch(() => null) } }
+const rpc = async (name, input = {}) => { const r = await fetch(`${process.env.RPC_URL ?? "http://127.0.0.1:5207"}/v1/rpc/${name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); return { status: r.status, body: await r.json().catch(() => null) } }
 const until = async (what, read, ms = 60_000) => { const end = Date.now() + ms; for (;;) { const v = await read().catch(() => undefined); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await page.waitForTimeout(400) } }
 /* hold(ms): the next answers the page sends wait ms before they leave it, so the card's "Sending…" state can be photographed.
    Desktop: the POST /v1/rpc/sessions.respond is held. Phone: the gateway pipe is a sealed WebSocket, so every frame the page

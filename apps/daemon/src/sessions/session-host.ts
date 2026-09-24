@@ -1529,9 +1529,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
          names, from the context's catalog — a name the context does not
          offer refuses before anything launches — else the declared agent. */
       const named = input.conversation.program
+      const declared = hostingPort?.agentProgram(contextId)
       const program =
         named === undefined
-          ? hostingPort?.agentProgram(contextId)
+          ? declared
           : programNamed(contextId, named)
       if (program === undefined) {
         if (named !== undefined) {
@@ -1547,11 +1548,18 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           : undefined
       lease?.assertLive()
       /* A spawn that names no model wears the context's default, when the
-         user set one; a spawn that names one keeps its word. */
+         user set one, and the conversation starts on the declared agent —
+         the program that default was set against: it names a provider and
+         a model, not the program they belong to, so a conversation picked
+         onto another program (AG-03) starts on that program's own default
+         rather than refusing a model it does not offer. A spawn that names
+         a model keeps its word. */
+      const onDeclared = declared !== undefined && program.id === declared.id
       const model =
         input.conversation.model ??
-        writer.current().contexts.find((candidate) => candidate.id === contextId)
-          ?.defaults?.model
+        (onDeclared
+          ? writer.current().contexts.find((candidate) => candidate.id === contextId)?.defaults?.model
+          : undefined)
       return conversationsOr().spawnInto(contextId, {
         displayName: input.displayName,
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),

@@ -59,9 +59,9 @@ on the chosen program. Brian decided this on 2026-09-23 (decisions.md).
   and an authored agent wears its own mark from the first paint. A station
   with no view of its own that declares an agent starts through the same
   picker: its + and ⌘K's row open the default interior's intake, holding
-  the picker alone (Shell.test.tsx). The pick is tied to the submit's own
-  run only (a row's action pressed meanwhile, another intake, a submit
-  that throws, all carry no start; RegionView.test.tsx). `contexts.start`
+  the picker alone (Shell.test.tsx). The pick is tied to the submit from
+  its call until its answer settles (another intake and a dispatch after
+  a submit that threw carry no start; RegionView.test.tsx). `contexts.start`
   refuses a program the context does not offer before the action runs
   (context-hosting.test.ts), and answers a pending load as the action
   route does (procedures.test.ts). The field's word is *Provider*, the
@@ -69,3 +69,21 @@ on the chosen program. Brian decided this on 2026-09-23 (decisions.md).
   44px row is the press and the menu hangs from it (view.test.tsx); a pick
   or Esc hands focus back to the trigger, and Esc closes the innermost
   open overlay alone.
+- 2026-09-24, second review: a submit written with `await` dropped its
+  pick at the first await (the tie was the submit's synchronous slice); it
+  now holds from the submit's call until its answer settles, so a view's
+  plain async submit keeps it, and a dispatch made beside a pending start
+  wears the same pick (RegionView.test.tsx). The context's default model
+  dresses a spawn on the declared agent alone: one picked onto another
+  program starts on that program's own default instead of refusing a
+  model meant for another program (session-host.test.ts). On the phone the
+  picker's rows open as a bottom sheet, as the intake screen's other
+  choice rows do, instead of a popover inside the scrolling column
+  (view.test.tsx), and a sheet's scrim or a press on the sheet no longer
+  closes the intake screen under it — a press on a sheet is the innermost
+  open overlay's alone, as Esc is (use-dismiss.ts; the same held for an
+  `IntakeChoice` row's sheet before). Every phone frame and phone video
+  was reshot (evidence README, 5.). Open question from the reshoot: a
+  second daemon binds the phone gateway's port beside a first without a
+  word, and the phone page then splits between the two; should the arm
+  refuse a port another daemon holds?

@@ -1,20 +1,19 @@
 Local CI for AG-03 (branch claude/ag03-pick-program-at-start, stacked on claude/ag04-revive-refusal-cause), 2026-09-24, bun 1.4.2.
+This record is for the head that carries the second review's fixes (the commit after b7481f8f); the earlier record described 5b6297d6, before the first review's commit.
 
 check-types (core, ui, examples): clean.
 check-deps (boundaries: 791 modules; runtime ownership: 163 daemon modules): clean.
 
-Affected suites, run from the worktree:
-  packages/kit, packages/renderer/src/{sessions,contexts,client}, packages/renderer/src/boards/board-stream.test.ts, packages/protocol: 940 pass, 3 fail
-  apps/daemon/src/{sessions,transport,state,machines}: 1555 pass, 14 fail (under six parallel runs)
-  apps/daemon/src/machines alone: 810 pass, 3 fail
-  apps/daemon/src/contexts/context-hosting.test.ts: 152 pass, 1 fail
-  apps/daemon/src/conversations/conversation-host.test.ts: 218 pass, 1 fail (+ the new contextPrograms test: pass)
-  packages/renderer/src/contexts/tend-view-runtime.test.ts alone: 13 pass, 0 fail
+Affected suites, run from the worktree, each alone:
+  packages/kit, packages/renderer/src/{shell,sessions,boards,contexts,app}: 1513 pass, 1 fail — the one was the conversation's Provider menu losing its phone touch size while the rows were split for the sheet; fixed, then 154 pass 0 fail over provider-menu, view, overlays, kit and intake
+  packages/kit/src/view.test.tsx + overlays.test.tsx (after the last edit): 41 pass, 0 fail
+  apps/daemon/src/sessions/session-host.test.ts + contexts/context-hosting.test.ts + conversations/conversation-host.test.ts: 513 pass, 2 fail (the two chmod cases below)
+  apps/relay: 164 pass, 9 skip, 0 fail
 
-Whole suite (bun run test, all shards, while the proof capture ran beside it): exit 1
-  core 2622 pass 5 fail · ui 1997 pass 2 fail · examples 1436 pass 2 fail · contexts 674 pass 2 fail · machines 809 pass 4 fail
+Whole suite (bun run test, all shards, the proof worlds stopped): exit 1
+  core 2620 pass 9 fail · ui 2003 pass 3 fail · examples 1435 pass 3 fail · contexts 665 pass 3 fail · machines 804 pass 9 fail
 
-Every failure is a known sandbox failure, shown failing identically on the base branch (a detached worktree of origin/claude/ag04-revive-refusal-cause) or passing alone:
+Every failure is a known sandbox failure, shown failing identically on the base branch (a detached worktree of origin/claude/ag04-revive-refusal-cause @ 4a97ed25, this checkout's node_modules) or passing alone:
   root ignores chmod:
     conversation-host "accepted kill stays successful when source cleanup fails and reconciliation retries it" — fails on base
     context-hosting "an unreadable context source stays framed and retains its activation while healthy contexts run" — fails on base
@@ -22,12 +21,17 @@ Every failure is a known sandbox failure, shown failing identically on the base 
     resting-transcript "a permission failure refuses rather than passing for an empty history" — fails on base
     lifecycle fixture "real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry" — fails on base
   no systemd / ssh login profile prints (nvm):
-    machines "systemd accepts the rendered lock-first reconstruction unit", "remote attach uses the user's existing login environment without changing it", "a remote daemon runs in the user's existing login environment without changing it" — the same 3 fail on base (base: 809 pass, 3 fail)
+    machines "systemd accepts the rendered lock-first reconstruction unit", "remote attach uses the user's existing login environment without changing it", "a remote daemon runs in the user's existing login environment without changing it" — fail on base
   git 2.43 grep order:
     desk-backend "grep finds the lines holding the words …" — fails on base
+  hook timeouts and load timeouts, failing identically on base:
+    install-context-types "(unnamed)" (a beforeEach/afterEach hook timed out, 16 s) — fails alone and on base alike (24 s there)
+    worker-desk "the file tree > the filter searches the whole tree once it is indexed …" — fails alone and on base alike
+    worker-desk "LSP going off keeps the very buffer …" — fails on base
   load timeouts that pass alone:
-    ui "the complete view runtime surface" (3 tests): 13 pass 0 fail alone
-    daemon-sidecar "remote manifest startup failures happen before server publication": pass alone
-    machines' 5 s deadline tests (11 more under the six-way parallel run): 810 pass 3 fail alone
-    conversation-host "an ask leaves the queue only when the transport accepts the answer": pass alone
-    worker-desk "LSP going off keeps the very buffer …": pass alone
+    ui "the complete view runtime surface" (3 tests)
+    daemon-sidecar "remote manifest startup failures happen before server publication"
+    machines' 5 s deadline tests (6 under the parallel run)
+    conversation-host "compaction is the program's own busy word until the program finishes it", transcript access "a fork spawns a new session on its own roots …": pass alone (the three daemon files above)
+    child "the ndjson child owner > a corrupt oversized line retires its child …": pass alone
+    relay "two homes keep independent sealed doors …", "a departed home remains fenced to its registered owner": pass alone (apps/relay, 0 fail)

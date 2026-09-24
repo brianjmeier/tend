@@ -272,26 +272,23 @@ function SheetSwitch({ on }: { readonly on: boolean }) {
 
 const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-5 text-left text-[15px] enabled:active:bg-hover disabled:cursor-default disabled:opacity-40"
 
-/** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
- *  context ⋯ becomes a sheet-style menu'): a scrim, the handle, an optional
- *  header (icon · title · fact), 48px rows; a choice row opens its options
- *  in place. The scrim is outside whatever hangs it (use-dismiss). */
-export function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuEntry[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
-  const [choosing, setChoosing] = useState<MenuItem | null>(null)
-  /* The sheet speaks the overlay contract (use-dismiss): focus in on its
-     first row, Tab kept inside, focus back to what opened it. */
+/** The phone's bottom sheet, bare (h7: on the phone every menu is one): a
+ *  scrim, the handle, and the surface the rows stand in, speaking the
+ *  overlay contract (use-dismiss) — focus in on its first row, Tab kept
+ *  inside, focus back to what opened it. The scrim is outside whatever
+ *  hangs the sheet, and `[data-menu-sheet]` is how a hanger tells a press
+ *  on the sheet from one beside it. `MenuSheet` stands its rows in it; so
+ *  does the program picker, whose rows are its own. */
+export function SheetFrame({ label, autoFocus, children }: { readonly label?: string; readonly autoFocus: boolean; readonly children: ReactNode }) {
   const root = useRef<HTMLDivElement | null>(null)
   const onKeyDown = useOverlayFocus(root, { into: MENU_ITEM, enabled: autoFocus })
-  /* The one row whose options stand open, narrowed off the state so the
-     options branch below never has to assert them back. */
-  const chooser = choosing === null || choosing.choice === undefined ? null : { label: choosing.label, choice: choosing.choice }
   return (
     <>
       <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" />
       <div
         ref={root}
         role="menu"
-        aria-label={label ?? title?.label}
+        aria-label={label}
         data-menu-sheet=""
         onKeyDown={onKeyDown}
         /* Never taller than the screen less a band of scrim: past that the
@@ -299,6 +296,23 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
         className="fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] overflow-y-auto rounded-t-[16px] bg-surface pb-[calc(24px+env(safe-area-inset-bottom))] pt-[6px] shadow-pop"
       >
         <span aria-hidden="true" className="mx-auto mb-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" />
+        {children}
+      </div>
+    </>
+  )
+}
+
+/** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
+ *  context ⋯ becomes a sheet-style menu'): the frame above, an optional
+ *  header (icon · title · fact), 48px rows; a choice row opens its options
+ *  in place. */
+export function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuEntry[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
+  const [choosing, setChoosing] = useState<MenuItem | null>(null)
+  /* The one row whose options stand open, narrowed off the state so the
+     options branch below never has to assert them back. */
+  const chooser = choosing === null || choosing.choice === undefined ? null : { label: choosing.label, choice: choosing.choice }
+  return (
+    <SheetFrame label={label ?? title?.label} autoFocus={autoFocus}>
         {chooser !== null ? (
           <>
             <div className="flex h-10 items-center gap-2 px-5 text-[13px] text-muted">
@@ -365,8 +379,7 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
             })}
           </>
         )}
-      </div>
-    </>
+    </SheetFrame>
   )
 }
 

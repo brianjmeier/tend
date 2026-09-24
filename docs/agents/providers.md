@@ -33,8 +33,8 @@ board, and the phone's intake screen. The intake's first field,
 *Provider*, is the picker: the program's mark and a chevron, wearing the
 station's declared `agent` until you pick another, with the program's full
 name in the tooltip and the accessible name only (`Provider: Claude
-Code`). On the phone the whole row is the press, and the menu hangs from
-it. Opening it reads `contexts.programs` — the context's catalog judged
+Code`). On the phone the whole row is the press, and its rows open as a
+bottom sheet, as the screen's other choice rows do. Opening it reads `contexts.programs` — the context's catalog judged
 for a session that does not exist yet, exactly as `sessions.programs`
 judges it for a conversation — so each row carries the same states as the
 table below, and a program you cannot start on is dimmed with its reason.
@@ -46,8 +46,15 @@ new-session action needs no other input.
 A pick rides the start: the intake's submit runs the station's own action
 through `contexts.start` instead of `actions.<context>.<action>`, and a
 conversation that action spawns without naming a program starts on the one
-you picked. The pick is tied to that submit's own run and nothing else —
-a row's action pressed while the start is pending is not a start. A spawn
+you picked. The pick is tied to that submit from its call until the answer
+it returns settles: a submit written with `await` keeps it across its
+awaits, so a view needs no hand of its own for it; a submit that throws
+leaves untied as it does, and the next intake starts untied. While a start
+is pending, a dispatch the same station makes beside it wears the same
+pick, since the region cannot tell the submit's continuation from a press
+beside it. A spawn that names no model starts on the context's default
+model only when it starts on the declared agent — the default names a
+provider and a model, not a program — and on its own default otherwise. A spawn
 that names its own `program` keeps its word, and a terminal launch is
 untouched; a program the context does not offer is refused before the
 action runs. A station that declares no `agent` gets no picker, since it

@@ -168,29 +168,48 @@ export const noStage: RegionStage = {
   close: () => {},
 }
 
+/** A submit standing on the pick it was handed (AG-03): what the region's
+ *  dispatches wear while it runs. */
+type StandingRun = { readonly program: string | null }
+
+/** Whether a submit's answer is still to come. */
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  typeof value === "object" && value !== null && typeof (value as { then?: unknown }).then === "function"
+
 /**
  * A region's dispatcher and its start picker's hands (AG-03). The context's
  * declared agent makes the picker, wearing the name and mark the snapshot
  * carries for it: its rows are `contexts.programs`, and `run` ties the
  * dispatches an intake's submit makes to the picked program — read at each
- * call, so the view's own `dispatch` needs no re-render to carry it — for
- * the submit's own run alone. A context declaring no agent gets the plain
- * dispatcher and no picker.
+ * call, so the view's own `dispatch` needs no re-render to carry it — from
+ * the submit's call until the answer it returns settles. A view's submit is
+ * plain `async`/`await` (the rebuild plan's authoring surface): one that
+ * awaits before it dispatches keeps its pick across the await, so the tie
+ * is the submit's whole run, not its first synchronous slice. A context
+ * declaring no agent gets the plain dispatcher and no picker.
  */
 export const useRegionStart = (
   context: Pick<TendBoardStation, "id" | "agent" | "agentLabel" | "agentIcon">,
   client: Pick<TendClientPort, "dispatchAction" | "contextPrograms">,
 ): { readonly dispatch: RegionProps["dispatch"]; readonly start: RegionStart | undefined } => {
-  /* The pick a submit's dispatches ride: set for the submit's own
-     synchronous run and restored as it returns, so nothing dispatched
-     outside that run — a row's action while the start is pending, another
-     intake, a later dispatch after a submit that threw — wears it. */
-  const bound = useRef<string | null>(null)
+  /* The submits standing on a pick, in the order they were called: a
+     dispatch wears the latest one's. A run leaves as its answer settles —
+     at once for a submit that answers or throws synchronously, else when
+     the promise it returned does — so nothing dispatched after that (a
+     later dispatch after a submit that threw, the next intake) wears it.
+     While a submit stands, every dispatch of this region wears its pick,
+     a row's action included: the region cannot tell a submit's own
+     continuation from a press beside it, and a pick dropped on the first
+     await would be worse than one worn by a row's action for the seconds
+     a start takes. */
+  const standing = useRef<readonly StandingRun[]>([])
   const contextId = context.id
   const { agent, agentLabel, agentIcon } = context
   const dispatch = useCallback<RegionProps["dispatch"]>(
-    (action, input) =>
-      client.dispatchAction(contextId, action, input, bound.current === null ? undefined : { program: bound.current }),
+    (action, input) => {
+      const program = standing.current.at(-1)?.program ?? null
+      return client.dispatchAction(contextId, action, input, program === null ? undefined : { program })
+    },
     [client, contextId],
   )
   const start = useMemo<RegionStart | undefined>(
@@ -205,13 +224,26 @@ export const useRegionStart = (
             },
             programs: (signal) => client.contextPrograms(contextId, signal),
             run: (program, submit) => {
-              const held = bound.current
-              bound.current = program
-              try {
-                return submit()
-              } finally {
-                bound.current = held
+              const run: StandingRun = { program }
+              standing.current = [...standing.current, run]
+              const leave = () => {
+                standing.current = standing.current.filter((held) => held !== run)
               }
+              let answer: ReturnType<typeof submit>
+              try {
+                answer = submit()
+              } catch (failure) {
+                leave()
+                throw failure
+              }
+              if (isThenable(answer)) {
+                /* The answer itself is what the intake awaits; this branch
+                   only learns when it settled, and swallows nothing. */
+                void Promise.resolve(answer).then(leave, leave)
+              } else {
+                leave()
+              }
+              return answer
             },
           },
     [agent, agentLabel, agentIcon, client, contextId],

@@ -33,7 +33,8 @@ export default async ({ page, shot, log, phone, rpc, until, scheme, frame }) => 
   await page.getByText("is not installed").first().waitFor({ timeout: 20_000 })
   await page.getByText("is not signed in").first().waitFor({ timeout: 20_000 })
   await page.waitForTimeout(1200)
-  const menu = page.locator("[data-start-picker] [role=menu]")
+  /* On the phone the rows stand in a bottom sheet on the body; on the desktop in a popover under the row. */
+  const menu = phone ? page.locator("[data-menu-sheet][aria-label=Provider]") : page.locator("[data-start-picker] [role=menu]")
   log("02 rows", (await menu.innerText()).replace(/\n/g, " | "))
   log("02 blocked", JSON.stringify(await menu.locator("[role=menuitemradio][aria-disabled=true]").evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))))
   log("02 checked", JSON.stringify(await menu.locator("[role=menuitemradio][aria-checked=true]").evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))))

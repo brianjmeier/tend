@@ -3829,6 +3829,50 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the context's default model dresses a conversation on the declared agent alone: one picked onto another program starts on that program's own default (AG-03)", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<{ displayName: string; program: string; model: unknown }> = []
+    const programOf = (id: string) => ({
+      id,
+      label: id,
+      command: () => ({ executable: id, args: [] as string[] }),
+      transport: piTransport(),
+    })
+    const pi = programOf("pi")
+    const codex = programOf("codex")
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
+        agentProgram: () => pi,
+        agentPrograms: () => [pi, codex],
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_contextId: string, input: { displayName: string; program: { id: string }; model?: unknown }) => {
+        spawns.push({ displayName: input.displayName, program: input.program.id, model: input.model })
+        return { id: `conv-${spawns.length}` }
+      },
+    } as never)
+    const user = host.userVerbs()
+    /* The default was set with pi's sessions in view: a provider and a
+       model pi offers, with no word about the program. */
+    await user.configureContext("planner", { model: { provider: "litellm", modelId: "everyday" } })
+    await user.spawnInto("planner", { displayName: "Default", conversation: {} })
+    await user.spawnInto("planner", { displayName: "Picked pi", conversation: { program: "pi" } })
+    await user.spawnInto("planner", { displayName: "Picked codex", conversation: { program: "codex" } })
+    await user.spawnInto("planner", {
+      displayName: "Picked codex, named model",
+      conversation: { program: "codex", model: { provider: "codex", modelId: "careful" } },
+    })
+    expect(spawns).toEqual([
+      { displayName: "Default", program: "pi", model: { provider: "litellm", modelId: "everyday" } },
+      { displayName: "Picked pi", program: "pi", model: { provider: "litellm", modelId: "everyday" } },
+      { displayName: "Picked codex", program: "codex", model: undefined },
+      { displayName: "Picked codex, named model", program: "codex", model: { provider: "codex", modelId: "careful" } },
+    ])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("contexts.programs judges the context's catalog for a session not yet started, with the declared agent current; a context without an agent refuses (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const asked: Array<{ programs: string[]; defaultProgram: string }> = []

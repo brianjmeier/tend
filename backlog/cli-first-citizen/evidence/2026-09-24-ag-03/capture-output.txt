@@ -95,3 +95,30 @@ paired in /tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scr
 08 landed {"id":"sess-0942e2cc-9fa2","ws":{"mode":"isolated","cwd":"/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run/xdg/state/tend/workers/workspaces/9f9097b4-77e4-477b-b5a4-d46caa972f33/checkout","repository":"sandbox","branch":"main"}}
 08 worker conversation {"label":"Provider: Pi","title":"Pi","line":"Switch after this turn settles Fake Pi high context 210 / 100k (0%) · cost $0.01 · cache 44%","notes":[]}
 
+
+
+# Second review (the phone's picker as a bottom sheet): the phone frames reshot in two fresh worlds on the same branch — 01–05 in the fourth world, 07–08 in the fifth (its harness on 5244; see README). Model names redacted as [model].
+
+## phone-light drv-phone-light-1790218184674.log
+07 workers picker default {"label":"Provider: Claude Code","title":"Claude Code","mark":"claude-code"}
+07 rows Provider | Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+
+## phone-dark drv-phone-dark-1790218319402.log
+07 workers picker default {"label":"Provider: Claude Code","title":"Claude Code","mark":"claude-code"}
+07 rows Provider | Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+
+## phone-light drv-phone-light-1790218442183.log
+07 workers picker default {"label":"Provider: Claude Code","title":"Claude Code","mark":"claude-code"}
+07 rows Provider | Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+08 landed {"id":"sess-af356b74-7388","ws":{"mode":"isolated","cwd":"/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run3/xdg/state/tend/workers/workspaces/58736853-b87e-4221-92f3-9ad73090c680/checkout","repository":"sandbox","branch":"main"}}
+08 worker conversation {"label":"Provider: Pi","title":"Pi","line":"Switch after this turn settles Fake Pi high context 210 / 100k (0%) · cost $0.01 · cache 44%","notes":[]}
+
+## phone-dark drv-phone-dark-1790218471765.log
+07 workers picker default {"label":"Provider: Claude Code","title":"Claude Code","mark":"claude-code"}
+07 rows Provider | Pi | Installed | Claude Code | Installed | Codex | Installed | OpenCode | Installed
+08 picked {"label":"Provider: Pi","title":"Pi","mark":"pi"}
+08 landed {"id":"sess-6e907625-080d","ws":{"mode":"isolated","cwd":"/tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/ag03-run3/xdg/state/tend/workers/workspaces/29f85829-d8bb-4691-830c-a8e04edc8bf9/checkout","repository":"sandbox","branch":"main"}}
+08 worker conversation {"label":"Provider: Pi","title":"Pi","line":"Switch after this turn settles Fake Pi high context 210 / 100k (0%) · cost $0.01 · cache 44%","notes":[]}

@@ -7,12 +7,12 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
 
 import type { TendBoardStation } from "../../protocol/src/client"
 import type { ConversationProgram } from "../../tend/src/handle"
-import { RegionActions, RegionIntake, Switch, TendViewProvider, useSelection, type RegionStart } from "./index"
+import { IntakeChoice, RegionActions, RegionIntake, Switch, TendViewProvider, useSelection, type RegionStart } from "./index"
 
 const realMatchMedia = window.matchMedia
 
@@ -571,7 +571,7 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(view.queryByRole("button", { name: /^Provider:/ })).toBeNull()
   })
 
-  test("on the phone the picker is a whole row of the intake screen — the row is the press and the menu hangs from it — with the same trigger name and the same rows", async () => {
+  test("on the phone the picker is a whole row of the intake screen — the row is the press and its rows open as a bottom sheet, as the screen's other choice rows do — with the same trigger name and the same rows", async () => {
     phoneScreen()
     const bound: Array<string | null> = []
     const view = render(
@@ -591,21 +591,88 @@ describe("the intake's provider picker (AG-03)", () => {
     expect(trigger.className).toContain("flex-1")
     expect(trigger.textContent).toBe("Provider")
     expect(view.getByText("Provider").closest("button")).toBe(trigger as HTMLButtonElement)
+    trigger.focus()
     fireEvent.click(trigger)
-    await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true"))
-    /* The menu hangs from the row (the picker's own positioned line, the
-       form's width), not from a chip past the label, so a 300px menu opens
-       from the row's left edge and stays on a 390px screen. */
-    const menu = view.getByRole("menu", { name: "Provider" })
-    const row = trigger.parentElement!
-    expect(menu.parentElement).toBe(row)
-    expect(row.hasAttribute("data-start-picker")).toBe(true)
-    expect(row.className).toContain("relative")
-    expect(row.className).toContain("h-11")
-    expect(menu.className).toContain("left-0")
-    fireEvent.click(view.getByRole("menuitemradio", { name: "Claude Code" }))
+    /* The rows stand in a bottom sheet on the body (h7: every menu on the
+       phone is one), never in a popover hung inside the screen's scrolling
+       column: the same rows, the blocked one blocked with its reason, the
+       current one checked. */
+    const sheet = await waitFor(() => {
+      const found = document.body.querySelector<HTMLElement>("[data-menu-sheet][aria-label='Provider']")
+      if (found === null) throw new Error("no sheet")
+      return found
+    })
+    expect(screen.contains(sheet)).toBe(false)
+    expect(document.querySelector("[data-scrim]")).not.toBeNull()
+    expect(within(screen).queryByRole("menu")).toBeNull()
+    const rowNamed = (name: string) => within(sheet).getByRole("menuitemradio", { name })
+    await waitFor(() => expect(rowNamed("Codex").getAttribute("aria-disabled")).toBe("true"))
+    expect(rowNamed("Pi").getAttribute("aria-checked")).toBe("true")
+    expect(sheet.textContent).toContain('Codex is not installed: "codex" is not on the launch PATH.')
+    /* The sheet's rows are the phone's 48px rows. */
+    expect(rowNamed("Pi").className).toContain("min-h-12")
+    /* The scrim is outside the picker: a press on it closes the sheet and
+       hands focus back to the row — and the sheet's scrim is the picker's
+       alone, so the intake screen under it stands, the same screen. */
+    fireEvent.pointerDown(document.querySelector("[data-scrim]")!)
+    await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
+    expect(view.getByRole("dialog", { name: "New worker" })).toBe(screen)
+    expect(document.activeElement).toBe(trigger)
+    /* A pick from the sheet is the pick, and closes it. */
+    fireEvent.click(trigger)
+    const claude = await waitFor(() => {
+      const found = document.body.querySelector<HTMLElement>("[data-menu-sheet]")
+      if (found === null) throw new Error("no sheet")
+      return within(found).getByRole("menuitemradio", { name: "Claude Code" })
+    })
+    fireEvent.pointerDown(claude)
+    fireEvent.click(claude)
+    await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
     expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
+    /* The intake screen still stands behind the closed sheet. */
+    expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Delegate" }))
     await waitFor(() => expect(bound).toEqual(["claude-code", null]))
+  })
+
+  test("on the phone a choice row's sheet and its scrim are that row's alone: a press on the scrim, or a choice from the sheet, leaves the intake screen standing", async () => {
+    phoneScreen()
+    const chosen: string[] = []
+    const view = render(
+      <WithStart bound={[]}>
+        <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve({})}>
+          <IntakeChoice
+            value="main · fresh clone"
+            options={[{ label: "main · fresh clone", value: "fresh" }, { label: "reuse spare", value: "spare" }]}
+            onChoose={(value) => chosen.push(value)}
+          />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    const screen = view.getByRole("dialog", { name: "New worker" })
+    const rowSheet = async () =>
+      waitFor(() => {
+        const found = document.body.querySelector<HTMLElement>("[data-menu-sheet]")
+        if (found === null) throw new Error("no sheet")
+        return found
+      })
+    fireEvent.click(view.getByRole("button", { name: "main · fresh clone" }))
+    await rowSheet()
+    /* The scrim closes the row's sheet and nothing under it. */
+    fireEvent.pointerDown(document.querySelector("[data-scrim]")!)
+    await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
+    expect(view.getByRole("dialog", { name: "New worker" })).toBe(screen)
+    /* A choice from the sheet is the row's; the screen stands with it. */
+    fireEvent.click(view.getByRole("button", { name: "main · fresh clone" }))
+    const spare = within(await rowSheet()).getByRole("menuitem", { name: "reuse spare" })
+    fireEvent.pointerDown(spare)
+    fireEvent.click(spare)
+    await waitFor(() => expect(document.body.querySelector("[data-menu-sheet]")).toBeNull())
+    expect(chosen).toEqual(["spare"])
+    expect(view.getByRole("dialog", { name: "New worker" })).toBe(screen)
+    /* The screen itself still leaves on Esc. */
+    fireEvent.keyDown(document.body, { key: "Escape" })
+    await waitFor(() => expect(view.queryByRole("dialog", { name: "New worker" })).toBeNull())
   })
 })

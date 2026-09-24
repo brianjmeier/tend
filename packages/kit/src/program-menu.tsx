@@ -7,6 +7,10 @@
  * picker a session starts from (AG-03, `RegionIntake`) both draw the
  * trigger and the rows from here, so they never drift apart.
  *
+ * On the phone the rows stand in a bottom sheet (h7: every menu on the
+ * phone is one), the same rows at the sheet's 48px; anywhere else they are
+ * a popover anchored to the trigger.
+ *
  * Rows come from a read (`sessions.programs` for a conversation,
  * `contexts.programs` for a session not yet started): each carries where
  * the program stands on the machine — ready, installed, not signed in, not
@@ -29,11 +33,14 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 
 import type { ConversationProgram, ConversationProgramsAnswer } from "../../tend/src/handle"
 import { cx } from "./cx"
 import { Icon, ProgramMark, programNameOf, type ProgramIdentity } from "./icons"
+import { SheetFrame } from "./overlays"
 import { FOCUS_RING } from "./primitives"
+import { useScreen } from "./screen"
 import { useDismiss, useRestoreFocus } from "./use-dismiss"
 
 /** How long after a settled read the next one is scheduled while open. */
@@ -212,11 +219,16 @@ export function ProgramTrigger({
   )
 }
 
+/** Where the open menu stands: above its trigger on a composer, below it
+ *  in a card, or as the phone's bottom sheet. */
+export type ProgramMenuPlacement = "above" | "below" | "sheet"
+
 /** The open menu: one row per program the machine offers, the current one
  *  checked, each blocked row dimmed and described by its reason; then
  *  whatever notes the caller prints under them (a resting note, a
- *  refusal, a failed read). Opens above its trigger on a composer, below
- *  it in a card. */
+ *  refusal, a failed read). A popover above or below its trigger, or the
+ *  phone's sheet — the same rows, at the sheet's size, with the check at
+ *  the row's end as the phone's other choice rows have it. */
 export function ProgramMenu({
   rows,
   currentId,
@@ -229,13 +241,74 @@ export function ProgramMenu({
   readonly currentId: string
   /** Every row is blocked (a turn runs, a choice is in flight). */
   readonly blocked?: boolean
-  readonly placement?: "above" | "below"
+  readonly placement?: ProgramMenuPlacement
   readonly onChoose: (row: ConversationProgram) => void
   readonly children?: ReactNode
 }) {
+  const sheet = placement === "sheet"
   /* Leaving with focus on nothing (a chosen row unmounted, Esc from a row)
-     hands it back to the trigger that opened the menu. */
-  useRestoreFocus()
+     hands it back to the trigger that opened the menu; the sheet's frame
+     speaks that contract itself. */
+  useRestoreFocus(!sheet)
+  const empty = rows.length === 0 ? <div className={sheet ? "px-5 py-3 text-[15px] text-muted" : "px-[10px] py-2 text-ui text-muted"}>No programs</div> : null
+  const list = rows.map((row) => {
+    const current = row.id === currentId
+    const rowBlocked = !row.available || blocked
+    const line = stateLineOf(row)
+    const reasonId = `provider-reason-${row.id}`
+    const check = <Icon name="check" size={sheet ? 16 : 12} {...(sheet ? { stroke: 2.2 } : {})} />
+    return (
+      <button
+        key={row.id}
+        type="button"
+        role="menuitemradio"
+        aria-checked={current}
+        aria-label={row.label}
+        aria-disabled={rowBlocked || undefined}
+        aria-describedby={line === null ? undefined : reasonId}
+        className={cx(
+          sheet
+            ? "flex min-h-12 w-full cursor-pointer items-start gap-3 border-0 bg-transparent px-5 py-[14px] text-left text-[15px] text-ink active:bg-hover aria-disabled:cursor-not-allowed"
+            : "flex w-full min-h-7 cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover aria-disabled:cursor-not-allowed phone:min-h-11 phone:py-2",
+          FOCUS_RING,
+        )}
+        onClick={() => {
+          if (rowBlocked) return
+          onChoose(row)
+        }}
+      >
+        {sheet ? null : <span className="mt-[3px] w-3 shrink-0 text-accent">{current ? check : null}</span>}
+        <span className={cx(sheet ? "mt-[2px] shrink-0" : "mt-[3px] shrink-0", row.available ? "text-ink" : "text-faint")}>
+          <ProgramMark program={row.id} label={row.label} icon={row.icon} size={sheet ? 16 : 14} />
+        </span>
+        <span className={cx("flex min-w-0 flex-col", sheet && "flex-1")}>
+          <span className={cx("truncate", row.available ? "text-ink" : "text-faint")}>{row.label}</span>
+          {line === null ? null : (
+            <span id={reasonId} className={cx("text-muted [overflow-wrap:anywhere]", sheet ? "text-[13px]" : "text-meta")}>
+              {line}
+            </span>
+          )}
+        </span>
+        {sheet && current ? <span className="mt-[2px] shrink-0 text-ink">{check}</span> : null}
+      </button>
+    )
+  })
+  if (sheet) {
+    const frame = (
+      <SheetFrame label={PROVIDER_FIELD_LABEL} autoFocus>
+        <div className="flex h-10 items-center px-5 text-[13px] text-muted">
+          <span className="font-semibold text-ink">{PROVIDER_FIELD_LABEL}</span>
+        </div>
+        {empty}
+        {list}
+        {children}
+      </SheetFrame>
+    )
+    /* A bottom sheet is `fixed`; it leaves for the body so no transformed
+       or scrolling ancestor (the intake screen's column) holds it
+       (ledger 283). */
+    return typeof document === "undefined" ? frame : createPortal(frame, document.body)
+  }
   return (
     <div
       role="menu"
@@ -245,45 +318,8 @@ export function ProgramMenu({
         placement === "above" ? "bottom-full mb-1" : "top-full mt-1",
       )}
     >
-      {rows.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">No programs</div> : null}
-      {rows.map((row) => {
-        const current = row.id === currentId
-        const rowBlocked = !row.available || blocked
-        const line = stateLineOf(row)
-        const reasonId = `provider-reason-${row.id}`
-        return (
-          <button
-            key={row.id}
-            type="button"
-            role="menuitemradio"
-            aria-checked={current}
-            aria-label={row.label}
-            aria-disabled={rowBlocked || undefined}
-            aria-describedby={line === null ? undefined : reasonId}
-            className={cx(
-              "flex w-full min-h-7 cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover aria-disabled:cursor-not-allowed phone:min-h-11 phone:py-2",
-              FOCUS_RING,
-            )}
-            onClick={() => {
-              if (rowBlocked) return
-              onChoose(row)
-            }}
-          >
-            <span className="mt-[3px] w-3 shrink-0 text-accent">{current ? <Icon name="check" size={12} /> : null}</span>
-            <span className={cx("mt-[3px] shrink-0", row.available ? "text-ink" : "text-faint")}>
-              <ProgramMark program={row.id} label={row.label} icon={row.icon} size={14} />
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className={cx("truncate", row.available ? "text-ink" : "text-faint")}>{row.label}</span>
-              {line === null ? null : (
-                <span id={reasonId} className="text-meta text-muted [overflow-wrap:anywhere]">
-                  {line}
-                </span>
-              )}
-            </span>
-          </button>
-        )
-      })}
+      {empty}
+      {list}
       {children}
     </div>
   )
@@ -317,13 +353,16 @@ export function ProgramPicker({
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly intervalMs?: number
   readonly timers?: ProgramMenuTimers
-  /** A phone form's row: the picker is the whole 44px line and the menu
-   *  hangs from that line, so a 300px menu opens from the row's left edge
-   *  and stays on a 390px screen, rather than from a chip past its label. */
+  /** A phone form's row: the picker is the whole 44px line — the field's
+   *  word, the mark, a chevron — as every other choice row of the form. */
   readonly row?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const container = useRef<HTMLDivElement | null>(null)
+  /* On the phone the rows stand in a bottom sheet, as every menu of the
+     intake screen's other rows does (h7); the sheet lives on the body, and
+     a press on it or on its scrim is the picker's by use-dismiss's rule. */
+  const phone = useScreen().kind === "phone"
   const availability = useProgramAvailability({
     open,
     active: true,
@@ -358,14 +397,14 @@ export function ProgramPicker({
         <ProgramMenu
           rows={availability.rows}
           currentId={currentId}
-          placement="below"
+          placement={phone ? "sheet" : "below"}
           onChoose={(row) => {
             onPick(row.id)
             setOpen(false)
           }}
         >
           {availability.error === null ? null : (
-            <p role="status" className="px-[10px] py-1 text-meta text-red">
+            <p role="status" className={phone ? "px-5 py-2 text-[13px] text-red" : "px-[10px] py-1 text-meta text-red"}>
               {availability.error}
             </p>
           )}

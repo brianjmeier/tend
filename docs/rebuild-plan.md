@@ -1537,8 +1537,9 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
   (`agentLabel`, `agentIcon`), so every intake — the station's +, ⌘K,
   Delegate… from a shape, the phone, and a view-less station's + through
   the default interior — draws the one provider picker, named and marked,
-  before any read. The pick rides the intake's own submit and nothing
-  else.
+  before any read. The pick rides the intake's own submit from its call
+  until its answer settles — a submit written with `await` keeps it
+  across its awaits — and the next intake starts untied.
 - **The facts move with the turns.** At every settle the daemon re-reads
   the transcript through `history` and the program's facts through
   `describe`, so a context percentage, a model or an effort the turn
