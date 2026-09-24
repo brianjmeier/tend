@@ -858,6 +858,31 @@ describe("the Board", () => {
     fireEvent.pointerUp(svg, { clientX: 20, clientY: 10, pointerId: 1 })
   }
 
+  test("a coalesced create and drop lets the next wanted-board stroke create again", async () => {
+    let finishStart!: () => void
+    let calls = 0
+    const it = world(() => {
+      calls++
+      return calls === 1 ? new Promise<void>((resolve) => { finishStart = resolve }) : Promise.resolve()
+    })
+    const empty: TendBoardStation = { ...prs, boards: {} }
+    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const svg = view.getByRole("img", { name: "pr:3075" })
+    drawRect(view, svg)
+    drawRect(view, svg)
+    const additions = () => it.patches.filter((sent) => sent.ops.some((op) => op.op === "add"))
+    expect(additions()).toHaveLength(2)
+    expect(additions()[0]).toHaveProperty("create", true)
+    expect(additions()[1]).not.toHaveProperty("create")
+    await act(async () => { finishStart(); await Promise.resolve() })
+    /* The board was created, then dropped by another hand before this
+       client saw it: its next snapshot still has no board under this id. */
+    view.rerender(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
+    drawRect(view, view.getByRole("img", { name: "pr:3075" }))
+    expect(additions()).toHaveLength(3)
+    expect(additions()[2]).toHaveProperty("create", true)
+  })
+
   test("a wanted board dropped while the sheet stays up is started again by the next stroke, and its old strokes do not haunt the empty sheet", async () => {
     const it = world()
     const empty: TendBoardStation = { ...prs, boards: {} }

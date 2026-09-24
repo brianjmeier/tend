@@ -1697,7 +1697,7 @@ export function BoardCanvas({
   const [tool, setTool] = useState<Tool>("select")
   const [color, setColor] = useState<BoardColor>("ink")
   const [gesture, setGesture] = useState<Gesture>(IDLE)
-  const [pending, setPending] = useState<readonly PendingPatch[]>([])
+  const [pending, setPending] = useState<readonly (PendingPatch & { readonly startAccepted?: true })[]>([])
   /* The snapshot answers the hand: an entry the board's revision has
      reached falls away, and a board the snapshot no longer holds takes its
      entries with it — so the next stroke on its id starts it again. */
@@ -1706,9 +1706,13 @@ export function BoardCanvas({
     const before = lastBoards.current
     lastBoards.current = boards
     setPending((held) => {
+      /* A successful start can disappear before its board was ever shown:
+         another hand may have dropped it in the same snapshot interval. */
+      const absentAfterStart = new Set(held.filter((entry) => entry.startAccepted && boardFrom(boards, entry.board) === undefined).map((entry) => entry.board))
       const kept = held.filter((entry) => {
-        const stored = boards[entry.board]
-        return stored === undefined ? before[entry.board] === undefined : entry.revision > stored.revision
+        if (absentAfterStart.has(entry.board)) return false
+        const stored = boardFrom(boards, entry.board)
+        return stored === undefined ? boardFrom(before, entry.board) === undefined : entry.revision > stored.revision
       })
       return kept.length === held.length ? held : kept
     })
@@ -1989,8 +1993,12 @@ export function BoardCanvas({
        another hand may have started the board since — and the start's
        refusal stands when that is refused too. */
     const starting = standing === undefined && inFlight.length === 0
+    let startAccepted = false
     const answer = starting
-      ? client.patchBoard({ ...request, create: true }).catch((refusal: unknown) =>
+      ? client.patchBoard({ ...request, create: true }).then((result) => {
+          startAccepted = true
+          return result
+        }).catch((refusal: unknown) =>
           client.patchBoard(request).catch(() => {
             throw refusal
           }),
@@ -1998,6 +2006,9 @@ export function BoardCanvas({
       : client.patchBoard(request)
     answer
       .then(() => {
+        if (startAccepted) {
+          setPending((held) => held.map((candidate) => candidate === entry ? { ...candidate, startAccepted: true } : candidate))
+        }
         if (ops.some((op) => op.op === "drop")) {
           onDropped?.(onBoard)
           setChosen(ids.find((id) => id !== onBoard))
