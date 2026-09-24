@@ -8,13 +8,10 @@
  */
 
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 
+import type { Asked } from "./asked"
 import type { Block, BlockName } from "./block"
 import { FILE_TICKET, type Items } from "./lib/published-items"
-import { requests } from "./lib/requests"
 import { EMPTY_STATE, type State } from "./memory"
 import { agreeNorth } from "./north"
 import { agreedProposalState, decodeProposal, dismissedState, encodeProposal, NO_TICKET, proposedState, stampedBlockOf, ticketAskedState, ticketsFiledState, type NorthProposal, type Seat } from "./proposal"
@@ -145,40 +142,34 @@ describe("Brian agrees, edits or dismisses", () => {
   })
 })
 
-const inbox = () => requests("backlog", { root: mkdtempSync(join(tmpdir(), "day-proposal-")) })
-
 describe("the ticket a proposal suggests is filed only on Brian's press", () => {
   const SUGGESTED = proposalOf({ ticket: { title: "Fold the intake notes into the flow", filing: "suggested", note: "" } })
 
-  test("the press opens one file-ticket request in the publisher's inbox with the suggested words, and the ticket says it is filing", () => {
-    const backlog = inbox()
-    const asked = ticketAskedState(dayOf({ proposals: [SUGGESTED] }), "p-1", backlog, "day", at("10:45"))
-    expect(backlog.pending(FILE_TICKET).map((request) => [request.id, request.from, request.input])).toEqual([["file-p-1", "day", { title: "Fold the intake notes into the flow" }]])
-    expect(asked.proposals[0]!.ticket).toEqual({ title: "Fold the intake notes into the flow", filing: "asked", note: "" })
-    expect(asked.log.at(-1)!.what).toBe("filing as a ticket · Fold the intake notes into the flow")
+  test("the press describes one file-ticket request with the suggested words, and the ticket says it is filing", () => {
+    const asked = ticketAskedState(dayOf({ proposals: [SUGGESTED] }), "p-1", at("10:45"))
+    expect(asked.request).toEqual({ id: "file-p-1", kind: FILE_TICKET, input: { title: "Fold the intake notes into the flow" } })
+    expect(asked.state.proposals[0]!.ticket).toEqual({ title: "Fold the intake notes into the flow", filing: "asked", note: "" })
+    expect(asked.state.log.at(-1)!.what).toBe("filing as a ticket · Fold the intake notes into the flow")
   })
 
   test("a proposal that suggests no ticket, or whose ticket is already asked for, is refused", () => {
-    expect(() => ticketAskedState(dayOf({ proposals: [proposalOf()] }), "p-1", inbox(), "day", at("10:45"))).toThrow("This proposal suggests no ticket.")
-    expect(() => ticketAskedState(dayOf({ proposals: [{ ...SUGGESTED, ticket: { ...SUGGESTED.ticket, filing: "asked" } }] }), "p-1", inbox(), "day", at("10:45"))).toThrow("The ticket is already asked for.")
+    expect(() => ticketAskedState(dayOf({ proposals: [proposalOf()] }), "p-1", at("10:45"))).toThrow("This proposal suggests no ticket.")
+    expect(() => ticketAskedState(dayOf({ proposals: [{ ...SUGGESTED, ticket: { ...SUGGESTED.ticket, filing: "asked" } }] }), "p-1", at("10:45"))).toThrow("The ticket is already asked for.")
   })
 
   test("the publisher's answer, read on the tick, marks the ticket filed with its key, or refused with the reason", () => {
-    const backlog = inbox()
-    const asked = ticketAskedState(dayOf({ proposals: [SUGGESTED] }), "p-1", backlog, "day", at("10:45"))
-    expect(ticketsFiledState(asked, backlog, at("10:46"))).toEqual({ state: asked, answered: [] })
-    backlog.settle("file-p-1", { result: { item: { kind: "ticket", id: "t-12", key: "ONE-12", title: "Fold the intake notes into the flow", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" } })
-    const filed = ticketsFiledState(asked, backlog, at("10:47"))
-    expect(filed.answered).toEqual(["file-p-1"])
-    expect(filed.state.proposals[0]!.ticket).toEqual({ title: "Fold the intake notes into the flow", filing: "filed", note: "ONE-12" })
-    expect(filed.state.log.at(-1)!.what).toBe("filed as a ticket · Fold the intake notes into the flow · ONE-12")
+    const asked = ticketAskedState(dayOf({ proposals: [SUGGESTED] }), "p-1", at("10:45")).state
+    expect(ticketsFiledState(asked, new Map(), at("10:46"))).toEqual(asked)
+    const outcomes: Asked = new Map([["file-p-1", { state: "settled", result: { item: { kind: "ticket", id: "t-12", key: "ONE-12", title: "Fold the intake notes into the flow", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" }, at: "2026-09-21T13:47:00.000Z" }]])
+    const filed = ticketsFiledState(asked, outcomes, at("10:47"))
+    expect(filed.proposals[0]!.ticket).toEqual({ title: "Fold the intake notes into the flow", filing: "filed", note: "ONE-12" })
+    expect(filed.log.at(-1)!.what).toBe("filed as a ticket · Fold the intake notes into the flow · ONE-12")
   })
 
   test("a refusal keeps the words and says why", () => {
-    const backlog = inbox()
-    const asked = ticketAskedState(dayOf({ proposals: [SUGGESTED] }), "p-1", backlog, "day", at("10:45"))
-    backlog.settle("file-p-1", { refusal: "The source is down." })
-    expect(ticketsFiledState(asked, backlog, at("10:47")).state.proposals[0]!.ticket).toEqual({ title: "Fold the intake notes into the flow", filing: "refused", note: "The source is down." })
+    const asked = ticketAskedState(dayOf({ proposals: [SUGGESTED] }), "p-1", at("10:45")).state
+    const outcomes: Asked = new Map([["file-p-1", { state: "refused", refusal: "The source is down.", at: "2026-09-21T13:47:00.000Z" }]])
+    expect(ticketsFiledState(asked, outcomes, at("10:47")).proposals[0]!.ticket).toEqual({ title: "Fold the intake notes into the flow", filing: "refused", note: "The source is down." })
   })
 })
 

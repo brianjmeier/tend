@@ -1116,6 +1116,7 @@ describe("a worker proposes its goal; Brian approves (A2a)", () => {
     const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [NOTES], starts: [STARTED] })
     const names = await namesOf(PUBLISHED)
+    const requests = requestTestKit({ contexts: ["day", "backlog", "workers"] })
     const clock = { at: utc("2026-09-21T13:40:00Z") }
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => clock.at,
@@ -1124,15 +1125,15 @@ describe("a worker proposes its goal; Brian approves (A2a)", () => {
     })
     const run = async (verb: string, input: Record<string, unknown>, caller: typeof user | ReturnType<typeof agent> = user) => {
       const draws: DayDraw[] = []
-      const answer = await station.actions![verb]!.run(tendOf(draws), input as never, caller)
+      const answer = await station.actions![verb]!.run(tendOf(draws, requests), input as never, { ...caller, ...requests.props("day") })
       return { answer, drawn: draws.at(-1) }
     }
     const tick = async () => {
       const draws: DayDraw[] = []
-      await station.loop!.run(tendOf(draws), props)
+      await station.loop!.run(tendOf(draws, requests), propsOf(requests))
       return draws.at(-1)!
     }
-    return { station, path, names, clock, run, tick }
+    return { station, path, names, requests, clock, run, tick }
   }
   const propose = { scope: TEND, line: "Tidy notes into the intake flow.", ticket: "Fold the intake notes into the flow" }
 
@@ -1190,17 +1191,48 @@ describe("a worker proposes its goal; Brian approves (A2a)", () => {
     expect(stored.norths[0]!.line).toBe("Notes into the intake flow, then stop.")
   })
 
-  test("filing the suggested ticket waits for Brian's press: it opens a file-ticket request in the publisher's inbox, read back on the tick", async () => {
-    const { path, names, run, tick } = await stationWith()
+  test("filing the suggested ticket waits for Brian's press: it opens one durable request, read back on the tick", async () => {
+    const { path, requests, run, tick } = await stationWith()
     await run("proposeNorth", propose, agent("s-notes"))
-    expect(names.inbox.pending(FILE_TICKET)).toEqual([])
+    expect(waitingOf(requests, FILE_TICKET)).toEqual([])
     const id = (await createDayStore(path).load()).proposals[0]!.id
     const { drawn } = await run("fileProposalTicket", { id })
-    expect(names.inbox.pending(FILE_TICKET).map((request) => request.input)).toEqual([{ title: "Fold the intake notes into the flow" }])
+    expect(waitingOf(requests, FILE_TICKET)).toMatchObject([{ id: `file-${id}`, from: { kind: "context", contextId: "day" }, input: { title: "Fold the intake notes into the flow" } }])
     expect(drawn!.proposals[0]!.ticket.word).toBe("filing…")
-    names.inbox.settle(`file-${id}`, { result: { item: { kind: "ticket", id: "t-12", key: "ONE-12", title: "Fold the intake notes into the flow", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" } })
+    await requests.handle("backlog").settle({ id: `file-${id}`, result: { item: { kind: "ticket", id: "t-12", key: "ONE-12", title: "Fold the intake notes into the flow", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" } })
     const ticked = await tick()
     expect(ticked.proposals[0]!.ticket.word).toBe("filed ONE-12")
-    expect(names.inbox.status(`file-${id}`)).toBeNull()
+    expect(requests.standing).toEqual([])
+  })
+
+  test("an answer survives an interrupted File press and a repeated press consumes it without opening another ticket", async () => {
+    const { path, requests, run, tick } = await stationWith()
+    await run("proposeNorth", propose, agent("s-notes"))
+    const id = (await createDayStore(path).load()).proposals[0]!.id
+    const request = { id: `file-${id}`, to: "backlog", kind: FILE_TICKET, input: { title: propose.ticket } }
+    // The durable open and answer committed, but the Day state still says suggested.
+    await requests.handle("day").open(request)
+    await requests.handle("backlog").settle({ id: request.id, result: { item: { kind: "ticket", id: "t-12", key: "ONE-12", title: propose.ticket, isDone: false, url: "", repository: "" }, source: "Tracker · ONE" } })
+    const beforeRetry = await tick()
+    expect(beforeRetry.proposals[0]!.ticket.word).toBe("suggested")
+    expect(requests.standing.map((standing) => standing.id)).toEqual([request.id])
+    await run("fileProposalTicket", { id })
+    expect(requests.standing.map((standing) => standing.id)).toEqual([request.id])
+    expect((await createDayStore(path).load()).proposals[0]!.ticket.filing).toBe("asked")
+    const afterRetry = await tick()
+    expect(afterRetry.proposals[0]!.ticket.word).toBe("filed ONE-12")
+    expect(requests.standing).toEqual([])
+  })
+
+  test("Backlog's refusal appears on the proposal and its answered request is forgotten", async () => {
+    const { path, requests, run, tick } = await stationWith()
+    await run("proposeNorth", propose, agent("s-notes"))
+    const id = (await createDayStore(path).load()).proposals[0]!.id
+    await run("fileProposalTicket", { id })
+    await requests.handle("backlog").settle({ id: `file-${id}`, refusal: "The source is down." })
+    const drawn = await tick()
+    expect((await createDayStore(path).load()).proposals[0]!.ticket).toMatchObject({ filing: "refused", note: "The source is down." })
+    expect(drawn.proposals[0]!.ticket.word).toContain("The source is down.")
+    expect(requests.standing).toEqual([])
   })
 })
