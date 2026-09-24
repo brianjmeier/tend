@@ -1,3 +1,4 @@
+import { endsBoard } from "./ends-fixture"
 import { presentFixtureContext } from "./presentation-fixtures"
 /**
  * The board states the visual harness can put on screen —
@@ -552,6 +553,20 @@ const whiteboardContexts: readonly TendBoardStation[] = [
     session("sess-w2", "TICKET-118 · journal export"),
   ]),
 ]
+
+/* The BD-58 board (every head at each end, the dash, a class sketch's
+   relations) in the planner's conversation, so a board proof opens it
+   through the sidebar as it opens the whiteboard: one layout for the
+   desk and the iPad, one for a phone's column. */
+const endsContexts = (layout: "desktop" | "phone"): readonly TendBoardStation[] =>
+  whiteboardContexts.map((station) => ({
+    ...station,
+    sessions: station.sessions.map((each) =>
+      each.id !== "sess-plan" || each.conversation === undefined
+        ? each
+        : { ...each, conversation: { ...each.conversation, boards: { plan: { ...endsBoard(layout), name: "ends" } } } },
+    ),
+  }))
 
 /* A running conversation with a queue: the agent is mid-answer, one steer
    waits for the next tool call, one follow-up for the settle — the rows
@@ -3143,6 +3158,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "dense-dark": ready(denseContexts, "dark"),
   whiteboard: ready(whiteboardContexts),
   "whiteboard-dark": ready(whiteboardContexts, "dark"),
+  ends: ready(endsContexts("desktop")),
+  "ends-dark": ready(endsContexts("desktop"), "dark"),
+  "ends-phone": ready(endsContexts("phone")),
+  "ends-phone-dark": ready(endsContexts("phone"), "dark"),
   "chat-queued": ready(queuedContexts),
   "chat-queued-dark": ready(queuedContexts, "dark"),
   "chat-compacted": ready(compactedContexts),
@@ -3654,6 +3673,10 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
      real one would, so the pen can be tried without a daemon. */
   whiteboard: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "whiteboard-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
+  ends: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
+  "ends-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
+  "ends-phone": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
+  "ends-phone-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "chat-queued": { chat: queuedChat },
   "chat-queued-dark": { chat: queuedChat },
   "chat-compacted": { chat: compactedChat },

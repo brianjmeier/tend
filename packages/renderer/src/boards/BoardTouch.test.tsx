@@ -306,12 +306,20 @@ describe("the Ends control under a finger (BD-58)", () => {
     return box
   }
 
-  test("on the iPad and the phone the stylesheet gives every key of the control a 44 px hit area, and on the desk it does not", async () => {
-    for (const [screen, width, height, hitArea] of [["tablet", 1024, 1366, 44], ["phone", 390, 844, 44], ["desk", 1440, 900, 0]] as const) {
+  test("under a finger the stylesheet gives every key of the control a 44 px hit area — an iPad in landscape, wide as a desk, too — and at the desk it does not", async () => {
+    /* The iPad in landscape reads as a desk by width (1366 px, no
+       data-tablet on the root); its coarse pointer gives the sheet the
+       touch companion, and that is what must size the keys. */
+    for (const [screen, width, height, companion, hitArea] of [
+      ["iPad landscape", 1366, 1024, "tablet", 44],
+      ["iPad portrait", 1024, 1366, "tablet-portrait", 44],
+      ["phone", 390, 844, "phone", 44],
+      ["desk", 1440, 900, undefined, 0],
+    ] as const) {
       setScreenWidth(width, height)
       const unmark = installScreenMark()
       const it = world()
-      const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withArrow()} companion={screen === "desk" ? undefined : screen} />)
+      const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withArrow()} {...(companion === undefined ? {} : { companion })} />)
       const ends = within(view.getByRole("toolbar", { name: "Selection" })).getByRole("group", { name: "Ends" })
       const keys = [...ends.querySelectorAll("button, select")]
       expect(keys.map((key) => key.getAttribute("aria-label"))).toEqual(["From end", "Swap ends", "To end", "Dash"])

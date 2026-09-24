@@ -141,6 +141,7 @@ import { PenProbe, type ProbeFrames } from "./PenProbe"
 import { animationFrame, frameRouter, liveBoardOf, type ArrowRouter, type FrameRequest } from "./live-edit"
 import { routeArrow as routeArrowAmong } from "../../../boards/src/board-route"
 import { type BoardCompanion } from "../../../kit/src/screen"
+import { cx } from "../../../kit/src/cx"
 import { ownerSessionIdOf } from "../contexts/owned-context"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
 import { LinkPicker } from "./LinkPicker"
@@ -3528,7 +3529,7 @@ export function BoardCanvas({
             data-island=""
             data-island-narrow={islandPlace.narrow ? "" : undefined}
           >
-            <Island className={`touch:h-auto${(islandWrapped.current = islandPlace.narrow) ? " h-auto max-w-full flex-wrap justify-center gap-y-1 py-1" : ""}`}>
+            <Island className={cx(touchUi && endsModel !== undefined && "h-auto", (islandWrapped.current = islandPlace.narrow) && "h-auto max-w-full flex-wrap justify-center gap-y-1 py-1")}>
               <span className="text-meta text-muted">{islandModel.count} selected</span>
               <IslandRule />
               <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">
@@ -3557,6 +3558,7 @@ export function BoardCanvas({
                   <IslandRule />
                   <EndsControl
                     model={endsModel}
+                    touch={touchUi}
                     onFrom={(head) => setEnds(setEndsOps(lineShapes, { fromHead: head }))}
                     onTo={(head) => setEnds(setEndsOps(lineShapes, { toHead: head }))}
                     onSwap={() => setEnds(swapEndsOps(lineShapes))}

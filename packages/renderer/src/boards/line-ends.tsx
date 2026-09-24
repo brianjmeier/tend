@@ -102,17 +102,16 @@ const HEAD_WORD: Readonly<Record<BoardLineHead, string>> = {
   "filled-diamond": "Filled diamond",
 }
 
-/** The island's keys, sized for a finger where the screen is touched
- *  (BD-20: 44 px hit areas on the iPad and the phone). */
-const KEY = cx(
-  "cursor-pointer rounded-chip border-0 px-[5px] py-[2px] font-mono text-fact touch:min-h-11 touch:min-w-11",
-  FOCUS_RING,
-)
+/** The island's keys. Under a finger (BD-20: 44 px hit areas) they grow to
+ *  44 × 44: the sheet says when — its touch companion, which an iPad in
+ *  landscape wears by its coarse pointer though its width reads as a desk. */
+const KEY = cx("cursor-pointer rounded-chip border-0 px-[5px] py-[2px] font-mono text-fact", FOCUS_RING)
+const FINGER = "min-h-11 min-w-11"
 const SELECT = cx(KEY, "appearance-auto bg-transparent text-ink hover:bg-hover")
 
-function EndSelect({ label, choice, onPick }: { readonly label: string; readonly choice: EndsChoice; readonly onPick: (head: BoardLineHead) => void }) {
+function EndSelect({ label, choice, touch, onPick }: { readonly label: string; readonly choice: EndsChoice; readonly touch: boolean; readonly onPick: (head: BoardLineHead) => void }) {
   return (
-    <select aria-label={label} className={SELECT} value={choice === "mixed" ? "" : choice} onChange={(event) => onPick(event.target.value as BoardLineHead)}>
+    <select aria-label={label} className={cx(SELECT, touch && FINGER)} value={choice === "mixed" ? "" : choice} onChange={(event) => onPick(event.target.value as BoardLineHead)}>
       {choice === "mixed" ? <option value="" disabled>Mixed</option> : null}
       {BOARD_LINE_HEADS.map((head) => (
         <option key={head} value={head}>
@@ -127,12 +126,15 @@ function EndSelect({ label, choice, onPick }: { readonly label: string; readonly
  *  selection island whenever an arrow or a line is selected. */
 export function EndsControl({
   model,
+  touch = false,
   onFrom,
   onTo,
   onSwap,
   onDash,
 }: {
   readonly model: EndsModel
+  /** A finger reads this sheet: the keys take 44 px hit areas. */
+  readonly touch?: boolean
   readonly onFrom: (head: BoardLineHead) => void
   readonly onTo: (head: BoardLineHead) => void
   readonly onSwap: () => void
@@ -140,16 +142,16 @@ export function EndsControl({
 }) {
   return (
     <span role="group" aria-label="Ends" className="flex items-center gap-[2px]">
-      <EndSelect label="From end" choice={model.from} onPick={onFrom} />
-      <button type="button" aria-label="Swap ends" className={cx(KEY, "bg-transparent text-muted hover:bg-hover")} onClick={onSwap}>
+      <EndSelect label="From end" choice={model.from} touch={touch} onPick={onFrom} />
+      <button type="button" aria-label="Swap ends" className={cx(KEY, touch && FINGER, "bg-transparent text-muted hover:bg-hover")} onClick={onSwap}>
         ⇄
       </button>
-      <EndSelect label="To end" choice={model.to} onPick={onTo} />
+      <EndSelect label="To end" choice={model.to} touch={touch} onPick={onTo} />
       <button
         type="button"
         aria-label="Dash"
         aria-pressed={model.dash === "mixed" ? "mixed" : model.dash}
-        className={cx(KEY, model.dash === true ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover")}
+        className={cx(KEY, touch && FINGER, model.dash === true ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover")}
         onClick={onDash}
       >
         Dash
