@@ -62,6 +62,17 @@ fn catalog_from_selected_home(catalog: &NativeCatalog, selected_endpoint: &str, 
         selection_identity(&catalog.home.lines, &catalog.home.fingerprint).is_ok_and(|(_, endpoint)| endpoint == selected_endpoint)
 }
 
+fn catalog_group(catalog: &NativeCatalog) -> Option<String> {
+    selection_identity(&catalog.home.lines, &catalog.home.fingerprint).ok().map(|(group, _)| group)
+}
+
+fn retire_foreign_catalog(origins: &mut Origins, group: &str) -> bool {
+    if origins.catalog.as_ref().is_some_and(|catalog| catalog_group(catalog).as_deref() != Some(group)) {
+        origins.catalog = None;
+        true
+    } else { false }
+}
+
 fn origin_error() -> String { "The saved secure connection origins were refused; no replacement origin was opened.".into() }
 
 fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
@@ -349,8 +360,11 @@ impl Held {
                 if port.is_some() || !index.value.origins.iter().any(|origin| origin.port == chosen) { selected = Some(listener); break; }
             }
             let listener = selected.ok_or_else(|| "No unused secure origin port could be reserved.".to_string())?;
+            let retire_catalog = retire_foreign_catalog(&mut index.value, &group);
             if port.is_none() {
                 index.value.origins.push(Origin { group: group.clone(), port: listener.local_addr().map_err(|error| error.to_string())?.port() });
+            }
+            if port.is_none() || retire_catalog {
                 index.save()?;
             }
             if let Some(previous) = slot.take() {
@@ -432,6 +446,8 @@ mod tests {
         assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![NativeDestination { lines: vec![format!("wss://other.test/i/{INSTALLATION}/m/{MACHINE}/pipe")], ..machine.clone() }] }));
         assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![machine.clone(), machine] }));
         let catalog = NativeCatalog { home: home.clone(), machines: vec![] };
+        assert_eq!(catalog_group(&catalog), Some(selection_identity(&home.lines, &home.fingerprint).unwrap().0));
+        assert_ne!(catalog_group(&catalog), Some(selection_identity(&[format!("wss://relay.test/h/{MACHINE}/pipe")], PIN).unwrap().0));
         let endpoint = selection_identity(&home.lines, &home.fingerprint).unwrap().1;
         let page = tauri::Url::parse("http://127.0.0.1:9137/").unwrap();
         assert!(catalog_from_selected_home(&catalog, &endpoint, &page, &page));
@@ -527,5 +543,22 @@ mod tests {
             assert!(OriginIndex::read(&root).is_err());
         }
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn selecting_another_installation_retires_the_saved_phone_catalog() {
+        let root = std::env::temp_dir().join(format!("tend-origin-catalog-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let mut index = OriginIndex::read(&root).unwrap();
+        let home = NativeDestination { lines: vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")], fingerprint: PIN.into() };
+        let home_group = selection_identity(&home.lines, PIN).unwrap().0;
+        index.value.catalog = Some(NativeCatalog { home, machines: vec![] });
+        index.save().unwrap();
+        let mut retained = OriginIndex::read(&root).unwrap();
+        assert!(!retire_foreign_catalog(&mut retained.value, &home_group));
+        assert!(retained.value.catalog.is_some());
+        assert!(retire_foreign_catalog(&mut retained.value, "installation:https://relay.test/another"));
+        retained.save().unwrap();
+        assert!(OriginIndex::read(&root).unwrap().value.catalog.is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

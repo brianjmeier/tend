@@ -65,6 +65,22 @@ test("maintenance keeps the target's exact private seal while replacing only its
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test("a stopped machine's durable grant projection can remove a key without replacing its seal", async () => {
+  const root = await mkdtemp("/tmp/tend-gateway-revoke-")
+  await chmod(root, 0o700)
+  const seal = await mintSealKey(crypto.subtle)
+  const device = { id: "phone-key", name: "Phone", credential: { kind: "publicKey", jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }, pairedAt: "2026-09-24T00:00:00.000Z" }
+  try {
+    await writeFile(join(root, "gateway.json"), JSON.stringify({ enabled: true, port: 7420, devices: [device], seal }), { mode: 0o600 })
+    const result = await publish(root, { enabled: true, port: 7420, devices: [] })
+    expect(result.code, result.stderr).toBe(0)
+    const standing = JSON.parse(await readFile(join(root, "gateway.json"), "utf8"))
+    expect(standing).toEqual({ enabled: true, port: 7420, devices: [], seal })
+    expect(JSON.stringify(standing)).not.toContain(device.id)
+    expect((await publish(root, { enabled: true, port: 7420, devices: [] })).code).toBe(0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test("maintenance refuses malformed seal and linked gateway evidence without replacing it", async () => {
   const root = await mkdtemp("/tmp/tend-gateway-refuse-")
   await chmod(root, 0o700)
