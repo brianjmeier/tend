@@ -40,7 +40,8 @@ on the chosen program. Brian decided this on 2026-09-23 (decisions.md).
   rows as the Provider menu, `aria-disabled` with the daemon's sentence;
   `view.test.tsx`, `App.test.tsx`).
 - [x] Visual proof: screenshots and video on desktop and phone
-  (`../evidence/2026-09-24-ag-03/`).
+  (`../evidence/2026-09-23-ag-03/`: every way to start, desktop and
+  phone, light and dark, and videos of a start on Codex and on Claude Code).
 
 ## Comments
 
@@ -83,7 +84,13 @@ on the chosen program. Brian decided this on 2026-09-23 (decisions.md).
   closes the intake screen under it — a press on a sheet is the innermost
   open overlay's alone, as Esc is (use-dismiss.ts; the same held for an
   `IntakeChoice` row's sheet before). Every phone frame and phone video
-  was reshot (evidence README, 5.). Open question from the reshoot: a
+  was reshot (evidence README). Open question from the reshoot: a
   second daemon binds the phone gateway's port beside a first without a
   word, and the phone page then splits between the two; should the arm
   refuse a port another daemon holds?
+- 2026-09-24, landing: the proof was reshot whole at 54f51b6c in one world
+  and moved to `../evidence/2026-09-23-ag-03/`; it adds a start on Claude
+  Code from the station's + (09–11) with its desktop and phone videos, and
+  every desktop frame now shows the reviewed picker. The local CI record
+  there (`local-ci.txt`) is at the same head: every job run alone, every
+  failure a known sandbox one, shown on the base or passing alone.

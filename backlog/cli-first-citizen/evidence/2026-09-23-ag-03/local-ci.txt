@@ -1,0 +1,52 @@
+Local CI for AG-03 (branch claude/ag03-pick-program-at-start, stacked on claude/ag04-revive-refusal-cause), 2026-09-24, bun 1.4.2.
+Head 54f51b6c (the last code commit; the evidence commit after it changes only this folder and the ticket).
+Each job ran alone, one after another, in /home/user/wt-ag03, on a shared 4-core machine (load average 8-14 from other work).
+The base record is the same job list on claude/ag04-revive-refusal-cause's code head 039ac40a (4a97ed25 adds only AG-04's evidence).
+
+job                        result                                      base (039ac40a)
+--list                     exit 0: core 181, contexts 24, machines 48, ui 146, examples 119, gate 6 files; nothing unclaimed
+shard core                 2624 pass, 5 fail, 23 skip (359 s)          2616 pass, 4 fail, 23 skip
+shard contexts             674 pass, 2 fail (697 s)                    673 pass, 2 fail
+shard machines             810 pass, 3 fail (258 s)                    809 pass, 3 fail
+shard ui                   2005 pass, 1 fail (81 s)                    1993 pass, 0 fail
+shard examples             1436 pass, 2 fail, 12 skip (54 s)           1437 pass, 1 fail, 12 skip
+test:gate                  38 pass, 15 fail, 2 skip (111 s)            38 pass, 15 fail, 2 skip (the same 15)
+fault harness              28 pass, 0 fail, 2 skip (10 s)              28 pass, 0 fail, 2 skip
+streaming performance      8 pass, 0 fail (24 s)                       8 pass, 0 fail
+  (tooling/benchmarks/mobile-streaming-performance.test.ts + packages/renderer/src/sessions/mobile-conversation-performance.test.tsx)
+check-types                clean (core, ui, examples)                  clean
+check-deps                 clean (boundaries: 791 modules; runtime ownership: 163 daemon modules)   clean
+
+Every failure is a known sandbox failure: it fails the same way on the base, or it passes alone.
+
+root ignores chmod (fail on the base too):
+  core      conversation-host "accepted kill stays successful when source cleanup fails and reconciliation retries it"
+  core      resting-transcript "a permission failure refuses rather than passing for an empty history"
+  core      lifecycle fixture "real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry"
+  contexts  "discoverContextDirectories > an unreadable root is a loud failure, never an empty board"
+  contexts  "an unreadable context source stays framed and retains its activation while healthy contexts run"
+no systemd / ssh login profile prints (nvm) (fail on the base too):
+  machines  "remote systemd-user service plan > systemd accepts the rendered lock-first reconstruction unit"
+  machines  "one supervised SSH master per machine > remote attach uses the user's existing login environment without changing it"
+  machines  "remote Tend daemon provisioning > a remote daemon runs in the user's existing login environment without changing it"
+git 2.43 grep order (fails on the base too):
+  examples  desk-backend "grep finds the lines holding the words ..."
+macOS-only gate cases (tooling/verification/packaged-daemon.behavior.test.ts: every one expects its evidence under /private/tmp) — the same 15 fail on the base:
+  "a ready child is terminated, joined, and its output and endpoint cleanup are recorded", "an early SIGKILL remains the primary startup failure after joined cleanup",
+  "startup timeout stays a failure even when termination is clean", "a startup failure stays primary when cleanup also requires SIGKILL",
+  "HTTP 200 with an oversized body cannot pass readiness", "a ready child cannot pass with ignore-term shutdown", "... with nonzero shutdown", "... with left-lock shutdown",
+  "exercise sees a live private daemon and loopback gateway seed, then its failure still joins cleanup", "exercise deadline aborts and awaits its teardown before daemon cleanup",
+  "paired orchestration builds before minting and accepts one new enrollment for each native device", "paired native failure stays failed after owned daemon and relay teardown",
+  "paired enrollment failure stays failed after owned daemon and relay teardown", "paired relay-cleanup failure stays failed after owned daemon and relay teardown",
+  "native cancellation joins owned cleanup before the enclosing daemon shuts down"
+load timeouts, run alone afterwards (bun test <file> -t <name>), on this head and on the base:
+  core      conversation-host "conversation scope ownership > root shutdown joins an unadopted probe and rolls back its published record"
+            alone: branch 1 pass, 0 fail; base 1 pass, 0 fail
+  core      remote-source-publication "offline authored publication survives two daemon restarts and a lost acknowledgement with actual remote activation"
+            alone: branch 1 pass, 0 fail; base 1 pass, 0 fail
+  examples  worker-desk "the file tree > the filter searches the whole tree once it is indexed ..."
+            alone: branch 1 pass, 0 fail; base 0 pass, 1 fail (the indexed "focus.tsx" row was not found in time)
+  ui        tend-view-runtime "the complete view runtime surface > every React and ReactDOM value the editor permits builds as an import"
+            alone: branch 5 pass, 1 fail (timed out after 5000 ms); base 4 pass, 2 fail (this one and "react editor values and synthetic
+            exports agree in both directions", both timed out after 5000 ms). A 5 s budget for a TypeScript program build under
+            this machine's load; it fails the same way on the base.
