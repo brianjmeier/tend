@@ -1,0 +1,24 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "tool on open": "select",
+    "the strip's Select (V) aria-pressed on open": "true",
+    "selected after a click on intake, in the tool the board opened in": [
+      "intake"
+    ],
+    "selected after a still click on rank in Pencil": [
+      "rank"
+    ],
+    "tool after the still click in Pencil": "path",
+    "editor after a double-click on rank in Pencil": "rank\nby project"
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-open-in-select.png",
+    "desk--02-click-picks-with-handles.png",
+    "desk--03-pencil-still-click-picks.png",
+    "desk--04-pencil-dblclick-editor.png"
+  ]
+}

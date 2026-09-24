@@ -1,0 +1,79 @@
+{
+  "profile": "ipad-port",
+  "ok": true,
+  "facts": {
+    "tool on open": "select",
+    "the strip's Select (V) aria-pressed on open": "true",
+    "selected after a finger tap on intake, in the tool the board opened in": [
+      "intake"
+    ],
+    "pointers finger drag": {
+      "events": 22,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "touch"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 2
+    },
+    "rank before and after an 80 px finger drag": [
+      {
+        "x": 300,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": null
+      },
+      {
+        "x": 393.959716796875,
+        "y": 60,
+        "w": 160,
+        "h": 56,
+        "selected": null
+      }
+    ],
+    "pointers pen taps": {
+      "events": 6,
+      "doubleClicks": 1,
+      "pointerTypes": [
+        "pen"
+      ],
+      "pressure": {
+        "min": 1,
+        "max": 1
+      },
+      "tilts": [
+        "30/10"
+      ],
+      "widestContact": 1
+    },
+    "shapes added by two pen taps on rank and one above it": [
+      "s-2f6h7f",
+      "s-gpd647",
+      "s-8dgoie"
+    ],
+    "the dots' stroke widths (board units)": [
+      2.5,
+      2.5,
+      2.5
+    ],
+    "selected after the pen taps": [],
+    "editor after the pen's double-tap": null,
+    "camera scale after the pinch": 2.55
+  },
+  "failures": [],
+  "video": "ipad-port.webm",
+  "shots": [
+    "ipad-port--01-open-in-select.png",
+    "ipad-port--02-finger-tap-picks.png",
+    "ipad-port--03-finger-drag-moves.png",
+    "ipad-port--04-pen-dots-stay-ink.png",
+    "ipad-port--05-pen-dots-zoomed.png"
+  ]
+}

@@ -1,0 +1,101 @@
+harness http://127.0.0.1:5173/ (vite dev)
+opens-in-select: the board opens in Select; a still mouse or finger press picks (the tool staying) and a double-click edits in any tool, while the pen in Pencil always inks
+opens-in-select on desk (1440×1000, mouse)
+  tool on open: select
+  ok   the board opened in Select
+  the strip's Select (V) aria-pressed on open: true
+  ok   the strip shows V pressed
+  shot open-in-select
+  ok   the board holds intake and rank
+  selected after a click on intake, in the tool the board opened in: ["intake"]
+  ok   the click picked intake
+  ok   intake wears its corner handles
+  shot click-picks-with-handles
+  selected after a still click on rank in Pencil: ["rank"]
+  ok   a still click in Pencil picked rank
+  ok   the still click drew nothing
+  tool after the still click in Pencil: path
+  ok   the still click in Pencil kept Pencil
+  ok   rank wears its corner handles
+  shot pencil-still-click-picks
+  editor after a double-click on rank in Pencil: rank
+by project
+  ok   the double-click in Pencil opened rank's editor holding its text
+  shot pencil-dblclick-editor
+  ok   Escape closed the editor
+  ok   the double-click drew nothing
+opens-in-select on ipad-land (1366×1024, touch and pen)
+  tool on open: select
+  ok   the board opened in Select
+  the strip's Select (V) aria-pressed on open: true
+  ok   the strip shows V pressed
+  shot open-in-select
+  ok   the board holds intake
+  selected after a finger tap on intake, in the tool the board opened in: ["intake"]
+  ok   a finger tap picked intake
+  shot finger-tap-picks
+  ok   the board holds rank
+  pointers finger drag: {"events":22,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the drag reached the page as touch pointer events
+  rank before and after an 80 px finger drag: [{"x":300,"y":60,"w":160,"h":56,"selected":null},{"x":394.1176452636719,"y":60,"w":160,"h":56,"selected":null}]
+  ok   the finger drag moved rank 80 screen px (94.1 board units) right, and drew nothing
+  ok   the finger drag drew nothing
+  shot finger-drag-moves
+  ok   the point above rank is on the bare sheet, inside no shape's box
+  pointers pen taps: {"events":6,"doubleClicks":1,"pointerTypes":["pen"],"pressure":{"min":1,"max":1},"tilts":["30/10"],"widestContact":1}
+  ok   the taps reached the page as pen pointer events
+  ok   the second tap on rank fired the browser's dblclick
+  shapes added by two pen taps on rank and one above it: ["s-ktlka1","s-o6jclz","s-jbumw7"]
+  ok   three dots of ink were added
+  the dots' stroke widths (board units): [2.5,2.5,2.5]
+  ok   each dot is a path of the pen's width
+  selected after the pen taps: []
+  ok   rank was not selected by the pen's taps
+  editor after the pen's double-tap: null
+  ok   the pen's double-tap opened no editor
+  shot pen-dots-stay-ink
+  camera scale after the pinch: 2.55
+  ok   the pinch zoomed three times in
+  ok   the pinch drew nothing
+  ok   the pinch picked nothing
+  shot pen-dots-zoomed
+opens-in-select on ipad-port (1024×1366, touch and pen)
+  tool on open: select
+  ok   the board opened in Select
+  the strip's Select (V) aria-pressed on open: true
+  ok   the strip shows V pressed
+  shot open-in-select
+  ok   the board holds intake
+  selected after a finger tap on intake, in the tool the board opened in: ["intake"]
+  ok   a finger tap picked intake
+  shot finger-tap-picks
+  ok   the board holds rank
+  pointers finger drag: {"events":22,"doubleClicks":0,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  ok   the drag reached the page as touch pointer events
+  rank before and after an 80 px finger drag: [{"x":300,"y":60,"w":160,"h":56,"selected":null},{"x":393.959716796875,"y":60,"w":160,"h":56,"selected":null}]
+  ok   the finger drag moved rank 80 screen px (94.0 board units) right, and drew nothing
+  ok   the finger drag drew nothing
+  shot finger-drag-moves
+  ok   the point above rank is on the bare sheet, inside no shape's box
+  pointers pen taps: {"events":6,"doubleClicks":1,"pointerTypes":["pen"],"pressure":{"min":1,"max":1},"tilts":["30/10"],"widestContact":1}
+  ok   the taps reached the page as pen pointer events
+  ok   the second tap on rank fired the browser's dblclick
+  shapes added by two pen taps on rank and one above it: ["s-2f6h7f","s-gpd647","s-8dgoie"]
+  ok   three dots of ink were added
+  the dots' stroke widths (board units): [2.5,2.5,2.5]
+  ok   each dot is a path of the pen's width
+  selected after the pen taps: []
+  ok   rank was not selected by the pen's taps
+  editor after the pen's double-tap: null
+  ok   the pen's double-tap opened no editor
+  shot pen-dots-stay-ink
+  camera scale after the pinch: 2.55
+  ok   the pinch zoomed three times in
+  ok   the pinch drew nothing
+  ok   the pinch picked nothing
+  shot pen-dots-zoomed
+
+PASS opens-in-select on desk: /private/tmp/tend-board-prereq-linear-replay/.cache/board-proof/opens-in-select/desk.webm, 4 screenshots
+PASS opens-in-select on ipad-land: /private/tmp/tend-board-prereq-linear-replay/.cache/board-proof/opens-in-select/ipad-land.webm, 5 screenshots
+PASS opens-in-select on ipad-port: /private/tmp/tend-board-prereq-linear-replay/.cache/board-proof/opens-in-select/ipad-port.webm, 5 screenshots
+output: /private/tmp/tend-board-prereq-linear-replay/.cache/board-proof/opens-in-select

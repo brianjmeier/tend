@@ -1,0 +1,31 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "selected after a click on rank": [
+      "rank"
+    ],
+    "rank's label before R": "rank\nby project",
+    "after R: tool": "rect",
+    "after R: editor value (null when no editor is open)": null,
+    "rank's label after Enter": "rank\nby project",
+    "shapes added by the drag": [
+      "s-uksg4u"
+    ],
+    "the drawn shape's geometry": {
+      "x": 300,
+      "y": 419.9999694824219,
+      "w": 159.99998474121094,
+      "h": 80.00003051757812,
+      "selected": "true"
+    },
+    "rank's label after the rectangle": "rank\nby project"
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-rank-selected.png",
+    "desk--02-r-pressed.png",
+    "desk--03-rectangle-drawn.png"
+  ]
+}
