@@ -17,7 +17,7 @@ s-bvdin6 rect 172,170 180×70
 [ToolSearch] {"query": "board", "max_results": 10}
    -> No matching deferred tools found
 [ToolSearch] {"query": "whiteboard shape rectangle diagram", "max_results": 10}
-   -> 
+   ->
 [Bash] which tend 2>&1; tend tools 2>&1 | head -50
    -> /tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/w10/bin/tend [{"name":"sessions.draw","description":"Draw to a session's card.","i ...
 [Bash] tend call actions.board-live.boardPlace --input '{"board":"b-84dnty","id":"next","kind":"rect","text":"Next","anchor":"s-bvdin6","relation":"rightOf","gap":40,"alignment":"start","w":180,"h":70}'
