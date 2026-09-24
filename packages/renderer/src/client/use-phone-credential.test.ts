@@ -245,6 +245,38 @@ describe("the phone's credential at boot", () => {
     expect(held.held()).toBeNull()
   })
 
+  test("an app too old for the daemon's proof keeps the device: the outdated screen, and no later refusal forgets it", async () => {
+    const held = store(remembered)
+    const client = createFakeTendClient({ status: "connecting" })
+    const { result, rerender } = renderHook(() =>
+      usePhoneCredential({
+        credential: credentialOn(held),
+        fetch: async () => Response.json({}, { status: 500 }),
+        hash: "",
+        replaceHash: () => {},
+        userAgent: "iPhone",
+        openClient: () => client,
+      }),
+    )
+    await waitFor(() => expect(result.current.state.phase).toBe("paired"))
+    act(() => {
+      client.publish({
+        status: "unavailable",
+        issue: { code: "session-proof-outdated", message: "This phone's Tend app is out of date." },
+      })
+      rerender()
+    })
+    await waitFor(() => expect(result.current.state.phase).toBe("outdated"))
+    expect(result.current.state).toEqual({ phase: "outdated", device: remembered })
+    expect(held.held()).toEqual(remembered)
+    act(() => {
+      client.publish({ status: "unavailable", issue: { code: "device-unpaired", message: "gone" } })
+      rerender()
+    })
+    expect(result.current.state.phase).toBe("outdated")
+    expect(held.held()).toEqual(remembered)
+  })
+
   test("a daemon that no longer knows the device forgets it; a build skew reloads once", async () => {
     const held = store(remembered)
     const reloads: string[] = []

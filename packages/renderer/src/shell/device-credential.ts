@@ -4,10 +4,13 @@
  *
  * Two credentials, one port, chosen by where the page runs:
  *
- * - On a SECURE context (the tunnel's https) the page owns a P-256 keypair
- *   whose private half is non-extractable and lives in IndexedDB — no
- *   script on this origin, an authored context view included, can read it.
- *   A session opens with a signature over a nonce the daemon just issued.
+ * - On a SECURE context (the native door's loopback, or https) the page
+ *   owns a P-256 keypair whose private half is non-extractable and lives in
+ *   IndexedDB — no script on this origin, an authored context view
+ *   included, can read it. A session opens with a signature over a nonce
+ *   the daemon just issued and the audience the door named for it: the
+ *   route and its seal fingerprint (D038, amended by LD-10a). One key
+ *   serves every route; a proof made for one opens no other.
  * - On plain http (the LAN) `crypto.subtle` does not exist, so the page
  *   holds the 48-hex secret the daemon minted at pairing, in localStorage —
  *   readable by any script on the origin, the posture a bearer always had.
@@ -20,7 +23,16 @@
  */
 
 import type { FetchLike } from "./pairing"
-import { decodeSessionAnswer } from "../../../protocol/src/phone-gateway-wire"
+import {
+  decodeLineAudience,
+  decodeSessionAnswer,
+  LINE_AUDIENCE_HEADER,
+  SESSION_PROOF_OUTDATED_CODE,
+  SESSION_PROOF_VERSION,
+  sessionProofMessage,
+  type LineAudience,
+  type SessionProof,
+} from "../../../protocol/src/phone-gateway-wire"
 import { wirePath } from "./wire-path"
 
 export const DEVICE_STORE_KEY = "tend.device"
@@ -144,13 +156,11 @@ export const createMemoryKeyVault = (): KeyVault => {
   }
 }
 
-/** The proof a session opens with — what `POST /v1/session` takes. */
-export type SessionProof =
-  | { readonly kind: "secret"; readonly secret: string }
-  | { readonly kind: "signature"; readonly nonce: string; readonly ts: number; readonly signature: string }
+export type { SessionProof }
 
-export const proofMessage = (nonce: string, deviceId: string, ts: number): string =>
-  `${nonce}.${deviceId}.${ts}`
+/** What a key signs for: the daemon's nonce and the audience the native
+ *  door named on the answer that carried it. */
+export type SessionChallenge = { readonly nonce: string; readonly audience: LineAudience }
 
 const base64url = (bytes: ArrayBuffer): string =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)))
@@ -185,8 +195,10 @@ export interface DeviceCredentialPort {
   readonly remembered: () => StoredDevice | null
   /** Start a pairing: a keypair on a secure context, nothing on http. */
   readonly enrol: () => Promise<Enrolment>
-  /** The proof for one session, for the remembered device. */
-  readonly prove: (device: StoredDevice, nonce: string) => Promise<SessionProof | null>
+  /** The proof for one session, for the remembered device. A key proves
+   *  only a challenge — a nonce and the audience it is for; a secret needs
+   *  none. */
+  readonly prove: (device: StoredDevice, challenge?: SessionChallenge) => Promise<SessionProof | null>
   readonly forget: () => Promise<void>
 }
 
@@ -232,20 +244,30 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
         },
       }
     },
-    prove: async (device, nonce) => {
+    prove: async (device, challenge) => {
       if (device.credential.kind === "secret") {
         return { kind: "secret", secret: device.credential.token }
       }
       const subtle = ports.subtle
+      if (subtle === undefined || challenge === undefined) return null
       const pair = await ports.vault.load(device.deviceId)
-      if (subtle === undefined || pair === null) return null
+      if (pair === null) return null
+      const { nonce, audience } = challenge
       const ts = now()
       const signature = await subtle.sign(
         { name: "ECDSA", hash: "SHA-256" },
         pair.privateKey,
-        new TextEncoder().encode(proofMessage(nonce, device.deviceId, ts)),
+        new TextEncoder().encode(sessionProofMessage(nonce, device.deviceId, ts, audience)),
       )
-      return { kind: "signature", nonce, ts, signature: base64url(signature) }
+      return {
+        kind: "signature",
+        version: SESSION_PROOF_VERSION,
+        nonce,
+        ts,
+        route: audience.route,
+        fingerprint: audience.fingerprint,
+        signature: base64url(signature),
+      }
     },
     forget: async () => {
       const device = ports.store.read()
@@ -266,7 +288,21 @@ export type SessionOpening =
   | { readonly kind: "unpaired" }
   /** The proof did not prove: the key store lost the key, or the secret changed. */
   | { readonly kind: "refused" }
+  /** This phone's Tend app is older than the proof the daemon accepts: its
+   *  door names no audience, or the daemon said so. The key and the
+   *  pairing stand — updating the app is the whole remedy. */
+  | { readonly kind: "outdated" }
   | { readonly kind: "unreachable" }
+
+/** The refusal code a gateway answered with, when it answered one. */
+const refusalCodeOf = async (response: Response): Promise<unknown> => {
+  try {
+    const body = (await response.json()) as { error?: { code?: unknown } } | null
+    return body?.error?.code
+  } catch {
+    return undefined
+  }
+}
 
 /** The session port the HTTP client renews through. */
 export interface SessionPort {
@@ -282,13 +318,17 @@ export const createSessionPort = (ports: {
     try {
       let proof: SessionProof | null
       if (ports.device.credential.kind === "secret") {
-        proof = await ports.credential.prove(ports.device, "")
+        proof = await ports.credential.prove(ports.device)
       } else {
         const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include" })
         if (!challenge.ok) return { kind: "unreachable" }
+        /* The door stamps the audience on the answer of the line that
+           carried it; a door too old to stamp one leaves nothing to sign. */
+        const audience = decodeLineAudience(challenge.headers.get(LINE_AUDIENCE_HEADER))
+        if (audience === undefined) return { kind: "outdated" }
         const { nonce } = (await challenge.json()) as { nonce?: unknown }
         if (typeof nonce !== "string") return { kind: "unreachable" }
-        proof = await ports.credential.prove(ports.device, nonce)
+        proof = await ports.credential.prove(ports.device, { nonce, audience })
       }
       if (proof === null) return { kind: "refused" }
       const response = await ports.fetch(wirePath("/v1/session"), {
@@ -304,6 +344,7 @@ export const createSessionPort = (ports: {
           ? { kind: "unreachable" }
           : { kind: "opened", expiresAt }
       }
+      if (await refusalCodeOf(response) === SESSION_PROOF_OUTDATED_CODE) return { kind: "outdated" }
       if (response.status === 401) return { kind: "unpaired" }
       if (response.status === 403) return { kind: "refused" }
       return { kind: "unreachable" }

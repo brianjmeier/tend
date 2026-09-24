@@ -1715,6 +1715,29 @@ reaches RPC plus board data. The same machine route returns `404` for pairing,
 an unpaired request returns `401`, and a restart reconnects the same fenced
 machine identity. A local-only install still serves its unchanged home route.
 
+**Amended 2026-09-24 (LD-10a): audience binding.** A phone keeps one device
+key. Its session proof is version 2 and signs
+`tend-session/2.<nonce>.<deviceId>.<ts>.<route>.<fingerprint>`, where `route`
+is `home` or the machine route id and `fingerprint` is that route's seal
+fingerprint. The phone takes both from the native connection door that pinned
+the line (`tend-line-audience`, stamped on every answer; whatever a gateway put
+there is dropped), never from the gateway answering it. The one exception is a
+page a home's arm serves on its own plain listener: that origin is the arm's
+alone, so the arm names its own audience on the nonce there. The home and
+every machine gateway accept only a proof naming the route its door serves and
+its current seal fingerprint; each gateway learns that route from the door a
+request came in by — the machine's from its own credential — never from the
+request. They refuse version 1 with `session-proof-outdated` (status 426, so a
+page from before the audience never mistakes it for an unpaired device), and
+the phone asks the person to update Tend; it never asks for a pairing code.
+A proof made for one route opens no other, including a nonce one gateway
+relays from another. Pairing stays refused on every machine route, and the
+Mac's device ledger stays the only authority. With this, D037's automatic
+setup may install a machine phone door. Not closed: the key lives in the one
+browser origin every route's page shares, so a script served by a compromised
+machine can still sign a proof naming another route. D021's peer-compromise
+isolation is therefore not yet met, until LD-10 Q1's signer origin lands.
+
 ## D039 — Migration preserves already-missing exited archive transcripts
 
 **Status:** Accepted on 2026-09-02.

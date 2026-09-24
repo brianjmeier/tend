@@ -109,6 +109,72 @@ export type LinesAnswer = {
   readonly lines: readonly GatewayLine[]
 }
 
+// ---------------------------------------------------------------------------
+// The session proof and its audience (D038, amended by LD-10a).
+// ---------------------------------------------------------------------------
+
+/** The route a proof is for: the installation's home, or one machine's
+ *  route id. Each gateway door serves exactly one. */
+export const HOME_ROUTE = "home"
+const MACHINE_ROUTE = /^[a-z2-7]{26}$/
+const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
+
+/** Who a proof is for: a route and that route's seal fingerprint. The
+ *  phone learns it from the native door that pinned the line it rides —
+ *  never from the gateway answering on that line. */
+export type LineAudience = { readonly route: string; readonly fingerprint: string }
+
+/** The header the door stamps on every answer: `<route>.<fingerprint>`.
+ *  The door drops whatever a gateway put there. */
+export const LINE_AUDIENCE_HEADER = "tend-line-audience"
+
+export const isProofRoute = (value: unknown): value is string =>
+  typeof value === "string" && (value === HOME_ROUTE || MACHINE_ROUTE.test(value))
+export const isSealFingerprint = (value: unknown): value is string =>
+  typeof value === "string" && SEAL_FINGERPRINT.test(value)
+
+export const encodeLineAudience = (audience: LineAudience): string =>
+  `${audience.route}.${audience.fingerprint}`
+
+/** The door's word, only whole: anything else is no audience at all. */
+export const decodeLineAudience = (value: string | null | undefined): LineAudience | undefined => {
+  if (typeof value !== "string") return undefined
+  const dot = value.indexOf(".")
+  if (dot < 0) return undefined
+  const route = value.slice(0, dot)
+  const fingerprint = value.slice(dot + 1)
+  return isProofRoute(route) && isSealFingerprint(fingerprint) ? { route, fingerprint } : undefined
+}
+
+/** The proof format a gateway accepts; the version is signed, too. */
+export const SESSION_PROOF_VERSION = 2
+
+/** What a signature covers: the nonce binds it to one challenge, the device
+ *  id to one device, the stamp to one moment, and the audience to one route
+ *  and the seal that route answered with. The leading version keeps any
+ *  signature over an older shape from ever verifying as this one. */
+export const sessionProofMessage = (
+  nonce: string,
+  deviceId: string,
+  ts: number,
+  audience: LineAudience,
+): string =>
+  `tend-session/${SESSION_PROOF_VERSION}.${nonce}.${deviceId}.${ts}.${audience.route}.${audience.fingerprint}`
+
+/** The proof a session opens with — what `POST /v1/session` takes. */
+export type SessionProof =
+  | { readonly kind: "secret"; readonly secret: string }
+  | {
+      readonly kind: "signature"
+      readonly version: typeof SESSION_PROOF_VERSION
+      readonly nonce: string
+      readonly ts: number
+      readonly route: string
+      readonly fingerprint: string
+      /** base64url of the raw r||s ECDSA signature WebCrypto produces. */
+      readonly signature: string
+    }
+
 /** `POST /v1/pair`'s answer: `token` only for a secret-holding phone. */
 export type PairAnswer = { readonly deviceId: string; readonly token?: string }
 /** `POST /v1/session`'s answer; the session itself rides the cookie. */
@@ -118,6 +184,9 @@ export type SessionAnswer = { readonly deviceId: string; readonly expiresAt: str
 export const DEVICE_UNPAIRED_CODE = "device-unpaired"
 export const SESSION_EXPIRED_CODE = "session-expired"
 export const SESSION_REFUSED_CODE = "session-refused"
+/** A signed proof in a format older than the current one: the phone's Tend
+ *  app needs updating. Its key and its pairing stand. */
+export const SESSION_PROOF_OUTDATED_CODE = "session-proof-outdated"
 export const PAIR_REFUSED_CODE = "pair-refused"
 export const PAIR_BURNT_CODE = "pair-burnt"
 export const ORIGIN_REFUSED_CODE = "origin-refused"

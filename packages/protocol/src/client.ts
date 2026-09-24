@@ -326,6 +326,12 @@ export type TendClientIssueCode =
    * renders the pairing screen instead.
    */
   | "device-unpaired"
+  /**
+   * This phone's Tend app signs a session proof older than the daemon
+   * accepts (D038, amended by LD-10a). Never retried and never unpaired —
+   * the phone entry asks for an app update; the key and pairing stand.
+   */
+  | "session-proof-outdated"
 
 export type TendClientState =
   | {

@@ -40,9 +40,8 @@ import { createDurableDocument } from "../state/durable-document"
 import { errorResponse } from "../transport/daemon-server"
 import {
   type DeviceCredentialRecord,
+  type LineAudience,
   type SessionLedger,
-  type SessionOutcome,
-  type SessionProof,
   createSessionLedger,
   decodePublicKey,
   decodeSessionProof,
@@ -65,10 +64,14 @@ import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./sea
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
+  encodeLineAudience,
+  HOME_ROUTE,
+  LINE_AUDIENCE_HEADER,
   ORIGIN_REFUSED_CODE,
   PAIR_BURNT_CODE,
   PAIR_REFUSED_CODE,
   SESSION_EXPIRED_CODE,
+  SESSION_PROOF_OUTDATED_CODE,
   SESSION_REFUSED_CODE,
   type GatewayAddress,
   type GatewayDoor,
@@ -564,6 +567,11 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
   }
 }
 
+/** The door a request came in by, as the gateway labels it out of band:
+ *  the route a signed proof must name there (none: no signed session opens),
+ *  and whether it is the arm's own plain listener. */
+type DoorLabel = { readonly route: string | undefined; readonly direct: boolean }
+
 export type PhoneGateway = {
   /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
   openSealedPipe: import("./relay-link").SealedPipeFactory
@@ -611,6 +619,10 @@ export const createPhoneGateway = async (options: {
   phoneApp?: PhoneAppFiles
   /** The Tend relay the home link dials; absent, the gateway has no away link. */
   relay?: { url: string; dial?: (url: string) => LinkSocket; timers?: Timers }
+  /** The machine route id a machine link carries to `openSealedPipe` — the
+   *  route a signed proof must name there. It comes from the machine's own
+   *  credential; absent, a carried pipe opens no signed session. */
+  machineRoute?: string
   listen?: ArmListen
   now?: () => number
   random?: RandomSource
@@ -657,6 +669,15 @@ export const createPhoneGateway = async (options: {
     now,
     ...(options.random === undefined ? {} : { random: options.random }),
   })
+  /* Which door a request came in by, told to `answer` out of band — never
+     read from the request. `route` is what a signed proof must name at that
+     door; `direct` is the arm's own plain listener, whose page lives on the
+     arm's own origin, so the arm is that page's door and names its
+     audience itself. Every sealed line has a native door in front of it
+     that names the audience; the gateway never does there. */
+  const homeDoor: DoorLabel = { route: HOME_ROUTE, direct: false }
+  const directArm: DoorLabel = { route: HOME_ROUTE, direct: true }
+  const machineDoor: DoorLabel = { route: options.machineRoute, direct: false }
   let document = await bootAwait(options.document.load())
   if (document.home === undefined) {
     if (placement === "relay-only" && options.relay !== undefined) {
@@ -693,7 +714,7 @@ export const createPhoneGateway = async (options: {
       relayUrl: url,
       identity: document.home!,
       ...(sealKey === undefined ? {} : { sealKey }),
-      answer: (request) => answer(request),
+      answer: (request) => answer(request, homeDoor),
       ...(relay.dial === undefined ? {} : { dial: relay.dial }),
       ...(relay.timers === undefined ? {} : { timers: relay.timers }),
       now,
@@ -859,7 +880,7 @@ export const createPhoneGateway = async (options: {
     return openSealedDoor({
       scope: sealedDoors,
       key: sealKey,
-      answer,
+      answer: (request) => answer(request, homeDoor),
       send: socket.send,
       close: socket.close,
       buffered: socket.buffered,
@@ -975,27 +996,32 @@ export const createPhoneGateway = async (options: {
     }
   }
 
-  const openSession = async (
-    deviceId: string,
-    proof: SessionProof,
-  ): Promise<SessionOutcome | "unknown-device"> => {
-    const device = deviceById(deviceId)
-    if (device === undefined) return "unknown-device"
-    return sessions.open(device, proof)
-  }
+  /** Who a signed proof must name at this door: its route and this
+   *  gateway's seal as it stands now (a rekey moves it). */
+  const audienceAt = (via: DoorLabel): LineAudience | undefined =>
+    via.route === undefined || fingerprint === null ? undefined : { route: via.route, fingerprint }
 
   const unpairedResponse = (): Response =>
     errorResponse("This phone is not paired with Tend.", { status: 401, code: DEVICE_UNPAIRED_CODE })
 
-  const serveSession = async (request: Request): Promise<Response> => {
+  const serveSession = async (request: Request, via: DoorLabel): Promise<Response> => {
     const body = await readJsonBody(request)
     if (body instanceof Response) return body
     const proof = decodeSessionProof(body.proof)
     if (typeof body.deviceId !== "string" || proof === undefined) {
       return errorResponse("A session takes a device id and a proof.")
     }
-    const outcome = await openSession(body.deviceId, proof)
-    if (outcome === "unknown-device") return unpairedResponse()
+    const device = deviceById(body.deviceId)
+    if (device === undefined) return unpairedResponse()
+    if (proof.kind === "outdated") {
+      /* 426, never 401 or 403: a page from before the audience reads those
+         as a device to forget, and this one keeps its key and its pairing. */
+      return errorResponse("This phone's Tend app is out of date. Update Tend on this phone, then open it again.", {
+        status: 426,
+        code: SESSION_PROOF_OUTDATED_CODE,
+      })
+    }
+    const outcome = await sessions.open(device, proof, audienceAt(via))
     if (outcome.kind === "refused") {
       return errorResponse("That proof did not open a session.", {
         status: 403,
@@ -1055,6 +1081,7 @@ export const createPhoneGateway = async (options: {
      probe, the pairing exchange, and the session handshake. */
   const routeAnswer = async (
     request: Request,
+    via: DoorLabel,
     signal: AbortSignal,
     readInput: (bound: number) => Promise<BoundedBody>,
     authorized: (deviceId: string, paired: () => boolean, boundJson?: boolean) => void,
@@ -1086,9 +1113,15 @@ export const createPhoneGateway = async (options: {
     }
     if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)
     if (request.method === "GET" && pathname === "/v1/session/nonce") {
-      return Response.json({ nonce: sessions.nonce() }, { headers: { "cache-control": "no-store" } })
+      const audience = via.direct ? audienceAt(via) : undefined
+      return Response.json({ nonce: sessions.nonce() }, {
+        headers: {
+          "cache-control": "no-store",
+          ...(audience === undefined ? {} : { [LINE_AUDIENCE_HEADER]: encodeLineAudience(audience) }),
+        },
+      })
     }
-    if (request.method === "POST" && pathname === "/v1/session") return serveSession(request)
+    if (request.method === "POST" && pathname === "/v1/session") return serveSession(request, via)
 
     /* A session cookie, or — the secret's own proof, the posture a
        plain-http page already has — the secret as a bearer. Both are asked
@@ -1128,7 +1161,7 @@ export const createPhoneGateway = async (options: {
   }
 
   const deviceAnswers = new Map<Request, { deviceId?: string; paired?: () => boolean; boundJson?: boolean; close(): Promise<void> }>()
-  const answer = (request: Request): Promise<Response> => {
+  const answer = (request: Request, via: DoorLabel): Promise<Response> => {
     if (!acceptingAnswers || !answers.accepting) return Promise.resolve(new Response(null, { status: 503 }))
     let inputReader: ReadableStreamDefaultReader<Uint8Array> | undefined
     try { inputReader = request.body?.getReader() }
@@ -1220,7 +1253,7 @@ export const createPhoneGateway = async (options: {
     request.signal.addEventListener("abort", onAbort, { once: true })
     owner.runFork(Effect.promise(async () => {
       try {
-        const response = await routeAnswer(request, abort.signal, readInput, (deviceId, paired, boundJson) => { authorization.deviceId = deviceId; authorization.paired = paired; authorization.boundJson = boundJson })
+        const response = await routeAnswer(request, via, abort.signal, readInput, (deviceId, paired, boundJson) => { authorization.deviceId = deviceId; authorization.paired = paired; authorization.boundJson = boundJson })
         reader = response.body?.getReader()
         await cancelInput()
         if (retired) {
@@ -1308,10 +1341,11 @@ export const createPhoneGateway = async (options: {
       return
     }
     const hostname = bindAddress()
-    const opened = listen({ hostname, port: document.port, fetch: answer, pipe: armPipe })
+    const answerDirect = (request: Request) => answer(request, directArm)
+    const opened = listen({ hostname, port: document.port, fetch: answerDirect, pipe: armPipe })
     if (hostname !== "127.0.0.1" && hostname !== "localhost") {
       try {
-        loopbackDoor = listen({ hostname: "127.0.0.1", port: opened.port, fetch: answer, pipe: armPipe })
+        loopbackDoor = listen({ hostname: "127.0.0.1", port: opened.port, fetch: answerDirect, pipe: armPipe })
       } catch (error) {
         await opened.stop()
         throw new Error(
@@ -1329,7 +1363,7 @@ export const createPhoneGateway = async (options: {
     if (ipv6 !== undefined && options.bind === undefined) {
       try {
         ipv6Door = {
-          socket: listen({ hostname: ipv6.address, port: opened.port, fetch: answer, pipe: armPipe }),
+          socket: listen({ hostname: ipv6.address, port: opened.port, fetch: answerDirect, pipe: armPipe }),
           address: ipv6.address,
         }
       } catch (error) {
@@ -1484,7 +1518,7 @@ export const createPhoneGateway = async (options: {
         return { receive() {}, close: async () => {}, sealed: false }
       }
       let door: SealedDoor
-      door = openSealedDoor({ scope: sealedDoors, key: sealKey, answer, ...carrier, now,
+      door = openSealedDoor({ scope: sealedDoors, key: sealKey, answer: (request) => answer(request, machineDoor), ...carrier, now,
         close: (code, reason) => { carriedDoors.delete(door); carrier.close(code, reason) },
       })
       carriedDoors.set(door, carrier.close)
@@ -1492,7 +1526,7 @@ export const createPhoneGateway = async (options: {
         try { await door.close() } finally { carriedDoors.delete(door) }
       } }
     },
-    answerFromAway: answer,
+    answerFromAway: (request) => answer(request, homeDoor),
     open: async (daemon) => {
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       routes = daemon

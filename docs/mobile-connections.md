@@ -57,6 +57,13 @@ does not prove that it accepts this device's current key. A machine session
 refusal calls for checking its public grant, not rewriting its destination or
 trying `/v1/pair` there.
 
+A key-holding phone's session proof names its audience: the route the native
+door pinned (`home` or the machine route id) and that route's seal, which the
+door stamps as `tend-line-audience` on every answer (D038, amended by LD-10a).
+A gateway refuses a proof naming another route or seal with `session-refused`.
+`session-proof-outdated` means the phone's Tend app predates the audience:
+update the app; the key and the pairing stand.
+
 Lookup has an eight-second deadline spanning response headers and body;
 page probing has a three-second deadline; native handoff preparation has an
 eight-second deadline. Navigation reports an error after fifteen seconds if

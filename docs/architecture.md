@@ -1533,7 +1533,7 @@ exists because the daemon dialled *out*.
 | Home id + secret | daemon, first run | `gateway.json` | the home to a relay (`{"t":"auth"}`), and the routing key in every phone URL |
 | Seal key (P-256, static) | daemon, first read | `gateway.json` `seal` | the home to a phone: its fingerprint rides the QR, the phone pins it |
 | Device credential | pairing | the phone (secret, or a non-extractable key) | the phone to the arm; a revoke ends it |
-| Session | `POST /v1/session` | daemon memory + an HttpOnly cookie | one phone for an hour, renewed quietly, asked again per streamed chunk |
+| Session | `POST /v1/session` | daemon memory + an HttpOnly cookie | one phone on one route for an hour, renewed quietly, asked again per streamed chunk; a key's proof names that route and its seal ([D038](decisions.md#d038--the-maintenance-machine-serves-a-phone-door-but-never-pairing-authority), amended) |
 
 Pairing is physical-presence-shaped: the desktop shows a short code, the
 phone trades it for a credential, and the code dies on its first success,

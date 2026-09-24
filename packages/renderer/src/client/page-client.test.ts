@@ -17,7 +17,9 @@ import {
   createPageTendClient,
   DEVICE_UNPAIRED_CODE,
   DeviceUnpairedError,
+  OUTDATED_SENTENCE,
   SESSION_EXPIRED_CODE,
+  SESSION_PROOF_OUTDATED_CODE,
 } from "./page-client"
 import type { FetchLike } from "../shell/pairing"
 import { installPhoneConnection } from "./phone-connection"
@@ -481,6 +483,64 @@ describe("a 401 from the network arm", () => {
     if (state.status === "unavailable") {
       expect(state.issue.code).toBe("daemon-unavailable")
     }
+  })
+})
+
+describe("a proof older than the daemon accepts (LD-10a)", () => {
+  const outdatedPort = () => {
+    const port = { opened: 0, open: async () => { port.opened += 1; return { kind: "outdated" as const } } }
+    return port
+  }
+
+  test("at start the client stops on session-proof-outdated: no stream, no retry, no second proof", async () => {
+    const { fetch, calls } = fakeFetch(answerEverything)
+    const clock = manualTimers(settle)
+    const session = outdatedPort()
+    const client = createPageTendClient({ session, fetch, timers: clock.timers })
+    await client.start()
+    await settle()
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: SESSION_PROOF_OUTDATED_CODE, message: OUTDATED_SENTENCE },
+    })
+    /* Resume and Retry change nothing: only an updated app can prove. */
+    await client.retry()
+    await settle()
+    expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
+    expect(calls.filter((call) => call.path === "/v1/board/stream")).toEqual([])
+    expect(session.opened).toBe(1)
+    expect(rungs(clock)).toEqual([])
+  })
+
+  test("a live stream whose renewal is outdated stops there, and a later device-unpaired never forgets the device", async () => {
+    let expired = false
+    const { fetch, calls } = fakeFetch((call) => {
+      if (call.path === "/v1/board/stream") return expired ? sessionExpired() : new Response(ndjsonEnded(boardLines()))
+      if (call.path.startsWith("/v1/views/")) return unpaired()
+      return answerEverything(call)
+    })
+    const clock = manualTimers(settle)
+    let proofs = 0
+    const client = createPageTendClient({
+      session: { open: async () => (++proofs === 1 ? { kind: "opened" as const, expiresAt: Date.now() + 3_600_000 } : { kind: "outdated" as const }) },
+      fetch,
+      timers: clock.timers,
+    })
+    await client.start()
+    await settle()
+    expect(client.getState().status).toBe("ready")
+    /* The daemon restarted on a build that refuses this app's proof. */
+    expired = true
+    await clock.fire()
+    expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
+    const streams = calls.filter((call) => call.path === "/v1/board/stream").length
+    await expect(client.sessions.send("s-1", "hello")).rejects.toThrow(OUTDATED_SENTENCE)
+    /* No session means the daemon answers device-unpaired; that is not a
+       verdict on a device whose app is merely old. */
+    await expect(client.fetchViewBundle("/v1/views/prs/abc")).rejects.toThrow()
+    expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
+    expect(rungs(clock)).toEqual([])
+    expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(streams)
   })
 })
 

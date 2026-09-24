@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test"
 
 import {
   decodeGatewayStatus,
+  decodeLineAudience,
   decodeLinesAnswer,
   decodePairAnswer,
   decodeSessionAnswer,
+  encodeLineAudience,
+  sessionProofMessage,
   type GatewayStatus,
 } from "./phone-gateway-wire"
 
@@ -84,5 +87,43 @@ describe("the gateway's wire shapes", () => {
     expect(decodeLinesAnswer({ fingerprint: null, lines: [] })).toEqual({ fingerprint: null, lines: [] })
     expect(() => decodeLinesAnswer({ fingerprint: 7, lines: [] })).toThrow("lines.fingerprint")
     expect(() => decodeLinesAnswer({ fingerprint: "f", lines: [{ kind: "lan" }] })).toThrow("lines[0].url")
+  })
+})
+
+describe("the session proof's audience (D038, amended by LD-10a)", () => {
+  const fingerprint = "abcdefghijklmnopqrstuvwxyz234567"
+  const machine = "cdefghijklmnopqrstuvwxyzab"
+
+  test("what a phone signs is versioned and names the route and that route's seal", () => {
+    expect(sessionProofMessage("0f1e", "dev-1", 1_700, { route: "home", fingerprint })).toBe(
+      `tend-session/2.0f1e.dev-1.1700.home.${fingerprint}`,
+    )
+    expect(sessionProofMessage("0f1e", "dev-1", 1_700, { route: machine, fingerprint })).toBe(
+      `tend-session/2.0f1e.dev-1.1700.${machine}.${fingerprint}`,
+    )
+    /* The first version signed `<nonce>.<device>.<ts>`: no message of that
+       shape begins with the version, so no old signature verifies as new. */
+    expect(sessionProofMessage("0f1e", "dev-1", 1_700, { route: "home", fingerprint })).not.toStartWith("0f1e.")
+  })
+
+  test("the door's word is the home or a machine route, then a seal fingerprint, and nothing else", () => {
+    expect(decodeLineAudience(`home.${fingerprint}`)).toEqual({ route: "home", fingerprint })
+    expect(decodeLineAudience(`${machine}.${fingerprint}`)).toEqual({ route: machine, fingerprint })
+    expect(encodeLineAudience({ route: machine, fingerprint })).toBe(`${machine}.${fingerprint}`)
+    for (const refused of [
+      null,
+      undefined,
+      "",
+      "home",
+      fingerprint,
+      `Home.${fingerprint}`,
+      `${machine.slice(1)}.${fingerprint}`,
+      `home.${fingerprint.slice(1)}`,
+      `home.${fingerprint}.${fingerprint}`,
+      ` home.${fingerprint}`,
+      `home.${fingerprint.toUpperCase()}`,
+    ]) {
+      expect(decodeLineAudience(refused)).toBeUndefined()
+    }
   })
 })

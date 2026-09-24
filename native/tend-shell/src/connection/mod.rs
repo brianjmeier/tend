@@ -163,6 +163,27 @@ impl OriginIndex {
 
 fn routing_id(value: &str) -> bool { value.len() == 26 && value.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
+/// Who a phone's session proof is for on these lines (D038, amended by
+/// LD-10a): `home` for the installation's home — its relay route or a direct
+/// `/pipe` — or the machine's route id, then the seal the lines pinned. The
+/// door stamps it on every answer; none when the lines name no single route.
+pub fn line_audience(lines: &[String], fingerprint: &str) -> Option<String> {
+    if fingerprint.len() != 32 || !fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) { return None; }
+    let mut route: Option<String> = None;
+    for line in lines {
+        let url = tauri::Url::parse(line).ok()?;
+        let named = match url.path().split('/').collect::<Vec<_>>().as_slice() {
+            ["", "h", id, "pipe"] if routing_id(id) => "home".to_string(),
+            ["", "pipe"] => "home".to_string(),
+            ["", "i", id, "m", machine, "pipe"] if routing_id(id) && routing_id(machine) => (*machine).to_string(),
+            _ => return None,
+        };
+        if route.as_ref().is_some_and(|current| *current != named) { return None; }
+        route = Some(named);
+    }
+    route.map(|route| format!("{route}.{fingerprint}"))
+}
+
 fn selection_identity(lines: &[String], fingerprint: &str) -> Result<(String, String), String> {
     if lines.is_empty() || lines.len() > 16 || fingerprint.len() != 32 || !fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) { return Err("The secure connection identity is invalid.".into()); }
     let mut group: Option<String> = None; let mut home = false; let mut machine = false; let mut normalized = Vec::new();
@@ -301,6 +322,7 @@ pub(crate) async fn close_line(window: tauri::WebviewWindow, held: State<'_, Hel
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::line::LineKeeper;
 
     const PIN: &str = "abcdefghijklmnopqrstuvwxyz234567";
     const INSTALLATION: &str = "abcdefghijklmnopqrstuvwxyz";
@@ -319,6 +341,25 @@ mod tests {
         for url in [format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe?x=1"), "wss://user:password@relay.test/pipe".into(), "wss://relay.test/i/short/m/short/pipe".into()] {
             assert!(selection_identity(&[url], PIN).is_err());
         }
+    }
+
+    #[test]
+    fn the_audience_is_the_route_the_lines_serve_and_their_pinned_seal() {
+        let home = format!("wss://relay.test/h/{INSTALLATION}/pipe");
+        let lan = "ws://192.168.0.2:7420/pipe".to_string();
+        let machine = format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe");
+        let other = format!("wss://relay.test/i/{INSTALLATION}/m/{INSTALLATION}/pipe");
+        assert_eq!(line_audience(&[home.clone()], PIN), Some(format!("home.{PIN}")));
+        assert_eq!(line_audience(&[lan.clone()], PIN), Some(format!("home.{PIN}")));
+        assert_eq!(line_audience(&[lan, home.clone()], PIN), Some(format!("home.{PIN}")));
+        assert_eq!(line_audience(&[machine.clone()], PIN), Some(format!("{MACHINE}.{PIN}")));
+        assert_eq!(line_audience(&[other], PIN), Some(format!("{INSTALLATION}.{PIN}")));
+        /* A route is one route: no audience for a mix, a stranger or a bad pin. */
+        assert_eq!(line_audience(&[home, machine.clone()], PIN), None);
+        assert_eq!(line_audience(&[], PIN), None);
+        assert_eq!(line_audience(&["wss://relay.test/elsewhere/pipe".into()], PIN), None);
+        assert_eq!(line_audience(&[machine.clone()], "NOTAPIN"), None);
+        assert_eq!(LineKeeper::new(vec![machine], PIN.into()).audience(), Some(format!("{MACHINE}.{PIN}").as_str()));
     }
 
     #[test]

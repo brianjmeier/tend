@@ -3,13 +3,16 @@
  * a device, or did it arrive carrying a code? Pairing enrols a credential —
  * a keypair on a secure context, nothing on plain http — exchanges the
  * code, and remembers the daemon's answer; the client then rides the
- * session that credential opens. And the two ways the daemon can stop
- * knowing this page: a 401 `device-unpaired` forgets the device and lands
- * on the pairing screen (no retry could help), and a build skew reloads the
- * page once — this page IS the daemon's build, so a reinstalled Mac serves
- * the matching one on the next load. What the world contains is never a
- * verdict on the credential: a ready snapshot with no contexts and no
- * machines is an authenticated, empty home (UX-04), not a lost pairing.
+ * session that credential opens. And the ways the daemon can stop knowing
+ * this page: a 401 `device-unpaired` forgets the device and lands on the
+ * pairing screen (no retry could help), a build skew reloads the page once
+ * — this page IS the daemon's build, so a reinstalled Mac serves the
+ * matching one on the next load — and a proof older than the daemon
+ * accepts (`session-proof-outdated`, LD-10a) stands on the outdated screen
+ * with the device and its key kept: only updating the app helps. What the
+ * world contains is never a verdict on the credential: a ready snapshot
+ * with no contexts and no machines is an authenticated, empty home (UX-04),
+ * not a lost pairing.
  *
  * Order at boot: a `#pair=` code in the URL wins (a QR scan or a fresh
  * pairing overrides whatever was remembered), then the remembered device,
@@ -21,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { DeviceCredentialPort, StoredDevice } from "../shell/device-credential"
-import { DEVICE_UNPAIRED_CODE } from "./page-client"
+import { DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE } from "./page-client"
 import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode, sealFingerprintFromHash } from "../shell/pairing"
 
 export type PairingState =
@@ -34,6 +37,9 @@ export type PairingState =
       readonly pending: boolean
     }
   | { readonly phase: "paired"; readonly device: StoredDevice; readonly client: TendClientPort }
+  /** This phone's Tend app signs a proof older than the daemon accepts. The
+   *  device stays remembered; the screen asks for an update, never a code. */
+  | { readonly phase: "outdated"; readonly device: StoredDevice }
 
 export const SKEW_RELOAD_KEY = "tend.skew-reload"
 
@@ -149,7 +155,8 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
   }, [])
 
   /* Is this page still the daemon's? Only the client's refusals say:
-     device-unpaired forgets the device; a build skew reloads the page once.
+     device-unpaired forgets the device; a build skew reloads the page once;
+     an outdated proof keeps the device and stops on the outdated screen.
      A connecting or otherwise unavailable client keeps its credential so
      the ordinary retry ladder can heal it. */
   const client = state.phase === "paired" ? state.client : undefined
@@ -160,7 +167,9 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
   )
   useEffect(() => {
     if (clientState === undefined || clientState.status !== "unavailable") return
-    if (clientState.issue.code === DEVICE_UNPAIRED_CODE) {
+    if (clientState.issue.code === SESSION_PROOF_OUTDATED_CODE) {
+      setState((current) => current.phase === "paired" ? { phase: "outdated", device: current.device } : current)
+    } else if (clientState.issue.code === DEVICE_UNPAIRED_CODE) {
       unpair(UNPAIRED_SENTENCE)
     } else if (clientState.issue.code === "daemon-build-skew") {
       const { reload, skewStore } = portsRef.current

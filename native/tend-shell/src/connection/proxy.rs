@@ -6,6 +6,11 @@
 //!
 //! This door enforces the browser origin and removes Origin on the sealed hop.
 //! Endpoint session cookies require a browser-held possession gate.
+//! Every answer carries the audience of the line that carried it — the
+//! route and the seal this door pinned — whatever the home said, so the
+//! phone signs a session proof for this line and no other (LD-10a). Every
+//! route's page shares this one origin, so no page may register a service
+//! worker to answer for the next one.
 //! Bodies are bounded before collection, with a larger upload allowance;
 //! answers stream chunk by chunk as the home sends them.
 
@@ -25,6 +30,8 @@ use tokio::net::TcpListener;
 use crate::connection::line::{LineBody, LineError, LineKeeper};
 
 const HOP_HEADERS: &[&str] = &["connection", "keep-alive", "transfer-encoding", "upgrade", "content-length", "proxy-connection"];
+/// The door's word on who a proof over this line is for: `<route>.<fingerprint>`.
+pub const AUDIENCE_HEADER: &str = "tend-line-audience";
 
 enum DoorCommand {
     Replace { keeper: Arc<LineKeeper>, done: tokio::sync::oneshot::Sender<Result<(), String>> },
@@ -199,6 +206,9 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         request.headers().get("sec-fetch-site").is_some_and(|value| value != "same-origin" && value != "none") {
         return Ok(plain(StatusCode::FORBIDDEN, "The request does not belong to this local connection origin."));
     }
+    if request.headers().contains_key("service-worker") {
+        return Ok(plain(StatusCode::FORBIDDEN, "A service worker would outlive this connection; the local door serves none."));
+    }
     let method = request.method().as_str().to_string();
     let path = request
         .uri()
@@ -252,11 +262,15 @@ async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie
         }
     }
     for (name, value) in &answered.headers {
-        if name.eq_ignore_ascii_case("set-cookie") { continue; }
+        /* The home never names the audience: this door does, below. */
+        if name.eq_ignore_ascii_case("set-cookie") || name.eq_ignore_ascii_case(AUDIENCE_HEADER) { continue; }
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
         }
         response = response.header(name, value);
+    }
+    if let Some(audience) = keeper.audience() {
+        response = response.header(AUDIENCE_HEADER, audience);
     }
     let body = StreamBody::new(body_of(answered.body)).boxed();
     Ok(response.body(body).unwrap_or_else(|_| plain(StatusCode::BAD_GATEWAY, "The answer's head could not be built.")))

@@ -1,7 +1,8 @@
 /**
  * The phone's paired root (mobile §2): the credential (use-phone-credential.ts)
- * decides which of three screens stands — the opening wait, the pairing
- * screen, or the app on the client that credential opens — and the app
+ * decides which screen stands — the opening wait, the pairing screen, the
+ * app on the client that credential opens, or the ask to update an app too
+ * old for the daemon's session proof (LD-10a) — and the app
  * keeps its heartbeat and resume hooks while paired. This is the real
  * production composition; `main.tsx` hands it the page's own ports (its
  * credential store, `fetch`, location, storage), and a test hands it fakes,
@@ -11,11 +12,12 @@
 import { useEffect } from "react"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
-import { createPageTendClient, type StreamTimers } from "../../../../packages/renderer/src/client/page-client"
+import { createPageTendClient, OUTDATED_SENTENCE, type StreamTimers } from "../../../../packages/renderer/src/client/page-client"
 import { installPhoneConnection } from "../../../../packages/renderer/src/client/phone-connection"
 import { usePhoneCredential, type SkewReloadStore } from "../../../../packages/renderer/src/client/use-phone-credential"
 import { createSessionPort, type DeviceCredentialPort } from "../../../../packages/renderer/src/shell/device-credential"
 import { Opening } from "../../../../packages/renderer/src/shell/Opening"
+import { Icon } from "../../../../packages/kit/src/index"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { wirePath } from "../../../../packages/renderer/src/shell/wire-path"
 import { MobilePairingScreen } from "./MobilePairingScreen"
@@ -86,7 +88,23 @@ export function PairedRoot(ports: PairedRootPorts) {
       )
     case "paired":
       return <PairedPhoneApp client={pairing.state.client} fetch={ports.fetch} />
+    case "outdated":
+      return <AppOutdated />
   }
+}
+
+/** The app is older than the daemon's session proof: its key and its
+ *  pairing stand, and updating the app is the whole remedy — never a code. */
+function AppOutdated() {
+  return (
+    <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-7 bg-paper px-7 py-6 text-ink" data-app-outdated="">
+      <div className="flex items-center gap-2 text-ink" aria-label="Tend">
+        <Icon name="leaf" size={26} stroke={1.6} />
+        <span className="font-hand text-[34px] font-semibold leading-none">Tend</span>
+      </div>
+      <p className="m-0 max-w-[420px] text-center text-row-title" role="alert">{OUTDATED_SENTENCE}</p>
+    </main>
+  )
 }
 
 function PairedPhoneApp({ client, fetch: doFetch }: { readonly client: TendClientPort; readonly fetch: FetchLike }) {

@@ -13,7 +13,8 @@ import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { mintSealKey } from "./seal"
-import { digestSecret, proofMessage } from "./device-sessions"
+import { digestSecret } from "./device-sessions"
+import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
@@ -511,14 +512,20 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${MAC_HOME}/m/${route}/pipe`) as unknown as SealSocket,
     fingerprint, handshakeTimeoutMs: 1_000,
   })
+  /* What the phone's door names on this line: the machine's own route and
+     the seal it pinned (LD-10a). */
+  const machineAudience = (): LineAudience => ({ route: REMOTE_ROUTE, fingerprint: pinnedFingerprint! })
+  const signedProof = async (nonce: string, audience: LineAudience) => {
+    const ts = Date.now()
+    const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, phoneKeys.privateKey,
+      new TextEncoder().encode(sessionProofMessage(nonce, "phone-key", ts, audience)))).toString("base64url")
+    return { kind: "signature", version: 2, nonce, ts, route: audience.route, fingerprint: audience.fingerprint, signature }
+  }
   const authenticate = async (target: SealedLine): Promise<string> => {
     const challenge = await target.fetch("/v1/session/nonce")
     const { nonce } = await challenge.json() as { nonce: string }
-    const ts = Date.now()
-    const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, phoneKeys.privateKey,
-      new TextEncoder().encode(proofMessage(nonce, "phone-key", ts)))).toString("base64url")
     const response = await target.fetch("/v1/session", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: "phone-key", proof: { kind: "signature", nonce, ts, signature } }) })
+      body: JSON.stringify({ deviceId: "phone-key", proof: await signedProof(nonce, machineAudience()) }) })
     expect(response.status).toBe(200)
     return response.headers.get("set-cookie")!
   }
@@ -586,30 +593,27 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
         })
       ).status,
     ).toBe(404)
-    const challenge = await line!.fetch(`/v1/session/nonce`, {
-      headers: { "sec-fetch-site": "same-origin" },
-    })
-    expect(challenge.status).toBe(200)
-    const { nonce } = (await challenge.json()) as { nonce: string }
-    const ts = Date.now()
-    const signature = Buffer.from(
-      await crypto.subtle.sign(
-        { name: "ECDSA", hash: "SHA-256" },
-        phoneKeys.privateKey,
-        new TextEncoder().encode(proofMessage(nonce, "phone-key", ts)),
-      ),
-    ).toString("base64url")
-    const session = await line!.fetch(`/v1/session`, {
+    const nonceOn = async () => {
+      const challenge = await line!.fetch(`/v1/session/nonce`, {
+        headers: { "sec-fetch-site": "same-origin" },
+      })
+      expect(challenge.status).toBe(200)
+      return ((await challenge.json()) as { nonce: string }).nonce
+    }
+    const offer = async (proof: object) => line!.fetch(`/v1/session`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         "sec-fetch-site": "same-origin",
       },
-      body: JSON.stringify({
-        deviceId: "phone-key",
-        proof: { kind: "signature", nonce, ts, signature },
-      }),
+      body: JSON.stringify({ deviceId: "phone-key", proof }),
     })
+    /* A proof made for the home opens nothing on this machine's route, even
+       over this machine's own seal (LD-10a). */
+    const homeProof = await offer(await signedProof(await nonceOn(), { route: "home", fingerprint: pinnedFingerprint! }))
+    expect(homeProof.status).toBe(403)
+    expect(await homeProof.json()).toMatchObject({ error: { code: "session-refused" } })
+    const session = await offer(await signedProof(await nonceOn(), machineAudience()))
     expect(session.status).toBe(200)
     const cookie = session.headers.get("set-cookie")
     expect(cookie).toContain(

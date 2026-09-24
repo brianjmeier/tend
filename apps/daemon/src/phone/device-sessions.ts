@@ -5,9 +5,12 @@
  * A device is paired with ONE credential, chosen by the page that paired:
  *
  * - `publicKey` — a P-256 keypair the page generated on a secure context
- *   (the tunnel's https). The private half never leaves the page's key
- *   store, not even to the page's own scripts; the daemon keeps the public
- *   half and asks for a fresh signature whenever a session opens.
+ *   (the native door's loopback, or https). The private half never leaves
+ *   the page's key store, not even to the page's own scripts; the daemon
+ *   keeps the public half and asks for a fresh signature whenever a session
+ *   opens. The signature names its audience — the route and the seal of the
+ *   door it came by — so one key opens a route only with a proof made for
+ *   that route (D038, amended by LD-10a).
  * - `secret` — a 48-hex secret minted by the daemon, kept as its digest.
  *   The only credential a plain-http page can hold (no WebCrypto there),
  *   so on the LAN the proof IS the secret: the same posture as a bearer.
@@ -26,6 +29,16 @@ import { createLivenessLedger } from "../runtime/liveness"
 import { createHash, randomBytes, webcrypto } from "node:crypto"
 
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import {
+  isProofRoute,
+  isSealFingerprint,
+  sessionProofMessage,
+  SESSION_PROOF_VERSION,
+  type LineAudience,
+  type SessionProof,
+} from "../../../../packages/protocol/src/phone-gateway-wire"
+
+export type { LineAudience, SessionProof }
 
 export const SESSION_TTL_MS = 60 * 60_000
 /** A phone that has not spoken through one of its sessions is offline. */
@@ -40,27 +53,12 @@ export type DeviceCredentialRecord =
   | { readonly kind: "secret"; readonly digest: string }
   | { readonly kind: "publicKey"; readonly jwk: JsonWebKey }
 
-export type SessionProof =
-  | { readonly kind: "secret"; readonly secret: string }
-  | {
-      readonly kind: "signature"
-      readonly nonce: string
-      readonly ts: number
-      /** base64url of the raw r||s ECDSA signature WebCrypto produces. */
-      readonly signature: string
-    }
-
 export type RandomBytes = (count: number) => Uint8Array
 
 const defaultRandom: RandomBytes = (count) => new Uint8Array(randomBytes(count))
 
 export const digestSecret = (secret: string): string =>
   createHash("sha256").update(secret).digest("hex")
-
-/** What a signature covers — the nonce binds it to one challenge, the
- *  device id to one device, the stamp to one moment. */
-export const proofMessage = (nonce: string, deviceId: string, ts: number): string =>
-  `${nonce}.${deviceId}.${ts}`
 
 const P256_JWK_SHAPE = (value: unknown): value is JsonWebKey =>
   isRecord(value) &&
@@ -77,21 +75,37 @@ export const decodePublicKey = (value: unknown): JsonWebKey | undefined =>
     ? { kty: "EC", crv: "P-256", x: value.x, y: value.y }
     : undefined
 
-export const decodeSessionProof = (value: unknown): SessionProof | undefined => {
+/** A signature in the first format, which named no audience: the phone's
+ *  app is out of date, and says so rather than seeming unpaired. */
+export type OutdatedProof = { readonly kind: "outdated" }
+
+export const decodeSessionProof = (value: unknown): SessionProof | OutdatedProof | undefined => {
   if (!isRecord(value)) return undefined
   if (value.kind === "secret" && typeof value.secret === "string") {
     return { kind: "secret", secret: value.secret }
   }
   if (
-    value.kind === "signature" &&
-    typeof value.nonce === "string" &&
-    typeof value.ts === "number" &&
-    Number.isFinite(value.ts) &&
-    typeof value.signature === "string"
+    value.kind !== "signature" ||
+    typeof value.nonce !== "string" ||
+    typeof value.ts !== "number" ||
+    !Number.isFinite(value.ts) ||
+    typeof value.signature !== "string"
   ) {
-    return { kind: "signature", nonce: value.nonce, ts: value.ts, signature: value.signature }
+    return undefined
   }
-  return undefined
+  if (value.version === undefined || value.version === 1) return { kind: "outdated" }
+  if (value.version !== SESSION_PROOF_VERSION || !isProofRoute(value.route) || !isSealFingerprint(value.fingerprint)) {
+    return undefined
+  }
+  return {
+    kind: "signature",
+    version: SESSION_PROOF_VERSION,
+    nonce: value.nonce,
+    ts: value.ts,
+    route: value.route,
+    fingerprint: value.fingerprint,
+    signature: value.signature,
+  }
 }
 
 const base64urlToBytes = (text: string): Uint8Array<ArrayBuffer> | undefined => {
@@ -134,9 +148,14 @@ export type SessionOutcome =
 export type SessionLedger = {
   /** A fresh challenge for a signed proof; good once, for two minutes. */
   nonce(): string
+  /** `audience` is the door the proof arrived by — its route and its
+   *  current seal — as the gateway knows it, never as the request says.
+   *  A signed proof opens only when it names exactly that audience; a door
+   *  with none opens no signed session. */
   open(
     device: { readonly id: string; readonly credential: DeviceCredentialRecord },
     proof: SessionProof,
+    audience?: LineAudience,
   ): Promise<SessionOutcome>
   /** The device a live session names, or undefined once expired or ended. */
   deviceOf(sessionId: string): string | undefined
@@ -201,7 +220,7 @@ export const createSessionLedger = (options: {
       nonces.set(nonce, now())
       return nonce
     },
-    open: (device, proof) => {
+    open: (device, proof, audience) => {
       if (stopped || !scope.accepting) return Promise.resolve({ kind: "refused" })
       const attempt = attempts.get(device.id) ?? { epoch: 0, pending: 0 }
       attempts.set(device.id, attempt)
@@ -226,12 +245,18 @@ export const createSessionLedger = (options: {
         const born = nonces.get(proof.nonce)
         /* The nonce is spent by the attempt, right or wrong. */
         nonces.delete(proof.nonce)
+        /* The signature is checked over this door's own audience, never
+           the one the proof claims: a proof made for another route, or
+           relabelled after signing, does not verify here. */
         proven =
           born !== undefined &&
+          audience !== undefined &&
+          proof.route === audience.route &&
+          proof.fingerprint === audience.fingerprint &&
           Math.abs(now() - proof.ts) <= PROOF_SKEW_MS &&
           (await verifySignedProof(
             device.credential.jwk,
-            proofMessage(proof.nonce, device.id, proof.ts),
+            sessionProofMessage(proof.nonce, device.id, proof.ts, audience),
             proof.signature,
           ))
       }

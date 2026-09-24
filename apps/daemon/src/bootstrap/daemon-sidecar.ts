@@ -502,6 +502,10 @@ const boot = bootDaemonWithRollback({
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
             phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
+            /* The route a phone's proof must name on this machine's own
+               relay route (LD-10a): the machine credential's, never a
+               request's. */
+            ...(machineCredential === undefined ? {} : { machineRoute: machineCredential.machineRouteId }),
             /* The home link: the outbound line to the Tend relay, so a phone
                reaches this daemon from anywhere. The relay is the app's own; a
                developer points a daemon elsewhere with TEND_RELAY_URL or

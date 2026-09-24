@@ -610,6 +610,8 @@ const BODY_BUFFER: usize = 512;
 pub struct LineKeeper {
     lines: Vec<String>,
     fingerprint: String,
+    /// `<route>.<fingerprint>`: who a proof made over this line is for.
+    audience: Option<String>,
     policy: HeartbeatPolicy,
     deadlines: LineDeadlines,
     state: Mutex<KeeperState>,
@@ -642,7 +644,14 @@ impl LineKeeper {
     }
 
     pub fn with_policy(lines: Vec<String>, fingerprint: String, policy: HeartbeatPolicy, deadlines: LineDeadlines) -> Self {
-        Self { lines, fingerprint, policy, deadlines, state: Mutex::new(KeeperState::default()) }
+        let audience = super::line_audience(&lines, &fingerprint);
+        Self { lines, fingerprint, audience, policy, deadlines, state: Mutex::new(KeeperState::default()) }
+    }
+
+    /// The audience the door names on every answer this keeper carries:
+    /// the route its lines serve and the seal they pinned (LD-10a).
+    pub fn audience(&self) -> Option<&str> {
+        self.audience.as_deref()
     }
 
     fn retired() -> LineError {

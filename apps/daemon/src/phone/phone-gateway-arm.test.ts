@@ -23,7 +23,12 @@ import {
   PHONE_APP_MISSING_SENTENCE,
   type PhoneGateway,
 } from "./phone-gateway"
-import { proofMessage } from "./device-sessions"
+import {
+  decodeLineAudience,
+  LINE_AUDIENCE_HEADER,
+  sessionProofMessage,
+  type LineAudience,
+} from "../../../../packages/protocol/src/phone-gateway-wire"
 import { phoneAppFromDirectory } from "./phone-app"
 import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
@@ -453,19 +458,27 @@ describe("the gateway arm", () => {
     )
     const exported = await webcrypto.subtle.exportKey("jwk", pair.publicKey)
     const publicKey = { kty: "EC", crv: "P-256", x: exported.x, y: exported.y }
-    const sign = async (nonce: string, deviceId: string, ts: number) => ({
+    const signOver = async (message: string) =>
+      Buffer.from(
+        await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(message)),
+      ).toString("base64url")
+    const sign = async (nonce: string, deviceId: string, ts: number, audience: LineAudience) => ({
+      kind: "signature",
+      version: 2,
+      nonce,
+      ts,
+      route: audience.route,
+      fingerprint: audience.fingerprint,
+      signature: await signOver(sessionProofMessage(nonce, deviceId, ts, audience)),
+    })
+    /* The first proof format: no version, no audience. */
+    const signFirstVersion = async (nonce: string, deviceId: string, ts: number) => ({
       kind: "signature",
       nonce,
       ts,
-      signature: Buffer.from(
-        await webcrypto.subtle.sign(
-          { name: "ECDSA", hash: "SHA-256" },
-          pair.privateKey,
-          new TextEncoder().encode(proofMessage(nonce, deviceId, ts)),
-        ),
-      ).toString("base64url"),
+      signature: await signOver(`${nonce}.${deviceId}.${ts}`),
     })
-    return { publicKey, sign }
+    return { publicKey, sign, signFirstVersion }
   }
 
   const cookieOf = (response: Response): string => {
@@ -495,22 +508,43 @@ describe("the gateway arm", () => {
     expect(onDisk).toContain(String(key.publicKey.x))
     expect(onDisk).not.toContain("tokenDigest")
 
-    const nonce = ((await (await arm(base, "/v1/session/nonce")).json()) as { nonce: string }).nonce
+    /* A page this arm serves directly lives on the arm's own origin, so the
+       arm is that page's door: its nonce names the home and its own seal. */
+    const challenge = async () => {
+      const answer = await arm(base, "/v1/session/nonce")
+      const audience = decodeLineAudience(answer.headers.get(LINE_AUDIENCE_HEADER))
+      return { nonce: ((await answer.json()) as { nonce: string }).nonce, audience: audience! }
+    }
+    const offer = (proof: object) => arm(base, "/v1/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deviceId: paired.deviceId, proof }),
+    })
+    const codeOf = async (answer: Response) => ((await answer.json()) as { error: { code: string } }).error.code
+    const first = await challenge()
+    expect(first.audience).toEqual({ route: "home", fingerprint: it.gateway.status().fingerprint! })
     const wrongKey = await deviceKey()
-    const forged = await arm(base, "/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: paired.deviceId, proof: await wrongKey.sign(nonce, paired.deviceId, Date.now()) }),
-    })
+    const forged = await offer(await wrongKey.sign(first.nonce, paired.deviceId, Date.now(), first.audience))
     expect(forged.status).toBe(403)
-    expect(((await forged.json()) as { error: { code: string } }).error.code).toBe("session-refused")
+    expect(await codeOf(forged)).toBe("session-refused")
+    /* A proof naming a machine route, or another seal, is not this door's. */
+    const elsewhere = [
+      { route: "cdefghijklmnopqrstuvwxyzab", fingerprint: first.audience.fingerprint },
+      { route: "home", fingerprint: "a".repeat(32) === first.audience.fingerprint ? "b".repeat(32) : "a".repeat(32) },
+    ]
+    for (const audience of elsewhere) {
+      const { nonce } = await challenge()
+      const refused = await offer(await key.sign(nonce, paired.deviceId, Date.now(), audience))
+      expect(refused.status).toBe(403)
+      expect(await codeOf(refused)).toBe("session-refused")
+    }
+    /* The first proof format is refused as outdated — never as unpaired. */
+    const outdated = await offer(await key.signFirstVersion((await challenge()).nonce, paired.deviceId, Date.now()))
+    expect(outdated.status).toBe(426)
+    expect(await codeOf(outdated)).toBe("session-proof-outdated")
 
-    const fresh = ((await (await arm(base, "/v1/session/nonce")).json()) as { nonce: string }).nonce
-    const opened = await arm(base, "/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: paired.deviceId, proof: await key.sign(fresh, paired.deviceId, Date.now()) }),
-    })
+    const fresh = await challenge()
+    const opened = await offer(await key.sign(fresh.nonce, paired.deviceId, Date.now(), fresh.audience))
     expect(opened.status).toBe(200)
     const line = opened.headers.get("set-cookie") ?? ""
     expect(line).toContain("HttpOnly")
@@ -533,12 +567,8 @@ describe("the gateway arm", () => {
     const after = await rpcOn(base, "tools", {}, { cookie })
     expect(after.status).toBe(401)
     expect(((await after.json()) as { error: { code: string } }).error.code).toBe("session-expired")
-    const renew = ((await (await arm(base, "/v1/session/nonce")).json()) as { nonce: string }).nonce
-    const refused = await arm(base, "/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: paired.deviceId, proof: await key.sign(renew, paired.deviceId, Date.now()) }),
-    })
+    const renew = await challenge()
+    const refused = await offer(await key.sign(renew.nonce, paired.deviceId, Date.now(), renew.audience))
     expect(refused.status).toBe(401)
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("device-unpaired")
     await reader.cancel()
@@ -693,6 +723,11 @@ describe("the gateway arm", () => {
     /* The door is the arm's: no device, no answer — then the front door pairs. */
     const stranger = await line.fetch("/v1/rpc/tools", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
     expect(stranger.status).toBe(401)
+    /* On a sealed line the native door names the audience, never the
+       gateway answering on it: the gateway's nonce carries none. */
+    const challenge = await line.fetch("/v1/session/nonce")
+    expect(challenge.status).toBe(200)
+    expect(challenge.headers.get(LINE_AUDIENCE_HEADER)).toBeNull()
     const { body: minted } = await it.socketRpc("devices.pair")
     const paired = await line.fetch("/v1/pair", {
       method: "POST",

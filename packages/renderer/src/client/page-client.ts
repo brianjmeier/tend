@@ -25,6 +25,7 @@ import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/context-view-s
 import {
   DEVICE_UNPAIRED_CODE,
   SESSION_EXPIRED_CODE,
+  SESSION_PROOF_OUTDATED_CODE,
 } from "../../../protocol/src/phone-gateway-wire"
 import { createBoardStreamByteConsumer } from "../boards/board-stream"
 import { createChatStreamConsumer } from "../chat/chat-stream"
@@ -76,7 +77,10 @@ const windowTimers: StreamTimers = {
 }
 
 /** The arm's 401 bodies, re-exported for existing client consumers. */
-export { DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE }
+export { DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE, SESSION_PROOF_OUTDATED_CODE }
+/** What the phone says when its app signs a proof older than the daemon
+ *  accepts (LD-10a). Never "pair again": the key and the pairing stand. */
+export const OUTDATED_SENTENCE = "This phone's Tend app is out of date. Update Tend on this phone, then open it again."
 /** A session is renewed this long before the daemon would end it. */
 export const SESSION_RENEW_AHEAD_MS = 10 * 60_000
 
@@ -158,9 +162,30 @@ export const createPageTendClient = (
   let boardAbort: AbortController | undefined
   let cancelBoardConsumer = () => {}
 
+  /* This app's proof is older than the daemon accepts: nothing opens until
+     the app is updated, which relaunches the page. Without a session every
+     route answers device-unpaired, and that is no verdict on this device. */
+  let outdated = false
+  const onOutdated = (): void => {
+    if (outdated) return
+    outdated = true
+    timers.clearTimeout(renewTimer)
+    clearReopen()
+    attachment.stop()
+    cancelBoardConsumer()
+    void reader?.cancel().catch(() => {})
+    setState({
+      status: "unavailable",
+      issue: { code: SESSION_PROOF_OUTDATED_CODE, message: OUTDATED_SENTENCE },
+      settings,
+      ...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
+    })
+  }
+
   /** Any authenticated route answering device-unpaired unpairs the whole
    *  client, not just the one call. */
   const onUnpaired = (): void => {
+    if (outdated) return
     if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) return
     timers.clearTimeout(renewTimer)
     attachment.stop()
@@ -200,7 +225,7 @@ export const createPageTendClient = (
   /** Prove the device again; true when a fresh session is set. A daemon
    *  that no longer knows the device unpairs the client here. */
   const renew = (): Promise<boolean> => {
-    if (session === undefined) return Promise.resolve(false)
+    if (session === undefined || outdated) return Promise.resolve(false)
     if (renewing !== undefined) return renewing
     renewing = session
       .open()
@@ -212,6 +237,9 @@ export const createPageTendClient = (
           case "unpaired":
           case "refused":
             onUnpaired()
+            return false
+          case "outdated":
+            onOutdated()
             return false
           case "unreachable":
             return false
@@ -391,6 +419,7 @@ export const createPageTendClient = (
   })
 
   const open = async (): Promise<void> => {
+    if (outdated) return
     const epoch = ++generation
     cancelBoardConsumer()
     const abort = new AbortController()
@@ -402,6 +431,7 @@ export const createPageTendClient = (
     let finished = false
     const live = (): boolean =>
       epoch === generation && !finished &&
+      !outdated &&
       !(
         state.status === "unavailable" &&
         (state.issue.code === DEVICE_UNPAIRED_CODE || state.issue.code === "daemon-build-skew")
@@ -532,6 +562,7 @@ export const createPageTendClient = (
   // Fence the old stream before any await and share the replacement attempt.
   let retrying: Promise<void> | undefined
   const retry = (): Promise<void> => {
+    if (outdated) return Promise.resolve()
     if (retrying !== undefined) return retrying
     const snapshot = state.snapshot
     generation += 1

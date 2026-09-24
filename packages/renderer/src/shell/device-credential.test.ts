@@ -11,9 +11,13 @@ import {
   createSessionPort,
   createStorageDeviceStore,
   DEVICE_STORE_KEY,
-  proofMessage,
   type StoredDevice,
 } from "./device-credential"
+import { sessionProofMessage, type LineAudience } from "../../../protocol/src/phone-gateway-wire"
+
+/** What a door names: the route it pinned and that route's seal. */
+const HOME: LineAudience = { route: "home", fingerprint: "abcdefghijklmnopqrstuvwxyz234567" }
+const MACHINE: LineAudience = { route: "cdefghijklmnopqrstuvwxyzab", fingerprint: "bcdefghijklmnopqrstuvwxyz234567a" }
 
 const memoryStorage = (): Storage => {
   const map = new Map<string, string>()
@@ -78,7 +82,7 @@ describe("the device credential", () => {
     await expect(enrolment.remember("dev-1", undefined)).rejects.toThrow()
     const device = await enrolment.remember("dev-1", "s".repeat(48))
     expect(port.remembered()).toEqual(device)
-    expect(await port.prove(device, "ignored")).toEqual({ kind: "secret", secret: "s".repeat(48) })
+    expect(await port.prove(device)).toEqual({ kind: "secret", secret: "s".repeat(48) })
     await port.forget()
     expect(port.remembered()).toBeNull()
   })
@@ -94,18 +98,23 @@ describe("the device credential", () => {
     const device = await enrolment.remember("dev-2", undefined)
     expect(device).toEqual({ deviceId: "dev-2", credential: { kind: "key" } })
     expect(await vault.load("dev-2")).not.toBeNull()
-    const proof = await port.prove(device, "nonce-1")
-    expect(proof?.kind).toBe("signature")
-    expect(signed).toEqual([proofMessage("nonce-1", "dev-2", 1_700)])
-    if (proof?.kind === "signature") {
-      expect(proof.nonce).toBe("nonce-1")
-      expect(proof.ts).toBe(1_700)
-      expect(proof.signature).toMatch(/^[A-Za-z0-9_-]+$/)
-    }
+    /* One key, whichever route: each proof names the audience it is for. */
+    const proof = await port.prove(device, { nonce: "nonce-1", audience: HOME })
+    const forMachine = await port.prove(device, { nonce: "nonce-2", audience: MACHINE })
+    expect(signed).toEqual([
+      sessionProofMessage("nonce-1", "dev-2", 1_700, HOME),
+      sessionProofMessage("nonce-2", "dev-2", 1_700, MACHINE),
+    ])
+    expect(proof).toMatchObject({ kind: "signature", version: 2, nonce: "nonce-1", ts: 1_700, route: "home", fingerprint: HOME.fingerprint })
+    expect(forMachine).toMatchObject({ kind: "signature", version: 2, nonce: "nonce-2", route: MACHINE.route, fingerprint: MACHINE.fingerprint })
+    if (proof?.kind === "signature") expect(proof.signature).toMatch(/^[A-Za-z0-9_-]+$/)
+    /* Without a challenge naming its audience a key proves nothing. */
+    expect(await port.prove(device)).toBeNull()
+    expect(signed).toHaveLength(2)
     await port.forget()
     expect(await vault.load("dev-2")).toBeNull()
     /* A key device whose vault lost the key cannot prove anything. */
-    expect(await port.prove(device, "nonce-2")).toBeNull()
+    expect(await port.prove(device, { nonce: "nonce-3", audience: HOME })).toBeNull()
   })
 })
 
@@ -137,18 +146,19 @@ describe("the session port", () => {
     ])
   })
 
-  test("a key device asks for a nonce first and signs it", async () => {
-    const { subtle } = fakeSubtle()
+  test("a key device asks for a nonce and signs it for the audience its door names", async () => {
+    const { subtle, signed } = fakeSubtle()
     const credential = credentialFor(subtle)
     const device = await (await credential.enrol()).remember("dev-2", undefined)
     const paths: string[] = []
+    const proofs: unknown[] = []
     const port = createSessionPort({
       fetch: async (path, init) => {
         paths.push(path)
-        if (path === "/v1/session/nonce") return Response.json({ nonce: "n-1" })
-        const body = JSON.parse(init?.body as string) as { proof: { kind: string; nonce: string } }
-        expect(body.proof.kind).toBe("signature")
-        expect(body.proof.nonce).toBe("n-1")
+        if (path === "/v1/session/nonce") {
+          return Response.json({ nonce: "n-1" }, { headers: { "tend-line-audience": `${MACHINE.route}.${MACHINE.fingerprint}` } })
+        }
+        proofs.push((JSON.parse(init?.body as string) as { proof: unknown }).proof)
         return Response.json({ deviceId: "dev-2", expiresAt: "2026-08-30T10:00:00.000Z" })
       },
       credential,
@@ -156,6 +166,30 @@ describe("the session port", () => {
     })
     expect((await port.open()).kind).toBe("opened")
     expect(paths).toEqual(["/v1/session/nonce", "/v1/session"])
+    expect(proofs).toEqual([expect.objectContaining({ kind: "signature", version: 2, nonce: "n-1", route: MACHINE.route, fingerprint: MACHINE.fingerprint })])
+    expect(signed[0]).toStartWith("tend-session/2.n-1.dev-2.")
+    expect(signed[0]).toEndWith(`.${MACHINE.route}.${MACHINE.fingerprint}`)
+  })
+
+  test("a door that names no audience is an out-of-date Tend app on this phone: nothing is signed or sent, and the key stays", async () => {
+    const { subtle, signed } = fakeSubtle()
+    const credential = credentialFor(subtle)
+    const device = await (await credential.enrol()).remember("dev-2", undefined)
+    for (const audience of [undefined, "home", `home.${HOME.fingerprint}.extra`]) {
+      const paths: string[] = []
+      const port = createSessionPort({
+        fetch: async (path) => {
+          paths.push(path)
+          return Response.json({ nonce: "n-1" }, audience === undefined ? {} : { headers: { "tend-line-audience": audience } })
+        },
+        credential,
+        device,
+      })
+      expect(await port.open()).toEqual({ kind: "outdated" })
+      expect(paths).toEqual(["/v1/session/nonce"])
+    }
+    expect(signed).toEqual([])
+    expect(credential.remembered()).toEqual(device)
   })
 
   test("the daemon's refusals become the port's words", async () => {
@@ -168,6 +202,15 @@ describe("the session port", () => {
     expect(await answering(401).open()).toEqual({ kind: "unpaired" })
     expect(await answering(403).open()).toEqual({ kind: "refused" })
     expect(await answering(503).open()).toEqual({ kind: "unreachable" })
+    /* The gateway's word for a proof older than it accepts, whatever the status. */
+    for (const status of [426, 403, 400]) {
+      const outdated = createSessionPort({
+        fetch: async () => Response.json({ error: { code: "session-proof-outdated", message: "Update Tend." } }, { status }),
+        credential: credentialFor(undefined),
+        device: secretDevice,
+      })
+      expect(await outdated.open()).toEqual({ kind: "outdated" })
+    }
     const thrown = createSessionPort({
       fetch: async () => {
         throw new TypeError("Failed to fetch")

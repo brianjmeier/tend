@@ -29,6 +29,13 @@ const answer = async (request: Request): Promise<Response> => {
   if (url.pathname === "/v1/health") {
     return Response.json({ ok: true, seen: Object.fromEntries(request.headers) })
   }
+  if (url.pathname === "/v1/audience-spoof") {
+    /* A home naming an audience of its own choosing: the door must drop it. */
+    const headers = new Headers({ "content-type": "application/json" })
+    headers.append("Tend-Line-Audience", `defghijklmnopqrstuvwxyzabc.${fingerprint}`)
+    headers.append("tend-line-audience", `home.${"a".repeat(32)}`)
+    return new Response("{}", { headers })
+  }
   if (url.pathname === "/v1/rpc/machines.upload") {
     return Response.json({ bytes: (await request.arrayBuffer()).byteLength })
   }
@@ -189,7 +196,7 @@ const credential=createDeviceCredentialPort({subtle:crypto.subtle,vault,store:cr
 window.fixture={
  remembered:()=>credential.remembered(),
  pair:async(code)=>{const enrol=await credential.enrol();const response=await fetch('/v1/pair',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Browser phone',publicKey:enrol.publicKey})});if(!response.ok)throw Error(await response.text());const value=await response.json();await enrol.remember(value.deviceId,value.token);return value.deviceId;},
- session:async()=>{const device=credential.remembered();if(!device)return {unpaired:true};const {nonce}=await(await fetch('/v1/session/nonce')).json();const proof=await credential.prove(device,nonce);const response=await fetch('/v1/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId:device.deviceId,proof})});if(!response.ok)throw Error(await response.text());const protectedResponse=await fetch('/v1/protected');const pair=await vault.load(device.deviceId);return {status:protectedResponse.status,body:await protectedResponse.json(),deviceId:device.deviceId,extractable:pair.privateKey.extractable};}
+ session:async()=>{const device=credential.remembered();if(!device)return {unpaired:true};const challenge=await fetch('/v1/session/nonce');const [route,fingerprint]=(challenge.headers.get('tend-line-audience')??'').split('.');const {nonce}=await challenge.json();const proof=await credential.prove(device,{nonce,audience:{route,fingerprint}});const response=await fetch('/v1/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId:device.deviceId,proof})});if(!response.ok)throw Error(await response.text());const protectedResponse=await fetch('/v1/protected');const pair=await vault.load(device.deviceId);return {status:protectedResponse.status,body:await protectedResponse.json(),deviceId:device.deviceId,extractable:pair.privateKey.extractable};}
 };
 </script>`
   const installation = "a".repeat(26), otherInstallation = "b".repeat(26), route = "c".repeat(26), secret = "d".repeat(64)
@@ -206,7 +213,7 @@ window.fixture={
     let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
     const gateway = await createPhoneGateway({ scope, placement: "relay-only",
       document: { load: async () => document, save: async next => { document = next; documents.set(name, document) } },
-      ...(home ? { relay: { url: relayUrl } } : {}),
+      ...(home ? { relay: { url: relayUrl } } : { machineRoute: route }),
       phoneApp: { file: async path => path === "/" || path === "/index.html" ? { body: html, contentType: "text/html", cacheControl: "no-store" } : path === "/device-credential.js" ? { body: library, contentType: "text/javascript", cacheControl: "no-store" } : undefined },
     })
     await gateway.open({ health: () => Response.json({ status: "ready" }), wire: async (request, path, phone) => {

@@ -16,7 +16,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { reloadBoardPreferences } from "../../../../packages/renderer/src/boards/board-preferences"
-import { DEVICE_UNPAIRED_CODE, REOPEN_LADDER_MS } from "../../../../packages/renderer/src/client/page-client"
+import { DEVICE_UNPAIRED_CODE, OUTDATED_SENTENCE, REOPEN_LADDER_MS, SESSION_PROOF_OUTDATED_CODE } from "../../../../packages/renderer/src/client/page-client"
 import {
   createDeviceCredentialPort,
   createMemoryKeyVault,
@@ -160,4 +160,31 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
   expect(store.held()).toBeNull()
   expect(view.getByText("This device is no longer paired.")).toBeDefined()
   expect(home(view)).toBeNull()
+})
+
+test("a phone whose Tend app is older than the daemon's proof is told to update it, keeps its pairing, and is never sent to pair again", async () => {
+  setScreenWidth(390)
+  installPairingScanner()
+  const calls: string[] = []
+  const fetch: FetchLike = async (path, init) => {
+    calls.push(`${init?.method ?? "GET"} ${path}`)
+    if (path === "/v1/session") {
+      return new Response(JSON.stringify({ error: { code: SESSION_PROOF_OUTDATED_CODE, message: "Update Tend." } }), { status: 426, headers: { "content-type": "application/json" } })
+    }
+    /* No session: every other route would call the device a stranger. */
+    return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
+  }
+  const store = memoryStore()
+  const device: StoredDevice = { deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } }
+  store.write(device)
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  const view = render(
+    <PairedRoot credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} />,
+  )
+  await waitFor(() => expect(view.getByText(OUTDATED_SENTENCE)).toBeDefined())
+  expect(view.container.querySelector("[data-app-outdated]")).not.toBeNull()
+  expect(view.queryByRole("textbox", { name: "Pairing code" })).toBeNull()
+  expect(view.queryByText(/pair/i)).toBeNull()
+  expect(store.held()).toEqual(device)
+  expect(calls).toEqual(["POST /v1/session"])
 })
