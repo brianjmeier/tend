@@ -25,7 +25,7 @@ const isUsageLimit = (text: string): boolean => /(?:usage (?:limit|cap|quota)|yo
 
 export const runClaudeCode = async (
   runner: ManagedCommandRunner,
-  input: { cwd: string; prompt: string; signal?: AbortSignal },
+  input: { cwd: string; prompt: string; signal?: AbortSignal; onReaped?: (reaped: Promise<void>) => void },
 ): Promise<ClaudeCodeOutcome> => {
   if (input.prompt.trim().length === 0 || input.prompt.length > 8_000) throw new Error("The Claude Code prompt must be between 1 and 8000 characters.");
   const minimalEnv = [
@@ -48,7 +48,7 @@ export const runClaudeCode = async (
     "--disallowedTools", ...DENIED_COMMANDS,
     "--output-format", "json",
   ];
-  const result = await runner.run(argv, { cwd: input.cwd, source: "claude-code", timeoutMs: 30 * 60_000, ...(input.signal === undefined ? {} : { signal: input.signal }) });
+  const result = await runner.run(argv, { cwd: input.cwd, source: "claude-code", timeoutMs: 30 * 60_000, ...(input.signal === undefined ? {} : { signal: input.signal }), ...(input.onReaped === undefined ? {} : { onReaped: input.onReaped }) });
   let response: unknown;
   try { response = JSON.parse(result.stdout); } catch { /* CLI failures may be plain text. */ }
   const message = typeof response === "object" && response !== null && "result" in response && typeof response.result === "string"

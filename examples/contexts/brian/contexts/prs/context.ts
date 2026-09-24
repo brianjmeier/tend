@@ -125,7 +125,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 		},
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
-				await claudeCode.stop(event.session.id);
+				await claudeCode.stop(event.session.id, ctx.sessions.find((session) => session.id === event.session.id));
 				/* A handoff waiting here for a session that leaves for good is refused, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				return delegation.remove(tend, event, ctx);

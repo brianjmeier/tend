@@ -10,7 +10,7 @@ const entry = (sessionId: string, workspace: RosterEntry["workspace"]): RosterEn
   root: sessionId, goal: "review", sessionId, workspace,
 });
 
-const fixture = (entries: RosterEntry[], command?: ManagedCommandRunner, requiresClean = false, onlyIsolated = false) => {
+const fixture = (entries: RosterEntry[], command?: ManagedCommandRunner, requiresClean = false, onlyIsolated = false, factory: typeof createClaudeCodeAction = createClaudeCodeAction) => {
   const calls: { argv: readonly string[]; cwd?: string }[] = [];
   const roster = { entries: async () => entries } as WorkerRoster;
   const runner: ManagedCommandRunner = {
@@ -19,13 +19,13 @@ const fixture = (entries: RosterEntry[], command?: ManagedCommandRunner, require
       return { exitCode: 0, stdout: JSON.stringify({ result: "Done", is_error: false }), stderr: "" };
     },
   };
-  const { action, stop, resume } = createClaudeCodeAction(roster, { runnerFor: () => command ?? runner, requiresClean, onlyIsolated });
-  const context = (caller: ActionProps["caller"], sessions = ["reviewer"]): ActionProps => ({
+  const { action, stop, resume } = factory(roster, { runnerFor: () => command ?? runner, requiresClean, onlyIsolated });
+  const context = (caller: ActionProps["caller"], sessions = ["reviewer"], glance: Partial<ActionProps["sessions"][number]> = {}): ActionProps => ({
     id: "prs", title: "Pull Requests", machine: "host", caller, requests: [], asked: [],
-    sessions: sessions.map((id) => ({ id, displayName: id, alive: true, machine: "host", terminal: "zellij" })),
+    sessions: sessions.map((id) => ({ id, displayName: id, alive: true, machine: "host", terminal: "zellij", ...glance })),
   });
-  const invoke = (caller: ActionProps["caller"], sessions?: string[]): Promise<unknown> => Promise.resolve(action.run({} as Tend, { prompt: "/simplify" } as never, context(caller, sessions)));
-  return { action, stop, resume, invoke, calls };
+  const invoke = (caller: ActionProps["caller"], sessions?: string[], glance?: Partial<ActionProps["sessions"][number]>): Promise<unknown> => Promise.resolve(action.run({} as Tend, { prompt: "/simplify" } as never, context(caller, sessions, glance)));
+  return { action, stop, resume, context, invoke, calls };
 };
 
 test("an agent runs Claude Code only in its own rostered workspace", async () => {
@@ -79,7 +79,7 @@ test("archiving cancels and joins a running Claude process before its checkout c
   const running = f.invoke({ kind: "agent", sessionId: "reviewer" });
   const observed = running.then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
   const signal = await Promise.race([started.promise, observed.then((outcome) => { if (outcome.ok) throw new Error("Claude Code finished before cancellation."); throw outcome.error; })]);
-  await f.stop("reviewer");
+  await f.stop("reviewer", f.context({ kind: "agent", sessionId: "reviewer" }).sessions[0]);
   expect(signal.aborted).toBe(true);
   expect(await observed).toMatchObject({ ok: false, error: new Error("cancelled") });
   await expect(f.invoke({ kind: "agent", sessionId: "reviewer" })).rejects.toThrow("being removed");
@@ -93,4 +93,78 @@ test("foreign, unrostered and archived sessions cannot run Claude Code", async (
   await expect(f.invoke({ kind: "agent", sessionId: "missing" }, ["missing"])).rejects.toThrow("recorded checkout");
   await expect(f.invoke({ kind: "agent", sessionId: "gone" }, ["gone"])).rejects.toThrow("recorded checkout");
   expect(f.calls).toEqual([]);
+});
+
+test("a new activation cancels the old child and waits for its actual exit before checkout cleanup", async () => {
+  const sessionId = "reload-running";
+  const started = Promise.withResolvers<AbortSignal>();
+  const aborted = Promise.withResolvers<void>();
+  const reaped = Promise.withResolvers<void>();
+  const runner: ManagedCommandRunner = {
+    run: (_argv, options) => {
+      options?.onReaped?.(reaped.promise);
+      const signal = options?.signal;
+      if (signal === undefined) throw new Error("Missing cancellation signal.");
+      started.resolve(signal);
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => {
+        aborted.resolve();
+        reject(new Error("cancelled"));
+      }, { once: true }));
+    },
+  };
+  const rostered = [entry(sessionId, { mode: "isolated", cwd: "/clones/reload-running", repository: "tend", branch: "review" })];
+  const old = fixture(rostered, runner);
+  const reloaded = await import(`./claude-code-action.ts?activation=${crypto.randomUUID()}`) as typeof import("./claude-code-action");
+  const next = fixture(rostered, runner, false, false, reloaded.createClaudeCodeAction);
+  const running = old.invoke({ kind: "agent", sessionId }, [sessionId]);
+  const observed = running.catch((error: unknown) => error);
+  const signal = await started.promise;
+  try {
+    const stopping = next.stop(sessionId, next.context({ kind: "agent", sessionId }, [sessionId]).sessions[0]);
+    await Promise.race([aborted.promise, stopping.then(() => { throw new Error("The replacement did not cancel the old child."); })]);
+    expect(signal.aborted).toBe(true);
+    let joined = false;
+    const completion = stopping.then(() => { joined = true; });
+    await Promise.resolve();
+    expect(joined).toBe(false);
+    reaped.resolve();
+    await completion;
+    expect(await observed).toEqual(new Error("cancelled"));
+  } finally {
+    reaped.resolve();
+    await old.stop(sessionId);
+    next.resume(sessionId);
+  }
+});
+
+test("a failed removal's revived incarnation can run, but an old call cannot start after cancellation", async () => {
+  const sessionId = "revived-after-removal";
+  const rostered = [entry(sessionId, { mode: "shared", cwd: "/clones/revived-after-removal" })];
+  const f = fixture(rostered);
+  const original = f.context({ kind: "agent", sessionId }, [sessionId], { lastActiveAt: "2026-01-01T00:00:00.000Z" }).sessions[0]!;
+  await f.stop(sessionId, original);
+  await expect(f.invoke({ kind: "agent", sessionId }, [sessionId], { lastActiveAt: original.lastActiveAt })).rejects.toThrow("being removed");
+  expect(await f.invoke({ kind: "agent", sessionId }, [sessionId], { lastActiveAt: "2026-01-01T00:00:01.000Z" })).toEqual({ status: "completed", output: "Done" });
+
+  const waiting = Promise.withResolvers<RosterEntry[]>();
+  const calls: string[][] = [];
+  const pending = createClaudeCodeAction({ entries: () => waiting.promise }, {
+    runnerFor: () => ({ run: async (argv) => {
+      calls.push([...argv]);
+      return { exitCode: 0, stdout: JSON.stringify({ result: "Done" }), stderr: "" };
+    } }),
+  });
+  const invocation = Promise.resolve(pending.action.run({} as Tend, { prompt: "/simplify" } as never, f.context({ kind: "agent", sessionId }, [sessionId])));
+  await pending.stop(sessionId, original);
+  pending.resume(sessionId);
+  waiting.resolve(rostered);
+  await expect(invocation).rejects.toThrow("cancelled");
+  expect(calls).toEqual([]);
+});
+
+test("an owner can reuse a revived session that moved away before its failed removal", async () => {
+  const sessionId = "moved-after-removal";
+  const f = fixture([entry(sessionId, { mode: "isolated", cwd: "/clones/moved-after-removal", repository: "tend", branch: "review" })]);
+  await f.stop(sessionId);
+  expect(await f.invoke({ kind: "agent", sessionId }, [sessionId])).toEqual({ status: "completed", output: "Done" });
 });

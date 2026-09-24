@@ -15,6 +15,8 @@ export type ManagedCommandOptions = {
 	env?: Readonly<Record<string, string>>;
 	timeoutMs?: number;
 	signal?: AbortSignal;
+	/** A caller that reclaims the checkout can join the actual child and its output pipes. */
+	onReaped?: (reaped: Promise<void>) => void;
 	/** Stable telemetry label for the code path that requested the command. */
 	source?: string;
 };
@@ -164,6 +166,7 @@ export const createManagedCommandRunner = (
 				drain(child.stdout, DEFAULT_MAX_OUTPUT_BYTES),
 				drain(child.stderr, DEFAULT_MAX_OUTPUT_BYTES),
 			]);
+			options.onReaped?.(completed.then(() => undefined));
 			let completionSettled = false;
 			void completed.then(
 				() => {

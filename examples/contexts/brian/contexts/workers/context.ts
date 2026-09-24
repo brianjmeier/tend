@@ -395,7 +395,7 @@ export const createWorkersContext = (
 		 */
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
-				await claudeCode.stop(event.session.id);
+				await claudeCode.stop(event.session.id, ctx.sessions.find((session) => session.id === event.session.id));
 				/* An archived Worker's monitors go with it, best-effort, before
 				   the clone is reclaimed — and its workflow, nodes and all. */
 				await quietly(monitorActions.dismissed(event.session.id));
