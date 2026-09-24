@@ -6,7 +6,7 @@ import { delegations, type Delegation, type Standing } from "./lib/delegate-requ
 import { messageOf } from "./lib/errors"
 import type { Items } from "./lib/published-items"
 import type { Inbox } from "./lib/requests"
-import { lineOf, refersTo } from "./log"
+import { lineOf, logged, refersTo } from "./log"
 import type { State } from "./memory"
 import { latestName, linkOf } from "./names"
 import { northOf, type North } from "./north"
@@ -67,8 +67,6 @@ export const delegationOf = (stored: Block, items: Items, norths: readonly North
   if (!isResolved(workspace)) throw new Error("Start needs a repository: attach one from the block's ⋯.")
   return { role: "frontline", goal: briefOf(block, items, norths), refs: refsOf(block.name, items), workspace }
 }
-
-const logged = (state: State, at: Instant, what: string, id: string): State["log"] => [...state.log, lineOf(at, what, refersTo(id))]
 
 const blockIn = (state: State, id: string): Block | undefined => state.blocks.find((each) => each.id === id)
 

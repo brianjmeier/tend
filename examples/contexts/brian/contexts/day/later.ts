@@ -5,7 +5,7 @@ import { cutByPlus, hasLength, type Span } from "./cutting"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/published-items"
 import type { Inbox, Outcome } from "./lib/requests"
-import { lineOf, refersTo } from "./log"
+import { lineOf, logged, refersTo } from "./log"
 import type { State } from "./memory"
 import { nameOfItem } from "./names"
 import { isStarting, startOf } from "./start"
@@ -40,8 +40,6 @@ const rowIn = (state: State, id: string): LaterRow => {
 }
 
 export const laterRowOf = (block: Block, at: Instant, isParked: boolean): LaterRow => ({ id: block.id, name: block.name, at, isParked, isFiling: false, reason: "" })
-
-const logged = (state: State, at: Instant, what: string, id: string): State["log"] => [...state.log, lineOf(at, what, refersTo(id))]
 
 /** A block out of today into Later, as a row: one act, the block and the row in one entry. A block with a worker asked for or running never goes. */
 const intoLater = (state: State, block: Block, row: LaterRow, words: { what: string; log: string }, at: Instant): Moved => {

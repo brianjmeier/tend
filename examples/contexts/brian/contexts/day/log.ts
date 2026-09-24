@@ -1,4 +1,4 @@
-// log.ts — the record: every line Day's own store writes, each an instant, what happened, and what it refers to (a block — the same id travels between the day and Later — or a north, or nothing), and the log as the page reads it one planning day at a time: that day's lines oldest first, today's count, and the nearest days either side that hold lines. Imports lib/decode and time. No Tend import; nothing here reaches node.
+// log.ts — the record: every line Day's own store writes, each an instant, what happened, and what it refers to (a block — the same id travels between the day and Later — or a north, or nothing), the line an act on a block appends, and the log as the page reads it one planning day at a time: that day's lines oldest first, today's count, and the nearest days either side that hold lines. Imports lib/decode and time. No Tend import; nothing here reaches node.
 
 import { isRecord, isString, isTimestamp } from "./lib/decode"
 import { writtenOf, type Instant, type PlanningClock, type PlanningDay } from "./time"
@@ -16,6 +16,8 @@ export const northKeyOf = (scope: { kind: string; id: string }): string => `${sc
 export const refersToNorth = (scope: { kind: string; id: string }): Refers => ({ kind: "north", id: northKeyOf(scope) })
 
 export const lineOf = (at: Instant, what: string, refers: Refers = NO_REFERENCE): LogLine => ({ at, what, refers })
+
+export const logged = (state: { readonly log: readonly LogLine[] }, at: Instant, what: string, id: string): LogLine[] => [...state.log, lineOf(at, what, refersTo(id))]
 
 const STORE = "day.json"
 

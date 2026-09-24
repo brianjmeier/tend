@@ -2,7 +2,7 @@
 
 import { titleOf, type Block } from "./block"
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
-import { lineOf, refersTo } from "./log"
+import { lineOf, logged, refersTo } from "./log"
 import type { State } from "./memory"
 import { startOf } from "./start"
 import { writtenOf, type Instant } from "./time"
@@ -29,8 +29,6 @@ const blockIn = (state: State, id: string): Block => {
   if (block === undefined) throw new Error(`There is no block ${id} in the day.`)
   return block
 }
-
-const logged = (state: State, at: Instant, what: string, id: string): State["log"] => [...state.log, lineOf(at, what, refersTo(id))]
 
 export const backBurner = (state: State, id: string, at: Instant): State => {
   const block = blockIn(state, id)
