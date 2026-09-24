@@ -79,16 +79,20 @@ const press = (target: Element, at: { x: number; y: number }, shift = false) => 
   fireEvent.pointerUp(target, { clientX: at.x, clientY: at.y, pointerId: 1, shiftKey: shift })
 }
 
-const world = (answer: () => Promise<void> = () => Promise.resolve()) => {
+const world = (answer: (input: BoardPatchInput) => Promise<void> = () => Promise.resolve()) => {
   const patches: BoardPatchInput[] = []
   const client = createFakeTendClient({ status: "ready" } as never, {
     patchBoard: (input) => {
       patches.push(input)
-      return answer()
+      return answer(input)
     },
   })
   const resolveSession = (id: string) => (id === "sess-w1" ? worker : undefined)
   return { client, patches, resolveSession }
+}
+
+const settleBoardRequests = async () => {
+  await act(async () => { for (let turn = 0; turn < 12; turn++) await Promise.resolve() })
 }
 
 describe("the Board", () => {
@@ -861,9 +865,13 @@ describe("the Board", () => {
   test("a coalesced create and drop lets the next wanted-board stroke create again", async () => {
     let finishStart!: () => void
     let calls = 0
-    const it = world(() => {
+    let dropped = false
+    const it = world((input) => {
       calls++
-      return calls === 1 ? new Promise<void>((resolve) => { finishStart = resolve }) : Promise.resolve()
+      if (calls === 1) return new Promise<void>((resolve) => { finishStart = resolve })
+      if (dropped && input.create !== true) return Promise.reject(new Error('The context "prs" holds no board "pr:3075".'))
+      if (input.create === true) dropped = false
+      return Promise.resolve()
     })
     const empty: TendBoardStation = { ...prs, boards: {} }
     const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
@@ -871,16 +879,63 @@ describe("the Board", () => {
     drawRect(view, svg)
     drawRect(view, svg)
     const additions = () => it.patches.filter((sent) => sent.ops.some((op) => op.op === "add"))
-    expect(additions()).toHaveLength(2)
+    expect(additions()).toHaveLength(1)
     expect(additions()[0]).toHaveProperty("create", true)
+    await act(async () => { finishStart(); for (let turn = 0; turn < 12; turn++) await Promise.resolve() })
+    expect(additions()).toHaveLength(2)
     expect(additions()[1]).not.toHaveProperty("create")
-    await act(async () => { finishStart(); await Promise.resolve() })
     /* The board was created, then dropped by another hand before this
        client saw it: its next snapshot still has no board under this id. */
+    dropped = true
     view.rerender(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
+    const beforeRetry = it.patches.length
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
-    expect(additions()).toHaveLength(3)
-    expect(additions()[2]).toHaveProperty("create", true)
+    await settleBoardRequests()
+    const retried = it.patches.slice(beforeRetry)
+    expect(retried.some((sent) => sent.create !== true)).toBe(true)
+    expect(retried.filter((sent) => sent.create === true)).toHaveLength(1)
+    expect(view.getByRole("img", { name: "pr:3075" }).querySelectorAll("[data-shape]")).toHaveLength(1)
+  })
+
+  test("an unrelated absent snapshot after a start answer does not start the board twice", async () => {
+    const it = world()
+    const empty: TendBoardStation = { ...prs, boards: {} }
+    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    drawRect(view, view.getByRole("img", { name: "pr:3075" }))
+    await settleBoardRequests()
+    view.rerender(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[{ ...empty, boards: {} }]} initialBoardId="pr:3075" />)
+    expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).not.toBeNull()
+    drawRect(view, view.getByRole("img", { name: "pr:3075" }))
+    await settleBoardRequests()
+    const additions = it.patches.filter((sent) => sent.ops.some((op) => op.op === "add"))
+    expect(additions).toHaveLength(2)
+    expect(additions[0]).toHaveProperty("create", true)
+    expect(additions[1]).not.toHaveProperty("create")
+  })
+
+  test("a later wanted-board stroke waits for its first create before another is considered", async () => {
+    let finishStart!: () => void
+    let created = false
+    const patches: BoardPatchInput[] = []
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        patches.push(input)
+        if (input.create === true) {
+          return new Promise<void>((resolve) => { finishStart = () => { created = true; resolve() } })
+        }
+        return created ? Promise.resolve() : Promise.reject(new Error('The context "prs" holds no board "pr:3075".'))
+      },
+    })
+    const empty: TendBoardStation = { ...prs, boards: {} }
+    const view = render(<BoardCanvas client={client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    const svg = view.getByRole("img", { name: "pr:3075" })
+    drawRect(view, svg)
+    drawRect(view, svg)
+    await act(async () => { await Promise.resolve() })
+    expect(patches.filter((sent) => sent.create === true)).toHaveLength(1)
+    await act(async () => { finishStart(); for (let turn = 0; turn < 12; turn++) await Promise.resolve() })
+    expect(patches.filter((sent) => sent.create === true)).toHaveLength(1)
+    expect(patches.filter((sent) => sent.ops.some((op) => op.op === "add"))).toHaveLength(2)
   })
 
   test("a wanted board dropped while the sheet stays up is started again by the next stroke, and its old strokes do not haunt the empty sheet", async () => {
@@ -892,7 +947,7 @@ describe("the Board", () => {
     /* A second stroke before the snapshot answers draws on the board the
        first one is starting; it does not start it again. */
     drawRect(view, svg)
-    await Promise.resolve()
+    await settleBoardRequests()
     /* Three patches: the first rect, the first one's selection let go as
        the tool is picked again, the second rect. Only the first starts. */
     expect(it.patches).toHaveLength(3)
@@ -920,7 +975,7 @@ describe("the Board", () => {
     expect(view.getByRole("img", { name: "pr:3075" }).querySelector("[data-shape]")).toBeNull()
     /* The next stroke starts the board again. */
     drawRect(view, view.getByRole("img", { name: "pr:3075" }))
-    await Promise.resolve()
+    await settleBoardRequests()
     expect(it.patches).toHaveLength(5)
     expect(it.patches[4]).toMatchObject({ board: "pr:3075", create: true })
     expect(it.patches[4]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
@@ -955,8 +1010,7 @@ describe("the Board", () => {
     expect(svg.querySelector("[data-shape]")).not.toBeNull()
     cleanup()
 
-    /* Refused twice — the shelf is full — the person hears why the start
-       was refused, not the plain stroke's "holds no board". */
+    /* A full shelf is a definite refusal, so no plain retry is sent. */
     const full: BoardPatchInput[] = []
     const fullClient = createFakeTendClient({ status: "ready" } as never, {
       patchBoard: (input) => {
@@ -974,9 +1028,24 @@ describe("the Board", () => {
     const sheet = again.getByRole("img", { name: "pr:3075" })
     drawRect(again, sheet)
     expect((await again.findByRole("status")).textContent).toBe('The context "prs" already holds 8 boards; drop one before drawing a new one.')
-    expect(full).toHaveLength(2)
+    expect(full).toHaveLength(1)
     /* The refusal drops the pending paint. */
     expect(sheet.querySelector("[data-shape]")).toBeNull()
+  })
+
+  test("an uncertain create transport failure does not send a plain retry", async () => {
+    const sent: BoardPatchInput[] = []
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        sent.push(input)
+        return Promise.reject(new Error("socket unavailable"))
+      },
+    })
+    const view = render(<BoardCanvas client={client} address={{ context: "prs" }} contexts={[{ ...prs, boards: {} }]} initialBoardId="pr:3075" />)
+    drawRect(view, view.getByRole("img", { name: "pr:3075" }))
+    expect((await view.findByRole("status")).textContent).toBe("socket unavailable")
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toHaveProperty("create", true)
   })
 
   test("the board opens in Select, V pressed (BD-04); a rectangle is one add and Escape returns to select", async () => {

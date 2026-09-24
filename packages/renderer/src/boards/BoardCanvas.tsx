@@ -1697,7 +1697,9 @@ export function BoardCanvas({
   const [tool, setTool] = useState<Tool>("select")
   const [color, setColor] = useState<BoardColor>("ink")
   const [gesture, setGesture] = useState<Gesture>(IDLE)
-  const [pending, setPending] = useState<readonly (PendingPatch & { readonly startAccepted?: true })[]>([])
+  const [pending, setPending] = useState<readonly PendingPatch[]>([])
+  const startsInFlight = useRef(new Map<string, Promise<void>>())
+  const pendingAnswers = useRef(new Map<string, Promise<void>>())
   /* The snapshot answers the hand: an entry the board's revision has
      reached falls away, and a board the snapshot no longer holds takes its
      entries with it — so the next stroke on its id starts it again. */
@@ -1706,11 +1708,7 @@ export function BoardCanvas({
     const before = lastBoards.current
     lastBoards.current = boards
     setPending((held) => {
-      /* A successful start can disappear before its board was ever shown:
-         another hand may have dropped it in the same snapshot interval. */
-      const absentAfterStart = new Set(held.filter((entry) => entry.startAccepted && boardFrom(boards, entry.board) === undefined).map((entry) => entry.board))
       const kept = held.filter((entry) => {
-        if (absentAfterStart.has(entry.board)) return false
         const stored = boardFrom(boards, entry.board)
         return stored === undefined ? boardFrom(before, entry.board) === undefined : entry.revision > stored.revision
       })
@@ -1989,25 +1987,79 @@ export function BoardCanvas({
     const request = { ...selector, board: onBoard, ops: sent }
     /* The first stroke on a wanted board that is not drawn yet starts it;
        every later patch names a board that exists, or one a stroke of ours
-       is starting. A refused start is sent once more as a plain stroke —
-       another hand may have started the board since — and the start's
-       refusal stands when that is refused too. */
+       is starting. An explicit already-held refusal is sent once more as
+       a plain stroke — another hand may have started the board since.
+       Transport failures and other refusals are not retried. */
     const starting = standing === undefined && inFlight.length === 0
-    let startAccepted = false
-    const answer = starting
-      ? client.patchBoard({ ...request, create: true }).then((result) => {
-          startAccepted = true
-          return result
-        }).catch((refusal: unknown) =>
-          client.patchBoard(request).catch(() => {
-            throw refusal
-          }),
-        )
-      : client.patchBoard(request)
+    const unknownBoard = (error: unknown): boolean =>
+      error instanceof Error && error.message.includes(`holds no board ${JSON.stringify(onBoard)}`)
+    const alreadyBoard = (error: unknown): boolean =>
+      error instanceof Error && error.message.includes(`already holds a board ${JSON.stringify(onBoard)}`)
+    const trackStart = (answer: Promise<void>): Promise<void> => {
+      startsInFlight.current.set(onBoard, answer)
+      void answer.then(
+        () => { if (startsInFlight.current.get(onBoard) === answer) startsInFlight.current.delete(onBoard) },
+        () => { if (startsInFlight.current.get(onBoard) === answer) startsInFlight.current.delete(onBoard) },
+      )
+      return answer
+    }
+    let restarted = false
+    const patchHeld = async (): Promise<void> => {
+      try {
+        await client.patchBoard(request)
+      } catch (refusal) {
+        if (standing !== undefined || !unknownBoard(refusal)) throw refusal
+        /* The first create may still be in flight. Its answer decides
+           whether this plain patch can be retried on that new board. */
+        const first = startsInFlight.current.get(onBoard)
+        if (first !== undefined) {
+          await first.catch(() => {})
+          try {
+            await client.patchBoard(request)
+            return
+          } catch (again) {
+            if (!unknownBoard(again)) throw again
+          }
+        }
+        /* Only the daemon's explicit unknown-board refusal authorizes a
+           new create. An unrelated absent snapshot cannot tell us this. */
+        let created = false
+        await trackStart(client.patchBoard({ ...request, create: true })
+          .then(() => { created = true })
+          .catch((createRefusal: unknown) => alreadyBoard(createRefusal)
+            ? client.patchBoard(request).catch(() => { throw createRefusal })
+            : Promise.reject(createRefusal)))
+        restarted = created
+      }
+    }
+    const send = (): Promise<void> => starting
+      ? trackStart(client.patchBoard({ ...request, create: true }).catch((refusal: unknown) =>
+          alreadyBoard(refusal)
+            ? client.patchBoard(request).catch(() => { throw refusal })
+            : Promise.reject(refusal),
+        ))
+      : patchHeld()
+    /* Wanted-board strokes remain in wire order until the daemon shows a
+       board. This also keeps a retrying create ahead of later plain ops. */
+    const prior = standing === undefined ? pendingAnswers.current.get(onBoard) : undefined
+    const answer = prior === undefined ? send() : prior.catch(() => {}).then(send)
+    pendingAnswers.current.set(onBoard, answer)
+    void answer.then(
+      () => { if (pendingAnswers.current.get(onBoard) === answer) pendingAnswers.current.delete(onBoard) },
+      () => { if (pendingAnswers.current.get(onBoard) === answer) pendingAnswers.current.delete(onBoard) },
+    )
     answer
       .then(() => {
-        if (startAccepted) {
-          setPending((held) => held.map((candidate) => candidate === entry ? { ...candidate, startAccepted: true } : candidate))
+        if (restarted) {
+          /* The old optimistic strokes belonged to the dropped board.
+             The retry and any later queued strokes start at revision one. */
+          setPending((held) => {
+            const from = held.indexOf(entry)
+            if (from < 0) return held
+            let revision = 0
+            return held.filter((candidate, index) => candidate.board !== onBoard || index >= from)
+              .map((candidate) => candidate.board === onBoard ? { ...candidate, revision: ++revision } : candidate)
+          })
         }
         if (ops.some((op) => op.op === "drop")) {
           onDropped?.(onBoard)
