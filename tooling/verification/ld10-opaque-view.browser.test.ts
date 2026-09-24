@@ -4,14 +4,25 @@ import { chromium } from "playwright"
 const browserProof = process.env.TEND_LD10_BROWSER_PROOF === "1" ? test : test.skip
 
 browserProof("a machine view in an opaque frame cannot use the phone key for home or peer", async () => {
+  const built = await Bun.build({
+    entrypoints: [new URL("../../packages/renderer/src/contexts/isolated-view-bridge.ts", import.meta.url).pathname],
+    target: "browser",
+  })
+  expect(built.success).toBe(true)
+  const bridgeSource = await built.outputs[0]!.text()
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
     await page.route("https://phone.test/**", (route) => route.fulfill({
       status: 200, contentType: "text/html", body: "<!doctype html><title>Trusted phone</title><body></body>",
     }))
+    await page.route("https://phone.test/bridge.js", (route) => route.fulfill({
+      status: 200, contentType: "text/javascript", body: bridgeSource,
+    }))
     await page.goto("https://phone.test/")
     await page.evaluate(async () => {
+      const browserModule = "/bridge.js"
+      const bridge = await import(browserModule) as typeof import("../../packages/renderer/src/contexts/isolated-view-bridge")
       const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])
       await new Promise<void>((resolve, reject) => {
         const opening = indexedDB.open("tend-phone-vault", 1)
@@ -26,6 +37,13 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
       })
       const frame = document.createElement("iframe")
       frame.setAttribute("sandbox", "allow-scripts")
+      const calls: unknown[] = []
+      let acted!: () => void
+      const actionResult = new Promise<void>((resolve) => { acted = resolve })
+      ;(window as Window & { bridgeCalls?: Promise<unknown[]> }).bridgeCalls = actionResult.then(() => calls)
+      frame.onload = () => { bridge.openIsolatedViewChannel(frame, "workers", async (context, action, input) => {
+        calls.push({ context, action, input }); acted(); return { accepted: true }
+      }) }
       ;(window as Window & { isolationResult?: Promise<Record<string, unknown>> }).isolationResult =
         new Promise((resolve) => window.addEventListener("message", (event) => {
           if (event.data?.kind === "isolation-result") resolve(event.data)
@@ -36,11 +54,20 @@ browserProof("a machine view in an opaque frame cannot use the phone key for hom
         try { void parent.indexedDB; } catch (error) { parentVault = error.name; }
         parent.postMessage({ kind: "isolation-result", origin: location.origin, vault, parentVault,
           attemptedAudience: ["home.home-seal", "peer.peer-seal"] }, "*");
+        addEventListener("message", (event) => {
+          if (event.data?.kind !== "tend-isolated-view-port" || !event.ports[0]) return;
+          const port = event.ports[0];
+          port.postMessage({ kind: "sign", audience: "home.home-seal", nonce: "stolen" });
+          port.postMessage({ kind: "sign", audience: "peer.peer-seal", nonce: "stolen" });
+          port.postMessage({ kind: "action", id: 1, name: "fix", input: { pr: 42 } });
+        });
       <\/script>`
       document.body.append(frame)
     })
     const result = await page.evaluate(() => (window as Window & { isolationResult?: Promise<Record<string, unknown>> }).isolationResult!)
+    const calls = await page.evaluate(() => (window as Window & { bridgeCalls?: Promise<unknown[]> }).bridgeCalls!)
     expect(result).toMatchObject({ origin: "null", vault: "SecurityError", parentVault: "SecurityError", attemptedAudience: ["home.home-seal", "peer.peer-seal"] })
+    expect(calls).toEqual([{ context: "workers", action: "fix", input: { pr: 42 } }])
   } finally {
     await browser.close()
   }
