@@ -1,0 +1,29 @@
+2026-09-24T06:03:52.732Z relay listening on 127.0.0.1:44359
+2026-09-24T06:03:54.989Z home daemon up (pid 4433, local)
+2026-09-24T06:03:55.013Z home id awrgvkdapukkcytwddvqhqf5mf, seal fingerprint nx73rqfdfltjmhdkm7f2g7zi35th2l3a, relay connected
+2026-09-24T06:03:55.094Z door on http://127.0.0.1:39023/
+2026-09-24T06:03:55.118Z door line -> home (stamps home.nx73rqfdfltjmhdkm7f2g7zi35th2l3a)
+2026-09-24T06:03:55.118Z control on 127.0.0.1:39235
+2026-09-24T06:04:04.718Z machine daemon up (pid 5283, machine tend@devbox.test)
+2026-09-24T06:04:07.730Z machine daemon: route pm65ozjenmx3m5ilr2qxicnm2a, seal fingerprint o4wprrinnmvbv4lqkxsmas2zyy55ijiv, 1 key-holding device(s) copied
+2026-09-24T06:04:07.778Z door line -> machine (stamps pm65ozjenmx3m5ilr2qxicnm2a.o4wprrinnmvbv4lqkxsmas2zyy55ijiv)
+2026-09-24T06:04:12.223Z door line -> home (stamps home.nx73rqfdfltjmhdkm7f2g7zi35th2l3a)
+2026-09-24T06:04:13.519Z door line -> machine (a door from before LD-10a: stamps no audience)
+2026-09-24T06:04:15.960Z door line -> machine (stamps pm65ozjenmx3m5ilr2qxicnm2a.o4wprrinnmvbv4lqkxsmas2zyy55ijiv)
+
+door session log:
+2026-09-24T06:03:58.778Z home GET /v1/session/nonce -> 200 [tend-line-audience: home.nx73rqfdfltjmhdkm7f2g7zi35th2l3a]
+2026-09-24T06:03:58.815Z home POST /v1/session -> 200
+2026-09-24T06:04:07.990Z machine GET /v1/session/nonce -> 200 [tend-line-audience: pm65ozjenmx3m5ilr2qxicnm2a.o4wprrinnmvbv4lqkxsmas2zyy55ijiv]
+2026-09-24T06:04:08.069Z machine POST /v1/session -> 200
+2026-09-24T06:04:10.963Z machine GET /v1/session/nonce -> 200 [tend-line-audience: pm65ozjenmx3m5ilr2qxicnm2a.o4wprrinnmvbv4lqkxsmas2zyy55ijiv]
+2026-09-24T06:04:10.988Z machine POST /v1/session -> 403
+2026-09-24T06:04:11.022Z machine GET /v1/session/nonce -> 200 [tend-line-audience: pm65ozjenmx3m5ilr2qxicnm2a.o4wprrinnmvbv4lqkxsmas2zyy55ijiv]
+2026-09-24T06:04:11.055Z machine POST /v1/session -> 200
+2026-09-24T06:04:12.330Z home GET /v1/session/nonce -> 200 [tend-line-audience: home.nx73rqfdfltjmhdkm7f2g7zi35th2l3a]
+2026-09-24T06:04:12.344Z home POST /v1/session -> 403
+2026-09-24T06:04:12.353Z home GET /v1/session/nonce -> 200 [tend-line-audience: home.nx73rqfdfltjmhdkm7f2g7zi35th2l3a]
+2026-09-24T06:04:12.365Z home POST /v1/session -> 200
+2026-09-24T06:04:13.631Z machine GET /v1/session/nonce -> 200 [tend-line-audience: (none)]
+2026-09-24T06:04:16.273Z machine GET /v1/session/nonce -> 200 [tend-line-audience: pm65ozjenmx3m5ilr2qxicnm2a.o4wprrinnmvbv4lqkxsmas2zyy55ijiv]
+2026-09-24T06:04:16.292Z machine POST /v1/session -> 200

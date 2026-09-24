@@ -1,0 +1,146 @@
+$ git -C /home/user/wt-ci-main log --oneline -1   # detached origin/main
+53cfb005 docs(day): evidence for A2a
+$ mkdir -p tests/acceptance/phone && cp <branch>/tests/acceptance/phone/audience-binding.test.ts tests/acceptance/phone/
+$ bun test tests/acceptance/phone/audience-binding.test.ts
+bun test v1.4.2 (744846f84)
+2026-09-24T05:58:55.170Z info  The relay link is up: ws://127.0.0.1:43039/hosts (build 0.0.1-alpha.46, doors hosts, pipe).
+2026-09-24T05:58:55.193Z info  The relay link is up: ws://127.0.0.1:43039/hosts (build 0.0.1-alpha.46, doors hosts, pipe).
+2026-09-24T05:58:55.207Z info  The relay link is up: ws://127.0.0.1:43039/hosts (build 0.0.1-alpha.46, doors hosts, pipe).
+
+tests/acceptance/phone/audience-binding.test.ts:
+209 |     for (const named of routes) {
+210 |       const nonce = await nonceFrom(target.line)
+211 |       const proof = await credential.prove(device, { nonce, audience: named.audience })
+212 |       const answer = await offer(target.line, proof)
+213 |       if (named === target) {
+214 |         expect({ target: target.name, named: named.name, status: answer.status }).toEqual({ target: target.name, named: named.name, status: 200 })
+                                                                                        ^
+error: expect(received).toEqual(expected)
+
+@@ -2,3 +2,3 @@
+    "named": "home",
+-   "status": 200,
++   "status": 400,
+    "target": "home",
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/home/user/wt-ci-main/tests/acceptance/phone/audience-binding.test.ts:214:83)
+(fail) a proof opens only the route it names: the home's and A's are refused by B and by the home, and each opens its own [20.42ms]
+228 |         { route: target.audience.route, fingerprint: other.audience.fingerprint },
+229 |         { route: other.audience.route, fingerprint: target.audience.fingerprint },
+230 |       ]) {
+231 |         const proof = await credential.prove(device, { nonce: await nonceFrom(target.line), audience })
+232 |         const answer = await offer(target.line, proof)
+233 |         expect({ target: target.name, audience, status: answer.status }).toEqual({ target: target.name, audience, status: 403 })
+                                                                               ^
+error: expect(received).toEqual(expected)
+
+@@ -5,3 +5,3 @@
+    },
+-   "status": 403,
++   "status": 400,
+    "target": "home",
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/home/user/wt-ci-main/tests/acceptance/phone/audience-binding.test.ts:233:74)
+(fail) a route's name with another route's seal, or another route's name with this seal, opens nothing [9.15ms]
+254 |   const relayedByB: FetchLike = async (path, init) => {
+255 |     const toHome = doorOver(home.line, machineB.stamp)
+256 |     return toHome(path, init)
+257 |   }
+258 |   const outcome = await createSessionPort({ fetch: relayedByB, credential, device }).open()
+259 |   expect(outcome).toEqual({ kind: "refused" })
+                        ^
+error: expect(received).toEqual(expected)
+
+  {
+-   "kind": "refused",
++   "expiresAt": 1790233135288,
++   "kind": "opened",
+  }
+
+- Expected  - 1
++ Received  + 2
+
+      at <anonymous> (/home/user/wt-ci-main/tests/acceptance/phone/audience-binding.test.ts:259:19)
+(fail) the honest app on B's line signs for B, so a home nonce B's gateway relays opens nothing at home [17.46ms]
+268 |       headers: Object.fromEntries(new Headers(init?.headers)),
+269 |       ...(typeof init?.body === "string" ? { body: init.body } : {}),
+270 |     })
+271 |     return new Response(carried.body, { status: carried.status, headers: carried.headers })
+272 |   }
+273 |   expect(await createSessionPort({ fetch: oldDoor, credential, device }).open()).toEqual({ kind: "outdated" })
+                                                                                       ^
+error: expect(received).toEqual(expected)
+
+  {
+-   "kind": "outdated",
++   "expiresAt": 1790233135306,
++   "kind": "opened",
+  }
+
+- Expected  - 1
++ Received  + 2
+
+      at <anonymous> (/home/user/wt-ci-main/tests/acceptance/phone/audience-binding.test.ts:273:82)
+(fail) a door too old to name an audience: the page signs nothing, says the app is out of date, and keeps its key [6.15ms]
+289 |       ),
+290 |     ).toString("base64url")
+291 |     const answer = await offer(route.line, { kind: "signature", nonce, ts, signature })
+292 |     /* 426, not 401 or 403: a page from before the audience reads it as a
+293 |        dropped line, never as an unpaired device, so it forgets nothing. */
+294 |     expect({ route: route.name, status: answer.status }).toEqual({ route: route.name, status: 426 })
+                                                               ^
+error: expect(received).toEqual(expected)
+
+@@ -2,3 +2,3 @@
+    "route": "home",
+-   "status": 426,
++   "status": 200,
+  }
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/home/user/wt-ci-main/tests/acceptance/phone/audience-binding.test.ts:294:58)
+(fail) a version 1 proof is refused as outdated on every route, and the phone keeps its key [7.51ms]
+309 |     const bearer = await route.line.fetch("/v1/rpc/anything", { headers: { authorization: `Bearer ${LAN_SECRET}` } })
+310 |     if (route === home) {
+311 |       expect({ route: route.name, session: session.status, bearer: bearer.status }).toEqual({ route: "home", session: 200, bearer: 200 })
+312 |       expect(await bearer.json()).toMatchObject({ route: "home", deviceId: LAN_PHONE })
+313 |     } else {
+314 |       expect({ route: route.name, session: session.status, bearer: bearer.status }).toEqual({ route: route.name, session: 403, bearer: 401 })
+                                                                                          ^
+error: expect(received).toEqual(expected)
+
+  {
+-   "bearer": 401,
++   "bearer": 200,
+    "route": "A",
+-   "session": 403,
++   "session": 200,
+  }
+
+- Expected  - 2
++ Received  + 2
+
+      at <anonymous> (/home/user/wt-ci-main/tests/acceptance/phone/audience-binding.test.ts:314:85)
+(fail) a device secret opens the home's route and no machine's, as a proof or as a bearer [17.42ms]
+
+ 2 pass
+ 6 fail
+ 15 expect() calls
+Ran 8 tests across 1 file. [824.00ms]
+$ bun test tests/acceptance/phone/audience-binding.test.ts --reporter=junit   # one line per test
+(pass) three routes, three seals, one phone key
+(fail) a proof opens only the route it names: the home's and A's are refused by B and by the home, and each opens its own
+(fail) a route's name with another route's seal, or another route's name with this seal, opens nothing
+(pass) the page's own session port opens each route through the door that pinned it
+(fail) the honest app on B's line signs for B, so a home nonce B's gateway relays opens nothing at home
+(fail) a door too old to name an audience: the page signs nothing, says the app is out of date, and keeps its key
+(fail) a version 1 proof is refused as outdated on every route, and the phone keeps its key
+(fail) a device secret opens the home's route and no machine's, as a proof or as a bearer

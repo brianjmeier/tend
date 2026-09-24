@@ -1,0 +1,63 @@
+$ cd native/tend-shell && CARGO_TARGET_DIR=$PWD/../../.cache/cargo cargo test --test fault_harness --test interop   # the CI job, as written
+error: failed to run custom build command for `gdk-sys v0.18.2`
+  The system library `gdk-3.0` required by crate `gdk-sys` was not found.
+warning: build failed, waiting for other jobs to finish...
+#   plain origin/main stops at the same line: the sandbox has no GTK development files (gdk-3.0).
+
+$ # So the same sources run from a tauri-free copy of the crate: connection/ and tests/ symlinked,
+$ # mod.rs with tauri::Url -> url::Url and the #[tauri::command] entry points dropped.
+$ cargo test --manifest-path .cache/native-harness-ld10a/Cargo.toml --lib --test interop --test fault_harness
+     Running unittests src/lib.rs (.cache/cargo-harness/debug/deps/tend_native-13e3f82c25120367)
+test connection::line::tests::a_keeper_reads_reconnecting_before_its_first_dial_and_exhausted_once_retired ... ok
+test connection::line::tests::a_line_error_names_the_failure_reason_the_state_shows ... ok
+test connection::line::tests::a_flight_admitted_between_two_ends_is_failed_with_the_first_reason ... ok
+test connection::line::tests::missed_pings_count_only_once_the_peer_has_ever_answered_one ... ok
+test connection::line::tests::control_heads_match_the_cross_language_vectors ... ok
+test connection::line::tests::every_wait_on_the_home_has_a_deadline_and_the_parked_call_names_its_own ... ok
+test connection::line::tests::the_first_recorded_end_stands_and_fails_every_flight_once ... ok
+test connection::proxy::tests::session_cookie_is_bounded_expiring_and_never_a_browser_supplied_token ... ok
+test connection::line::tests::unanswered_pings_beside_a_request_nobody_answered_are_a_dead_line_even_without_a_pong ... ok
+test connection::seal::tests::a_fingerprint_is_32_letters ... ok
+test connection::seal::tests::a_welcome_of_the_wrong_shape_is_refused ... ok
+test connection::seal::tests::base32_round_trips_and_refuses_strangers ... ok
+test connection::seal::tests::plain_frames_match_the_cross_language_vectors ... ok
+test connection::seal::tests::plain_frames_are_kinded ... ok
+test connection::state::tests::every_case_decodes_encodes_and_describes_as_the_table_says ... ok
+test connection::state::tests::the_default_policy_is_five_seconds_and_four_misses ... ok
+test connection::tests::durable_origins_refuse_missing_known_corrupt_and_oversized_evidence ... ok
+test connection::tests::home_and_machine_share_only_their_derived_installation_origin ... ok
+test connection::tests::durable_origins_preserve_crash_or_unknown_evidence_without_more_staging ... ok
+test connection::tests::only_the_native_observed_bundled_launcher_may_switch_credential_origins ... ok
+test request_limits::tests::only_upload_posts_receive_the_file_bound ... ok
+test connection::tests::the_audience_is_the_route_the_lines_serve_and_their_pinned_seal ... ok
+test connection::seal::tests::a_rust_home_welcomes_a_rust_phone_and_both_directions_count_from_zero ... ok
+test connection::line::tests::a_poisoned_pending_map_still_serves_later_requests ... ok
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+     Running tests/fault_harness.rs (.cache/cargo-harness/debug/deps/fault_harness-5b41e50fba5eadc8)
+test a_dropped_socket_fails_the_request_in_flight_names_the_drop_and_the_next_request_redials ... ok
+test a_door_that_moved_is_found_at_its_next_address_on_the_next_request ... ok
+test a_body_that_falls_silent_ends_at_the_idle_bound_and_the_home_is_told_to_stop ... ok
+test a_head_that_never_comes_ends_at_the_deadline_and_the_line_carries_on ... ok
+test a_door_that_never_says_welcome_is_a_deadline_failure_the_state_names_while_dialing_and_after ... ok
+test a_home_that_stops_answering_pings_reads_missed_heartbeats_then_dead_at_the_policys_count ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+     Running tests/interop.rs (.cache/cargo-harness/debug/deps/interop-c51ce66c720b16b1)
+test a_head_that_never_comes_is_answered_504_and_the_line_carries_on ... ok
+test a_body_silent_past_the_idle_bound_ends_and_the_home_is_told_to_stop ... ok
+test a_retired_keeper_cannot_redial_its_previous_home ... ok
+test a_webview_that_stops_reading_stops_the_home ... ok
+test a_wrong_fingerprint_is_refused_with_the_seals_code ... ok
+test a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses ... ok
+test native_origin_browser_fixture ... ignored, launched explicitly by the isolated browser acceptance fixture
+test closing_the_door_retires_an_already_accepted_keep_alive_socket ... ok
+test native_sessions_require_the_endpoint_browser_gate_and_switch_drains_it ... ok
+test saved_native_origin_refuses_occupied_ports_and_changed_evidence_without_fallback ... ok
+test requests_that_find_the_line_dead_share_one_dial ... ok
+test an_answer_nobody_reads_is_dropped_and_the_line_carries_on ... ok
+test telemetry_context_crosses_the_native_seal ... ok
+test the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_machine_serves ... ok
+test the_shell_reaches_the_daemons_door_through_the_seal ... ok
+test the_door_redials_a_dropped_line_on_the_next_request ... ok
+test the_native_proxy_carries_uploads_and_bounds_ordinary_bodies ... ok
+test a_large_answer_crosses_the_seal_whole ... ok
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 28.65s

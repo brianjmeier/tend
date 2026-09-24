@@ -1,0 +1,21 @@
+$ git -C /home/user/wt-ld10a log --oneline -1   # the branch
+ebad2d07 refactor(phone): share the outdated sentence, fingerprint check and refusal
+$ bun test tests/acceptance/phone/audience-binding.test.ts
+bun test v1.4.2 (744846f84)
+2026-09-24T05:59:08.981Z info  The relay link is up: ws://127.0.0.1:36807/hosts (build 0.0.1-alpha.46, doors hosts, pipe).
+2026-09-24T05:59:09.015Z info  The relay link is up: ws://127.0.0.1:36807/hosts (build 0.0.1-alpha.46, doors hosts, pipe).
+2026-09-24T05:59:09.031Z info  The relay link is up: ws://127.0.0.1:36807/hosts (build 0.0.1-alpha.46, doors hosts, pipe).
+
+ 8 pass
+ 0 fail
+ 90 expect() calls
+Ran 8 tests across 1 file. [1366.00ms]
+$ bun test tests/acceptance/phone/audience-binding.test.ts --reporter=junit   # one line per test
+(pass) three routes, three seals, one phone key
+(pass) a proof opens only the route it names: the home's and A's are refused by B and by the home, and each opens its own
+(pass) a route's name with another route's seal, or another route's name with this seal, opens nothing
+(pass) the page's own session port opens each route through the door that pinned it
+(pass) the honest app on B's line signs for B, so a home nonce B's gateway relays opens nothing at home
+(pass) a door too old to name an audience: the page signs nothing, says the app is out of date, and keeps its key
+(pass) a version 1 proof is refused as outdated on every route, and the phone keeps its key
+(pass) a device secret opens the home's route and no machine's, as a proof or as a bearer

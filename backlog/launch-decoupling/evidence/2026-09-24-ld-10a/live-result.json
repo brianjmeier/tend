@@ -1,0 +1,21 @@
+{
+  "results": {
+    "home: paired and signed in (key proof names home)": "pass",
+    "devices": {
+      "home": [
+        {
+          "id": "0595260a-a77f-4795-8b85-3264d44ed4b6",
+          "name": "Device",
+          "kind": "publicKey"
+        }
+      ]
+    },
+    "machine route: signed in with the same key (proof names the route)": "pass",
+    "machine line: home proof": "{\"cross\":[403,\"session-refused\"],\"own\":[200,\"\"]}",
+    "home line: machine proof": "{\"cross\":[403,\"session-refused\"],\"own\":[200,\"\"]}",
+    "old door: the app asks for an update, never a code": "pass",
+    "key kept after outdated": true,
+    "after update: the same key signs in again, no re-pairing": "pass"
+  },
+  "problems": []
+}

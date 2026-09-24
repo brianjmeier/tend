@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-route proof</title>
+<style>
+  :root { --paper: #f7f5f0; --ink: #1d1c1a; --muted: #6b675f; --card: #ffffff; --line: #e2ddd3; --ok: #1f7a45; --no: #b3261e; --code: #f0ece4; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #161513; --ink: #eeeae3; --muted: #a39e94; --card: #201f1c; --line: #34322d; --ok: #5cc98a; --no: #ff8a80; --code: #2a2825; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 18px 16px 28px; }
+  .tag { display: inline-block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+  h1 { font-size: 21px; margin: 10px 0 4px; }
+  p.lede { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; margin: 0 0 12px; }
+  .card h2 { font-size: 15px; margin: 0 0 6px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin: 3px 0; }
+  .row span:first-child { color: var(--muted); flex: none; }
+  .row code { white-space: nowrap; }
+  code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border-radius: 6px; padding: 1px 5px; word-break: break-all; }
+  .verdict { font-weight: 650; font-size: 16px; margin-top: 8px; }
+  .ok { color: var(--ok); } .no { color: var(--no); }
+</style>
+</head>
+<body>
+<span class="tag">LD-10a live harness page · not part of Tend</span>
+<h1>A proof for another route</h1>
+<p class="lede">Same origin and same device key as the Tend page. It asks the current line for a nonce, then signs one proof naming another route and one naming the line's own route.</p>
+<div id="out"><div class="card">Working…</div></div>
+<script type="module">
+const q = new URLSearchParams(location.search)
+const out = document.getElementById("out")
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+const short = (s) => s.length > 14 ? `${s.slice(0, 8)}…${s.slice(-4)}` : s
+const loadKey = (deviceId) => new Promise((resolve, reject) => {
+  const open = indexedDB.open("tend-device", 1)
+  open.onerror = () => reject(open.error)
+  open.onsuccess = () => {
+    const get = open.result.transaction("keys", "readonly").objectStore("keys").get(deviceId)
+    get.onsuccess = () => resolve(get.result)
+    get.onerror = () => reject(get.error)
+  }
+})
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const attempt = async (deviceId, pair, name) => {
+  const challenge = await fetch("/v1/session/nonce", { credentials: "include" })
+  const stamped = challenge.headers.get("tend-line-audience")
+  const { nonce } = await challenge.json()
+  const [lineRoute, lineFingerprint] = stamped.split(".")
+  const other = lineRoute === "home" ? { route: q.get("route"), fingerprint: q.get("mfp") } : { route: "home", fingerprint: q.get("hfp") }
+  const audience = name === "cross" ? other : { route: lineRoute, fingerprint: lineFingerprint }
+  const ts = Date.now()
+  const message = `tend-session/2.${nonce}.${deviceId}.${ts}.${audience.route}.${audience.fingerprint}`
+  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(message))
+  const response = await fetch("/v1/session", {
+    method: "POST", credentials: "include", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId, proof: { kind: "signature", version: 2, nonce, ts, route: audience.route, fingerprint: audience.fingerprint, signature: b64url(signature) } }),
+  })
+  const text = await response.text()
+  let code = ""
+  try { code = JSON.parse(text)?.error?.code ?? "" } catch {}
+  return { stamped, lineRoute, audience, status: response.status, code }
+}
+const card = (title, r) => `
+  <div class="card">
+    <h2>${esc(title)}</h2>
+    <div class="row"><span>Line (door stamp)</span><code>${esc(r.lineRoute === "home" ? "home" : short(r.lineRoute))}.${esc(short(r.stamped.split(".")[1]))}</code></div>
+    <div class="row"><span>Proof names</span><code>${esc(r.audience.route === "home" ? "home" : short(r.audience.route))}.${esc(short(r.audience.fingerprint))}</code></div>
+    <div class="row"><span>POST /v1/session</span><code>${r.status}${r.code ? ` ${esc(r.code)}` : ""}</code></div>
+    <div class="verdict ${r.status === 200 ? "ok" : "no"}">${r.status === 200 ? "Opened: the proof names this line" : "Refused: the proof names another route"}</div>
+  </div>`
+try {
+  const device = JSON.parse(localStorage.getItem("tend.device"))
+  const pair = await loadKey(device.deviceId)
+  if (!pair) throw new Error("no key in this origin")
+  const cross = await attempt(device.deviceId, pair, "cross")
+  const own = await attempt(device.deviceId, pair, "own")
+  out.innerHTML = `
+    <div class="card"><div class="row"><span>Device</span><code>${esc(device.deviceId)}</code></div>
+    <div class="row"><span>Key</span><code>${esc(pair.privateKey.algorithm.name)} ${esc(pair.privateKey.algorithm.namedCurve)}, extractable: ${pair.privateKey.extractable}</code></div></div>
+    ${card("1 · Proof made for the other route", cross)}
+    ${card("2 · Proof made for this line's route", own)}`
+  document.body.dataset.done = JSON.stringify({ cross: [cross.status, cross.code], own: [own.status, own.code] })
+} catch (error) {
+  out.innerHTML = `<div class="card no">${esc(error)}</div>`
+  document.body.dataset.done = "error"
+}
+</script>
+</body>
+</html>
