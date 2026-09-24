@@ -60,8 +60,10 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   if (missing !== undefined) return { missing, violations: [], modules: 0 }
   const sourceSet = new Set(sources)
   const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
+  // Diagram syntax belongs to the renderer's lazy loader, including Mermaid's
+  // own scoped packages. Other modules carry the source as bounded text.
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
-  const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/")
+  const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/") || specifier.startsWith("@mermaid-js/")
   const violations: string[] = []
   const graph = new Map<string, string[]>()
   for (const file of [...sources, ...runtimeOnly]) {

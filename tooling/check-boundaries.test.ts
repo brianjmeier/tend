@@ -242,6 +242,8 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
     "packages/boards/src/board-mermaid.ts": `import type { MermaidConfig } from "mermaid/dist/config.type"\nexport type Config = MermaidConfig\n`,
     "packages/kit/src/board-authoring/board-actions.ts": `export const load = () => import("mermaid")\n`,
     "packages/renderer/src/boards/BoardCanvas.tsx": `export const load = () => import("mermaid")\n`,
+    /* Mermaid's own packages are Mermaid: its parser is as much of it as the renderer. */
+    "packages/tend/src/diagram-parse.ts": `import { parse } from "@mermaid-js/parser"\nexport const read = parse\n`,
     "examples/contexts/workers/diagram.ts": `const mermaid = require("mermaid")\nexport const draw = mermaid\n`,
     "packages/renderer/src/boards/mermaid-render.ts": `export const loadMermaid = async () => (await import("mermaid")).default\n`,
     /* Another package whose name only begins with the word is its own. */
@@ -254,5 +256,6 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
     "packages/boards/src/board-mermaid.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid/dist/config.type",
     "packages/kit/src/board-authoring/board-actions.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
     "packages/renderer/src/boards/BoardCanvas.tsx: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+    "packages/tend/src/diagram-parse.ts: only packages/renderer/src/boards/mermaid-render.ts may import @mermaid-js/parser",
   ])
 })
