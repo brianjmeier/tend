@@ -7,10 +7,10 @@ import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPA
 import { matchesOf, type Pick } from "./names";
 import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnTarget, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail — live: its on stop asks the daemon to turn AFK on, its off stop is Back — ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; Wrap up now asks the daemon as the band's pill does; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge by the pointer's travel, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it carrying its own two edges, the band's none (`page.ts`); one dragged or resized out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Across both lanes at the Wrap up time stands its band: the time, the headline the daemon wrote, a worded pill with the moon (⌘⇧W too), and ⋯ holding Skip tonight, Change the time — the settings sheet again — and the report its story owns. While AFK is on, a band stands above the lanes: since when and what it means, Back as its worded pill, and ⋯ holding what slice 4 fills, each waiting with its reason. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Plan with a worker, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. Beside it stands Log, the record, folded: its chevron opens it in place into one list `time · what` for the day it shows, the filters across its top (the daemon counts each; the choice is the page's own) and the days either side one press away; a line has no lead press, and its ⋯ opens what it refers to — the block or the row selected where it stands, Later opened onto it, the daemon asked nothing. A click on a block, a row or a line only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title, the norths workers proposed under them — ✓ agrees one, its ⋯ holds Edit in place, filing the ticket it suggests and Dismiss — with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail — live: its on stop asks the daemon to turn AFK on, its off stop is Back — ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; Wrap up now asks the daemon as the band's pill does; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge by the pointer's travel, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it carrying its own two edges, the band's none (`page.ts`); one dragged or resized out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Across both lanes at the Wrap up time stands its band: the time, the headline the daemon wrote, a worded pill with the moon (⌘⇧W too), and ⋯ holding Skip tonight, Change the time — the settings sheet again — and the report its story owns. While AFK is on, a band stands above the lanes: since when and what it means, Back as its worded pill, and ⋯ holding what slice 4 fills, each waiting with its reason. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Plan with a worker, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. Beside it stands Log, the record, folded: its chevron opens it in place into one list `time · what` for the day it shows, the filters across its top (the daemon counts each; the choice is the page's own) and the days either side one press away; a line has no lead press, and its ⋯ opens what it refers to — the block or the row selected where it stands, Later opened onto it, the daemon asked nothing. A click on a block, a row or a line only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -238,6 +238,61 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 				</span>
 			</div>
 			<Refusal text={state.failure} />
+		</div>
+	);
+}
+
+const TONE_TEXT: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
+
+/** A north a worker proposed: `Proposed · <scope>` in the eyebrow, the line, when it came and from which block, the ticket it suggests under it, ✓ to agree it and ⋯ — Edit turning the line into its own field in place, prefilled (↵ agrees Brian's words, esc puts the proposal back), the rest asking the daemon for this proposal. */
+function ProposalLine({ proposal, controls }: { readonly proposal: DrawnProposal; readonly controls: Controls }) {
+	const [draft, setDraft] = useState<string | null>(null);
+	const [moreAt, setMoreAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
+	const key = controlKey(proposal.press.action, proposal.id);
+	const run = (action: string, input: Readonly<Record<string, string>> = {}) => controls.run(controlKey(action, proposal.id), action, { id: proposal.id, ...input });
+	const agreeEdited = (text: string) => {
+		setDraft(null);
+		run(proposal.press.action, { line: text.trim() });
+	};
+	const menu: MenuEntry[] = proposal.menu.map((item) => {
+		const entry = { label: item.label, danger: item.danger === true, ...waitingOf(item) };
+		if (item.action === "editProposal") return { ...entry, onSelect: () => setDraft(proposal.line) };
+		return { ...entry, onSelect: () => run(item.action) };
+	});
+	const isEditing = draft !== null;
+	const actions = [proposal.press.action, ...proposal.menu.map((item) => item.action)];
+	return (
+		<div data-proposal={proposal.id} className="border-b border-line px-[10px] py-[6px]">
+			<div className="flex min-h-7 items-center gap-[10px]">
+				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{`Proposed · ${proposal.scope.name}`}</span>
+				{isEditing ? (
+					<input
+						aria-label={`The proposed north for ${proposal.scope.name}`}
+						autoFocus
+						className={cx(FIELD, "flex-1 font-medium")}
+						value={draft}
+						onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
+						onKeyDownCapture={keysOf(() => agreeEdited(draft), () => setDraft(null))}
+						onBlur={() => setDraft(null)}
+					/>
+				) : (
+					<span data-proposal-line="" className="min-w-0 truncate text-row-title font-medium text-ink" title={proposal.line}>{proposal.line}</span>
+				)}
+				{isEditing ? null : <span data-proposal-facts="" className="shrink-0 font-mono text-fact text-muted">{proposal.facts}</span>}
+				<span className="ml-auto flex shrink-0 items-center">
+					<IconButton name={proposal.press.icon} label={proposal.press.label} size={13} box={24} busy={controls.state(key).busy === true} onClick={() => run(proposal.press.action)} />
+					<IconButton name="dots" label="More" size={13} box={24} tone="faint" active={moreAt !== null} onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
+				</span>
+			</div>
+			{proposal.ticket.title === "" ? null : (
+				<div data-proposal-ticket="" className="flex min-h-6 items-center whitespace-pre text-note">
+					<span className="shrink-0 text-muted">{"Ticket · "}</span>
+					<span className="min-w-0 truncate text-ink">{proposal.ticket.title}</span>
+					<span className={cx("shrink-0 whitespace-pre", TONE_TEXT[proposal.ticket.tone])}>{` · ${proposal.ticket.word}`}</span>
+				</div>
+			)}
+			{actions.map((action) => <Refusal key={action} text={controls.state(controlKey(action, proposal.id)).failure} />)}
+			<ContextMenu items={menu} at={moreAt} label={`More on the proposed north for ${proposal.scope.name}`} onClose={() => setMoreAt(null)} />
 		</div>
 	);
 }
@@ -725,6 +780,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]">
 				<div data-norths="" className="mb-2">
 					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
+					{draw.proposals.map((proposal) => <ProposalLine key={proposal.id} proposal={proposal} controls={controls} />)}
 					<AddNorth names={draw.names} controls={controls} />
 				</div>
 				{draw.afk === "on" ? <DoubledBand band={draw.doubled} controls={controls} onMore={(event) => setDoubledAt({ x: event.clientX, y: event.clientY })} /> : null}

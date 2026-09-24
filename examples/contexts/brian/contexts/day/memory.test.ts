@@ -11,7 +11,7 @@ const STATE: State = {
   later: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }],
   log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed", refers: { kind: "north", id: "project:p-tend" } }],
   ran: { "wrap-up": "2026-09-22" },
-  norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 1, history: [{ line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z") }] }],
+  norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 2, history: [{ line: "The first flow.", at: utc("2026-09-22T12:05:00Z") }, { line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z"), proposedBy: "s-notes" }] }],
   approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
   undo: {
     entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-23T17:00:00Z"), end: utc("2026-09-23T18:30:00Z"), reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }] }, focus: { before: [], after: [] } }],
@@ -25,6 +25,7 @@ const STATE: State = {
   focus: [],
   closure: [],
   afk: [],
+  proposals: [{ id: "p-1", scope: { kind: "repo", id: "tend", name: "tend" }, line: "Notes into the intake flow.", proposedBy: "s-notes", block: "b1", at: utc("2026-09-23T13:40:00Z"), ticket: { title: "Fold the notes", filing: "asked", note: "" } }],
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -35,7 +36,7 @@ describe("nothing in the store is a wall-clock string", () => {
       later: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }],
       log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed", refers: { kind: "north", id: "project:p-tend" } }],
       ran: { "wrap-up": "2026-09-22" },
-      norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 1, history: [{ line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z" }] }],
+      norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 2, history: [{ line: "The first flow.", at: "2026-09-22T12:05:00.000Z" }, { line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z", proposedBy: "s-notes" }] }],
       approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
       undo: {
         entries: [{ what: "cut Close the loop 14:00 – 15:30", before: [], after: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: "2026-09-23T17:00:00.000Z", end: "2026-09-23T18:30:00.000Z", reason: "", repository: "" }], later: { before: [], after: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }] }, focus: { before: [], after: [] } }],
@@ -49,6 +50,7 @@ describe("nothing in the store is a wall-clock string", () => {
       focus: [],
       closure: [],
       afk: [],
+      proposals: [{ id: "p-1", scope: { kind: "repo", id: "tend", name: "tend" }, line: "Notes into the intake flow.", proposedBy: "s-notes", block: "b1", at: "2026-09-23T13:40:00.000Z", ticket: { title: "Fold the notes", filing: "asked", note: "" } }],
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
   })

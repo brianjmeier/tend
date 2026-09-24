@@ -1,4 +1,4 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, and every AFK window. Every time in it is an instant; a planning day is a key, never a time. Imports afk, block, focus, later, lib/decode, log, north, start, time and undo. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, and the norths workers proposed that Brian has not yet agreed or dismissed. Every time in it is an instant; a planning day is a key, never a time. Imports afk, block, focus, later, lib/decode, log, north, proposal, start, time and undo. No Tend import; nothing here reaches node.
 
 import { decodeWindow, encodeWindow, type AfkWindow } from "./afk"
 import { decodeName, encodeName, type Block } from "./block"
@@ -7,15 +7,16 @@ import { decodeLaterRow, encodeLaterRow, type LaterRow } from "./later"
 import { decodeLogLine, encodeLogLine, type LogLine } from "./log"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
+import { decodeProposal, encodeProposal, type NorthProposal } from "./proposal"
 import { decodeStart, encodeStart, type WorkerStart } from "./start"
 import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
 import { EMPTY_UNDO, FOCUS_UNTOUCHED, LATER_UNTOUCHED, type Entry, type Last, type Sides, type UndoStack } from "./undo"
 
 export type { Block } from "./block"
 export type { LogLine } from "./log"
-export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[] }
+export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[] }
 
-export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [] }
+export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [] }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -50,6 +51,7 @@ export const encodeState = (state: State) => ({
   focus: state.focus.map(encodeFocus),
   closure: state.closure.map(encodeClosing),
   afk: state.afk.map(encodeWindow),
+  proposals: state.proposals.map(encodeProposal),
 })
 
 const REPOSITORY_AT_MOST = 200
@@ -120,5 +122,6 @@ export const decodeState = (value: unknown): State => {
     focus: listOf(value.focus).map(decodeFocus),
     closure: listOf(value.closure).map(decodeClosing),
     afk: listOf(value.afk).map(decodeWindow),
+    proposals: listOf(value.proposals).map(decodeProposal),
   }
 }

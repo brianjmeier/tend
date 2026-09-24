@@ -51,6 +51,7 @@ const draw: DayDrawLike = {
     { scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 2 },
     { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror Day once Brian says.", agreedLabel: "agreed Sun 20 Sep", revision: 1 },
   ],
+  proposals: [],
   sources: ["Tracker · ONE"],
   names: [
     { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", lead: "Project · Tracker · ONE" },
@@ -358,6 +359,83 @@ describe("the norths under the title", () => {
     const row = q(view, '[data-north="project:p-tend"]').firstElementChild as HTMLElement
     expect(row.firstElementChild?.hasAttribute("data-eyebrow")).toBe(true)
     expect(row.querySelectorAll("svg")).toHaveLength(1)
+  })
+})
+
+describe("a north a worker proposed (A2a)", () => {
+  const PROPOSAL = {
+    id: "p-1", scope: { kind: "project" as const, id: "p-tend", name: "Tend" }, line: "Tidy notes into the intake flow.", facts: "proposed 10:40 · Tidy the notes",
+    ticket: { title: "Fold the intake notes into the flow", word: "suggested", tone: "none" as const },
+    press: { action: "agreeProposal", label: "Agree", icon: "check" as const },
+    menu: [{ label: "Edit", action: "editProposal" }, { label: "File the ticket", action: "fileProposalTicket" }, { label: "Dismiss", action: "dismissProposal", danger: true }],
+  }
+  const proposed: DayDrawLike = { ...draw, proposals: [PROPOSAL] }
+  const moreOf = (row: HTMLElement) => row.querySelector('button[aria-label="More"]') as HTMLElement
+
+  test("stands under the norths, above +: its scope in the eyebrow, the line, when and from where, the ticket it suggests, ✓ as a bare glyph and ⋯", () => {
+    const { view } = mount(proposed)
+    const row = q(view, '[data-proposal="p-1"]')
+    expect(row.closest("[data-norths]")).not.toBeNull()
+    expect(qa(view, "[data-north]").at(-1)!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.compareDocumentPosition(q(view, 'button[aria-label="Add a north"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.querySelector("[data-eyebrow]")?.textContent).toBe("Proposed · Tend")
+    expect(row.querySelector("[data-proposal-line]")?.textContent).toBe("Tidy notes into the intake flow.")
+    expect(row.querySelector("[data-proposal-facts]")?.textContent).toBe("proposed 10:40 · Tidy the notes")
+    expect(row.querySelector("[data-proposal-ticket]")?.textContent).toBe("Ticket · Fold the intake notes into the flow · suggested")
+    const agree = row.querySelector('button[aria-label="Agree"]') as HTMLElement
+    expect(agree.textContent).toBe("")
+    expect(moreOf(row)).not.toBeNull()
+  })
+
+  test("a proposal that suggests no ticket draws no ticket line", () => {
+    const { view } = mount({ ...draw, proposals: [{ ...PROPOSAL, ticket: { title: "", word: "", tone: "none" } }] })
+    expect(q(view, '[data-proposal="p-1"]').querySelector("[data-proposal-ticket]")).toBeNull()
+  })
+
+  test("✓ agrees it; a click on the line dispatches nothing", () => {
+    const { view, dispatched } = mount(proposed)
+    const row = q(view, '[data-proposal="p-1"]')
+    fireEvent.click(row.querySelector("[data-proposal-line]") as HTMLElement)
+    expect(dispatched).toEqual([])
+    fireEvent.click(row.querySelector('button[aria-label="Agree"]') as HTMLElement)
+    expect(dispatched).toEqual([{ action: "agreeProposal", input: { id: "p-1" } }])
+  })
+
+  test("⋯ holds Edit, File the ticket and Dismiss, in that order; Dismiss and File each ask the daemon for this proposal", () => {
+    const { view, dispatched } = mount(proposed)
+    fireEvent.click(moreOf(q(view, '[data-proposal="p-1"]')))
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit", "File the ticket", "Dismiss"])
+    fireEvent.click(view.getByRole("menuitem", { name: "File the ticket" }))
+    fireEvent.click(moreOf(q(view, '[data-proposal="p-1"]')))
+    fireEvent.click(view.getByRole("menuitem", { name: "Dismiss" }))
+    expect(dispatched).toEqual([{ action: "fileProposalTicket", input: { id: "p-1" } }, { action: "dismissProposal", input: { id: "p-1" } }])
+  })
+
+  test("Edit opens the line in place, prefilled; ↵ agrees Brian's words, esc puts the proposal back", () => {
+    const { view, dispatched } = mount(proposed)
+    const row = q(view, '[data-proposal="p-1"]')
+    fireEvent.click(moreOf(row))
+    fireEvent.click(view.getByRole("menuitem", { name: "Edit" }))
+    const field = row.querySelector('input[aria-label="The proposed north for Tend"]') as HTMLInputElement
+    expect(field.value).toBe("Tidy notes into the intake flow.")
+    expect(view.queryAllByRole("dialog")).toHaveLength(0)
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(row.querySelector("input")).toBeNull()
+    expect(dispatched).toEqual([])
+    fireEvent.click(moreOf(row))
+    fireEvent.click(view.getByRole("menuitem", { name: "Edit" }))
+    const again = row.querySelector("input") as HTMLInputElement
+    fireEvent.input(again, { target: { value: "  Notes into the intake flow, then stop. " } })
+    fireEvent.keyDown(again, { key: "Enter" })
+    expect(dispatched).toEqual([{ action: "agreeProposal", input: { id: "p-1", line: "Notes into the intake flow, then stop." } }])
+  })
+
+  test("a ⋯ entry waiting on the daemon is disabled with its reason", () => {
+    const { view } = mount({ ...draw, proposals: [{ ...PROPOSAL, ticket: { ...PROPOSAL.ticket, word: "filing…" }, menu: [PROPOSAL.menu[0]!, { ...PROPOSAL.menu[1]!, reason: "The ticket is being filed." }, PROPOSAL.menu[2]!] }] })
+    fireEvent.click(moreOf(q(view, '[data-proposal="p-1"]')))
+    const file = view.getByRole("menuitem", { name: "File the ticket" })
+    expect(file.getAttribute("title")).toBe("The ticket is being filed.")
+    expect(file.getAttribute("aria-disabled")).toBe("true")
   })
 })
 

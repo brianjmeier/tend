@@ -98,6 +98,32 @@ describe("the day as the daemon draws it", () => {
     ])
   })
 
+  describe("a north a worker proposed (A2a)", () => {
+    const tend = { kind: "project" as const, id: "p-tend", name: "Tend" }
+    const proposal = { id: "p-1", scope: tend, line: "Tidy notes into the intake flow.", proposedBy: "s-notes", block: "b-loop", at: utc("2026-09-21T13:40:00Z"), ticket: { title: "", filing: "suggested" as const, note: "" } }
+    const AGREE = { action: "agreeProposal", label: "Agree", icon: "check" }
+    const EDIT = { label: "Edit", action: "editProposal" }
+    const DISMISS = { label: "Dismiss", action: "dismissProposal", danger: true }
+    const FILE = { label: "File the ticket", action: "fileProposalTicket" }
+    const drawnOf = (over: Partial<typeof proposal> = {}) => dayDrawOf({ ...state, proposals: [{ ...proposal, ...over }] }, clock, HOURS, NOW, NO_ITEMS, REPOS).proposals
+
+    test("stands under the norths: its scope, its line, when it came and from which block, ✓ to agree, Edit and Dismiss behind ⋯", () => {
+      expect(drawnOf()).toEqual([{ id: "p-1", scope: tend, line: "Tidy notes into the intake flow.", facts: "proposed 10:40 · Close the loop", ticket: { title: "", word: "", tone: "none" }, press: AGREE, menu: [EDIT, DISMISS] }])
+    })
+
+    test("a suggested ticket is shown and filing it is its own press in ⋯, waiting once it is asked or filed", () => {
+      const ticket = (filing: "suggested" | "asked" | "filed" | "refused", note = "") => ({ title: "Fold the intake notes into the flow", filing, note })
+      expect(drawnOf({ ticket: ticket("suggested") })[0]).toMatchObject({ ticket: { title: "Fold the intake notes into the flow", word: "suggested", tone: "none" }, menu: [EDIT, FILE, DISMISS] })
+      expect(drawnOf({ ticket: ticket("asked") })[0]).toMatchObject({ ticket: { word: "filing…", tone: "none" }, menu: [EDIT, { ...FILE, reason: "The ticket is being filed." }, DISMISS] })
+      expect(drawnOf({ ticket: ticket("filed", "ONE-12") })[0]).toMatchObject({ ticket: { word: "filed ONE-12", tone: "ok" }, menu: [EDIT, { ...FILE, reason: "Filed as ONE-12." }, DISMISS] })
+      expect(drawnOf({ ticket: ticket("refused", "The source is down.") })[0]).toMatchObject({ ticket: { word: "not filed · The source is down.", tone: "warn" }, menu: [EDIT, FILE, DISMISS] })
+    })
+
+    test("one from an earlier day wears its date, and one whose block is gone names none", () => {
+      expect(drawnOf({ at: utc("2026-09-20T21:30:00Z"), block: "b-gone" })[0]!.facts).toBe("proposed Sun 20 Sep")
+    })
+  })
+
   test("a day with no north agreed draws none", () => {
     expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS, REPOS).norths).toEqual([])
   })

@@ -1,4 +1,4 @@
-// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend, Day's own header ⋯ with Wrap up now as the band has it), and what the shell reads of Day (the subtitle). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`) — a worker's proposed north among it —, the words on it (the crumb, the lane headers, the legend, Day's own header ⋯ with Wrap up now as the band has it), and what the shell reads of Day (the subtitle). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
 
 import type { ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
@@ -101,6 +101,12 @@ export type DrawnLog = {
 /** A north under the title: its scope, its line, `agreed 09:05` in Day's zone, and the revision an edit builds on. */
 export type DrawnNorth = { readonly scope: Scope; readonly line: string; readonly agreedLabel: string; readonly revision: number }
 
+/** A ticket a proposal suggests: its words and the word beside them — suggested, filing…, filed with its key, or not filed with the reason; none, all empty. */
+export type DrawnTicket = { readonly title: string; readonly word: string; readonly tone: Tone }
+export const NO_DRAWN_TICKET: DrawnTicket = { title: "", word: "", tone: "none" }
+/** A north a worker proposed, under the norths: its scope, its line, when it came and from which block, the ticket it suggests, ✓ to agree and its ⋯ — Edit, filing the ticket, Dismiss. */
+export type DrawnProposal = { readonly id: string; readonly scope: Scope; readonly line: string; readonly facts: string; readonly ticket: DrawnTicket; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[] }
+
 export type DayDrawLike = {
   readonly day: {
     /** `Mon 21 Sep`, in Day's zone. */
@@ -114,6 +120,8 @@ export type DayDrawLike = {
   readonly zone: string
   /** One per scope, in the order each was first agreed. */
   readonly norths: readonly DrawnNorth[]
+  /** The norths workers proposed, in the order they came. */
+  readonly proposals: readonly DrawnProposal[]
   /** Each source by the label it published, its age once it is old. */
   readonly sources: readonly string[]
   /** What a block, or a project's north, can be named by: every item published, in the published order. */
