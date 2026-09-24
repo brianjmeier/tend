@@ -21,7 +21,7 @@ const fixture = (entries: RosterEntry[], command?: ManagedCommandRunner, require
   };
   const { action, stop, resume } = createClaudeCodeAction(roster, { runnerFor: () => command ?? runner, requiresClean, onlyIsolated });
   const context = (caller: ActionProps["caller"], sessions = ["reviewer"]): ActionProps => ({
-    id: "prs", title: "Pull Requests", machine: "host", caller,
+    id: "prs", title: "Pull Requests", machine: "host", caller, requests: [], asked: [],
     sessions: sessions.map((id) => ({ id, displayName: id, alive: true, machine: "host", terminal: "zellij" })),
   });
   const invoke = (caller: ActionProps["caller"], sessions?: string[]): Promise<unknown> => Promise.resolve(action.run({} as Tend, { prompt: "/simplify" } as never, context(caller, sessions)));

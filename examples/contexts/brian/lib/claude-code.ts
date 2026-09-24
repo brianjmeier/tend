@@ -42,6 +42,7 @@ export const runClaudeCode = async (
       sandbox: { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem: { denyWrite: ["~/.config/tend"] } },
     }),
     "--tools", "Read,Edit,Write,Glob,Grep,Bash,Skill,Agent",
+    "--append-system-prompt", "Work only in this checkout. Edit files, but do not run tests, commit, push, or change repository configuration; the calling worker inspects and tests your edits.",
     "--mcp-config", '{"mcpServers":{}}', "--strict-mcp-config",
     "--allowedTools", ...ALLOWED_COMMANDS,
     "--disallowedTools", ...DENIED_COMMANDS,

@@ -28,6 +28,7 @@ test("runs Claude Code in write mode in the caller's checkout without the inheri
   expect(argv).toContain("-p");
   expect(argv).toContain("/simplify parser.ts");
   expect(argv).toContain("acceptEdits");
+  expect(argv[argv.indexOf("--append-system-prompt") + 1]).toContain("calling worker inspects and tests");
   expect(argv[argv.indexOf("--setting-sources") + 1]).toBe("");
   expect(JSON.parse(argv[argv.indexOf("--settings") + 1]!)).toMatchObject({ permissions: { blockReadsOutsideWorkingDirectories: true }, sandbox: { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem: { denyWrite: ["~/.config/tend"] } } });
   expect(argv).toContain("json");
