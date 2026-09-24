@@ -778,6 +778,41 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(archived).toEqual(["w3"]))
   })
 
+  /* The desktop's side of UX-20: the pane's ⋯ hangs under the header, and
+     Move to… swaps its verbs for the other contexts in place. */
+  test("a session pane's ⋯ → Move to… swaps the verbs for the other contexts, and a press on one sends the move", async () => {
+    const moved: [string, string][] = []
+    leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1"], active: "s:w1" } })
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(world(), {
+          sessions: {
+            ...archivingSessions([]),
+            move: async (id, contextId) => {
+              moved.push([id, contextId])
+            },
+          },
+        })}
+      />,
+    )
+    const header = view.container.querySelector("[data-page-header]") as HTMLElement
+    const more = within(header).getByRole("button", { name: "More" })
+    fireEvent.pointerDown(more)
+    fireEvent.click(more)
+    const menu = view.getByRole("menu")
+    const moveTo = within(menu).getByRole("menuitem", { name: "Move to…" })
+    fireEvent.pointerDown(moveTo)
+    fireEvent.click(moveTo)
+    /* The same menu, now the destinations: every context but the session's own. */
+    expect(within(view.getByRole("menu")).queryByRole("menuitem", { name: "Move to…" })).toBeNull()
+    expect(within(view.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pull requests", "Planner"])
+    const planner = within(view.getByRole("menu")).getByRole("menuitem", { name: "Planner" })
+    fireEvent.pointerDown(planner)
+    fireEvent.click(planner)
+    await waitFor(() => expect(moved).toEqual([["w1", "planner"]]))
+    expect(view.queryByRole("menu")).toBeNull()
+  })
+
   /* WK-03: the shell knows which board row the keyboard is on. */
   test("⌘E and ⌫ archive the focused board row, not the focused pane's session; a blurred row is forgotten", async () => {
     const archived: string[] = []

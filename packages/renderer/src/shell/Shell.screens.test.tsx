@@ -16,7 +16,15 @@ import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } f
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
-import { createFakeTendClient, type TendAttachmentPort, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientState } from "../../../protocol/src/client"
+import {
+  createFakeTendClient,
+  type TendAttachmentPort,
+  type TendBoardStation,
+  type TendBoardSession,
+  type TendChatPort,
+  type TendClientState,
+  type TendSessionVerbsPort,
+} from "../../../protocol/src/client"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 
 afterEach(cleanup)
@@ -97,6 +105,30 @@ const wordsChat = (text: string): TendChatPort => ({
 })
 
 const mount = () => render(<TendApp client={createFakeTendClient(world())} />)
+/* A session port that records every move and answers nothing else. */
+const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
+  kill: async () => {},
+  revive: async () => {},
+  move: async (id, contextId) => {
+    moved.push([id, contextId])
+  },
+  archive: async () => {},
+  restore: async () => {},
+  delete: async () => {},
+  deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
+  desk: async () => {},
+  rename: async () => {},
+  send: async () => {},
+  messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
+  archived: async () => [],
+})
+/* A finger on a row: the pointer lands (what use-dismiss hears, in the
+   capture phase) and then the tap's click follows. */
+const tap = (element: Element) => {
+  fireEvent.pointerDown(element, { pointerType: "touch", isPrimary: true })
+  fireEvent.click(element)
+}
+const sheet = () => document.querySelector("[data-menu-sheet]") as HTMLElement | null
 const home = (view: RenderResult) => view.container.querySelector("[data-phone-home]")
 const header = (view: RenderResult) => view.container.querySelector("[data-page-header]") as HTMLElement
 const back = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Back" })
@@ -262,6 +294,47 @@ describe("the phone (390px)", () => {
     expect(view.queryByRole("button", { name: "Split right" })).toBeNull()
     fireEvent.click(within(header(view)).getByRole("button", { name: "More" }))
     expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
+  })
+
+  /* UX-20: the sheet is portaled to the body, so a finger on its rows lands
+     outside the pane's menuRef — the dismiss must not read that as a press
+     outside the menu. */
+  test("the pane's ⋯ → Move to… lists the other contexts in the sheet, and a tap on one sends the move (UX-20)", async () => {
+    setScreenWidth(390)
+    const moved: [string, string][] = []
+    const view = render(<TendApp client={createFakeTendClient(world(), { sessions: movingSessions(moved) })} />)
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    const more = within(header(view)).getByRole("button", { name: "More" })
+    tap(more)
+    expect(sheet()).not.toBeNull()
+    expect(within(sheet()!).getByRole("menuitem", { name: "Move to…" })).toBeDefined()
+
+    tap(within(sheet()!).getByRole("menuitem", { name: "Move to…" }))
+    /* The sheet stays, now listing the destinations: Planner, never Workers
+       (the session's own context). */
+    expect(sheet()).not.toBeNull()
+    expect(within(sheet()!).getByRole("menuitem", { name: "Planner" })).toBeDefined()
+    expect(within(sheet()!).queryByRole("menuitem", { name: "Workers" })).toBeNull()
+    expect(within(sheet()!).queryByRole("menuitem", { name: "Move to…" })).toBeNull()
+
+    tap(within(sheet()!).getByRole("menuitem", { name: "Planner" }))
+    await waitFor(() => expect(moved).toEqual([["w1", "planner"]]))
+    expect(sheet()).toBeNull()
+  })
+
+  test("the pane's ⋯ → Move to… with no other context says so in the sheet (UX-20)", () => {
+    setScreenWidth(390)
+    const state = world()
+    const alone: TendClientState = {
+      ...state,
+      snapshot: { ...state.snapshot!, contexts: [context("workers", "Workers", [session("w1", "Extract Sprint")])] },
+    }
+    const view = render(<TendApp client={createFakeTendClient(alone)} />)
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    tap(within(header(view)).getByRole("button", { name: "More" }))
+    tap(within(sheet()!).getByRole("menuitem", { name: "Move to…" }))
+    const none = within(sheet()!).getByRole("menuitem", { name: "No other context" })
+    expect((none as HTMLButtonElement).disabled).toBe(true)
   })
 })
 

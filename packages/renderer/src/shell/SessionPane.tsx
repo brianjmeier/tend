@@ -94,9 +94,16 @@ export function SessionPane({
   useEffect(() => {
     if (renameRequest > 0) setEditing(true)
   }, [renameRequest])
+  /* On the desktop the menu hangs inside menuRef; on the phone the kit
+     portals it to the body as a bottom sheet (ledger 283), so a finger on
+     one of its rows lands OUTSIDE menuRef — read as a dismiss, the sheet
+     was gone before the row's click could open Move to…'s list (UX-20).
+     The sheet is the menu wherever it is drawn. */
   const inside = useCallback(
     (target: EventTarget | null) =>
-      target instanceof Node && (menuRef.current?.contains(target) ?? false),
+      target instanceof Node &&
+      ((menuRef.current?.contains(target) ?? false) ||
+        (target instanceof Element && target.closest("[data-menu-sheet]") !== null)),
     [],
   )
   const close = useCallback(() => setMenu("closed"), [])
