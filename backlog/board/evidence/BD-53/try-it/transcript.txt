@@ -1,0 +1,59 @@
+# BD-53 try-it: a real agent asked for a sequence diagram of the board's patch flow
+# Branch claude/board-mermaid-canvas, isolated daemon from this worktree (no ~/.config/tend), conversation sess-d00b3c30-668e in station board-live
+# (pi() program; boardActions spread; no board guidance of its own). On this daemon's PATH, pi is a bridge to the claude CLI: every --skill Tend hands pi
+# is appended to the CLI's system prompt, and it may run only tend commands. The person opened Board 1 first (board-before.png).
+
+## The message the person sent (the renderer appends its board delta)
+Draw a sequence diagram of the board's patch flow: an agent's board.patch, through the daemon, to the person's screen. Then read the board back and tell me what it holds.
+
+## The agent's commands, in order (from the bridge log)
+# skills: name: tend-board | name: tend-pairing
+[ToolSearch] {"query":"tend board patch mermaid","max_results":10}
+   -> No matching deferred tools found
+[ToolSearch] {"query":"board","max_results":20}
+   -> No matching deferred tools found
+[Bash] which tend && tend tools 2>&1 | head -50
+   -> /tmp/claude-0/-home-user-tend/258f2b13-d5fd-5c27-b5f7-4b0a8b212946/scratchpad/bd53-world/bin/tend
+      [{"name":"sessions.draw","description":"Draw to a session's card.","input":{"type":"object","additionalProperties":false,"required":["card"],"properties":{"card":{}}}},{"name":"sessions.archive","description":"Archive this session off the board while preserving its record and mail. Its own id is implied; call with {} only after reporting your result.","input":{"type":"object","additionalProperties":false,"required":[],"properties":{}}},{"name":"sessions.send","description":"Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. Ordinary  ...
+[Bash] true
+   -> (Bash completed with no output)
+[Bash] tend call actions.board-live.boardMermaid --input '{
+  "board": "b-ncr6l3",
+  "namespace": "patchflow",
+  "x": 40,
+  "y": 40,
+  "source": "sequenceDiagram\n    participant Agent\n    participant Daemon\n    participant Screen as Person'"'"'s screen\n\n    Agent->>Daemon: board.patch(ops)\n    Daemon->>Daemon: apply ops, bump revision\n    Daemon->>Screen: push updated shapes\n    Screen->>Screen: render\n    Daemon-->>Agent: ack {cards?}"
+}'
+
+   -> {"kept":"diagram","basedOnRevision":1,"id":"patchflow","x":40,"y":40,"w":640,"h":400,"result":{},"note":"Tend cannot check Mermaid syntax. It draws on the person's screen, where an error shows on the shape."}
+[reply] Now reading the board back.
+[Bash] tend call board.read --input '{"board": "b-ncr6l3"}'
+   -> {"boards":{"b-ncr6l3":{"name":"Board 1","revision":2,"shapes":[{"id":"patchflow","kind":"mermaid","x":40,"y":40,"w":640,"h":400,"source":"sequenceDiagram\n    participant Agent\n    participant Daemon\n    participant Screen as Person's screen\n\n    Agent->>Daemon: board.patch(ops)\n    Daemon->>Daemon: apply ops, bump revision\n    Daemon->>Screen: push updated shapes\n    Screen->>Screen: render\n    Daemon-->>Agent: ack {cards?}"}]}},"owner":{"session":"sess-d00b3c30-668e"}}
+[reply] I drew the sequence diagram (Mermaid, kept live on the board) at revision 2.
+
+The board now holds a single shape: a Mermaid `sequenceDiagram` (id `patchflow`, at 40,40, 640×400) with three participants — Agent, Daemon, and Person's screen — showing the flow: Agent sends `board.patch(ops)` to the Daemon, the Daemon applies the ops and bumps the revision, pushes the updated shapes to the person's screen, the screen renders them, and the Daemon acks back to the agent (e.g. with any file-card status). That's everything on the board right now — nothing else was there before this.
+# 7 turns, success
+
+## After the turn: the board read as the person (board.json is the same answer whole; agent-image.png is board.read as: "image")
+{
+  "boards": {
+    "b-ncr6l3": {
+      "name": "Board 1",
+      "revision": 2,
+      "shapes": [
+        {
+          "id": "patchflow",
+          "kind": "mermaid",
+          "x": 40,
+          "y": 40,
+          "w": 640,
+          "h": 400,
+          "source": "sequenceDiagram\n    participant Agent\n    participant Daemon\n    participant Screen as Person's screen\n\n    Agent->>Daemon: board.patch(ops)\n    Daemon->>Daemon: apply ops, bump revision\n    Daemon->>Screen: push updated shapes\n    Screen->>Screen: render\n    Daemon-->>Agent: ack {cards?}"
+        }
+      ]
+    }
+  },
+  "owner": {
+    "session": "sess-d00b3c30-668e"
+  }
+}
