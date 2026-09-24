@@ -2395,8 +2395,18 @@ export function BoardCanvas({
   const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): HandlesPressed => {
     const target = event.target as Element | null
     /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
-    /* On a tiny box even the visible squares overlap. Use the nearest
-       corner for both square and zone presses, not SVG paint order. */
+    /* The endpoint circles stand over waypoint squares. A press on a visible
+       circle or square names that handle, even when their centres coincide;
+       otherwise the earlier waypoint in the nearest search can steal an
+       endpoint press. The wide transparent zones still arbitrate by distance. */
+    const endTarget = target?.closest?.("[data-endpoint]:not([data-hit])") ?? null
+    const end = endTarget?.getAttribute("data-endpoint")
+    if (end === "from" || end === "to") return handleNamed(null, undefined, end)
+    const waypointTarget = target?.closest?.("[data-waypoint]:not([data-hit])") ?? null
+    const waypointIndex = Number(waypointTarget?.getAttribute("data-waypoint") ?? Number.NaN)
+    if (Number.isInteger(waypointIndex)) return handleNamed(null, waypointIndex)
+    /* On a tiny box even the visible corner squares overlap. Use the nearest
+       corner for square and zone presses, not SVG paint order. */
     return (target?.closest?.("[data-hit], [data-handle], [data-waypoint], [data-endpoint]") ?? null) === null
       ? {}
       : zonePressed(toBoard(event), worldFor(event.pointerType))

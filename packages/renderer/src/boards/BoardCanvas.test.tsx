@@ -2263,6 +2263,27 @@ describe("an arrow's ends are re-pointed by their handles, and the shape an end 
     fireEvent.pointerUp(svg, { clientX: 390, clientY: 50, pointerId: 1 })
   })
 
+  test.each([
+    { name: "exactly", waypoint: { x: 100, y: 20 }, press: { x: 100, y: 20 }, pointerType: "mouse" },
+    { name: "nearby", waypoint: { x: 103, y: 20 }, press: { x: 102, y: 20 }, pointerType: "pen" },
+    { name: "nearby by touch", waypoint: { x: 103, y: 20 }, press: { x: 102, y: 20 }, pointerType: "touch" },
+  ])("the visible endpoint wins over a hand waypoint $name ($pointerType)", async ({ waypoint, press, pointerType }) => {
+    const arrow: BoardShape = { id: "a1", kind: "arrow", from: "intake", to: "rank", text: "then", points: [waypoint], route: "hand" }
+    const record: BoardRecord = {
+      ...ends,
+      shapes: ends.shapes.map((shape) => shape.id === "a1" ? arrow : shape),
+    }
+    const { svg, patches, onScreen } = mount(1, record)
+    const endpoint = svg.querySelector('[data-endpoint="from"]:not([data-hit])')!
+    const from = onScreen(press)
+    const to = onScreen({ x: 350, y: 230 })
+    fireEvent.pointerDown(endpoint, { clientX: from.x, clientY: from.y, button: 0, buttons: 1, pointerId: 7, pointerType })
+    fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, buttons: 1, pointerId: 7, pointerType })
+    fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 7, pointerType })
+    await Promise.resolve()
+    expect(patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "a1", fields: { from: "deliver" } }]])
+  })
+
   test.each([0.5, 2])("at %s×, a line and a zigzag path get a halo beside their stroke, not around their bounds", async (scale) => {
     const targets: Array<{ shape: BoardShape; at: { x: number; y: number }; points: string; ink: number }> = [
       { shape: { id: "diagonal", kind: "line", from: { x: 460, y: 180 }, to: { x: 540, y: 260 } }, at: { x: 500, y: 220 }, points: "460,180 540,260", ink: 1.5 },
