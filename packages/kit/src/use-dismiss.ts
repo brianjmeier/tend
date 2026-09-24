@@ -32,15 +32,14 @@ export const useDismiss = (
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target
+      const under = (selector: string) => target instanceof Element && target.closest(selector) !== null
       /* A sheet's scrim (the phone's menus) is outside whatever it wraps;
-         the sheet itself is inside it, wherever the kit drew it. On the
-         phone a Menu portals its sheet to the body (ledger 283), so a
-         finger on a row lands outside the caller's own ref in the DOM —
-         read as an outside press, the sheet left before the row's click
-         could run (UX-20). The sheet is the menu wherever it is drawn. */
-      const scrim = target instanceof Element && target.closest("[data-scrim]") !== null
-      const sheet = target instanceof Element && target.closest("[data-menu-sheet]") !== null
-      const ownTrigger = target instanceof Element && target.closest("[data-menu-trigger]") !== null
+         the sheet itself is inside, wherever the kit drew it: a phone Menu
+         portals its sheet to the body (ledger 283), past the caller's own
+         ref, and a row's press must not dismiss it before its click (UX-20). */
+      const scrim = under("[data-scrim]")
+      const sheet = under("[data-menu-sheet]")
+      const ownTrigger = under("[data-menu-trigger]")
       if (scrim || (!ownTrigger && !sheet && !inside(target))) onDismiss()
     }
     const onKeyDown = (event: KeyboardEvent) => {
