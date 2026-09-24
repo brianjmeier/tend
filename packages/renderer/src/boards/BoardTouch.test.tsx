@@ -308,6 +308,17 @@ describe("a finger on a handle", () => {
     expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "intake", fields: { x: 40, y: 60, w: 200, h: 76 } }]])
   })
 
+  test("a still tap in the SE zone sends nothing and keeps the pick", () => {
+    setCoarsePointer(true)
+    const it = world()
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    const square = seSquare(svg)
+    drag(svg, 1, { x: square.right + 10, y: square.bottom + 10 }, { x: 0, y: 0 })
+    expect(it.patches).toEqual([])
+    expect(svg.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
+  })
+
   test("so does one once a pen has been seen, when fingers pick and pan", () => {
     setCoarsePointer(true)
     const it = world()

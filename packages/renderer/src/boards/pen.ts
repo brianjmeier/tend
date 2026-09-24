@@ -740,15 +740,17 @@ export type Gesture =
   | { kind: "move"; ids: readonly string[]; pressed: string; from: BoardPoint; to: BoardPoint; additive: boolean }
   /** A corner handle dragged. `grab` is the handle's point less the press:
    *  a handle is grabbed anywhere in its zone (BD-10), and the corner
-   *  follows the pointer's travel from there rather than jumping to it. */
-  | { kind: "resize"; id: string; corner: Corner; box: Box; to: BoardPoint; grab: BoardPoint; shift: boolean }
+   *  follows the pointer's travel from there rather than jumping to it.
+   *  `from` is the press, so a handle pressed and let go without travel
+   *  changes nothing. */
+  | { kind: "resize"; id: string; corner: Corner; box: Box; from: BoardPoint; to: BoardPoint; grab: BoardPoint; shift: boolean }
   /** One waypoint of a routed arrow dragged: from here the route is the
    *  hand's own, and the daemon stops re-routing it. */
-  | { kind: "waypoint"; id: string; index: number; points: readonly BoardPoint[]; to: BoardPoint; grab: BoardPoint }
+  | { kind: "waypoint"; id: string; index: number; points: readonly BoardPoint[]; from: BoardPoint; to: BoardPoint; grab: BoardPoint }
   /** A drag on empty space with the select tool: the rubber band. */
   | { kind: "marquee"; from: BoardPoint; to: BoardPoint }
   /** A corner of a multi-selection's box dragged: the group scales. */
-  | { kind: "group"; ids: readonly string[]; corner: Corner; box: Box; to: BoardPoint; grab: BoardPoint; shift: boolean }
+  | { kind: "group"; ids: readonly string[]; corner: Corner; box: Box; from: BoardPoint; to: BoardPoint; grab: BoardPoint; shift: boolean }
 
 export const IDLE: Gesture = { kind: "idle" }
 
@@ -859,7 +861,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
         const box = extentOf(world, world.selection)
         if (box !== undefined) {
           const corner = cornersOf(box)[press.group]
-          return { kind: "group", ids: [...world.selection], corner: press.group, box, to: corner, grab: offset(corner, at), shift: press.shift }
+          return { kind: "group", ids: [...world.selection], corner: press.group, box, from: at, to: corner, grab: offset(corner, at), shift: press.shift }
         }
       }
       if (press.waypoint !== undefined) {
@@ -867,7 +869,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
         const points = arrow?.points
         if (arrow !== undefined && points !== undefined && press.waypoint.index < points.length) {
           const point = points[press.waypoint.index]!
-          return { kind: "waypoint", id: arrow.id, index: press.waypoint.index, points, to: point, grab: offset(point, at) }
+          return { kind: "waypoint", id: arrow.id, index: press.waypoint.index, points, from: at, to: point, grab: offset(point, at) }
         }
       }
       if (press.handle !== undefined) {
@@ -880,6 +882,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
             id: shape.id,
             corner: press.handle.corner,
             box,
+            from: at,
             to: corner,
             grab: offset(corner, at),
             shift: press.shift,
@@ -1046,12 +1049,18 @@ export const penUp = (
       const ops = nudgeOps(world.shapes, new Set(gesture.ids), dx, dy)
       return ops.length === 0 ? { kind: "none" } : { kind: "patch", ops }
     }
+    /* A handle pressed and let go where it was pressed is a tap, not a
+       drag: nothing changes, so nothing is sent and nothing lands on the
+       undo stack (BD-10: a handle's zone is wide enough to be tapped by
+       a hand that meant no resize). */
     case "resize": {
+      if (!traveled(gesture.from, at)) return { kind: "none" }
       const to = grabbed(gesture, at)
       const fields = gesture.shift ? keepAspect(gesture.box, gesture.corner, to) : resizeBox(gesture.box, gesture.corner, to)
       return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields }] }
     }
     case "waypoint": {
+      if (!traveled(gesture.from, at)) return { kind: "none" }
       /* A grabbed waypoint hands the route to the person: the points are
          theirs from here, and the daemon leaves the arrow alone. */
       return {
@@ -1066,6 +1075,7 @@ export const penUp = (
       return { kind: "select", ids: marqueeHits(world, normalizeBox(gesture.from, at)) }
     }
     case "group": {
+      if (!traveled(gesture.from, at)) return { kind: "none" }
       const corner = grabbed(gesture, at)
       const to = gesture.shift ? keepAspect(gesture.box, gesture.corner, corner) : resizeBox(gesture.box, gesture.corner, corner)
       const ops = scaleOps(world, new Set(gesture.ids), gesture.box, to)

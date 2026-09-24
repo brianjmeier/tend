@@ -2048,22 +2048,32 @@ describe("hit areas in screen pixels", () => {
     expect(handlesOf(svg).squares.map((square) => Math.round(sideOf(square, camera.scale)))).toEqual([7, 7, 7, 7])
   })
 
-  test("every resize handle carries a transparent hit zone of its own name: 24 px for a mouse, 44 after a touch", () => {
+  test("every resize handle carries a transparent hit zone of its own name: 24 px for a mouse, 44 after a touch, cut at the box's middle", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
-    const check = (least: number) => {
+    /* Intake is 0..100 × 0..40: its middle is (50, 20). */
+    const middle = { x: 50, y: 20 }
+    const check = (side: number) => {
       const { squares, hits } = handlesOf(svg)
       expect(hits.map((hit) => hit.getAttribute("data-handle"))).toEqual(squares.map((square) => square.getAttribute("data-handle")))
+      const half = side / 2 / camera.scale
       hits.forEach((hit, index) => {
         expect(hit.getAttribute("class")).toContain("fill-transparent")
-        expect(sideOf(hit, camera.scale)).toBeGreaterThanOrEqual(least - 1e-9)
-        expect(Number(hit.getAttribute("height")) * camera.scale).toBeGreaterThanOrEqual(least - 1e-9)
-        /* Centred on its square. */
-        const at = centreOf(hit)
-        const square = centreOf(squares[index]!)
-        expect(at.x).toBeCloseTo(square.x, 6)
-        expect(at.y).toBeCloseTo(square.y, 6)
+        const corner = hit.getAttribute("data-handle")!
+        const at = centreOf(squares[index]!)
+        const x0 = Number(hit.getAttribute("x"))
+        const y0 = Number(hit.getAttribute("y"))
+        const x1 = x0 + Number(hit.getAttribute("width"))
+        const y1 = y0 + Number(hit.getAttribute("height"))
+        /* Out from the box, the zone reaches half its side past the
+           handle; in toward the box, as far but never past the middle. */
+        const west = corner.endsWith("w")
+        const north = corner.startsWith("n")
+        expect(west ? x0 : x1).toBeCloseTo(west ? at.x - half : at.x + half, 6)
+        expect(north ? y0 : y1).toBeCloseTo(north ? at.y - half : at.y + half, 6)
+        expect(west ? x1 : x0).toBeCloseTo(west ? Math.min(at.x + half, middle.x) : Math.max(at.x - half, middle.x), 6)
+        expect(north ? y1 : y0).toBeCloseTo(north ? Math.min(at.y + half, middle.y) : Math.max(at.y - half, middle.y), 6)
       })
     }
     check(24)
@@ -2118,6 +2128,144 @@ describe("hit areas in screen pixels", () => {
     expect(it.patches).toEqual([])
     press(svg, { x: onLine.x, y: onLine.y + 5 })
     expect(it.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["long"] }])
+  })
+
+  /** What a browser's hit test would give a screen point: the last rect
+   *  in paint order with a painted fill that holds it — a handle's zone,
+   *  its square, a card's door — else the sheet. Strokes are left out:
+   *  the presses below land clear of any outline. */
+  const hitAt = (svg: Element, cam: { x: number; y: number; scale: number }, at: { x: number; y: number }): Element => {
+    const board = { x: (at.x - cam.x) / cam.scale, y: (at.y - cam.y) / cam.scale }
+    const painted = [...svg.querySelectorAll("rect")].filter((rect) => {
+      const style = rect.getAttribute("class") ?? ""
+      return (style.includes("fill-transparent") || style.includes("fill-surface")) && !style.includes("pointer-events-none")
+    })
+    const holds = (rect: Element) => {
+      const x = Number(rect.getAttribute("x"))
+      const y = Number(rect.getAttribute("y"))
+      return board.x >= x && board.x <= x + Number(rect.getAttribute("width")) && board.y >= y && board.y <= y + Number(rect.getAttribute("height"))
+    }
+    return painted.reverse().find(holds) ?? svg
+  }
+  const dragFrom = (
+    svg: Element,
+    cam: { x: number; y: number; scale: number },
+    pointerType: string,
+    from: { x: number; y: number },
+    by: { x: number; y: number },
+    target = hitAt(svg, cam, from),
+  ) => {
+    const to = { x: from.x + by.x, y: from.y + by.y }
+    const who = { pointerId: 9, pointerType, button: 0 }
+    fireEvent.pointerDown(target, { ...who, buttons: 1, clientX: from.x, clientY: from.y })
+    fireEvent.pointerMove(svg, { ...who, buttons: 1, clientX: from.x + by.x / 2, clientY: from.y + by.y / 2 })
+    fireEvent.pointerMove(svg, { ...who, buttons: 1, clientX: to.x, clientY: to.y })
+    fireEvent.pointerUp(svg, { ...who, buttons: 0, clientX: to.x, clientY: to.y })
+  }
+  /** One box, selected, fitted at 44 %: a long line far below stretches
+   *  the fit. */
+  const zoomedOut = (box: { w: number; h: number }): BoardRecord => ({
+    name: "far",
+    revision: 2,
+    shapes: [
+      { id: "s", kind: "rect", x: 0, y: 0, ...box },
+      { id: "long", kind: "line", from: { x: 0, y: 400 }, to: { x: 720 / 0.44, y: 400 } },
+    ],
+    selection: ["s"],
+  })
+
+  for (const [pointerType, box, onSquare] of [
+    ["touch", { w: 160, h: 56 }, 5],
+    ["pen", { w: 160, h: 56 }, 5],
+    ["mouse", { w: 40, h: 40 }, 3],
+  ] as const) {
+    test(`zoomed out to 44 % with a ${pointerType}, a ${box.w}×${box.h} box's NW square grabs its own corner and its body still moves it`, () => {
+      if (pointerType !== "mouse") setCoarsePointer(true)
+      const plan = zoomedOut(box)
+      const cam = fitCamera(plan.shapes, { width: 800, height: 600 })
+      expect(cam.scale).toBeCloseTo(0.44, 2)
+      const mount = () => {
+        const it = world()
+        const view = render(<BoardCanvas client={it.client} session={session({ plan })} />)
+        return { it, view, svg: view.getByRole("img", { name: "far" }) }
+      }
+      const nw = { x: cam.x, y: cam.y }
+      /* The lower part of the NW square, just below the corner, dragged
+         10 px up and out: the NW corner follows, the SE corner stays. */
+      const grabbed = mount()
+      dragFrom(grabbed.svg, cam, pointerType, { x: nw.x, y: nw.y + onSquare }, { x: -10, y: -10 })
+      const out = 10 / cam.scale
+      expect(grabbed.it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "s", fields: { x: -out, y: -out, w: box.w + out, h: box.h + out } }]])
+      grabbed.view.unmount()
+      /* Inside the box, off the squares, a press drags the box itself —
+         however near a corner it lands, and at the box's very middle —
+         whether the browser hands it the box or, where the box leaves
+         its fill unpainted, the corner's zone. */
+      for (const at of [
+        { x: nw.x + 9, y: nw.y + 8 },
+        { x: nw.x + (box.w / 2) * cam.scale, y: nw.y + (box.h / 2) * cam.scale },
+      ]) {
+        for (const through of ["box", "zone"] as const) {
+          const { it, view, svg } = mount()
+          const target = through === "box" ? hitAt(svg, cam, at) : svg.querySelector('[data-hit][data-handle="nw"]')!
+          if (through === "box") expect(target.getAttribute("data-hit")).toBeNull()
+          dragFrom(svg, cam, pointerType, at, { x: 20, y: 0 }, target)
+          expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "s", fields: { x: expect.closeTo(20 / cam.scale, 6), y: 0 } }]])
+          view.unmount()
+        }
+      }
+    })
+  }
+
+  test("a selected corner's zone gives way to a neighbour under it, and to a linked card's own door", () => {
+    /* "a" is picked; "b" stands 6 units right of it, inside the reach of
+       a's NE zone; "w" is a linked card, picked in turn below. */
+    const plan: BoardRecord = {
+      name: "near",
+      revision: 2,
+      shapes: [
+        { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
+        { id: "b", kind: "rect", x: 106, y: 0, w: 100, h: 40 },
+        { id: "w", kind: "rect", x: 0, y: 200, w: 100, h: 40, text: "worker", link: { session: "sess-w1" } },
+      ],
+      selection: ["a"],
+    }
+    const cam = fitCamera(plan.shapes, { width: 800, height: 600 })
+    const onScreen = (x: number, y: number) => ({ x: x * cam.scale + cam.x, y: y * cam.scale + cam.y })
+    const mount = (selection: string[]) => {
+      const opened: string[] = []
+      const it = world()
+      const view = render(
+        <BoardCanvas client={it.client} session={session({ plan: { ...plan, selection } })} resolveSession={it.resolveSession} onOpenSession={(id) => opened.push(id)} />,
+      )
+      return { it, opened, view, svg: view.getByRole("img", { name: "near" }) }
+    }
+    /* 8 px right of a's NE corner and 6 down: in its zone, off its square,
+       on b. b's painted body lies over the zone, so the browser hands b the
+       press; and where a neighbour's body is unpainted and the zone takes
+       the press, the zone yields it all the same. Either way b is picked. */
+    const onB = onScreen(100 + 8 / cam.scale, 6 / cam.scale)
+    for (const through of ["b", "zone"] as const) {
+      const { it, view, svg } = mount(["a"])
+      const target = through === "zone" ? svg.querySelector('[data-hit][data-handle="ne"]')! : hitAt(svg, cam, onB)
+      if (through === "b") expect(target.getAttribute("data-hit")).toBeNull()
+      /* The up is the sheet's: the press captured the pointer, and the
+         zones stand down mid-gesture. */
+      fireEvent.pointerDown(target, { clientX: onB.x, clientY: onB.y, button: 0, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: onB.x, clientY: onB.y, pointerId: 1 })
+      expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "select", ids: ["b"] }]])
+      view.unmount()
+    }
+    /* The card picked, a click 8 px inside its NW corner — in the corner's
+       zone, off its square — opens it and changes nothing. */
+    const { it, opened, svg } = mount(["w"])
+    const inCard = onScreen(8 / cam.scale, 200 + 8 / cam.scale)
+    const door = hitAt(svg, cam, inCard)
+    expect(door.closest("[data-glance]")?.getAttribute("data-glance")).toBe("w")
+    press(door, inCard)
+    fireEvent.click(door, { clientX: inCard.x, clientY: inCard.y })
+    expect(opened).toEqual(["sess-w1"])
+    expect(it.patches).toEqual([])
   })
 
   test("the island stands clear of the handles' zones: 16 px above the selection under a mouse, 22 under a finger", () => {

@@ -58,7 +58,7 @@ import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf,
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import {
@@ -155,6 +155,7 @@ import {
   extentOf,
   IDLE,
   isBox,
+  isLine,
   isResizable,
   newShapeId,
   normalizeBox,
@@ -1362,18 +1363,34 @@ const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "p
 /** The first word of a name, the way a hand signs: "pi", "rank". */
 const shortName = (name: string): string => name.split(/[\s—·]+/)[0] ?? name
 
-/** A handle's invisible zone (BD-10): a transparent square over the
- *  visible one, wider than it, carrying the same name, so the browser's
- *  hit test gives a press near the handle to the handle. Drawn after the
- *  square, so it is the zone a press lands on. */
+/** A corner's resize cursor. */
+const cornerCursor = (corner: Corner): string => (corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize")
+
+/** A handle's zone: the square `half` either side of the handle — for a
+ *  corner of `box`, cut at the box's middle, so no corner's zone reaches
+ *  over another's however small the box is on screen. */
+const zoneOf = (at: BoardPoint, half: number, corner?: Corner, box?: Box): Box => {
+  let [x0, x1, y0, y1] = [at.x - half, at.x + half, at.y - half, at.y + half]
+  if (corner !== undefined && box !== undefined) {
+    const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+    if (corner === "nw" || corner === "sw") x1 = Math.min(x1, middle.x)
+    else x0 = Math.max(x0, middle.x)
+    if (corner === "nw" || corner === "ne") y1 = Math.min(y1, middle.y)
+    else y0 = Math.max(y0, middle.y)
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/** A handle's invisible zone (BD-10): a transparent rect around the
+ *  visible square, wider than it, carrying the same name, so the
+ *  browser's hit test gives a press near the handle to the handle. The
+ *  zones are drawn beneath the shapes and the squares above them. */
 function HandleZone({
-  at,
-  half,
+  box,
   className,
   attributes,
 }: {
-  readonly at: BoardPoint
-  readonly half: number
+  readonly box: Box
   readonly className: string
   readonly attributes: Readonly<Record<string, string | number>>
 }) {
@@ -1382,10 +1399,10 @@ function HandleZone({
       {...attributes}
       data-hit=""
       className={`fill-transparent stroke-none ${className}`}
-      x={at.x - half}
-      y={at.y - half}
-      width={half * 2}
-      height={half * 2}
+      x={box.x}
+      y={box.y}
+      width={box.w}
+      height={box.h}
     />
   )
 }
@@ -2282,15 +2299,42 @@ export function BoardCanvas({
   const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): Pick<Press, "handle" | "group" | "waypoint"> => {
     const target = event.target as Element | null
     /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
+    if ((target?.closest?.("[data-hit]") ?? null) !== null) return zonePressed(toBoard(event), worldFor(event.pointerType))
     const handleTarget = target?.closest?.("[data-handle]") ?? null
     const corner = (handleTarget?.getAttribute("data-handle") ?? null) as Corner | null
     const waypointTarget = target?.closest?.("[data-waypoint]") ?? null
     const waypointIndex = Number(waypointTarget?.getAttribute("data-waypoint") ?? Number.NaN)
-    return {
-      ...(corner === null || handled === undefined ? {} : { handle: { id: handled.id, corner } }),
-      ...(corner === null || groupBox === undefined ? {} : { group: corner }),
-      ...(waypointArrow === undefined || !Number.isInteger(waypointIndex) ? {} : { waypoint: { id: waypointArrow.id, index: waypointIndex } }),
+    return handleNamed(corner, Number.isInteger(waypointIndex) ? waypointIndex : undefined)
+  }
+  const handleNamed = (corner: Corner | null, waypointIndex: number | undefined): Pick<Press, "handle" | "group" | "waypoint"> => ({
+    ...(corner === null || handled === undefined ? {} : { handle: { id: handled.id, corner } }),
+    ...(corner === null || groupBox === undefined ? {} : { group: corner }),
+    ...(waypointArrow === undefined || waypointIndex === undefined ? {} : { waypoint: { id: waypointArrow.id, index: waypointIndex } }),
+  })
+  /** A press in a handle's zone (BD-10). The zone is the handle's only
+   *  where it adds reach: its own square always grabs it, and the nearest
+   *  handle to the press is the one grabbed, however the zones of a small
+   *  or zoomed-out selection overlap. Off the square, the zone gives way
+   *  to what the pointer reaches beneath it: another shape, or the body
+   *  of a selected one — a small shape stays draggable by its body — and
+   *  keeps only a selected line's own reach, which its waypoints sit on. */
+  const zonePressed = (at: BoardPoint, reached: PenWorld): Pick<Press, "handle" | "group" | "waypoint"> => {
+    const box = handleBox ?? groupBox
+    const handles: { readonly corner: Corner | null; readonly index?: number; readonly point: BoardPoint }[] = [
+      ...(box === undefined ? [] : Object.entries(cornersOf(box)).map(([corner, point]) => ({ corner: corner as Corner, point }))),
+      ...(waypointArrow?.points ?? []).map((point, index) => ({ corner: null, index, point })),
+    ]
+    const apart = (point: BoardPoint) => Math.max(Math.abs(point.x - at.x), Math.abs(point.y - at.y))
+    const nearest = handles.reduce<(typeof handles)[number] | undefined>(
+      (best, handle) => (best === undefined || apart(handle.point) < apart(best.point) ? handle : best),
+      undefined,
+    )
+    if (nearest === undefined) return {}
+    if (apart(nearest.point) > handleSize) {
+      const under = hitShape(reached.shapes, at, reached.ends, reached.reach)
+      if (under !== undefined && !(selection.has(under.id) && (isLine(under) || under.kind === "path"))) return {}
     }
+    return handleNamed(nearest.corner, nearest.index)
   }
   const touchDown = (event: React.PointerEvent<SVGSVGElement>): boolean => {
     if (event.pointerType !== "touch") return false
@@ -2540,6 +2584,8 @@ export function BoardCanvas({
   /* Half a handle's square, and half its zone, in board units. */
   const handleSize = screenToBoard(HANDLE_PX[handleHand] / 2, camera.scale)
   const handleReach = screenToBoard(HANDLE_HIT_PX[handleHand] / 2, camera.scale)
+  /* The handles stand down mid-gesture and under an agent's selection. */
+  const handlesShown = gesture.kind === "idle" && agentSelection === undefined
   const marquee = gesture.kind === "marquee" ? normalizeBox(gesture.from, gesture.to) : undefined
 
   /* The selection's island (h4): 8px above the selection's box, in screen
@@ -2928,6 +2974,27 @@ export function BoardCanvas({
                 strokeDasharray="6 4"
               />
             )}
+            {/* The handles' zones lie beneath every shape (BD-10): what is
+                painted over one — a card, a neighbour, the selection's own
+                outline — takes its own press, and the squares above it all
+                are the handles themselves. */}
+            {handlesShown ? (
+              <g data-handle-zones="">
+                {(handleBox ?? groupBox) === undefined
+                  ? null
+                  : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => (
+                      <HandleZone
+                        key={corner}
+                        box={zoneOf(point, handleReach, corner as Corner, (handleBox ?? groupBox)!)}
+                        className={cornerCursor(corner as Corner)}
+                        attributes={{ "data-handle": corner }}
+                      />
+                    ))}
+                {(waypointArrow?.points ?? []).map((point, index) => (
+                  <HandleZone key={index} box={zoneOf(point, handleReach)} className="cursor-move" attributes={{ "data-waypoint": index }} />
+                ))}
+              </g>
+            ) : null}
             {paintedShapes.map((held) => {
               const moving = previewed.has(held.id) ? previewById.get(held.id) : undefined
               if (previewed.has(held.id) && (held.kind !== "html" || moving === undefined)) return null
@@ -2986,42 +3053,35 @@ export function BoardCanvas({
                 height={groupBox.h}
               />
             )}
-            {(handleBox ?? groupBox) === undefined || gesture.kind !== "idle" || agentSelection !== undefined
+            {(handleBox ?? groupBox) === undefined || !handlesShown
               ? null
-              : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => {
-                  const cursor = corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize"
-                  return (
-                    <Fragment key={corner}>
-                      <rect
-                        data-handle={corner}
-                        className={`fill-surface stroke-accent stroke-[1.5] ${cursor}`}
-                        x={point.x - handleSize}
-                        y={point.y - handleSize}
-                        width={handleSize * 2}
-                        height={handleSize * 2}
-                        rx={2 / camera.scale}
-                      />
-                      <HandleZone at={point} half={handleReach} className={cursor} attributes={{ "data-handle": corner }} />
-                    </Fragment>
-                  )
-                })}
+              : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => (
+                  <rect
+                    key={corner}
+                    data-handle={corner}
+                    className={`fill-surface stroke-accent stroke-[1.5] ${cornerCursor(corner as Corner)}`}
+                    x={point.x - handleSize}
+                    y={point.y - handleSize}
+                    width={handleSize * 2}
+                    height={handleSize * 2}
+                    rx={2 / camera.scale}
+                  />
+                ))}
             {/* A routed arrow's waypoints: grab one and the route is the
                 person's own from then on. */}
-            {waypointArrow === undefined || gesture.kind !== "idle" || agentSelection !== undefined
+            {waypointArrow === undefined || !handlesShown
               ? null
               : (waypointArrow.points ?? []).map((point, index) => (
-                  <Fragment key={index}>
-                    <rect
-                      data-waypoint={index}
-                      className="cursor-move fill-surface stroke-accent stroke-[1.5]"
-                      x={point.x - handleSize}
-                      y={point.y - handleSize}
-                      width={handleSize * 2}
-                      height={handleSize * 2}
-                      rx={2 / camera.scale}
-                    />
-                    <HandleZone at={point} half={handleReach} className="cursor-move" attributes={{ "data-waypoint": index }} />
-                  </Fragment>
+                  <rect
+                    key={index}
+                    data-waypoint={index}
+                    className="cursor-move fill-surface stroke-accent stroke-[1.5]"
+                    x={point.x - handleSize}
+                    y={point.y - handleSize}
+                    width={handleSize * 2}
+                    height={handleSize * 2}
+                    rx={2 / camera.scale}
+                  />
                 ))}
           </svg>
           <span

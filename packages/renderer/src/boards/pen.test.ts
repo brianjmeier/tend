@@ -896,18 +896,15 @@ describe("the pen", () => {
     held = penMove(held, w, { x: 156, y: 76 })
     expect(previewOf(held, w)[0]).toMatchObject({ x: 0, y: 0, w: 140, h: 60 })
     expect(penUp("select", held, w, { x: 156, y: 76 })).toEqual({ kind: "patch", ops: [{ op: "set", id: "a", fields: { x: 0, y: 0, w: 140, h: 60 } }] })
-    /* A group's corner: bounds 0..280 × 0..40, grabbed 10 out and held
-       still, leaves both boxes where they are; dragged +28, +4 it scales
-       by 1.1. */
+    /* A group's corner: bounds 0..280 × 0..40, grabbed 10 out; the grab
+       itself leaves both boxes where they are, and dragged +28, +4 it
+       scales by 1.1. */
     const g = world(["a", "b"])
     const group = penDown("select", g, { at: { x: 290, y: 50 }, shift: false, group: "se" })
-    expect(penUp("select", penMove(group, g, { x: 290, y: 50 }), g, { x: 290, y: 50 })).toEqual({
-      kind: "patch",
-      ops: [
-        { op: "set", id: "a", fields: { x: 0, y: 0, w: 100, h: 40 } },
-        { op: "set", id: "b", fields: { x: 200, y: 0, w: 80, h: 40 } },
-      ],
-    })
+    expect(previewOf(group, g)).toMatchObject([
+      { x: 0, y: 0, w: 100, h: 40 },
+      { x: 200, y: 0, w: 80, h: 40 },
+    ])
     const scaled = penUp("select", penMove(group, g, { x: 318, y: 54 }), g, { x: 318, y: 54 })
     expect(scaled.kind === "patch" ? scaled.ops.map((op) => (op.op === "set" ? Math.round((op.fields.w as number) * 10) / 10 : 0)) : []).toEqual([110, 88])
     /* A waypoint grabbed 5 out keeps that offset. */
@@ -918,6 +915,21 @@ describe("the pen", () => {
       kind: "patch",
       ops: [{ op: "set", id: "r", fields: { points: [{ x: 60, y: 50 }], route: "hand" } }],
     })
+  })
+
+  test("a handle tapped without travel sends nothing, so no step lands on the undo stack (BD-10)", () => {
+    /* Each tap lands in its handle's zone, off the handle itself, and lifts
+       within the click slop: a corner, a group's corner, a waypoint. */
+    const w = world(["a"])
+    const corner = penDown("select", w, { at: { x: 116, y: 56 }, shift: false, handle: { id: "a", corner: "se" } })
+    expect(penUp("select", penMove(corner, w, { x: 117, y: 57 }), w, { x: 117, y: 57 })).toEqual({ kind: "none" })
+    const g = world(["a", "b"])
+    const group = penDown("select", g, { at: { x: 290, y: 50 }, shift: false, group: "se" })
+    expect(penUp("select", group, g, { x: 290, y: 50 })).toEqual({ kind: "none" })
+    const routed: BoardShape = { id: "r", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, points: [{ x: 50, y: 50 }] }
+    const rw: PenWorld = { shapes: [routed], selection: new Set(["r"]), ends: () => ({ from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }) }
+    const point = penDown("select", rw, { at: { x: 55, y: 55 }, shift: false, waypoint: { id: "r", index: 0 } })
+    expect(penUp("select", point, rw, { x: 55, y: 55 })).toEqual({ kind: "none" })
   })
 })
 
