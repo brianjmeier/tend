@@ -3689,8 +3689,11 @@ export function visualBoardCommentsPort(): TendBoardCommentsPort {
 }
 /** The agent's side, for the harness to play: a reply threads under a sent
  *  comment, a resolve closes it — as the next snapshot, the way the daemon
- *  answers `board.comments.reply` / `.resolve` from a session. */
+ *  answers `board.comments.reply` / `.resolve` from a session; and a
+ *  `board.patch` lands on the whiteboard, the way an agent draws (a proof
+ *  scenario lays an agent's drawing on the sheet with it, BD-06). */
 export const visualAgentHand = {
+  patch: (input: { session: string; board: string; ops: BoardOp[] }): Promise<void> => applyWhiteboardPatch(input),
   reply: (input: { session: string; board: string; comment: string; body: string }): void =>
     rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).map((comment) =>
       comment.id === input.comment && comment.state !== "draft"

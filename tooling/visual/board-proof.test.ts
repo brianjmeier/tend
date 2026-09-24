@@ -18,6 +18,7 @@ import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPag
 import dragCost from "./board-scenarios/drag-cost"
 import hitAreas from "./board-scenarios/hit-areas"
 import letterKey from "./board-scenarios/letter-key"
+import moveDrag from "./board-scenarios/move-drag"
 import opensInSelect from "./board-scenarios/opens-in-select"
 import penProbe from "./board-scenarios/pen-probe"
 import shiftResize from "./board-scenarios/shift-resize"
@@ -399,5 +400,6 @@ describe("a scenario file", () => {
     expect(scenarioOf("drag-cost", { default: dragCost })).toMatchObject({ name: "drag-cost", profiles: ["desk"] })
     expect(scenarioOf("pen-probe", { default: penProbe })).toMatchObject({ name: "pen-probe", profiles: ["desk", "ipad-land"] })
     expect(scenarioOf("hit-areas", { default: hitAreas })).toMatchObject({ name: "hit-areas", profiles: ["desk", "ipad-land", "ipad-port"] })
+    expect(scenarioOf("move-drag", { default: moveDrag })).toMatchObject({ name: "move-drag", profiles: ["desk", "ipad-land", "ipad-port"] })
   })
 })

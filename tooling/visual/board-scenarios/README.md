@@ -132,3 +132,13 @@ scenario to one finding, and name what it measures in `about`.
   drag. On the iPads a finger tap 10 px off "a2" picks it; the handles are
   12 px squares in 44 px zones; a finger landing 10 px outside intake's SE
   square and a pen 10 px outside rank's NE square resize them by the drag.
+- `move-drag` — BD-06's audit finding: a move and a resize show the real
+  shape, and its arrows follow every frame. With a mouse, a finger and a
+  pen on every profile, read mid-gesture (pressed and moved, not lifted):
+  "intake" dragged +140,+120 is drawn itself, solid, at the new place, with
+  no dashed copy, and "then" ends on its edge and stands where it lands on
+  release (the audit: "a1 during drag: x=434 (before 434, after 521)");
+  "rank" grown by its SE corner is drawn at the new size with a1, a2 and a3
+  on its edges; then the agent-drawings fixture 03 is laid on the sheet as
+  the agent's `board.patch` (`window.tendVisual.agentHand.patch`) and
+  "Revise" is dragged with both its routed arrows ending on its edge.
