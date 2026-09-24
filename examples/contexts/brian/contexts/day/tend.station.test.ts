@@ -574,6 +574,30 @@ describe("Later and Park", () => {
     expect(requests.standing).toEqual([])
   })
 
+  test("a press whose row was never saved filing — Day stopped after the request was opened — keeps the publisher's answer, and the next press reads it back: no second ticket is filed", async () => {
+    const { path, requests, run, tick } = await stationWith()
+    /* The press opened the request; Day stopped before it saved the row filing. */
+    await requests.handle("day").open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-idea" })
+    await requests.handle("backlog").settle({ id: "file-l-idea", result: { item: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false, url: "", repository: "" }, source: "Tracker · ONE" } })
+    await tick()
+    expect(requests.standing.map((request) => [request.id, request.outcome.state])).toEqual([["file-l-idea", "settled"]])
+    expect((await createDayStore(path).load()).later[0]).toMatchObject({ id: "l-idea", name: { kind: "text" }, isFiling: false })
+    await run("file", "l-idea")
+    expect(waitingOf(requests, FILE_TICKET)).toEqual([])
+    const answered = await tick()
+    expect((await createDayStore(path).load()).later[0]!.name).toEqual({ kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false })
+    expect(answered.later[0]).toMatchObject({ chips: ["ONE-99"] })
+    expect(requests.standing).toEqual([])
+  })
+
+  test("an answer nothing will read — its row gone from Later — is forgotten on the tick", async () => {
+    const { requests, tick } = await stationWith([])
+    await requests.handle("day").open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-idea" })
+    await requests.handle("backlog").settle({ id: "file-l-idea", refusal: "The source is down." })
+    await tick()
+    expect(requests.standing).toEqual([])
+  })
+
   test("a press the daemon refuses to carry to the publisher is refused with the reason, and the row is not filing", async () => {
     const { path, requests, run } = await stationWith()
     await requests.handle("day").open({ to: "backlog", kind: "note", input: {}, id: "file-l-idea" })

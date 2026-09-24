@@ -12,7 +12,7 @@ import { describe, expect, test } from "bun:test"
 
 import { NOTHING_ASKED, type Asked } from "./asked"
 import { textName, type Block, type BlockName } from "./block"
-import { decodeLaterRow, dropBlock, dropRow, encodeLaterRow, filedState, fileRow, FILE_REQUEST, parkBlock, parkRow, planRow, toLater, type LaterRow } from "./later"
+import { decodeLaterRow, dropBlock, dropRow, encodeLaterRow, filedState, fileRow, FILE_REQUEST, isKeptForRow, parkBlock, parkRow, planRow, toLater, type LaterRow } from "./later"
 import { FILE_TICKET } from "./lib/published-items"
 import { EMPTY_STATE, type State } from "./memory"
 import { planningClockOf } from "./time"
@@ -156,17 +156,26 @@ describe("filing a parked idea as a ticket", () => {
       ["file-l-two", { state: "refused", refusal: "The source is down.", at: "" }],
     ])
     const filed = filedState(standing, asked, at("10:20"))
-    expect(filed.later).toEqual([
+    expect(filed.heard).toEqual(["file-l-idea", "file-l-two"])
+    expect(filed.state.later).toEqual([
       { ...IDEA, name: { kind: "ticket", id: "t-99", key: "ONE-99", title: "A richer station layout", isDone: false } },
       { ...IDEA, id: "l-two", reason: "The source is down." },
     ])
-    expect(filed.log.slice(-2)).toEqual([{ at: at("10:20"), what: "filed as a ticket · A richer station layout · ONE-99", refers: { kind: "block", id: "l-idea" } }, { at: at("10:20"), what: "not filed · A richer station layout · The source is down.", refers: { kind: "block", id: "l-two" } }])
+    expect(filed.state.log.slice(-2)).toEqual([{ at: at("10:20"), what: "filed as a ticket · A richer station layout · ONE-99", refers: { kind: "block", id: "l-idea" } }, { at: at("10:20"), what: "not filed · A richer station layout · The source is down.", refers: { kind: "block", id: "l-two" } }])
   })
 
   test("while the publisher has not answered, the row keeps filing", () => {
     const standing: State = { ...day, later: [{ ...IDEA, isFiling: true }] }
-    expect(filedState(standing, new Map([["file-l-idea", { state: "pending" }]]), at("10:20"))).toEqual(standing)
-    expect(filedState(standing, NOTHING_ASKED, at("10:20"))).toEqual(standing)
+    expect(filedState(standing, new Map([["file-l-idea", { state: "pending" }]]), at("10:20"))).toEqual({ state: standing, heard: [] })
+    expect(filedState(standing, NOTHING_ASKED, at("10:20"))).toEqual({ state: standing, heard: [] })
+  })
+
+  test("an answer no filing row read is kept only for a row that stands in Later without filing — the press opened it and Day stopped before it saved the row — so the next press reads it back", () => {
+    const standing: State = { ...day, later: [IDEA, { ...IDEA, id: "l-two", isFiling: true }] }
+    expect(isKeptForRow(standing, "file-l-idea")).toBe(true)
+    /* A filing row reads its own answer; a row gone from Later reads none. */
+    expect(isKeptForRow(standing, "file-l-two")).toBe(false)
+    expect(isKeptForRow(standing, "file-l-gone")).toBe(false)
   })
 })
 

@@ -118,16 +118,23 @@ const answeredOf = (row: LaterRow, outcome: Outcome<unknown>): Answered => {
 
 const isFiling = (row: LaterRow): boolean => row.isFiling
 
-/** One tick's reading of the publisher's answers: each filing row it answered becomes the ticket it filed, or keeps its words with the reason. Save the state; the answers read here Day forgets. */
-export const filedState = (state: State, asked: Asked, at: Instant): State => {
+/** One tick's reading of the publisher's answers: each filing row it answered becomes the ticket it filed, or keeps its words with the reason. Save the state, then forget `heard`: the requests whose answers were read here. */
+export const filedState = (state: State, asked: Asked, at: Instant): { state: State; heard: string[] } => {
   const answers = state.later.filter(isFiling).flatMap((row): Answered[] => {
     const outcome = asked.get(FILE_REQUEST(row.id)) ?? { state: "pending" }
     return outcome.state === "pending" ? [] : [answeredOf(row, outcome)]
   })
-  if (answers.length === 0) return state
+  if (answers.length === 0) return { state, heard: [] }
   const byId = new Map(answers.map((answer) => [answer.row.id, answer.row]))
-  return { ...state, later: state.later.map((row) => byId.get(row.id) ?? row), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log, refersTo(answer.row.id)))] }
+  return {
+    state: { ...state, later: state.later.map((row) => byId.get(row.id) ?? row), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log, refersTo(answer.row.id)))] },
+    heard: answers.map((answer) => FILE_REQUEST(answer.row.id)),
+  }
 }
+
+/** Whether an answer Day did not read is kept for its row: the row stands in Later but is not filing — the press opened the request and Day stopped before it saved the row filing — so the next press opens the same id, finds the answer that stands and reads it back, and the publisher never files a second ticket. Any other answer nothing will read is forgotten. */
+export const isKeptForRow = (state: State, requestId: string): boolean =>
+  state.later.some((row) => FILE_REQUEST(row.id) === requestId && !row.isFiling)
 
 export const encodeLaterRow = (row: LaterRow) => ({ ...row, name: encodeName(row.name), at: writtenOf(row.at) })
 

@@ -7,7 +7,7 @@ import { defineStation, type ActionProps, type ContextRequest, type InferActionI
 import { back, turnAfkOn } from "./afk"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, type Block } from "./block"
-import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
+import { dropBlock, dropRow, filedState, fileRow, isKeptForRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
 import { dayDrawOf, railOf } from "./draw"
 import { backBurner, bringBack, closedState } from "./focus"
 import { callerOf } from "./lib/caller"
@@ -201,22 +201,21 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     if (refusal !== null && refusal !== carryRefusal) console.error(`[${dayId}] ${refusal}`)
     carryRefusal = refusal
   }
-  /** One tick's hearing: the publisher's answers make the state they made, saved, and each answered request is forgotten. Answers the requests still to open: every resolving block not asked yet. */
+  /** One tick's hearing: the publisher's answers make the state they made, saved, and each answered request is forgotten — but a file-ticket answer its row has not read yet, which the next press on that row reads back. Answers the requests still to open: every resolving block not asked yet. */
   const heard = (pass: RequestPass): Promise<Opening[]> => inTurn(async () => {
     const mine = askedOf(pass)
     const asked: Asked = new Map(mine.map((request) => [request.id, request.outcome]))
     const answered = mine.filter((request) => request.outcome.state !== "pending")
     const resolved = resolvedState(await store.load(), asked)
-    const at = now()
-    const filed = filedState(resolved.state, asked, at)
-    const tickets = ticketsFiledState(filed, asked, at)
-    if (answered.length > 0) await store.save(tickets)
-    for (const request of answered) {
-      // An open may have committed while the File press's store save failed.
-      // Keep its answer until a repeated press persists the asked proposal.
-      if (tickets.proposals.some((proposal) => request.id === `file-${proposal.id}` && proposal.ticket.filing === "suggested")) continue
-      await pass.tend.requests.forget({ id: request.id })
-    }
+    if (answered.length === 0) return resolved.open
+    const filed = filedState(resolved.state, asked, now())
+    const tickets = ticketsFiledState(filed.state, asked, now())
+    await store.save(tickets)
+    const kept = (request: ContextRequest) => request.kind === FILE_TICKET && (
+      (!filed.heard.includes(request.id) && isKeptForRow(resolved.state, request.id)) ||
+      tickets.proposals.some((proposal) => request.id === `file-${proposal.id}` && proposal.ticket.filing === "suggested")
+    )
+    for (const request of answered) if (!kept(request)) await pass.tend.requests.forget({ id: request.id })
     return resolved.open
   })
   const ask = async (pass: RequestPass, open: readonly Opening[]): Promise<void> => {
