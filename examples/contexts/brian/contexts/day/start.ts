@@ -69,9 +69,11 @@ export const delegationOf = (stored: Block, items: Items, norths: readonly North
 
 const logged = (state: State, at: Instant, what: string): State["log"] => [...state.log, { at, what }]
 
+const blockIn = (state: State, id: string): Block | undefined => state.blocks.find((each) => each.id === id)
+
 /** Brian's press: the block stamped asked, and the request to open in Workers' inbox — none while its worker is already starting. */
 export const askStart = (state: State, id: string, items: Items, repositories: DayRepositories, at: Instant): Asked => {
-  const block = state.blocks.find((each) => each.id === id)
+  const block = blockIn(state, id)
   if (block === undefined) throw new Error(`There is no block ${id} in the day.`)
   if (isStarting(startOf(state.starts, id))) return { state, requests: [] }
   const delegation = delegationOf(block, items, state.norths, repositories)
@@ -83,7 +85,7 @@ export const askStart = (state: State, id: string, items: Items, repositories: D
 type Heard = { start: WorkerStart; log: string; isAnswered: boolean }
 
 const titleIn = (state: State, blockId: string): string => {
-  const block = state.blocks.find((each) => each.id === blockId)
+  const block = blockIn(state, blockId)
   return block === undefined ? blockId : titleOf(block.name)
 }
 
@@ -95,7 +97,7 @@ const refusedFrom = (start: WorkerStart, refusal: string, title: string, at: Ins
 
 /** A stamp whose request is not in the inbox: asked again under its id, or refused when it can no longer be. */
 const askedAgain = (state: State, start: WorkerStart, open: (id: string, delegation: Delegation) => unknown, rebuild: (block: Block) => Delegation, at: Instant): Heard[] => {
-  const block = state.blocks.find((each) => each.id === start.block)
+  const block = blockIn(state, start.block)
   if (block === undefined) return [refusedFrom(start, "The block is no longer in the day.", start.block, at, false)]
   try {
     open(start.requestId, rebuild(block))
