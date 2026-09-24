@@ -19,6 +19,9 @@ import { createFakeTendClient, type TendBoardSession } from "../../../protocol/s
 import { installScreenMark } from "../../../kit/src/screen"
 import { setScreenWidth } from "../../test-support/test-dom"
 import { BoardCanvas, fitCamera, pathWidthOf } from "./BoardCanvas"
+import { DOUBLE_TAP_MS } from "./double-tap"
+import { DIAGRAM_EDITOR_LABEL } from "./MermaidEditor"
+import type { DiagramRenderer } from "./mermaid-render"
 
 const TEST_HAND = { kind: "tablet", name: "iPad" } as const
 
@@ -478,5 +481,86 @@ describe("a finger on a handle", () => {
     fireEvent.pointerDown(svg, { ...finger(3), clientX: at.x, clientY: at.y })
     fireEvent.pointerUp(svg, { ...finger(3), clientX: at.x, clientY: at.y, buttons: 0 })
     expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "select", ids: ["rule"] }]])
+  })
+})
+
+/* BD-53: a finger's double-tap on a Mermaid diagram opens its source; a
+   pen, or a finger, in an ink tool draws instead. */
+describe("a double-tap on a diagram", () => {
+  const withDiagram = (): TendBoardSession => {
+    const held = session()
+    return {
+      ...held,
+      conversation: {
+        ...held.conversation!,
+        boards: {
+          plan: {
+            name: "rollout",
+            revision: 2,
+            shapes: [{ id: "flow", kind: "mermaid", x: 40, y: 60, w: 400, h: 300, source: "pie\n  \"A\" : 1\n" }],
+          },
+        },
+      },
+    }
+  }
+  const diagrams: DiagramRenderer = {
+    render: () => Promise.resolve({ svg: '<svg viewBox="0 0 10 10"><g/></svg>' }),
+    parse: () => Promise.resolve(undefined),
+    registered: () => Promise.resolve([]),
+  }
+  const clock = () => {
+    let time = 0
+    return {
+      tick: (ms: number) => {
+        time += ms
+      },
+      timers: { now: () => time, schedule: () => () => {} },
+    }
+  }
+  const tap = (svg: HTMLElement, who: Record<string, unknown>, at: { x: number; y: number }) => {
+    fireEvent.pointerDown(svg, { ...who, clientX: at.x, clientY: at.y })
+    fireEvent.pointerUp(svg, { ...who, clientX: at.x, clientY: at.y, buttons: 0 })
+  }
+
+  test("two finger taps within the time and the slop open the source editor; slow ones pick twice", () => {
+    const it = world()
+    const time = clock()
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagramTimers={time.timers} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    const svg = view.getByRole("img", { name: "rollout" })
+    tap(svg, finger(1), { x: 200, y: 200 })
+    time.tick(DOUBLE_TAP_MS + 1)
+    tap(svg, finger(1), { x: 200, y: 200 })
+    expect(view.queryByRole("textbox", { name: DIAGRAM_EDITOR_LABEL })).toBeNull()
+    time.tick(DOUBLE_TAP_MS + 1)
+    tap(svg, finger(1), { x: 210, y: 195 })
+    time.tick(DOUBLE_TAP_MS)
+    tap(svg, finger(1), { x: 200, y: 200 })
+    const editor = view.getByRole("textbox", { name: DIAGRAM_EDITOR_LABEL }) as HTMLTextAreaElement
+    expect(editor.value).toBe("pie\n  \"A\" : 1\n")
+    /* Each still tap was a pick; the double-tap sent nothing more. */
+    expect(it.patches.every((patch) => patch.ops.every((op) => op.op === "select"))).toBe(true)
+  })
+
+  test("a pen in the pencil inks over the diagram and never opens it; so does a finger before a pen was seen", () => {
+    const it = world()
+    const time = clock()
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagrams={diagrams} diagramTimers={time.timers} />)
+    fireEvent.click(view.getByRole("button", { name: "Pencil" }))
+    const svg = view.getByRole("img", { name: "rollout" })
+    tap(svg, finger(1), { x: 200, y: 200 })
+    time.tick(50)
+    tap(svg, finger(1), { x: 200, y: 200 })
+    expect(view.queryByRole("textbox", { name: DIAGRAM_EDITOR_LABEL })).toBeNull()
+    tap(svg, pen(), { x: 200, y: 200 })
+    time.tick(50)
+    tap(svg, pen(), { x: 200, y: 200 })
+    expect(view.queryByRole("textbox", { name: DIAGRAM_EDITOR_LABEL })).toBeNull()
+    expect(it.patches.every((patch) => patch.ops.every((op) => op.op !== "set"))).toBe(true)
+    /* The pen has been seen: a finger now picks, and its double-tap opens. */
+    tap(svg, finger(2), { x: 200, y: 200 })
+    time.tick(50)
+    tap(svg, finger(2), { x: 200, y: 200 })
+    expect(view.getByRole("textbox", { name: DIAGRAM_EDITOR_LABEL })).not.toBeNull()
   })
 })

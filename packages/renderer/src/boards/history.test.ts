@@ -156,3 +156,18 @@ test("a change to an arrow's ends undoes to the prior ends exactly, and a swap o
   expect(solidBoard.shapes[1]).toEqual({ id: "cd", kind: "line", from: { x: 0, y: 40 }, to: { x: 100, y: 40 }, fromHead: "diamond", toHead: "triangle" })
   expect(applyOpsLocally(solidBoard, takeUndo(undash, solidBoard).ops!)!.shapes[1]).toEqual(dressed)
 })
+
+/* BD-53: a diagram's source set is one stroke whose inverse is the prior
+   shape, source and all — an undo of an edit puts the exact bytes back. */
+test("a set of a Mermaid diagram's source inverts to the prior shape whole", () => {
+  const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: "pie\n  \"A\" : 1\r\n\t\n" }
+  const held: BoardRecord = { revision: 1, shapes: [diagram] }
+  const edit = [{ op: "set" as const, id: "m", fields: { source: "sequenceDiagram\n  A->>B: hi\n" } }]
+  expect(inverseOf(held, edit)).toEqual([{ op: "replace", shape: diagram }])
+  const recorded = record(EMPTY_HISTORY, held, edit)
+  const after = applyOpsLocally(held, edit)!
+  expect((after.shapes[0] as { source: string }).source).toBe("sequenceDiagram\n  A->>B: hi\n")
+  const undone = takeUndo(recorded, after)
+  expect(undone.ops).toEqual([{ op: "replace", shape: diagram }])
+  expect(applyOpsLocally(after, undone.ops!)!.shapes).toEqual([diagram])
+})

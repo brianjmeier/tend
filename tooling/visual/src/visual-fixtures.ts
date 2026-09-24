@@ -531,6 +531,8 @@ const whiteboardContexts: readonly TendBoardStation[] = [
               /* A link whose session left the snapshot: the last name seen
                  (here never seen — the id), greyed, and `gone`. */
               { id: "old", kind: "rect", x: 560, y: 300, w: 160, h: 56, text: "first reviewer", link: { session: "sess-r9" } },
+              /* A Mermaid diagram (BD-53): its source, drawn on the screen. */
+              { id: "flow", kind: "mermaid", x: 800, y: 48, w: 360, h: 240, source: "sequenceDiagram\n  title Patch flow\n  Agent->>Daemon: board.patch\n  Daemon-->>Agent: revision\n" },
             ],
             selection: ["rank"],
           },

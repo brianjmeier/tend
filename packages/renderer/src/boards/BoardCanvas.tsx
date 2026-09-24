@@ -59,7 +59,7 @@ import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, t
 import { strokeHaloOf } from "./bind-halo"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { flushSync } from "react-dom"
 
 import {
@@ -144,6 +144,13 @@ import { type BoardCompanion } from "../../../kit/src/screen"
 import { ownerSessionIdOf } from "../contexts/owned-context"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
 import { LinkPicker } from "./LinkPicker"
+import { DiagramCache } from "./diagram-cache"
+import { useDiagramTheme } from "./diagram-appearance"
+import { isDoubleTap, type Tap } from "./double-tap"
+import { mermaidRenderer, type DiagramRenderer } from "./mermaid-render"
+import { DIAGRAM_SHEET_SHARE, diagramPanelPlace, MermaidEditor, type DiagramEditorPlace } from "./MermaidEditor"
+import { diagramErrorLine, MermaidFace, useDiagram, type DiagramSurface } from "./MermaidShape"
+import { REQUEST_BODY_BOUND } from "../../../protocol/src/request-limits"
 import {
   dropRefused,
   EMPTY_HISTORY,
@@ -165,6 +172,7 @@ import {
   isLine,
   isLiveEdit,
   isResizable,
+  isFramed,
   newShapeId,
   normalizeBox,
   nudgeOps,
@@ -319,7 +327,7 @@ const GLANCE_GAP = 5
 /* ————— geometry ————— */
 
 type Box = { x: number; y: number; w: number; h: number }
-type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" }
+type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
   if (points.length === 0) return { x: 0, y: 0 }
@@ -342,9 +350,11 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
     /* A file card is a rect to a line: it stops at the card's side. The
        three drawn kinds keep their OWN, because `edgeToward` clips an
        ellipse at its rim and a diamond at its facet, and a shared literal
-       here gave all four the rectangle's corner (review, #115). */
+       here gave all four the rectangle's corner (review, #115). A diagram's
+       box is a rect to a line as well (BD-53). */
     case "html":
     case "file":
+    case "mermaid":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
         box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h },
@@ -463,6 +473,7 @@ export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardSha
       case "diamond":
       case "html":
       case "file":
+      case "mermaid":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break
@@ -649,9 +660,11 @@ const textAnchorOf = (shape: BoardShape, painted: Painted): { at: BoardPoint; bo
     }
     case "path":
     /* A card's words are not the author's: they are the file's own name
-       and the lines it points at. */
+       and the lines it points at. An HTML page and a diagram keep their
+       own source in their editors (BD-53). */
     case "html":
     case "file":
+    case "mermaid":
       return undefined
   }
 }
@@ -1126,6 +1139,7 @@ const Shape = memo(({
   scale = 1,
   pointer = "cursor-pointer",
   onPainted,
+  diagram,
 }: {
   /** An HTML page's hooks — absent on a preview, which is never pressed. */
   readonly html?: HtmlShapeHooks
@@ -1133,6 +1147,8 @@ const Shape = memo(({
   readonly shape: BoardShape
   /** The board this shape stands on: an arrow finds its ends and places its label by it. */
   readonly painted: Painted
+  /** The canvas's diagram surface (BD-53). */
+  readonly diagram?: DiagramSurface
   readonly selected: boolean
   /** The selection is the agent's: the outline is its, not the accent. */
   readonly presence?: boolean
@@ -1183,7 +1199,7 @@ const Shape = memo(({
     ...(preview ? { strokeDasharray: "4 3" } : {}),
   }
   const pad = 4 / scale
-  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "file"
+  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "file" && shape.kind !== "mermaid"
   const extent = ring ? boundsOf([shape]) : undefined
   switch (shape.kind) {
     case "rect":
@@ -1319,6 +1335,32 @@ const Shape = memo(({
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
         </g>
       )
+    case "mermaid":
+      /* A diagram wears its box's stroke like a box does — the accent when
+         selected, the agent's dashed ring when the hand is its — and draws
+         Mermaid's drawing inside from the canvas's cache (BD-53). Without a
+         surface (a preview drawn with none) it is its box alone. */
+      return (
+        <g {...common}>
+          {diagram === undefined ? (
+            <rect className="fill-surface" x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={6} />
+          ) : (
+            <MermaidFace shape={shape} surface={diagram} />
+          )}
+          {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
+          {glance === undefined ? null : (
+            <GlanceMark
+              shapeId={shape.id}
+              glance={glance}
+              text={glance.beneath}
+              x={shape.x + shape.w / 2}
+              y={shape.y + shape.h + LABEL_LINE_PX}
+              anchor="middle"
+              {...(onOpen === undefined ? {} : { onOpen: () => onOpen({}) })}
+            />
+          )}
+        </g>
+      )
     case "path": {
       const at = centroid(shape.points)
       return (
@@ -1381,6 +1423,27 @@ type Editor =
   | { kind: "shape"; id: string; value: string }
   | { kind: "place"; id: string; at: BoardPoint; value: string }
   | { kind: "tab"; board: string; value: string }
+  /** A diagram's source (BD-53): `value` is what the textarea holds,
+   *  `shown` the draft the shape draws once the typing settles, and
+   *  `refusal` why the last commit could not go. */
+  | { kind: "diagram"; id: string; value: string; shown: string; refusal?: string }
+
+/** How long a diagram draft rests before the shape redraws it. */
+export const DIAGRAM_DRAFT_MS = 300
+
+/** The clock and the timer the canvas's diagrams use — injected, so a
+ *  test drives the draft's rest and the double-tap by hand. */
+export type DiagramTimers = {
+  readonly now: () => number
+  readonly schedule: (fn: () => void, ms: number) => () => void
+}
+const REAL_TIMERS: DiagramTimers = {
+  now: () => (typeof performance === "undefined" ? Date.now() : performance.now()),
+  schedule: (fn, ms) => {
+    const timer = setTimeout(fn, ms)
+    return () => clearTimeout(timer)
+  },
+}
 
 const CURSOR_OF: Record<string, string> = {
   select: "cursor-default",
@@ -1413,6 +1476,19 @@ type Composer =
  *  surfaces; the plain text editor serves the remaining shapes. */
 const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "path" | "file" | "html" | "mermaid" }> =>
   shape.kind !== "path" && shape.kind !== "file" && shape.kind !== "html" && shape.kind !== "mermaid"
+
+/** The source editor with its own line under the textarea: where the
+ *  draft as drawn is broken, read from the same cache entry the shape
+ *  draws, the moment it lands. */
+function DiagramSourceEditor({
+  surface,
+  draft,
+  ...editor
+}: Omit<ComponentProps<typeof MermaidEditor>, "error"> & { readonly surface: DiagramSurface; readonly draft: string }) {
+  const { entry } = useDiagram({ ...surface, settled: true }, draft)
+  const error = entry.state === "broken" ? diagramErrorLine(entry.error) : undefined
+  return <MermaidEditor {...editor} {...(error === undefined ? {} : { error })} />
+}
 
 /** The first word of a name, the way a hand signs: "pi", "rank". */
 const shortName = (name: string): string => name.split(/[\s—·]+/)[0] ?? name
@@ -1553,6 +1629,8 @@ export function BoardCanvas({
   probeFrames,
   liveFrames = animationFrame,
   routeArrow = routeArrowAmong,
+  diagrams = mermaidRenderer,
+  diagramTimers = REAL_TIMERS,
 }: {
   readonly client: TendClientPort
   /** Test seam: the animation frames a live drag's routes wait on (BD-06). */
@@ -1571,6 +1649,10 @@ export function BoardCanvas({
   readonly probe?: ProbeMode
   /** Test seam: the probe's animation frames, played by hand. */
   readonly probeFrames?: ProbeFrames
+  /** Mermaid renderer, loaded lazily by default. */
+  readonly diagrams?: DiagramRenderer
+  /** The draft debounce and double-tap clock. */
+  readonly diagramTimers?: DiagramTimers
   /** Delegate… from a box (h4/h5): the intake with the box's words. */
   readonly onDelegate?: (shape: BoardShape, boardId: string) => void
   /** Sessions open in a pane right now: their cards wear the accent ring. */
@@ -1810,6 +1892,14 @@ export function BoardCanvas({
     window.addEventListener("pointerup", finish)
     window.addEventListener("pointercancel", finish)
   }
+  /* The diagrams (BD-53): one cache for as long as this canvas stands,
+     the theme for the appearance on the root, and whether the hand is
+     still — a result that lands mid-gesture waits for that. */
+  const diagramCache = useRef<DiagramCache | null>(null)
+  const diagramsHeld = (diagramCache.current ??= new DiagramCache(diagrams))
+  const diagramTheme = useDiagramTheme()
+  const lastTap = useRef<Tap | undefined>(undefined)
+  const draftTimer = useRef<(() => void) | undefined>(undefined)
   const [editor, setEditorState] = useState<Editor>()
   /* The editor as the commit sees it: an Escape empties this before the
      textarea unmounts, so the blur that follows commits nothing. */
@@ -1888,11 +1978,14 @@ export function BoardCanvas({
   const draftBoard = useMemo(() => {
     const original = editor?.kind === "shape" ? byId.get(editor.id) : undefined
     const originalText = original !== undefined && "text" in original ? original.text ?? "" : ""
+    const originalSource = editor?.kind === "diagram" ? byId.get(editor.id) : undefined
     const draftOp: BoardOp | undefined = editor?.kind === "shape"
       ? editor.value === originalText ? undefined : { op: "set", id: editor.id, fields: { text: editor.value } }
       : editor?.kind === "place"
         ? { op: "add", shape: { id: editor.id, kind: "text", ...editor.at, text: editor.value } }
-        : undefined
+        : editor?.kind === "diagram"
+          ? originalSource?.kind !== "mermaid" || editor.shown === originalSource.source || editor.shown === "" ? undefined : { op: "set", id: editor.id, fields: { source: editor.shown } }
+          : undefined
     return draftOp === undefined ? board : applyOpsLocally(board, [draftOp])
   }, [board, byId, editor])
   const painted = useMemo(() => (draftBoard === undefined || draftBoard === board ? undrafted : paintedOf(draftBoard.shapes)), [draftBoard, board, undrafted])
@@ -2298,7 +2391,7 @@ export function BoardCanvas({
             : false
       if (event.key === "Escape" && editorRef.current !== undefined) {
         event.preventDefault()
-        setEditor(undefined)
+        cancelDiagram()
         return
       }
       /* A bare letter is its tool's, whatever is selected (BD-03): only
@@ -2457,13 +2550,62 @@ export function BoardCanvas({
 
   const openEditorOn = (shape: BoardShape) => {
     /* A path has no words; an evidence card's are the retained bytes, and a
-       file card's are the file's own name — neither is text to type over. */
+       file card's are the file's own name; an HTML page keeps its document.
+       A diagram opens its dedicated source editor. */
+    if (shape.kind === "mermaid") {
+      setEditor({ kind: "diagram", id: shape.id, value: shape.source, shown: shape.source })
+      if (companion === "phone") {
+        const room = viewport()
+        moveCamera((held) => ({
+          ...held,
+          x: room.width / 2 - (shape.x + shape.w / 2) * held.scale,
+          y: room.height * 0.27 - (shape.y + shape.h / 2) * held.scale,
+        }))
+      }
+      return
+    }
     if (!hasOwnWords(shape)) return
     setEditor({ kind: "shape", id: shape.id, value: shape.text ?? "" })
+  }
+  /* The diagram draft as typed, and — once the typing rests — as drawn. */
+  const typeDiagram = (value: string) => {
+    const standing = editorRef.current
+    if (standing?.kind !== "diagram") return
+    draftTimer.current?.()
+    setEditor({ ...standing, value, refusal: undefined })
+    draftTimer.current = diagramTimers.schedule(() => {
+      draftTimer.current = undefined
+      const held = editorRef.current
+      if (held?.kind === "diagram" && held.id === standing.id) setEditor({ ...held, shown: held.value })
+    }, DIAGRAM_DRAFT_MS)
+  }
+  const cancelDiagram = () => {
+    draftTimer.current?.()
+    draftTimer.current = undefined
+    setEditor(undefined)
   }
   const commitEditor = () => {
     const standing = editorRef.current
     if (standing === undefined) return
+    if (standing.kind === "diagram") {
+      /* One `set` of the source, the exact bytes typed; nothing for an
+         unchanged draft; and a draft the transport could not carry is
+         refused in words and kept, never cut (BD-53). */
+      const shape = byId.get(standing.id)
+      if (shape === undefined || shape.kind !== "mermaid" || shape.source === standing.value) {
+        cancelDiagram()
+        return
+      }
+      const ops: BoardOp[] = [{ op: "set", id: standing.id, fields: { source: standing.value } }]
+      const bytes = new TextEncoder().encode(JSON.stringify({ ...selector, board: activeId, ops })).length
+      if (bytes > REQUEST_BODY_BOUND) {
+        setEditor({ ...standing, refusal: `This source is ${bytes.toLocaleString("en-US")} bytes on the wire; the board takes up to ${REQUEST_BODY_BOUND.toLocaleString("en-US")}. Shorten it to apply.` })
+        return
+      }
+      cancelDiagram()
+      patch(ops)
+      return
+    }
     setEditor(undefined)
     switch (standing.kind) {
       case "shape": {
@@ -2489,7 +2631,7 @@ export function BoardCanvas({
   /* Where the editor lays over the drawing, in the canvas's own pixels, in
      the shape's own size and weight. */
   const editorPlace = (() => {
-    if (editor === undefined || editor.kind === "tab") return undefined
+    if (editor === undefined || editor.kind === "tab" || editor.kind === "diagram") return undefined
     const shape = paintedById.get(editor.id)
     if (shape === undefined) return undefined
     const anchor = textAnchorOf(shape, painted)
@@ -2668,7 +2810,10 @@ export function BoardCanvas({
     return true
   }
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (editor !== undefined) return
+    if (editor !== undefined) {
+      if (editor.kind === "diagram") commitEditor()
+      return
+    }
     /* The palm beside a pen that is down: nothing — not even the last
        press, so the dblclick the pen's two taps make stays the pen's. */
     if (event.pointerType === "touch" && penDownId.current !== null) return
@@ -2792,6 +2937,17 @@ export function BoardCanvas({
        when the pen would have picked it. */
     const reached = worldFor(event.pointerType)
     const pressed = stillPressedShape(standing, reached, at)
+    /* A finger's double-tap on a diagram opens its source (BD-53) — only
+       under a picking hand: a pen or a finger in an ink tool draws. */
+    if (event.pointerType === "touch" && held === "select") {
+      const tap: Tap = { at: toSheet(event), time: diagramTimers.now() }
+      const pair = isDoubleTap(lastTap.current, tap)
+      lastTap.current = pair ? undefined : tap
+      if (pair && pressed?.kind === "mermaid") {
+        openEditorOn(pressed)
+        return
+      }
+    }
     if (pressed?.kind === "file" && onOpenCard !== undefined) {
       onOpenCard({
         ...pressed.source,
@@ -2877,6 +3033,11 @@ export function BoardCanvas({
   /* The handles stand down mid-gesture and under an agent's selection. */
   const handlesShown = gesture.kind === "idle" && agentSelection === undefined
   const marquee = gesture.kind === "marquee" ? normalizeBox(gesture.from, gesture.to) : undefined
+  const diagramSurface: DiagramSurface = {
+    cache: diagramsHeld,
+    theme: diagramTheme,
+    settled: gesture.kind === "idle" && !panning && pinch.current === null,
+  }
 
   /* The selection's island (h4): 8px above the selection's box, in screen
      space, kept inside the sheet — and flipped beneath when the top has
@@ -2908,6 +3069,23 @@ export function BoardCanvas({
         islandNatural.current,
         handleHand,
       )
+  const diagramEditorPlace = ((): DiagramEditorPlace | undefined => {
+    if (editor?.kind !== "diagram") return undefined
+    const shape = paintedById.get(editor.id)
+    if (shape === undefined || shape.kind !== "mermaid") return undefined
+    const room = sheetRoom()
+    if (companion === "phone") {
+      const visual = typeof window === "undefined" ? undefined : window.visualViewport
+      const sheetRect = sheet.current?.getBoundingClientRect()
+      const visibleBottom = visual === undefined || visual === null ? undefined : visual.offsetTop + visual.height
+      const bottom = sheetRect === undefined || visibleBottom === undefined ? 0 : Math.max(0, sheetRect.bottom - visibleBottom)
+      const visible = visual === undefined || visual === null ? room.height : Math.min(room.height, visual.height)
+      return { kind: "sheet", height: Math.round(visible * DIAGRAM_SHEET_SHARE), bottom }
+    }
+    const at = toScreen({ x: shape.x, y: shape.y })
+    const offset = sheet.current === null || svg.current === null ? 0 : svg.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
+    return diagramPanelPlace({ left: at.left, top: at.top + offset, width: shape.w * camera.scale, height: shape.h * camera.scale }, room)
+  })()
   const islandRaw = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
   /* Delegate… only where an intake can answer it (never in a window of its own). */
   const islandModel = onDelegate === undefined ? { ...islandRaw, verbs: islandRaw.verbs.filter((verb) => verb !== "delegate") } : islandRaw
@@ -3314,6 +3492,7 @@ export function BoardCanvas({
                   {...(shape.kind !== "file" || reachOf === undefined ? {} : { reach: reachOf(shape.source) })}
                   erasing={erasing.has(shape.id)}
                   {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
+                  diagram={diagramSurface}
                 />
               )
             })}
@@ -3642,9 +3821,24 @@ export function BoardCanvas({
           />
         )}
 
+        {editor?.kind !== "diagram" || diagramEditorPlace === undefined ? null : (
+          <DiagramSourceEditor
+            surface={diagramSurface}
+            draft={editor.shown}
+            value={editor.value}
+            place={diagramEditorPlace}
+            touch={touchUi}
+            {...(editor.refusal === undefined ? {} : { refusal: editor.refusal })}
+            onInput={typeDiagram}
+            onCommit={commitEditor}
+            onCancel={cancelDiagram}
+          />
+        )}
+
         {/* The tool strip: V H S R D O A L P T E · the colour well · undo/redo;
-            key hints only with a hardware keyboard (h4). */}
-        {board === undefined ? null : (
+            key hints only with a hardware keyboard (h4). A phone's strip
+            gives its foot to the diagram editor's sheet while it is open. */}
+        {board === undefined || (companion === "phone" && editor?.kind === "diagram") ? null : (
           <ToolStrip
             active={TOOL_GLYPH[tool]}
             badges={{ comment: drafts.length }}

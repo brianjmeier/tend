@@ -1,0 +1,402 @@
+/**
+ * A Mermaid diagram on the Board, from the outside (BD-53): drawn once
+ * from an injected renderer and never again for a move, a resize, a pan
+ * or a pinch; drawn once more for a flip of appearance; a result that
+ * lands mid-gesture held until the hand is still; the faces for a broken
+ * source, for ZenUML and for a Mermaid that would not load, with its
+ * Retry; and the source editor — opened by a double-click or Enter,
+ * redrawing as the draft rests, committing one `set` on ⌘Enter, nothing
+ * for an unchanged draft, the draft dropped by Esc, a draft the wire
+ * cannot carry refused in words and kept whole.
+ */
+
+import "../../test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
+
+import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
+import { mermaidDigest } from "../../../boards/src/board-mermaid"
+import type { BoardPatchInput } from "../../../tend/src/index"
+import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
+import { REQUEST_BODY_BOUND } from "../../../protocol/src/request-limits"
+import { BoardCanvas, DIAGRAM_DRAFT_MS, type DiagramTimers } from "./BoardCanvas"
+import { renderTokenOf } from "./diagram-cache"
+import { DIAGRAM_EDITOR_LABEL } from "./MermaidEditor"
+import { DIAGRAM_BROKEN_TITLE, DIAGRAM_RETRY_LABEL } from "./MermaidShape"
+import { MERMAID_LOAD_FAILURE, mermaidRenderer, ZENUML_REFUSAL, type DiagramRenderer, type DiagramResult } from "./mermaid-render"
+
+afterEach(cleanup)
+afterEach(() => {
+  document.documentElement.removeAttribute("data-appearance")
+})
+
+const SOURCE = "sequenceDiagram\n  Agent->>Daemon: board.patch\n"
+const diagram: BoardShape = { id: "flow", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: SOURCE }
+const flat = { x: 0, y: 0, scale: 1 }
+
+const session = (board: BoardRecord): TendBoardSession => ({
+  id: "sess-plan",
+  displayName: "Planner",
+  alive: true,
+  machine: "local",
+  terminal: "rpc",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+  conversation: {
+    program: "pi",
+    status: "idle",
+    revision: 1,
+    epoch: 1,
+    pendingRequests: 0,
+    boards: { plan: board },
+  } as unknown as NonNullable<TendBoardSession["conversation"]>,
+})
+
+/* No <style> here: happy-dom's parser swallows what follows one. The
+   real drawing's scoped style is proved in Chromium by the gate. */
+const svgFor = (id: string) => `<svg id="${id}" width="100%" viewBox="0 0 800 300"><g class="actor"><marker id="${id}_arrow"/><rect width="800" height="300"/></g></svg>`
+
+/** A renderer that records every ask and answers as told: at once by
+ *  `answer`, or later by hand when `answer` gives nothing. */
+const recording = (answer: (source: string) => DiagramResult | undefined = (source) => ({ svg: svgFor(renderTokenOf(mermaidDigest(source))) })) => {
+  const calls: { id: string; source: string; appearance: string; settle: (result: DiagramResult) => void }[] = []
+  const renderer: DiagramRenderer = {
+    render: (id, source, theme) =>
+      new Promise((resolve) => {
+        calls.push({ id, source, appearance: theme.appearance, settle: resolve })
+        const now = answer(source)
+        if (now !== undefined) resolve(now)
+      }),
+    parse: () => Promise.resolve(undefined),
+    registered: () => Promise.resolve([]),
+  }
+  return { calls, renderer }
+}
+
+/** A clock and a scheduler driven by hand. */
+const timers = () => {
+  let time = 1000
+  const queued: { fn: () => void; at: number }[] = []
+  const held: DiagramTimers = {
+    now: () => time,
+    schedule: (fn, ms) => {
+      const entry = { fn, at: time + ms }
+      queued.push(entry)
+      return () => {
+        const index = queued.indexOf(entry)
+        if (index !== -1) queued.splice(index, 1)
+      }
+    },
+  }
+  return {
+    held,
+    pending: () => queued.length,
+    advance: (ms: number) => {
+      time += ms
+      for (const entry of [...queued].sort((a, b) => a.at - b.at)) {
+        if (entry.at > time) break
+        queued.splice(queued.indexOf(entry), 1)
+        entry.fn()
+      }
+    },
+  }
+}
+
+const world = () => {
+  const patches: BoardPatchInput[] = []
+  const client = createFakeTendClient({ status: "ready" } as never, {
+    patchBoard: (input) => {
+      patches.push(input)
+      return Promise.resolve()
+    },
+  })
+  return { client, patches }
+}
+
+const settle = () => act(async () => {})
+
+/** The sheet with the select tool in hand. */
+const open = (it: ReturnType<typeof world>, renderer: DiagramRenderer, board: BoardRecord = { revision: 2, shapes: [diagram] }, extra: Record<string, unknown> = {}) => {
+  const view = render(<BoardCanvas client={it.client} session={session(board)} initialCamera={flat} diagrams={renderer} {...extra} />)
+  fireEvent.click(view.getByRole("button", { name: "Select" }))
+  return view
+}
+
+const drawing = (view: ReturnType<typeof render>, id = "flow") => view.container.querySelector(`[data-shape="${id}"] [data-diagram-drawing]`)
+const face = (view: ReturnType<typeof render>, id = "flow") => view.container.querySelector(`[data-shape="${id}"] [data-diagram-face]`)
+const source = (view: ReturnType<typeof render>) => view.queryByRole("textbox", { name: DIAGRAM_EDITOR_LABEL }) as HTMLTextAreaElement | null
+
+describe("a Mermaid diagram on the Board", () => {
+  test("is drawn once, fitted in its box under the shape's own id, and a move, a resize, a pan and a pinch never draw it again", async () => {
+    const it = world()
+    const draws = recording()
+    const view = open(it, draws.renderer, { revision: 2, shapes: [diagram], selection: ["flow"] })
+    expect(face(view)?.textContent).toBe("Mermaid sequenceDiagram")
+    await settle()
+    expect(draws.calls).toHaveLength(1)
+    expect(draws.calls[0]!.source).toBe(SOURCE)
+    expect(draws.calls[0]!.id).toBe(renderTokenOf(mermaidDigest(SOURCE)))
+    const drawn = drawing(view)!
+    /* The drawing's viewport is the box inside its 12px inset, and clips. */
+    expect([drawn.getAttribute("x"), drawn.getAttribute("y"), drawn.getAttribute("width"), drawn.getAttribute("height")]).toEqual(["12", "12", "376", "276"])
+    expect(drawn.getAttribute("overflow")).toBe("hidden")
+    expect(drawn.getAttribute("pointer-events")).toBe("none")
+    /* The shape's own stroke never reaches the drawing: SVG's initial
+       paint is restored at the viewport. */
+    expect((drawn as unknown as { style: CSSStyleDeclaration }).style.stroke).toBe("none")
+    expect((drawn as unknown as { style: CSSStyleDeclaration }).style.fill).toBe("#000")
+    const mount = drawn.querySelector("[data-diagram-mount]")!
+    expect(mount.getAttribute("id")).toBe("tend-mmd-flow")
+    expect(mount.innerHTML).toContain('id="tend-mmd-flow_arrow"')
+    expect(mount.innerHTML).not.toContain("tend-mmd-src-")
+    /* 800×300 into 376×276: scale 376/800, centred down the viewport. */
+    expect(mount.getAttribute("transform")).toBe("translate(0 67.5) scale(0.47)")
+    expect(face(view)).toBeNull()
+    const svg = view.getByRole("img", { name: "plan" })
+    /* A move: the preview copy shows the same drawing, and the up sends
+       one set of x and y. */
+    fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+    expect(view.container.querySelector('[data-preview="mermaid"] [data-diagram-drawing]')).not.toBeNull()
+    fireEvent.pointerUp(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+    await settle()
+    expect(it.patches.at(-1)!.ops).toEqual([{ op: "set", id: "flow", fields: { x: 60, y: 40 } }])
+    /* A resize by the corner handle. */
+    const handle = view.container.querySelector('[data-handle="se"]')!
+    fireEvent.pointerDown(handle, { clientX: 460, clientY: 340, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 560, clientY: 300, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 560, clientY: 300, pointerId: 1 })
+    await settle()
+    expect(it.patches.at(-1)!.ops).toEqual([{ op: "set", id: "flow", fields: { x: 60, y: 40, w: 500, h: 260 } }])
+    /* A pan by the middle button, and a pinch. */
+    const before = svg.getAttribute("viewBox")
+    fireEvent.pointerDown(svg, { clientX: 600, clientY: 500, button: 1, pointerId: 2 })
+    fireEvent.pointerMove(svg, { clientX: 640, clientY: 540, pointerId: 2 })
+    fireEvent.pointerUp(svg, { clientX: 640, clientY: 540, pointerId: 2 })
+    expect(svg.getAttribute("viewBox")).not.toBe(before)
+    fireEvent.pointerDown(svg, { clientX: 500, clientY: 500, pointerId: 11, pointerType: "touch", button: 0 })
+    fireEvent.pointerDown(svg, { clientX: 600, clientY: 500, pointerId: 12, pointerType: "touch", button: 0 })
+    fireEvent.pointerMove(svg, { clientX: 650, clientY: 500, pointerId: 12, pointerType: "touch" })
+    fireEvent.pointerUp(svg, { clientX: 650, clientY: 500, pointerId: 12, pointerType: "touch" })
+    fireEvent.pointerUp(svg, { clientX: 500, clientY: 500, pointerId: 11, pointerType: "touch" })
+    await settle()
+    expect(draws.calls).toHaveLength(1)
+    expect(drawing(view)).not.toBeNull()
+  })
+
+  test("a flip of appearance draws once more, in the other appearance, and flipping back finds the first drawing", async () => {
+    const it = world()
+    const draws = recording()
+    const view = open(it, draws.renderer)
+    await settle()
+    expect(draws.calls.map((call) => call.appearance)).toEqual(["light"])
+    await act(async () => {
+      document.documentElement.setAttribute("data-appearance", "dark")
+    })
+    await settle()
+    expect(draws.calls.map((call) => call.appearance)).toEqual(["light", "dark"])
+    expect(drawing(view)).not.toBeNull()
+    await act(async () => {
+      document.documentElement.setAttribute("data-appearance", "light")
+    })
+    await settle()
+    expect(draws.calls).toHaveLength(2)
+    expect(drawing(view)).not.toBeNull()
+  })
+
+  test("a drawing that lands mid-gesture waits until the hand is still", async () => {
+    const it = world()
+    const draws = recording(() => undefined)
+    const view = open(it, draws.renderer)
+    await settle()
+    expect(draws.calls).toHaveLength(1)
+    expect(face(view)?.getAttribute("data-diagram-face")).toBe("drawing")
+    const svg = view.getByRole("img", { name: "plan" })
+    fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 230, clientY: 150, pointerId: 1 })
+    await act(async () => {
+      draws.calls[0]!.settle({ svg: svgFor(draws.calls[0]!.id) })
+    })
+    await settle()
+    /* Landed, but the hand is moving: the preview still shows the face. */
+    expect(view.container.querySelector('[data-preview="mermaid"] [data-diagram-face]')?.getAttribute("data-diagram-face")).toBe("drawing")
+    expect(view.container.querySelector("[data-diagram-drawing]")).toBeNull()
+    fireEvent.pointerUp(svg, { clientX: 230, clientY: 150, pointerId: 1 })
+    await settle()
+    expect(drawing(view)).not.toBeNull()
+    expect(draws.calls).toHaveLength(1)
+  })
+
+  test("a source Mermaid could not draw keeps its box in a brick frame and says where, whole in its title", async () => {
+    const it = world()
+    const draws = recording(() => ({ error: { line: 2, message: "Expecting 'NEWLINE', got 'TXT' and a great deal more that will not fit inside the box" } }))
+    const view = open(it, draws.renderer)
+    await settle()
+    const shape = view.container.querySelector('[data-shape="flow"]')!
+    expect(shape.querySelector("rect")?.getAttribute("class")).toContain("stroke-brick")
+    expect(shape.querySelector("rect")?.getAttribute("width")).toBe("400")
+    const lines = [...shape.querySelectorAll("[data-diagram-face] tspan")].map((line) => line.textContent)
+    expect(lines[0]).toBe(DIAGRAM_BROKEN_TITLE)
+    expect(lines[1]!.startsWith("line 2: Expecting 'NEWLINE'")).toBe(true)
+    expect(lines[1]!.endsWith("…")).toBe(true)
+    expect(shape.querySelector("title")?.textContent).toBe(`${DIAGRAM_BROKEN_TITLE}\nline 2: Expecting 'NEWLINE', got 'TXT' and a great deal more that will not fit inside the box`)
+    expect(drawing(view)).toBeNull()
+    /* No Mermaid error graphic anywhere on the sheet. */
+    expect(view.container.querySelector(".error-icon, .error-text")).toBeNull()
+  })
+
+  test("ZenUML is refused in Brian's words by the real door, without loading Mermaid", async () => {
+    const it = world()
+    const view = open(it, mermaidRenderer, { revision: 2, shapes: [{ ...diagram, source: "zenuml\n  A->B: hi\n" }] })
+    await settle()
+    const shape = view.container.querySelector('[data-shape="flow"]')!
+    expect(shape.querySelector("rect")?.getAttribute("class")).toContain("stroke-brick")
+    expect([...shape.querySelectorAll("[data-diagram-face] tspan")].map((line) => line.textContent)).toEqual([DIAGRAM_BROKEN_TITLE, ZENUML_REFUSAL])
+  })
+
+  test("a Mermaid that would not load says so with a Retry that asks the loader again", async () => {
+    const it = world()
+    let loads = 0
+    const draws = recording(() => ((loads += 1) === 1 ? { failed: true } : undefined))
+    const view = open(it, draws.renderer)
+    await settle()
+    expect(face(view)?.textContent).toBe(MERMAID_LOAD_FAILURE)
+    const retry = view.getByRole("button", { name: DIAGRAM_RETRY_LABEL })
+    fireEvent.pointerDown(retry, { clientX: 200, clientY: 170, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(retry, { clientX: 200, clientY: 170, pointerId: 1 })
+    fireEvent.click(retry)
+    await settle()
+    expect(draws.calls).toHaveLength(2)
+    /* The press was the pill's own: no pick, no patch. */
+    expect(it.patches).toEqual([])
+    await act(async () => {
+      draws.calls[1]!.settle({ svg: svgFor(draws.calls[1]!.id) })
+    })
+    await settle()
+    expect(drawing(view)).not.toBeNull()
+    expect(view.queryByRole("button", { name: DIAGRAM_RETRY_LABEL })).toBeNull()
+  })
+})
+
+describe("the source editor", () => {
+  test("a double-click opens it on the exact source; the draft redraws once it rests; ⌘Enter commits one set", async () => {
+    const it = world()
+    const clock = timers()
+    const draws = recording((text) => (text.includes("broken") ? { error: { line: 3, message: "Expecting an arrow" } } : { svg: svgFor(renderTokenOf(mermaidDigest(text))) }))
+    const view = open(it, draws.renderer, undefined, { diagramTimers: clock.held })
+    await settle()
+    fireEvent.dblClick(view.container.querySelector('[data-shape="flow"] rect')!)
+    const editor = source(view)!
+    expect(editor.value).toBe(SOURCE)
+    expect(editor.getAttribute("class")).toContain("font-mono")
+    expect(view.container.querySelector("[data-diagram-editor]")?.getAttribute("data-diagram-editor")).toBe("panel")
+    /* Typing draws nothing until the draft rests. */
+    fireEvent.input(editor, { target: { value: `${SOURCE}  broken\n` } })
+    expect(editor.value).toBe(`${SOURCE}  broken\n`)
+    expect(draws.calls).toHaveLength(1)
+    await act(async () => clock.advance(DIAGRAM_DRAFT_MS - 1))
+    expect(draws.calls).toHaveLength(1)
+    await act(async () => clock.advance(1))
+    await settle()
+    expect(draws.calls).toHaveLength(2)
+    expect(draws.calls[1]!.source).toBe(`${SOURCE}  broken\n`)
+    /* The broken draft clears the drawing and prints its line under the textarea. */
+    expect(drawing(view)).toBeNull()
+    expect(view.container.querySelector("[data-diagram-error]")?.textContent).toBe("line 3: Expecting an arrow")
+    expect(it.patches).toEqual([])
+    /* A broken draft can still be committed: one set, the bytes typed. */
+    fireEvent.keyDown(editor, { key: "Enter", metaKey: true })
+    await settle()
+    expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "flow", fields: { source: `${SOURCE}  broken\n` } }] }])
+    expect(source(view)).toBeNull()
+    /* Undo is one replace of the prior shape, whole. */
+    fireEvent.keyDown(window, { key: "z", metaKey: true })
+    await settle()
+    expect(it.patches[1]!.ops).toEqual([{ op: "replace", shape: diagram }])
+  })
+
+  test("Enter opens it on the selected diagram, a typed letter does not, Esc drops the draft and the cached drawing returns", async () => {
+    const it = world()
+    const clock = timers()
+    const draws = recording()
+    const view = open(it, draws.renderer, { revision: 2, shapes: [diagram], selection: ["flow"] }, { diagramTimers: clock.held })
+    await settle()
+    fireEvent.keyDown(document.body, { key: "x" })
+    expect(source(view)).toBeNull()
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    const editor = source(view)!
+    fireEvent.input(editor, { target: { value: "pie\n  \"A\" : 1\n" } })
+    await act(async () => clock.advance(DIAGRAM_DRAFT_MS))
+    await settle()
+    expect(draws.calls).toHaveLength(2)
+    expect(drawing(view)?.innerHTML).toContain("tend-mmd-flow")
+    fireEvent.keyDown(document.body, { key: "Escape" })
+    expect(source(view)).toBeNull()
+    await settle()
+    expect(it.patches).toEqual([])
+    expect(draws.calls).toHaveLength(2)
+    expect(drawing(view)).not.toBeNull()
+    /* An unchanged draft commits nothing. */
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    fireEvent.keyDown(source(view)!, { key: "Enter", ctrlKey: true })
+    await settle()
+    expect(source(view)).toBeNull()
+    expect(it.patches).toEqual([])
+  })
+
+  test("a blur commits, and a draft the wire cannot carry is refused in words and kept whole", async () => {
+    const it = world()
+    const clock = timers()
+    const draws = recording()
+    const view = open(it, draws.renderer, undefined, { diagramTimers: clock.held })
+    await settle()
+    fireEvent.dblClick(view.container.querySelector('[data-shape="flow"] rect')!)
+    const editor = source(view)!
+    /* 40,000 quotes stay under the source bound, and escape to twice that on the wire. */
+    const heavy = `pie\n${'"'.repeat(40_000)}`
+    fireEvent.input(editor, { target: { value: heavy } })
+    fireEvent.keyDown(editor, { key: "Enter", metaKey: true })
+    await settle()
+    expect(it.patches).toEqual([])
+    const refusal = view.getByRole("alert")
+    expect(refusal.textContent).toContain(`the board takes up to ${REQUEST_BODY_BOUND.toLocaleString("en-US")}`)
+    expect(source(view)!.value).toBe(heavy)
+    /* Shortened, the blur sends it. */
+    fireEvent.input(editor, { target: { value: "pie\n  \"A\" : 1\n" } })
+    expect(view.queryByRole("alert")).toBeNull()
+    fireEvent.blur(editor)
+    await settle()
+    expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "flow", fields: { source: "pie\n  \"A\" : 1\n" } }] }])
+    expect(clock.pending()).toBe(0)
+  })
+
+  test("on a phone the editor is a sheet at the foot with Apply and Cancel, and the camera brings the shape into the upper half", async () => {
+    const it = world()
+    const draws = recording()
+    const far: BoardShape = { ...diagram, x: 2000, y: 2000 }
+    const view = render(<BoardCanvas client={it.client} session={session({ revision: 2, shapes: [far] })} initialCamera={flat} diagrams={draws.renderer} companion="phone" viewer={{ kind: "phone", name: "iPhone" }} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    await settle()
+    fireEvent.dblClick(view.container.querySelector('[data-shape="flow"] rect')!)
+    expect(view.container.querySelector("[data-diagram-editor]")?.getAttribute("data-diagram-editor")).toBe("sheet")
+    /* The strip gives the sheet its foot. */
+    expect(view.queryByRole("button", { name: "Select" })).toBeNull()
+    const svg = view.getByRole("img", { name: "plan" })
+    const [x, y] = svg.getAttribute("viewBox")!.split(" ").map(Number)
+    /* The fallback viewport is 800×600: the shape's centre (2200, 2150)
+       sits at screen (400, 162). */
+    expect(2200 - x!).toBe(400)
+    expect(2150 - y!).toBe(162)
+    fireEvent.input(source(view)!, { target: { value: "pie\n" } })
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    await settle()
+    expect(source(view)).toBeNull()
+    expect(it.patches).toEqual([])
+    fireEvent.dblClick(view.container.querySelector('[data-shape="flow"] rect')!)
+    fireEvent.input(source(view)!, { target: { value: "pie\n" } })
+    fireEvent.click(view.getByRole("button", { name: "Apply" }))
+    await settle()
+    expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "flow", fields: { source: "pie\n" } }] }])
+  })
+})

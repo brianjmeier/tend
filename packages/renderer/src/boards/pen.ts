@@ -121,12 +121,16 @@ export type Corner = "nw" | "ne" | "sw" | "se"
 
 export type Box = { x: number; y: number; w: number; h: number }
 type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
+/** A shape with a frame the hand resizes by its corners: the three boxes
+ *  and a Mermaid diagram (BD-53), whose box is the drawing's room. */
+type FramedShape = BoxShape | Extract<BoardShape, { kind: "html" | "mermaid" }>
 type LineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
 export type Ends = { from: BoardPoint; to: BoardPoint }
 
 /** The shape-level readings of the kind guards. */
 export const isBox = (shape: BoardShape): shape is BoxShape => isBoxKind(shape.kind)
-export const isResizable = (shape: BoardShape): shape is BoxShape | Extract<BoardShape, { kind: "html" }> => isBox(shape) || shape.kind === "html"
+export const isResizable = (shape: BoardShape): shape is FramedShape => isBox(shape) || shape.kind === "html" || shape.kind === "mermaid"
+export const isFramed = isResizable
 export const isLine = (shape: BoardShape): shape is LineShape => isLineKind(shape.kind)
 
 /** A fresh shape id, client-side, in the same voice as a board's. */
@@ -217,7 +221,8 @@ export const hitShape = (
         break
       case "html":
       case "file":
-        /* A card is a rect to the finger (DK-04). */
+      case "mermaid":
+        /* A card is a rect to the finger (DK-04); so is a diagram's box. */
         if (point.x >= shape.x && point.x <= shape.x + shape.w && point.y >= shape.y && point.y <= shape.y + shape.h) return shape
         break
       case "text": {
@@ -506,6 +511,7 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
     case "text":
     case "html":
     case "file":
+    case "mermaid":
       return { op: "set", id: shape.id, fields: { x: shape.x + dx, y: shape.y + dy } }
     case "path":
       return {
@@ -631,6 +637,7 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
       case "diamond":
       case "html":
       case "file":
+      case "mermaid":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break
@@ -1302,7 +1309,8 @@ export const penUp = (
     case "resize": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
       const fields = cornerDragged(gesture, gesture.snap?.to ?? grabbed(gesture, at))
-      return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields }] }
+      const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
+      return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields: shape?.kind === "mermaid" ? roomed(fields) : fields }] }
     }
     case "waypoint": {
       if (handleStill(gesture, world, at)) return { kind: "none" }
@@ -1346,6 +1354,17 @@ export const penUp = (
  *  is a shape still to be made, drawn dashed. */
 export const isLiveEdit = (gesture: Gesture): gesture is Extract<Gesture, { kind: "move" | "resize" | "group" | "waypoint" | "endpoint" }> =>
   gesture.kind === "move" || gesture.kind === "resize" || gesture.kind === "group" || gesture.kind === "waypoint" || gesture.kind === "endpoint"
+
+/** A diagram's box always has room inside it: a drag that closes it
+ *  leaves one board unit, so the decoder never refuses the drag (BD-53). */
+const roomed = (box: Box): Box => ({ ...box, w: Math.max(1, box.w), h: Math.max(1, box.h) })
+
+/** Shift on a group resize: the box stays square from the held corner. */
+const squareResizeBox = (box: Box, corner: Corner, to: BoardPoint): Box => {
+  const corners = cornersOf(box)
+  const opposite: Record<Corner, Corner> = { nw: "se", ne: "sw", sw: "ne", se: "nw" }
+  return squareBox(corners[opposite[corner]], to)
+}
 
 /** The shape a standing gesture's end would bind to, outlined on the
  *  sheet (BD-08): a re-pointed end's target, or a new line's. */
@@ -1404,7 +1423,7 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
       if (shape === undefined || !isResizable(shape)) return []
       const box = cornerDragged(gesture, previewHandle(gesture, world))
-      return [{ ...shape, ...box }]
+      return [{ ...shape, ...(shape.kind === "mermaid" ? roomed(box) : box) }]
     }
     case "group": {
       const to = cornerDragged(gesture, previewHandle(gesture, world))

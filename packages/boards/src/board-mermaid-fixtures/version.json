@@ -1,0 +1,5 @@
+{
+  "mermaid": "12.0.0",
+  "rows": 38,
+  "note": "The Mermaid the type table (types.json) was read from. A bump of the mermaid package fails mermaid-render.test.ts until this file and the table are read again at the new tag."
+}
