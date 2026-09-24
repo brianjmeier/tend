@@ -82,7 +82,7 @@ const decodeIntent = (
     typeof value.secret !== "string" ||
     !RELAY_SECRET_PATTERN.test(value.secret) ||
     typeof value.enrolled !== "boolean" ||
-    (value.fingerprint !== undefined && (typeof value.fingerprint !== "string" || !/^[a-z2-7]{32}$/.test(value.fingerprint)))
+    (value.fingerprint !== undefined && (value.enrolled !== true || typeof value.fingerprint !== "string" || !/^[a-z2-7]{32}$/.test(value.fingerprint)))
   ) {
     throw refused()
   }

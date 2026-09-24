@@ -1,6 +1,6 @@
-/** A home tells a paired key-phone only routes it enrolled and whose current
- * seal the owning machine proved over the private managed channel. No relay
- * credential, endpoint secret or gateway grant enters this catalog. */
+/** A home tells a paired key-phone only enrolled routes whose seal was proved
+ * over the managed machine channel, live or durably during the last verified
+ * setup. No relay credential, endpoint secret or grant enters this catalog. */
 import type { MachineLine } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
 import type { MachineSealBinding } from "./machine-endpoint"

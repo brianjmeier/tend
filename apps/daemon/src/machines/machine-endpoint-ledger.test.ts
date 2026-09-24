@@ -206,6 +206,14 @@ test("a verified machine seal pin survives restart and refuses another route", a
   } finally { await rm(stateDirectory, { recursive: true, force: true }) }
 })
 
+test("an unenrolled machine cannot carry a saved phone pin", async () => {
+  const stateDirectory = await temporaryState()
+  try {
+    await writeLedgerFixture(stateDirectory, JSON.stringify({ version: 1, installationId: INSTALLATION_ID, machines: [{ ...intent(MACHINE_A, ROUTE_A, SECRET_A), fingerprint: "a".repeat(32) }] }))
+    await expect(openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })).rejects.toThrow("machine endpoint ledger")
+  } finally { await rm(stateDirectory, { recursive: true, force: true }) }
+})
+
 test("an ambiguous completed write adopts only its exact standing generation", async () => {
   const stateDirectory = await temporaryState()
   let writes = 0

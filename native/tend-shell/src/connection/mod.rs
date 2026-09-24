@@ -36,11 +36,11 @@ struct Origin { group: String, port: u16 }
 #[serde(deny_unknown_fields)]
 struct Origins { version: u8, origins: Vec<Origin>, #[serde(default, skip_serializing_if = "Option::is_none")] catalog: Option<NativeCatalog> }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NativeDestination { lines: Vec<String>, fingerprint: String }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NativeCatalog { home: NativeDestination, machines: Vec<NativeDestination> }
 
@@ -266,6 +266,7 @@ impl Held {
         }
         let mut index = OriginIndex::read(root)?;
         if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
+        if index.value.catalog.as_ref() == Some(&catalog) { return Ok(()); }
         index.value.catalog = Some(catalog);
         index.save()
     }
