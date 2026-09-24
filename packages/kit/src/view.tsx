@@ -606,13 +606,15 @@ export function RegionIntake({
      word its accessible name and menu open with. On the phone it is one of
      the form's rows, whole: the row is the press, and the rows open as a
      bottom sheet, as every other choice row of the screen opens. */
+  const programPicker =
+    start === undefined ? null : (
+      <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row={phone} />
+    )
   const picker =
-    start === undefined ? null : phone ? (
-      <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} row />
-    ) : (
+    programPicker === null || phone ? programPicker : (
       <div className="flex flex-col gap-[5px]">
         <span className="text-meta font-medium text-muted">{PROVIDER_FIELD_LABEL}</span>
-        <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} />
+        {programPicker}
       </div>
     )
   if (titleActions === undefined || titleActions === null || addsSessions === false) return null

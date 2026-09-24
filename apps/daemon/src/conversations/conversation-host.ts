@@ -3755,6 +3755,43 @@ export const createConversationHost = (options: {
     return agentInfoOf(entry.state.program)
   }
 
+  /* One judgement for both reads: each candidate against the launch the
+     given session would run — its directory and environment overrides, its
+     state directory and resume — with `currentProgram` as the one worn. */
+  const judgePrograms = async (input: {
+    readonly sessionId: string
+    readonly candidates: readonly AgentProgram[]
+    readonly currentProgram: string
+    readonly stateDir: string
+    readonly resume?: unknown
+    readonly cwd: string | undefined
+    readonly env: Readonly<Record<string, string>> | undefined
+  }): Promise<ConversationProgramsAnswer> => {
+    const { env } = input
+    const inherited = captureInherited()
+    const actualCwd = await canonicalLaunchCwd(daemonCwd(), input.cwd)
+    const pathFor = (derived: Readonly<Record<string, string>> | undefined) =>
+      env?.PATH ?? derived?.PATH ?? inheritedPath ?? inherited.PATH
+    const rows = await programAvailability({
+      root: conversationsDirectory,
+      sessionId: input.sessionId,
+      programs: input.candidates,
+      currentProgram: input.currentProgram,
+      stateDir: input.stateDir,
+      ...(input.resume === undefined ? {} : { resume: input.resume }),
+      cwd: actualCwd,
+      launchEnvironment: launchEnvironment(inherited, env),
+      environmentFor: (derived) => effectiveEnv(inherited, derived, env, ""),
+      pathFor,
+      statusEnvironmentFor: (derived) => {
+        const path = pathFor(derived)
+        return Object.freeze({ ...inherited, ...derived, ...env, ...(path === undefined ? {} : { PATH: path }) })
+      },
+      status: programStatus,
+    })
+    return { currentProgram: input.currentProgram, programs: rows }
+  }
+
   const programs = async (
     id: string,
     candidates: readonly AgentProgram[],
@@ -3764,27 +3801,15 @@ export const createConversationHost = (options: {
     if (run?.kind !== "conversation") {
       speakably(`The session "${id}" is not a conversation.`)
     }
-    const inherited = captureInherited()
-    const actualCwd = await canonicalLaunchCwd(daemonCwd(), found.session.launch.cwd)
-    const rows = await programAvailability({
-      root: conversationsDirectory,
+    return judgePrograms({
       sessionId: id,
-      programs: candidates,
+      candidates,
       currentProgram: run.program,
       stateDir: run.stateDir ?? stateDirOf(id),
-      resume: run.resume,
-      cwd: actualCwd,
-      launchEnvironment: launchEnvironment(inherited, found.session.launch.env),
-      environmentFor: (derived) => effectiveEnv(inherited, derived, found.session.launch.env, ""),
-      pathFor: (derived) =>
-        found.session.launch.env?.PATH ?? derived?.PATH ?? inheritedPath ?? inherited.PATH,
-      statusEnvironmentFor: (derived) => {
-        const path = found.session.launch.env?.PATH ?? derived?.PATH ?? inheritedPath ?? inherited.PATH
-        return Object.freeze({ ...inherited, ...derived, ...found.session.launch.env, ...(path === undefined ? {} : { PATH: path }) })
-      },
-      status: programStatus,
+      ...(run.resume === undefined ? {} : { resume: run.resume }),
+      cwd: found.session.launch.cwd,
+      env: found.session.launch.env,
     })
-    return { currentProgram: run.program, programs: rows }
   }
 
   /* A session that does not exist yet has no record, no launch overrides
@@ -3794,30 +3819,18 @@ export const createConversationHost = (options: {
      other) that no session wears — a real id is `sess-` and thirteen hex
      characters or dashes — and nothing is written there. */
   const UNSTARTED_SESSION_ID = "sess-unstarted"
-  const contextPrograms = async (
+  const contextPrograms = (
     candidates: readonly AgentProgram[],
     defaultProgram: string,
-  ): Promise<ConversationProgramsAnswer> => {
-    const inherited = captureInherited()
-    const actualCwd = await canonicalLaunchCwd(daemonCwd(), undefined)
-    const rows = await programAvailability({
-      root: conversationsDirectory,
+  ): Promise<ConversationProgramsAnswer> =>
+    judgePrograms({
       sessionId: UNSTARTED_SESSION_ID,
-      programs: candidates,
+      candidates,
       currentProgram: defaultProgram,
       stateDir: stateDirOf(UNSTARTED_SESSION_ID),
-      cwd: actualCwd,
-      launchEnvironment: launchEnvironment(inherited, undefined),
-      environmentFor: (derived) => effectiveEnv(inherited, derived, undefined, ""),
-      pathFor: (derived) => derived?.PATH ?? inheritedPath ?? inherited.PATH,
-      statusEnvironmentFor: (derived) => {
-        const path = derived?.PATH ?? inheritedPath ?? inherited.PATH
-        return Object.freeze({ ...inherited, ...derived, ...(path === undefined ? {} : { PATH: path }) })
-      },
-      status: programStatus,
+      cwd: undefined,
+      env: undefined,
     })
-    return { currentProgram: defaultProgram, programs: rows }
-  }
 
   const transcript = (id: string): ConversationState | undefined =>
     running.get(id)?.state

@@ -748,6 +748,16 @@ export const declaredAgentOf = (
   }
 }
 
+/** The declared-agent fields a record or a hosted version holds, copied
+ *  as present — nothing for a context that declares no agent. */
+export const declaredAgentFieldsOf = (
+  source: Pick<ContextRecord, "agent" | "agentLabel" | "agentIcon"> | undefined,
+): Pick<ContextRecord, "agent" | "agentLabel" | "agentIcon"> => ({
+  ...(source?.agent === undefined ? {} : { agent: source.agent }),
+  ...(source?.agentLabel === undefined ? {} : { agentLabel: source.agentLabel }),
+  ...(source?.agentIcon === undefined ? {} : { agentIcon: source.agentIcon }),
+})
+
 export const projectContext = (context: ContextRecord): WireContext => ({
   id: context.id,
   title: context.title,
@@ -759,9 +769,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
   ...(context.actions === undefined
     ? {}
     : { actions: context.actions.map((action) => ({ ...action })) }),
-  ...(context.agent === undefined ? {} : { agent: context.agent }),
-  ...(context.agentLabel === undefined ? {} : { agentLabel: context.agentLabel }),
-  ...(context.agentIcon === undefined ? {} : { agentIcon: context.agentIcon }),
+  ...declaredAgentFieldsOf(context),
   draw: context.draw,
   view: context.view === null ? null : { ...context.view },
   pendingVersion:

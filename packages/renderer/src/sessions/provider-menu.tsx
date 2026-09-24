@@ -35,8 +35,6 @@ import {
 import type { ChatController } from "../chat/chat-session"
 import { useDismiss } from "../shell/use-dismiss"
 
-export { PROVIDER_REFRESH_MS, stateLineOf, useProgramAvailability } from "../../../kit/src/index"
-
 export function ProviderMenu({
   controller,
   sessionId,

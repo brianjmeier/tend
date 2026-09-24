@@ -6,7 +6,8 @@ import type { ConversationProgram, ConversationProgramsAnswer } from "../../../t
 import type { TendChatPort } from "../../../protocol/src/client"
 import { createChatController } from "../chat/chat-session"
 import { manualTimers } from "../shell/manual-timers.test-support"
-import { ProviderMenu, useProgramAvailability } from "./provider-menu"
+import { useProgramAvailability } from "../../../kit/src/index"
+import { ProviderMenu } from "./provider-menu"
 
 afterEach(cleanup)
 

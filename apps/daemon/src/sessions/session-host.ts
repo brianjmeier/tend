@@ -886,6 +886,10 @@ export const createSessionHost = (options: {
     return program !== undefined && program.id === programId ? { program } : {}
   }
 
+  /** The refusal for a conversation in a context that declares no agent. */
+  const noAgentProgram = (contextId: string): string =>
+    `The context "${contextId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`
+
   const programNamed = (contextId: string, programId: string): AgentProgram | undefined => {
     const catalog = hostingPort?.agentPrograms?.(contextId)
     if (catalog !== undefined) {
@@ -1209,9 +1213,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     const agent = hostingPort?.agentProgram(contextId)
     if (agent === undefined) {
-      speakably(
-        `The context "${contextId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`,
-      )
+      speakably(noAgentProgram(contextId))
     }
     const programs = hostingPort?.agentPrograms(contextId)
     if (programs === undefined) {
@@ -1538,9 +1540,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         if (named !== undefined) {
           speakably(`The context "${contextId}" does not offer a program "${named}".`)
         }
-        speakably(
-          `The context "${contextId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`,
-        )
+        speakably(noAgentProgram(contextId))
       }
       const owner =
         hostingPort?.declaresSessionLifecycle(contextId) === true

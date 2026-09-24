@@ -381,11 +381,9 @@ export function ProgramPicker({
      once there is one; before any read, the station's agent as the
      snapshot names it, or a pick by its id alone. */
   const face =
-    availability.rows.some((candidate) => candidate.id === currentId)
-      ? faceOfRow(availability.rows, currentId)
-      : value === null
-        ? agent
-        : { program: value }
+    value === null && availability.rows.every((candidate) => candidate.id !== currentId)
+      ? agent
+      : faceOfRow(availability.rows, currentId)
   return (
     <div
       ref={container}

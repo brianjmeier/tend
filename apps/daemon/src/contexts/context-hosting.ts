@@ -124,6 +124,7 @@ import {
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
 import {
   cloneRefs,
+  declaredAgentFieldsOf,
   declaredAgentOf,
   type ContextActionFacts,
   type ContextRecord,
@@ -1898,15 +1899,12 @@ export const startContextHosting = (options: {
             )
             const icon = entry.real ? entry.icon : record?.icon
             const actions = entry.real ? entry.actions : record?.actions
-            const declared = entry.real ? entry : record
             return {
               id: entry.id,
               title: entry.real ? entry.title : (record?.title ?? entry.title),
               ...(icon === undefined ? {} : { icon }),
               ...(actions === undefined ? {} : { actions }),
-              ...(declared?.agent === undefined ? {} : { agent: declared.agent }),
-              ...(declared?.agentLabel === undefined ? {} : { agentLabel: declared.agentLabel }),
-              ...(declared?.agentIcon === undefined ? {} : { agentIcon: declared.agentIcon }),
+              ...declaredAgentFieldsOf(entry.real ? entry : record),
               updatedRevision: record?.updatedRevision ?? 0,
               /* The user's defaults are the record's, not the version's: a
                  reload or a standoff never resets what a context's sessions
