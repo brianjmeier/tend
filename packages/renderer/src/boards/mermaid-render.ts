@@ -127,6 +127,9 @@ export const diagramErrorOf = (error: unknown): DiagramError => {
   return line === undefined ? { message } : { line, message }
 }
 
+/** What every initialisation sets, the first and each render's. */
+const BASE_CONFIG = { startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true } as const
+
 let loading: Promise<MermaidModule> | undefined
 
 /** Mermaid, imported once and initialised so its diagram types are
@@ -135,7 +138,7 @@ let loading: Promise<MermaidModule> | undefined
 export const loadMermaid = (): Promise<MermaidModule> => {
   loading ??= import("mermaid")
     .then((module) => {
-      module.default.initialize({ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true })
+      module.default.initialize({ ...BASE_CONFIG })
       return module.default
     })
     .catch((error: unknown) => {
@@ -164,9 +167,7 @@ const roomFor = (): { element: HTMLElement | undefined; remove: () => void } => 
 
 const configure = (mermaid: MermaidModule, id: string, theme: DiagramTheme) =>
   mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: "strict",
-    suppressErrorRendering: true,
+    ...BASE_CONFIG,
     deterministicIds: true,
     deterministicIDSeed: id,
     htmlLabels: false,

@@ -37,7 +37,7 @@
  * the next patch runs; the scorecard's tests use it to find a stored drawing
  * that the next patch would move.
  */
-import { renderedArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { isBoundedShape, renderedArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { boardArrowEnds, boardDrawingBounds, boardFitCamera, type BoardArrowEnds, type BoardLineShape, type BoardSheet } from "./board-fit"
 import { BOARD_LABEL_OWN_MARGIN_PX, boardArrowLabel, boardShapeBounds, layoutBoardText, type BoardBounds } from "./board-layout"
 import { routeBoard } from "./board-route"
@@ -70,7 +70,7 @@ export type DrawingScore = {
   covers: number
 }
 
-type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" | "mermaid" }>
+type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }>
 
 /** How the scorer takes an arrow's geometry. The default is what the canvas
  *  paints: ends clipped to the shapes they bind, and an arrow with waypoints
@@ -103,8 +103,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10
  *  moves anything runs it over the whole board. */
 export const scorecardLayout = (board: BoardRecord): BoardRecord => routeBoard(layoutBoardText(board))
 
-const isBox = (shape: BoardShape): shape is BoxShape =>
-  shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file" || shape.kind === "mermaid"
+const isBox = (shape: BoardShape): shape is BoxShape => isBoundedShape(shape)
 
 const orient = (p: BoardPoint, q: BoardPoint, r: BoardPoint) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
 const EPSILON = 1e-6
@@ -356,10 +355,10 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
   const labelPx = Object.fromEntries((Object.keys(DRAWING_SHEETS) as DrawingSheetName[]).map((sheet) =>
     [sheet, round1(BOARD_TEXT_SIZE_PX.s * boardFitCamera(board.shapes, DRAWING_SHEETS[sheet]).scale)])) as Record<DrawingSheetName, number>
 
-  // File cards and diagrams count as box area; a card's face is metadata and
-  // a diagram's drawing is Mermaid's, neither a label.
+  // Cards, pages and diagrams count as box area; their rendered content is
+  // not a board text label.
   const lineHeight = BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)
-  const ink = boxes.reduce((sum, box) => box.kind === "file" || box.kind === "mermaid" || !box.text ? sum
+  const ink = boxes.reduce((sum, box) => box.kind === "file" || box.kind === "html" || box.kind === "mermaid" || !box.text ? sum
     : sum + boxTextLines(box).reduce((width, line) => width + boardTextColumns(line) * TEXT_FILL_GLYPH_PX, 0) * lineHeight, 0)
   const area = boxes.reduce((sum, box) => sum + Math.abs(box.w * box.h), 0)
 

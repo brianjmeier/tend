@@ -18,9 +18,9 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react"
 
 import type { BoardShape } from "../../../boards/src/board-geometry"
-import { fitDiagram, MERMAID_FIT_INSET, mermaidDigest, mermaidLabel } from "../../../boards/src/board-mermaid"
+import { fitDiagram, MERMAID_FIT_INSET, mermaidDigest, mermaidLabel, mermaidLabelLine } from "../../../boards/src/board-mermaid"
 import type { DiagramTheme } from "../../../kit/src/board-diagram-theme"
-import { mountDiagram, mountIdOf, type DiagramCache, type DiagramEntry, type DrawingBox } from "./diagram-cache"
+import { diagramKeyOf, mountDiagram, mountIdOf, type DiagramCache, type DiagramEntry, type DrawingBox } from "./diagram-cache"
 import { fitLine } from "./glance"
 import { MERMAID_LOAD_FAILURE } from "./mermaid-render"
 
@@ -80,7 +80,7 @@ export const diagramErrorLine = (error: { readonly line?: number; readonly messa
 export const useDiagram = (surface: DiagramSurface, source: string): { entry: DiagramEntry; digest: string; retry: () => void; measured: (box: DrawingBox) => void } => {
   const digest = useMemo(() => mermaidDigest(source), [source])
   const { cache, theme, settled, onScreen } = surface
-  const key = `${digest}|${theme.appearance}`
+  const key = diagramKeyOf(digest, theme)
   const [, bump] = useReducer((n: number) => n + 1, 0)
   const [, retried] = useReducer((n: number) => n + 1, 0)
   const settledRef = useRef(settled)
@@ -171,16 +171,18 @@ export function MermaidFace({
   const cx = shape.x + shape.w / 2
   const cy = shape.y + shape.h / 2
   const clip = (text: string) => fitLine(text, Math.max(1, room.w) * FACE_CHAR_RATIO)
-  const label = mermaidLabel(shape.source)
+  const labelLine = useMemo(() => mermaidLabelLine(mermaidLabel(shape.source)), [shape.source])
   const face =
     entry.state === "broken"
       ? [DIAGRAM_BROKEN_TITLE, diagramErrorLine(entry.error)]
       : entry.state === "unavailable"
         ? [MERMAID_LOAD_FAILURE]
         : entry.state === "drawing"
-          ? [label.title === undefined ? label.text : `${label.text} — ${label.title}`]
+          ? [labelLine]
           : []
   const whole = face.join("\n")
+  /* The face's first line; an unavailable face rises a line for its Retry pill. */
+  const faceTop = cy - ((face.length - 1) * FACE_LINE) / 2 - (entry.state === "unavailable" ? FACE_LINE : 0)
   return (
     <>
       <rect
@@ -221,14 +223,14 @@ export function MermaidFace({
         <text
           data-diagram-face={entry.state}
           x={cx}
-          y={cy - ((face.length - 1) * FACE_LINE) / 2 - (entry.state === "unavailable" ? FACE_LINE : 0)}
+          y={faceTop}
           textAnchor="middle"
           dominantBaseline="middle"
           className={`pointer-events-none font-sans stroke-none ${entry.state === "drawing" ? "fill-muted" : "fill-ink"}`}
           style={{ fontSize: FACE_PX, whiteSpace: "pre" }}
         >
           {face.map((line, index) => (
-            <tspan key={index} x={cx} y={cy - ((face.length - 1) * FACE_LINE) / 2 + index * FACE_LINE - (entry.state === "unavailable" ? FACE_LINE : 0)}>
+            <tspan key={index} x={cx} y={faceTop + index * FACE_LINE}>
               {clip(line)}
             </tspan>
           ))}

@@ -173,6 +173,10 @@ export const mermaidLabel = (source: string): MermaidLabel => {
   }
 }
 
+/** The label on one line: "Mermaid <type> — <title>", or without the title. */
+export const mermaidLabelLine = (label: MermaidLabel): string =>
+  label.title === undefined ? label.text : `${label.text} — ${label.title}`
+
 /* ————— the SVG gate ————— */
 
 type Attribute = { name: string; value: string }
@@ -183,11 +187,15 @@ type Token =
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: String.fromCharCode(0xa0) }
 
+/** The character a numeric reference or CSS escape names; U+FFFD for
+ *  zero, a surrogate or past Unicode, as a browser reads them. */
+const characterOf = (code: number): string =>
+  code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : String.fromCharCode(0xfffd)
+
 const decodeEntities = (text: string): string =>
   text.replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*);/g, (whole, body: string) => {
     if (body[0] !== "#") return NAMED[body] ?? whole
-    const code = body[1] === "x" || body[1] === "X" ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10)
-    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : String.fromCharCode(0xfffd)
+    return characterOf(body[1] === "x" || body[1] === "X" ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10))
   })
 
 const escapeText = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -307,27 +315,27 @@ const isReference = (name: string): boolean => name === "href" || name === "src"
  *  `r`, `\(` for `(` — stands for its character, so `u\72l(` is the `url(`
  *  token. Every check below reads this form and never the raw text. */
 const unescapeCss = (css: string): string =>
-  css.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\f\r]?|\\(.)/g, (whole, hex: string | undefined, char: string | undefined) => {
-    if (hex === undefined) return char ?? whole
-    const code = Number.parseInt(hex, 16)
-    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : String.fromCharCode(0xfffd)
-  })
+  css.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\f\r]?|\\(.)/g, (whole, hex: string | undefined, char: string | undefined) =>
+    hex === undefined ? (char ?? whole) : characterOf(Number.parseInt(hex, 16)),
+  )
 
-const namesUrl = (css: string): boolean => /url\(/i.test(unescapeCss(css))
-
-/** Every `url(…)` in `css` points inside the document (`#…`). */
-const urlsAreLocal = (css: string): boolean => {
+/** Every `url(…)` in `read` — CSS already unescaped — points inside the
+ *  document (`#…`). */
+const urlsAreLocalIn = (read: string): boolean => {
   const urls = /url\(\s*(["']?)\s*([^"')]*)/gi
-  const read = unescapeCss(css)
   for (let found = urls.exec(read); found !== null; found = urls.exec(read)) {
     if (!found[2]!.startsWith("#")) return false
   }
   return true
 }
 
+const urlsAreLocal = (css: string): boolean => urlsAreLocalIn(unescapeCss(css))
+
 /** A declaration that fetches from outside, or runs anything, is dropped. */
-const isSafeDeclaration = (declaration: string): boolean =>
-  urlsAreLocal(declaration) && !/image-set\(|image\(|cross-fade\(|expression\(|-moz-binding|(^|[\s;])behavior\s*:|@import/i.test(unescapeCss(declaration))
+const isSafeDeclaration = (declaration: string): boolean => {
+  const read = unescapeCss(declaration)
+  return urlsAreLocalIn(read) && !/image-set\(|image\(|cross-fade\(|expression\(|-moz-binding|(^|[\s;])behavior\s*:|@import/i.test(read)
+}
 
 /** Split at `separator` outside strings, parentheses and brackets. */
 const splitTopLevel = (text: string, separator: string): string[] => {
@@ -441,7 +449,7 @@ const keptAttributes = (attributes: readonly Attribute[]): string =>
         const kept = declarations(value)
         return kept === "" ? [] : [` ${name}="${escapeAttribute(kept)}"`]
       }
-      return namesUrl(value) && !urlsAreLocal(value) ? [] : [` ${name}="${escapeAttribute(value)}"`]
+      return urlsAreLocal(value) ? [` ${name}="${escapeAttribute(value)}"`] : []
     })
     .join("")
 

@@ -29,8 +29,8 @@ import {
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
   decodeBoardShape,
-  isBoxKind,
   mergeShapeFields,
+  isFramedKind,
   type BoardRecord,
   type BoardShape,
   type BoardSelector,
@@ -112,7 +112,7 @@ const assertBoxLinks = (
 ): void => {
   /* A diagram is a box whose words Mermaid draws (BD-53): the spec's wire
      gives it a link, and the canvas marks it under the box. */
-  if (isBoxKind(shape.kind) || shape.kind === "mermaid") return
+  if (isFramedKind(shape.kind)) return
   speakably(
     `${where}: only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "${shape.id}" is a ${shape.kind}.`,
   )

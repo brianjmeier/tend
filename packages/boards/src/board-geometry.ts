@@ -500,6 +500,13 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
 /** The kinds that are a box: the same four numbers, drawn differently. */
 export const isBoxKind = (kind: string): kind is "rect" | "ellipse" | "diamond" =>
   kind === "rect" || kind === "ellipse" || kind === "diamond"
+/** The kinds with a frame the hand and a session link treat as a box:
+ *  the three boxes and a Mermaid diagram (BD-53), whose box is its room. */
+export const isFramedKind = (kind: string): kind is "rect" | "ellipse" | "diamond" | "mermaid" =>
+  isBoxKind(kind) || kind === "mermaid"
+/** The shapes whose geometry is their frame, including HTML pages. */
+export const isBoundedShape = (shape: BoardShape): shape is Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }> =>
+  isFramedKind(shape.kind) || shape.kind === "file" || shape.kind === "html"
 /** The kinds that run between two anchors. */
 export const isLineKind = (kind: string): kind is "arrow" | "line" =>
   kind === "arrow" || kind === "line"

@@ -1,5 +1,5 @@
 import type { BoardOp, BoardReadBoard } from "../../../tend/src/handle"
-import { isBoxKind } from "../../../boards/src/board-geometry"
+import { isFramedKind } from "../../../boards/src/board-geometry"
 import { blocking, occupiedBy, type Obstacle, type Rect } from "./occupied-space"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
@@ -59,7 +59,7 @@ export function placeBeside(board: BoardReadBoard, input: RelativePlacementInput
   if (matches.length !== 1) throw new Error(`Relative placement requires exactly one anchor "${input.anchor}".`)
   const anchor = matches[0]!
   /* A Mermaid diagram is a box too (BD-53): a diagram goes beside a diagram. */
-  if (!isBoxKind(anchor.kind) && anchor.kind !== "mermaid") {
+  if (!isFramedKind(anchor.kind)) {
     throw new Error("The anchor must be a rect, ellipse or diamond, or a Mermaid diagram, with explicit bounds.")
   }
   const bounds = anchor as Box

@@ -14,6 +14,7 @@ import { boardLineDrawing } from "./board-line-ends"
 import { mermaidLabel } from "./board-mermaid"
 import {
   BOARD_PATH_WIDTH_DEFAULT,
+  isBoundedShape,
   renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
@@ -98,7 +99,7 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
 const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point): Point => {
   if (
     shape === undefined ||
-    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file" || shape.kind === "html" || shape.kind === "mermaid")
+    !isBoundedShape(shape)
   ) {
     return center
   }

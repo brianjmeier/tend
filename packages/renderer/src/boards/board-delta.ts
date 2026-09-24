@@ -8,7 +8,7 @@
 
 import type { BoardLineShape, BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
-import { mermaidLabel } from "../../../boards/src/board-mermaid"
+import { mermaidLabel, mermaidLabelLine } from "../../../boards/src/board-mermaid"
 
 /** Pinned equal to the daemon's `TEND_BOARD_DELTA_HEADER` by test. */
 export const BOARD_DELTA_HEADER = "[tend board]"
@@ -86,8 +86,7 @@ export const shapeLine = (shape: BoardShape): string => {
     /* A diagram is its type and title, never its source: the agent reads
        the source with board.read when it wants it. */
     case "mermaid": {
-      const label = mermaidLabel(shape.source)
-      return `${shape.id} mermaid ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(label.title === undefined ? label.text : `${label.text} — ${label.title}`)}${link}`
+      return `${shape.id} mermaid ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(mermaidLabelLine(mermaidLabel(shape.source)))}${link}`
     }
     case "path": {
       const xs = shape.points.map((p) => p.x)

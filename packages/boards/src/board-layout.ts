@@ -1,6 +1,6 @@
 /** Collision-free placement of free text, shared by committed and optimistic
  * board patches. Widen an implicit wrap before moving the author's anchor. */
-import { boardArrowRoute, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { boardArrowRoute, isBoundedShape, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { boardLineDrawing } from "./board-line-ends"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, textShapeLines, wrapBoardText } from "./board-text"
 
@@ -11,7 +11,7 @@ const MAX_AUTO_TEXT_WIDTH = 1280
 /** The actual wrapped text footprint, also used by routing. */
 export const boardShapeBounds = (shape: BoardShape): BoardBounds | undefined => {
   /* Boxes, cards, pages and diagrams are their bounding box. */
-  if (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file" || shape.kind === "html" || shape.kind === "mermaid") {
+  if (isBoundedShape(shape)) {
     return { x0: Math.min(shape.x, shape.x + shape.w), y0: Math.min(shape.y, shape.y + shape.h), x1: Math.max(shape.x, shape.x + shape.w), y1: Math.max(shape.y, shape.y + shape.h) }
   }
   if (shape.kind !== "text" || shape.text.trim() === "") return undefined
