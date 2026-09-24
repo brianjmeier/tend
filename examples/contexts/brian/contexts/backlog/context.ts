@@ -96,12 +96,13 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const refreshFacets = async () => { facets = (await quietly(store.io.tickets.facets())) ?? facets }
 
   const projects = () => facets?.projects ?? []
+  const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
   /** What Backlog holds, published for another station to name things by — once the source has been read, stamped with when. */
   const publish = async (standing: Store) => {
     const { refreshedAt } = standing.read()
     if (refreshedAt === 0) return
-    await publishItems(itemsFile, itemsOf(standing.listed().map((subject) => subject.ticket), projects(), standing.io.tickets.name, refreshedAt))
+    await publishItems(itemsFile, itemsOf(listedTicketsOf(standing), projects(), standing.io.tickets.name, refreshedAt))
   }
   /** Whether some words name one of Backlog's items, asked by another station and answered from Backlog's own source. */
   const resolves = requests(contextId)
@@ -109,7 +110,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     for (const request of resolves.pending(RESOLVE_NAME).slice(0, RESOLVES_PER_TICK)) {
       const words = wordsOf(request.input)
       if (words === null) resolves.settle(request.id, { refusal: "A resolve-name request carries the words to resolve." })
-      else resolves.settle(request.id, { result: await resolveName(words, { listed: standing.listed().map((subject) => subject.ticket), projects: projects(), source: standing.io.tickets, label: standing.io.tickets.name }) })
+      else resolves.settle(request.id, { result: await resolveName(words, { listed: listedTicketsOf(standing), projects: projects(), source: standing.io.tickets, label: standing.io.tickets.name }) })
     }
   }
 

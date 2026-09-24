@@ -30,7 +30,8 @@ const askedOf = (inbox: NameInbox, from: string) => (block: Block): Asked => {
 
 /** One tick's asking: every resolving block's request opened (or found standing), and the blocks the publisher answered renamed. Save the state, then forget `answered`. */
 export const resolvedState = (state: State, inbox: NameInbox, from: string): { state: State; answered: string[] } => {
-  const asked = new Map(state.blocks.filter(isResolving).map((block) => [block.id, askedOf(inbox, from)(block)]))
+  const ask = askedOf(inbox, from)
+  const asked = new Map(state.blocks.filter(isResolving).map((block) => [block.id, ask(block)]))
   const answered = [...asked].filter(([, standing]) => standing.isAnswered).map(([id]) => id)
   const blocks = state.blocks.map((block) => {
     const standing = asked.get(block.id)

@@ -49,19 +49,15 @@ const isTitle = (value: unknown): value is string => isString(value) && value.le
 const isTicket = (value: unknown): value is ItemTicket =>
 	isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isKey(value.key) && isTitle(value.title) && typeof value.isDone === "boolean";
 
-const isItem = (value: unknown): value is Item => {
-	if (!isTicket(value)) return false;
-	const item = value as Record<string, unknown>;
-	if (item.kind === "ticket") return true;
-	return item.kind === "project" && Array.isArray(item.tickets) && item.tickets.length <= TICKETS_AT_MOST && item.tickets.every(isTicket);
-};
+const isProjectShape = (value: Record<string, unknown>): boolean =>
+	value.kind === "project" && Array.isArray(value.tickets) && value.tickets.length <= TICKETS_AT_MOST && value.tickets.every(isTicket);
 
-const itemOf = (item: Item): Item => boundedItem(item);
+const isItem = (value: unknown): value is Item => isRecord(value) && (value.kind === "ticket" || isProjectShape(value)) && isTicket(value);
 
 const decodeItems = (value: unknown): Items => {
 	if (!isRecord(value) || !isTitle(value.source) || !isTimestamp(value.publishedAt) || !Array.isArray(value.items)) throw new Error("Not published items.");
 	if (value.items.length > ITEMS_AT_MOST || !value.items.every(isItem)) throw new Error("Not published items.");
-	return { source: value.source, publishedAt: Date.parse(value.publishedAt), items: value.items.map(itemOf) };
+	return { source: value.source, publishedAt: Date.parse(value.publishedAt), items: value.items.map(boundedItem) };
 };
 
 /** What the publisher last wrote; nothing written, or a file that does not read as one, is none. */
@@ -74,5 +70,5 @@ export const readItems = async (path: string): Promise<Items> => {
 export const decodeResolved = (value: unknown): Resolved => {
 	if (!isRecord(value) || !isTitle(value.source)) return NOT_RESOLVED;
 	if (value.item === null) return { item: null, source: value.source };
-	return isItem(value.item) ? { item: itemOf(value.item), source: value.source } : NOT_RESOLVED;
+	return isItem(value.item) ? { item: boundedItem(value.item), source: value.source } : NOT_RESOLVED;
 };

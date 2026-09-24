@@ -43,6 +43,16 @@ const movedOf = (key: string, selected: number, count: number): number => Math.m
 
 const isMove = (key: string): boolean => key in MOVES;
 
+/** The selection among the matches under a field: none until ↓ moves it, cleared as he types again. */
+const useSelection = (count: number) => {
+	const [selected, setSelected] = useState(NONE);
+	const move = (event: ReactKeyboardEvent) => {
+		event.preventDefault();
+		setSelected(movedOf(event.key, selected, count));
+	};
+	return { selected, select: setSelected, clear: () => setSelected(NONE), move };
+};
+
 /** A press on a match leaves the field its focus: a click only selects. */
 const keepFieldFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
@@ -89,11 +99,11 @@ type Cut = (name: string, item: { readonly item?: Pick }) => void;
 /** The block being cut: its span on the rail and the one field it asks for, its name, with what matches it listed under. ↵ cuts it by the match selected, else by his words; ↵ with no name does nothing; esc or leaving the field takes it away. */
 function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; readonly label: string; readonly names: readonly DrawnName[]; readonly onCut: Cut; readonly onCancel: () => void }) {
 	const [name, setName] = useState("");
-	const [selected, setSelected] = useState(NONE);
 	const matches = matchesOf(names, name);
+	const selection = useSelection(matches.length);
 	const words = name.trim();
 	const enter = () => {
-		const picked = matches[selected];
+		const picked = matches[selection.selected];
 		if (picked !== undefined) onCut(words, { item: pickOf(picked) });
 		else if (words !== "") onCut(words, {});
 	};
@@ -110,17 +120,16 @@ function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; r
 					value={name}
 					onInput={(event) => {
 						setName((event.target as HTMLInputElement).value);
-						setSelected(NONE);
+						selection.clear();
 					}}
 					onKeyDownCapture={(event) => {
-						if (!isMove(event.key)) return keys(event);
-						event.preventDefault();
-						setSelected(movedOf(event.key, selected, matches.length));
+						if (isMove(event.key)) return selection.move(event);
+						keys(event);
 					}}
 					onBlur={onCancel}
 				/>
 			</div>
-			<Matches matches={matches} selected={selected} onSelect={setSelected} />
+			<Matches matches={matches} selected={selection.selected} onSelect={selection.select} />
 		</TimeBand>
 	);
 }
@@ -177,24 +186,24 @@ const KIND_OPTIONS = SCOPE_KINDS.map((kind) => ({ value: kind, label: kind }));
 /** The first north for a scope, drawn as an empty north line in place: the scope's kind, its name and id, then the line. A project's name lists the published projects that match under it; ↑↓ ↵ takes one's name and id. ↵ agrees the north when all three are written; esc or leaving the line abandons it. */
 function NorthDraft({ names, onAgree, onAbandon }: { readonly names: readonly DrawnName[]; readonly onAgree: (written: Written) => void; readonly onAbandon: () => void }) {
 	const [adding, setAdding] = useState<Adding>(EMPTY_NORTH);
-	const [selected, setSelected] = useState(NONE);
 	const written: Written = { scope: { kind: adding.kind, id: adding.id.trim(), name: adding.name.trim() }, line: adding.line.trim() };
 	const isWritten = written.scope.name !== "" && written.scope.id !== "" && written.line !== "";
 	const isNamingAProject = adding.kind === "project" && !adding.isPicked;
 	const matches = isNamingAProject ? matchesOf(names.filter(isProject), adding.name) : [];
+	const selection = useSelection(matches.length);
 	const field = (key: "name" | "id" | "line") => ({
 		value: adding[key],
 		onInput: (event: { readonly target: EventTarget }) => {
 			setAdding({ ...adding, [key]: (event.target as HTMLInputElement).value, isPicked: key === "line" && adding.isPicked });
-			setSelected(NONE);
+			selection.clear();
 		},
 	});
 	const take = (project: DrawnName) => {
 		setAdding({ ...adding, name: project.title, id: project.id, isPicked: true });
-		setSelected(NONE);
+		selection.clear();
 	};
 	const keys = keysOf(() => {
-		const picked = matches[selected];
+		const picked = matches[selection.selected];
 		if (picked !== undefined) take(picked);
 		else if (isWritten) onAgree(written);
 	}, onAbandon);
@@ -203,9 +212,8 @@ function NorthDraft({ names, onAgree, onAbandon }: { readonly names: readonly Dr
 			data-north-draft=""
 			className="border-b border-line px-[10px] py-[6px]"
 			onKeyDownCapture={(event) => {
-				if (!isMove(event.key) || matches.length === 0) return keys(event);
-				event.preventDefault();
-				setSelected(movedOf(event.key, selected, matches.length));
+				if (isMove(event.key) && matches.length > 0) return selection.move(event);
+				keys(event);
 			}}
 			onBlur={(event) => {
 				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onAbandon();
@@ -215,12 +223,12 @@ function NorthDraft({ names, onAgree, onAbandon }: { readonly names: readonly Dr
 				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">North</span>
 				<Segmented label="The scope's kind" value={adding.kind} options={KIND_OPTIONS} onChange={(kind) => {
 					setAdding({ ...adding, kind });
-					setSelected(NONE);
+					selection.clear();
 				}} />
 				<input aria-label="The scope's name" autoFocus placeholder="Its name" className={cx(FIELD, "w-40 font-medium")} {...field("name")} />
 				<input aria-label="The scope's id" placeholder="its id" className={cx(FIELD, "w-40 font-mono text-fact")} {...field("id")} />
 			</div>
-			<Matches matches={matches} selected={selected} onSelect={setSelected} />
+			<Matches matches={matches} selected={selection.selected} onSelect={selection.select} />
 			<div className="flex min-h-7 items-center">
 				<input aria-label="The north" placeholder="What the day is for, in one line" className={cx(FIELD, "flex-1 font-medium")} {...field("line")} />
 			</div>
