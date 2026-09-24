@@ -58,8 +58,9 @@ const installCoordinator = async (world:World, definitions=units) => {
   const entry=join(directory,"tend.context.ts")
   await writeFile(entry,`import {coordinatorContext} from './context'
 import {local} from 'tend'
+import {piSessionFileOf,piTransport} from 'tend/agents'
 ${terminal.import}
-export default coordinatorContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',command:({sessionFile})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/contexts/delivery-workflow/tests/worker-peer.ts"))},'--session',sessionFile],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
+export default coordinatorContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/contexts/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
 `)
   return entry
 }

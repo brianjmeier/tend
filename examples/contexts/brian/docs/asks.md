@@ -61,7 +61,26 @@ Read top-down off the record (`wordsOf`), only an ask to you is attention:
 `shapeOf(ask)` is the `ConversationAsk` the row answers in — the ask's id is
 the request the answer names; a **confirm stands as a Yes/No select**, since
 the kit's permission shape says Allow · Deny, which reads wrong for "Should I
-split this?". `lib/ask-answer.tsx` is unchanged.
+split this?". `lib/ask-answer.tsx` prints each option's label and answers
+with its exact value, in the common closed answer object (below).
+
+## Questions
+
+A program's dialog that asks several questions at once reaches the row as a
+`questions` ask: one to thirty-two questions, each with its own non-empty id,
+unique within the request. The id is the program's own and is what an answer
+names — never a label or a position. Every question is a `select`, `text` or
+`secret`; none is a permission and none nests a group. A group's answer is
+`{kind: "answers", answers: [{questionId, answer}]}`, one leaf per question,
+associated by question id and submitted **once** as a whole; the row marks
+nothing answered until the daemon acknowledges, and a refusal keeps every
+entry for the retry. A select's options carry the program's exact value and
+its label (and the program's own description where it wrote one); the value
+is identity and is never clipped. A select may take several values
+(`multiple`) or the person's own words (`allowFreeform`); where it takes
+both, words and values are exclusive, never one mixed answer. A group's
+secret stays masked, and its sign-in address opens only when its own press
+asks.
 
 ## The verbs
 
@@ -78,14 +97,19 @@ truth) records and routes by `to`, a table ending in `always`:
   tell it to add a monitor that mails it the thread's reply. Brian's paste on
   the row is the fallback.
 
-`answer` (`access: "user"` — Brian's alone in this lane; L7 revisits) is one
-verb over a two-row table: a `requestId` the record knows is answered on the
-record — `responseOf` turns the row's press into the record's answer (Yes/No
-→ `confirmed`, an option must be one of the select's) — and delivered to the
+`answer` (`access: "user"` — Brian's alone in this lane; L7 revisits) takes
+the common closed answer object, decoded exactly: `{kind: "choice", value}`,
+`{kind: "choices", values}`, `{kind: "text", text}`, `{kind: "cancelled"}`, or
+`{kind: "answers", answers}` — one discriminator and only its own field. It
+is one verb over a two-row table: a `requestId` the record knows is answered
+on the record — the object's choice or reply becomes the record's
+`{value}` (a confirm's Yes/No option still records `confirmed` through
+`responseOf`), preserving the persisted record format — and delivered to the
 asker by `sessions.send` (the mail seam: a running agent hears it at the end
 of its turn, a resting one is revived); any other request is the mount's
 `otherwise` — pi's dialog over `sessions.respond` on Workers — or refused by
-name where there is none.
+name where there is none. The context's own `confirmed` is refused for a
+program's dialog: a permission's verdict is the program's own option.
 
 `settleAndDeliver(record, sessions, id, answer)` is the shared path the
 adapters' return legs use too.

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { piTransport } from "tend/agents";
 
 import { createWorkersContext } from "./context";
 import { createWorkflowProfile } from "./lib/workflow-profile";
@@ -7,11 +8,11 @@ import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings";
 
 describe("the workflows skill", () => {
 	test("rides the Worker's program as a skill file named to pi by --skill, and keeps the agent's id", () => {
-		const base = { id: "shell-pi", command: () => ({ executable: "pi", args: ["--mode", "rpc"] }) };
+		const base = { id: "shell-pi", transport: piTransport(), command: () => ({ executable: "pi", args: ["--mode", "rpc"] }) };
 		const program = withWorkflowGuidance(base);
 		expect(program.id).toBe("shell-pi");
 		expect(Object.keys(program.files ?? {})).toEqual(["worker-workflows.md"]);
-		expect(program.command({ sessionFile: "s", files: { "worker-workflows.md": "/launch/abc-worker-workflows.md" } }).args).toEqual(["--mode", "rpc", "--skill", "/launch/abc-worker-workflows.md"]);
+		expect(program.command({ stateDir: "/tmp/state", files: { "worker-workflows.md": "/launch/abc-worker-workflows.md" } }).args).toEqual(["--mode", "rpc", "--skill", "/launch/abc-worker-workflows.md"]);
 	});
 
 	test("names the verbs it teaches, and every one is mounted where it says: define, lock, enter, promote, landPromotion on Workers; next, leave, report on the node", () => {

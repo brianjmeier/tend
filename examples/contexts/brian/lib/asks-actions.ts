@@ -3,12 +3,12 @@
 // asks-record, caller. Node only through the record.
 
 import { randomUUID } from "node:crypto";
-import type { ActionProps, ActionSection, InferActionInput, Tend } from "tend";
+import type { ActionProps, ActionSection, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, Tend } from "tend";
 
 import { callerOf, type Caller } from "./caller";
 import { ASK_KINDS, OPTIONS_AT_MOST, OPTION_CHARS, QUESTION_CHARS, answerText, channelOf, decodeParty, decodeRef, isUndelivered, ofParty, responseOf, type Ask, type AskAnswer, type Party, type Ref, type Response } from "./asks";
 import type { AsksRecord } from "./asks-record";
-import { opt } from "./decode";
+import { isRecord, opt } from "./decode";
 import { messageOf } from "./errors";
 
 /** Where an ask to a subject goes: the context that owns the subject mounts its adapter (the ticket adapter is Backlog's). It may answer with the recipient as delivered — the comment the question was posted as — and that is what the record keeps. */
@@ -44,19 +44,87 @@ export const askInput = {
 export const answerInput = {
 	sessionId: { type: "string", description: "The session whose ask or dialog is answered, as its row names it." },
 	requestId: { type: "string", description: "The ask's id, or the pending dialog's request, as the row's ask names it." },
-	value: { type: "string", optional: true, description: "A select's chosen option, or the reply to a free-text ask." },
-	confirmed: { type: "boolean", optional: true, description: "A confirm's answer: true for yes, false for no." },
+	answer: {
+		type: "object",
+		optional: true,
+		description: 'The answer in the common closed shape: {kind:"choice", value} for one option — its exact value, never its label or position; {kind:"choices", values} for a select that takes several; {kind:"text", text} for words or a secret; {kind:"cancelled"} to withdraw the whole dialog; {kind:"answers", answers:[{questionId, answer}]} for a dialog that asks several, one leaf per question. Name exactly one shape and only its own field.',
+		properties: {
+			kind: { type: "string", enum: ["choice", "choices", "text", "cancelled", "answers"] },
+			value: { type: "string", optional: true, description: "The chosen option's exact value, for a choice." },
+			values: { type: "array", items: { type: "string" }, optional: true, description: "The chosen options' exact values, for a select that takes several." },
+			text: { type: "string", optional: true, description: "The person's own words, for a text answer." },
+			answers: { type: "array", optional: true, description: "One answer per question, named by its question id, for a dialog that asks several.", items: { type: "object", properties: {
+				questionId: { type: "string" },
+				answer: { type: "object", properties: {
+					kind: { type: "string", enum: ["choice", "choices", "text"] },
+					value: { type: "string", optional: true },
+					values: { type: "array", items: { type: "string" }, optional: true },
+					text: { type: "string", optional: true },
+				} },
+			} } },
+		},
+	},
+	confirmed: { type: "boolean", optional: true, description: "A confirm's answer on this context's own recorded ask: true for yes, false for no (never a program's dialog)." },
 } as const;
 
 export type AskInput = InferActionInput<typeof askInput>;
 export type AnswerInput = InferActionInput<typeof answerInput>;
 
-/** The row's answer, in the daemon's one shape (`{value}` or `{confirmed}`): one of them, always one. */
-export const responseIn = (input: Pick<AnswerInput, "value" | "confirmed">): Response => {
-	if (input.value !== undefined && input.confirmed !== undefined) throw new Error("Answer with a value or with confirmed, not both.");
-	if (input.value !== undefined) return { value: input.value };
-	if (input.confirmed !== undefined) return { confirmed: input.confirmed };
-	throw new Error("Answer with a value or with confirmed.");
+/** An object carrying exactly these keys — the strict discriminator check a
+ *  schema of optional fields cannot make on its own. */
+const keysAre = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
+	Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+
+const chosenValues = (value: unknown): value is readonly string[] =>
+	Array.isArray(value) && value.length > 0 && value.every((entry) => typeof entry === "string" && entry !== "");
+
+/** One question's leaf, whole: exactly one discriminator and its own field,
+ *  never a second shape's and never a nested group or a leaf cancel. */
+const leafIn = (value: unknown, where: string): ConversationQuestionAnswer => {
+	if (!isRecord(value)) throw new Error(`${where} is not an answer.`);
+	if (value.kind === "choice" && keysAre(value, ["kind", "value"]) && typeof value.value === "string" && value.value !== "") return { kind: "choice", value: value.value };
+	if (value.kind === "choices" && keysAre(value, ["kind", "values"]) && chosenValues(value.values)) return { kind: "choices", values: [...value.values] };
+	if (value.kind === "text" && keysAre(value, ["kind", "text"]) && typeof value.text === "string" && value.text !== "") return { kind: "text", text: value.text };
+	throw new Error(`${where} is exactly one of {kind:"choice", value}, {kind:"choices", values} or {kind:"text", text}, carrying only its own field.`);
+};
+
+/** The common closed answer, decoded exactly: the discriminator names the one
+ *  field it requires and no other may ride along. */
+const decodeCommonAnswer = (value: unknown): ConversationAnswer => {
+	if (!isRecord(value)) throw new Error('Answer with {kind: …}.');
+	if (value.kind === "cancelled" && keysAre(value, ["kind"])) return { kind: "cancelled" };
+	if (value.kind !== "answers") return leafIn(value, "The answer");
+	if (!keysAre(value, ["kind", "answers"]) || !Array.isArray(value.answers)) throw new Error('A dialog that asks several answers with {kind:"answers", answers:[{questionId, answer}]}.');
+	const seen = new Set<string>();
+	const answers = value.answers.map((entry, index) => {
+		const where = `Answer ${String(index + 1)}`;
+		if (!isRecord(entry) || !keysAre(entry, ["questionId", "answer"]) || typeof entry.questionId !== "string" || entry.questionId === "") throw new Error(`${where} names its question by a non-empty id and carries exactly one answer.`);
+		if (seen.has(entry.questionId)) throw new Error(`The group answers the question "${entry.questionId}" more than once.`);
+		seen.add(entry.questionId);
+		return { questionId: entry.questionId, answer: leafIn(entry.answer, `${where}'s leaf`) };
+	});
+	return { kind: "answers", answers };
+};
+
+/** The daemon's closed shape for a program's own dialog (`sessions.respond`),
+ *  from the explicit `answer`: a choice, a select's values, a reply, a group,
+ *  or a cancel. A program's permission has no yes and no of Tend's: the
+ *  context's own `confirmed` is refused here. */
+export const answerIn = (input: Pick<AnswerInput, "answer" | "confirmed">): ConversationAnswer => {
+	if (input.confirmed !== undefined) throw new Error("A program's dialog has no confirmed: name one of its answer's options by value.");
+	return decodeCommonAnswer(input.answer);
+};
+
+/** The row's answer, in the record's one shape (`{value}` or `{confirmed}`): one of them, always one. A reply's words name the record's value too — the record's own asks take words. */
+export const responseIn = (input: Pick<AnswerInput, "answer" | "confirmed">): Response => {
+	if (input.confirmed !== undefined) {
+		if (input.answer !== undefined) throw new Error("Answer with the answer or with confirmed, not both.");
+		return { confirmed: input.confirmed };
+	}
+	const answer = decodeCommonAnswer(input.answer);
+	if (answer.kind === "choice") return { value: answer.value };
+	if (answer.kind === "text") return { value: answer.text };
+	throw new Error("This context's own ask takes one of its options or a reply.");
 };
 
 /** Who answered, as the asker's mail names them. */
@@ -183,7 +251,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now
 		},
 	};
 	const answer: ActionSection<Region, Card> = {
-		description: "Answer an ask or a Worker's pending dialog from its row: a select by one of its options, a confirm or permission by confirmed true or false, a free-text ask by a reply. User only.",
+		description: "Answer an ask or a Worker's pending dialog from its row: the common answer object — a select, permission or confirm option by its exact value, a reply by its words, a multi-select by its values, a several-question dialog by one leaf per question, or cancelled. User only.",
 		input: answerInput,
 		access: "user",
 		run: async (tend, input: AnswerInput, ctx) => {

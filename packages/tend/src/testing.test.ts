@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { conversationTestKit, requestTestKit } from "./testing"
+import { conversationTestKit, fakeAgent, fakeAgentTransport, requestTestKit } from "./testing"
 
 describe("the conversation test kit", () => {
   test("a spawn is recorded whole and the props answer the glance", async () => {
@@ -112,14 +112,11 @@ describe("the conversation test kit", () => {
       displayName: "lane",
       conversation: {},
     })
-    await kit.sessions.configure({
-      id,
-      model: { provider: "fireworks", modelId: "kimi-k3" },
-    })
-    await kit.sessions.configure({ id, thinkingLevel: "low" })
+    await kit.sessions.configure({ id, setting: "model", value: "fireworks/kimi-k3" })
+    await kit.sessions.configure({ id, setting: "effort", value: "low" })
     expect(kit.get(id).configures).toEqual([
-      { model: { provider: "fireworks", modelId: "kimi-k3" } },
-      { thinkingLevel: "low" },
+      { setting: "model", value: "fireworks/kimi-k3" },
+      { setting: "effort", value: "low" },
     ])
     expect(kit.get(id).glance.model).toBe("fireworks/kimi-k3")
   })
@@ -149,6 +146,94 @@ describe("the conversation test kit", () => {
     expect(kit.props()).toEqual([])
     expect(kit.conversations).toHaveLength(1)
     expect(() => kit.get(id)).toThrow(/not on the board/)
+  })
+})
+
+describe("the fake agent (SDK-03's second program)", () => {
+  test("it is a whole agent program whose child is a shipped program file", () => {
+    const program = fakeAgent({ args: ["--old"] })
+    expect(program.id).toBe("fake-agent")
+    expect(Object.keys(program.files!)).toEqual(["fake-agent.mjs"])
+    expect(program.transport?.kind).toBe("child")
+    const launch = program.command({ stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/private/abc-fake-agent.mjs" } })
+    expect(launch).toEqual({ executable: "bun", args: ["/private/abc-fake-agent.mjs", "--session", "/private/sess-1/fake-agent.jsonl", "--old"] })
+    /* The child writes where the transport's resting read looks. */
+    expect(program.transport.transcript?.file("/private/sess-1")).toBe(launch.args[2])
+    /* A fork moved it to a file beside the first: the resume names it, and
+       the file of that name inside the state directory is opened wherever
+       the directory now is; a name that is no file name falls back. */
+    const forked = { session: "/private/sess-1/fake-agent-fork-7-1.jsonl" }
+    expect(program.command({ stateDir: "/private/sess-1", files: { "fake-agent.mjs": "/p.mjs" }, resume: forked }).args[2]).toBe("/private/sess-1/fake-agent-fork-7-1.jsonl")
+    expect(program.transport.transcript?.file("/moved/sess-1", forked)).toBe("/moved/sess-1/fake-agent-fork-7-1.jsonl")
+    for (const resume of [{ session: "/private/sess-1/" }, { session: ".." }, "x", null]) {
+      expect(program.transport.transcript?.file("/private/sess-1", resume)).toBe("/private/sess-1/fake-agent.jsonl")
+    }
+    expect(() => program.command({ stateDir: "/private/sess-1" })).toThrow(/prepared/)
+    expect(() => fakeAgent({ executable: "" })).toThrow(/executable/)
+    expect(() => fakeAgent({ args: [1] as never })).toThrow(/args/)
+  })
+
+  test("encode turns every verb into the fake wire, the command id riding along", () => {
+    const transport = fakeAgentTransport()
+    const context = { commandId: "c1" }
+    expect(transport.encode({ kind: "prompt", message: "hi" }, context)).toEqual([{ do: "say", id: "c1", text: "hi" }])
+    expect(transport.encode({ kind: "prompt", message: "hi", mode: "later", attachments: [{ name: "a.png", mimeType: "image/png", sizeBytes: 1, path: "/p" }] }, context))
+      .toEqual([{ do: "say", id: "c1", text: "hi [a.png]", mode: "later" }])
+    expect(transport.encode({ kind: "abort" }, context)).toEqual([{ do: "stop", id: "c1" }])
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choice", value: "yes" }, detail: { text: "t" } }, context))
+      .toEqual([{ do: "answer", id: "c1", ask: "q1", about: { text: "t" }, choice: "yes" }])
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "text", text: "own words" } }, context))
+      .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, text: "own words" }])
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choices", values: ["a", "b"] } }, context))
+      .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, choices: ["a", "b"] }])
+    /* Two questions' answers keep their own association, unchanged. */
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "answers", answers: [
+      { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+      { questionId: "why", answer: { kind: "text", text: "because" } },
+    ] } }, context)).toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, answers: [
+      { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+      { questionId: "why", answer: { kind: "text", text: "because" } },
+    ] }])
+    expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "cancelled" } }, context))
+      .toEqual([{ do: "answer", id: "c1", ask: "q1", about: undefined, cancel: true }])
+    expect(transport.encode({ kind: "configure", setting: "model", value: "fake-2" }, context)).toEqual([{ do: "set", id: "c1", key: "model", value: "fake-2" }])
+    expect(transport.encode({ kind: "describe" }, context)).toEqual([{ do: "who", id: "c1" }])
+    expect(transport.encode({ kind: "history", cursor: "3" }, context)).toEqual([{ do: "log", id: "c1", from: "3" }])
+    expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, context)).toEqual([{ do: "who", id: "c1" }])
+  })
+
+  test("decode is a pure fold: unknown frames yield nothing, the memo carries the open parts", () => {
+    const transport = fakeAgentTransport()
+    const memo0 = transport.memo0
+    expect(transport.decode({ weather: "fine" }, memo0)).toEqual({ events: [], memo: { open: [] } })
+    expect(transport.decode("not a frame", memo0)).toEqual({ events: [], memo: { open: [] } })
+    expect(transport.decode({ ok: "c1" }, memo0).events).toEqual([{ kind: "accepted", commandId: "c1" }])
+    expect(transport.decode({ no: "c1", why: "nope" }, memo0).events).toEqual([{ kind: "refused", commandId: "c1", message: "nope" }])
+    expect(transport.decode({ is: "free", doing: "compacting" }, memo0).events).toEqual([{ kind: "status", status: "idle", busy: "compacting" }])
+    expect(transport.decode({ turn: "done", at: "4" }, memo0).events).toEqual([{ kind: "settled", cursor: "4" }])
+    expect(transport.decode({ ask: { id: "q1", kind: "permission", options: [] } }, memo0).events)
+      .toEqual([{ kind: "request", ask: { requestId: "q1", kind: "permission", options: [] } }])
+    expect(transport.decode({ me: { label: "x" }, id: "c2" }, memo0).events).toEqual([{ kind: "described", program: { label: "x" }, commandId: "c2" }])
+    expect(transport.decode({ log: [{ line: { who: "user", parts: [] }, at: "1" }, { bad: true }], more: "1", id: "c3" }, memo0).events)
+      .toEqual([{ kind: "history", items: [{ item: { role: "user", parts: [] }, cursor: "1" }], next: "1", commandId: "c3" }])
+    /* The fold: a paint on a part that was never opened is not an event. */
+    expect(transport.decode({ paint: { part: 1, add: "x" } }, memo0)).toEqual({ events: [], memo: { open: [] } })
+    const opened = transport.decode({ paint: { part: 1, open: { kind: "text", text: "" } } }, memo0)
+    expect(opened).toEqual({ events: [{ kind: "delta", delta: { part: 1, op: "open", body: { kind: "text", text: "" } } }], memo: { open: [1] } })
+    expect(transport.decode({ paint: { part: 1, add: "x" } }, opened.memo).events).toEqual([{ kind: "delta", delta: { part: 1, op: "append", text: "x" } }])
+    const closed = transport.decode({ paint: { part: 1, close: true } }, opened.memo)
+    expect(closed).toEqual({ events: [{ kind: "delta", delta: { part: 1, op: "close" } }], memo: { open: [] } })
+    /* Pure: the same inputs answer the same outputs, and the memo handed in is not touched. */
+    expect(transport.decode({ paint: { part: 1, add: "x" } }, opened.memo)).toEqual(transport.decode({ paint: { part: 1, add: "x" } }, opened.memo))
+    expect(opened.memo).toEqual({ open: [1] })
+  })
+
+  test("the resting transcript is paged by the transport's own select", () => {
+    const transport = fakeAgentTransport()
+    const lines = [{ n: 1, who: "user", parts: [] }, "garbage", { n: 2, who: "agent", parts: [] }, { n: 3, who: "note", parts: [] }]
+    expect(transport.transcript!.select(lines, { limit: 2 })).toEqual({
+      items: [{ item: { role: "user", parts: [] }, cursor: "1" }, { item: { role: "agent", parts: [] }, cursor: "2" }], next: "2" })
+    expect(transport.transcript!.select(lines, { cursor: "2", limit: 2 })).toEqual({ items: [{ item: { role: "note", parts: [] }, cursor: "3" }] })
   })
 })
 

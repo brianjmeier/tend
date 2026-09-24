@@ -7,6 +7,8 @@ import {
   parseEvery,
   ssh,
   TEND_TOOL_DEFINITIONS,
+  type AgentProgram,
+  type ConversationTransport,
   type ManagedWork,
   type Tend,
   type TendToolName,
@@ -14,6 +16,7 @@ import {
   type Terminal,
   stationActionFacts,
 } from "./index"
+import { pi, piTransport } from "./agents"
 import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-terminal"
 
 /** A Terminal-shaped value — the interface is all the SDK checks. */
@@ -136,6 +139,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "board.comments.delete",
     "sessions.transcript",
     "sessions.agentInfo",
+    "sessions.programs",
     "sessions.messages",
     "sessions.await",
     "stations.source",
@@ -173,6 +177,7 @@ test("the catalogue is twenty-eight writes and nine reads, each wearing its kind
     "board.comments.list",
     "sessions.transcript",
     "sessions.agentInfo",
+    "sessions.programs",
     "sessions.messages",
     "sessions.await",
     "stations.source",
@@ -654,6 +659,93 @@ describe("machines", () => {
 
   test("ssh without a host is refused", () => {
     expect(() => ssh({ terminal: fakeTerminal() } as never)).toThrow(/host/)
+  })
+
+  test("an agent program's transport is checked where it is written (SDK-03)", () => {
+    const terminal = fakeTerminal()
+    const agent = { id: "custom", command: () => ({ executable: "x", args: [] }) }
+    /* A program IS its transport: one without cannot host a conversation. */
+    expect(() => local({ terminal, agent: agent as never })).toThrow(/ChildTransport/)
+    const transport = {
+      kind: "child", framing: "ndjson", probe: [{ kind: "describe" }],
+      modes: [{ id: "later", label: "After this turn", queued: true }],
+      encode: () => [], decode: (_frame: unknown, memo: unknown) => ({ events: [], memo }),
+    } as const
+    expect(local({ terminal, agent: { ...agent, transport } }).agent?.transport?.kind).toBe("child")
+    for (const broken of [
+      { ...transport, kind: "service" },
+      { ...transport, framing: "jsonrpc" },
+      { ...transport, probe: [] },
+      { ...transport, probe: [{ kind: "abort" }] },
+      { ...transport, probe: [{ kind: "configure", setting: "model", value: null }] },
+      { ...transport, modes: [{ id: "" }] },
+      { ...transport, modes: [{ id: "later", label: "Later", queued: false }] },
+      { ...transport, transcript: { file: () => "x" } },
+      { ...transport, decode: undefined },
+      "ndjson",
+    ]) expect(() => local({ terminal, agent: { ...agent, transport: broken as never } })).toThrow(/ChildTransport/)
+    expect(() => ssh({ host: "h", terminal, agent: { ...agent, transport: { ...transport, encode: 1 } as never } })).toThrow(/ssh\(\.\.\.\)/)
+  })
+
+  test("an optional transcriptRoots declaration must be a function (transcript authority)", () => {
+    const terminal = fakeTerminal()
+    expect(() => local({ terminal, agent: { ...pi(), transcriptRoots: [] } as never })).toThrow(/transcriptRoots must be a function/)
+    const declared: AgentProgram = { ...pi(), transcriptRoots: () => ["/tmp/tend-project-home"] }
+    expect(local({ terminal, agent: declared }).agent?.transcriptRoots?.({ stateDir: "/s", environment: {} })).toEqual(["/tmp/tend-project-home"])
+  })
+
+  test("a transport's transcript file callback may take the canonical intended roots", () => {
+    const terminal = fakeTerminal()
+    const seen: (readonly string[] | undefined)[] = []
+    const base = piTransport()
+    const transport: ConversationTransport = {
+      ...base,
+      transcript: {
+        file: (_stateDir, _resume, roots) => { seen.push(roots); return "x" },
+        select: base.transcript!.select,
+      },
+    }
+    const agent: AgentProgram = { ...pi(), transport }
+    const program = local({ terminal, agent }).agent!
+    expect(program.transport.transcript!.file("/state", undefined, ["/root/a"])).toBe("x")
+    expect(program.transport.transcript!.file("/state")).toBe("x")
+    expect(seen).toEqual([["/root/a"], undefined])
+  })
+
+  test("local and ssh accept an agents list and freeze a defensive copy", () => {
+    const terminal = fakeTerminal()
+    const extra = pi({ executable: "/custom/pi" })
+    const agents = [extra]
+    const machine = local({ terminal, agents })
+    expect(machine.agents).toHaveLength(1)
+    expect(machine.agents![0]).toBe(extra)
+    expect(Object.isFrozen(machine.agents)).toBe(true)
+    agents.push(pi())
+    expect(machine.agents).toHaveLength(1)
+    const remote = ssh({ host: "h", terminal, agents: [extra] })
+    expect(remote.agents).toHaveLength(1)
+    expect(remote.agents![0]).toBe(extra)
+  })
+
+  test("the agents list is validated — a broken program, a non-array and a duplicate refuse", () => {
+    const terminal = fakeTerminal()
+    const bare = { id: "bare", command: () => ({ executable: "x", args: [] }) }
+    expect(() => local({ terminal, agents: [bare] as never })).toThrow(/ChildTransport/)
+    expect(() => local({ terminal, agents: "pi" as never })).toThrow(/agents must be an array/)
+    expect(() => local({ terminal, agents: [pi(), pi()] })).toThrow(/twice/)
+    expect(() => ssh({ host: "h", terminal, agent: pi(), agents: [pi()] })).toThrow(/both as its agent and in agents/)
+  })
+
+  test("a display label must be one non-empty trimmed line", () => {
+    const terminal = fakeTerminal()
+    expect(() => local({ terminal, agent: { ...pi(), label: "  " } as never })).toThrow(/display label/)
+    expect(() => local({ terminal, agents: [{ ...pi(), label: "two\nlines" } as never] })).toThrow(/display label/)
+    expect(local({ terminal, agent: { ...pi(), label: "Pi (custom)" } }).agent!.label).toBe("Pi (custom)")
+  })
+
+  test("an unknown machine option is still refused", () => {
+    expect(() => local({ terminal: fakeTerminal(), nonsense: true } as never)).toThrow(/does not know the key/)
+    expect(() => ssh({ host: "h", terminal: fakeTerminal(), nonsense: true } as never)).toThrow(/does not know the key/)
   })
 
   test("a terminal must hold the whole interface", () => {

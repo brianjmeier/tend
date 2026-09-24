@@ -88,7 +88,7 @@ const wordsChat = (text: string): TendChatPort => ({
           draft: "",
           model: { name: "Kimi K3" },
           thinkingLevel: "high",
-          messages: [{ role: "assistant", content: [{ type: "text", text }] }],
+          items: [{ item: { role: "agent", parts: [{ kind: "text", text }] } }],
         },
       })
     })
@@ -101,7 +101,7 @@ const wordsChat = (text: string): TendChatPort => ({
   abort: async () => {},
   respond: async () => {},
   configure: async () => {},
-  agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["low", "high"] } }),
+  programs: async () => ({ currentProgram: "", programs: [] }),
 })
 
 /* Tips use the injected zero delay; the default is proved in tip.test.tsx. */

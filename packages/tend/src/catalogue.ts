@@ -53,6 +53,7 @@ export type TendReadName =
   | "sessions.await"
   | "sessions.transcript"
   | "sessions.agentInfo"
+  | "sessions.programs"
   | "board.read"
   | "board.comments.list"
   | "stations.source"
@@ -420,7 +421,9 @@ export const TEND_TOOL_DEFINITIONS = [
             },
           },
         },
-        mode: { type: "string", enum: ["steer", "followUp"] },
+        /* A delivery mode the program declared (SDK-03 `modes`), in the
+           program's own words; an undeclared one is refused with them. */
+        mode: { type: "string", minLength: 1, maxLength: 80 },
       },
     },
     /* No agent projection: the agent credential gets no conversation
@@ -469,13 +472,14 @@ export const TEND_TOOL_DEFINITIONS = [
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "requestId", "response"],
+      required: ["id", "requestId", "answer"],
       properties: {
         id: nonEmptyStringToolSchema,
         requestId: nonEmptyStringToolSchema,
-        /* Exactly one of value/confirmed/cancelled — a union the schema
-           subset cannot spell; the implementation refuses the rest. */
-        response: { type: "object" },
+        /* {kind:"choice", value} | {kind:"text", text} | {kind:"cancelled"}
+           — a union the schema subset cannot spell; the implementation
+           refuses the rest. */
+        answer: { type: "object" },
       },
     },
   },
@@ -483,24 +487,17 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.configure",
     kind: "verb",
     description:
-      "One control change on a conversation: model, thinking level, or compaction.",
+      "One setting change on a conversation, by the id the program described: model, effort, permissionMode, compact (value null) or fork (value: a user item's cursor), or a setting of the program's own.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id"],
+      required: ["id", "setting"],
       properties: {
         id: nonEmptyStringToolSchema,
-        model: {
-          type: "object",
-          additionalProperties: false,
-          required: ["provider", "modelId"],
-          properties: {
-            provider: nonEmptyStringToolSchema,
-            modelId: nonEmptyStringToolSchema,
-          },
-        },
-        thinkingLevel: nonEmptyStringToolSchema,
-        compact: { type: "boolean" },
+        setting: nonEmptyStringToolSchema,
+        /* A choice's or a text's value; null for an action. Absent reads as
+           null. */
+        value: { type: ["string", "null"], maxLength: 4096 },
       },
     },
   },
@@ -735,6 +732,13 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "read",
     description:
       "Read a conversation agent's palette: commands, models, thinking levels, stats.",
+    input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.programs",
+    kind: "read",
+    description:
+      "Read every program the session's owning context offers, each with whether its executable is present, and the program the record currently runs. Availability is executable presence alone.",
     input: sessionIdInputSchema,
   },
   {

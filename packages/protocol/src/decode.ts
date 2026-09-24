@@ -14,13 +14,19 @@ import {
   ASK_KINDS,
   GLANCE_LINE_MAX,
   hasExactKeys,
+  isProgramIcon,
+  isProgramLabel,
   isRecord,
   isWebAddress,
+  PROGRAM_LABEL_MAX,
+  QUESTION_KINDS,
   SESSION_REF_OPTIONAL_KEYS,
   SESSION_REF_REQUIRED_KEYS,
   SESSION_REF_TARGET_KEYS,
   type ConversationAsk,
   type WireRequestCounts,
+  type ConversationAskOption,
+  type ConversationQuestion,
   type WireSessionRef,
 } from "./wire-vocabulary"
 
@@ -129,30 +135,159 @@ export const decoderWith = (refuse: Refuse) => ({
   expectOneOf: <T extends string>(value: unknown, words: readonly T[], where: string) => expectOneOf(value, words, where, refuse),
 })
 
+/** The most questions one `questions` ask may carry. */
+export const CONVERSATION_QUESTIONS_MAX = 32
+
+/** One question option: the program's exact value beside its label, and the
+ *  program's own description where it wrote one. The glance clips the label
+ *  and the description to a line; the request does not — the value is
+ *  identity and is never clipped either way. */
+const decodeQuestionOption = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+  labelLimit: number | null,
+): ConversationAskOption => {
+  const entry = expectRecord(value, where, refuse)
+  expectKeys(entry, ["value", "label"], ["description"], where, refuse)
+  const optionValue = expectNonEmptyString(entry.value, `${where}.value`, refuse)
+  const label = expectString(entry.label, `${where}.label`, refuse)
+  if (labelLimit !== null && label.length > labelLimit) refuse(`${where}.label must be at most ${labelLimit} characters`)
+  if (!Object.hasOwn(entry, "description")) return { value: optionValue, label }
+  const description = expectString(entry.description, `${where}.description`, refuse)
+  if (labelLimit !== null && description.length > labelLimit) refuse(`${where}.description must be at most ${labelLimit} characters`)
+  return { value: optionValue, label, description }
+}
+
+/** The optional keys one question kind carries. */
+const questionOptionalKeys = (kind: ConversationQuestion["kind"]): readonly string[] => {
+  const base = ["title", "message", "placeholder"]
+  if (kind === "select") return [...base, "options", "allowFreeform", "multiple"]
+  if (kind === "secret") return [...base, "open"]
+  return base
+}
+
+/** One question inside a `questions` ask, whole. `labelLimit` is the
+ *  glance's line when this reads a glance, and null when it reads the
+ *  program's own request. Every kind carries its own optional keys and
+ *  refuses the rest: options, `allowFreeform` and `multiple` ride a select
+ *  alone, `open` rides a secret alone. */
+const decodeQuestion = (value: unknown, where: string, refuse: Refuse, labelLimit: number | null): ConversationQuestion => {
+  const record = expectRecord(value, where, refuse)
+  const kind = expectOneOf(record.kind, QUESTION_KINDS, `${where}.kind`, refuse)
+  expectKeys(record, ["id", "kind"], questionOptionalKeys(kind), where, refuse)
+  const id = expectNonEmptyString(record.id, `${where}.id`, refuse)
+  const title = Object.hasOwn(record, "title") ? expectString(record.title, `${where}.title`, refuse) : undefined
+  const message = Object.hasOwn(record, "message") ? expectString(record.message, `${where}.message`, refuse) : undefined
+  const placeholder = Object.hasOwn(record, "placeholder") ? expectString(record.placeholder, `${where}.placeholder`, refuse) : undefined
+  const spread = { ...(title === undefined ? {} : { title }), ...(message === undefined ? {} : { message }), ...(placeholder === undefined ? {} : { placeholder }) }
+  if (kind === "secret") {
+    if (!Object.hasOwn(record, "open")) return { id, kind, ...spread }
+    const open = expectNonEmptyString(record.open, `${where}.open`, refuse)
+    if (!isWebAddress(open)) refuse(`${where}.open must be a web address`)
+    return { id, kind, ...spread, open }
+  }
+  if (kind === "text") return { id, kind, ...spread }
+  const allowFreeform = Object.hasOwn(record, "allowFreeform") ? expectBoolean(record.allowFreeform, `${where}.allowFreeform`, refuse) : undefined
+  const multiple = Object.hasOwn(record, "multiple") ? expectBoolean(record.multiple, `${where}.multiple`, refuse) : undefined
+  if (Object.hasOwn(record, "options") && !Array.isArray(record.options)) refuse(`${where}.options must be an array`)
+  const options = Array.isArray(record.options)
+    ? record.options.map((option, index) => decodeQuestionOption(option, `${where}.options[${index}]`, refuse, labelLimit))
+    : []
+  return {
+    id,
+    kind,
+    ...spread,
+    options,
+    ...(allowFreeform === undefined ? {} : { allowFreeform }),
+    ...(multiple === undefined ? {} : { multiple }),
+  }
+}
+
+/** A `questions` ask's list, whole: between one and thirty-two questions,
+ *  each id non-empty and unique inside the request. No question nests a
+ *  group and none carries a permission. */
+export const decodeQuestions = (value: unknown, where: string, refuse: Refuse, labelLimit: number | null): ConversationQuestion[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  if (value.length === 0 || value.length > CONVERSATION_QUESTIONS_MAX) {
+    refuse(`${where} must hold between 1 and ${CONVERSATION_QUESTIONS_MAX} questions`)
+  }
+  const questions = value.map((entry, index) => decodeQuestion(entry, `${where}[${index}]`, refuse, labelLimit))
+  const ids = new Set(questions.map(question => question.id))
+  if (ids.size !== questions.length) refuse(`${where} carries duplicate question ids`)
+  return questions
+}
+
+/** An optional program mark at `key`: SVG path data or refused. */
+export const optionalProgramIcon = (record: Record<string, unknown>, key: string, where: string, refuse: Refuse): string | undefined => {
+  if (!Object.hasOwn(record, key)) return undefined
+  if (!isProgramIcon(record[key])) refuse(`${where}.${key} must be SVG path data`)
+  return record[key] as string
+}
+
+/** A conversation glance's program face (`CONVERSATION_PROGRAM_FACE_KEYS`),
+ *  read hostile beside its `program` id: the name one bounded line, the
+ *  mark path data only. Each is optional — an older daemon's glance names
+ *  neither. The three glance decoders share this, so none can drift. */
+export const decodeProgramFace = (
+  record: Record<string, unknown>,
+  where: string,
+  refuse: Refuse,
+): { programLabel?: string; programIcon?: string } => {
+  if (Object.hasOwn(record, "programLabel") && !isProgramLabel(record.programLabel)) {
+    refuse(`${where}.programLabel must be one non-empty trimmed line of at most ${PROGRAM_LABEL_MAX} characters`)
+  }
+  const icon = optionalProgramIcon(record, "programIcon", where, refuse)
+  return {
+    ...(Object.hasOwn(record, "programLabel") ? { programLabel: record.programLabel as string } : {}),
+    ...(icon === undefined ? {} : { programIcon: icon }),
+  }
+}
+
 /** The glance's `ask` (R10), the same in all three decoders: an exact
- *  record — requestId · kind · options for a select alone · open for a
- *  secret alone — every option a clipped string. */
+ *  record — requestId · kind · options for a select or a permission ·
+ *  allowFreeform and multiple for a select alone · open for a secret alone ·
+ *  questions for a `questions` ask — every option an exact `{value, label}`
+ *  record: the value the program's own, never clipped, and the label at most
+ *  a glance line. A `questions` ask keeps every question and its values;
+ *  nothing is collapsed. */
 export const decodeConversationAsk = (value: unknown, where: string, refuse: Refuse): ConversationAsk => {
   const record = expectRecord(value, where, refuse)
-  expectKeys(record, ["requestId", "kind"], ["options", "open"], where, refuse)
+  expectKeys(record, ["requestId", "kind"], ["options", "allowFreeform", "multiple", "open", "questions"], where, refuse)
   const requestId = expectNonEmptyString(record.requestId, `${where}.requestId`, refuse)
   const kind = expectOneOf(record.kind, ASK_KINDS, `${where}.kind`, refuse)
+  if (kind === "questions") {
+    if (Object.hasOwn(record, "options") || Object.hasOwn(record, "allowFreeform") || Object.hasOwn(record, "multiple") || Object.hasOwn(record, "open")) {
+      refuse(`${where}.questions rides a questions ask alone`)
+    }
+    if (!Object.hasOwn(record, "questions")) refuse(`${where}.questions must hold at least one question`)
+    return { requestId, kind, questions: decodeQuestions(record.questions, `${where}.questions`, refuse, GLANCE_LINE_MAX) }
+  }
+  if (Object.hasOwn(record, "questions")) refuse(`${where}.questions rides a questions ask alone`)
   if (Object.hasOwn(record, "open")) {
     if (kind !== "secret") refuse(`${where}.open rides a secret alone`)
-    if (Object.hasOwn(record, "options")) refuse(`${where}.options ride a select alone`)
+    if (Object.hasOwn(record, "options") || Object.hasOwn(record, "allowFreeform") || Object.hasOwn(record, "multiple")) refuse(`${where}.options ride a select or a permission alone`)
     const open = expectNonEmptyString(record.open, `${where}.open`, refuse)
     if (!isWebAddress(open)) refuse(`${where}.open must be a web address`)
     return { requestId, kind, open }
   }
-  if (!Object.hasOwn(record, "options")) return { requestId, kind }
-  if (kind !== "select") refuse(`${where}.options ride a select alone`)
+  if (Object.hasOwn(record, "allowFreeform") && kind !== "select") refuse(`${where}.allowFreeform rides a select alone`)
+  if (Object.hasOwn(record, "multiple") && kind !== "select") refuse(`${where}.multiple rides a select alone`)
+  const allowFreeform = Object.hasOwn(record, "allowFreeform") ? expectBoolean(record.allowFreeform, `${where}.allowFreeform`, refuse) : undefined
+  const multiple = Object.hasOwn(record, "multiple") ? expectBoolean(record.multiple, `${where}.multiple`, refuse) : undefined
+  const spread = { ...(allowFreeform === undefined ? {} : { allowFreeform }), ...(multiple === undefined ? {} : { multiple }) }
+  if (!Object.hasOwn(record, "options")) return { requestId, kind, ...spread }
+  if (kind !== "select" && kind !== "permission") refuse(`${where}.options ride a select or a permission alone`)
   if (!Array.isArray(record.options)) refuse(`${where}.options must be an array`)
   const options = record.options.map((option, index) => {
-    const line = expectString(option, `${where}.options[${index}]`, refuse)
-    if (line.length > GLANCE_LINE_MAX) refuse(`${where}.options[${index}] must be at most ${GLANCE_LINE_MAX} characters`)
-    return line
+    const at = `${where}.options[${index}]`
+    const entry = expectExactRecord(option, ["value", "label"], at, refuse)
+    const optionValue = expectNonEmptyString(entry.value, `${at}.value`, refuse)
+    const label = expectString(entry.label, `${at}.label`, refuse)
+    if (label.length > GLANCE_LINE_MAX) refuse(`${at}.label must be at most ${GLANCE_LINE_MAX} characters`)
+    return { value: optionValue, label }
   })
-  return { requestId, kind, options }
+  return { requestId, kind, options, ...spread }
 }
 
 /** A session's refs, the same in all three decoders: a list of exact

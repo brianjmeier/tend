@@ -14,7 +14,8 @@ questions. This log complements the [product decisions](sweep.md),
   work instead of repeatedly contesting a denied workflow. Preserve functional
   acceptance and honest verification. This supersedes stricter model/cleanup
   wording in the earlier delivery workflow below.
-- Proceed through all 53 retained tickets; AG-01 and WC-01 remain excluded.
+- Proceed through all 53 retained tickets; WC-01 remains excluded. AG-01 was
+  excluded here and is no longer excluded (2026-09-23): Lane 0 (Brian, 2026-09-16) made it named P0 work, and Claude Code, Codex and OpenCode ship in PR #282.
   Research tickets close with evidence and a decision; implementation tickets
   close only after their required behavior and verification are complete.
 - Choose the simplest implementation consistent with Tend's principles. Record

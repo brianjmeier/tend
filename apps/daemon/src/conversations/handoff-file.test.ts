@@ -1,0 +1,86 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { HANDOFF_HISTORY_FILE, HANDOFF_PREFIX_FILE } from "./conversation-handoff"
+import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
+import type { ConversationPrefixRow } from "../state/state-document"
+
+const directories: string[] = []
+const stateDir = () => {
+  const directory = mkdtempSync(join(tmpdir(), "tend-handoff-file-"))
+  directories.push(directory)
+  return directory
+}
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
+})
+
+const rows: ConversationPrefixRow[] = [
+  { item: { role: "user", parts: [{ kind: "text", text: "look at this" }, { kind: "image", mimeType: "image/png" }] }, cursor: "1" },
+  { item: { role: "agent", parts: [{ kind: "thinking", text: "hm" }, { kind: "text", text: "A picture." }] } },
+  { item: { role: "note", parts: [{ kind: "note", text: "Switched from A to B.", note: "system" }] } },
+]
+
+describe("the carried rows' file", () => {
+  test("rows written into the state directory read back whole, pinned by digest, count and size, owner-only", async () => {
+    const directory = stateDir()
+    const reference = await writeHandoffFiles(directory, rows)
+    const text = readFileSync(join(directory, HANDOFF_PREFIX_FILE), "utf8")
+    expect(reference).toEqual({
+      file: HANDOFF_PREFIX_FILE,
+      sha256: createHash("sha256").update(text).digest("hex"),
+      rows: 3,
+      bytes: Buffer.byteLength(text),
+    })
+    expect(statSync(join(directory, HANDOFF_PREFIX_FILE)).mode & 0o777).toBe(0o600)
+    expect(await readHandoffRows(directory, reference)).toEqual(rows)
+    /* A short history needs no plain-text copy. */
+    expect(existsSync(join(directory, HANDOFF_HISTORY_FILE))).toBe(false)
+  })
+
+  test("a history too long to inline is also written whole as plain text, owner-only", async () => {
+    const directory = stateDir()
+    const long = Array.from({ length: 400 }, (_, index): ConversationPrefixRow => ({ item: { role: "user", parts: [{ kind: "text", text: `row ${String(index)} ${"x".repeat(1_000)}` }] } }))
+    const reference = await writeHandoffFiles(directory, long)
+    expect(reference.rows).toBe(400)
+    const history = readFileSync(join(directory, HANDOFF_HISTORY_FILE), "utf8")
+    expect(history).toContain("row 0 ")
+    expect(history).toContain("row 399 ")
+    expect(statSync(join(directory, HANDOFF_HISTORY_FILE)).mode & 0o777).toBe(0o600)
+    expect(await readHandoffRows(directory, reference)).toHaveLength(400)
+  })
+
+  test("a missing, linked, resized, altered or malformed file refuses — never an empty history", async () => {
+    const directory = stateDir()
+    const reference = await writeHandoffFiles(directory, rows)
+    const path = join(directory, HANDOFF_PREFIX_FILE)
+    const text = readFileSync(path, "utf8")
+
+    rmSync(path)
+    await expect(readHandoffRows(directory, reference)).rejects.toThrow(/is missing/)
+
+    const elsewhere = join(stateDir(), "rows.json")
+    writeFileSync(elsewhere, text)
+    symlinkSync(elsewhere, path)
+    await expect(readHandoffRows(directory, reference)).rejects.toThrow(/is a link/)
+    rmSync(path)
+
+    writeFileSync(path, `${text} `)
+    await expect(readHandoffRows(directory, reference)).rejects.toThrow(/changed size/)
+
+    writeFileSync(path, text.replace("look at this", "look at that"))
+    await expect(readHandoffRows(directory, reference)).rejects.toThrow(/changed since it was written/)
+
+    const malformed = JSON.stringify([{ item: { role: "robot", parts: [] } }])
+    writeFileSync(path, malformed)
+    const forged = { file: HANDOFF_PREFIX_FILE, sha256: createHash("sha256").update(malformed).digest("hex"), rows: 1, bytes: Buffer.byteLength(malformed) }
+    await expect(readHandoffRows(directory, forged)).rejects.toThrow(/malformed row/)
+
+    writeFileSync(path, text)
+    await expect(readHandoffRows(directory, { ...reference, rows: 2 })).rejects.toThrow(/holds 3 rows where 2 were written/)
+    await expect(readHandoffRows(directory, { ...reference, file: "../elsewhere.json" })).rejects.toThrow(/outside its state directory/)
+  })
+})

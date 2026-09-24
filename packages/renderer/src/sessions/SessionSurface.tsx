@@ -35,13 +35,12 @@ import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabul
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
-import type { PendingRequest } from "../chat/chat-protocol"
-import type { ChatController, ChatEntry } from "../chat/chat-session"
+import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
+import { RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry } from "../chat/chat-session"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
-import type { PiCommandInfo } from "../chat/chat-protocol"
-import type { TendBoardStation, TendBoardSession, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
+import type { TendBoardConversation, TendBoardStation, TendBoardSession, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
 import {
   Banner,
   Chip,
@@ -58,6 +57,7 @@ import {
   SubagentDeck,
   Toast,
   type LifeState,
+  type MenuEntry,
   type MenuItem,
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
@@ -65,38 +65,44 @@ import { askFollowThrough } from "../../../kit/src/ask-follow-through"
 import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
-import type { SessionOpening } from "../../../kit/src/index"
+import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
 import { shortModel } from "./names"
-import { askOf, FREEFORM_SENTINEL, nextCardOf } from "./option-cards"
+import { askOf, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
-import { moreFactsOf, printFactsOf } from "./print-line"
+import { moreFactsOf, printFactsOf, settingRowsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
+import { ProviderMenu } from "./provider-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
-import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
-import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
+import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
+import { splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelChoice, type PaletteCommand } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
 const PAGE = 200
 const TOAST_MS = 4_000
 
-/* Panel-local commands: they act on the session's controls, not the agent. */
-const LOCAL_COMMANDS: readonly PiCommandInfo[] = [
-  { name: "fork", description: "Branch from a previous message", source: "extension" },
-  { name: "compact", description: "Compact the context", source: "extension" },
-  { name: "reload", description: "Reload extensions and resources", source: "extension" },
+/* Panel-local commands: they act on the session's controls, not the agent.
+   `/reload` is not one: it is the program's own command when the program
+   declares it (`RELOAD_COMMAND`), listed from its palette like the rest,
+   and routed through `controller.reload()` for the settle-and-busy guard. */
+const LOCAL_COMMANDS: readonly PaletteCommand[] = [
+  { id: "fork", label: "/fork", description: "Branch from a previous message" },
+  { id: "compact", label: "/compact", description: "Compact the context" },
   /* The old rows stay beside the chips and ⌥↑/⌥↓ (ledger 60). */
-  { name: "model", description: "Choose the model", source: "extension" },
-  { name: "effort", description: "Set the thinking level", source: "extension" },
+  { id: "model", label: "/model", description: "Choose the model" },
+  { id: "effort", label: "/effort", description: "Set the thinking level" },
 ]
 
 /* What each conversation's agent last saw of its boards (Q20b): renderer
    state for the renderer's life, keyed by session. */
 const boardsSeen: BoardsMemory = new Map()
 
+
+/** A glance's program as its mark is drawn: id, name, authored mark. */
+const identityOf = (glance: TendBoardConversation): ProgramIdentity => ({ program: glance.program, label: glance.programLabel, icon: glance.programIcon })
 
 /** A refusal's own words, or the surface's when it brought none. */
 const reasonOf = (error: unknown, fallback: string): string =>
@@ -300,6 +306,7 @@ function Connected({
   className,
   now,
   recents,
+  active,
   controller,
   parts,
   presentationError,
@@ -312,6 +319,7 @@ function Connected({
   const stamp = now === undefined ? ticking : now()
   const sessionId = session.id
   const alive = session.alive
+  const surfaceActive = active !== false
   const model = useChatModel(controller)
   const retryDelivery = useCallback((key: string) => {
     const focused = document.activeElement
@@ -322,9 +330,9 @@ function Connected({
     }
     void controller.retryDelivery(key).then(refocus, refocus)
   }, [controller])
-  const { palette, refresh } = useAgentPalette(controller, model, alive)
+  const palette = useAgentPalette(model)
   const running = model.status === "running" && alive
-  const busy = (model.status === "running" || model.status === "compacting") && alive
+  const busy = (model.status === "running" || model.busy !== null) && alive
   const { toasts, toast } = useToasts(model.notices)
   /* Esc / the stop square abort the live turn only: pi keeps its steer and
      follow-up queue and runs it at once (no wire verb drops it — ledger 75),
@@ -363,7 +371,12 @@ function Connected({
      letter is the composer's words answering (an input / editor, or a
      freeform select): no card was chosen, so none rings and none fades, and
      an ask without cards is not kept on the page at all (ledger 285 #21). */
-  const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: PendingRequest; readonly letter: string | null }>>>({})
+  const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: ConversationAskRequest; readonly letter: string | null }>>>({})
+  /* The requests being answered right now, keyed by request id. Set
+     synchronously before `respond` is awaited — the ref is the guard a
+     second press reads in the same tick, the state is what the ask wears. */
+  const sending = useRef<Readonly<Record<string, true>>>({})
+  const [sendingState, setSending] = useState<Readonly<Record<string, true>>>({})
   const [confirm, setConfirm] = useState<{ readonly title: string; readonly body: string; readonly verb: string; readonly run: () => void } | null>(null)
   const [childMenu, setChildMenu] = useState<string | null>(null)
   /* The deck's fold is a standing drawing preference beside the rail's, not
@@ -381,15 +394,28 @@ function Connected({
   const scroller = useRef<HTMLDivElement | null>(null)
   const pinned = useRef(true)
   const floating = useRef<HTMLDivElement | null>(null)
+  /* The program's control stands on a line of its own only where the
+     composer drew none (see `providerLine`): measured off the composer's
+     column after each commit, before the paint. */
+  const composerColumn = useRef<HTMLDivElement | null>(null)
+  const [providerStandsAlone, setProviderStandsAlone] = useState(false)
+  useLayoutEffect(() => {
+    const drawn = composerColumn.current?.querySelector("[data-composer] [data-provider-control]") != null
+    if (drawn === providerStandsAlone) setProviderStandsAlone(!drawn)
+  })
 
   /* A resting session's words come off the durable record: one pull. */
   useEffect(() => {
     if (!alive) void controller.seed()
   }, [alive, controller])
-  /* A new child forgets the old one's answers. */
+  /* A new child forgets the old one's answers, and a new session forgets
+     the last one's. A completion from before the switch is ignored by the
+     epoch check in `answer`. */
   useEffect(() => {
     setAnswered({})
-  }, [model.epoch])
+    sending.current = {}
+    setSending({})
+  }, [model.epoch, sessionId])
   /* Pending review stays with its originating session until explicitly appended
      to the controller's ordinary draft. Refs fence duplicate clicks before paint. */
   const noteQueues = useRef(new Map<string, readonly DiffNote[]>())
@@ -457,19 +483,36 @@ function Connected({
   useDismiss(popover !== null || childMenu !== null, insideFloating, closePopover)
 
   /* ————— speaking ————— */
-  const pendingAsks = model.pendingRequests.filter((request) => answered[request.id] === undefined)
+  const pendingAsks = model.pendingRequests.filter((request) => answered[request.requestId] === undefined)
   const ask = pendingAsks.map(askOf).find((candidate) => candidate.composerAnswers)
-  /* An input's prefill seeds an empty composer once per ask. */
-  useEffect(() => {
-    if (ask !== undefined && ask.prefill !== "") setDraft((held) => (held === "" ? ask.prefill : held))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask?.id])
+  const isSending = (requestId: string): boolean => sending.current[requestId] === true
+  const markSending = (requestId: string, on: boolean): void => {
+    const next = { ...sending.current }
+    if (on) next[requestId] = true
+    else delete next[requestId]
+    sending.current = next
+    setSending(next)
+  }
   /** An answer goes to the daemon first; the card wears its ring only once
-   *  the daemon took it (a refusal toasts and leaves the ask open). */
-  const answer = async (request: PendingRequest, response: object, letter: string | null) => {
-    await controller.respond(request.id, response)
+   *  the daemon took it (a refusal toasts and leaves the ask open). The
+   *  request is marked sending synchronously, so a repeated card press or
+   *  composer submit in the same tick cannot speak to the daemon twice. */
+  const answer = async (request: ConversationAskRequest, response: ConversationAnswer, letter: string | null) => {
+    if (isSending(request.requestId)) return
+    markSending(request.requestId, true)
+    const askedEpoch = controller.getModel().epoch
+    try {
+      await controller.respond(request.requestId, response)
+    } catch (error) {
+      if (controller.getModel().epoch === askedEpoch) markSending(request.requestId, false)
+      throw error
+    }
+    /* A revive raced the answer: the new child owns a fresh epoch, and this
+       completion is stale — the epoch reset already cleared its state. */
+    if (controller.getModel().epoch !== askedEpoch) return
+    markSending(request.requestId, false)
     askFollowThrough.noteAnswered(sessionId)
-    setAnswered((held) => ({ ...held, [request.id]: { request, letter } }))
+    setAnswered((held) => ({ ...held, [request.requestId]: { request, letter } }))
   }
   /* A secret ask's address opens once, on the device that answered the
      ask before it — the Allow was pressed here, so the sign-in page opens
@@ -493,7 +536,7 @@ function Connected({
     const held = noteQueues.current.get(sessionId) ?? []
     if (held.length === 0) return
     const current = controller.getModel()
-    const waiting = current.pendingRequests.filter(request => answered[request.id] === undefined)
+    const waiting = current.pendingRequests.filter(request => answered[request.requestId] === undefined)
       .map(askOf).some(candidate => candidate.composerAnswers || candidate.freeform)
     if (waiting || awaitingFreeform !== null || current.controlsDeferred || current.details?.some(item => item.field === "draft")) return
     const next = current.draft + (current.draft === "" ? "" : "\n\n") + held.map(annotationText).join("\n\n")
@@ -523,11 +566,12 @@ function Connected({
       return
     }
     if (ask !== undefined) {
-      setAwaitingFreeform(null)
       /* The composer answers the ask (input / editor): free text is the answer. */
-      const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)!
+      const request = model.pendingRequests.find((candidate) => candidate.requestId === ask.id)!
+      if (isSending(request.requestId)) return
+      setAwaitingFreeform(null)
       setDraft("")
-      void answer(request, { value: words }, null).catch(() => setDraft((held) => (held === "" ? words : held)))
+      void answer(request, { kind: "text", text: words }, null).catch(() => setDraft((held) => (held === "" ? words : held)))
       return
     }
     if (awaitingFreeform !== null) {
@@ -535,10 +579,14 @@ function Connected({
       return
     }
     if (freeformAsk !== undefined) {
-      const request = model.pendingRequests.find((candidate) => candidate.id === freeformAsk.id)!
-      setAwaitingFreeform(request.id)
-      void answer(request, { value: FREEFORM_SENTINEL }, null).catch(() => {
-        setAwaitingFreeform(held => held === request.id ? null : held)
+      /* The desk says "the person typed their own": the program's adapter
+         knows how its program spells that — pi asks a follow-up text ask,
+         which takes the words kept in the composer (ledger 269). */
+      const request = model.pendingRequests.find((candidate) => candidate.requestId === freeformAsk.id)!
+      if (isSending(request.requestId)) return
+      setAwaitingFreeform(request.requestId)
+      void answer(request, { kind: "text", text: words }, null).catch(() => {
+        setAwaitingFreeform(held => held === request.requestId ? null : held)
       })
       return
     }
@@ -570,8 +618,8 @@ function Connected({
         draftVersion: model.draftVersion,
         message: prepared.spoken,
         attachments,
-        ...(mode === "follow-up" ? { mode: "followUp" as const }
-          : pendingAsks.length > 0 && ask === undefined ? { mode: "steer" as const } : {}),
+        ...(mode === "follow-up" ? queuedModeOf(model.modes) === undefined ? {} : { mode: queuedModeOf(model.modes) }
+          : pendingAsks.length > 0 && ask === undefined && steerModeOf(model.modes) !== undefined ? { mode: steerModeOf(model.modes) } : {}),
       })
       if (sending === null) return
       setSlashIndex(0)
@@ -594,11 +642,15 @@ function Connected({
     }
     const answer = await controller.fork(entryId).catch(() => null)
     if (answer === null || answer.cancelled) return
+    setFork(null)
+    if (answer.id !== undefined && answer.id !== "") {
+      onOpenSession?.(answer.id, "replace")
+      return
+    }
     /* The branch has not seen the remembered board state: the next prompt
        carries a fresh full delta; injected blocks stay out of the words. */
     boardsSeen.delete(sessionId)
     setDraft(splitPromptBlocks(answer.text).words)
-    setFork(null)
     textarea.current?.focus()
   }
   const runLocalCommand = (words: string): boolean => {
@@ -610,11 +662,11 @@ function Connected({
     }
     if (words === "/compact") {
       if (running) toast("Compact after the current run settles.")
-      else void controller.configure({ compact: true })
+      else void controller.configure({ setting: "compact", value: null })
       return true
     }
-    if (words === "/reload") {
-      void controller.reload().then(refresh, () => {})
+    if (words === `/${RELOAD_COMMAND}`) {
+      void controller.reload().catch(() => {})
       return true
     }
     if (words === "/model") {
@@ -622,7 +674,8 @@ function Connected({
       return true
     }
     if (words === "/effort") {
-      setPopover("level")
+      if (effortIsFact) toast(`${effortSetting.label} is not picked here: it is a fact of the launch.`)
+      else openLevel()
       return true
     }
     return false
@@ -630,16 +683,30 @@ function Connected({
 
   /* ————— the controls ————— */
   const levels = palette.levels
-  const stepThinking = (delta: 1 | -1) => {
-    if (levels.length === 0 || model.thinkingLevel === null) return
-    const at = levels.indexOf(model.thinkingLevel)
-    const next = levels[(at + delta + levels.length) % levels.length]
-    if (next !== undefined) void controller.configure({ thinkingLevel: next })
+  /* Whether the effort is a fact or a press is the program's own shape —
+     the reserved `effort` setting's kind — never the picker's row count:
+     a text effort (Claude Code's launch effort) is read, not pressed. A
+     program that has not described itself yet has no rows either, and its
+     effort, drawn from the glance, is neither a fact of the launch nor
+     pickable yet: the line keeps the press, so a choice effort (pi, Codex)
+     is the same element from first paint, and a press before the
+     description says so instead of opening an empty picker. */
+  const effortSetting = settingOf(model.program, "effort")
+  const effortIsFact = effortSetting?.kind === "text"
+  const openLevel = () => {
+    if (levels.length > 0) setPopover(held => held === "level" ? null : "level")
+    else toast("The program has not described its effort yet.")
   }
-  const setThinking = (level: string) => void controller.configure({ thinkingLevel: level })
+  const stepThinking = (delta: 1 | -1) => {
+    if (levels.length === 0 || model.effort === null) return
+    const at = levels.indexOf(model.effort)
+    const next = levels[(at + delta + levels.length) % levels.length]
+    if (next !== undefined) void controller.configure({ setting: "effort", value: next })
+  }
+  const setThinking = (level: string) => void controller.configure({ setting: "effort", value: level })
   const chooseModel = (choice: ModelChoice) => {
     void client.composer.recent({ provider: choice.provider, modelId: choice.id }).catch(() => {})
-    void controller.configure({ model: { provider: choice.provider, modelId: choice.id } })
+    void controller.configure({ setting: "model", value: choice.value })
   }
   const defaultKey = context.defaults?.model === undefined ? null : `${context.defaults.model.provider}/${context.defaults.model.modelId}`
   const setDefault = (choice: ModelChoice | null) =>
@@ -653,14 +720,14 @@ function Connected({
     if (slashQuery === null) return []
     const all = [...LOCAL_COMMANDS, ...palette.commands]
     const lower = slashQuery.toLowerCase()
-    const starts = all.filter((command) => command.name.toLowerCase().startsWith(lower))
-    const contains = all.filter((command) => !command.name.toLowerCase().startsWith(lower) && command.name.toLowerCase().includes(lower))
+    const starts = all.filter((command) => command.id.toLowerCase().startsWith(lower))
+    const contains = all.filter((command) => !command.id.toLowerCase().startsWith(lower) && command.id.toLowerCase().includes(lower))
     return [...starts, ...contains].slice(0, 8)
   }, [slashQuery, palette.commands])
   const slashOpen = slashRows.length > 0 && slashDismissed !== slashQuery
   const selectedSlash = Math.min(slashIndex, Math.max(0, slashRows.length - 1))
-  const complete = (command: PiCommandInfo) => {
-    setDraft(`/${command.name} `)
+  const complete = (command: PaletteCommand) => {
+    setDraft(`/${command.id} `)
     setSlashIndex(0)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -816,10 +883,12 @@ function Connected({
       ...(child.model === undefined ? [] : [shortModel(child.model)]),
       ...(child.effort === undefined ? [] : [child.effort]),
     ]
+    const program = child.session?.conversation
     return (
       <SubagentCard
         key={child.slot}
         name={child.name}
+        {...(program === undefined ? {} : { program: identityOf(program) })}
         subtitle={child.subtitle}
         state={child.state}
         word={child.word}
@@ -866,7 +935,7 @@ function Connected({
 
   /* The session's live word has the same position regardless of children. */
   const identity = { sessionId, epoch: model.epoch }
-  const activityFacts = { ...identity, status: model.status === "compacting" ? "compacting" as const : "running" as const }
+  const activityFacts = { ...identity, ...(model.busy === null ? { status: "running" as const } : { status: "busy" as const, word: model.busy }) }
   const leaf = busy ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
 
   /* The strip over the composer, inside the composer's own centred column —
@@ -899,6 +968,11 @@ function Connected({
     return [...recent, ...rest]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys are the dependency
   }, [models, recentsKey])
+  /* The program's own labels for its model and effort settings, worn by
+     the presses' tips and the pickers' names as given — "Model (next
+     turn)" says what a Codex change does (A21). */
+  const modelLabel = settingOf(model.program, "model")?.label
+  const levelLabel = settingOf(model.program, "effort")?.label
   let float: ReactNode = null
   if (popover === "model") {
     float = (
@@ -912,10 +986,11 @@ function Connected({
           chooseModel(choice)
         }}
         onDefault={setDefault}
+        {...(modelLabel === undefined ? {} : { label: modelLabel })}
       />
     )
   } else if (popover === "level") {
-    float = <LevelSlider ref={floating} levels={levels} level={model.thinkingLevel} onLevel={setThinking} />
+    float = <LevelSlider ref={floating} levels={levels} level={model.effort} onLevel={setThinking} {...(levelLabel === undefined ? {} : { label: levelLabel })} />
   } else if (fork !== null) {
     float = (
       <div role="listbox" aria-label="Fork from a message" className="rounded-menu bg-surface p-1 shadow-pop">
@@ -929,11 +1004,10 @@ function Connected({
       <div role="listbox" aria-label="Commands" className="rounded-menu bg-surface p-1 shadow-pop">
         {slashRows.map((command, index) => (
           <PaletteRow
-            key={command.name}
+            key={command.id}
             icon="command"
-            label={`/${command.name}`}
+            label={command.label}
             {...(command.description === undefined ? {} : { sub: command.description })}
-            kbd={command.source === "extension" ? undefined : command.source}
             selected={index === selectedSlash}
             onSelect={() => complete(command)}
             onHover={() => setSlashIndex(index)}
@@ -951,7 +1025,19 @@ function Connected({
     )
   }
   const moreFacts = moreFactsOf(model)
-  const moreItems: readonly MenuItem[] = moreFacts.length === 0 ? [{ label: "Nothing more", disabled: true }] : moreFacts.map((line) => ({ label: line, disabled: true }))
+  /* The program's settings, each under its own label, printed as given
+     (A21: "Model (next turn)" says so); a choice configures from its
+     submenu, a refusal toasts the program's sentence. Then the hand line. */
+  const settingItems: readonly MenuItem[] = settingRowsOf(model.program).map((row) =>
+    row.kind === "choice"
+      ? { label: row.label, choice: { value: row.value, options: row.options, onChoose: (value: string) => { void controller.configure({ setting: row.id, value }) } } }
+      : { label: row.label, fact: row.value, disabled: true },
+  )
+  const moreItems: readonly MenuEntry[] = [
+    ...settingItems,
+    ...(settingItems.length > 0 && moreFacts.length > 0 ? [{ separator: true } as const] : []),
+    ...(settingItems.length === 0 && moreFacts.length === 0 ? [{ label: "Nothing more", disabled: true }] : moreFacts.map((line) => ({ label: line, disabled: true }))),
+  ]
 
   const revive = () => {
     setWaking(true)
@@ -979,11 +1065,11 @@ function Connected({
      in place under the turn whose tool asked it (h3; ledger 269) — the
      asking tool is the one still running when the request stands; the
      place is remembered so an answered ask keeps it. Nothing is pinned. */
-  const asks: readonly PendingRequest[] = [
+  const asks: readonly ConversationAskRequest[] = [
     ...model.pendingRequests,
     ...Object.values(answered)
       .map((receipt) => receipt.request)
-      .filter((request) => !model.pendingRequests.some((pending) => pending.id === request.id))
+      .filter((request) => !model.pendingRequests.some((pending) => pending.requestId === request.requestId))
       /* Only cards are worth keeping: an answered input / editor (the
          freeform follow-up) would print as an empty second ask. */
       .filter((request) => askOf(request).cards.length > 0),
@@ -1008,47 +1094,89 @@ function Connected({
     for (let at = model.entries.length - 1; at >= 0; at -= 1) {
       const entry = model.entries[at]!
       if (entry.kind !== "assistant") continue
-      if (entry.tools.some((tool) => !tool.done && isAsker(tool)) || entry.tools.some((tool) => !tool.done)) return entry.key
+      /* The asking tool is the one still running when the request stands. */
+      if (entry.tools.some((tool) => !tool.done)) return entry.key
     }
     // Extension hooks (such as a cold-cache prompt before sending) have no
     // running tool. Keep their place after the entry visible when they arrive.
     return model.entries.at(-1)?.key ?? null
   }
   for (const request of model.pendingRequests) {
-    if (askPlaces.current.has(request.id)) continue
+    if (askPlaces.current.has(request.requestId)) continue
     const host = hostOf()
-    if (host !== null) askPlaces.current.set(request.id, host)
+    if (host !== null) askPlaces.current.set(request.requestId, host)
   }
   const shownKeys = new Set(shown.map((entry) => entry.key))
-  const asksUnder = new Map<string, PendingRequest[]>()
-  const asksLoose: PendingRequest[] = []
+  const asksUnder = new Map<string, ConversationAskRequest[]>()
+  const asksLoose: ConversationAskRequest[] = []
   for (const request of asks) {
-    const host = askPlaces.current.get(request.id)
+    const host = askPlaces.current.get(request.requestId)
     if (host !== undefined && shownKeys.has(host)) asksUnder.set(host, [...(asksUnder.get(host) ?? []), request])
     // A live question must remain reachable. An answered receipt belongs
     // only beside its original entry; compaction or the history window
     // must not turn it into a stale choice pinned to the transcript tail.
-    else if (answered[request.id] === undefined) asksLoose.push(request)
+    else if (answered[request.requestId] === undefined) asksLoose.push(request)
   }
-  const askNode = (request: PendingRequest): ReactNode => (
+  const askNode = (request: ConversationAskRequest): ReactNode => (
     <Ask
-      key={request.id}
+      key={`${String(model.epoch)}:${request.requestId}`}
       request={request}
-      {...(answered[request.id] === undefined ? {} : { answered: answered[request.id]!.letter })}
+      {...(answered[request.requestId] === undefined ? {} : { answered: answered[request.requestId]!.letter })}
+      {...(sendingState[request.requestId] === true ? { isSending: true } : {})}
       onAnswer={(_requestId, response, letter) => answer(request, response, letter)}
+      onOpenExternal={openExternalHref}
     />
   )
 
+  /* The program's control (Brian, 2026-09-23): its mark from the glance,
+     first in the composer's [mark] [model] [effort] line; the name is its
+     tooltip and accessible name, never text. */
+  const glance = session.conversation
+  const provider = glance === undefined ? undefined : (
+    <ProviderMenu
+      key={sessionId}
+      controller={controller}
+      sessionId={sessionId}
+      active={surfaceActive}
+      face={identityOf(glance)}
+      busy={busy || model.pendingRequests.length > 0}
+      busyReason={model.pendingRequests.length > 0 ? "Answer the pending request first" : "Switch after this turn settles"}
+      resting={!alive}
+    />
+  )
+  /* Where the control stands. On the desktop the composer's own line
+     holds it. On the phone that line is the print line, which the footer
+     draws: the default one, or an authored Footer that redraws the default
+     line from its facts (the control is always among them, so the line it
+     redraws is the same [mark] [model] [effort] line). Wherever no
+     composer line is drawn — the drawer folds it away (ledger 245), an
+     authored Footer hides it or replaces it with its own words, the
+     controls are deferred over the view budget — the control stands on a
+     line of its own above the composer, so a conversation's program can be
+     switched in every state it could be before it moved into the line.
+     Whether the composer drew it is measured after each commit, never
+     guessed from the Footer's identity: a Footer is the author's, and only
+     what it drew says whether the control is on the screen. The own line
+     is outside the composer, so the measure never reads its own result. */
+  const providerLine = provider === undefined || !providerStandsAlone ? null : (
+    <div className={cx("flex h-[34px] items-center px-1", phone && "px-3")} data-provider-line="">{provider}</div>
+  )
+  /* Facts, never placeholders (ledger 278): the stream's model and effort,
+     else the glance's, else nothing. */
+  const shownModel = shortModel(model.modelName ?? glance?.model ?? "")
+  const shownLevel = model.effort ?? glance?.thinkingLevel ?? ""
   const footerFacts: ConversationFooterProps = {
     ...identity, phone, bare: drawer !== undefined,
-    model: shortModel(model.modelName ?? session.conversation?.model ?? ""),
-    level: model.thinkingLevel ?? "", facts,
-    modelIdentity: model.modelIdentity ?? null, thinkingLevel: model.thinkingLevel,
-    stats: model.stats, statusLines: model.statusLines,
+    model: shownModel,
+    level: shownLevel, facts,
+    ...(provider === undefined ? {} : { provider }),
+    modelValue: model.modelValue, effort: model.effort,
+    chips: model.chips, statusLine: model.statusLine,
+    ...(modelLabel === undefined ? {} : { modelLabel }), ...(levelLabel === undefined ? {} : { levelLabel }),
     more: popover === "more" ? <div ref={floating}><Menu label="More" items={moreItems} width={260} /></div> : undefined,
     modelOpen: popover === "model", levelOpen: popover === "level",
     onModel: () => setPopover(held => held === "model" ? null : "model"),
-    onLevel: () => setPopover(held => held === "level" ? null : "level"),
+    ...(effortIsFact ? {} : { onLevel: openLevel }),
     onMore: () => setPopover(held => held === "more" ? null : "more"),
   }
   const visibleDetails = model.details?.filter(item => item.field !== "widgets")
@@ -1096,7 +1224,7 @@ function Connected({
       {lost ? (
         <Banner tone="lost" {...(model.connection === "lost" ? { onRetry: () => void client.retry().catch((error: unknown) => toast(reasonOf(error, "Tend could not reconnect"))) } : {})}>
           {model.exit !== null
-            ? `The agent exited (${model.exit.code ?? "?"}) ${model.exit.stderrTail.slice(-200)}`
+            ? `The agent exited (${model.exit.code ?? "?"}) ${(model.exit.reason ?? "").slice(-200)}`
             : model.connection === "over"
               ? "This conversation left the board"
               : "The connection dropped — reconnecting"}
@@ -1238,7 +1366,7 @@ function Connected({
           />
           {/* The working indicator stays above the composer, outside the
               transcript's scroll. Both share its centred column. */}
-          <div className={cx("flex-none", !phone && "px-5")} data-composer-column="">
+          <div ref={composerColumn} className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
           {notes.length > 0 ? <section aria-label="Review notes" className="mb-2 grid gap-2 rounded-tab border border-line bg-surface p-3">
@@ -1258,6 +1386,7 @@ function Connected({
           {upperStrip}
           {leaf === null ? null : strip(leaf)}
           {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
+          {providerLine}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
             footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}
             padding="pb-[6px] pt-2"
@@ -1270,10 +1399,11 @@ function Connected({
               setDraft(next)
               setSlashIndex(0)
             }}
-            /* Facts, never placeholders (ledger 278): the wire's model until
-                the stream says, no level until it does. */
-            model={shortModel(model.modelName ?? session.conversation?.model ?? "")}
-            level={model.thinkingLevel ?? ""}
+            model={shownModel}
+            level={shownLevel}
+            {...(provider === undefined ? {} : { provider })}
+            {...(modelLabel === undefined ? {} : { modelLabel })}
+            {...(levelLabel === undefined ? {} : { levelLabel })}
             running={running}
             facts={facts}
             above={drawer === undefined ? selectionChip : null}
@@ -1300,7 +1430,7 @@ function Connected({
             onStop={abortRun}
             onAttach={() => fileInput.current?.click()}
             onModel={() => setPopover((held) => (held === "model" ? null : "model"))}
-            onLevel={() => setPopover((held) => (held === "level" ? null : "level"))}
+            {...(effortIsFact ? {} : { onLevel: openLevel })}
             onMore={() => setPopover((held) => (held === "more" ? null : "more"))}
             onKeyDown={onKeyDown}
             onPaste={onPaste}

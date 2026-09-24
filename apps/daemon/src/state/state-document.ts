@@ -21,6 +21,7 @@
  * frame a louder one was hiding.
  */
 
+import { normalize } from "node:path"
 import {
   CONVERSATION_DRAFT_MAX_BYTES,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
@@ -31,21 +32,19 @@ import {
   isFrameKind,
   isIconName,
   isIsoStamp,
+  isProgramIcon,
+  isProgramLabel,
   isRecord,
+  PROGRAM_LABEL_MAX,
   type ConversationAsk,
   type ConversationStatus,
   type FrameKind,
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import {
-  REQUEST_ID_PATTERN,
-  REQUEST_KIND_PATTERN,
-  type ContextRequestOutcome,
-  type MessageAuthor,
-  type SessionMessage,
-} from "../../../../packages/tend/src/index"
+import { decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type ContextRequestOutcome, type MessageAuthor, type SessionMessage, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
 import {
@@ -70,6 +69,27 @@ export type LaunchRecord = {
   cwd?: string
   env?: Record<string, string>
 }
+
+/** A conversation's launch as a program id plus the author's explicit
+ *  session overrides. The program's own executable, argv and derived
+ *  environment are not durable: they are regenerated from the one captured
+ *  environment snapshot at every spawn and revive, so a secret a program
+ *  derives from inherited provider config never lands in the document. Only
+ *  the author's `cwd` and authored `env` are kept. */
+export type ConfiguredAgentLaunchRecord = {
+  kind: "configured-agent"
+  cwd?: string
+  env?: Record<string, string>
+}
+
+/** What a session's `launch` may be: a raw, verbatim launch (terminals and
+ *  every conversation record written before this shape), or the configured
+ *  agent launch a new conversation records. */
+export type SessionLaunch = LaunchRecord | ConfiguredAgentLaunchRecord
+
+export const isConfiguredAgentLaunch = (
+  launch: SessionLaunch,
+): launch is ConfiguredAgentLaunchRecord => "kind" in launch && launch.kind === "configured-agent"
 
 export type FrameCondition = { kind: FrameKind; detail: string }
 
@@ -130,57 +150,178 @@ export type ConversationSummary = {
  *  child stands, at spawn and at every revive — so a resumed lane can never
  *  silently fall back to the agent profile's defaults. `configure` keeps it
  *  current, alive or resting. */
+/** What the lane wears across revives (SDK-03 §1.5 `worn`): the model and
+ *  the effort in the record's first shape (design §9.27), and every other
+ *  setting the program declared `worn` — its `permissionMode`, say — by id,
+ *  as the value its `configure` was accepted with. Replayed in this order
+ *  to every child spawned for the conversation. */
 export type ConversationConfigured = {
   model?: { provider: string; modelId: string }
   thinkingLevel?: string
+  settings?: Readonly<Record<string, string>>
 }
 
-export type RunRecord =
-  | { kind: "terminal" }
+/** The most rows one transcript read admits — a resting read, a live
+ *  reconcile, and the history a switch or a fork carries alike. */
+export const TRANSCRIPT_MAX_ROWS = 50_000
+/** The most bytes one transcript source may hold: a program's own file at
+ *  rest, and the file a handoff's carried rows are kept in. */
+export const TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
+
+export type ConversationHandoffLifecycle = "pending" | "sending" | "sent"
+
+export type ConversationPrefixRow = {
+  readonly item: ConversationItem
+  readonly cursor?: string
+}
+
+/** Where a handoff's carried rows live: a Tend-owned file directly inside
+ *  the conversation's state directory, pinned by its digest, its row count
+ *  and its size. The rows never ride the state document itself, so a long
+ *  history costs the document nothing and every write stays small. */
+export type ConversationPrefixFileRecord = {
+  readonly file: string
+  readonly sha256: string
+  readonly rows: number
+  readonly bytes: number
+}
+
+export type ConversationHandoffRecord = {
+  readonly lifecycle: ConversationHandoffLifecycle
+  readonly from: string
+  readonly nonce: string
+  readonly prefix: ConversationPrefixFileRecord
+}
+
+/** A plain filename: no separator, no dot segment, no leading dot. */
+export const PLAIN_FILENAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/
+
+const CONVERSATION_HANDOFF_NONCE = /^[a-f0-9]{16,64}$/
+
+export type TerminalRunRecord = { kind: "terminal" }
+
+/** The most declared read roots one conversation may carry. */
+export const TRANSCRIPT_ROOTS_MAX = 8
+/** The bound on one declared root's or anchor's path, and on one stored
+ *  relative descendant, in UTF-8 bytes. */
+export const TRANSCRIPT_ROOT_MAX_BYTES = 4096
+/** The bound on a device or inode decimal string, from a bigint stat. */
+export const TRANSCRIPT_IDENTITY_MAX_DIGITS = 20
+
+/** One captured read root, in the closed tagged union the grant persists.
+ *  `owned` is a descendant of the daemon's own state directory, remembered
+ *  as a relative path and rebuilt against the current stateDir. `external`
+ *  pins the canonical anchor's device and inode and keeps the validated
+ *  descendant beside them; later reads never resolve the declared alias. */
+export type TranscriptRootDescriptor =
+  | { readonly kind: "owned"; readonly relative: string }
   | {
-      kind: "conversation"
-      /** The AgentProgram's self-declared id at spawn, e.g. "pi". */
-      program: string
-      /** The pi session JSONL path — the durable transcript, revive reaches. */
-      sessionFile: string
-      /** Private immutable program source manifest: basename to SHA-256. */
-      files?: Readonly<Record<string, string>>
-      summary: ConversationSummary
-      /** The user's unsent composer words. Private record state: it rides
-       *  the conversation stream, never the board snapshot. Absent = empty. */
-      draft?: string
-      configured?: ConversationConfigured
-      /** The conversation's whiteboards, by id — geometry both hands draw
-       *  (`board.patch`), never read by Tend. Only a conversation carries
-       *  them, so the key lives in this arm: a terminal session with a board
-       *  is unrepresentable, not policed. Absent = none, and every document
-       *  written before boards existed restores unchanged. */
-      boards?: BoardsRecord
-      /** Boards closed by the user: off the live canvas but retained whole
-       *  for the Archive drawer to restore. Kept out of snapshots because
-       *  the drawing can be large; `boards.archived` reads only its summary.
-       *  Absent = none, so documents written before board history restore. */
-      archivedBoards?: BoardsRecord
-      /** Who is looking at which board right now — presence beside the
-       *  drawing, kept by the daemon's heartbeat host (board-presence.ts)
-       *  and written only when a hand joins or leaves. Absent = nobody. */
-      boardViewers?: BoardViewersRecord
-      /** Written by the daemon when IT rested this conversation — a boot
-       *  reconciling a crashed daemon's children, or a graceful stop — never
-       *  by a person's or a verb's rest. The next boot revives what carries
-       *  it, so a worker that was connected when the daemon left is connected
-       *  again before anyone looks. Cleared the moment a revive is attempted.
-       *  Absent = not the daemon's doing; documents written before the key
-       *  restore unchanged. */
-      restedByDaemon?: true
+      readonly kind: "external"
+      readonly anchor: string
+      readonly device: string
+      readonly inode: string
+      readonly relative: string
     }
 
-/**
- * A session as the document knows it: the wire facts plus the recorded
- * launch, the terminal's own name for it, and the credential token — the
- * facts a revive or a replacement daemon needs and the wire must never see.
- */
-export type SessionRecord = {
+/** What one successful trusted spawn or revive captured: the roots the
+ *  program declared, bound to the incarnation epoch they were captured at.
+ *  Absent means the existing stateDir-only behavior; external permission is
+ *  never inferred. */
+export type TranscriptAccessRecord = {
+  readonly epoch: number
+  readonly roots: readonly TranscriptRootDescriptor[]
+}
+
+export type ConversationRunRecord = {
+  kind: "conversation"
+  /** The AgentProgram's self-declared id at spawn, e.g. "pi" — its catalog
+   *  id, which a renderer finds a shipped program's mark by. */
+  program: string
+  /** The name the program wore when it took this conversation — at spawn,
+   *  at a switch, refreshed at a revive that had it at hand. The glance
+   *  carries it beside the id, so a renderer can name the mark it shows
+   *  before any menu is read. Absent on a record written before the name
+   *  was kept: the glance then names a shipped program by its own label,
+   *  and any other by its id. */
+  programLabel?: string
+  /** An authored program's own mark (`AgentProgram.icon`), kept beside its
+   *  name the same way. Absent = the program supplied none. */
+  programIcon?: string
+  /** The private directory the daemon owns for this conversation's
+   *  durable state (SDK-03): `<conversations>/<id>/`, made at spawn. The
+   *  program keeps its transcript inside it; a resting read asks the
+   *  program's transport where. Exactly one of `stateDir` and
+   *  `sessionFile` is present. */
+  stateDir?: string
+  /** A record written before conversations owned a directory: the pi
+   *  session JSONL the daemon chose, read from at rest and moved into a
+   *  `stateDir` at the first revive that has the program at hand. */
+  sessionFile?: string
+  /** The program's own resume cursor, as it last emitted it (SDK-03
+   *  `resume`): persisted whole, never read, handed back at launch.
+   *  Bounded at `CONVERSATION_RESUME_MAX_BYTES` when encoded. */
+  resume?: unknown
+  /** Private immutable program source manifest: basename to SHA-256. */
+  files?: Readonly<Record<string, string>>
+  summary: ConversationSummary
+  /** The user's unsent composer words. Private record state: it rides
+   *  the conversation stream, never the board snapshot. Absent = empty. */
+  draft?: string
+  configured?: ConversationConfigured
+  /** The Tend-owned places earlier programs of this conversation kept
+   *  their state, retired by a program switch: each a directory (or an
+   *  older record's session file) directly inside the conversation store.
+   *  Removed with the conversation — at kill and at an archived delete —
+   *  never while it stands, and never the current `stateDir`. Oldest first,
+   *  at most `CONVERSATION_RETIRED_MAX`; a switch past it removes the
+   *  oldest. Absent = never switched. */
+  retired?: readonly string[]
+  /** The portable context a program switch carried forward: its source program,
+   *  the canonical source history prefix, and the one prompt's delivery
+   *  lifecycle. Absent means no switch has happened. */
+  handoff?: ConversationHandoffRecord
+  /** The read roots a trusted spawn or revive captured for this incarnation,
+   *  bound to its epoch. Absent = the state directory alone. */
+  transcriptAccess?: TranscriptAccessRecord
+  /** The conversation's whiteboards, by id — geometry both hands draw
+   *  (`board.patch`), never read by Tend. Only a conversation carries
+   *  them, so the key lives in this arm: a terminal session with a board
+   *  is unrepresentable, not policed. Absent = none, and every document
+   *  written before boards existed restores unchanged. */
+  boards?: BoardsRecord
+  /** Boards closed by the user: off the live canvas but retained whole
+   *  for the Archive drawer to restore. Kept out of snapshots because
+   *  the drawing can be large; `boards.archived` reads only its summary.
+   *  Absent = none, so documents written before board history restore. */
+  archivedBoards?: BoardsRecord
+  /** Who is looking at which board right now — presence beside the
+   *  drawing, kept by the daemon's heartbeat host (board-presence.ts)
+   *  and written only when a hand joins or leaves. Absent = nobody. */
+  boardViewers?: BoardViewersRecord
+  /** Written by the daemon when IT rested this conversation — a boot
+   *  reconciling a crashed daemon's children, or a graceful stop — never
+   *  by a person's or a verb's rest. The next boot revives what carries
+   *  it, so a worker that was connected when the daemon left is connected
+   *  again before anyone looks. Cleared the moment a revive is attempted.
+   *  Absent = not the daemon's doing; documents written before the key
+   *  restore unchanged. */
+  restedByDaemon?: true
+}
+
+export type RunRecord = TerminalRunRecord | ConversationRunRecord
+
+/** A configured agent conversation's run: the same arm, holding the state
+ *  directory the daemon made for it at spawn. `ConfiguredAgentLaunchRecord`
+ *  below cannot stand without this: the invalid "configured launch on a
+ *  terminal" has no type. */
+export type ConfiguredConversationRun = ConversationRunRecord & {
+  stateDir: string
+}
+
+/** The facts every session carries, whatever it runs: the wire facts, the
+ *  adapter's names for it, and the credential token — what a revive or a
+ *  replacement daemon needs and the wire must never see. */
+type SessionRecordCommon = {
   id: string
   displayName: string
   subtitle?: string
@@ -195,7 +336,6 @@ export type SessionRecord = {
   terminalSessionId: string | null
   /** The session-scoped credential, minted at spawn and re-minted at revive. */
   token: string
-  launch: LaunchRecord
   card: { context: unknown; agent: unknown }
   /** Absent is an empty mailbox: a session that has never been spoken to
    *  carries nothing, and every document written before mail existed
@@ -206,9 +346,6 @@ export type SessionRecord = {
    *  reach. Absent means no owner: those verbs behave as they always did.
    *  It never changes on move and rides the archived record. */
   lifecycleOwner?: SessionLifecycleOwner
-  /** What this session runs. Absent = terminal (pre-conversation documents
-   *  restore unchanged). */
-  run?: RunRecord
   /** When the session was spawned (ISO). Stamped at spawn; a persisted
    *  record written before the clock existed was stamped with its first
    *  sighting once, on the migration ladder (ledger 18 a, version 0 → 1). */
@@ -229,6 +366,72 @@ export type SessionRecord = {
    *  desk opens on its own default and every document written before the
    *  key restores unchanged. */
   desk?: string
+}
+
+/** A raw, verbatim launch — a terminal's, or a conversation's written before
+ *  the configured shape. What it runs is optional: none is a terminal, and a
+ *  conversation here may still carry an older record's `sessionFile`. */
+export type RawLaunchSessionRecord = SessionRecordCommon & {
+  launch: LaunchRecord
+  run?: RunRecord
+}
+
+/** A configured agent launch: the program id lives in `run.program`, and the
+ *  state directory it owns is required — the shape cannot be a terminal and
+ *  cannot be a conversation without its private home. */
+export type ConfiguredLaunchSessionRecord = SessionRecordCommon & {
+  launch: ConfiguredAgentLaunchRecord
+  run: ConfiguredConversationRun
+}
+
+/**
+ * A session as the document knows it. The union is the point: a configured
+ * agent launch and a terminal run cannot be constructed together, and a
+ * configured launch cannot omit its conversation run or state directory —
+ * the decoder checks the same law the type already holds.
+ */
+export type SessionRecord =
+  | RawLaunchSessionRecord
+  | ConfiguredLaunchSessionRecord
+
+/** Which arm a record wears, narrowed once so a caller can write the arm it
+ *  actually holds instead of the union. */
+export const isConfiguredAgentSession = (
+  session: SessionRecord,
+): session is ConfiguredLaunchSessionRecord =>
+  isConfiguredAgentLaunch(session.launch)
+
+/** Put a run back on a record, preserving its arm and the arm's identity. A
+ *  configured record keeps the program id and the required state directory it
+ *  was spawned with, whatever run the caller built; a raw record keeps its
+ *  verbatim launch. A provider change is not this helper's to make. */
+export const withConversationRun = (
+  session: SessionRecord,
+  run: ConversationRunRecord,
+): SessionRecord => {
+  if (isConfiguredAgentSession(session)) {
+    return {
+      ...session,
+      run: {
+        ...run,
+        program: session.run.program,
+        stateDir: session.run.stateDir,
+      },
+    }
+  }
+  return { ...session, run }
+}
+
+/** Apply a change to a conversation's run, preserving the record's arm and
+ *  identity. The callback sees a top-level copy of the run, never the
+ *  record's own object, so mutating what it was handed cannot reach the
+ *  record; the identity fields are restored from the record afterwards. */
+export const mapConversationRun = (
+  session: SessionRecord,
+  change: (run: Readonly<ConversationRunRecord>) => ConversationRunRecord,
+): SessionRecord => {
+  if (session.run?.kind !== "conversation") return session
+  return withConversationRun(session, change({ ...session.run }))
 }
 
 /** The cap on a session's remembered desk. A desk's arrangement is a
@@ -387,6 +590,11 @@ export const frameOf = (
  *  Absent from the wire session = a terminal session. */
 export type WireConversationSummary = ConversationSummary & {
   program: string
+  /** The program's name, for the mark's tooltip and accessible name — on
+   *  every conversation this daemon glances at (`programLabelOf`). */
+  programLabel?: string
+  /** An authored program's own mark, when it supplied one. */
+  programIcon?: string
   /** The boards ride the snapshot whole — they are the drawing itself,
    *  bounded like a mailbox, and every renderer paints the same one. */
   boards?: BoardsRecord
@@ -470,6 +678,50 @@ export const cloneContextDefaults = (
 export const cloneRefs = (refs: readonly WireSessionRef[]): WireSessionRef[] =>
   refs.map((ref) => ({ ...ref, ...(ref.target === undefined ? {} : { target: { ...ref.target } }) }))
 
+/** Any text read as a program's name the glance can carry: its whitespace
+ *  runs folded to single spaces (one line), clipped to `PROGRAM_LABEL_MAX`
+ *  without splitting a surrogate pair, and trimmed. Undefined when nothing
+ *  readable is left. */
+const programLabelLine = (text: string): string | undefined => {
+  const line = text
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PROGRAM_LABEL_MAX)
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trim()
+  return isProgramLabel(line) ? line : undefined
+}
+
+/** What an unnamed program whose id holds nothing readable is called. */
+const UNNAMED_PROGRAM_LABEL = "Agent"
+
+/** The name a person reads for a conversation's program: the one it wore
+ *  when it took the conversation, else a shipped program's own label found
+ *  by its catalog id, else the id itself made one readable line (an id is
+ *  only a non-empty string; every reader of the glance and the switch note
+ *  refuses a name that is not one bounded trimmed line). Never empty. */
+export const programLabelOf = (
+  run: Pick<ConversationRunRecord, "program" | "programLabel">,
+): string =>
+  run.programLabel ??
+  SHIPPED_AGENT_CATALOG.find((program) => program.id === run.program)?.label ??
+  programLabelLine(run.program) ??
+  UNNAMED_PROGRAM_LABEL
+
+/** What a record keeps of a program's face when the program takes (or
+ *  retakes) a conversation: its name clipped to what the glance carries,
+ *  and its mark when it supplied one. A program with no name keeps none,
+ *  so the glance falls back as `programLabelOf` says. */
+export const programFaceOf = (
+  program: Pick<AgentProgram, "label" | "icon">,
+): Pick<ConversationRunRecord, "programLabel" | "programIcon"> => {
+  const label = program.label === undefined ? undefined : programLabelLine(program.label)
+  return {
+    ...(label === undefined ? {} : { programLabel: label }),
+    ...(isProgramIcon(program.icon) ? { programIcon: program.icon } : {}),
+  }
+}
+
 export const projectContext = (context: ContextRecord): WireContext => ({
   id: context.id,
   title: context.title,
@@ -508,12 +760,15 @@ export const projectContext = (context: ContextRecord): WireContext => ({
     /* The desk the person left, straight through: the projection copies the
        string and reads nothing inside it (DK-08). */
     ...(session.desk === undefined ? {} : { desk: session.desk }),
-    /* The sessionFile never rides the wire — like the launch and the token,
-       it is a path on the owning machine, a revive fact and not a board fact. */
+    /* The state directory (or an older record's session file) never rides
+       the wire — like the launch and the token, it is a path on the owning
+       machine, a revive fact and not a board fact; nor does `resume`. */
     ...(session.run?.kind === "conversation"
       ? {
           conversation: {
             program: session.run.program,
+            programLabel: programLabelOf(session.run),
+            ...(session.run.programIcon === undefined ? {} : { programIcon: session.run.programIcon }),
             ...session.run.summary,
             ...(session.run.boards === undefined
               ? {}
@@ -616,15 +871,43 @@ export const cloneComposer = (composer: ComposerRecord): ComposerRecord => ({
 
 /* The explicit annotation is what lets a `refuse(...)` branch end control
    flow for the checker — without it, every guard would need a cast behind it. */
+/** The bound on a program's persisted `resume` cursor, encoded — a session
+ *  id, a thread id, a file path; never a transcript. */
+export const CONVERSATION_RESUME_MAX_BYTES = 64 * 1024
+
 const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
 
 const { expectKeys, expectExactKeys, expectString, expectBoolean, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
 
-const decodeLaunch = (value: unknown, where: string): LaunchRecord => {
+const decodeLaunchEnv = (
+  value: unknown,
+  where: string,
+): Record<string, string> => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const env = emptyRecord<string>()
+  for (const [name, entry] of Object.entries(value)) {
+    env[name] = expectString(entry, `${where}.${name}`)
+  }
+  return env
+}
+
+const decodeLaunch = (value: unknown, where: string): SessionLaunch => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
+  if (record.kind === "configured-agent") {
+    expectKeys(record, ["kind"], ["cwd", "env"], where)
+    return {
+      kind: "configured-agent",
+      ...(Object.hasOwn(record, "cwd")
+        ? { cwd: expectString(record.cwd, `${where}.cwd`) }
+        : {}),
+      ...(Object.hasOwn(record, "env")
+        ? { env: decodeLaunchEnv(record.env, `${where}.env`) }
+        : {}),
+    }
+  }
   const known = ["executable", "args", "cwd", "env"]
   for (const key of Object.keys(record)) {
     if (!known.includes(key)) refuse(`${where} carries an unknown key "${key}"`)
@@ -645,12 +928,7 @@ const decodeLaunch = (value: unknown, where: string): LaunchRecord => {
     launch.cwd = expectString(record.cwd, `${where}.cwd`)
   }
   if (Object.hasOwn(record, "env")) {
-    if (!isRecord(record.env)) refuse(`${where}.env must be an object`)
-    const env = emptyRecord<string>()
-    for (const [name, entry] of Object.entries(record.env)) {
-      env[name] = expectString(entry, `${where}.env.${name}`)
-    }
-    launch.env = env
+    launch.env = decodeLaunchEnv(record.env, `${where}.env`)
   }
   return launch
 }
@@ -820,8 +1098,14 @@ const decodeConversationConfigured = (
   where: string,
 ): ConversationConfigured => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["model", "thinkingLevel"], where)
+  expectKeys(value, [], ["model", "thinkingLevel", "settings"], where)
   const configured: ConversationConfigured = {}
+  if (value.settings !== undefined) {
+    if (!isRecord(value.settings)) refuse(`${where}.settings must be an object`)
+    configured.settings = Object.fromEntries(
+      Object.entries(value.settings).map(([id, setting]) => [id, expectString(setting, `${where}.settings.${id}`)]),
+    )
+  }
   if (value.model !== undefined) {
     if (!isRecord(value.model)) refuse(`${where}.model must be an object`)
     expectExactKeys(value.model, ["provider", "modelId"], `${where}.model`)
@@ -839,6 +1123,115 @@ const decodeConversationConfigured = (
   return configured
 }
 
+/** Whether a stored descendant is a bounded, well-formed relative path: no
+ *  NUL, no leading or trailing separator, no `.` or `..` component. */
+export const isTranscriptRelative = (value: string): boolean => {
+  if (Buffer.byteLength(value) > TRANSCRIPT_ROOT_MAX_BYTES) return false
+  if (value === "") return true
+  if (value.startsWith("/") || value.endsWith("/") || value.includes("\u0000")) return false
+  return value.split("/").every((segment) => /^(?!\.{1,2}$)[^/\u0000]+$/.test(segment))
+}
+
+/** Whether a stored anchor is a bounded, normalized absolute path. */
+export const isTranscriptAnchor = (value: string): boolean => {
+  if (!value.startsWith("/") || value.includes("\u0000")) return false
+  if (Buffer.byteLength(value) > TRANSCRIPT_ROOT_MAX_BYTES) return false
+  return normalize(value) === value
+}
+
+/** Whether a stored device or inode is a bounded decimal string from a
+ *  bigint stat. */
+export const isTranscriptIdentity = (value: string): boolean =>
+  /^[0-9]{1,20}$/.test(value) && BigInt(value) >= 0n
+
+const decodeTranscriptRoot = (value: unknown, where: string): TranscriptRootDescriptor => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  if (value.kind === "owned") {
+    expectExactKeys(value, ["kind", "relative"], where)
+    const relative = expectString(value.relative, `${where}.relative`)
+    if (!isTranscriptRelative(relative)) refuse(`${where}.relative must be a bounded relative descendant`)
+    return { kind: "owned", relative }
+  }
+  if (value.kind === "external") {
+    expectExactKeys(value, ["kind", "anchor", "device", "inode", "relative"], where)
+    const anchor = expectString(value.anchor, `${where}.anchor`)
+    if (!isTranscriptAnchor(anchor)) refuse(`${where}.anchor must be a bounded normalized absolute path`)
+    const device = expectString(value.device, `${where}.device`)
+    if (!isTranscriptIdentity(device)) refuse(`${where}.device must be a bounded decimal identity`)
+    const inode = expectString(value.inode, `${where}.inode`)
+    if (!isTranscriptIdentity(inode)) refuse(`${where}.inode must be a bounded decimal identity`)
+    const relative = expectString(value.relative, `${where}.relative`)
+    if (!isTranscriptRelative(relative)) refuse(`${where}.relative must be a bounded relative descendant`)
+    if (anchor === "/" && relative === "") refuse(`${where} reconstructs the filesystem root itself`)
+    return { kind: "external", anchor, device, inode, relative }
+  }
+  refuse(`${where}.kind must be "owned" or "external"`)
+}
+
+const decodeTranscriptAccess = (value: unknown, where: string): TranscriptAccessRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["epoch", "roots"], where)
+  const epoch = expectRevision(value.epoch, `${where}.epoch`)
+  if (epoch < 1) refuse(`${where}.epoch must be at least 1`)
+  if (!Array.isArray(value.roots)) refuse(`${where}.roots must be an array`)
+  if (value.roots.length > TRANSCRIPT_ROOTS_MAX) {
+    refuse(`${where}.roots keeps at most ${TRANSCRIPT_ROOTS_MAX} captured roots`)
+  }
+  const roots = value.roots.map((root, index) => decodeTranscriptRoot(root, `${where}.roots[${index}]`))
+  const seen = new Set<string>()
+  for (const root of roots) {
+    const key =
+      root.kind === "owned"
+        ? `owned\u0000${root.relative}`
+        : `external\u0000${root.anchor}\u0000${root.device}\u0000${root.inode}\u0000${root.relative}`
+    if (seen.has(key)) refuse(`${where}.roots repeats a captured root`)
+    seen.add(key)
+  }
+  return { epoch, roots }
+}
+
+const decodeHandoff = (value: unknown, where: string): ConversationHandoffRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["lifecycle", "from", "nonce", "prefix"], where)
+  const lifecycle = expectString(value.lifecycle, `${where}.lifecycle`)
+  if (lifecycle !== "pending" && lifecycle !== "sending" && lifecycle !== "sent") {
+    refuse(`${where}.lifecycle must be "pending", "sending" or "sent"`)
+  }
+  const nonce = expectString(value.nonce, `${where}.nonce`)
+  if (!CONVERSATION_HANDOFF_NONCE.test(nonce)) {
+    refuse(`${where}.nonce must be a lowercase hexadecimal envelope token`)
+  }
+  /* The rows live in a file of the state directory; the record names it. An
+     inline array is the shape of no released build and is refused. */
+  const prefix = value.prefix
+  if (!isRecord(prefix)) refuse(`${where}.prefix must name the file that holds the carried rows`)
+  expectExactKeys(prefix, ["file", "sha256", "rows", "bytes"], `${where}.prefix`)
+  const file = expectString(prefix.file, `${where}.prefix.file`)
+  if (!PLAIN_FILENAME.test(file)) refuse(`${where}.prefix.file must be a plain filename inside the state directory`)
+  const sha256 = expectString(prefix.sha256, `${where}.prefix.sha256`)
+  if (!/^[a-f0-9]{64}$/.test(sha256)) refuse(`${where}.prefix.sha256 must be a SHA-256 digest`)
+  const rows = expectRevision(prefix.rows, `${where}.prefix.rows`)
+  if (rows > TRANSCRIPT_MAX_ROWS) refuse(`${where}.prefix.rows keeps at most ${TRANSCRIPT_MAX_ROWS} rows`)
+  const bytes = expectRevision(prefix.bytes, `${where}.prefix.bytes`)
+  if (bytes > TRANSCRIPT_MAX_BYTES) refuse(`${where}.prefix.bytes keeps at most ${TRANSCRIPT_MAX_BYTES} bytes`)
+  return { lifecycle, from: expectString(value.from, `${where}.from`), nonce, prefix: { file, sha256, rows, bytes } }
+}
+
+/** How many retired places a conversation remembers; a switch past it
+ *  removes the oldest. */
+export const CONVERSATION_RETIRED_MAX = 16
+
+const decodeRetired = (value: unknown, where: string): string[] => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > CONVERSATION_RETIRED_MAX) {
+    refuse(`${where} must hold between 1 and ${CONVERSATION_RETIRED_MAX} paths`)
+  }
+  return (value as unknown[]).map((path, index) => {
+    const named = expectString(path, `${where}[${index}]`)
+    if (named === "") refuse(`${where}[${index}] must not be empty`)
+    return named
+  })
+}
+
 const decodeRun = (value: unknown, where: string): RunRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -849,8 +1242,11 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
   if (record.kind === "conversation") {
     expectKeys(
       record,
-      ["kind", "program", "sessionFile", "summary"],
+      ["kind", "program", "summary"],
       [
+        "stateDir",
+        "sessionFile",
+        "resume",
         "draft",
         "configured",
         "files",
@@ -858,9 +1254,25 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "archivedBoards",
         "boardViewers",
         "restedByDaemon",
+        "transcriptAccess",
+        "handoff",
+        "retired",
+        "programLabel",
+        "programIcon",
       ],
       where,
     )
+    /* Exactly one home: a directory the daemon owns, or the file an older
+       daemon chose. Both or neither is corruption, not a shape to police. */
+    if (Object.hasOwn(record, "stateDir") === Object.hasOwn(record, "sessionFile")) {
+      refuse(`${where} needs exactly one of stateDir and sessionFile`)
+    }
+    if (Object.hasOwn(record, "resume")) {
+      const encoded = JSON.stringify(record.resume)
+      if (encoded === undefined || Buffer.byteLength(encoded) > CONVERSATION_RESUME_MAX_BYTES) {
+        refuse(`${where}.resume must be JSON of at most ${CONVERSATION_RESUME_MAX_BYTES} bytes`)
+      }
+    }
     if (
       Object.hasOwn(record, "restedByDaemon") &&
       record.restedByDaemon !== true
@@ -892,11 +1304,24 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     return {
       kind: "conversation",
       program: expectString(record.program, `${where}.program`),
-      sessionFile: expectString(record.sessionFile, `${where}.sessionFile`),
+      ...decodeProgramFace(record, where, refuse),
+      ...(Object.hasOwn(record, "stateDir")
+        ? { stateDir: expectString(record.stateDir, `${where}.stateDir`) }
+        : { sessionFile: expectString(record.sessionFile, `${where}.sessionFile`) }),
+      ...(Object.hasOwn(record, "resume") ? { resume: structuredClone(record.resume) } : {}),
       ...(files === undefined ? {} : { files }),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
       ...(draft === undefined ? {} : { draft }),
       ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
+      ...(Object.hasOwn(record, "transcriptAccess")
+        ? { transcriptAccess: decodeTranscriptAccess(record.transcriptAccess, `${where}.transcriptAccess`) }
+        : {}),
+      ...(Object.hasOwn(record, "handoff")
+        ? { handoff: decodeHandoff(record.handoff, `${where}.handoff`) }
+        : {}),
+      ...(Object.hasOwn(record, "retired")
+        ? { retired: decodeRetired(record.retired, `${where}.retired`) }
+        : {}),
       ...(record.configured === undefined
         ? {}
         : {
@@ -964,7 +1389,11 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     ],
     where,
   )
-  return {
+  const run = Object.hasOwn(record, "run")
+    ? decodeRun(record.run, `${where}.run`)
+    : undefined
+  const launch = decodeLaunch(record.launch, `${where}.launch`)
+  const common = {
     id: expectString(record.id, `${where}.id`),
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(record.subtitle === undefined ? {} : { subtitle: expectString(record.subtitle, `${where}.subtitle`) }),
@@ -977,7 +1406,6 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
         ? null
         : expectString(record.terminalSessionId, `${where}.terminalSessionId`),
     token: expectString(record.token, `${where}.token`),
-    launch: decodeLaunch(record.launch, `${where}.launch`),
     card: decodeCard(record.card, `${where}.card`),
     ...(Object.hasOwn(record, "mail")
       ? { mail: decodeMailbox(record.mail, `${where}.mail`) }
@@ -989,9 +1417,6 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
             `${where}.lifecycleOwner`,
           ),
         }
-      : {}),
-    ...(Object.hasOwn(record, "run")
-      ? { run: decodeRun(record.run, `${where}.run`) }
       : {}),
     ...(Object.hasOwn(record, "createdAt")
       ? { createdAt: expectStamp(record.createdAt, `${where}.createdAt`) }
@@ -1008,6 +1433,17 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       ? { desk: expectDesk(record.desk, `${where}.desk`) }
       : {}),
   }
+  if (isConfiguredAgentLaunch(launch)) {
+    if (run?.kind !== "conversation") {
+      refuse(`${where}.launch is a configured agent launch, which needs a conversation run`)
+    }
+    const stateDir = run.stateDir
+    if (stateDir === undefined) {
+      refuse(`${where}.launch is a configured agent launch, which needs a state directory`)
+    }
+    return { ...common, launch, run: { ...run, stateDir } }
+  }
+  return { ...common, launch, ...(run === undefined ? {} : { run }) }
 }
 
 /** The one check a remembered desk gets: it is a string, and it is not

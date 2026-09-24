@@ -34,7 +34,7 @@ export const createConversationPagesFixture = () => {
      the two shapes that pushed the bubble out of the pane. */
   const pasted = `/Users/brian/Library/Application Support/dev.michiadas.tend/${"conversation-transcript-segment-".repeat(12)}0001.jsonl`
   const spoken = `I think we should list the tickets that I have in progress and go from there. ${pasted} We should probably focus on the harness updated to the latest version of OpenCode since the code has been sitting there for a long time and that kind of stuff.\n\n[tend board]\n${boardWords}`
-  const spokenBytes = new TextEncoder().encode(JSON.stringify({ role: "user", content: [{ type: "text", text: spoken }] }))
+  const spokenBytes = new TextEncoder().encode(JSON.stringify({ role: "user", parts: [{ kind: "text", text: spoken }] }))
   const spokenHead = spoken.slice(0, 3800)
 
   let generation = 1
@@ -57,23 +57,26 @@ export const createConversationPagesFixture = () => {
         ...(order === 257 ? { content: { id: `synthetic-prompt-${generation}`, byteLength: spokenBytes.length } } : {}),
       }
     })
-    const messages = entries.map(entry => entry.order === 259 ? {
-      role: "unknown", deferred: true,
-      content: "Synthetic deferred output. Open full content to inspect its exact JSON.",
+    const items = entries.map(entry => entry.order === 259 ? {
+      item: { role: "note", parts: [{ kind: "note", text: "Synthetic deferred output. Open full content to inspect its exact JSON." }] },
+      cursor: entry.entryId, preview: { omitted: { bytes: detailBytes.length, lines: 0 } },
     } : entry.order === 257 ? {
-      role: "user", deferred: true,
-      omitted: { bytes: spokenBytes.length - new TextEncoder().encode(spokenHead).length, lines: spoken.split("\n").length - spokenHead.split("\n").length },
-      content: [{ type: "text", text: spokenHead }],
+      item: { role: "user", parts: [{ kind: "text", text: spokenHead }] }, cursor: entry.entryId,
+      preview: { omitted: { bytes: spokenBytes.length - new TextEncoder().encode(spokenHead).length, lines: spoken.split("\n").length - spokenHead.split("\n").length } },
     } : entry.order % 2 === 0 ? {
-      role: "user", content: `Synthetic request ${entry.order / 2 + 1}: explain the next bounded step.`,
+      item: { role: "user", parts: [{ kind: "text", text: `Synthetic request ${entry.order / 2 + 1}: explain the next bounded step.` }] }, cursor: entry.entryId,
     } : {
-      role: "assistant", content: [{ type: "text", text: `Synthetic answer ${Math.floor(entry.order / 2) + 1}. This history row is generated locally and has a stable key.` }],
+      item: { role: "agent", parts: [{ kind: "text", text: `Synthetic answer ${Math.floor(entry.order / 2) + 1}. This history row is generated locally and has a stable key.` }] }, cursor: entry.entryId,
     })
     return {
-      epoch: 1, revision, draft, status: "idle", messages,
-      messageEntryIds: entries.map(entry => entry.entryId),
-      forkMessages: [], queue: { steering: [], followUp: [] }, pendingRequests: [],
-      statusLines: {}, model: { name: "Synthetic provider" }, thinkingLevel: "high", stats: null, exit: null,
+      epoch: 1, revision, draft, status: "idle", busy: null, items,
+      queue: [], pendingRequests: [], statusLine: null, modes: [], widgets: [],
+      chips: [],
+      program: { settings: [
+        { id: "model", label: "Model", kind: "text", value: "Synthetic provider" },
+        { id: "effort", label: "Thinking", kind: "choice", value: "high", options: [{ value: "high", label: "high" }] },
+      ], commands: [], chips: [] },
+      exit: null,
       page: {
         timeline: { sessionId: session.id, incarnation: "synthetic-browser-fixture", epoch: 1, generation },
         mode, entries, start, end, total, continuedTurn: false,
@@ -107,9 +110,7 @@ export const createConversationPagesFixture = () => {
       // A deliberate finite delay makes a live append during prepend reviewable.
       await new Promise(resolve => setTimeout(resolve, 200))
     }
-    const result = page(query.read ?? "recent", anchor)
-    const { messages, ...rest } = result
-    return { ...rest, held: true, items: messages }
+    return { ...page(query.read ?? "recent", anchor), held: true }
   }
   const chat: TendChatPort = {
     subscribe: (_id, handlers) => {
@@ -126,8 +127,7 @@ export const createConversationPagesFixture = () => {
     prompt: async () => { append() },
     fork: async () => ({ cancelled: true, text: "" }),
     abort: async () => { revision++; publish() },
-    respond: async () => {}, configure: async () => {},
-    agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["high"] } }),
+    respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const client = createFakeTendClient({
     status: "ready", settings: { appearance: "light", contextsDirectory: "/synthetic/contexts" },
@@ -138,7 +138,7 @@ export const createConversationPagesFixture = () => {
     replace: () => { generation++; revision++; total = 260; draft = "New synthetic timeline."; publish() },
     interrupt: () => {
       revision++
-      for (const listener of listeners) listener.onLine({ kind: "progress", revision, event: { type: "tend_progress_interrupted" } })
+      for (const listener of listeners) listener.onLine({ kind: "progress", revision, event: { kind: "interrupted", reason: "Synthetic interruption" } })
     },
   }
 }

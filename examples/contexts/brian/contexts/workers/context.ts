@@ -38,7 +38,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
-import { askActions, responseIn } from "./lib/asks-actions";
+import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
 import { replacementActions } from "./replacement/context-replacement";
@@ -137,13 +137,14 @@ export const createWorkersContext = (
 	};
 	/* A request the record does not know is pi's dialog (R10): the row's
 	   answer rides `sessions.respond`, the verb the desk's cards and
-	   composer ride, so there is one way a dialog is answered. A denied
-	   permission is `confirmed: false`, never a cancel — the agent hears
+	   composer ride, so there is one way a dialog is answered. The row's
+	   common answer object names the program's own option by value: a
+	   denied permission is that option, never a cancel — the agent hears
 	   no, not nothing. */
 	const askVerbs = askActions<WorkerRegion, WorkerCard>({
 		record: asks,
 		otherwise: async (tend, input) => {
-			await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseIn(input) });
+			await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) });
 			return {};
 		},
 	});
@@ -327,7 +328,7 @@ export const createWorkersContext = (
 				await babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
-					compact: (id) => tend.sessions.configure({ id, compact: true }),
+					compact: (id) => tend.sessions.configure({ id, setting: "compact", value: null }),
 					move: (id) => tend.sessions.move(id, profile.state.contextId("prs")),
 					revive: (id) => tend.sessions.revive(id),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },

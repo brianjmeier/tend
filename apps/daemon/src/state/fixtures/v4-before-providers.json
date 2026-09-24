@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 4,
+  "buildId": "0.0.1-alpha.46",
+  "revision": 41,
+  "contexts": [
+    {
+      "id": "workers",
+      "title": "Workers",
+      "updatedRevision": 40,
+      "draw": null,
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": [
+        {
+          "id": "conv-1",
+          "displayName": "Ask workers",
+          "alive": true,
+          "machine": "local",
+          "terminal": "pi",
+          "terminalSessionId": "pi-conv-1",
+          "token": "tok-conv-1",
+          "launch": { "executable": "pi" },
+          "card": { "context": null, "agent": null },
+          "createdAt": "2026-09-23T09:00:00.000Z",
+          "lastActiveAt": "2026-09-23T09:30:00.000Z",
+          "run": {
+            "kind": "conversation",
+            "program": "pi",
+            "sessionFile": "/state/conversations/conv-1/session.jsonl",
+            "summary": {
+              "status": "waiting",
+              "revision": 4,
+              "epoch": 1,
+              "pendingRequests": 1,
+              "question": "Which scope?",
+              "ask": {
+                "requestId": "ask-1",
+                "kind": "select",
+                "options": ["dashboard-only", "shared"]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "archived": [],
+  "invocations": {},
+  "retainedInvocations": [],
+  "requests": [
+    {
+      "id": "req-pending",
+      "from": { "kind": "context", "contextId": "backlog" },
+      "to": "workers",
+      "kind": "delegate",
+      "input": { "goal": "ship it", "refs": [] },
+      "openedAt": "2026-09-23T10:00:00.000Z",
+      "openedRevision": 5,
+      "outcome": { "state": "pending" }
+    },
+    {
+      "id": "req-settled",
+      "from": { "kind": "user" },
+      "to": "workers",
+      "kind": "review",
+      "input": { "number": 307 },
+      "openedAt": "2026-09-23T10:01:00.000Z",
+      "openedRevision": 6,
+      "outcome": {
+        "state": "settled",
+        "result": { "accepted": true },
+        "at": "2026-09-23T10:02:00.000Z"
+      }
+    }
+  ]
+}

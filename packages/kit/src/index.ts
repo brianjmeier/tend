@@ -18,7 +18,7 @@ export {
   type CarryZone,
   type GripProps,
 } from "./carry"
-export { FREEFORM_SENTINEL, Icon, ICON_NAMES, ICONS, isFreeformOption, ToolGlyph, type AskKind, type ConversationAsk, type IconName, type ToolName } from "./icons"
+export { Icon, ICON_NAMES, ICONS, PROGRAM_MARKS, ProgramFace, ProgramMark, programMarkOf, programNameOf, type ProgramIdentity, ToolGlyph, type AskKind, type ConversationAnswer, type ConversationAsk, type ConversationAskOption, type ConversationQuestion, type ConversationQuestionAnswer, type IconName, type QuestionKind, type ToolName } from "./icons"
 export { ageOf } from "./age"
 export { readScreen, useScreen, type Screen, type ScreenKind } from "./screen"
 export {
@@ -126,8 +126,7 @@ export {
   type ConversationActivityProps,
   type ConversationInitialLoadingProps,
   type ConversationWidgetProps,
-  type ConversationStats,
-  type ConversationModelIdentity,
+  type ConversationChip,
 } from "./conversation"
 export {
   Banner,

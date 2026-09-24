@@ -17,7 +17,9 @@ Decisions from Brian (do not reopen):
 - Claude Code is the first non-pi program; Codex second; OpenCode third.
 - Agent permission prompts (Claude Code tool approval, Codex approval requests) become Tend
   \`request\` events: a dialog on the card, answered from desktop or phone —
-  the same path as pi's ask. Never bypass.
+  the same path as pi's ask. The provider owns its permission policy: Tend relays the program's
+  own modes and flags, never answers a permission request on its own, and never turns approvals
+  off by default. (Brian 2026-09-20, #231 c5753176207, superseding the first wording.)
 - Tend's tools reach these agents through the credentialed \`tend\` CLI on PATH plus a shipped
   guidance file, not a new integration. MCP is a later refinement for discovery and schemas.
 - t3code (github.com/pingdotgg/t3code, or wherever it lives now) is a worked example to save
@@ -199,14 +201,14 @@ const adapterResults = []
 if (sdkDone) {
   const first = ADAPTERS[0]
   const claude = await agent(`${REPO_RULES}\n${DECISIONS}\n\nDesign:\n${synthesis}\n\nBranch ${first.branch} off ${SDK_BRANCH} (stacked; the PR targets ${SDK_BRANCH}). ${first.prompt} Gates green, commit, push, open the PR with the open questions in the body and the attribution lines.`, { label: `adapter:${first.key}`, phase: 'Adapters', schema: STAGE })
-  const claudeReview = claude && !claude.blocked ? await agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review branch ${claude.branch}: the adapter must be pure (no I/O), every wait on injected time, permission requests never bypassed, no Claude names leaking into the daemon, fixtures honest about their provenance, resume through session_id proven. Report file:line. Do not edit.`, { label: `review:${first.key}`, phase: 'Adapters', schema: REVIEW, model: 'opus', effort: 'high' }) : null
+  const claudeReview = claude && !claude.blocked ? await agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review branch ${claude.branch}: the adapter must be pure (no I/O), every wait on injected time, every provider permission request surfaced as a Tend request, none answered by Tend, no Claude names leaking into the daemon, fixtures honest about their provenance, resume through session_id proven. Report file:line. Do not edit.`, { label: `review:${first.key}`, phase: 'Adapters', schema: REVIEW, model: 'opus', effort: 'high' }) : null
   const claudeBlocking = claudeReview ? claudeReview.findings.filter(f => f.severity !== 'nit') : []
   const claudeFixed = claude && !claude.blocked ? await agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${claude.branch}, ${claudeBlocking.length ? `fix these review findings (or say why a finding is wrong):\n${JSON.stringify(claudeBlocking, null, 2)}\nthen ` : ''}run the /simplify skill over the branch's commits, rerun suites and gates, commit and push.`, { label: `fix+simplify:${first.key}`, phase: 'Adapters', schema: STAGE }) : null
   adapterResults.push({ key: first.key, built: claude, review: claudeBlocking, fixed: claudeFixed })
   const rest = await pipeline(ADAPTERS.slice(1),
     a => agent(`${REPO_RULES}\n${DECISIONS}\n\nDesign:\n${synthesis}\n\nThe Claude Code adapter landed on ${first.branch}: ${JSON.stringify(claude)}. Branch ${a.branch} off ${first.branch} (stacked; the PR targets ${first.branch}). ${a.prompt} Gates green, commit, push, open the PR with the open questions in the body and the attribution lines.`, { label: `adapter:${a.key}`, phase: 'Adapters', schema: STAGE, isolation: 'worktree' }),
     (built, a) => built && !built.blocked
-      ? agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review branch ${built.branch}: the adapter must be pure (no I/O), every wait on injected time, permission requests never bypassed, no pi or Claude names leaking into the daemon, fixtures honest about their provenance. Report file:line. Do not edit.`, { label: `review:${a.key}`, phase: 'Adapters', schema: REVIEW, model: 'opus', effort: 'high' }).then(review => ({ key: a.key, built, review }))
+      ? agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review branch ${built.branch}: the adapter must be pure (no I/O), every wait on injected time, every provider permission request surfaced as a Tend request, none answered by Tend, no pi or Claude names leaking into the daemon, fixtures honest about their provenance. Report file:line. Do not edit.`, { label: `review:${a.key}`, phase: 'Adapters', schema: REVIEW, model: 'opus', effort: 'high' }).then(review => ({ key: a.key, built, review }))
       : { key: a.key, built, review: null },
     r => r && r.review && r.review.findings.some(f => f.severity !== 'nit')
       ? agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${r.built.branch}, fix these review findings (or say why a finding is wrong), then run the /simplify skill over the branch's commits, rerun suites and gates, commit and push:\n${JSON.stringify(r.review.findings.filter(f => f.severity !== 'nit'), null, 2)}`, { label: `fix+simplify:${r.key}`, phase: 'Adapters', schema: STAGE }).then(fixed => ({ ...r, fixed }))

@@ -3,9 +3,9 @@
  * retry — each behind one ownership rule: a supervisor reaches only its own
  * direct background child, the user reaches every visible Worker.
  */
-import { lineOf } from "./conversation-naming";
+import { partsTextOf } from "./conversation-naming";
 import { messageOf } from "./errors";
-import { diagnosticText, recordOf, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
+import { diagnosticText, itemOf, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
 import type { WorkerOrigin, WorkerRoster } from "./worker-roster";
 import { mailSummary } from "./worker-mailbox";
@@ -40,14 +40,11 @@ const logWindowOf = (
 };
 
 /** One transcript item as the logs verb prints it: who spoke and what, redacted. */
-const logLineOf = (item: unknown): { role: unknown; text: string } => {
-	const raw = recordOf(item);
-	const m = raw.message ? recordOf(raw.message) : raw;
+const logLineOf = (row: unknown): { role: unknown; text: string } => {
+	const item = itemOf(row);
 	return {
-		role: m.role,
-		text: diagnosticText(
-			lineOf(m) ?? (typeof m.errorMessage === "string" ? m.errorMessage : "[non-text event]"),
-		),
+		role: item.role,
+		text: diagnosticText(partsTextOf(item.parts, true) || "[non-text event]"),
 	};
 };
 

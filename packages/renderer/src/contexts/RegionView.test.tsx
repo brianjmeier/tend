@@ -38,7 +38,7 @@ describe("authored conversation presentation modules", () => {
     function Host({ context }: { context: TendBoardStation }) {
       const loaded = useConversationPresentation(context, world.client.fetchViewBundle)
       const Footer = loaded?.presentation?.Footer
-      return <><input aria-label="Preserved draft" defaultValue="unsent" />{Footer ? <Footer sessionId="s" epoch={1} model="" level="" modelIdentity={null} thinkingLevel={null} stats={null} statusLines={[]} /> : null}</>
+      return <><input aria-label="Preserved draft" defaultValue="unsent" />{Footer ? <Footer sessionId="s" epoch={1} model="" level="" modelValue={null} effort={null} chips={[]} statusLine={null} /> : null}</>
     }
     const view = render(<Host context={owner} />)
     const editor = view.getByRole("textbox")
@@ -536,6 +536,39 @@ describe("RegionView", () => {
     await waitFor(() =>
       expect(view.getByText("The action needs its url.")).toBeDefined(),
     )
+  })
+
+  test("a spawn the daemon refuses for a missing program or terminal prints the daemon's sentence verbatim — quotes, dash and install words intact (C2)", async () => {
+    const sentences = [
+      'Pi is not installed: "pi" is not on the launch PATH — install a current pi (@earendil-works/pi-coding-agent) where your shell finds it.',
+      "zellij is not on PATH: install zellij 0.44.1 or newer (https://zellij.dev/documentation/installation).",
+    ]
+    for (const sentence of sentences) {
+      const world = recordingClient(() =>
+        Promise.resolve(
+          globalsReactSource(
+            `export default (props) => {
+              const [answer, setAnswer] = runtime.useState("")
+              return runtime.createElement("button", {
+                onClick: () => props.dispatch("spawn-worker", { goal: "index the repo" }).then(
+                  () => setAnswer("resolved"),
+                  (e) => setAnswer(e.message),
+                ),
+              }, answer === "" ? "Spawn" : answer)
+            }`,
+          ),
+        ),
+      )
+      const client = {
+        fetchViewBundle: world.client.fetchViewBundle,
+        dispatchAction: () => Promise.reject(new Error(sentence)),
+      }
+      const view = renderRegion(aContext(`refused-spawn-${sentences.indexOf(sentence)}`, "fp1"), client)
+      await waitFor(() => expect(view.getByText("Spawn")).toBeDefined())
+      fireEvent.click(view.getByText("Spawn"))
+      await waitFor(() => expect(view.getByText(sentence)).toBeDefined())
+      view.unmount()
+    }
   })
 
   test("a crashing view falls back to the default interior wearing the labeled failure", async () => {

@@ -13,14 +13,16 @@ import {
   type HostingPort,
   type StartingAgentIdentity,
 } from "./session-host"
-import { projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
-import type { ContextRecord } from "../state/state-document"
+import { isConfiguredAgentSession, projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
+import type { ContextRecord, RawLaunchSessionRecord, SessionRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
 import type { Report } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
+import { piTransport } from "../../../../packages/tend/src/agents"
+import { SHIPPED_TERMINAL_PROGRAMS } from "../../../../packages/tend/src/terminals"
 
 const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
 
@@ -45,6 +47,14 @@ const sessionHost = (
   options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath">
     & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath">>,
 ) => createSessionHost({ report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", ...options })
+/** These fixtures archive terminal sessions; the coupled union needs the raw
+ *  launch arm named before a conversation run is put on one. */
+const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
+  if (isConfiguredAgentSession(session)) {
+    throw new Error("the fixture expects a raw launch record")
+  }
+  return session
+}
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -138,6 +148,10 @@ const hostingPort = (
   port: Partial<HostingPort> & Pick<HostingPort, "declaredFacts">,
 ): HostingPort => ({
   agentProgram: () => undefined,
+  agentPrograms: (contextId) => {
+    const program = port.agentProgram?.(contextId)
+    return program === undefined ? [] : [program]
+  },
   runArrival: async () => {},
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
@@ -154,6 +168,26 @@ const conditionsOf = (writer: StateWriter, contextId: string) =>
     ?.conditions ?? []
 
 describe("spawn", () => {
+  test("a terminal this machine does not have refuses that one session with its install sentence: no record, no adapter call, no frame (C2)", async () => {
+    const empty = await mkdtemp(join(tmpdir(), "tend-no-terminal-"))
+    const { writer, host } = await openWorld({ inheritedPath: empty })
+    const zellij = fakeTerminal("zellij")
+    host.registerAdapter("planner", zellij.terminal)
+    await expect(host.verbsFor("planner").spawn({
+      displayName: "Needs zellij",
+      launch: { executable: "/bin/sh", args: ["-c", "true"], cwd: "/tmp" },
+    })).rejects.toThrow(`zellij is not on PATH: ${SHIPPED_TERMINAL_PROGRAMS.zellij!.install}.`)
+    expect(sessionsOf(writer, "planner")).toEqual([])
+    expect(zellij.spawns).toEqual([])
+    expect(conditionsOf(writer, "planner")).toEqual([])
+    /* A terminal Tend does not ship speaks for itself when it spawns. */
+    const custom = await host.verbsFor("workers").spawn({
+      displayName: "Custom",
+      launch: { executable: "/bin/sh", args: ["-c", "true"], cwd: "/tmp" },
+    })
+    expect(sessionsOf(writer, "workers").map((session) => session.id)).toEqual([custom.id])
+  })
+
   test("a spawned session lands in the document with its facts recorded", async () => {
     const { writer, host, fake } = await openWorld()
     const verbs = host.verbsFor("workers")
@@ -1640,10 +1674,10 @@ describe("archive, restore, rename — amendment 01", () => {
 
   test("delete removes an archived record with its mailbox and archived boards", async () => {
     const { writer, host } = await openWorld()
-    const cleaned: Array<{ id: string; sessionFile: string }> = []
+    const cleaned: Array<{ id: string; source: unknown }> = []
     host.wireConversations({
-      deleteArchived: async (id: string, sessionFile: string) => {
-        cleaned.push({ id, sessionFile })
+      deleteArchived: async (id: string, source: unknown) => {
+        cleaned.push({ id, source })
       },
     } as never)
     const { id } = await host.verbsFor("workers").spawn({
@@ -1658,7 +1692,7 @@ describe("archive, restore, rename — amendment 01", () => {
           ? {
               ...entry,
               session: {
-                ...entry.session,
+                ...rawSession(entry.session),
                 mail: {
                   revision: 1,
                   bytes: 4,
@@ -1699,7 +1733,7 @@ describe("archive, restore, rename — amendment 01", () => {
     await host.userVerbs().delete(id)
 
     expect(writer.current().archived).toEqual([])
-    expect(cleaned).toEqual([{ id, sessionFile: `/state/${id}.jsonl` }])
+    expect(cleaned).toEqual([{ id, source: { sessionFile: `/state/${id}.jsonl` } }])
     await runtime.dispose(); await writer.close()
   })
 
@@ -1742,7 +1776,7 @@ describe("archive, restore, rename — amendment 01", () => {
             ? {
                 ...entry,
                 session: {
-                  ...entry.session,
+                  ...rawSession(entry.session),
                   run: {
                     kind: "conversation" as const,
                     program: "pi",
@@ -3713,6 +3747,7 @@ describe("the user's procedures", () => {
     const program = {
       id: "pi",
       command: () => ({ executable: "pi", args: [] as string[] }),
+      transport: piTransport(),
     }
     host.wireHosting(
       hostingPort({
@@ -3833,7 +3868,7 @@ describe("the user's procedures", () => {
     host.wireHosting(
       hostingPort({
         declaredFacts: () => ({ machine: "local", terminal: "fake" }),
-        agentProgram: () => ({ id: "pi", command: () => ({ executable: "pi", args: [] as string[] }) }),
+        agentProgram: () => ({ id: "pi", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
       }),
     )
     host.wireConversations({
@@ -3850,6 +3885,64 @@ describe("the user's procedures", () => {
       }),
     ).rejects.toThrow(/"sess-none" does not exist/)
     expect(spawns).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("programs reads the owner host's catalog for the session's current context", async () => {
+    const { writer, host } = await openWorld()
+    const peer = { id: "peer", label: "Peer", command: () => ({ executable: "peer", args: [] as string[] }), transport: piTransport() }
+    const asked: { value: string | null } = { value: null }
+    const seen: Array<{ id: string; programs: readonly string[] }> = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentPrograms: (contextId) => {
+          asked.value = contextId
+          return contextId === "workers" ? [peer] : []
+        },
+      }),
+    )
+    host.wireConversations({
+      programs: async (id: string, programs: readonly { id: string }[]) => {
+        seen.push({ id, programs: programs.map((program) => program.id) })
+        return { currentProgram: "peer", programs: programs.map((program) => ({ id: program.id, label: program.id, state: "installed" as const, available: true })) }
+      },
+    } as never)
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "workers"
+          ? {
+              ...context,
+              sessions: [
+                {
+                  id: "sess-chooser",
+                  displayName: "Chooser",
+                  alive: false,
+                  machine: "local",
+                  terminal: "fake",
+                  terminalSessionId: null,
+                  token: "tok-chooser",
+                  launch: { executable: "sh" },
+                  card: { context: null, agent: null },
+                  run: {
+                    kind: "conversation" as const,
+                    program: "peer",
+                    sessionFile: "/state/sess-chooser.jsonl",
+                    summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+                  },
+                },
+              ],
+            }
+          : context,
+      ),
+    }))
+    const answer = await host.userVerbs().programs({ id: "sess-chooser" })
+    expect(answer.currentProgram).toBe("peer")
+    expect(answer.programs.map((row) => row.id)).toEqual(["peer"])
+    expect(asked.value).toBe("workers")
+    expect(seen).toEqual([{ id: "sess-chooser", programs: ["peer"] }])
+    await expect(host.verbsFor("planner").programs({ id: "sess-chooser" })).rejects.toThrow(/own sessions/)
     await runtime.dispose(); await writer.close()
   })
 
@@ -4580,5 +4673,100 @@ describe("daemon-owned session polling", () => {
         expect(host.resolveAgent(token)).toBeUndefined()
       }
     } finally { publication.resolve(); await host.stop(); await owner.dispose(); await writer.close() }
+  })
+})
+
+describe("a program switch through sessions.configure", () => {
+  const conversationSession = (id: string) => ({
+    id,
+    displayName: "Switchable",
+    alive: true,
+    machine: "local",
+    terminal: "fake",
+    terminalSessionId: null,
+    token: "tok-switch",
+    launch: { executable: "sh" },
+    card: { context: null, agent: null },
+    run: {
+      kind: "conversation" as const,
+      program: "fake-a",
+      sessionFile: `/state/${id}.jsonl`,
+      summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+    },
+  })
+
+  const switchWorld = async () => {
+    const { writer, host } = await openWorld()
+    const programA = { id: "fake-a", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    const programB = { id: "fake-b", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    const switched: Array<{ id: string; program: string }> = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => programA,
+        agentPrograms: () => [programA, programB],
+      }),
+    )
+    host.wireConversations({
+      switchProgram: async (id: string, program: { id: string }, options: { guard?: (record: unknown, ownerContextId: string) => void }) => {
+        switched.push({ id, program: program.id })
+        const record = writer.current().contexts.find((context) => context.id === "planner")!.sessions.find((session) => session.id === id)
+        options.guard?.(record, "planner")
+      },
+    } as never)
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "planner" ? { ...context, sessions: [conversationSession("sess-switch")] } : context,
+      ),
+    }))
+    return { writer, host, switched }
+  }
+
+  test("the catalog resolves the requested id and one guarded switch is delegated", async () => {
+    const { writer, host, switched } = await switchWorld()
+    await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b" })
+    expect(switched).toEqual([{ id: "sess-switch", program: "fake-b" }])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("an id the context does not offer refuses before any delegate, and another context's session refuses", async () => {
+    const { writer, host, switched } = await switchWorld()
+    await expect(
+      host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "nope" }),
+    ).rejects.toThrow(/does not offer a program/)
+    expect(switched).toEqual([])
+    await expect(
+      host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "" }),
+    ).rejects.toThrow(/names the id of one program/)
+    expect(switched).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the single configured program remains the catalog when no list is declared", async () => {
+    const { writer, host } = await openWorld()
+    const programA = { id: "fake-a", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    const switched: string[] = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => programA,
+      }),
+    )
+    host.wireConversations({
+      switchProgram: async (_id: string, program: { id: string }) => { switched.push(program.id) },
+    } as never)
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "planner" ? { ...context, sessions: [conversationSession("sess-switch")] } : context,
+      ),
+    }))
+    await expect(
+      host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b" }),
+    ).rejects.toThrow(/does not offer a program/)
+    await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-a" })
+    expect(switched).toEqual(["fake-a"])
+    await runtime.dispose(); await writer.close()
   })
 })

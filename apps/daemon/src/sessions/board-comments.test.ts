@@ -576,7 +576,7 @@ describe("the bounds", () => {
             id: `bc-full-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: "n",
             state: "draft", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z",
           }))
-          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments } } } }
+          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments } } } } as SessionRecord
         }),
       })),
     }))

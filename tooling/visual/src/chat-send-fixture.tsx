@@ -12,10 +12,14 @@ function scenario(changed: () => void) {
   const listeners = new Set<Handlers>()
   const drafts: Array<{ text: string; resolve: () => void }> = []
   const prompts: Array<{ text: string; resolve: () => void; reject: (error: Error) => void; confirmed: boolean; settled: boolean }> = []
-  const messages = [{ role: "assistant", content: "Ready when you are." }]
+  const items: Array<{ item: { role: string; parts: unknown[] }; cursor?: string }> = [{ item: { role: "agent", parts: [{ kind: "text", text: "Ready when you are." }] } }]
   let revision = 1
   let savedDraft = ""
-  const snapshot = () => ({ epoch: 1, revision, status: "idle", draft: savedDraft, messages: [...messages], model: { name: "Fixture agent" } })
+  const program = { settings: [{ id: "model", label: "Model", kind: "choice", value: "fixture/agent", options: [{ value: "fixture/agent", label: "Fixture agent" }] }], commands: [], chips: [] }
+  const snapshot = () => ({
+    epoch: 1, revision, status: "idle", busy: null, draft: savedDraft, items: [...items], pendingRequests: [], statusLine: null,
+    chips: [], widgets: [], queue: [], modes: [], program, exit: null,
+  })
   const broadcast = () => {
     revision += 1
     for (const listener of listeners) listener.onLine({ kind: "snapshot", state: snapshot() })
@@ -33,10 +37,9 @@ function scenario(changed: () => void) {
     },
     draft: (_id, text) => new Promise(resolve => { drafts.push({ text, resolve }); changed() }),
     prompt: (_id, { message }) => new Promise((resolve, reject) => { prompts.push({ text: message, resolve, reject, confirmed: false, settled: false }); changed() }),
-    transcript: async () => ({ ...snapshot(), items: [...messages] }),
+    transcript: async () => ({ ...snapshot(), held: true }),
     fork: async () => ({ cancelled: true, text: "" }),
-    abort: async () => {}, respond: async () => {}, configure: async () => {},
-    agentInfo: async () => ({}),
+    abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const session: TendBoardSession = {
     id: "send-fixture", displayName: "Message delivery", alive: true, machine: "local", terminal: "pi",
@@ -58,7 +61,7 @@ function scenario(changed: () => void) {
       const prompt = prompts.find(prompt => !prompt.confirmed)
       if (prompt === undefined) return
       prompt.confirmed = true
-      messages.push({ role: "user", content: prompt.text })
+      items.push({ item: { role: "user", parts: [{ kind: "text", text: prompt.text }] }, cursor: `entry-${items.length}` })
       if (silent) { revision += 1; changed() }
       else broadcast()
     },

@@ -33,6 +33,9 @@ export const prepareContextActivation = (options: {
   settings?: Parameters<typeof makeTendHandle>[0]["settings"]
   credentials?: Parameters<typeof makeTendHandle>[0]["credentials"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
+  /** Background work that begins with the started activation and drains
+   *  with it — forked on the activation's own scope, never detached. */
+  startWork?: (scope: DaemonScope) => void
 }): ContextActivationLifetime => {
   let installed = false
   const scope = options.scope.child()
@@ -70,7 +73,11 @@ export const prepareContextActivation = (options: {
     handle,
     handleFor,
     install: () => { installed = true },
-    start: () => { if (installed && scope.accepting) start?.() },
+    start: () => {
+      if (!installed || !scope.accepting) return
+      start?.()
+      options.startWork?.(scope)
+    },
     // scope.close() is memoized before any teardown can reenter retire(), so
     // every caller — including a reentrant teardown — observes one drain.
     retire: () => scope.close(),

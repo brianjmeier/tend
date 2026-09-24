@@ -166,6 +166,10 @@ describe("createBoardStreamConsumer", () => {
     opening(consumer)
     const conversation = {
       program: "pi",
+      /* The program's face beside its catalog id: its name, and an
+         authored program's own mark. */
+      programLabel: "Pi",
+      programIcon: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z",
       status: "waiting" as const,
       revision: 7,
       epoch: 2,
@@ -176,7 +180,7 @@ describe("createBoardStreamConsumer", () => {
       contextPercent: 61,
       question: "two scopes for THE-4335 — which one?",
       /* The ask's shape beside its words (R10). */
-      ask: { requestId: "r1", kind: "select" as const, options: ["dashboard-only", "shared"] },
+      ask: { requestId: "r1", kind: "select" as const, options: [{ value: "dashboard-only", label: "dashboard-only" }, { value: "shared", label: "shared" }] },
     }
     consumer.receive(
       snapshotLine(
@@ -396,14 +400,24 @@ describe("createBoardStreamConsumer", () => {
       receiveConversation({ ...summary, thinkingLevel: 3 }).failures[0],
     ).toMatch(/thinkingLevel/)
     expect(
+      receiveConversation({ ...summary, programLabel: "two\nlines" }).failures[0],
+    ).toMatch(/programLabel/)
+    expect(
+      receiveConversation({ ...summary, programIcon: '<svg onload="x"/>' }).failures[0],
+    ).toMatch(/programIcon/)
+    expect(
       receiveConversation({ ...summary, question: "a".repeat(141) }).failures[0],
     ).toMatch(/question/)
     expect(
       receiveConversation({ ...summary, ask: { requestId: "r1", kind: "editor" } }).failures[0],
     ).toMatch(/ask\.kind/)
     expect(
-      receiveConversation({ ...summary, ask: { requestId: "r1", kind: "permission", options: [] } }).failures[0],
+      receiveConversation({ ...summary, ask: { requestId: "r1", kind: "text", options: [] } }).failures[0],
     ).toMatch(/options/)
+    /* A permission carries its verdicts; only a select takes the person's own words. */
+    expect(
+      receiveConversation({ ...summary, ask: { requestId: "r1", kind: "permission", options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }], allowFreeform: true } }).failures[0],
+    ).toMatch(/allowFreeform/)
     /* A secret's address rides a secret alone, and is a web address. */
     expect(
       receiveConversation({ ...summary, ask: { requestId: "r1", kind: "text", open: "https://x.test/a" } }).failures[0],

@@ -481,6 +481,10 @@ export const buildProcedures = (options: {
       requireUser(execution)
       return user.agentInfo(input as { id: string })
     },
+    "sessions.programs": async (input, execution) => {
+      requireUser(execution)
+      return user.programs(input as { id: string })
+    },
     "stations.source": async (input, execution) => {
       requireUser(execution)
       if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")

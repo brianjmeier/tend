@@ -168,9 +168,10 @@ test("real Git workspaces share by branch, isolate by slot, and retain a refused
 
 test("the declared program launches its exact executable and refuses a configured prompt over JSONL", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-lifecycle-program-"))
-  const sessionFile = join(root, "session.jsonl")
+  const sessionId = "fixture-session"
+  const stateDir = join(root, "state", "conversations", sessionId)
   const program = scenarioProgram(process.execPath, Bun.fileURLToPath(new URL("./scenario-runner.ts", import.meta.url)))
-  const launch = program.command({ sessionFile })
+  const launch = program.command({ stateDir })
   const child = Bun.spawn([launch.executable, ...launch.args], {
     env: { ...process.env, ...scenarioEnvironment(root)({ kind: "refuse", tag: "refused" }, "An ordinary goal with no markers", null) },
     stdin: "pipe", stdout: "pipe", stderr: "pipe",
@@ -180,6 +181,8 @@ test("the declared program launches its exact executable and refuses a configure
     const reader = child.stdout.getReader()
     const { value } = await reader.read(); reader.releaseLock()
     expect(JSON.parse(new TextDecoder().decode(value))).toMatchObject({ id: "prompt-1", success: false, error: "The acceptance agent refused this prompt." })
-    expect(JSON.parse(await readFile(join(root, "conversations", "session.jsonl.json"), "utf8")).pid).toBe(child.pid)
+    const ledger = JSON.parse(await readFile(join(root, "conversations", `${sessionId}.json`), "utf8"))
+    expect(ledger.pid).toBe(child.pid)
+    expect(ledger.sessionFile).toBe(join(stateDir, "session.jsonl"))
   } finally { child.kill(); await child.exited; await rm(root, { recursive: true, force: true }) }
 })

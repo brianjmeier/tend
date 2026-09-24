@@ -15,7 +15,8 @@ daily driver or publish a release.
 ## Fixed scope and finish line
 
 - Scope is the **55 tickets at checkpoint `66d01898`, with 53 retained and
-  AG-01/WC-01 excluded**, clarified by this success sweep. All 42 final Fable
+  AG-01/WC-01 excluded**, clarified by this success sweep. AG-01 is
+  no longer excluded (2026-09-23): Lane 0 (Brian, 2026-09-16) made it named P0 work, and Claude Code, Codex and OpenCode ship in PR #282. All 42 final Fable
   proposals and earlier Files/Editor/Browser/Board Cards work are included.
 - Each retained ticket satisfies its detailed acceptance criteria and the
   completion proof below. Research can select a no-change outcome with evidence;
@@ -221,7 +222,7 @@ that any ticket has been completed.
 
 | Ticket | Completion proof |
 | --- | --- |
-| [AG-01](cli-first-citizen/issues/01-first-non-pi-agent.md) | Excluded: no non-Pi program support is added or required by this delivery. |
+| [AG-01](cli-first-citizen/issues/01-first-non-pi-agent.md) | No longer excluded (2026-09-23; PR #282). Claude Code, Codex and OpenCode each: selected and documented on the conversation surface; a live run in which the program discovers and invokes permitted Tend operations and an out-of-scope operation is refused with authorship stamped (the ticket's criteria 2–3, still owed on a real binary); setup and lifecycle documented. |
 | [CA-01](context-authoring/issues/01-authoring-friction.md) | Record reproducible Shells and PR/chunk authoring tasks, their corrective iterations/private-source lookups, and the concrete defects/recipes owned by CA-02–04. |
 | [CA-02](context-authoring/issues/02-editable-examples.md) | Copy and deliberately customize the shipped examples; region, desk, sidebar and actions work at narrow/large sizes, user edits survive reload, and all six assigned Fable context proposals pass. |
 | [CA-03](context-authoring/issues/03-context-preview.md) | Preview an arbitrary newly named context from explicit source and fixtures through the real compiler, with theme/container/state controls, actionable errors and no live action side effects. |

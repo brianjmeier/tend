@@ -41,7 +41,7 @@ import { createLivenessLedger, createPeriodicSweep } from "../runtime/liveness"
 import { admitOperation } from "../runtime/owned-operation"
 import type { Caller } from "../transport/caller"
 import { findLive, resolveBoardOwner } from "./session-boards"
-import type { RunRecord, StateDocument } from "../state/state-document"
+import { mapConversationRun, type ConversationRunRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { report as defaultReport } from "../runtime/report"
@@ -183,7 +183,7 @@ const heardKey = (
 const runOf = (
   document: StateDocument,
   sessionId: string,
-): Extract<RunRecord, { kind: "conversation" }> | undefined => {
+): ConversationRunRecord | undefined => {
   const run = findLive(document, sessionId)?.run
   return run?.kind === "conversation" ? run : undefined
 }
@@ -203,10 +203,9 @@ export const setBoardViewersInDocument = (
       const run = session.run
       const { boardViewers: _standing, ...rest } = run
       const next = withBoardViewers(run.boardViewers, boardId, viewers)
-      return {
-        ...session,
-        run: next === undefined ? rest : { ...rest, boardViewers: next },
-      }
+      return mapConversationRun(session, () =>
+        next === undefined ? rest : { ...rest, boardViewers: next },
+      )
     }),
   })),
 })

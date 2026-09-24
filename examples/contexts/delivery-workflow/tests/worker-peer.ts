@@ -4,7 +4,8 @@ import { basename, dirname, join } from "node:path"
 import { createInterface } from "node:readline"
 const sessionFile = process.argv[process.argv.indexOf("--session") + 1]!
 const home = process.env.DELIVERY_TEST_HOME!
-const id = basename(sessionFile, ".jsonl")
+/* The session's id names the state directory the daemon owns for it. */
+const id = basename(dirname(sessionFile))
 mkdirSync(dirname(sessionFile), { recursive: true })
 const entries: any[] = existsSync(sessionFile) ? readFileSync(sessionFile,"utf8").split("\n").filter(Boolean).map(line=>JSON.parse(line)) : []
 const emit = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`)

@@ -34,7 +34,10 @@ t3code as a worked example. The path is [SDK-03](sdk-generality/issues/03-agent-
 daemon) and then [AG-01](cli-first-citizen/issues/01-first-non-pi-agent.md)
 three times over. Decisions taken that night: Claude Code first, Codex
 second, OpenCode third; agent permission prompts become Tend `request`
-events, never bypassed; Tend's tools reach the programs through the
+events. The provider owns its permission policy: Tend relays the program's
+own modes and flags, never answers a permission request on its own, and
+never turns approvals off by default (Brian 2026-09-20, #231 c5753176207,
+superseding the night's first wording); Tend's tools reach the programs through the
 credentialed `tend` CLI plus a guidance file, MCP later. The orchestration is
 written as `.claude/workflows/agent-programs.js` (understand → three designs
 judged → SDK-03 in four reviewed stages → adapters → morning report) and is
@@ -79,7 +82,8 @@ HR-01/02; SS-01–05; WB-01/04–07; UX-01–09; TEL-01–03; the desk remainder
 ## Lane D — final phase, paused, excluded
 
 PERF-01–05 are the final phase by decision. UX-10/11 are paused by Brian
-(2026-09-14). AG-01 and WC-01 are excluded from this delivery. CH-04/05/06 and
+(2026-09-14). WC-01 is excluded from this delivery. (AG-01 was, until
+2026-09-23; it is Lane 0 work, in PR #282.) CH-04/05/06 and
 SS-05 wait on triage.
 
 ## Suggested order for a first agent night

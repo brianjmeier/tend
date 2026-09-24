@@ -1,0 +1,4 @@
+#!/bin/sh
+# The deterministic pi as an executable, so `pi({ executable })` runs it
+# exactly as it would run the real one: same argv, same wire.
+exec "${TEND_FAKE_PI_RUNTIME:-bun}" "$(dirname "$0")/fake-pi.ts" "$@"

@@ -12,9 +12,10 @@ import { clip } from "./text";
  * transcript, so the question costs the same whether the lane is one turn
  * old or a hundred. The answer becomes the session's display name.
  *
- * The excerpt reader is tolerant of pi's message shapes (a string content, a
- * block list with text / tool calls / results) and drops thinking, because a
- * name is drawn from what was said and done, not from deliberation.
+ * The excerpt reader walks Tend's common rows: an item's text, plus a marker
+ * for each tool call and result (its state included). Thinking is dropped, and
+ * so is a note, because a name is drawn from what was said and done, not from
+ * deliberation or machinery.
  *
  * This is generic: anything holding a transcript and a display name can be
  * named this way — Workers first, other lanes when they want it.
@@ -35,46 +36,51 @@ const INTERACTIVE_GOAL = "interactive";
 
 const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-/** One block of a pi content list, read tolerantly. */
-const blockText = (block: unknown): string | undefined => {
-	if (typeof block === "string") return block;
-	if (typeof block !== "object" || block === null) return undefined;
-	const record = block as Record<string, unknown>;
-	switch (record.type) {
-		case "text":
-			return typeof record.text === "string" ? record.text : undefined;
-		case "toolCall":
-		case "tool_use": {
-			const name = typeof record.name === "string" ? record.name : "tool";
-			return `[${name}]`;
-		}
-		case "toolResult":
-		case "tool_result":
-			return "[result]";
-		default:
-			return undefined;
+/** One part of a Tend item, read tolerantly, as the words it carries or a
+ *  marker for a tool. A note is nobody's speech: it reads only when the
+ *  caller wants the notices a log line shows, never a name. */
+const partText = (part: unknown, includeNotices: boolean): string | undefined => {
+	if (typeof part !== "object" || part === null) return undefined;
+	const record = part as Record<string, unknown>;
+	if (record.kind === "text") return typeof record.text === "string" ? record.text : undefined;
+	if (record.kind === "note")
+		return includeNotices && typeof record.text === "string" ? record.text : undefined;
+	if (record.kind === "tool") {
+		const name = typeof record.name === "string" ? record.name : "tool";
+		return record.state === "failed" ? `[${name} failed]` : `[${name}]`;
 	}
+	return undefined;
 };
 
-/** A pi message item as one line: `role: what it said`, or nothing. */
-export const lineOf = (item: unknown): string | undefined => {
+/** A run of common parts as one line of text, in the order they came: speech
+ *  and, when asked, notices keep their words, a tool keeps its marker.
+ *  Thinking and opaque detail carry nothing. */
+export const partsTextOf = (parts: unknown, includeNotices = false): string => {
+	if (!Array.isArray(parts)) return "";
+	return collapse(
+		parts
+			.map((part) => partText(part, includeNotices))
+			.filter((part): part is string => part !== undefined)
+			.join(" "),
+	);
+};
+
+/** A Tend item (or the row carrying one) as one line: `role: what it said`,
+ *  or nothing. A note is not speech and never names a conversation. */
+export const lineOf = (row: unknown): string | undefined => {
+	if (typeof row !== "object" || row === null) return undefined;
+	const outer = row as Record<string, unknown>;
+	const item = outer.item === undefined ? outer : outer.item;
 	if (typeof item !== "object" || item === null) return undefined;
 	const record = item as Record<string, unknown>;
 	if (typeof record.role !== "string") return undefined;
-	const text = collapse(partsOf(record.content).join(" "));
+	const text = partsTextOf(record.parts);
 	return text.length === 0 ? undefined : `${record.role}: ${clip(text, LINE_CHARS)}`;
-};
-
-/** A message's content as its spoken parts: a block list's texts, a bare string, or nothing. */
-const partsOf = (content: unknown): string[] => {
-	if (Array.isArray(content)) return content.map(blockText).filter((part): part is string => part !== undefined);
-	if (typeof content === "string") return [content];
-	return [];
 };
 
 /** The opening lines up to the head budget, and the closing lines up to the
  *  tail budget, never overlapping; a short conversation is all head. */
-const excerptOf = (
+export const excerptOf = (
 	items: readonly unknown[],
 	budget: { head: number; tail: number } = { head: HEAD_CHARS, tail: TAIL_CHARS },
 ): NamingExcerpt => {

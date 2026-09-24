@@ -161,6 +161,7 @@ const world = (options?: {
       "sessions.configure",
       "sessions.transcript",
       "sessions.agentInfo",
+      "sessions.programs",
       "sessions.archived",
       "sessions.attach",
       "tools",
@@ -2199,6 +2200,7 @@ test("a forwarded compaction outlives the agent work it starts", async () => {
   })
   await routed.procedures["sessions.transcript"]!({ id: "session-remote" })
   await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" })
+  await routed.procedures["sessions.programs"]!({ id: "session-remote" })
   /* A local session's calls stay home. */
   await routed.procedures["machines.upload"]!({
     machine: "local",
@@ -2234,6 +2236,7 @@ test("a forwarded compaction outlives the agent work it starts", async () => {
     "sessions.configure",
     "sessions.transcript",
     "sessions.agentInfo",
+    "sessions.programs",
   ])
   expect(
     remoteCalls.find(({ name }) => name === "machines.upload")?.input,

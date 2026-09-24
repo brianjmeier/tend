@@ -19,6 +19,8 @@ import {
   createConversationHost,
   type ConversationHost,
 } from "./conversation-host"
+import { piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
+import type { AgentProgram } from "../../../../packages/tend/src/index"
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
@@ -40,6 +42,7 @@ const hostingWorld = async (): Promise<{
   host: ConversationHost
   writer: StateWriter
   sessionId: string
+  program: AgentProgram
 }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-proxy-hosting-"))
   const runtime = createDaemonRuntime()
@@ -82,18 +85,20 @@ const hostingWorld = async (): Promise<{
     conversations: host,
   })
   cleanups.push({ label: "hosting server", run: () => server.stop() })
+  const program: AgentProgram = {
+    id: "fake-pi",
+    transport: piTransport(),
+    command: ({ stateDir, resume }) => ({
+      executable: "bun",
+      args: [FAKE_PI, "--mode", "rpc", "--session", piSessionFileOf(stateDir, resume)],
+    }),
+  }
   const { id } = await host.spawnInto("workers", {
     displayName: "Hosted far away",
-    program: {
-      id: "fake-pi",
-      command: ({ sessionFile }) => ({
-        executable: "bun",
-        args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile],
-      }),
-    },
+    program,
     prompt: "hello from the other machine",
   })
-  return { socketPath, host, writer, sessionId: id }
+  return { socketPath, host, writer, sessionId: id, program }
 }
 
 describe("the conversation stream relay (S10)", () => {
@@ -181,7 +186,7 @@ describe("the conversation stream relay (S10)", () => {
     try {
       await readUntil(() => nextBytes.includes('"type":"snapshot"'))
       await hosting.host.rest(hosting.sessionId)
-      await hosting.host.revive(hosting.sessionId)
+      await hosting.host.revive(hosting.sessionId, { program: hosting.program })
       await readUntil(() => nextBytes.includes('"type":"hello","epoch":2'))
       await hosting.host.kill(hosting.sessionId)
       await readUntil(() => nextBytes.includes('"type":"end"'))

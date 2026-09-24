@@ -35,6 +35,9 @@ import {
 } from "./context-hosting"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { unpinnedActivationMessage } from "../runtime/product-copy"
+import { createProgramPreflight, type ProgramPreflight } from "./program-preflight"
+import { MINIMUM_ZELLIJ_VERSION } from "../../../../packages/tend/src/terminals"
+import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import type { Procedure } from "../transport/daemon-server"
 import { startLoopHost } from "./loop-host"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
@@ -83,7 +86,7 @@ afterEach(async () => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadContext" | "remoteContexts" | "ownedContextsPerOwner"
+    "machinePins" | "loadContext" | "remoteContexts" | "ownedContextsPerOwner" | "programs"
   > & {
     native?: true
   } = {},
@@ -6499,4 +6502,252 @@ test("context code never holds the person's draft: not in its props' glance, not
   expect(await host.invokeAction("workers", "write", {})).toEqual({
     refused: "Only the person drafts, sends and deletes board comments; a session or a context replies to sent comments and resolves them.",
   })
+})
+
+describe("the first-run check on a context's programs (LD-02)", () => {
+  /** A PATH holding only what a test installs, standing in for the daemon's. */
+  const fakePath = async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-hosting-path-"))
+    return {
+      directory,
+      install: async (name: string, script = "exit 0") => {
+        await writeFile(join(directory, name), `#!/bin/sh\n${script}\n`)
+        await chmod(join(directory, name), 0o755)
+      },
+    }
+  }
+  const programsSource = (title: string) => `
+import { defineContext, local } from "tend"
+import { zellij } from "tend/terminals"
+import { pi } from "tend/agents"
+export default defineContext({
+  id: "first-run",
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal: zellij(), agent: pi() }),
+})
+`
+  const terminalOnlySource = (title: string) => `
+import { defineContext, local } from "tend"
+import { zellij } from "tend/terminals"
+export default defineContext({
+  id: "first-run",
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal: zellij() }),
+})
+`
+  const readPid = async (file: string): Promise<number | undefined> => {
+    try {
+      const pid = Number.parseInt((await readFile(file, "utf8")).trim(), 10)
+      return Number.isInteger(pid) && pid > 0 ? pid : undefined
+    } catch {
+      return undefined
+    }
+  }
+  const pidFrom = async (file: string): Promise<number | undefined> => {
+    const deadline = Date.now() + 3_000
+    for (;;) {
+      const pid = await readPid(file)
+      if (pid !== undefined) return pid
+      if (Date.now() > deadline) return undefined
+      await Bun.sleep(10)
+    }
+  }
+  const frameOf = (writer: StateWriter) =>
+    contextsOf(writer).find((c) => c.id === "first-run")?.conditions.find((c) => c.kind === "program-missing")
+
+  test("a context that declares programs it cannot find wears only its terminal's install guidance, before anything spawns", async () => {
+    const path = await fakePath()
+    const { contextsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    await writeContextDirectory(contextsRoot, "first-run", programsSource("First run"))
+    await host.tick()
+    await eventually(() => {
+      expect(frameOf(writer)).toEqual({
+        kind: "program-missing",
+        detail: `zellij is not on PATH: install zellij ${MINIMUM_ZELLIJ_VERSION} or newer (https://zellij.dev/documentation/installation). Tend checks again when a changed context reloads or the daemon restarts.`,
+      })
+    })
+    /* The frame is the check's, and only the check's: the record is real and
+       unframed by hosting itself. A missing configured agent is no global
+       problem, and the declared fact still carries it. */
+    expect(contextsOf(writer).find((c) => c.id === "first-run")?.conditions).toHaveLength(1)
+    expect(host.declaredFacts("first-run")).toEqual({ machine: "local", terminal: "zellij", agent: "pi" })
+  })
+
+  test("a present terminal with a missing configured agent wears no global problem", async () => {
+    const path = await fakePath()
+    await path.install("zellij", `echo "zellij ${MINIMUM_ZELLIJ_VERSION}"`)
+    const { contextsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    await writeContextDirectory(contextsRoot, "first-run", programsSource("First run"))
+    await host.tick()
+    /* stop joins the forked `check().then(narrate)` chain, so the answer has
+       been heard before the frame is read. */
+    await host.stop()
+    expect(frameOf(writer)).toBeUndefined()
+    expect(host.declaredFacts("first-run")).toEqual({ machine: "local", terminal: "zellij", agent: "pi" })
+  })
+
+  test("a reload checks again: an installed program leaves the frame, an old one is named by its version", async () => {
+    const path = await fakePath()
+    const { contextsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    const directory = await writeContextDirectory(contextsRoot, "first-run", programsSource("First run"))
+    await host.tick()
+    await eventually(() => expect(frameOf(writer)?.detail).toContain("zellij is not on PATH"))
+
+    await path.install("zellij", 'echo "zellij 0.44.0"')
+    await writeFile(join(directory, "tend.context.ts"), programsSource("Second run"))
+    await host.tick()
+    await host.reload("first-run")
+    await eventually(() => {
+      expect(contextsOf(writer).find((c) => c.id === "first-run")?.title).toBe("Second run")
+      expect(frameOf(writer)?.detail).toBe(
+        `zellij 0.44.0 is older than the ${MINIMUM_ZELLIJ_VERSION} Tend needs (--layout-string). Tend checks again when a changed context reloads or the daemon restarts.`,
+      )
+    })
+
+    await path.install("zellij", `echo "zellij ${MINIMUM_ZELLIJ_VERSION}"`)
+    await writeFile(join(directory, "tend.context.ts"), programsSource("Third run"))
+    await host.tick()
+    await host.reload("first-run")
+    await eventually(() => {
+      expect(contextsOf(writer).find((c) => c.id === "first-run")?.title).toBe("Third run")
+      expect(frameOf(writer)).toBeUndefined()
+    })
+  })
+
+  test("a reload failure takes precedence over the programs it cannot find on the frame", async () => {
+    const path = await fakePath()
+    const { contextsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    const directory = await writeContextDirectory(contextsRoot, "first-run", programsSource("First run"))
+    await writeFile(join(contextsRoot, "outside.ts"), "export const value = 1")
+    await host.tick()
+    await eventually(() => {
+      expect(contextsOf(writer).find((c) => c.id === "first-run")?.conditions.map((c) => c.kind)).toEqual(["program-missing"])
+      expect(projectSnapshot(writer.current()).contexts.find((c) => c.id === "first-run")?.frame?.kind).toBe("program-missing")
+    })
+
+    await writeFile(join(directory, "tend.context.ts"), 'import "../outside"\n' + programsSource("Broken run"))
+    await host.tick()
+    await eventually(() => {
+      const conditions = contextsOf(writer).find((c) => c.id === "first-run")?.conditions.map((c) => c.kind) ?? []
+      expect(conditions).toContain("program-missing")
+      expect(conditions).toContain("reload-failing")
+      expect(projectSnapshot(writer.current()).contexts.find((c) => c.id === "first-run")?.frame?.kind).toBe("reload-failing")
+    })
+  })
+
+  test("a check answering after its activation was replaced cannot paint the new one", async () => {
+    let release!: (answer: string | null) => void
+    const answers: Array<Promise<string | null>> = [
+      new Promise<string | null>((resolve) => { release = resolve }),
+      Promise.resolve(null),
+    ]
+    const programs: ProgramPreflight = { check: () => answers.shift()! }
+    const { contextsRoot, writer, host } = await openWorld({ programs })
+    const directory = await writeContextDirectory(contextsRoot, "first-run", programsSource("First run"))
+    await host.tick()
+    await writeFile(join(directory, "tend.context.ts"), programsSource("Second run"))
+    await host.tick()
+    await host.reload("first-run")
+    await eventually(() => expect(contextsOf(writer).find((c) => c.id === "first-run")?.title).toBe("Second run"))
+    release("an obsolete answer")
+    /* The replaced activation's scope joins its forked check — the whole
+       `check().then(narrate)` chain — before it drains, and hosting's stop
+       drains every retired scope. Awaiting it is awaiting the late answer's
+       narration, wherever the machine's clock stood. */
+    await host.stop()
+    expect(frameOf(writer)).toBeUndefined()
+    expect(answers).toHaveLength(0)
+  })
+
+  test("an unchanged context does not reload, so an install after the check waits for a changed source or a restart", async () => {
+    const path = await fakePath()
+    const { contextsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ path: path.directory }) })
+    await writeContextDirectory(contextsRoot, "first-run", programsSource("First run"))
+    await host.tick()
+    await eventually(() => expect(frameOf(writer)?.detail).toContain("zellij is not on PATH"))
+
+    await path.install("zellij", `echo "zellij ${MINIMUM_ZELLIJ_VERSION}"`)
+    await host.tick()
+    /* What the frame's last sentence promises, and no more: with the source
+       unchanged there is nothing to reload, and the frame stands. */
+    expect(await host.reload("first-run").catch((error) => error.message)).toBe(
+      'The context "first-run" has no update ready to reload.',
+    )
+    expect(frameOf(writer)?.detail).toContain("zellij is not on PATH")
+  })
+
+  test("a retiring activation aborts a hung program check, reaps its process, and settles within the join bound", async () => {
+    const path = await fakePath()
+    const pidFile = join(path.directory, "zellij.pid")
+    await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
+    try {
+      const { contextsRoot, host } = await openWorld({
+        programs: createProgramPreflight({ path: path.directory }),
+      })
+      await writeContextDirectory(contextsRoot, "first-run", terminalOnlySource("First run"))
+      await host.tick()
+      const pid = await pidFrom(pidFile)
+      expect(pid).toBeNumber()
+      expect(() => process.kill(pid!, 0)).not.toThrow()
+      const startedAt = Date.now()
+      await host.stop()
+      expect(Date.now() - startedAt).toBeLessThan(5_000)
+      expect(() => process.kill(pid!, 0)).toThrow()
+    } finally {
+      await rm(path.directory, { recursive: true, force: true })
+    }
+  })
+
+  test("a live activation with a hung probe times out, reaps its process, and clears the frame", async () => {
+    const path = await fakePath()
+    const pidFile = join(path.directory, "zellij.pid")
+    await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
+    try {
+      const { contextsRoot, writer, host } = await openWorld({
+        programs: createProgramPreflight({ path: path.directory }),
+      })
+      await writeContextDirectory(contextsRoot, "first-run", terminalOnlySource("First run"))
+      await host.tick()
+      const pid = await pidFrom(pidFile)
+      expect(pid).toBeNumber()
+      await eventually(() => {
+        expect(() => process.kill(pid!, 0)).toThrow()
+      })
+      await eventually(() => {
+        expect(frameOf(writer)).toBeUndefined()
+      })
+      await host.stop()
+    } finally {
+      await rm(path.directory, { recursive: true, force: true })
+    }
+  })
+})
+
+test("a running context offers every program its machine declares, and an unavailable context none", async () => {
+  const { host, contextsRoot } = await openWorld()
+  const source = `
+import { defineContext, local, type Terminal } from "tend"
+import { pi } from "tend/agents"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+const custom = { id: "custom", label: "Custom", transport: pi().transport, command: () => ({ executable: "custom", args: [] }) }
+export default defineContext({
+  id: "agents",
+  title: "Agents",
+  machine: local({ terminal, agents: [custom] }),
+})
+`
+  await writeContextDirectory(contextsRoot, "agents", source)
+  await host.reconcileBeforeServing()
+  await host.tick()
+  expect(host.agentPrograms("agents").map((program) => program.id)).toEqual([
+    ...SHIPPED_AGENT_CATALOG.map((program) => program.id),
+    "custom",
+  ])
+  expect(host.agentPrograms("absent")).toEqual([])
 })

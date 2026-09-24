@@ -561,52 +561,65 @@ const queuedContexts: readonly TendBoardStation[] = [
     { ...session("sess-plan", "Notifications rollout"), conversation: conversationGlance("running") },
   ]),
 ]
-const queuedChat: TendChatPort = {
-  subscribe: (_id, handlers) => {
-    queueMicrotask(() => {
-      handlers.onLine({ kind: "hello", epoch: 1 })
-      handlers.onLine({
-        kind: "snapshot",
-        state: {
-          epoch: 1,
-          revision: 1,
-          status: "running",
-          messages: [
-            { role: "user", content: "draw the rollout plan for notifications" },
-            {
-              role: "assistant",
-              content: [{ type: "text", text: "Starting from the intake: the feed parser is the first box, ranking the second." }],
-              stopReason: "toolUse",
-            },
-          ],
-          queue: {
-            steering: ["also check the tests before you rank"],
-            followUp: ["then bump the version and install"],
-          },
-          model: "GPT-5.6 Sol",
-          thinkingLevel: "high",
-        },
-      })
-      handlers.onLine({
-        kind: "progress",
-        revision: 2,
-        event: { type: "message_start", message: { role: "assistant", content: [] } },
-      })
-      handlers.onLine({
-        kind: "progress",
-        revision: 3,
-        event: {
-          type: "message_update",
-          assistantMessageEvent: {
-            type: "text_delta",
-            contentIndex: 0,
-            delta: "Reading the feed module now to size the parser box",
-          },
-        },
-      })
-    })
-    return () => {}
+/* The wire's conversation snapshot, in Tend's reading vocabulary: items
+   with roles and parts, the program's description and chips. A fixture
+   says only what a snapshot says. */
+type FixtureItem = { role: "user" | "agent" | "tool" | "note"; parts: unknown[] }
+const userItem = (text: string): FixtureItem => ({ role: "user", parts: [{ kind: "text", text }] })
+const say = (text: string, thinking?: string): FixtureItem => ({
+  role: "agent",
+  parts: [...(thinking === undefined ? [] : [{ kind: "thinking", text: thinking }]), { kind: "text", text }],
+})
+const call = (id: string, name: string, args: Record<string, unknown>, text = "", thinking?: string): FixtureItem[] => [
+  {
+    role: "agent",
+    parts: [
+      ...(thinking === undefined ? [] : [{ kind: "thinking", text: thinking }]),
+      ...(text === "" ? [] : [{ kind: "text", text }]),
+      { kind: "tool", callId: id, name, input: args, state: "running" },
+    ],
   },
+  { role: "tool", parts: [{ kind: "tool", callId: id, name, state: "done", output: "ok" }] },
+]
+const compactionNote = (summary: string): FixtureItem => ({ role: "note", parts: [{ kind: "note", text: summary, note: "compaction" }] })
+const fixtureProgram = (model: { value: string; label: string }, models: { value: string; label: string }[], levels: string[], level: string) => ({
+  label: "pi",
+  settings: [
+    { id: "model", label: "Model", kind: "choice", value: model.value, worn: true, options: models },
+    { id: "effort", label: "Thinking", kind: "choice", value: level, worn: true, options: levels.map((each) => ({ value: each, label: each })) },
+    { id: "compact", label: "Compact the context", kind: "action" },
+    { id: "fork", label: "Branch before a message", kind: "action" },
+  ],
+  commands: [{ id: "model", label: "/model", description: "Pick a model" }],
+  /* The model and the effort are the settings above, never chips. */
+  chips: [],
+})
+const snapshotOf = (facts: {
+  status: string
+  items: FixtureItem[]
+  pendingRequests?: unknown[]
+  queue?: { mode?: string; message: string }[]
+  program: ReturnType<typeof fixtureProgram>
+  chips?: { id?: string; label: string; value: string }[]
+  revision?: number
+}) => ({
+  epoch: 1,
+  revision: facts.revision ?? 1,
+  draft: "",
+  status: facts.status,
+  busy: null,
+  items: facts.items.map((item, index) => (item.role === "user" ? { item, cursor: `entry-${index}` } : { item })),
+  pendingRequests: facts.pendingRequests ?? [],
+  statusLine: null,
+  chips: facts.chips ?? facts.program.chips,
+  widgets: [],
+  queue: facts.queue ?? [],
+  modes: [{ id: "steer", label: "Steer the current turn" }, { id: "followUp", label: "After this turn", queued: true }],
+  program: facts.program,
+  exit: null,
+})
+const solProgram = fixtureProgram({ value: "litellm/gpt-5.6-sol", label: "GPT-5.6 Sol" }, [{ value: "litellm/gpt-5.6-sol", label: "GPT-5.6 Sol" }], ["low", "high"], "high")
+const chatVerbs = {
   transcript: () => Promise.resolve({}),
   draft: () => Promise.resolve(),
   prompt: () => Promise.resolve(),
@@ -614,13 +627,42 @@ const queuedChat: TendChatPort = {
   abort: () => Promise.resolve(),
   respond: () => Promise.resolve(),
   configure: () => Promise.resolve(),
-  agentInfo: () =>
-    Promise.resolve({
-      commands: { commands: [] },
-      models: { models: [{ id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" }] },
-      thinkingLevels: { levels: ["low", "high"] },
-      stats: {},
-    }),
+  programs: () => Promise.resolve({ currentProgram: "", programs: [] }),
+} satisfies Omit<TendChatPort, "subscribe">
+
+const queuedChat: TendChatPort = {
+  subscribe: (_id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({
+        kind: "snapshot",
+        state: snapshotOf({
+          status: "running",
+          items: [
+            userItem("draw the rollout plan for notifications"),
+            say("Starting from the intake: the feed parser is the first box, ranking the second."),
+          ],
+          queue: [
+            { mode: "steer", message: "also check the tests before you rank" },
+            { mode: "followUp", message: "then bump the version and install" },
+          ],
+          program: solProgram,
+        }),
+      })
+      handlers.onLine({
+        kind: "progress",
+        revision: 2,
+        event: { kind: "delta", delta: { part: 0, op: "open", body: { kind: "text", text: "" } } },
+      })
+      handlers.onLine({
+        kind: "progress",
+        revision: 3,
+        event: { kind: "delta", delta: { part: 0, op: "append", text: "Reading the feed module now to size the parser box" } },
+      })
+    })
+    return () => {}
+  },
+  ...chatVerbs,
 }
 
 /* A compacted conversation keeps the durable turns on the stream while the
@@ -640,62 +682,21 @@ const compactedChat: TendChatPort = {
       handlers.onLine({ kind: "hello", epoch: 1 })
       handlers.onLine({
         kind: "snapshot",
-        state: {
-          epoch: 1,
-          revision: 1,
+        state: snapshotOf({
           status: "idle",
-          messages: [
-            {
-              role: "user",
-              content: "Keep the archive reversible and use the existing board controls.",
-            },
-            {
-              role: "assistant",
-              content: [
-                {
-                  type: "text",
-                  text: "I mapped the board lifecycle and the existing stage affordances.",
-                },
-              ],
-            },
-            {
-              role: "compactionSummary",
-              summary:
-                "The board lifecycle now distinguishes hiding a board from archiving it. The remaining task is to preserve conversation history across compaction.",
-              tokensBefore: 42_000,
-            },
-            {
-              role: "assistant",
-              content: [
-                {
-                  type: "text",
-                  text: "The compacted context is visible here, with the earlier turns still available above.",
-                },
-              ],
-              stopReason: "stop",
-            },
+          items: [
+            userItem("Keep the archive reversible and use the existing board controls."),
+            say("I mapped the board lifecycle and the existing stage affordances."),
+            compactionNote("The board lifecycle now distinguishes hiding a board from archiving it. The remaining task is to preserve conversation history across compaction."),
+            say("The compacted context is visible here, with the earlier turns still available above."),
           ],
-          model: "GPT-5.6 Sol",
-          thinkingLevel: "high",
-        },
+          program: solProgram,
+        }),
       })
     })
     return () => {}
   },
-  transcript: () => Promise.resolve({}),
-  draft: () => Promise.resolve(),
-  prompt: () => Promise.resolve(),
-  fork: () => Promise.resolve({ cancelled: false, text: "" }),
-  abort: () => Promise.resolve(),
-  respond: () => Promise.resolve(),
-  configure: () => Promise.resolve(),
-  agentInfo: () =>
-    Promise.resolve({
-      commands: { commands: [] },
-      models: { models: [{ id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" }] },
-      thinkingLevels: { levels: ["low", "high"] },
-      stats: {},
-    }),
+  ...chatVerbs,
 }
 
 /* A conversation the harness can stage: the stream says hello and settles
@@ -704,27 +705,11 @@ const settledChat: TendChatPort = {
   subscribe: (_id, handlers) => {
     queueMicrotask(() => {
       handlers.onLine({ kind: "hello", epoch: 1 })
-      handlers.onLine({
-        kind: "snapshot",
-        state: { epoch: 1, revision: 1, status: "idle", messages: [], model: "GPT-5.6 Sol", thinkingLevel: "high" },
-      })
+      handlers.onLine({ kind: "snapshot", state: snapshotOf({ status: "idle", items: [], program: solProgram }) })
     })
     return () => {}
   },
-  transcript: () => Promise.resolve({}),
-  draft: () => Promise.resolve(),
-  prompt: () => Promise.resolve(),
-  fork: () => Promise.resolve({ cancelled: false, text: "" }),
-  abort: () => Promise.resolve(),
-  respond: () => Promise.resolve(),
-  configure: () => Promise.resolve(),
-  agentInfo: () =>
-    Promise.resolve({
-      commands: { commands: [] },
-      models: { models: [{ id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" }] },
-      thinkingLevels: { levels: ["low", "high"] },
-      stats: {},
-    }),
+  ...chatVerbs,
 }
 
 /* The Stage 2 shell's world (page 1 Main / Contexts / Drag / Palette): the
@@ -1047,31 +1032,13 @@ const stationsContexts: readonly TendBoardStation[] = [
 
 /* The drawn conversations (page 1 Main and Subagents), one stream per
    session: what each transcript holds, and the ask the needs-you session
-   waits on. A tool call ends an assistant message, so the prose · trace ·
-   prose rhythm of the drawing is several assistant messages. */
-type Turn = Record<string, unknown>
-const say = (text: string, thinking?: string): Turn => ({
-  role: "assistant",
-  content: [...(thinking === undefined ? [] : [{ type: "thinking", thinking }]), { type: "text", text }],
-  stopReason: "stop",
-})
-const call = (id: string, name: string, args: Record<string, unknown>, text = "", thinking?: string): Turn[] => [
-  {
-    role: "assistant",
-    content: [
-      ...(thinking === undefined ? [] : [{ type: "thinking", thinking }]),
-      ...(text === "" ? [] : [{ type: "text", text }]),
-      { type: "toolCall", id, name, arguments: args },
-    ],
-    stopReason: "toolUse",
-  },
-  { role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text: "ok" }] },
-]
-const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly messages: Turn[]; readonly pendingRequests?: unknown[]; readonly queue?: unknown }>> = {
+   waits on. A tool call ends an agent turn, so the prose · trace · prose
+   rhythm of the drawing is several agent items. */
+const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly items: FixtureItem[]; readonly pendingRequests?: unknown[] }>> = {
   "w-extract": {
     status: "idle",
-    messages: [
-      { role: "user", content: "Check today's sprint grooming on Fireflies and pull the action points that were on my plate." },
+    items: [
+      userItem("Check today's sprint grooming on Fireflies and pull the action points that were on my plate."),
       ...call("t1", "read", { path: "~/.pi/agent/skills/fireflies/SKILL.md" }, "I'll load the Fireflies skill to get your meeting data.", "Which skill covers Fireflies?"),
       ...call("t2", "mcp", { server: "fireflies", tool: "get_transcripts" }),
       say(
@@ -1093,42 +1060,38 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
   },
   "w-assess": {
     status: "idle",
-    messages: [
-      { role: "user", content: "Scope THE-4335 — accept net-new Deadline notifications. Keep it small." },
+    items: [
+      userItem("Scope THE-4335 — accept net-new Deadline notifications. Keep it small."),
       ...call("t1", "read", { path: "apps/dashboard/lib/notification-center/focus.ts" }, "", "Where do deadlines enter the dashboard?"),
       ...call("t2", "bash", { command: "rg -n 'deadline' apps/pred-eng/src | head -40" }),
       say("Two honest scopes for THE-4335 — pick one. I lean A: B is the lifecycle project Tiago wants broken out separately."),
     ],
     pendingRequests: [
       {
-        id: "ask-1",
-        method: "select",
+        requestId: "ask-1",
+        kind: "select",
         options: [
-          "Emit only — pred-eng emits idempotent source events; the dashboard ignores them until THE-4398 lands. ~1 day.",
-          "Emit + deliver — also the per-case subscription table and the first delivery path. ~3 days, touches RLS.",
+          { value: "emit", label: "Emit only — pred-eng emits idempotent source events; the dashboard ignores them until THE-4398 lands. ~1 day." },
+          { value: "deliver", label: "Emit + deliver — also the per-case subscription table and the first delivery path. ~3 days, touches RLS." },
         ],
-        default: "Emit only — pred-eng emits idempotent source events; the dashboard ignores them until THE-4398 lands. ~1 day.",
+        lean: "emit",
       },
     ],
   },
   "w-simplify": {
     status: "idle",
-    messages: [
-      { role: "user", content: "Simplify the deep-linked comment selection — keep the behaviour." },
+    items: [
+      userItem("Simplify the deep-linked comment selection — keep the behaviour."),
       say("Read the selection hook and the two callers; the fold state can move into the hook."),
-      {
-        role: "compactionSummary",
-        summary: "Selection lives in one hook; both callers read it. Twelve files touched, tests green, nothing pushed yet.",
-        tokensBefore: 38_000,
-      },
-      { role: "user", content: "Push it." },
+      compactionNote("Selection lives in one hook; both callers read it. Twelve files touched, tests green, nothing pushed yet."),
+      userItem("Push it."),
       say("Pushed the simplification, 12 files."),
     ],
   },
   "w-extract-delegating": {
     status: "running",
-    messages: [
-      { role: "user", content: "Split the supervisor work: one worker ranks the boxes, one scopes THE-4335. Keep going yourself on the summary." },
+    items: [
+      userItem("Split the supervisor work: one worker ranks the boxes, one scopes THE-4335. Keep going yourself on the summary."),
       ...call("t1", "tend", { command: "actions.workers.delegate", input: { role: "background", goal: "rank the boxes" } }, "", "Two background workers, then the summary here."),
       ...call("t2", "tend", { command: "actions.workers.delegate", input: { role: "background", goal: "scope THE-4335" } }),
       say("Delegated both. I'll keep the summary here and fold their results in when they return."),
@@ -1137,22 +1100,32 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
   },
   "c-rank": {
     status: "running",
-    messages: [
-      { role: "user", content: "rank the boxes" },
+    items: [
+      userItem("rank the boxes"),
       ...call("t1", "read", { path: "apps/daemon/src/bootstrap/daemon-supervisor.ts" }),
       say("Ranking by project now. Notifications is the biggest risk: three of the five boxes depend on the supervisor swallowing the signal."),
     ],
   },
   "c-deadline": {
     status: "idle",
-    messages: [{ role: "user", content: "scope THE-4335" }, say("Two honest scopes — pick one. I lean A.")],
-    pendingRequests: [{ id: "ask-2", method: "select", options: ["Emit only — ~1 day", "Emit + deliver — ~3 days, touches RLS"], default: "Emit only — ~1 day" }],
+    items: [userItem("scope THE-4335"), say("Two honest scopes — pick one. I lean A.")],
+    pendingRequests: [{ requestId: "ask-2", kind: "select", options: [{ value: "emit", label: "Emit only — ~1 day" }, { value: "deliver", label: "Emit + deliver — ~3 days, touches RLS" }], lean: "emit" }],
   },
   "c-spike": {
     status: "exited",
-    messages: [{ role: "user", content: "the SIGTERM spike" }, say("The SIGTERM test went green; two files changed. Report above.")],
+    items: [userItem("the SIGTERM spike"), say("The SIGTERM test went green; two files changed. Report above.")],
   },
 }
+const kimiProgram = fixtureProgram(
+  { value: "moonshot/kimi-k3", label: "Kimi K3" },
+  [
+    { value: "moonshot/kimi-k3", label: "Kimi K3" },
+    { value: "litellm/gpt-5.6-sol", label: "GPT-5.6 Sol" },
+    { value: "anthropic/claude-fable-5.1", label: "Claude Fable 5.1" },
+  ],
+  ["off", "low", "medium", "high", "xhigh"],
+  "xhigh",
+)
 /* The drawn subagents page uses Extract's delegating transcript. */
 const s2Chat = (extractTranscript: string): TendChatPort => ({
   subscribe: (id, handlers) => {
@@ -1161,40 +1134,18 @@ const s2Chat = (extractTranscript: string): TendChatPort => ({
       handlers.onLine({ kind: "hello", epoch: 1 })
       handlers.onLine({
         kind: "snapshot",
-        state: {
-          epoch: 1,
-          revision: 1,
+        state: snapshotOf({
           status: transcript?.status ?? "idle",
-          messages: transcript?.messages ?? [],
+          items: transcript?.items ?? [],
           pendingRequests: transcript?.pendingRequests ?? [],
-          model: { id: "kimi-k3", name: "Kimi K3", provider: "moonshot" },
-          thinkingLevel: "xhigh",
-          stats: { contextUsage: { tokens: 41_000, contextWindow: 1_000_000, percent: 4 }, cost: 0.12 },
-        },
+          program: kimiProgram,
+          chips: [{ id: "context", label: "context", value: "41.2k / 1m (4%)" }, { label: "cost", value: "$0.12" }],
+        }),
       })
     })
     return () => {}
   },
-  transcript: () => Promise.resolve({}),
-  draft: () => Promise.resolve(),
-  prompt: () => Promise.resolve(),
-  fork: () => Promise.resolve({ cancelled: false, text: "" }),
-  abort: () => Promise.resolve(),
-  respond: () => Promise.resolve(),
-  configure: () => Promise.resolve(),
-  agentInfo: () =>
-    Promise.resolve({
-      commands: { commands: [{ name: "model", description: "Pick a model", source: "extension" }] },
-      models: {
-        models: [
-          { id: "kimi-k3", name: "Kimi K3", provider: "moonshot" },
-          { id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" },
-          { id: "claude-fable-5.1", name: "Claude Fable 5.1", provider: "anthropic" },
-        ],
-      },
-      thinkingLevels: { levels: ["off", "low", "medium", "high", "xhigh"] },
-      stats: {},
-    }),
+  ...chatVerbs,
 })
 
 /* The Subagents drawing: Extract runs with three background workers on

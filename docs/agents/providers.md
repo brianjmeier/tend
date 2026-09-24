@@ -1,0 +1,216 @@
+# Providers: choosing the program a conversation runs on
+
+A conversation in Tend is a session of an agent program. Tend ships adapters
+for four: **pi**, **Claude Code**, **Codex** and **OpenCode**. Each one is
+optional. None of them is needed to install or open Tend, and a program you
+do not have is never a Tend error. It is only a choice you cannot make yet.
+Your own adapters sit in the same menu through the same catalogue: pi has
+no special path of its own.
+
+Each program has its own page, which says exactly what its launch carries:
+[Claude Code](claude-code.md), [Codex](codex.md), [OpenCode](opencode.md).
+pi is the default; [getting started](../getting-started.md#bring-your-own-pi)
+says how Tend uses your pi.
+
+## Where a conversation starts, and the Provider menu
+
+A new conversation starts on the program its context's `machine` names
+(`agent: pi()` by default, or `claudeCode()`, `codex()`, `opencode()`, or
+your own). From then on the conversation's **Provider** menu moves it to any
+program the context offers. It needs no context edit and no separate
+credentials: each program runs on your own home and your own login.
+
+The menu is on a settled conversation and on a resting one. On a resting
+conversation it says so: *Switching wakes this conversation on the program
+you choose.*
+
+Choosing the program at spawn time is not built yet; it is an open
+question on PR #282.
+
+## A conversation is shown by its program's mark
+
+Tend shows which program a conversation runs by the program's **mark**, not
+its name: the conversation's Provider control reads *[mark] model effort*
+and nothing else, and the same pattern names a program wherever one is
+shown (the menu's rows, a switch note, the session row, the phone). The
+full name is the mark's tooltip and accessible name, and the menu row's
+text. Each shipped program (pi, Claude Code, Codex, OpenCode and the test
+program) has its mark in Tend's icon set, found by the program's catalog
+id. An adapter of your own may bring its own mark as `icon`: the SVG path
+data of one `<path>` in a 24×24 box, filled with the text color, path
+commands and numbers only, at most 4096 characters (anything else is
+refused where the context is loaded). Without one it wears a neutral glyph
+with its name's initial.
+
+The board snapshot carries each conversation's program catalog id, its name
+and (for an adapter that brought one) its mark, beside the model and effort
+the glance already kept, so the control is right from the first paint,
+before the menu is ever opened. The name is the one the program wore when
+it took the conversation, refreshed whenever the conversation is revived
+with its program at hand. An adapter without a name is called by its id,
+folded to one line, trimmed and clipped to 80 characters (or *Agent* when
+the id holds nothing readable), so a long or oddly spaced id never yields
+a name the glance's own readers refuse.
+
+**Older builds.** An older Tend reads the glance, the transcript's notes and
+the Provider menu's rows by an exact list of keys, and this build adds keys
+to all three: every conversation's glance now carries `programLabel` (and
+`programIcon` when there is one), a switch note carries `switched`, and a
+program row carries `icon`. So an older desktop that joins a machine whose
+daemon runs this build refuses that machine's snapshot as soon as it holds
+one conversation, and refuses its transcript pages and Provider menu the
+same way. Builds compare by order (CS-04): the older desktop joins the newer
+daemon as it stands rather than downgrading it, and the undecodable snapshot
+is a refusal: the machine shows its `reconnecting` frame and the daemon log
+carries CS-04's skew sentence naming both versions. The skew is shown, not
+silently broken, and CS-04 accepts it. Update that desktop (or write the
+remote's downgrade choice, as CS-04 says) to see the machine again.
+
+## Moving a conversation to another context
+
+A conversation moves as it is: it keeps the program it runs, its model,
+effort and history. The destination's `agent` is only the program *new*
+conversations there start on (Brian's ruling, 2026-09-23). Everything after
+the move, revive, a relaunch after a restart and the program's guidance
+files, follows the conversation's own program, found by its id in the
+destination machine's catalogue. The move is refused only where the
+conversation could not run: a context on another machine, or one whose
+machine offers no program by that id (a custom program declared only in
+the context it came from). The refusal says so and suggests switching the
+program first.
+
+## What each row says
+
+Availability is checked only while the menu is open, and never polled in
+the background. Each row carries a state and, when it is not ready, the
+reason as visible text under its name:
+
+| State | When | Can you choose it? |
+| --- | --- | --- |
+| ready | The program is on the launch `PATH` and its own login-status command says it is signed in. No shipped program has one Tend may run; an adapter that declares one can reach this state. | Yes |
+| installed | The program is on the launch `PATH`, and it has no status command Tend may run (every shipped program: pi, Claude Code, Codex, OpenCode), or its status could not be read. The row says when the check could not run. | Yes |
+| not signed in | Its status command says it is signed out. The row says how to sign in, in the adapter's words. | No |
+| not installed | The program is not on the launch `PATH`. The row says how to install it. | No |
+| unavailable | Its launch could not be worked out from the declaration. The row says why. | No |
+
+A row you cannot choose stays in the menu, dimmed. It is still reachable by
+keyboard and by touch so its reason can be read; pressing it does nothing.
+
+A status command must be cheap, non-interactive, free of side effects and
+never call a model. None of the shipped programs has one:
+
+- Claude Code's `claude auth status` writes into your Claude home each time
+  (see [Claude Code](claude-code.md#is-it-available)).
+- Every run of the `codex` binary, `codex login status` included, writes
+  its alias directory into your `CODEX_HOME` before the subcommand runs
+  (see [Codex](codex.md#is-it-available)).
+
+So their rows say *installed* or *not installed*, and a program that is not
+signed in says so itself on the first message. An adapter's own status
+command runs with the program's launch environment and directory and no
+Tend credential, is bounded at 2 seconds and 64 KiB, and its answer is kept
+for 15 seconds so an open menu does not run it on every tick.
+
+## When a session cannot start
+
+A spawn, a revive or a switch that needs a program this machine does not
+have refuses that one session, before anything is written, with the same
+sentence the row shows:
+
+> Codex is not installed: "codex" is not on the launch PATH — install Codex
+> (npm install -g @openai/codex) where your shell finds it.
+
+The same holds for a shipped terminal (zellij, tmux) a terminal session
+needs. Nothing else in Tend changes: there is no global warning and no
+error on the context for an agent program.
+
+## Switching programs
+
+A switch keeps the same Tend conversation: its title, draft, boards and
+lineage stay, and its history goes with it.
+
+- **The history is carried once.** Nothing is sent when you switch. Your
+  next message carries the earlier history to the new program, marked as
+  context rather than as instructions, together with your own words. No
+  tool is re-run and no turn starts by itself.
+- **Tend says what it did.** A note in Tend's voice ends the carried
+  history: *Switched from A to B. B gets this conversation's earlier
+  history with your next message.*, plus, only when it is true, one of the
+  caveats below. The next program reads that sentence; beside it the note
+  carries both programs as facts (catalog id, name, an adapter's own mark,
+  and the model and effort the old one wore), so the transcript shows each
+  as its mark, model and effort rather than by name.
+- **Images** you attached carry as images. Tend keeps every file you
+  attach to a conversation, so your next message re-attaches the most
+  recent of them, as many as fit beside your own attachments (eight
+  attachments, four inline images of at most 8 MiB each), and names every
+  one by the file Tend keeps (name, type, size and path), so the new
+  program can open the rest. An image a program produced (a screenshot a
+  tool returned, say) keeps its place as `[image image/png, produced by
+  the program; its bytes are not carried]`: its bytes live only inside
+  the old program. The note says which went which way. A fork keeps the
+  files for the branch, so they outlive the conversation it came from.
+- **Long histories** carry whole. The most recent part that fits 256 KiB
+  goes inline, and the whole history is written as `tend-history.md` in the
+  new program's folder for it to read. The note says so.
+- **Histories past what one read admits** (50,000 entries, or a program
+  file over 64 MiB) carry their most recent part: the note says how many
+  of the oldest entries or file lines could not be read, and names the old
+  program's own file that still holds all of it. Nothing is passed off as
+  whole.
+- **Resting conversations switch.** When the old program keeps the history
+  only inside itself (OpenCode, or a Codex rollout compressed after a week
+  idle), Tend revives it first so the history is never carried as empty.
+  If that revive fails (OpenCode cannot load the session because it is
+  gone from its database or held by your own `opencode`, or the old
+  program is not on this machine), the switch still happens: it carries
+  what Tend itself holds (the rows an earlier switch carried in), and the
+  note says, in the old program's own words, that the rest could not be
+  loaded and names the session where all of it still is. The only switches
+  refused are those of a conversation that is busy or waiting on an answer,
+  and a history Tend cannot read at all (a file outside the program's
+  permitted folders, a malformed page).
+- **Older conversations switch too.** A conversation recorded by an earlier
+  Tend is moved onto the current shape as it switches. Its working
+  directory is kept; its environment is kept except for what the old
+  program itself adds. When the old program is not on this machine, the
+  environment is kept whole and the note says so.
+- **Settings stay with their program.** A model or mode chosen for one
+  program is not carried to another.
+- **Leftovers.** The old program's folder in Tend's store is kept while the
+  conversation exists and removed when it is killed or deleted. Records a
+  program keeps in its own home (an OpenCode session row, a Claude Code
+  transcript) stay there: no provider offers a safe delete yet. That
+  clean-up is tracked as
+  [SDK-14](../../backlog/sdk-generality/issues/14-provider-record-cleanup.md).
+
+**Forking** from an earlier message uses the same carry: a new conversation
+opens with the history up to that message, the same stand-ins, and a note
+only when there is a caveat. The original is left as it was.
+
+## Permissions stay the program's
+
+Each program's approvals, permission requests and MCP servers' questions
+reach the card as Tend requests. Answer them from the desktop or the phone;
+the conversation's row shows it waiting, with the question, meanwhile. Tend never
+answers one for you and never turns a program's approvals off. A link in a
+request (a sign-in or consent page) opens only when you press *Open link*.
+Settings that apply from the next turn say so in their label, for example
+Codex's *Model (next turn)*.
+
+## Compared with T3 Code
+
+Brian named [T3 Code](https://github.com/pingdotgg/t3code) as the benchmark
+for this feature (2026-09-20), without copying its new-thread lock or its
+permission overrides. T3 Code's column is its README as read on 2026-09-23
+plus Brian's description; it was not run here.
+
+| Area | Tend | T3 Code |
+| --- | --- | --- |
+| Choosing a program | The Provider menu on any settled or resting conversation. A new conversation starts on the context's `agent`. | Chosen when a thread starts. |
+| Changing it mid-conversation | Yes, with the history carried and a note on the transcript. | No: the provider is locked once the thread starts. **Deliberate difference:** Tend has no new-thread lock. |
+| Availability | ready, installed, not signed in, not installed, unavailable, each with its reason as visible text. | Distinguishes a missing CLI from a missing login. |
+| Setup and sign-in feedback | The row says how to install or sign in, in the program's own commands. A spawn that cannot run says the same sentence. | README asks you to install and sign into at least one provider, with each one's login command. |
+| Model settings | The program's own settings, in its own words; per-turn settings labelled "(next turn)". | Model settings per thread. |
+| Permissions | The program's own requests and modes, relayed; Tend adds no mode of its own. | Its own "full access" and "supervised" modes over the provider's. **Deliberate difference:** Tend has no permission overrides. |
+| Errors | A refused switch or spawn names the reason on that one session; the rest of Tend is unaffected. | Shown per provider. |

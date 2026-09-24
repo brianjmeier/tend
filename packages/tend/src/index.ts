@@ -28,13 +28,20 @@ export type {
 } from "../../protocol/src/conversation-pages"
 export {
   CONVERSATION_DRAFT_MAX_BYTES,
+  CONVERSATION_PROGRAM_STATES,
   ICON_NAMES,
-  isFreeformOption,
+  QUESTION_KINDS,
   secretAskOf,
   secretAskPlaceholder,
   type AskKind,
+  type ConversationAnswer,
   type ConversationAsk,
+  type ConversationAskOption,
+  type ConversationProgramState,
+  type ConversationQuestion,
+  type ConversationQuestionAnswer,
   type IconName,
+  type QuestionKind,
   type SecretAsk,
 } from "../../protocol/src/wire-vocabulary"
 export type {
@@ -45,18 +52,7 @@ export type {
 } from "./action-schema"
 export * from "./handle"
 export * from "./catalogue"
-export {
-  local,
-  ssh,
-  type AgentProgram,
-  type AttachCommand,
-  type DaemonChannel,
-  type Machine,
-  type MachineDeclaration,
-  type RetirableTerminalSpawn,
-  type Terminal,
-  type TerminalSessionId,
-} from "./machines"
+export * from "./machines"
 export * from "./context-config"
 export {
   credentialDeclarationsOf,

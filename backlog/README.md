@@ -17,11 +17,11 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**117 open tickets of 131 ticket files** (recounted 2026-09-20 from the files: WC-09–11 added 2026-09-18, the eighteen Stations tickets ST-01–18 filed 2026-09-18/19; 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**132 open tickets of 151 ticket files** (recounted 2026-09-23 from each file's `Status:` line: 18 done, CH-09 and AG-02 built in PR #282; WC-01 excluded by Brian; the ten that read "built" await closing and count as open; AG-01 in progress in PR #282, no longer excluded since 2026-09-23; SDK-14, AG-02, CH-09 and LD-08 filed in PR #282). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
-proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) owns their coverage. AG-01 (non-Pi support) and WC-01 (mailbox capacity) are excluded by Brian.
+proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) owns their coverage. WC-01 (mailbox capacity) is excluded by Brian; AG-01 (non-Pi support) was, and is now in progress in PR #282.
 
 Use the [local issue conventions](../docs/agents/issue-tracker.md) and
 [triage labels](../docs/agents/triage-labels.md). New ideas become tickets here;
@@ -102,6 +102,7 @@ assumes, and the chat-surface arc as rankable tickets.
 | [LD-05 — Generalize the Mac/devbox roles the backlog assumes](launch-decoupling/issues/05-machine-roles.md) | research | ready-for-agent |
 | [LD-06 — Bring the chat-surface arc into the backlog](launch-decoupling/issues/06-chat-surface-tickets.md) | task | done |
 | [LD-07 — Drop the relay's browser page door](launch-decoupling/issues/07-drop-page-door.md) | task | needs-info |
+| [LD-08 — A daemon run from source writes a `tend` launcher that runs](launch-decoupling/issues/08-source-daemon-launcher.md) | bug | needs-triage |
 
 ## SDK generality
 
@@ -120,6 +121,7 @@ as code, from the 2026-09-10 SDK audit.
 | [SDK-07 — A validate read for context source](sdk-generality/issues/07-validate-read.md) | task | ready-for-agent |
 | [SDK-08 — A durable request from one context to another](sdk-generality/issues/08-inter-context-requests.md) | task | needs-triage |
 | [SDK-09 — Board-authoring verbs in the kit](sdk-generality/issues/09-board-authoring-verbs.md) | task | needs-triage |
+| [SDK-14 — Clean up the records a provider keeps after Tend is done with them](sdk-generality/issues/14-provider-record-cleanup.md) | task | needs-triage (deferred; PR #282) |
 
 ## Chat surface
 
@@ -135,6 +137,7 @@ as code, from the 2026-09-10 SDK audit.
 | [CH-05 — Floating chat windows](chat-surface/issues/05-floating-windows.md) | task | needs-triage |
 | [CH-06 — Remove a queued prompt](chat-surface/issues/06-queue-removal.md) | task | needs-info |
 | [CH-07 — Print a skill load as its own trace, not a file read](chat-surface/issues/07-skill-trace.md) | task | done |
+| [CH-09 — The sidebar "+" starts a conversation on a non-pi station](chat-surface/issues/09-station-plus-starts-conversation.md) | bug | done |
 
 ## Releases
 
@@ -241,7 +244,8 @@ tools and author guidance for humans and the Context Builder agent.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [AG-01 — Support a first agent program beyond Pi](cli-first-citizen/issues/01-first-non-pi-agent.md) | task | needs-triage (excluded) |
+| [AG-01 — Support a first agent program beyond Pi](cli-first-citizen/issues/01-first-non-pi-agent.md) | task | in-progress — PR #282 |
+| [AG-02 — Run the Workers station on any program the menu offers](cli-first-citizen/issues/02-workers-on-any-program.md) | task | done |
 
 ## Session sheets
 

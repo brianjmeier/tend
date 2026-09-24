@@ -338,6 +338,9 @@ export function Composer({
   textareaRef,
   modelOpen,
   levelOpen,
+  modelLabel,
+  levelLabel,
+  provider,
   onSend,
   onFollowUp,
   onStop,
@@ -380,6 +383,15 @@ export function Composer({
   readonly textareaRef?: Ref<HTMLTextAreaElement>
   readonly modelOpen?: boolean
   readonly levelOpen?: boolean
+  /** The program's own label for its model and effort settings, as the
+   *  presses' titles — "Model (next turn)" where a program applies a change
+   *  from the next turn on. Printed as given; "Model" / "Thinking" without. */
+  readonly modelLabel?: string
+  readonly levelLabel?: string
+  /** The program's control — its mark, opening the Provider menu — which
+   *  stands first in the line the model and effort presses complete:
+   *  [mark] [model] [effort] (Brian, 2026-09-23). */
+  readonly provider?: ReactNode
   readonly onSend?: () => void
   /** ⌘↵ while a run is live: queue the draft for after the turn (h3). */
   readonly onFollowUp?: () => void
@@ -450,7 +462,7 @@ export function Composer({
             </Press>
           )}
         </div>
-        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, onModel, onLevel, onMore }} /> : footer}
+        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
       </div>
     )
   }
@@ -480,13 +492,16 @@ export function Composer({
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} disabled={disabled} />
+          {provider}
           {model === "" ? null : (
-            <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
+            <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title={modelLabel ?? "Model"}>
               {model}
             </Press>
           )}
-          {level === "" ? null : (
-            <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking · ⌥↑ ⌥↓">
+          {level === "" ? null : onLevel === undefined ? (
+            <LevelFact level={level} {...(levelLabel === undefined ? {} : { label: levelLabel })} />
+          ) : (
+            <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title={`${levelLabel ?? "Thinking"} · ⌥↑ ⌥↓`}>
               {level}
             </Press>
           )}
@@ -512,7 +527,7 @@ export function Composer({
           )}
         </div>
       </div>
-      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, onModel, onLevel, onMore }} /> : footer}
+      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
     </div>
   )
 }
@@ -529,22 +544,50 @@ export type ComposerFooterProps = {
   readonly more?: ReactNode
   readonly modelOpen?: boolean
   readonly levelOpen?: boolean
+  /** The program's own labels for the model and effort presses (see
+   *  `Composer`); "Model" / "Thinking" without. */
+  readonly modelLabel?: string
+  readonly levelLabel?: string
+  /** The program's control, first in the phone's print line (see `Composer`). */
+  readonly provider?: ReactNode
   readonly onModel?: () => void
   readonly onLevel?: () => void
   readonly onMore?: () => void
 }
 
-export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, more, modelOpen, levelOpen, onModel, onLevel, onMore }: ComposerFooterProps) {
+/** The effort on the line when there is nothing to pick — a program that
+ *  takes it at launch and names it as a text fact (Claude Code's
+ *  `--effort`): the same place and size as the press, read, never pressed.
+ *  A press with nothing behind it would open an empty picker. */
+function LevelFact({ level, label, className }: { readonly level: string; readonly label?: string; readonly className?: string }) {
+  return (
+    <span className={cx("inline-flex h-6 items-center whitespace-nowrap rounded-press px-2 text-ui font-medium text-muted", className)} title={label ?? "Effort"} data-level-fact="">
+      {level}
+    </span>
+  )
+}
+
+export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, more, modelOpen, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }: ComposerFooterProps) {
   if (phone) return <>
         {bare ? <div className="h-2" /> : (
         <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
+          {/* [mark] [model] [effort] whole on one line, whatever the model
+              is called: the mark and the effort keep their boxes, the model
+              keeps its own up to a third of the line and a longer name ends
+              in an ellipsis inside it, and the facts take what is left —
+              wrapping onto the row's second mono line, as they always have
+              (a long name squeezed the mark and pushed the ⋯ off a 390px
+              phone before). */}
+          {provider}
           {model === "" ? null : (
-            <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
-              {model}
+            <Press kind="ghost" size="sm" onClick={onModel} className={cx("min-w-0 max-w-[33%] shrink-0", modelOpen && "bg-selected")} title={modelLabel ?? "Model"}>
+              <span className="min-w-0 truncate">{model}</span>
             </Press>
           )}
-          {level === "" ? null : (
-            <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking">
+          {level === "" ? null : onLevel === undefined ? (
+            <LevelFact level={level} className="shrink-0" {...(levelLabel === undefined ? {} : { label: levelLabel })} />
+          ) : (
+            <Press kind="ghost" size="sm" onClick={onLevel} className={cx("shrink-0", levelOpen && "bg-selected")} title={levelLabel ?? "Thinking"}>
               {level}
             </Press>
           )}

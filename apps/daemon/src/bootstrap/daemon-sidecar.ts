@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startContextHosting } from "../contexts/context-hosting"
+import { createProgramPreflight } from "../contexts/program-preflight"
 import { createContextLoadService } from "../contexts/context-load"
 import { answerContextHistory, createContextChangeLog } from "../contexts/context-change-log"
 import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
@@ -64,6 +65,7 @@ import {
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import {
   assertEmbeddedProgramAdapterSources,
+  createProgramAdapterPathPolicy,
   materializeProgramAdapters,
 } from "../agents/source"
 import { createConversationPager } from "../conversations/conversation-pages"
@@ -415,6 +417,13 @@ const boot = bootDaemonWithRollback({
       machineId,
       remoteContexts,
       changes: contextChanges,
+      /* The check searches the PATH every launch inherits and refuses the one
+         the launch policy refuses, so it never calls a launch healthy that the
+         spawn will turn away. */
+      programs: createProgramPreflight({
+        path: process.env.PATH,
+        launchPath: createProgramAdapterPathPolicy(programAdapters.binDirectory),
+      }),
       loadContext: (contextId, input, lease, actor) => {
         if (publicationOrigin) return publicationOrigin.load(contextId, input, lease, actor)
         if (!contextLoads) return Promise.reject(new Error("Context loading is unavailable during startup."))

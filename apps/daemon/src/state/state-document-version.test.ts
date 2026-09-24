@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
+import { GLANCE_LINE_MAX } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
+  CONVERSATION_RETIRED_MAX, TRANSCRIPT_MAX_ROWS, TRANSCRIPT_MAX_BYTES,
   emptyStateDocument,
+  type ConfiguredLaunchSessionRecord,
+  type RawLaunchSessionRecord,
   type SessionRecord,
   type StateDocument,
 } from "./state-document"
@@ -19,7 +23,7 @@ const NOW = Date.parse("2026-09-03T12:00:00Z")
 const BUILD = "0.0.1-alpha.16"
 const restore = (raw: unknown) => restoreStateDocument(raw, { now: NOW, buildId: BUILD })
 
-const session = (id: string, extra: Partial<SessionRecord> = {}): SessionRecord => ({
+const session = (id: string, extra: Partial<RawLaunchSessionRecord> = {}): RawLaunchSessionRecord => ({
   id,
   displayName: id,
   alive: true,
@@ -29,6 +33,21 @@ const session = (id: string, extra: Partial<SessionRecord> = {}): SessionRecord 
   token: `tok-${id}`,
   launch: { executable: "pi" },
   card: { context: null, agent: null },
+  ...extra,
+})
+
+const configuredSession = (
+  id: string,
+  extra: Partial<ConfiguredLaunchSessionRecord> = {},
+): ConfiguredLaunchSessionRecord => ({
+  ...session(id),
+  launch: { kind: "configured-agent" },
+  run: {
+    kind: "conversation",
+    program: "pi",
+    stateDir: `/state/conversations/${id}`,
+    summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
+  },
   ...extra,
 })
 
@@ -75,7 +94,9 @@ describe("version 0 → 1: the oldest supported document", () => {
     const restored = restore(unversioned(documentOf([])))
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBeUndefined()
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2, 3])
+    expect(restored.migrations.map((step) => step.from)).toEqual(
+      Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
+    )
   })
 
   test("a record from before the clocks is stamped with its first sighting; a stamped one is left alone", () => {
@@ -162,7 +183,7 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
     )
-    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2, 3])
+    expect(restored.migrations.map((step) => step.from)).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(restored.document.invocations).toEqual({
       [stamped]: { outcome: "error", message: "no" },
       ok: { outcome: "result", result: { sessionId: "s" } },
@@ -192,7 +213,7 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
 
   test("the record and every context's rows are dropped; everything else restores exactly", () => {
     const restored = restore(withFeed())
-    expect(restored.migrations.map((step) => step.from)).toEqual([2, 3])
+    expect(restored.migrations.map((step) => step.from)).toEqual([2, 3, 4, 5, 6, 7])
     expect(restored.document).not.toHaveProperty("inbox")
     expect(restored.document.contexts[0]).not.toHaveProperty("inboxItems")
     expect(restored.document).toEqual(documentOf([]))
@@ -258,7 +279,9 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
     expect((raw.contexts as Record<string, unknown>[]).some((context) => Object.hasOwn(context, "inboxItems"))).toBe(true)
     const restored = restore(raw)
     expect(restored.schemaVersion).toBe(0)
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2, 3])
+    expect(restored.migrations.map((step) => step.from)).toEqual(
+      Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
+    )
     expect(restored.document).not.toHaveProperty("inbox")
     expect(restored.document.contexts.map((context) => context.id)).toEqual((raw.contexts as Array<{ id: string }>).map((context) => context.id))
     for (const context of restored.document.contexts) expect(context).not.toHaveProperty("inboxItems")
@@ -266,13 +289,13 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
 })
 
 describe("version 3 → 4: requests arrive, none standing", () => {
-  test("a version-3 file (the fixture main wrote) gains an empty request list and nothing else", async () => {
+  test("a version-3 file (the fixture main wrote) gains an empty request list through every later no-op rung", async () => {
     const raw = JSON.parse(await readFile(join(import.meta.dir, "fixtures", "v3-before-requests.json"), "utf8")) as Record<string, unknown>
     expect(raw.schemaVersion).toBe(3)
     expect(raw).not.toHaveProperty("requests")
     const restored = restore(raw)
     expect(restored.schemaVersion).toBe(3)
-    expect(restored.migrations.map((step) => step.from)).toEqual([3])
+    expect(restored.migrations.map((step) => step.from)).toEqual([3, 4, 5, 6, 7])
     expect(restored.document.requests).toEqual([])
     const { schemaVersion: _version, buildId: _build, ...document } = raw
     expect(restored.document).toEqual({ ...(document as unknown as StateDocument), requests: [] })
@@ -332,6 +355,231 @@ describe("version 3 → 4: requests arrive, none standing", () => {
   test("the list is one total order: a repeated id or a revision out of order is refused", () => {
     expect(() => restore(withRequests([request, { ...request, openedRevision: 6 }]))).toThrow(/the request "req-1" is recorded twice/)
     expect(() => restore(withRequests([{ ...request, openedRevision: 6 }, { ...request, id: "req-2", openedRevision: 5 }]))).toThrow(/requests are not in ascending openedRevision order/)
+  })
+})
+
+
+describe("version 4 → 5: an ask's options carry the program's exact value (R10)", () => {
+  const atLimit = "l".repeat(GLANCE_LINE_MAX)
+  const labels = { requestId: "r1", kind: "select", options: ["dashboard-only", "shared", atLimit], allowFreeform: true }
+  const summary = { status: "waiting" as const, revision: 4, epoch: 1, pendingRequests: 1, question: "Which scope?", ask: labels }
+  const askless = { status: "idle" as const, revision: 2, epoch: 1, pendingRequests: 0 }
+  const talk = (recordSummary: Record<string, unknown>, extra: Partial<RawLaunchSessionRecord> = {}): RawLaunchSessionRecord =>
+    session("talk", {
+      run: { kind: "conversation", program: "pi", stateDir: "/state/conversations/talk", summary: recordSummary as never },
+      ...extra,
+    })
+  const atVersion4 = (document: StateDocument): Record<string, unknown> => ({
+    ...JSON.parse(encodeStateDocumentFile(document, "0.0.1-alpha.16")),
+    schemaVersion: 4,
+  })
+  const askOf = (record: SessionRecord | undefined): unknown => {
+    if (record === undefined) return undefined
+    const run = record.run
+    if (run === undefined) return undefined
+    if (run.kind !== "conversation") return undefined
+    return run.summary.ask
+  }
+
+  test("a record and its archive keep every fact but the labels, and the desk opens with no ask", () => {
+    const live = session("talk", {
+      run: {
+        kind: "conversation",
+        program: "pi",
+        stateDir: "/state/conversations/talk",
+        summary: summary as never,
+        draft: "half a sentence",
+      },
+      parentId: "parent",
+    })
+    const shelved = talk(summary, { id: "shelved", lastActiveAt: "2026-09-03T11:00:00.000Z" })
+    const terminal = session("plain")
+    const restored = restore(atVersion4({
+      ...documentOf([live, terminal]),
+      archived: [{ contextId: "workers", session: shelved }],
+    }))
+    expect(restored.migrations.map((step) => step.from)).toEqual([4, 5, 6, 7])
+    expect(restored.schemaVersion).toBe(4)
+    const askWithoutLabels = { requestId: "r1", kind: "select" as const, allowFreeform: true }
+    expect(restored.document.contexts[0]!.sessions[0]!.run).toEqual({
+      kind: "conversation",
+      program: "pi",
+      stateDir: "/state/conversations/talk",
+      summary: { ...summary, ask: askWithoutLabels },
+      draft: "half a sentence",
+    })
+    expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ parentId: "parent" })
+    expect(restored.document.archived[0]!.session).toMatchObject({ id: "shelved", lastActiveAt: "2026-09-03T11:00:00.000Z" })
+    expect(askOf(restored.document.archived[0]!.session)).toEqual(askWithoutLabels)
+    expect(restored.document.contexts[0]!.sessions[1]).toEqual(terminal)
+    expect(askOf(restored.document.contexts[0]!.sessions[1])).toBeUndefined()
+  })
+
+  test("a label at the glance's old line is an old label and drops; one character more is corruption the strict decoder refuses, live and archived alike", () => {
+    const old = { ...summary, ask: { ...labels, options: [atLimit, ""] } }
+    const restored = restore(atVersion4({
+      ...documentOf([talk(old)]),
+      archived: [{ contextId: "workers", session: talk(old, { id: "shelved" }) }],
+    }))
+    const askWithoutLabels = { requestId: "r1", kind: "select" as const, allowFreeform: true }
+    expect(askOf(restored.document.contexts[0]!.sessions[0])).toEqual(askWithoutLabels)
+    expect(askOf(restored.document.archived[0]!.session)).toEqual(askWithoutLabels)
+    const over = { ...summary, ask: { ...labels, options: [`${atLimit}l`] } }
+    expect(() => restore(atVersion4(documentOf([talk(over)])))).toThrow(/options\[0\]/)
+    expect(() => restore(atVersion4({
+      ...documentOf([]),
+      archived: [{ contextId: "workers", session: talk(over, { id: "shelved" }) }],
+    }))).toThrow(/options\[0\]/)
+  })
+
+  test("what the rung lifts is written current and reopens with no rung to climb", () => {
+    const once = restore(atVersion4(documentOf([talk(summary)]))).document
+    const file = JSON.parse(encodeStateDocumentFile(once, BUILD))
+    expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
+    const again = restore(file)
+    expect(again.migrations).toEqual([])
+    expect(again.document).toEqual(once)
+  })
+
+  test("options already records, an empty list, and no ask are left for the decoder", () => {
+    const records = { requestId: "r2", kind: "select", options: [{ value: "a", label: "a" }], allowFreeform: false }
+    const empty = { requestId: "r3", kind: "permission", options: [] }
+    const words = { requestId: "r4", kind: "text" }
+    const restored = restore(atVersion4(documentOf([
+      talk({ ...summary, ask: records }, { id: "a" }),
+      talk({ ...summary, ask: empty }, { id: "b" }),
+      talk({ ...summary, ask: words }, { id: "c" }),
+      talk(askless, { id: "d" }),
+    ])))
+    const sessions = restored.document.contexts[0]!.sessions
+    expect(askOf(sessions[0])).toEqual(records)
+    expect(askOf(sessions[1])).toEqual(empty)
+    expect(askOf(sessions[2])).toEqual(words)
+    expect(askOf(sessions[3])).toBeUndefined()
+    expect(sessions[3]!.run).toEqual({ kind: "conversation", program: "pi", stateDir: "/state/conversations/talk", summary: askless })
+  })
+
+  test("a mixed list, a non-list, and labels on a kind that never carried them are refusals, not sanitized", () => {
+    const at = (ask: Record<string, unknown>) => atVersion4(documentOf([talk({ ...summary, ask })]))
+    expect(() => restore(at({ requestId: "r1", kind: "select", options: ["a", { value: "b", label: "b" }] }))).toThrow(/options\[0\]/)
+    expect(() => restore(at({ requestId: "r1", kind: "select", options: "a" }))).toThrow(/options must be an array/)
+    expect(() => restore(at({ requestId: "r1", kind: "text", options: ["a"] }))).toThrow(/options ride a select or a permission alone/)
+  })
+
+  test("at the current schema bare labels are corruption: no rung runs, the decoder refuses", () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([talk(summary)]), BUILD))
+    expect(raw.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
+    expect(() => restore(raw)).toThrow(/options\[0\]/)
+  })
+})
+
+describe("version 5 → 6: conversations record only authored launch overrides", () => {
+  const atVersion5 = (document: StateDocument): Record<string, unknown> => ({
+    ...JSON.parse(encodeStateDocumentFile(document, "0.0.1-alpha.16")),
+    schemaVersion: 5,
+  })
+  const legacy = session("talk", {
+    run: {
+      kind: "conversation",
+      program: "pi",
+      stateDir: "/state/conversations/talk",
+      summary: { status: "exited", revision: 2, epoch: 1, pendingRequests: 0 },
+      resume: { sessionFile: "session.jsonl" },
+      draft: "half a sentence",
+    },
+    launch: { executable: "/usr/bin/pi", args: ["--mode", "rpc", "--session", "/state/conversations/talk/session.jsonl"], env: { PROGRAM_HOME: "/state/conversations/talk/home" } },
+  })
+
+  test("the rung rewrites nothing: a legacy record keeps its raw launch bytes and every other fact", () => {
+    const restored = restore(atVersion5(documentOf([legacy])))
+    expect(restored.migrations.map((step) => step.from)).toEqual([5, 6, 7])
+    expect(restored.schemaVersion).toBe(5)
+    const record = restored.document.contexts[0]!.sessions[0]!
+    /* The launch is the same object bytes: no `kind` was manufactured and no
+       recorded environment was reinterpreted or stripped. */
+    expect(JSON.parse(JSON.stringify(record.launch))).toEqual({
+      executable: "/usr/bin/pi",
+      args: ["--mode", "rpc", "--session", "/state/conversations/talk/session.jsonl"],
+      env: { PROGRAM_HOME: "/state/conversations/talk/home" },
+    })
+    expect(record.run).toMatchObject({ stateDir: "/state/conversations/talk", resume: { sessionFile: "session.jsonl" }, draft: "half a sentence" })
+  })
+
+  test("a document written at the new schema with a configured launch reopens with no rung to climb", () => {
+    const configured = configuredSession("talk", {
+      run: { kind: "conversation", program: "pi", stateDir: "/state/conversations/talk", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" }, draft: "kept" },
+      launch: { kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } },
+    })
+    const file = JSON.parse(encodeStateDocumentFile({
+      ...documentOf([configured]),
+      archived: [{ contextId: "workers", session: { ...configured, id: "shelved" } }],
+    }, BUILD))
+    expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
+    const again = restore(file)
+    expect(again.migrations).toEqual([])
+    /* The variant, the resume, the draft and the history facts all survive
+       the durable document and the archive whole. */
+    expect(again.document.contexts[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
+    expect(again.document.contexts[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
+    expect(again.document.archived[0]!.session.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
+    expect(again.document.archived[0]!.session.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
+  })
+})
+
+describe("version 6 → 7: conversations record the read roots captured at spawn or revive", () => {
+  test("the rung adds nothing: a document written before the authority has no grant", () => {
+    const legacy = configuredSession("talk", {
+      run: {
+        kind: "conversation",
+        program: "pi",
+        stateDir: "/state/conversations/talk",
+        summary: { status: "exited", revision: 2, epoch: 1, pendingRequests: 0 },
+        resume: { sessionFile: "session.jsonl" },
+        draft: "kept",
+      },
+      launch: { kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } },
+    })
+    const raw = {
+      ...JSON.parse(encodeStateDocumentFile(documentOf([legacy]), BUILD)),
+      schemaVersion: 6,
+    }
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual([6, 7])
+    expect(restored.schemaVersion).toBe(6)
+    expect(restored.document.contexts[0]!.sessions[0]!.run).not.toHaveProperty("transcriptAccess")
+    expect(restored.document.contexts[0]!.sessions[0]!.run).toMatchObject({ resume: { sessionFile: "session.jsonl" }, draft: "kept" })
+  })
+
+  test("a grant written at the current schema reopens whole with no rung to climb", () => {
+    const granted = configuredSession("talk", {
+      run: {
+        kind: "conversation",
+        program: "pi",
+        stateDir: "/state/conversations/talk",
+        summary: { status: "exited", revision: 2, epoch: 3, pendingRequests: 0 },
+        transcriptAccess: {
+          epoch: 3,
+          roots: [
+            { kind: "owned", relative: "logs" },
+            { kind: "external", anchor: "/Users/x/.provider", device: "16777232", inode: "987", relative: "projects/slug" },
+          ],
+        },
+      },
+      launch: { kind: "configured-agent" },
+    })
+    const file = JSON.parse(encodeStateDocumentFile(documentOf([granted]), BUILD))
+    expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
+    const again = restore(file)
+    expect(again.migrations).toEqual([])
+    expect(again.document.contexts[0]!.sessions[0]!.run).toMatchObject({
+      transcriptAccess: {
+        epoch: 3,
+        roots: [
+          { kind: "owned", relative: "logs" },
+          { kind: "external", anchor: "/Users/x/.provider", device: "16777232", inode: "987", relative: "projects/slug" },
+        ],
+      },
+    })
   })
 })
 
@@ -402,12 +650,13 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17" })
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBe("0.0.1-alpha.16")
-    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1, 2, 3])
+    expect(restored.migrations.map((step) => step.from)).toEqual(
+      Array.from({ length: STATE_DOCUMENT_SCHEMA_VERSION }, (_, index) => index),
+    )
     expect(restored.document).not.toHaveProperty("writerBuild")
     expect(restored.document.revision).toBe(42)
     expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
-    /* Its empty Inbox record goes with the 2 → 3 rung, the 3 → 4 rung adds
-       the empty request list, and the rest is whole. */
+    /* Its empty Inbox record goes with the 2 → 3 rung; the rest is whole. */
     expect(raw).toHaveProperty("inbox")
     const { writerBuild: _stamp, inbox: _inbox, ...document } = raw
     expect(restored.document).toEqual({ ...(document as unknown as StateDocument), requests: [] })
@@ -468,5 +717,69 @@ describe("the envelope is checked as strictly as the document", () => {
   test("anything but an object is refused before the ladder", () => {
     expect(() => restore(null)).toThrow(/must be an object/)
     expect(() => restore([])).toThrow(/must be an object/)
+  })
+})
+
+describe("version 8: a switched conversation's handoff round-trips", () => {
+  const NONCE = "0123456789abcdef0123456789abcdef"
+  const switched = (handoff: unknown): SessionRecord =>
+    configuredSession("s", {
+      run: {
+        kind: "conversation",
+        program: "fake-b",
+        stateDir: "/state/conversations/s",
+        summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 },
+        handoff,
+      } as never,
+    })
+
+  const DIGEST = "a".repeat(64)
+  const fileRef = (fields: Record<string, unknown> = {}) => ({ file: "tend-handoff.json", sha256: DIGEST, rows: 2, bytes: 180, ...fields })
+  const restoreSwitched = (handoff: unknown) =>
+    restore({ ...unversioned(documentOf([switched(handoff)])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
+
+  test("the source program, envelope nonce, the carried rows' file reference and lifecycle survive encode and restore", () => {
+    const handoff = { lifecycle: "pending" as const, from: "fake-a", nonce: NONCE, prefix: fileRef() }
+    const document = documentOf([switched(handoff)])
+    const encoded = encodeStateDocumentFile(document, BUILD)
+    const restored = restore(JSON.parse(encoded))
+    const run = restored.document.contexts[0]!.sessions[0]!.run
+    expect(run).toMatchObject({ program: "fake-b", handoff })
+    /* The rows never ride the document: only their file's name and pins do. */
+    expect(encoded).not.toContain("first attempt")
+  })
+
+  test("the largest carry a transcript read admits is a valid reference, and nothing past it", () => {
+    expect(() => restoreSwitched({ lifecycle: "sent", from: "fake-a", nonce: NONCE, prefix: fileRef({ rows: TRANSCRIPT_MAX_ROWS, bytes: TRANSCRIPT_MAX_BYTES }) })).not.toThrow()
+    expect(() => restoreSwitched({ lifecycle: "sent", from: "fake-a", nonce: NONCE, prefix: fileRef({ rows: TRANSCRIPT_MAX_ROWS + 1 }) })).toThrow(/prefix\.rows keeps at most/)
+    expect(() => restoreSwitched({ lifecycle: "sent", from: "fake-a", nonce: NONCE, prefix: fileRef({ bytes: TRANSCRIPT_MAX_BYTES + 1 }) })).toThrow(/prefix\.bytes keeps at most/)
+  })
+
+  test("an unknown lifecycle, a misshapen nonce, an inline prefix, a malformed file reference or a bad digest is refused", () => {
+    expect(() => restoreSwitched({ lifecycle: "lost", from: "fake-a", nonce: NONCE, prefix: fileRef() })).toThrow(/handoff\.lifecycle must be/)
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: "NOT-A-NONCE", prefix: fileRef() })).toThrow(/handoff\.nonce must be/)
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", prefix: fileRef() })).toThrow(/handoff/)
+    /* The first draft's inline rows are the shape of no released build. */
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: [{ item: { role: "user", parts: [] } }] })).toThrow(/prefix must name the file/)
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: fileRef({ file: "../escape.json" }) })).toThrow(/prefix\.file must be a plain filename/)
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: fileRef({ file: "nested/tend-handoff.json" }) })).toThrow(/prefix\.file must be a plain filename/)
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: fileRef({ sha256: "not-a-digest" }) })).toThrow(/prefix\.sha256 must be/)
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: fileRef({ rows: -1 }) })).toThrow(/prefix\.rows/)
+    expect(() => restoreSwitched({ lifecycle: "pending", from: "fake-a", nonce: NONCE, prefix: { ...fileRef(), extra: true } })).toThrow(/prefix/)
+  })
+
+  const withRetired = (retired: unknown) =>
+    restore({ ...unversioned(documentOf([configuredSession("s", {
+      run: { kind: "conversation", program: "fake-b", stateDir: "/state/conversations/s-0123456789ab", summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 }, retired } as never,
+    })])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
+
+  test("the directories earlier programs kept round-trip in order, bounded; an empty, overlong or non-path list is refused", () => {
+    const retired = ["/state/conversations/s", "/state/conversations/s-aaaaaaaaaaaa"]
+    expect(withRetired(retired).document.contexts[0]!.sessions[0]!.run).toMatchObject({ retired })
+    expect(() => withRetired(Array.from({ length: CONVERSATION_RETIRED_MAX }, (_, index) => `/state/conversations/s-${String(index)}`))).not.toThrow()
+    expect(() => withRetired(Array.from({ length: CONVERSATION_RETIRED_MAX + 1 }, (_, index) => `/state/conversations/s-${String(index)}`))).toThrow(/retired must hold between 1 and 16 paths/)
+    expect(() => withRetired([])).toThrow(/retired must hold/)
+    expect(() => withRetired([""])).toThrow(/retired\[0\] must not be empty/)
+    expect(() => withRetired([7])).toThrow(/retired\[0\]/)
   })
 })

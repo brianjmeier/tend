@@ -1,12 +1,18 @@
 import { expect, test } from "bun:test"
 import { createConversationPager } from "./conversation-pages"
-import { initialConversationState } from "./conversation-state"
+import { initialConversationState, withItems, type ConversationRow } from "./conversation-state"
 import { createChatController } from "../../../../packages/renderer/src/chat/chat-session"
 import type { TendChatPort } from "../../../../packages/protocol/src/client"
+import type { ConversationItem } from "../../../../packages/tend/src/index"
 
-const world = (messages: unknown[]) => {
+const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
+const agent = (...parts: ConversationItem["parts"]): ConversationItem => ({ role: "agent", parts })
+const result = (callId: string, output: string): ConversationItem => ({ role: "tool", parts: [{ kind: "tool", callId, name: "read", state: "done", output }] })
+const rowsOf = (items: readonly ConversationItem[]): ConversationRow[] => items.map((item, index) => ({ item, cursor: `id-${index}` }))
+
+const world = (items: ConversationItem[]) => {
   const pager = createConversationPager()
-  const state = { ...initialConversationState(1), revision: 1, messages, messageEntryIds: messages.map((_, index) => `id-${index}`) }
+  const state = { ...withItems(initialConversationState(1), rowsOf(items)), revision: 1 }
   const port: TendChatPort = {
     subscribe: (_id, handlers) => {
       handlers.onLine({ kind: "hello", epoch: 1 })
@@ -15,20 +21,21 @@ const world = (messages: unknown[]) => {
     },
     transcript: async (_id, query) => {
       const answer = pager.read("s", state, query)
-      return "kind" in answer ? answer : { ...answer, held: true, items: answer.messages }
+      return "kind" in answer ? answer : { ...answer, held: true }
     },
     prompt: async () => {}, draft: async () => {}, fork: async () => ({ cancelled: true, text: "" }),
-    abort: async () => {}, respond: async () => {}, configure: async () => {}, agentInfo: async () => ({}),
+    abort: async () => {}, respond: async () => {}, configure: async () => {},
+    programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
   const controller = createChatController(port, "s", { schedule: run => run() })
   return { controller, close: () => { controller.stop(); pager.close() } }
 }
 
-test("a result remains readable when its assistant is deferred by the real pager", () => {
+test("a result remains readable when its agent turn is deferred by the real pager", () => {
   const w = world([
-    { role: "user", content: "run" },
-    { role: "assistant", content: [{ type: "text", text: "x".repeat(9000) }, { type: "toolCall", id: "tool-1", name: "read", arguments: {} }] },
-    { role: "toolResult", toolCallId: "tool-1", content: [{ type: "text", text: "IMPORTANT_RESULT" }] },
+    user("run"),
+    agent({ kind: "text", text: "x".repeat(9000) }, { kind: "tool", callId: "tool-1", name: "read", state: "running", input: {} }),
+    result("tool-1", "IMPORTANT_RESULT"),
   ])
   try { expect(JSON.stringify(w.controller.getModel().entries)).toContain("IMPORTANT_RESULT") }
   finally { w.close() }
@@ -36,9 +43,9 @@ test("a result remains readable when its assistant is deferred by the real pager
 
 test("results outside their owner's page remain readable and reconcile once when the owner loads", async () => {
   const w = world([
-    { role: "user", content: "run" },
-    { role: "assistant", content: [{ type: "toolCall", id: "tool-1", name: "read", arguments: {} }] },
-    ...Array.from({ length: 350 }, (_, index) => ({ role: "toolResult", toolCallId: index === 349 ? "tool-1" : `other-${index}`, content: [{ type: "text", text: index === 349 ? "IMPORTANT_RESULT" : `result-${index}` }] })),
+    user("run"),
+    agent({ kind: "tool", callId: "tool-1", name: "read", state: "running", input: {} }),
+    ...Array.from({ length: 350 }, (_, index) => result(index === 349 ? "tool-1" : `other-${index}`, index === 349 ? "IMPORTANT_RESULT" : `result-${index}`)),
   ])
   try {
     const before = w.controller.getModel().entries
@@ -64,7 +71,7 @@ const spoken = `I think we should list the tickets that I have in progress and g
 
 const live = () => {
   const pager = createConversationPager()
-  const state = { ...initialConversationState(1), revision: 1, messages: [] as unknown[], messageEntryIds: [] as Array<string | null> }
+  const state = { ...withItems(initialConversationState(1), []), revision: 1 }
   let emit!: (line: Parameters<Parameters<TendChatPort["subscribe"]>[1]["onLine"]>[0]) => void
   const sent: string[] = []
   const port: TendChatPort = {
@@ -76,21 +83,21 @@ const live = () => {
     },
     transcript: async (_id, query) => {
       const answer = pager.read("s", state, query)
-      return "kind" in answer ? answer : { ...answer, held: true, items: answer.messages }
+      return "kind" in answer ? answer : { ...answer, held: true }
     },
     prompt: async (_id, message) => { sent.push(String(message)) },
     draft: async () => {}, fork: async () => ({ cancelled: true, text: "" }),
-    abort: async () => {}, respond: async () => {}, configure: async () => {}, agentInfo: async () => ({}),
+    abort: async () => {}, respond: async () => {}, configure: async () => {},
+    programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
   const controller = createChatController(port, "s", { schedule: run => run() })
-  const publish = (messages: unknown[], revision: number, status: string) => {
-    state.messages = messages
-    state.messageEntryIds = messages.map((_, index) => `id-${index}`)
+  const publish = (items: ConversationItem[], revision: number, status: string) => {
+    state.items = items.map(item => ({ item }))
     state.revision = revision
     state.status = status as typeof state.status
     emit({ kind: "snapshot", state: pager.snapshot("s", state) })
   }
-  return { controller, pager, sent, publish, progress: (revision: number, event: unknown) => emit({ kind: "progress", revision, event: pager.progress(event) }), close: () => { controller.stop(); pager.close() } }
+  return { controller, pager, sent, publish, progress: (revision: number, item: ConversationItem) => emit({ kind: "progress", revision, event: pager.progress({ kind: "item", item }) }), close: () => { controller.stop(); pager.close() } }
 }
 
 test("a board-attached prompt lands once, in its own words, without stopping the live paint", async () => {
@@ -98,10 +105,10 @@ test("a board-attached prompt lands once, in its own words, without stopping the
   try {
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
     expect(w.sent).toHaveLength(1)
-    const user = { role: "user", content: [{ type: "text", text: spoken }] }
-    const assistant = { role: "assistant", content: [{ type: "text", text: "Pulling your tickets." }] }
-    w.progress(2, { type: "message_end", message: user })
-    w.publish([user, assistant], 3, "running")
+    const turn = user(spoken)
+    const answer = agent({ kind: "text", text: "Pulling your tickets." })
+    w.progress(2, turn)
+    w.publish([turn, answer], 3, "running")
 
     const running = w.controller.getModel()
     // Bug 4: the prompt's own size never costs the answer its live paint.
@@ -125,7 +132,7 @@ test("a board-attached prompt lands once, in its own words, without stopping the
     expect(whole?.kind === "user" ? whole.omitted : undefined).toBeNull()
     expect(w.controller.getModel().contentRefs).toEqual({})
 
-    w.publish([user, assistant], 4, "idle")
+    w.publish([turn, answer], 4, "idle")
     const settled = w.controller.getModel()
     expect(settled.entries.filter(entry => entry.kind === "user")).toHaveLength(1)
     expect(settled.interrupted).toBe(false)
@@ -144,9 +151,9 @@ test("a turn carried whole by a snapshot and shaped in its event is one occurren
   try {
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
-    const user = { role: "user", content: [{ type: "text", text: borderline }] }
-    w.progress(2, { type: "message_end", message: user })
-    w.publish([user], 3, "running")
+    const turn = user(borderline)
+    w.progress(2, turn)
+    w.publish([turn], 3, "running")
     const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
     // One authoritative occurrence releases one send; the other is still in hand.
     expect(rows.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(1)
@@ -159,9 +166,9 @@ test("a turn carried whole by a snapshot and shaped in its event is one occurren
   try {
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
-    const user = { role: "user", content: [{ type: "text", text: borderline }] }
-    w.publish([user], 2, "running")
-    w.progress(3, { type: "message_end", message: user })
+    const turn = user(borderline)
+    w.publish([turn], 2, "running")
+    w.progress(3, turn)
     const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
     expect(rows.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(1)
     expect(rows).toHaveLength(2)
@@ -179,10 +186,8 @@ test("an enriched prompt claims the send that carried the file, not the plain on
       attachments: [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }],
     })
     const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
-    w.publish([{ role: "user", content: [
-      { type: "text", text: enriched },
-      { type: "image", mimeType: "image/png", data: "A".repeat(12000) },
-    ] }], 2, "running")
+    const withImage: ConversationItem = { role: "user", parts: [{ kind: "text", text: enriched }, { kind: "image", mimeType: "image/png" }], detail: { data: "A".repeat(12000) } }
+    w.publish([withImage], 2, "running")
     const held = w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)
     /* Both say the same words, so the words cannot tell them apart: the one
        still in hand must be the plain send, carrying no image. */
@@ -190,10 +195,7 @@ test("an enriched prompt claims the send that carried the file, not the plain on
     expect(held[0]!.kind === "user" && held[0]!.imageCount).toBe(0)
     /* …and the plain send is released by its own occurrence, arriving after
        the attachment's: nothing is left in hand and neither was double-counted. */
-    w.publish([
-      { role: "user", content: [{ type: "text", text: enriched }, { type: "image", mimeType: "image/png", data: "A".repeat(12000) }] },
-      { role: "user", content: [{ type: "text", text: words }] },
-    ], 3, "running")
+    w.publish([withImage, user(words)], 3, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
   } finally { w.close() }
@@ -211,15 +213,12 @@ test("a long plain prompt is not released by a file send that carried the same w
     })
     const enriched = `${words}\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /tmp/notes.txt]`
     // The file send's own message is observed first; the plain one is still out.
-    w.publish([{ role: "user", content: [{ type: "text", text: enriched }] }], 2, "running")
+    w.publish([user(enriched)], 2, "running")
     const held = w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)
     expect(held).toHaveLength(1)
     // The one still in hand is the plain send: it names no attached file.
     expect(held[0]!.kind === "user" ? held[0]!.attachmentNames ?? [] : ["?"]).toEqual([])
-    w.publish([
-      { role: "user", content: [{ type: "text", text: enriched }] },
-      { role: "user", content: [{ type: "text", text: words }] },
-    ], 3, "running")
+    w.publish([user(enriched), user(words)], 3, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
   } finally { w.close() }
 })
@@ -233,10 +232,10 @@ test("a long prompt that carried a file is released by the hand that sent it", a
       message: words,
       attachments: [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }],
     })
-    /* What the daemon actually sends pi: the words, then Tend's own manifest
-       (conversation-host.ts). The page carries only the head of that. */
+    /* What the daemon actually sends the program: the words, then Tend's own
+       manifest (conversation-host.ts). The page carries only the head of that. */
     const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
-    w.publish([{ role: "user", content: [{ type: "text", text: enriched }] }], 2, "running")
+    w.publish([user(enriched)], 2, "running")
     const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
     expect(rows).toHaveLength(1)
     // Confirmed, not stranded: no local copy of the prompt is left in hand.
@@ -255,16 +254,15 @@ test("two long prompts that open alike are two messages, and each releases only 
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: second, attachments: [] })
     /* The page carries only the head both share; the witness beside it is
        what tells them apart. */
-    const message = (text: string) => ({ role: "user", content: [{ type: "text", text }] })
-    w.publish([message(second)], 2, "running")
+    w.publish([user(second)], 2, "running")
     const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
-    expect(rows).toHaveLength(2)
-    // The confirmed row is the second; the first is still in hand, unreleased.
     const held = rows.filter(entry => entry.kind === "user" && entry.local === true)
+    expect(rows).toHaveLength(2)
     expect(held).toHaveLength(1)
     expect(held[0]!.kind === "user" && held[0]!.text.endsWith("FIRST")).toBe(true)
-    w.publish([message(second), message(first)], 3, "running")
+    w.publish([user(second), user(first)], 3, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
+    expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
   } finally { w.close() }
 })
 
@@ -273,12 +271,13 @@ test("two identical oversized sends stay two rows, and each releases its own cus
   try {
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
     await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
-    const user = { role: "user", content: [{ type: "text", text: spoken }] }
     expect(w.sent).toHaveLength(2)
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
-    w.publish([user], 2, "running")
+    /* The page carries only the head the two copies share; the fingerprint
+       witness beside each row is the sole thing that tells them apart. */
+    w.publish([user(spoken)], 2, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
-    w.publish([user, user], 3, "running")
+    w.publish([user(spoken), user(spoken)], 3, "running")
     const entries = w.controller.getModel().entries.filter(entry => entry.kind === "user")
     expect(entries).toHaveLength(2)
     expect(entries.every(entry => entry.kind === "user" && entry.local === false)).toBe(true)

@@ -7,28 +7,23 @@ import { Press, StateWord } from "./primitives"
 import { readWidgetHeading, readWidgetLine, type WidgetLine } from "./widget-lines"
 
 export type ConversationIdentity = { readonly sessionId: string; readonly epoch: number | null }
-export type ConversationStats = {
-  readonly contextTokens: number | null
-  readonly contextWindow: number | null
-  readonly contextPercent: number | null
-  readonly cost: number | null
-  readonly cacheHitPercent: number | null
-}
-export type ConversationModelIdentity = {
-  readonly provider: string | null
-  readonly id: string | null
-  readonly name: string | null
-}
+/** One fact the program chose to show, in its own words. */
+export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
 export type ConversationFooterProps = ConversationIdentity & ComposerFooterProps & {
-  /** Literal supplied identity; never inferred from a shortened display name. */
-  readonly modelIdentity: ConversationModelIdentity | null
-  readonly thinkingLevel: string | null
-  /** Raw current values, independent of the default's retained display facts. */
-  readonly stats: ConversationStats | null
-  readonly statusLines: readonly string[]
+  /** The reserved `model` setting's literal value (`provider/id`), never
+   *  inferred from the shortened display name; null until the program said. */
+  readonly modelValue: string | null
+  /** The reserved `effort` setting's literal value; null until the program said. */
+  readonly effort: string | null
+  /** The program's chips, whole — the raw facts behind the printed line. */
+  readonly chips: readonly ConversationChip[]
+  /** The agent's own hand line. */
+  readonly statusLine: string | null
 }
 export type ConversationActivityProps = ConversationIdentity & {
-  readonly status: "running" | "compacting"
+  readonly status: "running" | "busy"
+  /** The program's own word for what keeps it busy ("compacting"). */
+  readonly word?: string
 }
 export type ConversationInitialLoadingProps = ConversationIdentity
 export type ConversationWidgetProps = ConversationIdentity & {
@@ -79,8 +74,8 @@ export function DefaultConversationToolBody({ fallback }: ConversationToolBodyPr
 export function DefaultConversationFooter(props: ConversationFooterProps) {
   return <ComposerFooter {...props} />
 }
-export function DefaultConversationActivity({ status }: ConversationActivityProps) {
-  return <TailLoader word={status === "compacting" ? "compacting" : "working"} />
+export function DefaultConversationActivity({ status, word }: ConversationActivityProps) {
+  return <TailLoader word={status === "busy" ? word ?? "busy" : "working"} still={status === "busy"} />
 }
 export function DefaultConversationInitialLoading(_props: ConversationInitialLoadingProps) {
   return <SkeletonRows />
@@ -196,16 +191,19 @@ export function SkeletonRows() {
  *  state remains the stable screen-reader label and the header's concern. */
 export function TailLoader({
   word,
+  still = false,
   random = Math.random,
   rotateEveryMs = 6_000,
 }: {
   readonly word: string
+  /** A busy operation prints its own word, capitalized, with no rotation. */
+  readonly still?: boolean
   readonly random?: () => number
   readonly rotateEveryMs?: number
 }) {
   const [phrase, setPhrase] = useState<string>("Tending")
   useEffect(() => {
-    if (word === "compacting" || reducedMotionIsRequested()) return
+    if (still || reducedMotionIsRequested()) return
     const timer = window.setInterval(() => {
       setPhrase((current) => nextLeafPhrase(current, random))
     }, rotateEveryMs)
@@ -215,7 +213,7 @@ export function TailLoader({
   return (
     <div role="status" aria-label={word} className="flex h-6 items-center gap-2" data-tail-loader="">
       <Loader size="sm" quiet />
-      <span aria-hidden="true" className="font-mono text-fact text-faint" data-leaf-phrase="">{word === "compacting" ? "Compacting…" : phrase}</span>
+      <span aria-hidden="true" className="font-mono text-fact text-faint" data-leaf-phrase="">{still ? `${word.charAt(0).toUpperCase()}${word.slice(1)}…` : phrase}</span>
     </div>
   )
 }

@@ -127,7 +127,7 @@ import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
-import { PHONE_SIDEBAR_ROW_BUDGET, contextIcon, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
+import { PHONE_SIDEBAR_ROW_BUDGET, contextIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   decodeTab,
@@ -399,6 +399,12 @@ export function Shell({
     const found = sessionsById.get(sessionId)
     return found === undefined ? null : sessionDeskTab(found.context.id, sessionId)
   }
+  /* The board as it stands now, for a callback a surface holds across an
+     await — "Fork from here" asks to open the branch from the render its
+     button was pressed in, and the snapshot listing the branch may have
+     landed meanwhile. */
+  const sessionsByIdRef = useRef(sessionsById)
+  sessionsByIdRef.current = sessionsById
 
   /* ————— the tree and the focused pane ————— */
   /* A window of its own is handed its tree; ours is the remembered one,
@@ -594,6 +600,26 @@ export function Shell({
   }, [])
   /* Consumed by id: a request that arrived after the one the view saw
      stands (codex). */
+  /* A station's + (the sidebar's, ⌘K's primary row): its page opens and
+     its primary action starts. A view's own RegionIntake takes the request
+     and asks what it needs. A station with no view of its own has no
+     intake to take it (the default interior draws none), so a primary
+     action that needs no input runs bare — as ⌘K runs any such verb — and
+     one that needs a form says why nothing can ask for it. A refusal is
+     always shown (CH-09). */
+  const startPrimary = (contextId: string): void => {
+    const context = contexts.find((candidate) => candidate.id === contextId)
+    const primary = context === undefined ? undefined : primaryActionOf(context)
+    if (context === undefined || primary === undefined || context.view !== null) {
+      requestIntake(contextId)
+      return
+    }
+    if (primary.takesInput) {
+      toast(`"${primary.title}" needs input, and ${context.title} has no view of its own to ask for it.`)
+      return
+    }
+    void client.dispatchAction(contextId, primary.name, {}).catch(refuse)
+  }
   const consumeIntake = useCallback((contextId: string, id: number) => {
     setIntakeRequests((current) => {
       if (current[contextId]?.id !== id) return current
@@ -720,6 +746,32 @@ export function Shell({
     [writeTree, focusTab, split, show, onePane],
   )
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
+  /* A conversation a surface names before the board holds it — the branch
+     "Fork from here" just made, answered before the snapshot that lists it
+     — opens on its own desk once it arrives (DK-09): the same tab a row, ⌘K
+     or a new conversation lands on, on the phone and the desktop alike. A
+     tab named ahead of the board would be pruned as departed until then. */
+  const wantedOpen = useRef<{ readonly id: string; readonly how: OpenHow; readonly at: readonly number[] | undefined } | null>(null)
+  useEffect(() => {
+    const wanted = wantedOpen.current
+    if (wanted === null) return
+    const found = sessionsById.get(wanted.id)
+    if (found === undefined) return
+    wantedOpen.current = null
+    openTab(sessionDeskTab(found.context.id, wanted.id), wanted.how, wanted.at)
+  }, [sessionsById, openTab])
+  /** A surface's ask to open a session, from whichever render it holds: the
+   *  session's place on the board as it stands now — the snapshot may have
+   *  listed it after the render whose callback asks — or, not held yet,
+   *  the open wanted once it is. */
+  const openSessionNow = useCallback(
+    (id: string, how: OpenHow, at: readonly number[] | undefined) => {
+      const found = sessionsByIdRef.current.get(id)
+      if (found !== undefined) openTab(sessionDeskTab(found.context.id, id), how, at)
+      else wantedOpen.current = { id, how, at }
+    },
+    [openTab],
+  )
   const closeTab = useCallback(
     (tabId: string) => {
       const standing = treeRef.current
@@ -1062,7 +1114,7 @@ export function Shell({
       case "new-session": {
         const contextId = entry.run.contextId
         openTab(pageTab(contextId), beside ? "beside" : "replace", here)
-        requestIntake(contextId)
+        startPrimary(contextId)
         return
       }
       case "action": {
@@ -1438,10 +1490,7 @@ export function Shell({
           {renderSession(session, context, {
             active,
             boards: sheetOpen(session) && !detached,
-            onOpenSession: (id, how) => {
-              const place = sessionPlace(id)
-              if (place !== null) openTab(place, how, path)
-            },
+            onOpenSession: (id, how) => openSessionNow(id, how, path),
             onDragSession: (id, event, card) => {
               const place = sessionPlace(id)
               if (fixed !== undefined || onePane || place === null) return
@@ -1737,7 +1786,7 @@ export function Shell({
        that only opened the page said add and did open (TDA-04's family). */
     onAdd: (contextId: string) => {
       openTab(pageTab(contextId))
-      requestIntake(contextId)
+      startPrimary(contextId)
     },
     onOpenPage: (contextId: string) => openTab(pageTab(contextId)),
     onSectionMore: (contextId: string, anchor: HTMLElement) => {

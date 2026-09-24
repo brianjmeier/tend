@@ -2,23 +2,24 @@
  * The transcript (h3): user turns as paper-deep blocks with the fork
  * pencil on hover, prose, traces as 24px rows that fold open, thinking as
  * the same row, 'show N earlier' and 'compacted context' as divider rows,
- * queued steering rows under the live work, a pi ask as OPTION CARDS (the
+ * queued steering rows under the live work, an ask as OPTION CARDS (the
  * card is the answer), and delegated background workers printed where
  * they happened. Composed from the kit; the rules are the pure files'.
  */
 
-import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode, type ComponentType } from "react"
+import { createContext, memo, useContext, useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from "react"
 
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
-import type { PendingRequest } from "../chat/chat-protocol"
+import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
+import { cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
 import { ConversationPart, DefaultConversationToolBody, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
-import { askOf, nextCardOf, type AskFacts } from "./option-cards"
+import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
+import { shortModel } from "./names"
 
 /* ————— traces: one folded row per step of the agent's process ————— */
 
@@ -287,9 +288,6 @@ function AgentParts({
   )
 }
 
-/** pi-ask-user's tool, the one that asks dialogs. */
-export const isAsker = (tool: ToolCallView): boolean => /ask/i.test(tool.toolName)
-
 /** Sends a failed message (by its row key) again. */
 type DeliveryActions = { readonly onRetry?: (key: string) => void }
 const retryOf = (onRetry: DeliveryActions["onRetry"], key: string) =>
@@ -322,8 +320,8 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
         <div data-turn="agent">
           <AgentParts entryKey={entry.key} thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} />
           {/* An abort is the hand's own Esc, not a failure: one muted row,
-              never pi's sentence in red (ledger 191, h8). */}
-          {entry.stopReason === "aborted" ? (
+              never the program's sentence in red (ledger 191, h8). */}
+          {entry.aborted ? (
             <p className="my-1 text-meta text-muted" data-aborted="">
               aborted
             </p>
@@ -334,14 +332,37 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
       )
     case "tool-result":
       return <ToolTrace tool={entry.tool} entryKey={entry.key} />
-    case "bash":
-      return (
-        <Trace kind="bash" label="bash" arg={entry.command} word={entry.exitCode === null || entry.exitCode === 0 ? undefined : `exit ${entry.exitCode}`}>
-          <Output>{entry.output}</Output>
-        </Trace>
-      )
     case "compaction":
       return <Compaction summary={entry.summary} />
+    case "note":
+      /* Tend's own line (a program switch's sentence): muted and whole, set
+         apart from both the person's and the program's words. A switch note
+         that carries its programs draws them as marks — [from mark] model
+         effort → [to mark] — with the names in the marks' tooltips, and its
+         caveats under (Brian, 2026-09-23); the sentence itself stays the
+         accessible text. The model is the program's own label for its
+         setting (`moonshot/Kimi K3`, `Kimi K3 US Modal (litellm)`) and
+         prints as the composer prints it, through `shortModel`: the name
+         alone (`Kimi K3` for both) — no route, no region, no endpoint. */
+      if (entry.switched !== undefined) {
+        const { from, to, caveats } = entry.switched
+        return (
+          <div className="my-2 text-meta text-muted" data-note="system" data-switch="">
+            <span className="sr-only">{entry.text}</span>
+            <span aria-hidden="true" className="inline-flex min-w-0 flex-wrap items-center gap-1">
+              <ProgramFace program={from.program} label={from.label} icon={from.icon} model={from.model === undefined ? undefined : shortModel(from.model)} effort={from.effort} />
+              <span className="px-[2px]">→</span>
+              <ProgramFace program={to.program} label={to.label} icon={to.icon} />
+            </span>
+            {caveats.length === 0 ? null : <p aria-hidden="true" className="my-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{caveats}</p>}
+          </div>
+        )
+      }
+      return (
+        <p className="my-2 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-note="system">
+          {entry.text}
+        </p>
+      )
     case "receipt":
       return (
         <p className="my-1 truncate font-mono text-fact text-faint">
@@ -365,13 +386,25 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
 
 export function QueuedRow({ queued, onRetry }: { readonly queued: QueuedMessage } & DeliveryActions) {
   return (
-    <UserTurn queued={queued.mode === "steer" ? "steer" : "follow-up"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)}>
+    <UserTurn queued={queued.queued ? "follow-up" : "steer"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)}>
       <UserWords text={queued.text} imageCount={0} />
     </UserTurn>
   )
 }
 
-/* ————— a pi ask as option cards ————— */
+/* ————— an ask as option cards ————— */
+
+/** An ask's own words. A program may carry the question as both title and
+ *  message: it prints once (ledger 269). */
+function AskWords({ title, message }: { readonly title: string | null; readonly message: string | null }) {
+  const showsTitle = title !== null && (message === null || !message.startsWith(title))
+  return (
+    <>
+      {showsTitle ? <p className="my-2 text-prose font-medium text-ink phone:text-[15px]">{title}</p> : null}
+      {message === null ? null : <Markdown text={message} />}
+    </>
+  )
+}
 
 /** The ask's cards; with the transcript focused ↑↓ move, ↵ answers, a
  *  letter jumps (h3). Once answered the chosen card keeps its ring. A
@@ -380,15 +413,24 @@ export function QueuedRow({ queued, onRetry }: { readonly queued: QueuedMessage 
 export function Ask({
   request,
   answered,
+  isSending,
   onAnswer,
+  onOpenExternal,
 }: {
-  readonly request: PendingRequest
+  readonly request: ConversationAskRequest
   /** The letter answered, once the answer went — null when the composer's
    *  words answered (a freeform select): the cards stay whole, none ringed,
    *  none faded (ledger 285 #21). */
   readonly answered?: string | null
+  /** The answer is with the daemon and not yet acknowledged: the ask stays
+   *  visible with its controls disabled until `respond` settles. */
+  readonly isSending?: boolean
   /** Rejects when the daemon refused the answer; the ask stays open. */
-  readonly onAnswer: (requestId: string, answer: object, letter: string | null) => Promise<void>
+  readonly onAnswer: (requestId: string, answer: ConversationAnswer, letter: string | null) => Promise<void>
+  /** The one door out, for a group secret's sign-in page or a permission's
+   *  address (an MCP server's URL elicitation): opened by the press, never
+   *  launched on its own. */
+  readonly onOpenExternal?: (href: string) => void
 }) {
   const ask: AskFacts = askOf(request)
   const [focused, setFocused] = useState<number | null>(null)
@@ -396,14 +438,24 @@ export function Ask({
   useEffect(() => {
     if (focused !== null) cards.current[focused]?.focus()
   }, [focused])
-  const group = `ask-${request.id}`
+  const groupFacts = ask.group
+  if (groupFacts !== undefined && groupFacts.length > 0) {
+    return <GroupAsk request={request} questions={groupFacts} single={ask.groupSingle === true} title={ask.title} message={ask.message} {...(answered === undefined ? {} : { answered })} {...(isSending === undefined ? {} : { isSending })} {...(onOpenExternal === undefined ? {} : { onOpenExternal })} onAnswer={onAnswer} />
+  }
+  const group = `ask-${request.requestId}`
+  const isBusy = isSending === true
+  const cardFocused = (index: number): boolean => {
+    if (isBusy) return false
+    return focused === null ? index === 0 : focused === index
+  }
   return (
     <div
       role="radiogroup"
       aria-label={ask.title ?? "Answer"}
-      data-ask={request.id}
+      aria-busy={isBusy || undefined}
+      data-ask={request.requestId}
       onKeyDown={(event) => {
-        if (answered !== undefined || ask.cards.length === 0) return
+        if (isBusy || answered !== undefined || ask.cards.length === 0) return
         if (event.metaKey || event.ctrlKey || event.altKey) return
         const next = nextCardOf(event.key, focused, ask.cards.length)
         if (next === null) return
@@ -414,16 +466,18 @@ export function Ask({
         if (next !== focused) setFocused(next)
       }}
     >
-      {/* pi's select carries the question as both title and message: it
-          prints once (ledger 269). */}
-      {ask.title === null || (ask.message !== null && ask.message.startsWith(ask.title)) ? null : <p className="my-2 text-prose font-medium text-ink phone:text-[15px]">{ask.title}</p>}
-      {ask.message === null ? null : <Markdown text={ask.message} />}
+      <AskWords title={ask.title} message={ask.message} />
+      {ask.open === undefined || answered !== undefined ? null : (
+        <div className="my-2">
+          <Press kind="quiet" size="sm" icon="external" className={ASK_PRESS_TOUCH} disabled={isBusy} onClick={() => onOpenExternal?.(ask.open!)}>Open link</Press>
+        </div>
+      )}
       {ask.secret === undefined || answered !== undefined ? null : (
         <SecretField
           label={ask.title ?? "Secret"}
-          busy={false}
+          busy={isBusy}
           autoFocus
-          onSend={(words) => onAnswer(request.id, { value: words }, null).then(() => true, () => false)}
+          onSend={(words) => onAnswer(request.requestId, { kind: "text", text: words }, null).then(() => true, () => false)}
         />
       )}
       {ask.cards.map((card, index) => (
@@ -442,12 +496,199 @@ export function Ask({
             {...(card.lean === true ? { lean: true } : {})}
             chosen={answered === card.letter}
             faded={typeof answered === "string" && answered !== card.letter}
-            focused={focused === null ? index === 0 : focused === index}
+            focused={cardFocused(index)}
             onFocus={() => setFocused(index)}
-            onAnswer={answered === undefined ? () => void onAnswer(request.id, card.answer, card.letter).catch(() => {}) : undefined}
+            onAnswer={answered === undefined && !isBusy ? () => void onAnswer(request.requestId, card.answer, card.letter).catch(() => {}) : undefined}
           />
         </span>
       ))}
+      {isBusy ? <p role="status" className="my-2 text-meta text-muted">Sending…</p> : null}
+    </div>
+  )
+}
+
+/* ————— a questions ask (or one multiple select): every question its own ————— */
+
+/** An ask's presses and choice rows on a touch layout: the phone's 36px
+ *  press (the kit's `touch` box) and a 44px row, so a finger lands on the
+ *  answer it meant — the desktop keeps its compact sizes. */
+const ASK_PRESS_TOUCH = "phone:h-9 phone:rounded-card phone:px-[14px] phone:text-[14px]"
+const ASK_ROW_TOUCH = "phone:min-h-11 phone:py-1"
+
+const QUESTION_INPUT = "block w-full min-w-0 rounded-press border border-line-strong bg-card px-2 py-1 font-sans text-ui text-ink outline-none placeholder:text-faint"
+
+/** One question's own control: a group's answers stay separate, each keyed
+ *  by the question's id, and nothing here speaks to the daemon. A select
+ *  that allows the person's own words keeps them exclusive with its
+ *  choices: picking replaces the words, typing replaces the picks. A group
+ *  secret carries its sign-in address as a press — opened by the hand, never
+ *  on its own — and its field stays masked. */
+function QuestionField({
+  question,
+  index,
+  busy,
+  draft,
+  onChange,
+  onOpenExternal,
+}: {
+  readonly question: QuestionFacts
+  readonly index: number
+  readonly busy: boolean
+  readonly draft: QuestionDraft | undefined
+  readonly onChange: (draft: QuestionDraft) => void
+  readonly onOpenExternal?: (href: string) => void
+}) {
+  const label = question.title ?? question.message ?? `Question ${index + 1}`
+  const showsMessage = question.title !== null && question.message !== null && question.message !== question.title
+  /* Names are scoped to THIS instance: two groups that reuse a question id
+     must never share a radio or check name. */
+  const name = `${useId()}-choice`
+  const secretOpen = question.secret?.open
+  return (
+    <fieldset disabled={busy} className="flex flex-col gap-1.5 border-0 p-0">
+      <legend className="text-prose font-medium text-ink phone:text-[15px]">{label}</legend>
+      {showsMessage ? <Markdown text={question.message!} /> : null}
+      {question.kind === "text" ? (
+        <textarea
+          aria-label={label}
+          rows={2}
+          placeholder={question.placeholder === "" ? "Reply…" : question.placeholder}
+          value={draft?.text ?? ""}
+          onChange={(event) => onChange({ text: event.target.value })}
+          className={QUESTION_INPUT}
+        />
+      ) : null}
+      {question.kind === "secret" ? (
+        <>
+          <input
+            type="password"
+            autoComplete="off"
+            aria-label={label}
+            placeholder="Paste…"
+            value={draft?.text ?? ""}
+            onChange={(event) => onChange({ text: event.target.value })}
+            className={`${QUESTION_INPUT} font-mono text-fact`}
+          />
+          {secretOpen === undefined ? null : (
+            <Press kind="quiet" size="sm" icon="external" className={ASK_PRESS_TOUCH} onClick={() => onOpenExternal?.(secretOpen)}>Open sign-in page</Press>
+          )}
+        </>
+      ) : null}
+      {question.kind === "select" ? (
+        <>
+          {question.choices.map((choice) => {
+            if (question.multiple) {
+              return (
+                <label key={choice.value} className={`flex items-center gap-2 text-ui text-ink ${ASK_ROW_TOUCH}`}>
+                  <input
+                    type="checkbox"
+                    name={name}
+                    value={choice.value}
+                    checked={(draft?.choices ?? []).includes(choice.value)}
+                    onChange={() => {
+                      const held = draft?.choices ?? []
+                      onChange({ choices: held.includes(choice.value) ? held.filter((value) => value !== choice.value) : [...held, choice.value] })
+                    }}
+                    className={FOCUS_RING}
+                  />
+                  <span>{choice.title}</span>
+                  {choice.body === undefined ? null : <span className="text-meta text-muted">{choice.body}</span>}
+                </label>
+              )
+            }
+            return (
+              <label key={choice.value} className={`flex items-center gap-2 text-ui text-ink ${ASK_ROW_TOUCH}`}>
+                <input
+                  type="radio"
+                  name={name}
+                  value={choice.value}
+                  checked={draft?.choice === choice.value}
+                  onChange={() => onChange({ choice: choice.value })}
+                  className={FOCUS_RING}
+                />
+                <span>{choice.title}</span>
+                {choice.body === undefined ? null : <span className="text-meta text-muted">{choice.body}</span>}
+              </label>
+            )
+          })}
+          {question.freeform ? (
+            <input
+              type="text"
+              aria-label={`${label} — your own words`}
+              placeholder={question.placeholder === "" ? "Your own words…" : question.placeholder}
+              value={draft?.text ?? ""}
+              onChange={(event) => onChange({ text: event.target.value })}
+              className={QUESTION_INPUT}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </fieldset>
+  )
+}
+
+/** A `questions` ask — or one select that takes several — as one labelled
+ *  section per question: each answered on its own, submitted once as the
+ *  group the SDK carries. The person's entries stay local until submit; a
+ *  refusal keeps them for a retry; the whole group is answered only once
+ *  the daemon acknowledges. Default no selections. */
+export function GroupAsk({
+  request,
+  questions,
+  single,
+  title,
+  message,
+  answered,
+  isSending,
+  onAnswer,
+  onOpenExternal,
+}: {
+  readonly request: ConversationAskRequest
+  readonly questions: readonly QuestionFacts[]
+  readonly single: boolean
+  readonly title: string | null
+  readonly message: string | null
+  /** The answer is acknowledged — `null` for a group or a freeform leaf,
+   *  a letter for a chosen card. Only `undefined` is unacknowledged. */
+  readonly answered?: string | null
+  readonly isSending?: boolean
+  readonly onAnswer: (requestId: string, answer: ConversationAnswer, letter: string | null) => Promise<void>
+  readonly onOpenExternal?: (href: string) => void
+}) {
+  const [drafts, setDrafts] = useState<Readonly<Record<string, QuestionDraft>>>({})
+  const acknowledged = answered !== undefined
+  const busy = isSending === true
+  const locked = acknowledged || busy
+  const answer = answerOfQuestions(questions, drafts, single)
+  const hold = (id: string, draft: QuestionDraft) => {
+    if (locked) return
+    setDrafts((held) => ({ ...held, [id]: draft }))
+  }
+  const cancel = () => {
+    if (locked) return
+    void onAnswer(request.requestId, { kind: "cancelled" }, null).catch(() => {})
+  }
+  const submit = () => {
+    if (locked || answer === null) return
+    void onAnswer(request.requestId, answer, null).catch(() => {})
+  }
+  return (
+    <div
+      role="group"
+      aria-label={questions.length === 1 ? "Answer" : `Answer ${questions.length} questions`}
+      aria-busy={busy || undefined}
+      data-ask={request.requestId}
+      className="my-2 flex flex-col gap-3"
+    >
+      {single ? null : <AskWords title={title} message={message} />}
+      {questions.map((question, index) => (
+        <QuestionField key={question.id} question={question} index={index} busy={locked} draft={drafts[question.id]} onChange={(draft) => hold(question.id, draft)} {...(onOpenExternal === undefined ? {} : { onOpenExternal })} />
+      ))}
+      <div className="flex items-center gap-2">
+        <Press kind="primary" size="sm" className={ASK_PRESS_TOUCH} disabled={locked || answer === null} onClick={submit}>Submit</Press>
+        <Press kind="quiet" size="sm" className={ASK_PRESS_TOUCH} disabled={locked} onClick={cancel}>Cancel</Press>
+      </div>
+      {busy ? <p role="status" className="text-meta text-muted">Sending…</p> : null}
     </div>
   )
 }

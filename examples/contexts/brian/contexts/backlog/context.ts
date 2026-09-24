@@ -14,7 +14,7 @@ import { buildersOf } from "./builders"
 import { backlogDrawOf } from "./draw"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
-import { askActions, responseIn } from "./lib/asks-actions"
+import { answerIn, askActions } from "./lib/asks-actions"
 import { asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
@@ -150,7 +150,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     // A question for the reporter goes onto the ticket at once, whatever the lane's mode: the answer is read as the next comment after it.
     adapters: { ticket: ticketAdapter((id, text) => store.io.tickets.comment(id, text)) },
     otherwise: async (tend, input) => {
-      await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseIn(input) })
+      await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) })
       return {}
     },
     now: stamp,

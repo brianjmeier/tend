@@ -25,6 +25,7 @@ import {
 } from "./session-boards"
 import {
   projectSnapshot,
+  withConversationRun,
   type ContextRecord,
   type SessionRecord,
   type StateDocument,
@@ -646,15 +647,15 @@ describe("board.patch", () => {
         ...context,
         sessions: context.sessions.map((candidate) =>
           candidate.id === "sess-plan"
-            ? {
-                ...candidate,
-                run: {
+            ? withConversationRun(
+                { ...candidate },
+                {
                   ...standing,
                   archivedBoards: {
                     closed: { ...standing.boards!.plan!, revision: 10 },
                   },
                 },
-              }
+              )
             : candidate,
         ),
       })),

@@ -351,7 +351,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		if (phone) return { word: clip(row.hand, PHONE_ASK_CHARS) };
 		return {
 			handTone: "ink",
-			handLead: <AskAnswer ask={row.ask} sessionId={id} dispatch={dispatch} onOpen={() => openDesk("replace")} onRefusal={(message) => setClearError(`${row.name}: ${message}`)} />,
+			handLead: <AskAnswer ask={row.ask} sessionId={id} epoch={byId.get(id)?.conversation?.epoch} dispatch={dispatch} onOpen={() => openDesk("replace")} onRefusal={(message) => setClearError(`${row.name}: ${message}`)} />,
 		};
 	};
 	/* Keep the next task action visible; Archive and Rename remain in More. */

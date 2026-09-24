@@ -18,18 +18,19 @@ test("synthetic browser fixture supplies bounded recent, older and content reads
 test("the fixture carries a board-attached prompt head-first, in the author's own words", async () => {
   const fixture = createConversationPagesFixture()
   const recent = await fixture.chat.transcript("synthetic-paged-session", { read: "recent" }) as {
-    items: Array<{ role: string; deferred?: boolean; omitted?: { bytes: number }; content: Array<{ text: string }> }>
+    items: Array<{ item: { role: string; parts: Array<{ kind: string; text?: string }> }; preview?: { omitted?: { bytes: number } } }>
     page: { entries: Array<{ content?: { id: string; byteLength: number } }> }
   }
-  const at = recent.items.findIndex(item => item.role === "user" && item.deferred === true)
+  const at = recent.items.findIndex(row => row.item.role === "user" && row.preview?.omitted !== undefined)
   expect(at).toBeGreaterThan(-1)
   const prompt = recent.items[at]!
-  expect(prompt.content[0]!.text.startsWith("I think we should list the tickets")).toBe(true)
-  expect(prompt.content[0]!.text).not.toContain("Content deferred")
-  expect(prompt.omitted!.bytes).toBeGreaterThan(0)
+  const text = prompt.item.parts[0]!.text!
+  expect(text.startsWith("I think we should list the tickets")).toBe(true)
+  expect(text).not.toContain("Content deferred")
+  expect(prompt.preview!.omitted!.bytes).toBeGreaterThan(0)
   // Several boards ride it, so the trace summary is long enough to push a
   // bubble out of its column when nothing bounds it.
-  expect(prompt.content[0]!.text).toContain("board release checklist @2")
+  expect(text).toContain("board release checklist @2")
   const reference = recent.page.entries[at]!.content!
   const answer = await fixture.chat.transcript("synthetic-paged-session", { read: "content", contentId: reference.id, offset: 0 })
   expect((answer as { byteLength: number }).byteLength).toBe(reference.byteLength)

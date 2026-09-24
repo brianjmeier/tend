@@ -28,7 +28,8 @@ export type OutgoingMessage = {
   readonly key: string
   readonly text: string
   readonly attachments: readonly TendUploadedFile[]
-  readonly mode?: "steer" | "followUp"
+  /** One of the program's declared delivery modes; absent is a plain prompt. */
+  readonly mode?: string
   /** The daemon's exactly-once key for this send: every attempt, automatic
    *  or the person's Retry, carries the same one, so a message whose answer
    *  was lost in flight is never prompted twice. */
@@ -39,6 +40,10 @@ export type OutgoingMessage = {
   epoch: number
 }
 
+/** The program's queue as the snapshot carries it: each held message in
+ *  the mode it was sent through. */
+export type QueuedSnapshot = readonly { readonly mode?: string; readonly message: string }[]
+
 /** Local custody lasts until a message is observed in the transcript. Idle
  * snapshots and RPC timeouts say nothing about whether a prompt was delivered.
  * Each request keeps its receipt even after its visible row is confirmed, so
@@ -48,14 +53,14 @@ export class OutgoingMessages {
   private epoch = 0
   private remoteQueue: QueuedMessage[] = []
 
-  add(key: string, text: string, attachments: readonly TendUploadedFile[] = [], mode?: "steer" | "followUp", held = false): OutgoingMessage {
+  add(key: string, text: string, attachments: readonly TendUploadedFile[] = [], mode?: string, held = false): OutgoingMessage {
     const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, invocationId: mintId(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
     this.pending.set(key, message)
     return message
   }
 
   /** The words this side submitted, as the daemon will have received them:
-   *  an image-only send reaches pi under Tend's own sentence. */
+   *  an image-only send reaches the program under Tend's own sentence. */
   private promptOf(message: OutgoingMessage): string {
     return message.text === "" && message.attachments.some(file => file.mimeType.startsWith("image/"))
       ? "Please inspect the attached files." : message.text
@@ -163,29 +168,30 @@ export class OutgoingMessages {
     }))
   }
 
-  observeQueue(snapshot: { steering: string[]; followUp: string[] }): void {
+  /** The program's queue, as the snapshot carries it: a held copy of ours
+   *  is claimed by its mode and words; the rest are other hands' rows. */
+  observeQueue(snapshot: QueuedSnapshot, queued: (mode: string | undefined) => boolean): void {
     const unclaimed = [...this.pending.values()].filter(message => message.mode !== undefined)
-    const claim = (mode: "steer" | "followUp", text: string, index: number): QueuedMessage => {
-      const at = unclaimed.findIndex(message => message.mode === mode && this.matches(message, text))
-      if (at === -1) return { key: `q-${mode}-${index}`, text, mode }
+    this.remoteQueue = snapshot.map((entry, index): QueuedMessage => {
+      const mode = entry.mode ?? ""
+      const at = unclaimed.findIndex(message => message.mode === entry.mode && this.matches(message, entry.message))
+      if (at === -1) return { key: `q-${mode}-${index}`, text: entry.message, mode, queued: queued(entry.mode) }
       const message = unclaimed.splice(at, 1)[0]!
       message.observed = true
       message.delivery = "accepted"
-      return { key: message.key, text: message.text, mode }
-    }
-    this.remoteQueue = [
-      ...snapshot.steering.map((text, index) => claim("steer", text, index)),
-      ...snapshot.followUp.map((text, index) => claim("followUp", text, index)),
-    ]
+      return { key: message.key, text: message.text, mode, queued: queued(entry.mode) }
+    })
   }
 
-  queue(): QueuedMessage[] {
+  /** What waits on the agent, in reading order: the modes that steer the
+   *  running turn before the ones that land after it. */
+  queue(queued: (mode: string | undefined) => boolean): QueuedMessage[] {
     const claimed = new Set(this.remoteQueue.map(row => row.key))
     const local = [...this.pending.values()].filter(message => message.mode !== undefined && !claimed.has(message.key))
     const rows = [...this.remoteQueue, ...local.map((message): QueuedMessage => ({
-      key: message.key, text: message.text, mode: message.mode!,
+      key: message.key, text: message.text, mode: message.mode!, queued: queued(message.mode),
       ...(message.delivery === "accepted" ? {} : { delivery: message.delivery, deliveryError: message.error }),
     }))]
-    return [...rows.filter(row => row.mode === "steer"), ...rows.filter(row => row.mode === "followUp")]
+    return [...rows.filter(row => !row.queued), ...rows.filter(row => row.queued)]
   }
 }

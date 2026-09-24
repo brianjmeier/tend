@@ -196,6 +196,14 @@ export const STATION_VIEW_MODULES: Readonly<
     "INTAKE_WIDTH",
     "Icon",
     "IconButton",
+    /* A program shown by its mark (Brian, 2026-09-23): the shipped marks by
+       catalog id, the mark itself, the mark with its name as tooltip, and
+       the fallbacks an authored program without a mark or name gets. */
+    "PROGRAM_MARKS",
+    "ProgramFace",
+    "ProgramMark",
+    "programMarkOf",
+    "programNameOf",
     "Intake",
     "IntakeChoice",
     "IntakeField",
@@ -322,10 +330,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "useSessionAffordances",
     "readScreen",
     "useScreen",
-    /* The ask a row answers (R10) and the menu's groups (R9): the wire's
-       sentinel, the composer's send key, the rules between verbs. */
-    "FREEFORM_SENTINEL",
-    "isFreeformOption",
+    /* The menu's groups (R9): the composer's send key, the rules between
+       verbs. */
     "isMenuSeparator",
     "menuGroups",
     "sendsOnEnter",

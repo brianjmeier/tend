@@ -3,7 +3,9 @@ import { mkdir, symlink, writeFile } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 import { pi as piProgram } from "../../packages/tend/src/agents"
 import { materializeProgramAdapters, createProgramAdapterPathPolicy } from "../../apps/daemon/src/agents/source"
-import { spawnPiRpc } from "../../apps/daemon/src/conversations/pi-rpc-client"
+import { piTransport } from "../../packages/tend/src/agents"
+import { spawnTransport } from "../../apps/daemon/src/conversations/transport-client"
+import type { ConversationEvent } from "../../packages/tend/src/index"
 import { collectContextTransferSnapshot } from "../../apps/daemon/src/contexts/context-discovery"
 import { closeWorlds, openWorld } from "../../tests/acceptance/world"
 
@@ -54,11 +56,17 @@ export default defineContext({id:'guidance',title:'Guidance',machine:local({term
       const root = join(world.root, name)
       await mkdir(root, { mode: 0o700 })
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("TEND_")))
-      const client = await spawnPiRpc({ executable: binary, args: [...isolatedArgs, "--mode", "rpc", "--no-session"], cwd: root, env: { ...env, ...extra, PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" } }, { scope: world.runtime.scope("services"), probeTimeoutMs: 15_000 })
+      const client = await spawnTransport({ executable: binary, args: [...isolatedArgs, "--mode", "rpc", "--no-session"], cwd: root, env: { ...env, ...extra, PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" } }, { scope: world.runtime.scope("services"), transport: piTransport(), probeTimeoutMs: 15_000 })
       try {
-        const answer = await client.request({ type: "get_commands" })
-        assert.equal(answer.success, true)
-        return skills(answer.data)
+        /* The probe's describe already spoke: pi's own command list rides
+           the description's `detail`. */
+        const described: Extract<ConversationEvent, { kind: "described" }>[] = []
+        client.events(event => { if (event.kind === "described") described.push(event) })
+        const outcome = await client.send({ kind: "describe" })
+        assert.equal(outcome.kind, "accepted")
+        const detail = described.at(-1)?.program.detail as { commands?: unknown } | undefined
+        assert.ok(detail?.commands)
+        return skills(detail.commands)
       } finally { await client.close() }
     }
     assert.deepEqual(await raw(executable, "plain-before"), [])

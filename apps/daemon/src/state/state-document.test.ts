@@ -6,14 +6,30 @@ import {
   decodeStateDocument,
   emptyStateDocument,
   frameOf,
+  isConfiguredAgentSession,
+  mapConversationRun,
   projectSnapshot,
   SESSION_DESK_MAX_BYTES,
+  withConversationRun,
+  type ConversationRunRecord,
+  type RawLaunchSessionRecord,
+  type SessionRecord,
   type StateDocument,
   projectContext,
 } from "./state-document"
 import { restoreStateDocument } from "./state-document-version"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
+
+/** The fixture's sessions all carry raw launches; the coupled union needs
+ *  the arm named once before a run is put back on one. */
+const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
+  if (isConfiguredAgentSession(session)) {
+    throw new Error("the fixture expects a raw launch record")
+  }
+  return session
+}
 
 /** A fully-populated document exercising every field the decoder knows. */
 const populatedDocument = (): StateDocument => ({
@@ -137,6 +153,7 @@ describe("frameOf", () => {
       "reconnecting",
       "reload-failing",
       "unpinned-activation",
+      "program-missing",
       "adapter-failing",
       "arrival-failing",
       "loop-failing",
@@ -460,9 +477,9 @@ describe("decodeStateDocument", () => {
       contexts: document.contexts.map((context) => ({
         ...context,
         sessions: [
-          { ...context.sessions[0]!, run: { kind: "terminal" as const } },
+          { ...rawSession(context.sessions[0]!), run: { kind: "terminal" as const } },
           {
-            ...context.sessions[0]!,
+            ...rawSession(context.sessions[0]!),
             id: "sess-c9",
             run: {
               kind: "conversation" as const,
@@ -487,6 +504,32 @@ describe("decodeStateDocument", () => {
     )
   })
 
+  test("a conversation's worn configuration round-trips in both shapes: the record's first, and the settings a program declared worn", () => {
+    const document = populatedDocument()
+    const conversation = (configured: unknown): StateDocument => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [{
+          ...rawSession(context.sessions[0]!),
+          run: {
+            kind: "conversation" as const,
+            program: "fake-agent",
+            stateDir: "/state/conversations/sess-c9",
+            summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
+            configured: configured as never,
+          },
+        }],
+      })),
+    })
+    const legacy = conversation({ model: { provider: "fake", modelId: "fake-1" }, thinkingLevel: "high" })
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(legacy)))).toEqual(legacy)
+    const worn = conversation({ model: { provider: "", modelId: "fake-2" }, settings: { permissionMode: "careful", voice: "terse" } })
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(worn)))).toEqual(worn)
+    expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: { permissionMode: 3 } }))))).toThrow(/settings\.permissionMode/)
+    expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: ["careful"] }))))).toThrow(/settings must be an object/)
+  })
+
   test("the daemon's rest mark rides the run record as `true` or not at all, and never reaches the wire", () => {
     const document = populatedDocument()
     const marked: StateDocument = {
@@ -494,7 +537,7 @@ describe("decodeStateDocument", () => {
       contexts: document.contexts.map((context) => ({
         ...context,
         sessions: context.sessions.map((session) => ({
-          ...session,
+          ...rawSession(session),
           run: {
             kind: "conversation" as const,
             program: "pi",
@@ -537,7 +580,7 @@ describe("decodeStateDocument", () => {
       contexts: document.contexts.map((context) => ({
         ...context,
         sessions: context.sessions.map((session) => ({
-          ...session,
+          ...rawSession(session),
           run: {
             kind: "conversation" as const,
             program: "pi",
@@ -594,7 +637,7 @@ describe("decodeStateDocument", () => {
       contexts: document.contexts.map((context) => ({
         ...context,
         sessions: context.sessions.map((session) => ({
-          ...session,
+          ...rawSession(session),
           run: {
             kind: "conversation" as const,
             program: "pi",
@@ -617,6 +660,7 @@ describe("decodeStateDocument", () => {
     ).toEqual(withConversation)
     expect(projected.conversation).toEqual({
       program: "pi",
+      programLabel: "Pi",
       status: "running",
       revision: 4,
       epoch: 1,
@@ -631,7 +675,7 @@ describe("decodeStateDocument", () => {
       contexts: withConversation.contexts.map((context) => ({
         ...context,
         sessions: context.sessions.map((session) => ({
-          ...session,
+          ...rawSession(session),
           run: { kind: "terminal" as const },
         })),
       })),
@@ -645,6 +689,76 @@ describe("decodeStateDocument", () => {
     ).toBe(false)
   })
 
+  test("the glance names every conversation's program by its catalog id and its name, and an authored program's mark rides beside them", () => {
+    const document = populatedDocument()
+    const conversationOn = (run: Partial<ConversationRunRecord>): StateDocument => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...rawSession(session),
+          run: {
+            kind: "conversation" as const,
+            program: "pi",
+            sessionFile: "/state/conversations/sess-a1.jsonl",
+            summary: { status: "idle" as const, revision: 4, epoch: 1, pendingRequests: 0, model: "Opus 5", thinkingLevel: "High" },
+            ...run,
+          },
+        })),
+      })),
+    })
+    const glanceOf = (stored: StateDocument) => {
+      const restored = decodeStateDocument(JSON.parse(JSON.stringify(stored)))
+      expect(restored).toEqual(stored)
+      return projectSnapshot(restored).contexts[0]!.sessions[0]!.conversation
+    }
+    const MARK = "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z"
+    /* The name the program wore when it took the conversation, with the
+       model and effort the glance already kept: the trigger's whole face
+       before any menu opens. */
+    expect(glanceOf(conversationOn({ program: "house-agent", programLabel: "House Agent", programIcon: MARK }))).toEqual({
+      program: "house-agent",
+      programLabel: "House Agent",
+      programIcon: MARK,
+      status: "idle",
+      revision: 4,
+      epoch: 1,
+      pendingRequests: 0,
+      model: "Opus 5",
+      thinkingLevel: "High",
+    })
+    /* A record written before the name was kept: a shipped program's own
+       name, found by its catalog id — and any other program's id. */
+    expect(glanceOf(conversationOn({ program: "claude-code" }))?.programLabel).toBe("Claude Code")
+    expect(glanceOf(conversationOn({ program: "pi" }))?.programLabel).toBe("Pi")
+    expect(glanceOf(conversationOn({ program: "house-agent" }))?.programLabel).toBe("house-agent")
+    expect(Object.hasOwn(glanceOf(conversationOn({ program: "pi" }))!, "programIcon")).toBe(false)
+    /* An unnamed program's id is only a non-empty string; the name the glance
+       falls back to is still one the glance's own readers accept — clipped,
+       trimmed, one line, and never empty. */
+    const refuse = (message: string): never => { throw new Error(message) }
+    const fallbackOf = (program: string) => {
+      const glance = glanceOf(conversationOn({ program }))!
+      decodeProgramFace(glance as unknown as Record<string, unknown>, "conversation", refuse)
+      return glance.programLabel
+    }
+    expect(fallbackOf("x".repeat(81))).toBe("x".repeat(80))
+    expect(fallbackOf("My Agent ")).toBe("My Agent")
+    expect(fallbackOf(" two\nlines ")).toBe("two lines")
+    expect(fallbackOf("x".repeat(79) + " tail")).toBe("x".repeat(79))
+    expect(fallbackOf(" \t\n ")).toBe("Agent")
+    /* A stored name or mark the glance could not carry is refused by name. */
+    for (const [run, named] of [
+      [{ programLabel: "" }, "programLabel"],
+      [{ programLabel: "two\nlines" }, "programLabel"],
+      [{ programLabel: "x".repeat(81) }, "programLabel"],
+      [{ programIcon: '<svg onload="x"/>' }, "programIcon"],
+      [{ programIcon: 7 }, "programIcon"],
+    ] as const) {
+      expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversationOn(run as Partial<ConversationRunRecord>))))).toThrow(named)
+    }
+  })
+
   test("the glance carries the child's effort and its question (ledger 223, 127)", () => {
     const document = populatedDocument()
     const asking = (summary: Record<string, unknown>): StateDocument => ({
@@ -652,7 +766,7 @@ describe("decodeStateDocument", () => {
       contexts: document.contexts.map((context) => ({
         ...context,
         sessions: context.sessions.map((session) => ({
-          ...session,
+          ...rawSession(session),
           run: {
             kind: "conversation" as const,
             program: "pi",
@@ -674,6 +788,7 @@ describe("decodeStateDocument", () => {
 
     expect(projectSnapshot(waiting).contexts[0]!.sessions[0]!.conversation).toEqual({
       program: "pi",
+      programLabel: "Pi",
       status: "waiting",
       revision: 4,
       epoch: 1,
@@ -708,25 +823,37 @@ describe("decodeStateDocument", () => {
         contexts: document.contexts.map((context) => ({
           ...context,
           sessions: context.sessions.map((session) => ({
-            ...session,
+            ...rawSession(session),
             run: { kind: "conversation", program: "pi", sessionFile: "/state/conversations/sess-a1.jsonl", summary: { status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary } },
           })),
         })),
       }))
-    const select = { requestId: "r1", kind: "select" as const, options: ["dashboard-only", "shared"] }
+    const select = { requestId: "r1", kind: "select" as const, options: [{ value: "dashboard-only", label: "dashboard-only" }, { value: "shared", label: "shared" }] }
     const decoded = decodeStateDocument(asking({ question: "Which scope?", ask: select }))
     expect(decoded.contexts[0]!.sessions[0]!.run).toMatchObject({ kind: "conversation", summary: { question: "Which scope?", ask: select } })
     expect(projectSnapshot(decoded).contexts[0]!.sessions[0]!.conversation?.ask).toEqual(select)
+    /* The value is the program's exact token, never clipped; only the label
+       carries the glance bound, and two labels that clip alike keep their
+       distinct values. */
+    const long = { requestId: "r3", kind: "permission" as const, options: [
+      { value: "v".repeat(200), label: `${"y".repeat(139)}…` },
+      { value: "v".repeat(200) + "-other", label: `${"y".repeat(139)}…` },
+    ] }
+    expect(projectSnapshot(decodeStateDocument(asking({ ask: long }))).contexts[0]!.sessions[0]!.conversation?.ask).toEqual(long)
     /* A permission and free text name no options; an older daemon's glance
        says nothing and still lands. */
     expect(decodeStateDocument(asking({ ask: { requestId: "r2", kind: "permission" } })).contexts[0]!.sessions[0]!.run).toMatchObject({ summary: { ask: { requestId: "r2", kind: "permission" } } })
     expect(Object.hasOwn(projectSnapshot(decodeStateDocument(asking({}))).contexts[0]!.sessions[0]!.conversation!, "ask")).toBe(false)
     /* Refused: a kind Tend does not answer, options on anything but a
-       select, an option that is not a line, a missing request id. */
+       select, an option that is not an exact `{value, label}` record, an
+       empty value, a label past the glance line, a missing request id. */
     expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "editor" } }))).toThrow(/ask\.kind/)
-    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "text", options: ["a"] } }))).toThrow(/options ride a select/)
-    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: ["a", 2] } }))).toThrow(/options\[1\]/)
-    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: ["a".repeat(141)] } }))).toThrow(/options\[0\]/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "text", options: [{ value: "a", label: "a" }] } }))).toThrow(/options ride a select/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: [{ value: "a", label: "a" }, 2] } }))).toThrow(/options\[1\]/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: ["a"] } }))).toThrow(/options\[0\]/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: [{ value: "", label: "a" }] } }))).toThrow(/options\[0\]\.value/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: [{ value: "a", label: "a".repeat(141) }] } }))).toThrow(/options\[0\]\.label/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: [{ value: "a", label: "a", description: "x" }] } }))).toThrow(/options\[0\]/)
     expect(() => decodeStateDocument(asking({ ask: { kind: "select", options: [] } }))).toThrow(/requestId/)
     expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", method: "select" } }))).toThrow(/unknown key/)
   })
@@ -798,6 +925,69 @@ describe("decodeStateDocument", () => {
     const raw = JSON.parse(JSON.stringify(document))
     raw.contexts[0].sessions[0].sneaky = "yes"
     expect(() => decodeStateDocument(raw)).toThrow(/sneaky/)
+  })
+
+  test("a configured agent launch round-trips and refuses every other shape", () => {
+    const summary = { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+    const stateDir = "/state/conversations/sess-a1"
+    const withSession = (mutate: (session: Record<string, unknown>) => void): unknown => {
+      const raw = JSON.parse(JSON.stringify(populatedDocument())) as {
+        contexts: { sessions: Record<string, unknown>[] }[]
+      }
+      mutate(raw.contexts[0]!.sessions[0]!)
+      return raw
+    }
+    const configured = (launch: unknown): unknown =>
+      withSession((session) => {
+        session.launch = launch
+        session.run = { kind: "conversation", program: "pi", stateDir, summary }
+      })
+
+    const decoded = decodeStateDocument(configured({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } }))
+    expect(decoded.contexts[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
+    /* The minimal shape is legal: the whole point is that no derived
+       executable, argv or environment is part of it. */
+    expect(decodeStateDocument(configured({ kind: "configured-agent" })).contexts[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent" })
+
+    /* A raw key inside the configured shape is refused, and a raw shape
+       cannot smuggle the discriminant. */
+    expect(() => decodeStateDocument(configured({ kind: "configured-agent", executable: "pi" }))).toThrow(/unknown key "executable"/)
+    expect(() => decodeStateDocument(configured({ kind: "configured-agent", args: [] }))).toThrow(/unknown key "args"/)
+    expect(() => decodeStateDocument(withSession((session) => { session.launch = { executable: "pi", kind: "configured-agent" } }))).toThrow(/unknown key "executable"/)
+    expect(() => decodeStateDocument(withSession((session) => { session.launch = { executable: "pi", kind: "terminal" } }))).toThrow(/unknown key "kind"/)
+
+    /* It is tied to a conversation run with a state directory: a terminal or
+       a legacy conversation record keeps the old launch shape. */
+    expect(() => decodeStateDocument(withSession((session) => {
+      session.launch = { kind: "configured-agent" }
+      session.run = { kind: "terminal" }
+    }))).toThrow(/configured agent launch, which needs a conversation run/)
+    expect(() => decodeStateDocument(withSession((session) => {
+      session.launch = { kind: "configured-agent" }
+      session.run = { kind: "conversation", program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
+    }))).toThrow(/configured agent launch, which needs a state directory/)
+
+    /* Old raw records decode exactly as before. */
+    expect(decodeStateDocument(withSession((session) => {
+      session.launch = { executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] }
+      session.run = { kind: "conversation", program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
+    })).contexts[0]!.sessions[0]!.launch).toEqual({ executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] })
+  })
+
+  test("the coupled type refuses a configured launch on a terminal and without its run", () => {
+    const base = rawSession(populatedDocument().contexts[0]!.sessions[0]!)
+    const summary = { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 }
+    /* Compile-negative: the same law the decoder enforces at runtime is held
+       by the type. `bun run check-types:core` verifies these directives. */
+    // @ts-expect-error a configured launch cannot wear a terminal run
+    const terminalConfigured: SessionRecord = { ...base, launch: { kind: "configured-agent" }, run: { kind: "terminal" } }
+    // @ts-expect-error a configured launch needs a conversation run
+    const missingRun: SessionRecord = { ...base, launch: { kind: "configured-agent" } }
+    // @ts-expect-error a configured conversation needs its state directory
+    const missingState: SessionRecord = { ...base, launch: { kind: "configured-agent" }, run: { kind: "conversation", program: "pi", summary } }
+    void terminalConfigured
+    void missingRun
+    void missingState
   })
 
   test("a condition kind outside the pinned list is refused", () => {
@@ -915,6 +1105,153 @@ describe("decodeStateDocument", () => {
 
   test("something that is not an object at all is refused speakably", () => {
     expect(() => decodeStateDocument("a string")).toThrow(/state document/)
+  })
+})
+
+describe("the run helpers", () => {
+  const idleSummary = { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 }
+  const waitingSummary = { status: "waiting" as const, revision: 4, epoch: 1, pendingRequests: 1 }
+  const stateDir = "/state/conversations/sess-a1"
+
+  const configured = (
+    overrides: Partial<ConversationRunRecord> = {},
+  ): SessionRecord => {
+    const base: ConversationRunRecord & { stateDir: string } = {
+      kind: "conversation",
+      program: "pi",
+      stateDir,
+      summary: { ...idleSummary },
+    }
+    return {
+      id: "sess-a1",
+      displayName: "Configured",
+      alive: true,
+      machine: "local",
+      terminal: "zellij",
+      terminalSessionId: null,
+      token: "tok-1",
+      launch: { kind: "configured-agent" },
+      card: { context: null, agent: null },
+      run: { ...base, ...overrides },
+    }
+  }
+
+  const returnRun = (session: SessionRecord): ConversationRunRecord => {
+    if (session.run?.kind !== "conversation") throw new Error("expected a conversation run")
+    return session.run
+  }
+
+  test("a configured record keeps its program and state directory whatever run it is handed", () => {
+    const input = configured()
+    const replaced = withConversationRun(input, {
+      kind: "conversation",
+      program: "claude",
+      stateDir: "/elsewhere",
+      summary: { ...waitingSummary },
+    })
+    const erased = withConversationRun(input, {
+      kind: "conversation",
+      program: "pi",
+      summary: { ...idleSummary, revision: 5 },
+    })
+    expect(returnRun(replaced)).toMatchObject({ program: "pi", stateDir, summary: waitingSummary })
+    expect(returnRun(erased)).toMatchObject({ program: "pi", stateDir, summary: { ...idleSummary, revision: 5 } })
+  })
+
+  test("a callback's returned run cannot replace or erase a configured record's program or home", () => {
+    const input = configured()
+    const replaced = mapConversationRun(input, () => ({
+      kind: "conversation",
+      program: "claude",
+      stateDir: "/elsewhere",
+      summary: { ...waitingSummary },
+    }))
+    const erased = mapConversationRun(input, () => ({
+      kind: "conversation",
+      program: "pi",
+      summary: { ...idleSummary, revision: 5 },
+    }))
+    expect(returnRun(replaced)).toMatchObject({ program: "pi", stateDir, summary: waitingSummary })
+    expect(returnRun(erased)).toMatchObject({ program: "pi", stateDir, summary: { ...idleSummary, revision: 5 } })
+    expect(returnRun(input)).toMatchObject({ program: "pi", stateDir })
+  })
+
+  test("the run a callback is handed is a top-level copy, so mutating it cannot reach the record", () => {
+    const input = configured()
+    const before = JSON.stringify(input)
+    const returned = mapConversationRun(input, (run) => {
+      const writable = run as ConversationRunRecord
+      writable.program = "claude"
+      delete writable.stateDir
+      return { ...writable, summary: { ...waitingSummary } }
+    })
+    expect(JSON.stringify(input)).toBe(before)
+    expect(returnRun(input)).toMatchObject({ program: "pi", stateDir })
+    expect(returnRun(returned)).toMatchObject({ program: "pi", stateDir, summary: waitingSummary })
+  })
+
+  test("an ordinary update keeps the fields it changed and the record's arm", () => {
+    const boards = {
+      plan: {
+        revision: 2,
+        shapes: [{ id: "w", kind: "rect" as const, x: 1, y: 2, w: 3, h: 4 }],
+      },
+    }
+    const input = configured({ draft: "old", resume: { cursor: 1 } })
+    const returned = mapConversationRun(input, (run) => ({
+      ...run,
+      summary: { ...waitingSummary },
+      draft: "new",
+      resume: { cursor: 2 },
+      boards,
+      configured: { model: { provider: "litellm", modelId: "gpt-5.6" }, thinkingLevel: "high" },
+    }))
+    expect(returnRun(returned)).toMatchObject({
+      program: "pi",
+      stateDir,
+      summary: waitingSummary,
+      draft: "new",
+      resume: { cursor: 2 },
+      boards,
+      configured: { model: { provider: "litellm", modelId: "gpt-5.6" }, thinkingLevel: "high" },
+    })
+    expect(isConfiguredAgentSession(returned)).toBe(true)
+  })
+
+  test("a terminal or runless session passes through the map untouched", () => {
+    const runless = rawSession(populatedDocument().contexts[0]!.sessions[0]!)
+    const terminal: SessionRecord = { ...runless, run: { kind: "terminal" } }
+    let called = false
+    const change = (): ConversationRunRecord => {
+      called = true
+      return { kind: "conversation", program: "pi", stateDir, summary: { ...idleSummary } }
+    }
+    expect(mapConversationRun(runless, change)).toBe(runless)
+    expect(mapConversationRun(terminal, change)).toBe(terminal)
+    expect(called).toBe(false)
+  })
+
+  test("a raw legacy record keeps its verbatim launch and environment through the map", () => {
+    const raw: RawLaunchSessionRecord = {
+      ...rawSession(populatedDocument().contexts[0]!.sessions[0]!),
+      launch: {
+        executable: "/bin/zsh",
+        args: ["-lc", "pi --session /state/c.jsonl"],
+        cwd: "/work",
+        env: { HOME: "/home/u", GH_PAGER: "cat" },
+      },
+      run: {
+        kind: "conversation",
+        program: "pi",
+        sessionFile: "/state/c.jsonl",
+        summary: { ...idleSummary },
+      },
+    }
+    const before = JSON.stringify(raw)
+    const returned = mapConversationRun(raw, (run) => run)
+    expect(JSON.stringify(returned)).toBe(before)
+    expect(returned.launch).toEqual(raw.launch)
+    expect(isConfiguredAgentSession(returned)).toBe(false)
   })
 })
 
@@ -1133,5 +1470,82 @@ describe("a document written before attention was stored (CFG-04)", () => {
        only for the feed, and goes with it. */
     expect(restored.invocations).toEqual({})
     expect(decodeStateDocument(JSON.parse(JSON.stringify(restored)))).toEqual(restored)
+  })
+})
+
+describe("a conversation's captured transcript authority", () => {
+  const withAccess = (access: unknown): Record<string, unknown> => {
+    const raw = JSON.parse(JSON.stringify(emptyStateDocument())) as Record<string, unknown>
+    return {
+      ...raw,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          updatedRevision: 0,
+          draw: null,
+          view: null,
+          pendingVersion: null,
+          conditions: [],
+          sessions: [
+            {
+              id: "sess-a1",
+              displayName: "A",
+              alive: false,
+              machine: "local",
+              terminal: "pi",
+              terminalSessionId: null,
+              token: "tok",
+              launch: { kind: "configured-agent" },
+              card: { context: null, agent: null },
+              run: {
+                kind: "conversation",
+                program: "pi",
+                stateDir: "/state/conversations/sess-a1",
+                summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },
+                ...(access === undefined ? {} : { transcriptAccess: access }),
+              },
+            },
+          ],
+        },
+      ],
+    }
+  }
+  const owned = { epoch: 1, roots: [{ kind: "owned", relative: "logs" }] }
+  const external = {
+    epoch: 2,
+    roots: [{ kind: "external", anchor: "/Users/x/.provider", device: "16777232", inode: "987", relative: "projects/slug" }],
+  }
+
+  test("both arms of the closed union round-trip, and an absent grant stays absent", () => {
+    const runOf = (raw: Record<string, unknown>) => decodeStateDocument(raw).contexts[0]!.sessions[0]!.run
+    expect(runOf(withAccess(undefined))).not.toHaveProperty("transcriptAccess")
+    expect(runOf(withAccess(owned))).toMatchObject({ transcriptAccess: owned })
+    expect(runOf(withAccess(external))).toMatchObject({ transcriptAccess: external })
+    const anchoredAtRoot = {
+      epoch: 3,
+      roots: [{ kind: "external", anchor: "/", device: "1", inode: "2", relative: "tmp/project" }],
+    }
+    expect(runOf(withAccess(anchoredAtRoot))).toMatchObject({ transcriptAccess: anchoredAtRoot })
+  })
+
+  test("a grant of an untagged shape, a malformed descendant, a non-decimal identity or an excessive list refuses", () => {
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: ["/Users/x"] })))
+      .toThrow(/transcriptAccess\.roots\[0\] must be an object/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: [{ kind: "external", anchor: "/x", device: "1", inode: "2", relative: "../escape" }] })))
+      .toThrow(/relative must be a bounded relative descendant/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: [{ kind: "external", anchor: "/x", device: "1.5", inode: "2", relative: "" }] })))
+      .toThrow(/device must be a bounded decimal identity/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: [{ kind: "external", anchor: "relative", device: "1", inode: "2", relative: "" }] })))
+      .toThrow(/anchor must be a bounded normalized absolute path/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: [{ kind: "external", anchor: "/", device: "1", inode: "2", relative: "" }] })))
+      .toThrow(/filesystem root/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: [{ kind: "owned", relative: "a" }, { kind: "owned", relative: "a" }] })))
+      .toThrow(/repeats a captured root/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: Array.from({ length: 9 }, () => ({ kind: "owned", relative: "" })) })))
+      .toThrow(/keeps at most 8/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 0, roots: [] }))).toThrow(/epoch must be at least 1/)
+    expect(() => decodeStateDocument(withAccess({ epoch: 1, roots: [], extra: true })))
+      .toThrow(/extra/)
   })
 })

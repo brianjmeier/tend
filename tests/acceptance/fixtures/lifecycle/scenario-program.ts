@@ -1,4 +1,5 @@
 import type { AgentProgram } from "tend"
+import { piSessionFileOf, piTransport } from "tend/agents"
 
 export type Lane = {
   goal: string; scenario: Scenario; model?: string
@@ -13,7 +14,9 @@ export type ScenarioConfiguration = { scenario: Scenario; goal: string; supervis
 
 export const scenarioProgram = (runtimeExecutable: string, runnerPath: string): AgentProgram => ({
   id: "lifecycle-scenario",
-  command: ({ sessionFile }) => ({ executable: runtimeExecutable, args: [runnerPath, "--session", sessionFile] }),
+  command: ({ stateDir, resume }) => ({ executable: runtimeExecutable, args: [runnerPath, "--session", piSessionFileOf(stateDir, resume)] }),
+  /* The runner speaks pi's wire; pi's transport reads it. */
+  transport: piTransport(),
 })
 export const scenarioEnvironment = (home: string) => (
   scenario: Scenario, goal: string, supervisor: string | null,

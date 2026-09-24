@@ -193,7 +193,7 @@ Readiness describes the brief, not completion. Dependencies still govern start.
 
 | Ticket | Pass / shared owner | Status | Blocked by |
 | --- | --- | --- | --- |
-| [AG-01](cli-first-citizen/issues/01-first-non-pi-agent.md) | Excluded from this delivery | needs-triage | none |
+| [AG-01](cli-first-citizen/issues/01-first-non-pi-agent.md) | Lane 0 (no longer excluded, 2026-09-23) · PR #282 | in-progress | SDK-03 (in PR #282) |
 | [CA-01](context-authoring/issues/01-authoring-friction.md) | 0 → 3 · authoring/examples/guidance | ready-for-agent | none |
 | [CA-02](context-authoring/issues/02-editable-examples.md) | 3 · authoring/examples/guidance | ready-for-agent | CA-01 |
 | [CA-03](context-authoring/issues/03-context-preview.md) | 0 → 3 · authoring/examples/guidance | ready-for-agent | CA-01 |

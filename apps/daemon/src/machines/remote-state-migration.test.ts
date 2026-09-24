@@ -33,7 +33,7 @@ import { gatewayDocumentAt, type GatewayDocument } from "../phone/phone-gateway"
 import type { ContextHost } from "../contexts/context-hosting"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { startRemoteHostingController } from "./remote-hosting"
-import type { SessionRecord, StateDocument } from "../state/state-document"
+import type { ConfiguredAgentLaunchRecord, LaunchRecord, RawLaunchSessionRecord, SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import {
   restoreStateDocument,
@@ -41,11 +41,17 @@ import {
   StateDocumentNewerError,
 } from "../state/state-document-version"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { pi } from "../../../../packages/tend/src/agents"
 
 const sourceRoot = "/tmp/tend-daemon-1000"
 const targetState = "/home/brian/.local/share/dev.michiadas.tend/state"
 
-const conversation = (id: string): SessionRecord => {
+const rawLaunchOf = (session: SessionRecord): LaunchRecord => {
+  if (!("executable" in session.launch)) throw new Error("The migration fixture needs a raw launch record.")
+  return session.launch
+}
+
+const conversation = (id: string): RawLaunchSessionRecord => {
   const sessionFile = `${sourceRoot}/conversations/${id}.jsonl`
   return {
     id,
@@ -183,17 +189,17 @@ const createRecoverableHostedStage = async (input: {
 const filesystemDocument = (legacy: string): StateDocument => {
   const active = conversation("active")
   const archived = conversation("archived")
-  const rebase = (session: SessionRecord): SessionRecord => {
+  const rebase = (session: RawLaunchSessionRecord): SessionRecord => {
     if (session.run?.kind !== "conversation") {
       throw new Error("The migration fixture needs a conversation.")
     }
-    const oldFile = session.run.sessionFile
+    const oldFile = session.run.sessionFile!
     const newFile = oldFile.replace(sourceRoot, legacy)
     return {
       ...session,
       launch: {
         ...session.launch,
-        args: session.launch.args?.map((argument) =>
+        args: rawLaunchOf(session).args?.map((argument) =>
           argument === oldFile ? newFile : argument,
         ),
       },
@@ -323,19 +329,19 @@ describe("remote durable-state migration", () => {
     expect(archived.run?.kind === "conversation" && archived.run.sessionFile).toBe(
       `${targetState}/conversations/archived.jsonl`,
     )
-    expect(active.launch.args).toEqual([
+    expect(rawLaunchOf(active).args).toEqual([
       "--session",
       `${targetState}/conversations/active.jsonl`,
       `opaque=${sourceRoot}`,
     ])
-    expect(archived.launch.args).toEqual([
+    expect(rawLaunchOf(archived).args).toEqual([
       "--session",
       `${targetState}/conversations/archived.jsonl`,
       `opaque=${sourceRoot}`,
     ])
     expect({
-      cwd: active.launch.cwd,
-      env: active.launch.env,
+      cwd: rawLaunchOf(active).cwd,
+      env: rawLaunchOf(active).env,
       card: active.card,
       draw: migrated.contexts[0]!.draw,
       invocations: migrated.invocations,
@@ -396,12 +402,202 @@ describe("remote durable-state migration", () => {
     ).toThrow(`schema version ${STATE_DOCUMENT_SCHEMA_VERSION + 1}, written by build 9.9.9; this build (0.0.5)`)
   })
 
+  test("a record with a state directory moves whole: every launch path inside it follows, its resume is carried verbatim, and the program still opens the forked file by name", () => {
+    const source = document()
+    const sourceDir = `${sourceRoot}/conversations/branchy`
+    const forked = `${sourceDir}/session-fork-1.jsonl`
+    const branchy: SessionRecord = {
+      ...conversation("branchy"),
+      launch: {
+        executable: "/usr/bin/pi",
+        args: ["--mode", "rpc", "--session", forked, `opaque=${sourceRoot}`],
+        env: { PROGRAM_HOME: `${sourceDir}/home`, OPAQUE_PATH: `${sourceRoot}/opaque-env` },
+      },
+      run: {
+        kind: "conversation",
+        program: "pi",
+        stateDir: sourceDir,
+        resume: { sessionFile: forked },
+        summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 },
+      },
+    }
+    source.contexts[0]!.sessions.push(branchy)
+
+    const migrated = rewriteRemoteStateDocumentV1({
+      remoteUid: "1000",
+      legacyStateDirectory: sourceRoot,
+      persistentStateDirectory: targetState,
+      document: source,
+    })
+    const moved = migrated.contexts[0]!.sessions[1]!
+    const targetDir = `${targetState}/conversations/branchy`
+    if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
+    expect(moved.run.stateDir).toBe(targetDir)
+    expect(rawLaunchOf(moved).args).toEqual(["--mode", "rpc", "--session", `${targetDir}/session-fork-1.jsonl`, `opaque=${sourceRoot}`])
+    expect(rawLaunchOf(moved).env).toEqual({ PROGRAM_HOME: `${targetDir}/home`, OPAQUE_PATH: `${sourceRoot}/opaque-env` })
+    /* The resume is the program's word: never rewritten, never read... */
+    expect(moved.run.resume).toEqual({ sessionFile: forked })
+    /* ...and the program opens the branch anyway, by the file's name inside
+       the directory Tend now keeps the record in. */
+    expect(pi().command({ stateDir: moved.run.stateDir!, resume: moved.run.resume }).args).toContain(`${targetDir}/session-fork-1.jsonl`)
+    expect(pi().transport.transcript!.file(moved.run.stateDir!, moved.run.resume)).toBe(`${targetDir}/session-fork-1.jsonl`)
+  })
+
+  test("a configured agent record moves whole with its variant, rebasing only authored paths under the owned root", () => {
+    const sourceDir = `${sourceRoot}/conversations/branchy`
+    const summary = { status: "exited" as const, revision: 3, epoch: 2, pendingRequests: 0 }
+    const configured = (launch: ConfiguredAgentLaunchRecord): StateDocument => {
+      const source = document()
+      source.contexts[0]!.sessions.push({
+        ...conversation("branchy"),
+        launch,
+        run: { kind: "conversation", program: "pi", stateDir: sourceDir, summary },
+      })
+      return source
+    }
+    const migrated = rewriteRemoteStateDocumentV1({
+      remoteUid: "1000",
+      legacyStateDirectory: sourceRoot,
+      persistentStateDirectory: targetState,
+      document: configured({
+        kind: "configured-agent",
+        cwd: `${sourceDir}/work`,
+        env: { PROGRAM_HOME: `${sourceDir}/home`, CALLER_HOME: "/home/brian" },
+      }),
+    })
+    const moved = migrated.contexts[0]!.sessions[1]!
+    const targetDir = `${targetState}/conversations/branchy`
+    if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
+    expect(moved.run.stateDir).toBe(targetDir)
+    expect(moved.launch).toEqual({
+      kind: "configured-agent",
+      cwd: `${targetDir}/work`,
+      env: { PROGRAM_HOME: `${targetDir}/home`, CALLER_HOME: "/home/brian" },
+    })
+
+    /* A sibling conversation's home named by an authored path is refused,
+       exactly as the raw shape refuses it. */
+    expect(() =>
+      rewriteRemoteStateDocumentV1({
+        remoteUid: "1000",
+        legacyStateDirectory: sourceRoot,
+        persistentStateDirectory: targetState,
+        document: configured({ kind: "configured-agent", env: { OTHER: `${sourceRoot}/conversations/active` } }),
+      }),
+    ).toThrow("The remote state migration was refused.")
+  })
+
+  test("a switched record's retired directories move with it, and one outside the owned root refuses the migration", () => {
+    const sourceDir = `${sourceRoot}/conversations/branchy-b`
+    const summary = { status: "exited" as const, revision: 3, epoch: 3, pendingRequests: 0 }
+    const switched = (retired: readonly string[]): StateDocument => {
+      const source = document()
+      source.contexts[0]!.sessions.push({
+        ...conversation("branchy"),
+        launch: { kind: "configured-agent" },
+        run: { kind: "conversation", program: "fake-b", stateDir: sourceDir, summary, retired },
+      })
+      return source
+    }
+    const migrated = rewriteRemoteStateDocumentV1({
+      remoteUid: "1000",
+      legacyStateDirectory: sourceRoot,
+      persistentStateDirectory: targetState,
+      document: switched([`${sourceRoot}/conversations/branchy`, `${sourceRoot}/conversations/branchy-a`]),
+    })
+    const moved = migrated.contexts[0]!.sessions[1]!
+    if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
+    expect(moved.run.stateDir).toBe(`${targetState}/conversations/branchy-b`)
+    /* Every place an earlier program kept is under the new store, by its
+       one name, so the conversation's delete can still remove it. */
+    expect(moved.run.retired).toEqual([`${targetState}/conversations/branchy`, `${targetState}/conversations/branchy-a`])
+    for (const outside of [["/elsewhere/branchy"], [`${sourceRoot}/conversations/nested/deeper`]]) {
+      expect(() => rewriteRemoteStateDocumentV1({
+        remoteUid: "1000",
+        legacyStateDirectory: sourceRoot,
+        persistentStateDirectory: targetState,
+        document: switched(outside),
+      })).toThrow("The remote state migration was refused.")
+    }
+  })
+
+  test("a same-host state-directory cutover leaves external transcript authority verbatim and owned roots relative", () => {
+    const sourceDir = `${sourceRoot}/conversations/branchy`
+    const summary = { status: "exited" as const, revision: 3, epoch: 2, pendingRequests: 0 }
+    const source = document()
+    source.contexts[0]!.sessions.push({
+      ...conversation("branchy"),
+      launch: { kind: "configured-agent" },
+      run: {
+        kind: "conversation",
+        program: "pi",
+        stateDir: sourceDir,
+        summary,
+        transcriptAccess: {
+          epoch: 2,
+          roots: [
+            { kind: "owned", relative: "logs" },
+            { kind: "external", anchor: "/Users/brian/.pi", device: "16777232", inode: "987", relative: "projects/slug" },
+          ],
+        },
+      },
+    })
+    const migrated = rewriteRemoteStateDocumentV1({
+      remoteUid: "1000",
+      legacyStateDirectory: sourceRoot,
+      persistentStateDirectory: targetState,
+      document: source,
+    })
+    const moved = migrated.contexts[0]!.sessions[1]!
+    if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
+    expect(moved.run.stateDir).toBe(`${targetState}/conversations/branchy`)
+    /* The owned root is a relative descendant and follows the state
+       directory; the external anchor is pinned and carried unchanged. */
+    expect(moved.run.transcriptAccess).toEqual({
+      epoch: 2,
+      roots: [
+        { kind: "owned", relative: "logs" },
+        { kind: "external", anchor: "/Users/brian/.pi", device: "16777232", inode: "987", relative: "projects/slug" },
+      ],
+    })
+  })
+
+  test("a record with a state directory whose launch names another conversation's home is refused", () => {
+    const sourceDir = `${sourceRoot}/conversations/branchy`
+    const stateDirRecord = (launch: LaunchRecord): StateDocument => {
+      const source = document()
+      source.contexts[0]!.sessions.push({
+        ...conversation("branchy"),
+        launch,
+        run: { kind: "conversation", program: "pi", stateDir: sourceDir, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
+      })
+      return source
+    }
+    const siblingArgument = stateDirRecord({ executable: "/usr/bin/pi", args: ["--session", `${sourceRoot}/conversations/active.jsonl`] })
+    const siblingEnv = stateDirRecord({ executable: "/usr/bin/pi", args: [], env: { HOME: `${sourceRoot}/conversations/other` } })
+    const rootItself = stateDirRecord({ executable: "/usr/bin/pi", args: [`${sourceRoot}/conversations`] })
+    for (const refused of [siblingArgument, siblingEnv, rootItself]) {
+      expect(() =>
+        rewriteRemoteStateDocumentV1({
+          remoteUid: "1000",
+          legacyStateDirectory: sourceRoot,
+          persistentStateDirectory: targetState,
+          document: refused,
+        }),
+      ).toThrow("The remote state migration was refused.")
+    }
+    /* A launch that names nothing under the root has nothing to rebase and is not refused. */
+    const elsewhere = stateDirRecord({ executable: "/usr/bin/pi", args: ["--resume", "abc"] })
+    expect(rawLaunchOf(rewriteRemoteStateDocumentV1({ remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: elsewhere })
+      .contexts[0]!.sessions[1]!).args).toEqual(["--resume", "abc"])
+  })
+
   test("missing, duplicate, or out-of-root transcript bindings are refused", () => {
     const missing = document()
-    missing.contexts[0]!.sessions[0]!.launch.args = ["--session"]
+    rawLaunchOf(missing.contexts[0]!.sessions[0]!).args = ["--session"]
     const duplicate = document()
     const duplicateSession = duplicate.contexts[0]!.sessions[0]!
-    duplicateSession.launch.args!.push(
+    rawLaunchOf(duplicateSession).args!.push(
       (duplicateSession.run as { sessionFile: string }).sessionFile,
     )
     const outside = document()
@@ -554,6 +750,72 @@ describe("remote durable-state migration", () => {
     } finally {
       await rm(world.legacy, { recursive: true, force: true })
       await rm(retiredLegacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a conversation's state directory moves whole and lands private: every file inside it, and nothing that is not a file or a directory", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    try {
+      const home = join(world.legacy, "conversations/branchy")
+      await mkdir(home, { mode: 0o700 })
+      await mkdir(join(home, "home"), { mode: 0o700 })
+      await writeFile(join(home, "session.jsonl"), "first\n", { mode: 0o644 })
+      await writeFile(join(home, "session-fork-1.jsonl"), "branch\n", { mode: 0o600 })
+      await writeFile(join(home, "home/settings.json"), "{}\n", { mode: 0o600 })
+      const standing = JSON.parse(await readFile(join(world.legacy, STATE_DOCUMENT_FILENAME), "utf8")) as StateDocument
+      standing.contexts[0]!.sessions.push({
+        ...conversation("branchy"),
+        launch: { executable: "/usr/bin/pi", args: ["--mode", "rpc", "--session", join(home, "session-fork-1.jsonl")], env: { PROGRAM_HOME: join(home, "home") } },
+        run: { kind: "conversation", program: "pi", stateDir: home, resume: { sessionFile: join(home, "session-fork-1.jsonl") }, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
+      })
+      await writeFile(join(world.legacy, STATE_DOCUMENT_FILENAME), `${JSON.stringify(standing, null, 2)}\n`)
+
+      /* A link inside the directory is not a file of the store's own: refused before anything moves. */
+      await symlink(join(world.legacy, "relay.url"), join(home, "elsewhere"))
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "b".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).rejects.toThrow("The remote state migration was refused.")
+      expect(await Bun.file(join(target, "conversations/branchy/session-fork-1.jsonl")).exists()).toBe(false)
+      await unlink(join(home, "elsewhere"))
+
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "c".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "published" })
+      const movedHome = join(target, "conversations/branchy")
+      expect(await readFile(join(movedHome, "session.jsonl"), "utf8")).toBe("first\n")
+      expect(await readFile(join(movedHome, "session-fork-1.jsonl"), "utf8")).toBe("branch\n")
+      expect(await readFile(join(movedHome, "home/settings.json"), "utf8")).toBe("{}\n")
+      /* Private on arrival, whatever the source's mode was. */
+      expect((await lstat(movedHome)).mode & 0o777).toBe(0o700)
+      expect((await lstat(join(movedHome, "session.jsonl"))).mode & 0o777).toBe(0o600)
+      expect((await lstat(join(movedHome, "home"))).mode & 0o777).toBe(0o700)
+      const moved = JSON.parse(await readFile(join(target, STATE_DOCUMENT_FILENAME), "utf8")) as StateDocument
+      const branchy = moved.contexts[0]!.sessions.find((session) => session.id === "branchy")
+      if (branchy?.run?.kind !== "conversation") throw new Error("the record lost its run")
+      expect(branchy.run.stateDir).toBe(movedHome)
+      expect(rawLaunchOf(branchy).args).toContain(join(movedHome, "session-fork-1.jsonl"))
+      expect(rawLaunchOf(branchy).env).toEqual({ PROGRAM_HOME: join(movedHome, "home") })
+      /* The resume rides verbatim, and the program opens the branch by its name in the new home. */
+      expect(branchy.run.resume).toEqual({ sessionFile: join(home, "session-fork-1.jsonl") })
+      expect(pi().command({ stateDir: branchy.run.stateDir!, resume: branchy.run.resume }).args).toContain(join(movedHome, "session-fork-1.jsonl"))
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
       await rm(world.remoteHome, { recursive: true, force: true })
     }
   })

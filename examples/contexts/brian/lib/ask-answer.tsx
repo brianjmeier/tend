@@ -1,5 +1,5 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { askFollowThrough, cx, IconButton, isFreeformOption, Press, SecretField, sendsOnEnter, useRuntime, type ConversationAsk } from "tend/kit";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { askFollowThrough, cx, IconButton, Press, SecretField, sendsOnEnter, useRuntime, type ConversationAnswer, type ConversationAsk, type ConversationQuestion, type ConversationQuestionAnswer } from "tend/kit";
 
 import { messageOf } from "./errors";
 import { clip } from "./text";
@@ -8,16 +8,21 @@ import { clip } from "./text";
  * The answer a needs-you row takes on its second line, after the ask, in
  * the ask's own shape (R10, docs/reviews/2026-09-13-ui-smells.md): a
  * select's options as quiet presses — at most three, else two and the
- * desk — `✓ Allow · ✕ Deny` for a permission, a reply field for free text.
- * ⏎ sends; ⇧⏎ adds a line and the field grows in place to four lines, then
- * scrolls; Esc clears the draft. The row's own click still opens the desk,
- * so nothing here lets a click or a key reach the row: the keys the row and
- * the page act on stop at this edge.
+ * desk — a permission's verdicts the same way, in the program's own words
+ * and order (Tend mints no yes or no, no ✓ or ✕: a program may list its
+ * refusal first, or three verdicts), a reply field for free text. ⏎ sends; ⇧⏎ adds a line
+ * and the field grows in place to four lines, then scrolls; Esc clears the
+ * draft. The row's own click still opens the desk, so nothing here lets a
+ * click or a key reach the row: the keys the row and the page act on stop
+ * at this edge.
  *
  * The answer rides the context's `answer` action — `sessions.respond`, the
  * verb the desk's cards and composer ride — so there is one way a dialog
- * is answered. The ask clears when the draw comes back with it gone, never
- * before; a refusal is handed up in the daemon's words.
+ * is answered. An option is answered by the exact value the glance carried;
+ * the clipped label is what the line prints. A glance that carries no
+ * options (an older daemon's) sends the person to the desk rather than
+ * guess a verdict. The ask clears when the draw comes back with it gone,
+ * never before; a refusal is handed up in the daemon's words.
  *
  * A secret (a sign-in code) takes the kit's masked field, and its address
  * opens once through the shell's door — on this device only when this
@@ -45,9 +50,33 @@ const keepRowKeys = (event: KeyboardEvent<HTMLElement>): void => {
 	if (isRowKey(event)) event.stopPropagation();
 };
 
-type Answer = { readonly value: string } | { readonly confirmed: boolean };
-
 export function AskAnswer({
+	ask,
+	sessionId,
+	epoch,
+	dispatch,
+	onOpen,
+	onRefusal,
+}: {
+	readonly ask: ConversationAsk;
+	readonly sessionId: string;
+	/** The child incarnation, when the caller carries it — a request
+	 *  replaced by a reviving child starts clean. */
+	readonly epoch?: number;
+	readonly dispatch: (action: string, input: object) => Promise<object>;
+	/** The desk, for the answer the line cannot hold. */
+	readonly onOpen: () => void;
+	readonly onRefusal: (message: string) => void;
+}) {
+	/* The row's local state belongs to one ask: session, incarnation and
+	   request together. A different request remounts the body, so nothing
+	   the old ask held survives it; the same request keeps its drafts,
+	   which is what a refusal's retry needs. */
+	const key = `${sessionId}\u0000${epoch === undefined ? "" : String(epoch)}\u0000${ask.requestId}`;
+	return <AskAnswerBody key={key} ask={ask} sessionId={sessionId} dispatch={dispatch} onOpen={onOpen} onRefusal={onRefusal} />;
+}
+
+function AskAnswerBody({
 	ask,
 	sessionId,
 	dispatch,
@@ -57,7 +86,6 @@ export function AskAnswer({
 	readonly ask: ConversationAsk;
 	readonly sessionId: string;
 	readonly dispatch: (action: string, input: object) => Promise<object>;
-	/** The desk, for the answer the line cannot hold. */
 	readonly onOpen: () => void;
 	readonly onRefusal: (message: string) => void;
 }) {
@@ -68,56 +96,243 @@ export function AskAnswer({
 	const [answered, setAnswered] = useState<string | null>(null);
 	const held = busy || answered === ask.requestId;
 	const { openExternal } = useRuntime();
+	/* This body's life, not the request's: a dispatch that settles after the
+	   body unmounts — a replaced request, a revived child — owns nothing the
+	   replacement shows. */
+	const isLive = useRef(true);
+	useEffect(() => {
+		isLive.current = true;
+		return () => {
+			isLive.current = false;
+		};
+	}, []);
 	useEffect(() => {
 		const href = askFollowThrough.addressToFollow(sessionId, ask);
 		if (href !== undefined) openExternal?.(href);
 	}, [sessionId, ask.requestId]);
-	const answer = async (response: Answer): Promise<boolean> => {
+	const answer = async (response: ConversationAnswer): Promise<boolean> => {
 		setBusy(true);
 		try {
-			await dispatch("answer", { sessionId, requestId: ask.requestId, ...response });
+			await dispatch("answer", { sessionId, requestId: ask.requestId, answer: response });
+			if (!isLive.current) return false;
 			askFollowThrough.noteAnswered(sessionId);
 			setAnswered(ask.requestId);
 			return true;
 		} catch (error) {
-			onRefusal(messageOf(error));
+			if (isLive.current) onRefusal(messageOf(error));
 			return false;
 		} finally {
-			setBusy(false);
+			if (isLive.current) setBusy(false);
 		}
 	};
 	const shape = (): ReactNode => {
-		if (ask.kind === "permission") {
-			return (
-				<>
-					<Press kind="quiet" size="sm" icon="check" busy={busy} disabled={held} onClick={() => void answer({ confirmed: true })}>Allow</Press>
-					<Press kind="quiet" size="sm" icon="x" busy={busy} disabled={held} onClick={() => void answer({ confirmed: false })}>Deny</Press>
-				</>
-			);
-		}
-		if (ask.kind === "text") return <Reply busy={held} onSend={(words) => answer({ value: words })} />;
-		if (ask.kind === "secret") return <SecretField label="Secret" busy={held} onSend={(words) => answer({ value: words })} />;
-		/* pi's freeform sentinel is never a choice of its own: a select that
-		   carries it also takes words, and the words are the desk's (ledger
-		   269) — the ⋯ stands for them here. */
-		const given = ask.options ?? [];
-		const options = given.filter((option) => !isFreeformOption(option));
-		const takesWords = options.length < given.length;
+		if (ask.kind === "text") return <Reply busy={held} onSend={(words) => answer({ kind: "text", text: words })} />;
+		if (ask.kind === "secret") return <SecretField label="Secret" busy={held} onSend={(words) => answer({ kind: "text", text: words })} />;
+		if (ask.kind === "questions") return <GroupRow ask={ask} busy={held} onAnswer={answer} />;
+		/* A select that takes several: independent checks, submitted once. */
+		if (ask.multiple === true) return <MultiRow ask={ask} busy={held} onAnswer={answer} />;
+		/* A select's options and a permission's verdicts alike: the program's
+		   own, in its order. A select that also takes the person's own words
+		   says so on the glance; the words are the desk's (ledger 269) — the
+		   ⋯ stands for them here, as it stands for a glance with no options. */
+		const options = ask.options ?? [];
+		const takesWords = ask.allowFreeform === true;
 		const shown = options.length > OPTIONS_AT_MOST ? options.slice(0, OPTIONS_AT_MOST - 1) : options;
 		return (
 			<>
 				{shown.map((option) => (
-					<Press key={option} kind="quiet" size="sm" icon="check" title={option} busy={busy} disabled={held} onClick={() => void answer({ value: option })}>
-						{clip(option, OPTION_CHARS)}
+					<Press key={option.value} kind="quiet" size="sm" icon="check" title={option.label} busy={busy} disabled={held} onClick={() => void answer({ kind: "choice", value: option.value })}>
+						{clip(option.label, OPTION_CHARS)}
 					</Press>
 				))}
-				{shown.length < options.length || takesWords ? <IconButton name="dots" label="More options" size={13} box={24} onClick={onOpen} /> : null}
+				{shown.length < options.length || takesWords || options.length === 0 ? <IconButton name="dots" label="More options" size={13} box={24} onClick={onOpen} /> : null}
 			</>
 		);
 	};
 	return (
 		<span data-ask-answer="" className="flex min-w-0 items-center gap-[6px]" onKeyDownCapture={keepRowKeys}>
 			{shape()}
+		</span>
+	);
+}
+
+/** What one question holds before it is answered. */
+type LeafDraft = { readonly value?: string; readonly values?: readonly string[]; readonly text?: string };
+
+/** One question's leaf, or null while its answer is not yet whole: a text or
+ *  secret takes words, a multiple select takes one or more exact values or —
+ *  where it allows — the person's own words, and a single select takes its
+ *  value or, where it allows, their words. The two never mix. */
+const leafFor = (question: ConversationQuestion, draft: LeafDraft | undefined): ConversationQuestionAnswer | null => {
+	if (draft === undefined) return null;
+	if (question.kind === "text" || question.kind === "secret") return draft.text === undefined || draft.text === "" ? null : { kind: "text", text: draft.text };
+	if (question.multiple === true) {
+		const values = draft.values ?? [];
+		if (values.length > 0) return { kind: "choices", values };
+		if (question.allowFreeform === true && draft.text !== undefined && draft.text !== "") return { kind: "text", text: draft.text };
+		return null;
+	}
+	if (draft.value !== undefined) return { kind: "choice", value: draft.value };
+	if (question.allowFreeform === true && draft.text !== undefined && draft.text !== "") return { kind: "text", text: draft.text };
+	return null;
+};
+
+const ROW_INPUT = "h-6 min-w-0 rounded-press border border-line-strong bg-card px-2 text-ui text-ink outline-none placeholder:text-faint";
+
+/** A select that takes several: each option its own check, submitted once,
+ *  with the person's own words standing where the ask allows them. Picking a
+ *  check replaces the words; typing replaces the picks. */
+function MultiRow({ ask, busy, onAnswer }: { readonly ask: ConversationAsk; readonly busy: boolean; readonly onAnswer: (answer: ConversationAnswer) => Promise<boolean> }) {
+	const [picked, setPicked] = useState<readonly string[]>([]);
+	const [words, setWords] = useState("");
+	const name = `${useId()}-choice`;
+	const options = ask.options ?? [];
+	const takesWords = ask.allowFreeform === true;
+	const trimmedWords = words.trim();
+	const answerable = picked.length > 0 || (takesWords && trimmedWords !== "");
+	return (
+		<span data-multi-answer="" className="flex min-w-0 flex-wrap items-center gap-[6px]">
+			{options.map((option) => (
+				<label key={option.value} className="flex items-center gap-1 text-ui text-ink" title={option.label}>
+					<input
+						type="checkbox"
+						name={name}
+						value={option.value}
+						checked={picked.includes(option.value)}
+						disabled={busy}
+						onChange={() => {
+							setWords("");
+							setPicked((held) => (held.includes(option.value) ? held.filter((value) => value !== option.value) : [...held, option.value]));
+						}}
+					/>
+					{clip(option.label, OPTION_CHARS)}
+				</label>
+			))}
+			{takesWords ? (
+				<input
+					type="text"
+					aria-label="Your own words"
+					placeholder="Your own words…"
+					value={words}
+					disabled={busy}
+					className={ROW_INPUT}
+					onInput={(event) => {
+						setPicked([]);
+						setWords((event.target as HTMLInputElement).value);
+					}}
+				/>
+			) : null}
+			<Press kind="quiet" size="sm" icon="check" busy={busy} disabled={busy || !answerable} onClick={() => void onAnswer(picked.length > 0 ? { kind: "choices", values: picked } : { kind: "text", text: trimmedWords })}>Send</Press>
+			<IconButton name="x" label="Cancel" size={13} box={24} disabled={busy} onClick={() => void onAnswer({ kind: "cancelled" })} />
+		</span>
+	);
+}
+
+/** One question of a group, drawn in the row's own controls: its options as
+ *  radios or checks — each instance's names its own — a text or masked line,
+ *  independent of its siblings. A select that allows the person's own words
+ *  keeps them exclusive with its checks: typing replaces the picks, picking
+ *  replaces the words. A secret's sign-in address is a press of its own. */
+function RowQuestion({ question, index, busy, draft, onChange }: { readonly question: ConversationQuestion; readonly index: number; readonly busy: boolean; readonly draft: LeafDraft | undefined; readonly onChange: (draft: LeafDraft) => void }) {
+	const label = question.title ?? question.message ?? `Question ${index + 1}`;
+	const name = `${useId()}-choice`;
+	const { openExternal } = useRuntime();
+	const secretOpen = question.open;
+	return (
+		<span role="group" aria-label={label} className="flex min-w-0 flex-col gap-1">
+			<span className="text-ui font-medium text-ink">{label}</span>
+			{question.kind === "text" ? (
+				<textarea
+					aria-label={label}
+					rows={1}
+					placeholder={question.placeholder ?? "Reply…"}
+					value={draft?.text ?? ""}
+					disabled={busy}
+					className={cx(ROW_INPUT, "resize-none")}
+					onInput={(event) => onChange({ text: (event.target as HTMLTextAreaElement).value })}
+				/>
+			) : null}
+			{question.kind === "secret" ? (
+				<>
+					<input
+						type="password"
+						aria-label={label}
+						autoComplete="off"
+						placeholder="Paste…"
+						value={draft?.text ?? ""}
+						disabled={busy}
+						className={cx(ROW_INPUT, "font-mono text-fact")}
+						onInput={(event) => onChange({ text: (event.target as HTMLInputElement).value })}
+					/>
+					{secretOpen === undefined ? null : (
+						<Press kind="quiet" size="sm" icon="external" disabled={busy} onClick={() => openExternal?.(secretOpen)}>Open sign-in page</Press>
+					)}
+				</>
+			) : null}
+			{question.kind === "select" ? (
+				<span className="flex flex-wrap items-center gap-2">
+					{(question.options ?? []).map((option) => {
+						const multiple = question.multiple === true;
+						const values = draft?.values ?? [];
+						return (
+							<label key={option.value} className="flex items-center gap-1 text-ui text-ink" title={option.description ?? option.label}>
+								<input
+									type={multiple ? "checkbox" : "radio"}
+									name={name}
+									value={option.value}
+									disabled={busy}
+									checked={multiple ? values.includes(option.value) : draft?.value === option.value}
+									onChange={() => {
+										if (!multiple) {
+											onChange({ value: option.value });
+											return;
+										}
+										onChange({ values: values.includes(option.value) ? values.filter((value) => value !== option.value) : [...values, option.value] });
+									}}
+								/>
+								{clip(option.label, OPTION_CHARS)}
+								{option.description === undefined ? null : <span className="text-meta text-muted">{clip(option.description, OPTION_CHARS)}</span>}
+							</label>
+						);
+					})}
+					{question.allowFreeform === true ? (
+						<input
+							type="text"
+							aria-label={`${label} — your own words`}
+							placeholder={question.placeholder ?? "Your own words…"}
+							value={draft?.text ?? ""}
+							disabled={busy}
+							className={ROW_INPUT}
+							onInput={(event) => onChange({ text: (event.target as HTMLInputElement).value })}
+						/>
+					) : null}
+				</span>
+			) : null}
+		</span>
+	);
+}
+
+/** A dialog that asks several questions: every one shown, each answered on
+ *  its own, submitted once as the group the SDK carries. Nothing is marked
+ *  answered until the daemon acknowledges; a refusal keeps the entries. */
+function GroupRow({ ask, busy, onAnswer }: { readonly ask: ConversationAsk; readonly busy: boolean; readonly onAnswer: (answer: ConversationAnswer) => Promise<boolean> }) {
+	const questions = ask.questions ?? [];
+	const [drafts, setDrafts] = useState<Readonly<Record<string, LeafDraft>>>({});
+	const leaves = questions.map((question) => leafFor(question, drafts[question.id]));
+	const complete = leaves.every((leaf) => leaf !== null);
+	const submit = () => {
+		if (!complete) return;
+		void onAnswer({ kind: "answers", answers: questions.map((question, index) => ({ questionId: question.id, answer: leaves[index]! })) });
+	};
+	return (
+		<span data-group-answer="" className="flex min-w-0 flex-col gap-2">
+			{questions.map((question, index) => (
+				<RowQuestion key={question.id} question={question} index={index} busy={busy} draft={drafts[question.id]} onChange={(draft) => setDrafts((held) => ({ ...held, [question.id]: draft }))} />
+			))}
+			<span className="flex items-center gap-2">
+				<Press kind="quiet" size="sm" icon="check" busy={busy} disabled={busy || !complete} onClick={submit}>Send</Press>
+				<IconButton name="x" label="Cancel" size={13} box={24} disabled={busy} onClick={() => void onAnswer({ kind: "cancelled" })} />
+			</span>
 		</span>
 	);
 }

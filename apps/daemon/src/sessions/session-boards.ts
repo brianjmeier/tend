@@ -42,9 +42,14 @@ import { routeBoard } from "../../../../packages/boards/src/board-route"
 import type { MailCaller } from "./session-mail"
 import type {
   ContextRecord,
+  ConversationRunRecord,
   RunRecord,
   SessionRecord,
   StateDocument,
+} from "../state/state-document"
+import {
+  mapConversationRun,
+  withConversationRun,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import {
@@ -407,22 +412,19 @@ export const linkShapeInDocument = (
         if (session.id !== ownerId || session.run?.kind !== "conversation") return session
         const run = session.run
         const board = run.boards![link.board]!
-        return {
-          ...session,
-          run: {
-            ...run,
-            boards: {
-              ...run.boards,
-              [link.board]: {
-                ...board,
-                revision: board.revision + 1,
-                shapes: board.shapes.map((shape) =>
-                  shape.id === link.shape ? { ...shape, link: { session: newSessionId } } : shape,
-                ),
-              },
+        return mapConversationRun(session, (current) => ({
+          ...current,
+          boards: {
+            ...current.boards,
+            [link.board]: {
+              ...board,
+              revision: board.revision + 1,
+              shapes: board.shapes.map((shape) =>
+                shape.id === link.shape ? { ...shape, link: { session: newSessionId } } : shape,
+              ),
             },
           },
-        }
+        }))
       }),
     })),
   }
@@ -473,14 +475,11 @@ export const unlinkSessionInDocument = (
       const boards = withoutSessionLink(run.boards)
       const archivedBoards = withoutSessionLink(run.archivedBoards)
       return touched
-        ? {
-            ...session,
-            run: {
-              ...run,
-              ...(boards === undefined ? {} : { boards }),
-              ...(archivedBoards === undefined ? {} : { archivedBoards }),
-            },
-          }
+        ? mapConversationRun(session, (current) => ({
+            ...current,
+            ...(boards === undefined ? {} : { boards }),
+            ...(archivedBoards === undefined ? {} : { archivedBoards }),
+          }))
         : session
     }),
   })),
@@ -835,7 +834,7 @@ export const createSessionBoards = (options: {
       if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
         speakably("A board restore must be the only op in its patch.")
       }
-      let nextRun: Extract<RunRecord, { kind: "conversation" }>
+      let nextRun: ConversationRunRecord
       if (restore) {
         if (ownBoard(run.boards, boardId) !== undefined) {
           speakably(`The board "${boardId}" is already live.`)
@@ -911,7 +910,7 @@ export const createSessionBoards = (options: {
         contexts: document.contexts.map((context) => ({
           ...context,
           sessions: context.sessions.map((candidate) =>
-            candidate.id === sessionId ? { ...candidate, run: nextRun } : candidate,
+            candidate.id === sessionId ? withConversationRun(candidate, nextRun) : candidate,
           ),
         })),
       }

@@ -8,6 +8,8 @@ export type WorkflowSettings = {
 	repositories: readonly string[];
 	namingModel?: string;
 	agentShell?: string;
+	/** The catalog program new sessions start on: pi, claude-code, codex or opencode (pi when absent). */
+	program?: string;
 	gcloudAuth: boolean;
 	tunnels: boolean;
 };

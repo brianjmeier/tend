@@ -1,7 +1,8 @@
 # Acceptance world
 
 Run `TEND_ACCEPTANCE=1 bun test tests/acceptance` with permission to bind local
-Unix sockets. The suite starts real daemons, compiles installed context source,
+Unix sockets. The conversation suite (`conversation.gate.ts`) is the gate's:
+`bun run test:gate` runs it on every pull request, and it needs no variable. The suite starts real daemons, compiles installed context source,
 persists real state, launches real processes, and uses real local Git repositories.
 It does not require the installed Tend configuration, a private setup repository,
 provider credentials, Pi, GitHub, or Linear.
@@ -44,7 +45,7 @@ The migrated world-backed cases and the separately integrated board-helper proof
 | `collaboration.test.ts` | **4:** agent/user inspect equality; mailbox authorization and bidirectional exchange with a real timed park; report/rest/supervisor dismissal retains mail and removes clone; coordinator synthesizes two visible shared lanes without a hidden child. |
 | `rest-notification.test.ts` | **3:** unreported background rest notifies once; report suppresses notice and revive resets its watermark; frontline rest never notifies. |
 | `discovery.test.ts` | **4:** two discovery turns draw without starting sessions/clones; point-read precedes real clone and spawn, repeat reuses; closed PR refuses without clone; installed public sources remain byte-identical. Wrapper-source assertions now describe explicit dependency wiring. |
-| `conversation.test.ts` | **8:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; context glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; pi session import by copying a v3 JSONL over an archived conversation's file (resting read, revive, follow-up chained off the imported leaf — `docs/import-pi-session.md`); agent credential restrictions. |
+| `conversation.gate.ts` (in the gate) | **12:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; context glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; pi session import by copying a v3 JSONL over an archived conversation's file (resting read, revive, follow-up chained off the imported leaf — `docs/import-pi-session.md`); agent credential restrictions; the Provider menu's read decoded as the client decodes it, and a switch over `sessions.configure` (C1, C8); the whole surface once per shipped program. |
 | `board-authoring.test.ts` | **1:** the kit's board helpers, imported from `tend/kit` by a station's own code, act through authored actions and preserve editable geometry; the station's catalogue lists the spread `boardActions`. |
 | `spawn-from-shape.test.ts` | **1 (WB-01):** the shell's Delegate… prefill, driven through the lifecycle fixture's delegate action, spawns a session whose card stands on the shape in the spawn's own accept; the link survives a daemon restart; a link to a missing shape, board or session — or a taken shape — is refused speakably with nothing admitted or spawned and the drawing untouched. |
 | `world.test.ts` | **2:** injected server-start failure preserves outer process state and removes temporary root; cleanup still drains/removes state when an acquired owner fails. |

@@ -1,4 +1,5 @@
 import type { AgentProgram } from "tend";
+import { piSessionFileOf, piTransport } from "tend/agents";
 
 /**
  * The machine's one agent program: pi in RPC mode, inside the checkout's dev
@@ -67,8 +68,10 @@ exec pi --workflow-profile tend --mode rpc --session "$@"
 /** The agent program for a machine whose pi runs through a dev shell command. */
 export const agentInShell = (command: string): AgentProgram => ({
 	id: "shell-pi",
-	command: ({ sessionFile }: { sessionFile: string }) => ({
+	/* The shell runs pi in RPC mode: pi's transport speaks to it. */
+	transport: piTransport(),
+	command: ({ stateDir, resume }) => ({
 		executable: "/bin/sh",
-		args: ["-c", shellPiAgentScript(command), "tend-shell-pi", sessionFile],
+		args: ["-c", shellPiAgentScript(command), "tend-shell-pi", piSessionFileOf(stateDir, resume)],
 	}),
 });

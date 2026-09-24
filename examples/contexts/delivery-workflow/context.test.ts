@@ -301,7 +301,7 @@ test("setup retains accepted model history when its final receipt write fails", 
   try {
     const worker=await kit.sessions.spawn({displayName:"Existing worker",conversation:{prompt:"History"}})
     await expect(fixture.run("setup",tend,{id:worker.id,requestId:"accepted"})).rejects.toThrow("Configuration accepted")
-    expect(kit.conversations[0]!.configures).toEqual([{model:reviewPolicy.model}])
+    expect(kit.conversations[0]!.configures).toEqual([{setting:"model",value:`${reviewPolicy.model.provider}/${reviewPolicy.model.modelId}`}])
     expect(await fixture.run("inspect",tend)).toMatchObject({setups:[{sessionId:worker.id,status:"requested"}]})
     expect(await fixture.run("setup",tend,{id:worker.id,requestId:"accepted"})).toMatchObject({status:"configured",policy:reviewPolicy})
     expect(kit.conversations).toHaveLength(1)
@@ -348,7 +348,7 @@ for (const failure of ["Configuration receipt reconciliation failed", "Configura
     expect(kit.get(worker.id).glance.model).toBe("fixture/review")
     expect(await fixture.run("inspect",tend)).toMatchObject({setups:[{sessionId:worker.id,requestId:"ambiguous",status:"failed",acceptance:"unknown",error:failure}]})
     expect(await fixture.run("setup",tend,{id:worker.id,requestId:"ambiguous"})).toMatchObject({sessionId:worker.id,status:"configured",acceptance:"accepted",policy:reviewPolicy})
-    expect(kit.get(worker.id).configures).toEqual([{model:reviewPolicy.model},{model:reviewPolicy.model}])
+    expect(kit.get(worker.id).configures).toEqual([{setting:"model",value:`${reviewPolicy.model.provider}/${reviewPolicy.model.modelId}`},{setting:"model",value:`${reviewPolicy.model.provider}/${reviewPolicy.model.modelId}`}])
     expect(kit.conversations).toHaveLength(1)
     expect(kit.get(worker.id).aborts).toBe(0)
     expect(kit.get(worker.id).prompts).toEqual([{message:"Preserve this history"}])

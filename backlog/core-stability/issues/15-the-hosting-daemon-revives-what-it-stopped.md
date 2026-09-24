@@ -65,3 +65,14 @@ Mac's sweep revives only what the Mac hosts.
 
 - 2026-09-21 — Filed from Brian's ruling after the alpha.46 install; the devbox journal is the
   evidence that a graceful restart revives nothing.
+
+- 2026-09-23 — From PR #282 (C6; CS-15 itself is not built there). A graceful `host.stop()`
+  already stamps `restedByDaemon` on every standing conversation, and the next host's boot
+  sweep revives it: `apps/daemon/src/conversations/conversation-host.test.ts`, "a daemon
+  restart rests every conversation; revive resumes it whole" and "the daemon's mark: stamped
+  when the daemon rests a child, …" (both on main too), and #282's "a graceful stop stamps a
+  switched conversation, and the next boot's sweep revives it on the target with its handoff
+  still pending (C6)". So the unit claim that only the ungraceful path stamps is not what the
+  host does. What this ticket still owns, and #282 does not settle, is whether the daemon's
+  real SIGTERM drain reaches `host.stop()` before the children exit; the devbox journal says
+  something on that path revives nothing.

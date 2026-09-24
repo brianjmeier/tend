@@ -1,0 +1,4 @@
+#!/bin/sh
+# The deterministic Codex as an executable, so `codex({ executable })` runs it
+# exactly as it would run the real one: same argv, same wire.
+exec "${TEND_FAKE_CODEX_RUNTIME:-bun}" "$(dirname "$0")/fake-codex.ts" "$@"

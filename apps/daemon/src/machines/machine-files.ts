@@ -80,12 +80,18 @@ const joinFileOperations = async <T>(operations: readonly Promise<T>[]): Promise
   return values
 }
 
+/** A file a session has claimed, and where the store keeps it. */
+export type ClaimedFile = { readonly file: UploadedFile; readonly path: string }
+
 export type MachineFileStore = {
   readonly machineId: string
   upload(input: MachineFileUploadInput): Promise<UploadedFile>
   resolve(file: UploadedFile): Promise<string>
   discard(file: UploadedFile): Promise<void>
   claim(sessionId: string, file: UploadedFile): Promise<string>
+  /** The files a session has claimed and the store still holds, oldest
+   *  upload first: what a program switch can hand the next program again. */
+  claimedBy(sessionId: string): Promise<ClaimedFile[]>
   releaseSession(sessionId: string): Promise<void>
   collect(): Promise<void>
   start(): Promise<void>
@@ -395,6 +401,28 @@ export const createMachineFileStore = (options: {
         })
       }
       return path
+    }),
+    claimedBy: (sessionId) => mutate(async () => {
+      await mkdir(options.directory, { recursive: true, mode: 0o700 })
+      const entries = await readdir(options.directory, { withFileTypes: true })
+      const found = await joinFileOperations(
+        entries
+          .filter((entry) => entry.isFile() && entry.name.endsWith(METADATA_SUFFIX))
+          .map(async (entry): Promise<(ClaimedFile & { readonly at: number }) | undefined> => {
+            const id = entry.name.slice(0, -METADATA_SUFFIX.length)
+            if (!FILE_ID.test(id)) return undefined
+            const stored = await readMetadata(id)
+            if (stored === undefined || !stored.sessionIds.includes(sessionId)) return undefined
+            const path = pathOf(id)
+            const facts = await stat(path).catch(() => undefined)
+            if (!facts?.isFile() || facts.size !== stored.file.sizeBytes) return undefined
+            return { file: stored.file, path, at: facts.mtimeMs }
+          }),
+      )
+      return found
+        .filter((entry): entry is ClaimedFile & { readonly at: number } => entry !== undefined)
+        .sort((left, right) => left.at - right.at || left.file.id.localeCompare(right.file.id))
+        .map(({ file, path }) => ({ file, path }))
     }),
     releaseSession: (sessionId) => mutate(async () => {
       await mkdir(options.directory, { recursive: true, mode: 0o700 })

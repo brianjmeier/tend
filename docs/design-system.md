@@ -63,7 +63,10 @@ Use `Press size="comfortable"` for the 32px desktop action treatment; `sm`
 remains compatible with existing copied views. Icon row actions use 28px boxes
 with at least 6px vertical clearance. Do not enlarge every control to 44px;
 touch layouts have their own target treatment. `describedBy` connects Press or
-IconButton to an always-visible reason when an action is unavailable.
+IconButton to an always-visible reason when an action is unavailable. A menu
+row that cannot be chosen (the Provider menu's missing or signed-out program)
+is blocked with `aria-disabled`, never `disabled`: it stays focusable, and its
+reason is visible text under the label, reachable by keyboard and touch.
 
 Accent-filled controls use `text-accent-foreground`, never a fixed white label.
 Switch thumbs and elevation use `control-thumb` and `shadow-thumb` in both

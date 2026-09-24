@@ -1,6 +1,6 @@
 /** Synthetic fixtures only. Run: bun run tooling/benchmarks/streaming.ts > report.json */
 import { createConversationPager } from "../../apps/daemon/src/conversations/conversation-pages"
-import { initialConversationState } from "../../apps/daemon/src/conversations/conversation-state"
+import { initialConversationState, withItems, type ConversationRow } from "../../apps/daemon/src/conversations/conversation-state"
 import { createObjectEncodingRuntime } from "../../apps/daemon/src/transport/object-encoding"
 import { createDaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { createStreamObjectBudget, createStreamObjectConsumer, encodeStreamObject, platformGzip, STREAM_BOARD_MAX_BYTES, STREAM_BLOCK_BYTES } from "../../packages/protocol/src/stream-objects"
@@ -14,8 +14,11 @@ const randomText = (length: number) => {
 const repeated = (length: number) => "Synthetic tool output and ordinary conversation text. ".repeat(Math.ceil(length / 53)).slice(0, length)
 const history = (random: boolean) => {
   const text = random ? randomText : repeated
-  const messages = Array.from({ length: 800 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", content: text(index % 2 ? 13500 : 500) }))
-  return { ...initialConversationState(1), status: "idle" as const, messages, messageEntryIds: messages.map((_, index) => `entry-${index}`) }
+  const rows: ConversationRow[] = Array.from({ length: 800 }, (_, index) => ({
+    item: { role: index % 2 ? "agent" : "user", parts: [{ kind: "text", text: text(index % 2 ? 13500 : 500) }] },
+    cursor: `entry-${index}`,
+  }))
+  return { ...withItems(initialConversationState(1), rows), status: "idle" as const }
 }
 const runtime = createDaemonRuntime(), codec = createObjectEncodingRuntime({ scope: runtime.scope("services") })
 const measure = async (name: string, value: unknown, compressed: boolean) => {
@@ -55,7 +58,7 @@ for (const random of [false, true]) {
   const pager = createConversationPager({ incarnation: "synthetic-benchmark" })
   const start = performance.now(), page = pager.snapshot(name, source), coldProjectionMs = performance.now() - start
   const warmStart = performance.now(); pager.snapshot(name, source); const warmProjectionMs = performance.now() - warmStart
-  pageProjection.push({ name, sourceBytes: Buffer.byteLength(JSON.stringify(source)), pageBytes: Buffer.byteLength(JSON.stringify(page)), selectedEntries: page.messages.length, coldProjectionMs, warmProjectionMs })
+  pageProjection.push({ name, sourceBytes: Buffer.byteLength(JSON.stringify(source)), pageBytes: Buffer.byteLength(JSON.stringify(page)), selectedEntries: page.items.length, coldProjectionMs, warmProjectionMs })
   for (const compressed of [false, true]) { results.push(await measure(`${name}-whole`, source, compressed)); results.push(await measure(`${name}-recent-page`, page, compressed)) }
   pager.close()
 }

@@ -49,6 +49,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     configure: refuse,
     transcript: refuse,
     agentInfo: refuse,
+    programs: refuse,
     patchBoard: refuse,
     readBoard: refuse,
     openRequest: refuse,

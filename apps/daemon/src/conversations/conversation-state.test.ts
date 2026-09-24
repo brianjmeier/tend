@@ -1,19 +1,23 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  contextPercentOf,
   initialConversationState,
-  plainStatusText,
   reduceConversationEvent,
   summarizeConversation,
-  withCompactionFinished,
-  withCompactionStarted,
   withConversationDraft,
-  withReconciled,
+  withExit,
+  withItems,
   withRequestAnswered,
+  type ConversationState,
 } from "./conversation-state"
-import { secretAskPlaceholder } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { ConversationAskRequest, ConversationEvent } from "../../../../packages/tend/src/index"
 
-type Event = Parameters<typeof reduceConversationEvent>[1]
+const fold = (events: readonly ConversationEvent[], from: ConversationState = initialConversationState(1)) =>
+  events.reduce((state, event) => reduceConversationEvent(state, event).state, from)
+
+const ask = (requestId: string, rest: Partial<ConversationAskRequest> = {}): ConversationAskRequest =>
+  ({ requestId, kind: "permission", options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }], ...rest })
 
 describe("the daemon-owned draft", () => {
   test("is snapshot state with a monotonic revision", () => {
@@ -26,303 +30,297 @@ describe("the daemon-owned draft", () => {
     expect(withConversationDraft(edited, edited.draft)).toBe(edited)
   })
 
-  test("an RPC extension can restore a swallowed prompt to the composer", () => {
-    const { state, coarse } = reduceConversationEvent(initialConversationState(1), {
-      type: "extension_ui_request",
-      method: "set_editor_text",
-      text: "my precious draft",
-    } as unknown as Event)
-
+  test("a program can return words to the composer", () => {
+    const { state, coarse } = reduceConversationEvent(initialConversationState(1), { kind: "draft", text: "my precious draft" })
     expect(state.draft).toBe("my precious draft")
     expect(state.revision).toBe(1)
     expect(coarse).toBe(true)
   })
 })
 
-describe("an extension's status line", () => {
-  test("keeps its words and loses its terminal colours", () => {
-    expect(plainStatusText("\x1b[38;5;241mLSP Inactive\x1b[39m")).toBe("LSP Inactive")
-    expect(plainStatusText("\x1b[38;5;109m🔌 MCP: 3 servers enabled\x1b[39m")).toBe(
-      "🔌 MCP: 3 servers enabled",
-    )
-    expect(plainStatusText("\x1b]777;notify;pi;done\x07reading the diff")).toBe(
-      "reading the diff",
-    )
-    expect(plainStatusText("tending the garden")).toBe("tending the garden")
-  })
-
-  test("lands on the state as plain text; only the agent's own hand reaches the glance", () => {
-    const { state } = reduceConversationEvent(initialConversationState(1), {
-      type: "extension_ui_request",
-      method: "setStatus",
-      statusKey: "pi-lens-lsp",
-      statusText: "\x1b[38;5;241mLSP Inactive\x1b[39m",
-    } as unknown as Event)
-    expect(state.statusLines).toEqual({ "pi-lens-lsp": "LSP Inactive" })
-    /* An extension's fact is the print line's, never the Caveat hand. */
-    expect(summarizeConversation(state).statusLine).toBeUndefined()
-    const { state: narrated } = reduceConversationEvent(state, {
-      type: "extension_ui_request",
-      method: "setStatus",
-      statusKey: "hand",
-      statusText: "ranking by project now",
-    } as unknown as Event)
-    expect(summarizeConversation(narrated).statusLine).toBe("ranking by project now")
-  })
-})
-
-describe("the provider's last rated reply", () => {
-  const reported = (statusText: unknown) => ({
-    type: "extension_ui_request", method: "setStatus", statusKey: "tend:last-reply", statusText,
-  }) as unknown as Event
-  const reply = (outputTokens: number, responseStartedAt: number, endedAt: number) =>
-    JSON.stringify({ outputTokens, responseStartedAt, endedAt })
-
-  test("a finished reply the extension clocked becomes the conversation's last reply, and never a status line", () => {
-    const { state, coarse } = reduceConversationEvent(initialConversationState(1), reported(reply(480, 1_000, 11_000)))
-    expect(state.lastReply).toEqual({ outputTokens: 480, responseStartedAt: 1_000, endedAt: 11_000 })
-    expect(state.statusLines).toEqual({})
-    expect(coarse).toBe(false)
-  })
-
-  test("a reply too short to rate, or a malformed report, leaves the last one standing", () => {
-    const { state: rated } = reduceConversationEvent(initialConversationState(1), reported(reply(480, 1_000, 11_000)))
-    const standing = [
-      reported(reply(12, 20_000, 22_000)),
-      reported(reply(900, 30_000, 30_400)),
-      reported("{not json"),
-      reported(JSON.stringify({ outputTokens: 900 })),
-      reported(undefined),
-    ].reduce((state, event) => reduceConversationEvent(state, event).state, rated)
-    expect(standing.lastReply).toEqual(rated.lastReply)
-    expect(standing.statusLines).toEqual({})
-  })
-
-  test("the settle reconcile keeps it and a new incarnation starts without one", () => {
-    const { state } = reduceConversationEvent(initialConversationState(1), reported(reply(480, 1_000, 11_000)))
-    expect(withReconciled(state, { messages: [], stats: { cost: 1 } }).lastReply).toEqual(state.lastReply)
-    expect(initialConversationState(2).lastReply).toBeNull()
-  })
-})
-
-describe("an extension's editor widgets", () => {
-  const widget = (widgetKey: unknown, widgetLines: unknown, widgetPlacement?: unknown) => ({
-    type: "extension_ui_request", method: "setWidget", widgetKey, widgetLines,
-    ...(widgetPlacement === undefined ? {} : { widgetPlacement }),
-  }) as unknown as Event
-
-  test("uses global opaque keys, defaults above, and replaces or moves in place", () => {
-    let reduction = reduceConversationEvent(initialConversationState(1), widget("", []))
-    expect(reduction.state.widgets).toEqual([{ key: "", placement: "aboveEditor", lines: [] }])
-    reduction = reduceConversationEvent(reduction.state, widget("other", ["two"], "belowEditor"))
-    reduction = reduceConversationEvent(reduction.state, widget("", ["\x1b[31mplain\x1b[0m"], "belowEditor"))
-    expect(reduction.state.widgets).toEqual([
-      { key: "", placement: "belowEditor", lines: ["plain"] },
-      { key: "other", placement: "belowEditor", lines: ["two"] },
-    ])
-    expect(reduction.coarse).toBe(true)
-  })
-
-  test("undefined removes while an empty array stands and exact changes are no-ops", () => {
-    const standing = reduceConversationEvent(initialConversationState(1), widget("clock", [])).state
-    expect(reduceConversationEvent(standing, widget("clock", [])).state).toBe(standing)
-    const removed = reduceConversationEvent(standing, widget("clock", undefined))
-    expect(removed.state.widgets).toEqual([])
-    expect(reduceConversationEvent(removed.state, widget("missing", undefined)).state).toBe(removed.state)
-  })
-
-  test("refuses malformed and over-limit replacements with bounded diagnostics", () => {
-    const standing = reduceConversationEvent(initialConversationState(1), widget("clock", ["kept"])).state
-    for (const event of [
-      widget(7, ["bad"]),
-      widget("clock", ["ok", 7]),
-      widget("é".repeat(65), ["bad"]),
-      widget("clock", ["x".repeat(64 * 1024 + 1)]),
-    ]) {
-      const refused = reduceConversationEvent(standing, event)
-      expect(refused.state).toBe(standing)
-      expect(refused.diagnostic?.length).toBeGreaterThan(0)
-      expect(refused.diagnostic?.length).toBeLessThanOrEqual(160)
-    }
-  })
-
-  test("bounds the standing set and its complete canonical JSON", () => {
-    let held = initialConversationState(1)
-    for (let n = 0; n < 64; n++) held = reduceConversationEvent(held, widget(`w${n}`, ["x"])).state
-    expect(reduceConversationEvent(held, widget("overflow", ["x"]))).toMatchObject({ state: held, diagnostic: expect.any(String) })
-    const huge = reduceConversationEvent(initialConversationState(1), widget("huge", Array.from({ length: 17 }, () => "x".repeat(64 * 1024))))
-    expect(huge.state.widgets).toEqual([])
-    expect(huge.diagnostic).toBeDefined()
-  })
-})
-
-describe("the steer and follow-up queues", () => {
-  test("land from pi's queue_update as the snapshot queue — coarsely", () => {
-    /* pi 0.84 names the lists `steering`/`followUp` (agent-session.d.ts);
-       a queue that never reaches the snapshot leaves a sent-but-unread
-       message looking delivered. */
-    const { state, coarse } = reduceConversationEvent(initialConversationState(1), {
-      type: "queue_update",
-      steering: ["also check the tests"],
-      followUp: ["then bump the version"],
-    } as unknown as Event)
-    expect(coarse).toBe(true)
-    expect(state.queue).toEqual({
-      steering: ["also check the tests"],
-      followUp: ["then bump the version"],
-    })
-  })
-
-  test("still read the older field names", () => {
-    const { state } = reduceConversationEvent(initialConversationState(1), {
-      type: "queue_update",
-      steeringMessages: ["old name"],
-      followUpMessages: [],
-    } as unknown as Event)
-    expect(state.queue).toEqual({ steering: ["old name"], followUp: [] })
-  })
-})
-
-describe("manual compaction", () => {
-  test("is an explicit coarse state until the compact request finishes", () => {
-    const idle = {
-      ...initialConversationState(1),
-      status: "idle" as const,
-    }
-    const compacting = withCompactionStarted(idle)
-
-    expect(compacting.status).toBe("compacting")
-    expect(summarizeConversation(compacting).status).toBe("compacting")
-    expect(
-      reduceConversationEvent(compacting, { type: "agent_settled" }).state
-        .status,
-    ).toBe("compacting")
-    expect(withCompactionFinished(compacting).status).toBe("idle")
-  })
-})
-
-describe("a dialog's life (ledger 269)", () => {
-  const dialog = (id: string) => ({ type: "extension_ui_request", id, method: "select", message: "Which?", options: ["a", "b"] })
-
-  test("ends with the tool that asked it — an aborted ask cannot outlive its tool", () => {
-    const asked = reduceConversationEvent(initialConversationState(1), dialog("r1")).state
-    expect(asked.pendingRequests.map((request) => request.id)).toEqual(["r1"])
-    const ended = reduceConversationEvent(asked, { type: "tool_execution_end", toolCallId: "call-1", toolName: "ask_user", isError: true })
-    expect(ended.state.pendingRequests).toEqual([])
-    expect(ended.coarse).toBe(true)
-    /* Nothing pending: the event stays transient paint. */
-    expect(reduceConversationEvent(ended.state, { type: "tool_execution_end", toolCallId: "call-2", toolName: "read" }).coarse).toBe(false)
-  })
-
-  test("a sibling tool's end leaves a live ask standing: the dialog ends with the tool that asked it (ledger 285 #18)", () => {
-    const started = (state: ReturnType<typeof initialConversationState>, toolCallId: string, toolName: string) =>
-      reduceConversationEvent(state, { type: "tool_execution_start", toolCallId, toolName, args: {} }).state
-    /* pi batches the turn's tool calls: the ask and a read run side by side. */
-    const running = started(started(initialConversationState(1), "call-ask", "ask_user"), "call-read", "read")
-    const asked = reduceConversationEvent(running, dialog("r1")).state
-    const siblingEnded = reduceConversationEvent(asked, { type: "tool_execution_end", toolCallId: "call-read", toolName: "read" })
-    expect(siblingEnded.state.pendingRequests.map((request) => request.id)).toEqual(["r1"])
-    expect(siblingEnded.coarse).toBe(false)
-    const askEnded = reduceConversationEvent(siblingEnded.state, { type: "tool_execution_end", toolCallId: "call-ask", toolName: "ask_user", isError: true })
-    expect(askEnded.state.pendingRequests).toEqual([])
-    expect(askEnded.coarse).toBe(true)
-  })
-
-  test("a dialog no tool can be tied to lives until the last running tool ends", () => {
-    const started = (state: ReturnType<typeof initialConversationState>, toolCallId: string, toolName: string) =>
-      reduceConversationEvent(state, { type: "tool_execution_start", toolCallId, toolName, args: {} }).state
-    const running = started(started(initialConversationState(1), "call-a", "plan"), "call-b", "read")
-    const asked = reduceConversationEvent(running, dialog("r1")).state
-    const oneEnded = reduceConversationEvent(asked, { type: "tool_execution_end", toolCallId: "call-b", toolName: "read" }).state
-    expect(oneEnded.pendingRequests.map((request) => request.id)).toEqual(["r1"])
-    const allEnded = reduceConversationEvent(oneEnded, { type: "tool_execution_end", toolCallId: "call-a", toolName: "plan" }).state
-    expect(allEnded.pendingRequests).toEqual([])
-  })
-
-  test("a blocking dialog stands alone: the next supersedes a stale one", () => {
-    const first = reduceConversationEvent(initialConversationState(1), dialog("r1")).state
-    const second = reduceConversationEvent(first, dialog("r2")).state
-    expect(second.pendingRequests.map((request) => request.id)).toEqual(["r2"])
-  })
-})
-
-describe("Pi compaction events", () => {
-  test.each(["manual", "threshold", "overflow"])("%s compaction is visible and resumes the correct activity", (reason) => {
-    const before = { ...initialConversationState(1), status: "idle" as const }
-    const started = reduceConversationEvent(before, { type: "compaction_start", reason })
+describe("the run pill", () => {
+  test("status moves coarsely, and only when it moves", () => {
+    const started = reduceConversationEvent(initialConversationState(1), { kind: "status", status: "running" })
+    expect(started.state.status).toBe("running")
     expect(started.coarse).toBe(true)
-    expect(started.state.status).toBe("compacting")
-    const ended = reduceConversationEvent(started.state, { type: "compaction_end", reason, aborted: false, willRetry: reason === "overflow" })
-    expect(ended.coarse).toBe(true)
-    expect(ended.state.status).toBe(reason === "manual" ? "idle" : "running")
+    const again = reduceConversationEvent(started.state, { kind: "status", status: "running" })
+    expect(again.coarse).toBe(false)
+    expect(again.state.revision).toBe(started.state.revision + 1)
   })
 
-  test("failed or aborted extension compaction releases the composer", () => {
-    for (const outcome of [{ aborted: true }, { aborted: false, errorMessage: "failed" }]) {
-      const started = reduceConversationEvent(initialConversationState(1), { type: "compaction_start", reason: "manual" }).state
-      const ended = reduceConversationEvent(started, { type: "compaction_end", reason: "manual", ...outcome })
-      expect(ended.state.status).toBe("idle")
-      expect(ended.coarse).toBe(true)
+  test("the program's busy word rides beside the status and maps onto the wire's compacting", () => {
+    const busy = fold([{ kind: "status", status: "running", busy: "compacting" }])
+    expect(busy.busy).toBe("compacting")
+    expect(summarizeConversation(busy).status).toBe("compacting")
+    const done = fold([{ kind: "status", status: "idle" }], busy)
+    expect(done.busy).toBeNull()
+    expect(summarizeConversation(done).status).toBe("idle")
+  })
+
+  test("settled, deltas, pages, cursors and stray outcomes are paint: the revision moves, the snapshot stays", () => {
+    const before = { ...initialConversationState(1), status: "running" as const }
+    for (const event of [
+      { kind: "settled" },
+      { kind: "delta", delta: { part: 0, op: "append", text: "x" } },
+      { kind: "history", items: [] },
+      { kind: "resume", resume: { id: "x" } },
+      { kind: "accepted", commandId: "c" },
+      { kind: "refused", commandId: "c", message: "no" },
+    ] as const satisfies readonly ConversationEvent[]) {
+      const { state, coarse } = reduceConversationEvent(before, event)
+      expect(coarse).toBe(false)
+      expect(state.revision).toBe(before.revision + 1)
+      expect({ ...state, revision: before.revision }).toEqual(before)
     }
   })
 })
 
-describe("what the glance carries at rest (ledger 223, 127)", () => {
-  const asked = (request: Record<string, unknown>) =>
-    reduceConversationEvent(initialConversationState(1), {
-      type: "extension_ui_request",
-      ...request,
-    } as unknown as Event).state
+describe("the transcript", () => {
+  test("items append as the program completes them; the reconcile replaces them whole", () => {
+    const item = { role: "agent" as const, parts: [{ kind: "text" as const, text: "hello" }] }
+    const painted = reduceConversationEvent(initialConversationState(1), { kind: "item", item, cursor: "e1" })
+    expect(painted.coarse).toBe(false)
+    expect(painted.state.items).toEqual([{ item, cursor: "e1" }])
+    const cursorless = reduceConversationEvent(painted.state, { kind: "item", item })
+    expect(cursorless.state.items[1]).toEqual({ item })
+    const reconciled = withItems(cursorless.state, [{ item, cursor: "e1" }])
+    expect(reconciled.items).toHaveLength(1)
+    expect(reconciled.revision).toBe(cursorless.state.revision + 1)
+  })
+})
 
-  test("the child's thinking effort rides the summary beside its model", () => {
-    const plain = initialConversationState(1)
-    expect(Object.hasOwn(summarizeConversation(plain), "thinkingLevel")).toBe(false)
-    expect(summarizeConversation(withReconciled(plain, { thinkingLevel: "xhigh" })).thinkingLevel).toBe("xhigh")
+describe("the asks", () => {
+  test("a request stands pending until answered — whoever answered it", () => {
+    const asked = reduceConversationEvent(initialConversationState(1), { kind: "request", ask: ask("r1", { title: "Run it?" }) })
+    expect(asked.coarse).toBe(true)
+    expect(asked.state.pendingRequests.map(pending => pending.requestId)).toEqual(["r1"])
+    expect(summarizeConversation(asked.state)).toMatchObject({ status: "waiting", pendingRequests: 1, question: "Run it?" })
+    const answered = reduceConversationEvent(asked.state, { kind: "answered", requestId: "r1" })
+    expect(answered.coarse).toBe(true)
+    expect(answered.state.pendingRequests).toEqual([])
+    expect(summarizeConversation(answered.state).status).toBe("idle")
+    /* An ask already gone is a no-op, not a lie about the count. */
+    const twice = reduceConversationEvent(answered.state, { kind: "answered", requestId: "r1" })
+    expect(twice.coarse).toBe(false)
   })
 
-  test("a waiting child's QUESTION rides the summary — the title, else the message's first line", () => {
-    const titled = asked({
-      id: "r1",
-      method: "select",
-      title: "two scopes for THE-4335 — which one?",
-      message: "two scopes for THE-4335 — which one?\n\nContext:\nfor the proof",
-      options: ["a", "b"],
-    })
-    expect(summarizeConversation(titled).question).toBe("two scopes for THE-4335 — which one?")
-
-    const messaged = asked({ id: "r2", method: "select", message: "Which scope?\nboth are cheap", options: ["a", "b"] })
-    expect(summarizeConversation(messaged).question).toBe("Which scope?")
-
-    /* Nothing pending, nothing asked: the key stays off the wire. */
-    expect(Object.hasOwn(summarizeConversation(initialConversationState(1)), "question")).toBe(false)
-    /* A wordless ask says nothing rather than something untrue (h3). */
-    expect(Object.hasOwn(summarizeConversation(asked({ id: "r3", method: "confirm" })), "question")).toBe(false)
+  test("several asks may stand; a re-asked id replaces its earlier self", () => {
+    const two = fold([{ kind: "request", ask: ask("a") }, { kind: "request", ask: ask("b") }])
+    expect(two.pendingRequests.map(pending => pending.requestId)).toEqual(["a", "b"])
+    const replaced = fold([{ kind: "request", ask: ask("a", { title: "again" }) }], two)
+    expect(replaced.pendingRequests.map(pending => `${pending.requestId}:${pending.title ?? ""}`)).toEqual(["b:", "a:again"])
   })
 
-  test("the ASK's shape rides beside its words (R10): the request id, Tend's kind for pi's method, and a select's options clipped", () => {
-    const select = asked({ id: "r1", method: "select", title: "Which scope?", options: ["dashboard-only", "shared", 7, "x".repeat(200)] })
-    expect(summarizeConversation(select).ask).toEqual({
-      requestId: "r1",
-      kind: "select",
-      options: ["dashboard-only", "shared", `${"x".repeat(139)}…`],
-    })
-    /* A confirm is a permission — yes or no; an input or an editor takes
-       words. Neither carries options. */
-    expect(summarizeConversation(asked({ id: "r2", method: "confirm", title: "Run bun install?" })).ask).toEqual({ requestId: "r2", kind: "permission" })
-    expect(summarizeConversation(asked({ id: "r3", method: "input", title: "Which voice?" })).ask).toEqual({ requestId: "r3", kind: "text" })
-    expect(summarizeConversation(asked({ id: "r4", method: "editor", title: "Draft it" })).ask).toEqual({ requestId: "r4", kind: "text" })
-    /* An input wearing the secret envelope is a secret, its address beside
-       it; a placeholder in any other words is an ordinary text ask. */
-    expect(summarizeConversation(asked({ id: "r6", method: "input", title: "Paste the code", placeholder: secretAskPlaceholder({ open: "https://accounts.google.com/o/oauth2/auth?x=1" }) })).ask).toEqual({ requestId: "r6", kind: "secret", open: "https://accounts.google.com/o/oauth2/auth?x=1" })
-    expect(summarizeConversation(asked({ id: "r7", method: "input", title: "Paste the code", placeholder: secretAskPlaceholder() })).ask).toEqual({ requestId: "r7", kind: "secret" })
-    expect(summarizeConversation(asked({ id: "r8", method: "input", title: "Name?", placeholder: "e.g. Ada" })).ask).toEqual({ requestId: "r8", kind: "text" })
-    expect(summarizeConversation(asked({ id: "r9", method: "editor", title: "Draft", placeholder: secretAskPlaceholder() })).ask).toEqual({ requestId: "r9", kind: "text" })
-    /* A select that named no options still answers by one — an empty list,
-       so the row sends the person to the desk rather than inventing words. */
-    expect(summarizeConversation(asked({ id: "r5", method: "select", title: "Pick" })).ask).toEqual({ requestId: "r5", kind: "select", options: [] })
-    /* Nothing pending: no ask on the wire. */
+  test("an ask Tend answered leaves at once, with its detail never read", () => {
+    const asked = fold([{ kind: "request", ask: ask("r1", { detail: { method: "confirm", secret: "never printed" } }) }])
+    const answered = withRequestAnswered(asked, "r1")
+    expect(answered.pendingRequests).toEqual([])
+    expect(answered.revision).toBe(asked.revision + 1)
+  })
+
+  test("the glance carries the ask's shape: each option its exact value beside a clipped label, a secret's address, a text ask bare", () => {
+    const select = fold([{ kind: "request", ask: { requestId: "s", kind: "select", message: "Which scope?\nMore words", options: [{ value: "d", label: "dashboard-only" }, { value: "x".repeat(200), label: "y".repeat(200) }] } }])
+    expect(summarizeConversation(select)).toMatchObject({ question: "Which scope?", ask: { requestId: "s", kind: "select", options: [{ value: "d", label: "dashboard-only" }, { value: "x".repeat(200), label: `${"y".repeat(139)}…` }] } })
+    /* Two long labels that clip alike keep their distinct exact values. */
+    const twins = fold([{ kind: "request", ask: { requestId: "t", kind: "permission", options: [
+      { value: "permit-always", label: `${"z".repeat(140)}a` },
+      { value: "permit-once", label: `${"z".repeat(140)}b` },
+    ] } }])
+    expect(summarizeConversation(twins).ask).toEqual({ requestId: "t", kind: "permission", options: [
+      { value: "permit-always", label: `${"z".repeat(139)}…` },
+      { value: "permit-once", label: `${"z".repeat(139)}…` },
+    ] })
+    const secret = fold([{ kind: "request", ask: { requestId: "k", kind: "secret", open: "https://example.test/login" } }])
+    expect(summarizeConversation(secret).ask).toEqual({ requestId: "k", kind: "secret", open: "https://example.test/login" })
+    const text = fold([{ kind: "request", ask: { requestId: "t", kind: "text", message: "" } }])
+    expect(summarizeConversation(text).ask).toEqual({ requestId: "t", kind: "text" })
+    expect(Object.hasOwn(summarizeConversation(text), "question")).toBe(false)
     expect(Object.hasOwn(summarizeConversation(initialConversationState(1)), "ask")).toBe(false)
-    /* Answered: the ask leaves with the question. */
-    expect(Object.hasOwn(summarizeConversation(withRequestAnswered(select, "r1")), "ask")).toBe(false)
+  })
+
+  test("a questions ask keeps every question id and exact value, clipping only the display lines", () => {
+    const long = "y".repeat(200)
+    const asked = fold([{ kind: "request", ask: { requestId: "g", kind: "questions", title: "A few things", questions: [
+      { id: "scope", kind: "select", title: "Which scope?", options: [
+        { value: "dashboard", label: "dashboard-only", description: "the small one" },
+        { value: "x".repeat(180), label: long, description: "d".repeat(200) },
+      ] },
+      { id: "lane", kind: "select", message: "Which lane?", multiple: true, allowFreeform: true, options: [{ value: "one", label: "One" }] },
+      { id: "why", kind: "text", placeholder: "Why?" },
+      { id: "code", kind: "secret", open: "https://example.test/sign-in" },
+    ] } }])
+    expect(summarizeConversation(asked).question).toBe("A few things")
+    expect(summarizeConversation(asked).ask).toEqual({ requestId: "g", kind: "questions", questions: [
+      { id: "scope", kind: "select", title: "Which scope?", options: [
+        { value: "dashboard", label: "dashboard-only", description: "the small one" },
+        { value: "x".repeat(180), label: `${"y".repeat(139)}…`, description: `${"d".repeat(139)}…` },
+      ] },
+      { id: "lane", kind: "select", message: "Which lane?", options: [{ value: "one", label: "One" }], allowFreeform: true, multiple: true },
+      { id: "why", kind: "text", placeholder: "Why?" },
+      { id: "code", kind: "secret", open: "https://example.test/sign-in" },
+    ] })
+    /* Duplicate labels keep their distinct exact values and their own
+       descriptions: only display lines clip, identity never. */
+    const twins = fold([{ kind: "request", ask: { requestId: "tw", kind: "questions", questions: [
+      { id: "pick", kind: "select", title: "Pick", options: [
+        { value: "first", label: "Same label", description: "the first" },
+        { value: "second", label: "Same label", description: "the second" },
+      ] },
+    ] } }])
+    expect(summarizeConversation(twins).ask).toEqual({ requestId: "tw", kind: "questions", questions: [
+      { id: "pick", kind: "select", title: "Pick", options: [
+        { value: "first", label: "Same label", description: "the first" },
+        { value: "second", label: "Same label", description: "the second" },
+      ] },
+    ] })
+    /* A single multiple select carries the flag beside its options. */
+    const multiple = fold([{ kind: "request", ask: { requestId: "m", kind: "select", multiple: true, options: [{ value: "a", label: "A" }] } }])
+    expect(summarizeConversation(multiple).ask).toEqual({ requestId: "m", kind: "select", options: [{ value: "a", label: "A" }], multiple: true })
+  })
+})
+
+describe("the hand line, the chips and the program's description", () => {
+  test("the hand line is one coarse sentence, clamped on the glance and silent once the agent is gone", () => {
+    const narrated = reduceConversationEvent(initialConversationState(1), { kind: "statusLine", text: "tending the garden" })
+    expect(narrated.coarse).toBe(true)
+    expect(summarizeConversation(narrated.state).statusLine).toBe("tending the garden")
+    expect(reduceConversationEvent(narrated.state, { kind: "statusLine", text: "tending the garden" }).coarse).toBe(false)
+    const long = fold([{ kind: "statusLine", text: "z".repeat(300) }])
+    expect(summarizeConversation(long).statusLine).toHaveLength(140)
+    const cleared = fold([{ kind: "statusLine", text: null }], narrated.state)
+    expect(Object.hasOwn(summarizeConversation(cleared), "statusLine")).toBe(false)
+    expect(Object.hasOwn(summarizeConversation(withExit(narrated.state, { code: 0 })), "statusLine")).toBe(false)
+  })
+
+  test("chips replace whole; the chip with the reserved `context` id is the glance's percentage, its label never matched", () => {
+    const state = fold([{ kind: "chips", chips: [{ label: "wearing", value: "Fake Pi" }, { id: "context", label: "context", value: "42%" }] }])
+    expect(state.chips).toHaveLength(2)
+    expect(summarizeConversation(state).contextPercent).toBe(42)
+    /* The percentage is read from anywhere in the chip's value, and only
+       from the chip the program gave the reserved id: a chip a program
+       happened to label "context" is printed and nothing more. */
+    expect(contextPercentOf([{ id: "context", label: "room used", value: "41.2k / 1m (4%)" }])).toBe(4)
+    expect(contextPercentOf([{ label: "context", value: "42%" }])).toBeUndefined()
+    const replaced = fold([{ kind: "chips", chips: [{ id: "context", label: "context", value: "lots" }] }], state)
+    expect(replaced.chips).toEqual([{ id: "context", label: "context", value: "lots" }])
+    expect(Object.hasOwn(summarizeConversation(replaced), "contextPercent")).toBe(false)
+  })
+
+  test("described merges by top-level key; the reserved model and effort settings dress the glance", () => {
+    const first = reduceConversationEvent(initialConversationState(1), { kind: "described", program: { label: "pi", settings: [
+      { id: "model", label: "Model", kind: "choice", value: "fake/fake-pi", options: [{ value: "fake/fake-pi", label: "Fake Pi" }] },
+      { id: "effort", label: "Thinking", kind: "choice", value: "high", options: [] },
+    ] } })
+    expect(first.coarse).toBe(true)
+    expect(summarizeConversation(first.state)).toMatchObject({ model: "Fake Pi", thinkingLevel: "high" })
+    const second = fold([{ kind: "described", program: { commands: [{ id: "compact", label: "/compact" }] } }], first.state)
+    expect(second.program.label).toBe("pi")
+    expect(second.program.settings).toHaveLength(2)
+    expect(second.program.commands).toEqual([{ id: "compact", label: "/compact" }])
+    /* A value naming no option is its own label. */
+    const bare = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", value: "custom", options: [] }] } }])
+    expect(summarizeConversation(bare).model).toBe("custom")
+  })
+
+  test("the model and effort a record kept stand in on the glance only until the program describes itself, and never over its word", () => {
+    const kept = { model: "Default (recommended)", thinkingLevel: "high" }
+    /* A fresh incarnation that has said nothing yet — the child a revive
+       just stood — wears what the record last kept; with nothing kept it
+       wears nothing (never a placeholder). */
+    const silent = initialConversationState(2)
+    expect(summarizeConversation(silent, kept)).toMatchObject(kept)
+    expect(Object.hasOwn(summarizeConversation(silent), "model")).toBe(false)
+    expect(Object.hasOwn(summarizeConversation(silent), "thinkingLevel")).toBe(false)
+    /* A program that lists its models but names none yet (Claude Code
+       launched without `--model`, before its next turn's init) has said
+       what it knows: the kept label is not read over it — what the last
+       incarnation ran is no word on what this one does — and the line
+       shows no model until the init names one. One that names its model
+       wins. The effort a program has described itself without is dropped
+       too: a child launched without one has none, and the last launch's
+       is not guessed at (Brian, 2026-09-23: nothing is guessed). */
+    const listed = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", options: [{ value: "opus", label: "Opus" }] }] } }], silent)
+    expect(Object.hasOwn(summarizeConversation(listed, kept), "model")).toBe(false)
+    expect(Object.hasOwn(summarizeConversation(listed, kept), "thinkingLevel")).toBe(false)
+    const named = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", value: "opus", options: [{ value: "opus", label: "Opus" }] }] } }], silent)
+    expect(summarizeConversation(named, kept)).toMatchObject({ model: "Opus" })
+    expect(Object.hasOwn(summarizeConversation(named, kept), "thinkingLevel")).toBe(false)
+    /* The program's own effort — a text fact as well as a choice — wins
+       over the kept one; a listed, unnamed one drops the label the same
+       way the model does. */
+    const atEffort = fold([{ kind: "described", program: { settings: [
+      { id: "model", label: "Model", kind: "choice", value: "opus", options: [{ value: "opus", label: "Opus" }] },
+      { id: "effort", label: "Effort", kind: "text", value: "low" },
+    ] } }], silent)
+    expect(summarizeConversation(atEffort, kept)).toMatchObject({ model: "Opus", thinkingLevel: "low" })
+    const listedEffort = fold([{ kind: "described", program: { settings: [{ id: "effort", label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }] }] } }], silent)
+    expect(Object.hasOwn(summarizeConversation(listedEffort, kept), "thinkingLevel")).toBe(false)
+    expect(Object.hasOwn(summarizeConversation(listedEffort, kept), "model")).toBe(false)
+    /* A description that lists nothing at all still counts as the
+       program's word: what it does not list, it does not have. */
+    const bare = fold([{ kind: "described", program: { label: "Bare" } }], silent)
+    expect(Object.hasOwn(summarizeConversation(bare, kept), "model")).toBe(false)
+    expect(Object.hasOwn(summarizeConversation(bare, kept), "thinkingLevel")).toBe(false)
+    /* The kept label does not come back once the program has spoken, not
+       even when a later description names the setting no better — the
+       same word said twice is still the program's. */
+    const listedAgain = fold([{ kind: "described", program: { settings: [{ id: "model", label: "Model", kind: "choice", options: [{ value: "opus", label: "Opus" }] }] } }], listed)
+    expect(Object.hasOwn(summarizeConversation(listedAgain, kept), "model")).toBe(false)
+  })
+
+  test("the queue is snapshot state, in the program's own modes", () => {
+    const { state, coarse } = reduceConversationEvent(initialConversationState(1), { kind: "queue", queued: [{ mode: "later", message: "after this" }] })
+    expect(coarse).toBe(true)
+    expect(state.queue).toEqual([{ mode: "later", message: "after this" }])
+  })
+})
+
+describe("a program's widgets", () => {
+  const widget = (key: string, lines: readonly string[] | null, placement: "aboveEditor" | "belowEditor" = "aboveEditor"): ConversationEvent =>
+    ({ kind: "widget", key, placement, lines })
+
+  test("replace by key, clear on null, and keep their placements apart", () => {
+    let reduction = reduceConversationEvent(initialConversationState(1), widget("clock", ["10:00"]))
+    expect(reduction.coarse).toBe(true)
+    reduction = reduceConversationEvent(reduction.state, widget("clock", ["10:01"]))
+    expect(reduction.state.widgets).toEqual([{ key: "clock", placement: "aboveEditor", lines: ["10:01"] }])
+    reduction = reduceConversationEvent(reduction.state, widget("hint", ["press enter"], "belowEditor"))
+    expect(reduction.state.widgets.map(entry => entry.key)).toEqual(["clock", "hint"])
+    const same = reduceConversationEvent(reduction.state, widget("hint", ["press enter"], "belowEditor"))
+    expect(same.coarse).toBe(false)
+    const cleared = reduceConversationEvent(reduction.state, widget("clock", null))
+    expect(cleared.coarse).toBe(true)
+    expect(cleared.state.widgets.map(entry => entry.key)).toEqual(["hint"])
+    expect(reduceConversationEvent(cleared.state, widget("clock", null)).coarse).toBe(false)
+  })
+
+  test("refuses a key or line past its bound with a fixed diagnostic and no program text", () => {
+    const longKey = reduceConversationEvent(initialConversationState(1), widget("k".repeat(129), ["x"]))
+    expect(longKey.state.widgets).toEqual([])
+    expect(longKey.diagnostic).toMatch(/key exceeded 128/)
+    const longLine = reduceConversationEvent(initialConversationState(1), widget("ok", ["x".repeat(64 * 1024 + 1)]))
+    expect(longLine.diagnostic).toMatch(/line exceeded 64 KiB/)
+    expect(longLine.diagnostic).not.toContain("xxxx")
+  })
+
+  test("caps the widget count and the whole widget state", () => {
+    let held = initialConversationState(1)
+    for (let n = 0; n < 64; n += 1) held = reduceConversationEvent(held, widget(`w${n}`, ["line"])).state
+    const overflow = reduceConversationEvent(held, widget("one-more", ["line"]))
+    expect(overflow.diagnostic).toMatch(/64 widgets/)
+    expect(reduceConversationEvent(held, widget("w3", ["replaced"])).state.widgets).toHaveLength(64)
+    const huge = reduceConversationEvent(initialConversationState(1), widget("huge", Array.from({ length: 17 }, () => "x".repeat(64 * 1024))))
+    expect(huge.diagnostic).toMatch(/1 MiB/)
+  })
+})
+
+describe("the exit", () => {
+  test("rests the pill, drops every ask, keeps the program's reason", () => {
+    const waiting = fold([{ kind: "status", status: "running", busy: "compacting" }, { kind: "request", ask: ask("r1") }])
+    const { state, coarse } = reduceConversationEvent(waiting, { kind: "exited", code: 3, reason: "died on request" })
+    expect(coarse).toBe(true)
+    expect(state).toMatchObject({ status: "exited", busy: null, pendingRequests: [], exit: { code: 3, reason: "died on request" } })
+    expect(summarizeConversation(state)).toMatchObject({ status: "exited", pendingRequests: 0 })
+    expect(Object.hasOwn(summarizeConversation(state), "question")).toBe(false)
   })
 })

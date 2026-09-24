@@ -10,7 +10,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { chmodSync } from "node:fs"
-import { basename } from "node:path"
+import { join } from "node:path"
 
 import { registeredProcess } from "./fixtures/events"
 import {
@@ -94,7 +94,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const processes = new Map(tree.map((entry) => {
         const session = sessionById(world, entry.sessionId!)
         if (session.run?.kind !== "conversation") throw new Error("The Worker must own a conversation.")
-        const registration = registeredProcess(world.home, "conversations", basename(session.run.sessionFile))
+        const registration = registeredProcess(world.home, "conversations", session.id)
         if (registration === undefined) throw new Error("The Worker's process never registered.")
         return [entry.slot, registration.pid] as const
       }))
@@ -273,7 +273,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const supervisorFiles = liveSessions(world)
         .filter((session) => supervisorIds.has(session.id)).map((session) => {
           if (session.run?.kind !== "conversation") throw new Error("A supervisor must retain its conversation.")
-          return session.run.sessionFile
+          return join(session.run.stateDir!, "session.jsonl")
         }).sort()
       expect(resumedFiles).toEqual(supervisorFiles)
 

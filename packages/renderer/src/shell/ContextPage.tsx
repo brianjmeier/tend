@@ -62,6 +62,7 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
   "context-unavailable": "Unreachable",
   "duplicate-id": "Duplicate",
   "loop-failing": "Failing",
+  "program-missing": "Missing program",
   "reload-failing": "Build failed",
 }
 
@@ -157,9 +158,12 @@ export function ContextPage({
       return
     }
     let cancelled = false
-    void client.chat.agentInfo(liveSessionId).then(
-      (info) => {
-        if (!cancelled) setModels(paletteOf(info).models)
+    /* The recent page carries the program's description; the models are its
+       reserved `model` choice. */
+    void client.chat.transcript(liveSessionId).then(
+      (answer) => {
+        const program = (answer as { program?: unknown } | null)?.program
+        if (!cancelled && typeof program === "object" && program !== null) setModels(paletteOf(program as Parameters<typeof paletteOf>[0]).models)
       },
       (error: unknown) => {
         if (!cancelled) onRefuse(error)

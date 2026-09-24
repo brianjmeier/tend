@@ -17,6 +17,7 @@ import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_B
 import { decodeBoards } from "../../../boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../boards/src/board-hands"
 import {
+  CONVERSATION_PROGRAM_FACE_KEYS,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   decodeArtifactGeneration,
@@ -27,7 +28,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeRequestCounts, decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -120,7 +121,7 @@ const decodeConversation = (
   expectKeys(
     record,
     ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
-    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, "boards", "boardViewers"],
+    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers"],
     where,
   )
   const status = expectString(record.status, `${where}.status`)
@@ -131,6 +132,7 @@ const decodeConversation = (
     -readonly [Key in keyof TendBoardConversation]: TendBoardConversation[Key]
   } = {
     program: expectString(record.program, `${where}.program`),
+    ...decodeProgramFace(record, where, refuse),
     status,
     revision: expectRevision(record.revision, `${where}.revision`),
     epoch: expectRevision(record.epoch, `${where}.epoch`),

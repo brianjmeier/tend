@@ -18,11 +18,12 @@ import { DefaultConversationFooter, type ConversationPresentation, type Conversa
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendMachineFilesPort } from "../../../protocol/src/client"
+import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
-import { secretAskPlaceholder } from "../../../protocol/src/wire-vocabulary"
+import type { ConversationAskRequest, ConversationItem, ProgramDescription } from "../../../tend/src/index"
 import { SessionSurface } from "./SessionSurface"
-import { FREEFORM_SENTINEL } from "./option-cards"
+import { Ask } from "./Transcript"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
 import { manualTimers } from "../shell/manual-timers.test-support"
 
@@ -55,11 +56,46 @@ const context = (draw: unknown = null): TendBoardStation => presentFixtureContex
 
 type Snapshot = Record<string, unknown>
 type StreamHandlers = Parameters<TendChatPort["subscribe"]>[1]
+type ProgressEvent = Extract<Parameters<StreamHandlers["onLine"]>[0], { kind: "progress" }>["event"]
+
+/* ————— Tend's reading vocabulary, as fixtures ————— */
+
+/** A fixture's mark for "and the person's own words": the ask takes free
+ *  text too. Never an option of its own. */
+const OWN_WORDS = "<own words>"
+const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
+const say = (text: string): ConversationItem => ({ role: "agent", parts: [{ kind: "text", text }] })
+/** An agent turn that made a tool call, still running. */
+const callItem = (callId: string, name: string, input: unknown): ConversationItem => ({ role: "agent", parts: [{ kind: "tool", callId, name, input, state: "running" }] })
+const resultItem = (callId: string, name: string, output: string, failed = false): ConversationItem => ({ role: "tool", parts: [{ kind: "tool", callId, name, state: failed ? "failed" : "done", output }] })
+const compactionItem = (summary: string): ConversationItem => ({ role: "note", parts: [{ kind: "note", text: summary, note: "compaction" }] })
+/** A select's options from their labels: the value is the label, and the
+ *  own-words mark becomes the ask's `allowFreeform`. */
+const opts = (labels: readonly string[]): Pick<ConversationAskRequest, "options" | "allowFreeform"> => ({
+  options: labels.filter((label) => label !== OWN_WORDS).map((label) => ({ value: label, label })),
+  ...(labels.includes(OWN_WORDS) ? { allowFreeform: true } : {}),
+})
+const yesNo = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]
+const MODES = [{ id: "steer", label: "Steer" }, { id: "followUp", label: "After this turn", queued: true as const }]
+const KIMI: ProgramDescription = {
+  settings: [
+    { id: "model", label: "Model", kind: "choice", value: "moonshot/kimi-k3", options: [{ value: "moonshot/kimi-k3", label: "Kimi K3" }] },
+    { id: "effort", label: "Thinking", kind: "choice", value: "high", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }] },
+    { id: "compact", label: "Compact the context", kind: "action" },
+  ],
+  commands: [],
+  chips: [],
+  /* pi keeps its raw palette in `detail`; the guidance line reads it. */
+  detail: { commands: { commands: [] } },
+}
+/** The wire carries rows; a fixture may say a bare item. */
+const rows = (items: unknown): unknown[] =>
+  Array.isArray(items) ? items.map((entry) => (typeof entry === "object" && entry !== null && "item" in entry ? entry : { item: entry })) : []
 
 /** A stream that says hello and snapshots once; the verbs are recorded. */
 /** The stream's subscribers, so a test can push a later snapshot. */
 let pushSnapshot: (id: string, state: Snapshot) => void = () => {}
-let pushProgress: (id: string, revision: number, event: Snapshot) => void = () => {}
+let pushProgress: (id: string, revision: number, event: ProgressEvent) => void = () => {}
 let pushLine: (id: string, line: Parameters<StreamHandlers["onLine"]>[0]) => void = () => {}
 
 const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => {
@@ -67,7 +103,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   const subscribers = new Set<{ readonly id: string; readonly handlers: StreamHandlers }>()
   pushSnapshot = (id, state) => {
     for (const subscriber of subscribers) {
-      if (subscriber.id === id) subscriber.handlers.onLine({ kind: "snapshot", state: { epoch: 1, model: { name: "Kimi K3" }, thinkingLevel: "high", draft: "", ...state } })
+      if (subscriber.id === id) subscriber.handlers.onLine({ kind: "snapshot", state: { epoch: 1, program: KIMI, modes: MODES, draft: "", ...state, items: rows(state.items) } })
     }
   }
   pushProgress = (id, revision, event) => {
@@ -85,9 +121,10 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
     return {
       epoch: 1,
       revision: 1,
-      model: { name: "Kimi K3" },
-      thinkingLevel: "high",
+      program: KIMI,
+      modes: MODES,
       ...base,
+      items: rows(base.items),
       draft: drafts.has(id)
         ? drafts.get(id)!
         : typeof base.draft === "string"
@@ -128,17 +165,19 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
     abort: async () => {
       spoken.aborts += 1
     },
-    respond: async (_id, requestId, response) => {
-      if (response !== null && typeof response === "object" && "value" in response && response.value === "refuse me") throw new Error("the daemon said no")
-      spoken.responses.push({ requestId, response })
+    respond: async (_id, requestId, answer) => {
+      if (answer.kind === "choice" && answer.value === "refuse me") throw new Error("the daemon said no")
+      spoken.responses.push({ requestId, answer })
     },
     configure: async () => {},
-    agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["low", "high"] } }),
+    programs: async () => ({ currentProgram: "", programs: [] }),
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
+  const root = session("s1", options.alive, options.machine)
+  const home: TendBoardSession = options.boards === undefined ? root : { ...root, conversation: { ...root.conversation!, boards: options.boards } }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
@@ -146,7 +185,7 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
   const surface = (
-    <SessionSurface presentation={options.presentation} client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
+    <SessionSurface presentation={options.presentation} client={client} session={home} context={context(options.draw)} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
   const view = render(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
@@ -218,7 +257,7 @@ describe("the composer", () => {
   test("a failed send says Retrying… with its reason and lands on the transcript's echo, while a newer draft stays editable", async () => {
     const delivery = Promise.withResolvers<void>()
     let sends = 0
-    const { view } = mount({ status: "idle", messages: [] }, {
+    const { view } = mount({ status: "idle", items: [] }, {
       chat: { prompt: () => { sends += 1; return delivery.promise } },
     })
     await ready(view)
@@ -231,7 +270,7 @@ describe("the composer", () => {
     expect(view.getByText('The machine "dev-brian" is unreachable.')).toBeDefined()
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
     expect(field(view).value).toBe("my next thought")
-    act(() => pushProgress("s1", 2, { type: "message_end", message: { role: "user", content: "first message" } }))
+    act(() => pushProgress("s1", 2, { kind: "item", item: user("first message") }))
     await waitFor(() => expect(view.queryByText("Retrying…")).toBeNull())
     expect(view.getAllByText("first message")).toHaveLength(1)
     expect(sends).toBe(1)
@@ -266,7 +305,7 @@ describe("the composer", () => {
     const delivery = Promise.withResolvers<void>()
     const saved = Promise.withResolvers<void>()
     const drafts: string[] = []
-    const { view } = mount({ status: "idle", messages: [] }, {
+    const { view } = mount({ status: "idle", items: [] }, {
       chat: { prompt: () => delivery.promise, draft: async (_id, text) => { drafts.push(text); await saved.promise } },
     })
     await ready(view)
@@ -276,7 +315,7 @@ describe("the composer", () => {
     expect(field(view).value).toBe("")
     expect(view.getByText("Please check the tests")).toBeDefined()
     expect(view.getByText("Sending…")).toBeDefined()
-    pushSnapshot("s1", { revision: 2, status: "idle", messages: [], draft: "Please check the tests" })
+    pushSnapshot("s1", { revision: 2, status: "idle", items: [], draft: "Please check the tests" })
     await turn()
     expect(field(view).value).toBe("")
     expect(view.getByText("Please check the tests")).toBeDefined()
@@ -286,11 +325,11 @@ describe("the composer", () => {
 
   test("a late send error never puts confirmed words back into the composer", async () => {
     const delivery = Promise.withResolvers<void>()
-    const { view } = mount({ status: "idle", messages: [] }, { chat: { prompt: () => delivery.promise } })
+    const { view } = mount({ status: "idle", items: [] }, { chat: { prompt: () => delivery.promise } })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "already sent" } })
     fireEvent.click(view.getByRole("button", { name: "Send" }))
-    pushSnapshot("s1", { revision: 2, status: "running", messages: [{ role: "user", content: "already sent" }] })
+    pushSnapshot("s1", { revision: 2, status: "running", items: [user("already sent")] })
     await waitFor(() => expect(view.getByText("already sent")).toBeDefined())
     delivery.reject(new Error("response timed out"))
     await turn()
@@ -302,7 +341,7 @@ describe("the composer", () => {
   test("a daemon draft from another device fills a clean composer", async () => {
     const { view } = mount({
       status: "idle",
-      messages: [],
+      items: [],
       draft: "continued elsewhere",
     })
 
@@ -310,7 +349,7 @@ describe("the composer", () => {
   })
 
   test("an unfinished draft survives leaving and reopening the conversation", async () => {
-    const first = mount({ status: "idle", messages: [] })
+    const first = mount({ status: "idle", items: [] })
     await ready(first.view)
     fireEvent.input(field(first.view), { target: { value: "keep this thought" } })
 
@@ -329,7 +368,7 @@ describe("the composer", () => {
   })
 
   test("Enter sends; ⇧Enter does not; the placeholder is Message…", async () => {
-    const { view, spoken } = mount({ status: "idle", messages: [] })
+    const { view, spoken } = mount({ status: "idle", items: [] })
     await ready(view)
     const box = field(view)
     expect(box.placeholder).toBe("Message…")
@@ -342,7 +381,7 @@ describe("the composer", () => {
   })
 
   test("/model and /effort stay beside the chips (ledger 60): they open the model menu and the thinking popover, never a prompt", async () => {
-    const { view, spoken } = mount({ status: "idle", messages: [] })
+    const { view, spoken } = mount({ status: "idle", items: [] })
     await ready(view)
     const box = field(view)
     /* The '/' rows list them; the first Enter completes the row, the
@@ -356,12 +395,13 @@ describe("the composer", () => {
     fireEvent.input(box, { target: { value: "/effort" } })
     fireEvent.keyDown(box, { key: "Enter" })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(view.getByRole("dialog", { name: "Thinking level" })).toBeDefined())
+    /* The popover wears the program's own label for the setting. */
+    await waitFor(() => expect(view.getByRole("dialog", { name: "Thinking" })).toBeDefined())
     expect(spoken.prompts).toEqual([])
   })
 
   test("the command picker prints which guidance the process registered — honestly none here, never the default", async () => {
-    const { view } = mount({ status: "idle", messages: [] })
+    const { view } = mount({ status: "idle", items: [] })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "/" } })
     const picker = view.getByRole("listbox", { name: "Commands" })
@@ -370,7 +410,7 @@ describe("the composer", () => {
   })
 
   test("Tab queues the draft as a follow-up only while a run is live; idle it does nothing", async () => {
-    const live = mount({ status: "running", messages: [{ role: "user", content: "go" }] })
+    const live = mount({ status: "running", items: [user("go")] })
     await waitFor(() => expect(live.view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.input(field(live.view), { target: { value: "later" } })
     fireEvent.keyDown(field(live.view), { key: "Tab" })
@@ -379,7 +419,7 @@ describe("the composer", () => {
     await waitFor(() => expect(live.view.getByText("Queued…")).toBeDefined())
     cleanup()
 
-    const idle = mount({ status: "idle", messages: [] })
+    const idle = mount({ status: "idle", items: [] })
     await ready(idle.view)
     fireEvent.input(field(idle.view), { target: { value: "now" } })
     fireEvent.keyDown(field(idle.view), { key: "Tab" })
@@ -388,7 +428,7 @@ describe("the composer", () => {
   })
 
   test("Esc aborts a live run from the composer; the stop mark stands in for send", async () => {
-    const { view, spoken } = mount({ status: "running", messages: [] })
+    const { view, spoken } = mount({ status: "running", items: [] })
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
     expect(view.queryByRole("button", { name: "Send" })).toBeNull()
     fireEvent.keyDown(field(view), { key: "Escape" })
@@ -399,8 +439,8 @@ describe("the composer", () => {
 describe("an ask as option cards", () => {
   const ask = {
     status: "idle",
-    messages: [{ role: "assistant", content: [{ type: "text", text: "Pick one." }] }],
-    pendingRequests: [{ id: "r1", method: "select", options: ["Emit only — ~1 day", "Emit + deliver — ~3 days"], default: "Emit only — ~1 day" }],
+    items: [say("Pick one.")],
+    pendingRequests: [{ requestId: "r1", kind: "select", ...opts(["Emit only — ~1 day", "Emit + deliver — ~3 days"]), lean: "Emit only — ~1 day" }],
   }
 
   test("the card is the answer; the chosen card keeps its ring and the other fades; the placeholder says so", async () => {
@@ -409,19 +449,54 @@ describe("an ask as option cards", () => {
     expect(field(view).placeholder).toBe("Answer, or steer…")
     expect(view.getByText("lean")).toBeDefined()
     fireEvent.click(view.getAllByRole("radio")[1]!)
-    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "Emit + deliver — ~3 days" } }]))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", answer: { kind: "choice", value: "Emit + deliver — ~3 days" } }]))
     await waitFor(() => expect(view.getAllByRole("radio")[1]!.getAttribute("aria-checked")).toBe("true"))
     expect(view.getAllByRole("radio")[0]!.className).toContain("opacity-60")
     expect(field(view).placeholder).toBe("Message…")
   })
 
   test("a refused answer leaves the ask open and toasts", async () => {
-    const { view, spoken } = mount({ ...ask, pendingRequests: [{ id: "r2", method: "select", options: ["refuse me", "other"] }] })
+    const { view, spoken } = mount({ ...ask, pendingRequests: [{ requestId: "r2", kind: "select", ...opts(["refuse me", "other"]) }] })
     await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
     fireEvent.click(view.getAllByRole("radio")[0]!)
     await waitFor(() => expect(view.getByRole("status").textContent).toContain("the daemon said no"))
     expect(spoken.responses).toEqual([])
     expect(view.getAllByRole("radio")[0]!.getAttribute("aria-checked")).toBe("false")
+  })
+
+  test("the ask says Sending… with its controls disabled, and speaks once, until the daemon acknowledges", async () => {
+    const ack = Promise.withResolvers<void>()
+    const responses: unknown[] = []
+    const { view } = mount(ask, {
+      chat: { respond: async (_id, requestId, answer) => { responses.push({ requestId, answer }); await ack.promise } },
+    })
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    fireEvent.click(view.getAllByRole("radio")[0]!)
+    await waitFor(() => expect(view.getByText("Sending…")).toBeDefined())
+    expect(view.getByRole("radiogroup").getAttribute("aria-busy")).toBe("true")
+    /* A second press and a keyboard jump while the answer is in flight never
+       speak to the daemon twice. */
+    fireEvent.click(view.getAllByRole("radio")[1]!)
+    fireEvent.keyDown(view.getByRole("radiogroup"), { key: "ArrowDown" })
+    expect(responses).toHaveLength(1)
+    ack.resolve()
+    await waitFor(() => expect(view.getAllByRole("radio")[0]!.getAttribute("aria-checked")).toBe("true"))
+    expect(view.queryByText("Sending…")).toBeNull()
+  })
+
+  test("a refused answer keeps the ask and its controls, and a retry can answer", async () => {
+    let attempts = 0
+    const { view } = mount(ask, {
+      chat: { respond: async () => { attempts += 1; if (attempts === 1) throw new Error("the daemon said no") } },
+    })
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    fireEvent.click(view.getAllByRole("radio")[0]!)
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("the daemon said no"))
+    expect(view.getAllByRole("radio")[0]!.getAttribute("aria-checked")).toBe("false")
+    expect(view.queryByText("Sending…")).toBeNull()
+    fireEvent.click(view.getAllByRole("radio")[0]!)
+    await waitFor(() => expect(attempts).toBe(2))
+    await waitFor(() => expect(view.getAllByRole("radio")[0]!.getAttribute("aria-checked")).toBe("true"))
   })
 
   test("↓ walks the cards and a letter jumps; ↵ answers the focused card", async () => {
@@ -435,7 +510,382 @@ describe("an ask as option cards", () => {
     await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[0]))
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" })
     fireEvent.click(document.activeElement as HTMLElement)
-    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "Emit only — ~1 day" } }]))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", answer: { kind: "choice", value: "Emit only — ~1 day" } }]))
+  })
+})
+
+describe("a questions ask answers each question separately", () => {
+  const group = {
+    requestId: "g1",
+    kind: "questions" as const,
+    questions: [
+      { id: "scope", kind: "select" as const, title: "Which scope?", options: [{ value: "dashboard", label: "Dashboard" }, { value: "shared", label: "Shared" }] },
+      { id: "why", kind: "text" as const, title: "Why?", placeholder: "Because" },
+    ],
+  }
+  const asking = { status: "idle", items: [say("Ask both.")], pendingRequests: [group] }
+
+  test("one section per question, none selected by default, and Submit sends every association once", async () => {
+    const { view, spoken } = mount(asking)
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    expect(view.getByRole("group", { name: "Which scope?" })).toBeDefined()
+    expect(view.getByRole("group", { name: "Why?" })).toBeDefined()
+    const submit = view.getByRole("button", { name: "Submit" }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    /* Default no selections. */
+    expect((view.getByRole("radio", { name: "Dashboard" }) as HTMLInputElement).checked).toBe(false)
+    expect((view.getByRole("radio", { name: "Shared" }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(view.getByRole("radio", { name: "Shared" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "because the ticket says so" } })
+    await waitFor(() => expect((view.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "answers", answers: [
+      { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+      { questionId: "why", answer: { kind: "text", text: "because the ticket says so" } },
+    ] } }]))
+    /* The words never ride a composer prompt. */
+    expect(spoken.prompts).toEqual([])
+  })
+
+  test("Sending… disables every control and speaks once until the daemon acknowledges", async () => {
+    const ack = Promise.withResolvers<void>()
+    const responses: unknown[] = []
+    const { view } = mount(asking, {
+      chat: { respond: async (_id, requestId, answer) => { responses.push({ requestId, answer }); await ack.promise } },
+    })
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    fireEvent.click(view.getByRole("radio", { name: "Dashboard" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "because" } })
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(view.getByText("Sending…")).toBeDefined())
+    expect(view.getByRole("group", { name: "Answer 2 questions" }).getAttribute("aria-busy")).toBe("true")
+    expect((view.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    expect(responses).toHaveLength(1)
+    ack.resolve()
+    await waitFor(() => expect(view.queryByText("Sending…")).toBeNull())
+  })
+
+  test("a refusal keeps every entry and toasts; a retry answers with them intact", async () => {
+    let attempts = 0
+    const { view, spoken } = mount(asking, {
+      chat: { respond: async (_id, requestId, answer) => { attempts += 1; if (attempts === 1) throw new Error("the daemon said no"); spoken.responses.push({ requestId, answer }) } },
+    })
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    fireEvent.click(view.getByRole("radio", { name: "Shared" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "kept" } })
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(view.getByText("the daemon said no")).toBeDefined())
+    expect(spoken.responses).toEqual([])
+    expect((view.getByRole("radio", { name: "Shared" }) as HTMLInputElement).checked).toBe(true)
+    expect((view.getByRole("textbox", { name: "Why?" }) as HTMLInputElement).value).toBe("kept")
+    await waitFor(() => expect((view.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(attempts).toBe(2))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "answers", answers: [
+      { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+      { questionId: "why", answer: { kind: "text", text: "kept" } },
+    ] } }]))
+  })
+
+  test("Cancel is its own answer — the whole group, never a leaf", async () => {
+    const { view, spoken } = mount(asking)
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "cancelled" } }]))
+  })
+
+  test("a new epoch starts the group clean: nothing from the old child answers", async () => {
+    const { view } = mount(asking)
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    fireEvent.click(view.getByRole("radio", { name: "Shared" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "old epoch" } })
+    act(() => pushSnapshot("s1", { epoch: 2, status: "idle", revision: 4, items: [], pendingRequests: [group] }))
+    await waitFor(() => expect((view.getByRole("radio", { name: "Shared" }) as HTMLInputElement).checked).toBe(false))
+    expect((view.getByRole("textbox", { name: "Why?" }) as HTMLInputElement).value).toBe("")
+    expect((view.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("on the phone a group ask's rows and presses take the touch treatment: a 44px row, the kit's 36px press", async () => {
+    const group = {
+      requestId: "t1",
+      kind: "questions" as const,
+      questions: [
+        { id: "scope", kind: "select" as const, title: "Which scope?", options: [{ value: "dashboard", label: "Dashboard" }, { value: "shared", label: "Shared" }] },
+        { id: "lanes", kind: "select" as const, title: "Which lanes?", multiple: true, options: [{ value: "a", label: "A" }] },
+        { id: "code", kind: "secret" as const, title: "Paste the code", open: "https://accounts.example.test/auth" },
+      ],
+    }
+    setScreenWidth(390)
+    try {
+      const { view } = mount({ status: "idle", items: [], pendingRequests: [group] })
+      await waitFor(() => expect(view.getByRole("group", { name: "Answer 3 questions" })).toBeDefined())
+      for (const name of ["Shared", "A"]) {
+        const row = view.getByRole(name === "A" ? "checkbox" : "radio", { name }).closest("label")!
+        expect(row.className).toContain("phone:min-h-11")
+      }
+      for (const name of ["Submit", "Cancel", "Open sign-in page"]) {
+        const press = view.getByRole("button", { name })
+        expect(press.className).toContain("phone:h-9")
+        expect(press.className).toContain("phone:px-[14px]")
+      }
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+
+  test("a secret question stays masked and its words never print in a notice", async () => {
+    const secret = {
+      requestId: "g2",
+      kind: "questions" as const,
+      questions: [
+        { id: "code", kind: "secret" as const, title: "Paste the code" },
+      ],
+    }
+    const { view, spoken } = mount({ status: "idle", items: [], pendingRequests: [secret] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Paste the code" })).toBeDefined())
+    const field = view.getByLabelText("Paste the code") as HTMLInputElement
+    expect(field.type).toBe("password")
+    fireEvent.input(field, { target: { value: "4/0AX-secret-code" } })
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "g2", answer: { kind: "answers", answers: [
+      { questionId: "code", answer: { kind: "text", text: "4/0AX-secret-code" } },
+    ] } }]))
+    expect(view.queryByText(/4\/0AX-secret-code/)).toBeNull()
+  })
+
+  test("two groups that reuse a question id keep independent radios: choosing in one never unchecks the other", async () => {
+    const twin = (requestId: string) => ({
+      requestId,
+      kind: "questions" as const,
+      questions: [
+        { id: "scope", kind: "select" as const, title: "Which scope?", options: [{ value: "dashboard", label: "Dashboard" }, { value: "shared", label: "Shared" }] },
+        { id: "why", kind: "text" as const, title: "Why?" },
+      ],
+    })
+    const { view } = mount({ status: "idle", items: [say("Ask both.")], pendingRequests: [twin("g1"), twin("g2")] })
+    await waitFor(() => expect(view.getAllByRole("group", { name: "Answer 2 questions" })).toHaveLength(2))
+    const shared = view.getAllByRole("radio", { name: "Shared" }) as HTMLInputElement[]
+    const dashboard = view.getAllByRole("radio", { name: "Dashboard" }) as HTMLInputElement[]
+    expect(shared).toHaveLength(2)
+    fireEvent.click(shared[0]!)
+    expect(shared[0]!.checked).toBe(true)
+    expect(shared[1]!.checked).toBe(false)
+    expect(dashboard[1]!.checked).toBe(false)
+    fireEvent.click(shared[1]!)
+    expect(shared[0]!.checked).toBe(true)
+    expect(shared[1]!.checked).toBe(true)
+  })
+
+  test("a select that takes several also takes the person's own words: typing replaces the picks, picking replaces the words", async () => {
+    const multi = { requestId: "m1", kind: "select" as const, title: "Lanes", multiple: true, allowFreeform: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] }
+    const first = mount({ status: "idle", items: [], pendingRequests: [multi] })
+    await waitFor(() => expect(first.view.getByRole("group", { name: "Answer" })).toBeDefined())
+    const words = first.view.getByLabelText("Lanes — your own words") as HTMLInputElement
+    fireEvent.click(first.view.getByRole("checkbox", { name: "A" }))
+    fireEvent.input(words, { target: { value: "none of these" } })
+    expect((first.view.getByRole("checkbox", { name: "A" }) as HTMLInputElement).checked).toBe(false)
+    expect(words.value).toBe("none of these")
+    fireEvent.click(first.view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(first.spoken.responses).toEqual([{ requestId: "m1", answer: { kind: "text", text: "none of these" } }]))
+
+    const second = mount({ status: "idle", items: [], pendingRequests: [multi] })
+    await waitFor(() => expect(second.view.getByRole("group", { name: "Answer" })).toBeDefined())
+    const words2 = second.view.getByLabelText("Lanes — your own words") as HTMLInputElement
+    fireEvent.input(words2, { target: { value: "draft words" } })
+    fireEvent.click(second.view.getByRole("checkbox", { name: "A" }))
+    expect(words2.value).toBe("")
+    fireEvent.click(second.view.getByRole("checkbox", { name: "B" }))
+    fireEvent.click(second.view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(second.spoken.responses).toEqual([{ requestId: "m1", answer: { kind: "choices", values: ["a", "b"] } }]))
+  })
+
+  test("a group secret's sign-in page opens only on its own press, and its field stays masked", async () => {
+    const opened: string[] = []
+    installExternalLinkPort({ open: async (href) => { opened.push(href) } })
+    try {
+      const address = "https://accounts.example.test/o/oauth2/auth?client_id=x"
+      const secret = { requestId: "g2", kind: "questions" as const, questions: [
+        { id: "code", kind: "secret" as const, title: "Paste the code", open: address },
+      ] }
+      const { view, spoken } = mount({ status: "idle", items: [], pendingRequests: [secret] })
+      await waitFor(() => expect(view.getByRole("group", { name: "Paste the code" })).toBeDefined())
+      /* A group never launches a page on its own. */
+      expect(opened).toEqual([])
+      const field = view.getByLabelText("Paste the code") as HTMLInputElement
+      expect(field.type).toBe("password")
+      fireEvent.click(view.getByRole("button", { name: "Open sign-in page" }))
+      expect(opened).toEqual([address])
+      fireEvent.input(field, { target: { value: "4/0AX-group-secret" } })
+      fireEvent.click(view.getByRole("button", { name: "Submit" }))
+      await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "g2", answer: { kind: "answers", answers: [
+        { questionId: "code", answer: { kind: "text", text: "4/0AX-group-secret" } },
+      ] } }]))
+      expect(view.queryByText(/4\/0AX-group-secret/)).toBeNull()
+    } finally {
+      installExternalLinkPort()
+    }
+  })
+
+  test("duplicate option labels keep their distinct exact values and their own descriptions beside them", async () => {
+    const twins = { requestId: "t1", kind: "questions" as const, questions: [
+      { id: "pick", kind: "select" as const, title: "Pick one", options: [
+        { value: "first", label: "Same label", description: "the first" },
+        { value: "second", label: "Same label", description: "the second" },
+      ] },
+    ] }
+    const { view, spoken } = mount({ status: "idle", items: [], pendingRequests: [twins] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Pick one" })).toBeDefined())
+    const same = view.getAllByRole("radio", { name: /Same label/ }) as HTMLInputElement[]
+    expect(same.map((radio) => radio.value)).toEqual(["first", "second"])
+    expect(view.getByText("the first")).toBeDefined()
+    expect(view.getByText("the second")).toBeDefined()
+    fireEvent.click(same[1]!)
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "t1", answer: { kind: "answers", answers: [
+      { questionId: "pick", answer: { kind: "choice", value: "second" } },
+    ] } }]))
+  })
+
+  test("a group's own top-level context prints before its questions, and a distinct leaf keeps its name", async () => {
+    const contexted = {
+      requestId: "g3",
+      kind: "questions" as const,
+      title: "Set the lanes",
+      message: "Pick where the work lands.",
+      questions: [
+        { id: "region", kind: "select" as const, title: "Region", options: [{ value: "us", label: "US" }] },
+      ],
+    }
+    const { view } = mount({ status: "idle", items: [], pendingRequests: [contexted] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer" })).toBeDefined())
+    const words = view.getByText("Set the lanes")
+    expect(view.getByText("Pick where the work lands.")).toBeDefined()
+    const region = view.getByRole("group", { name: "Region" })
+    expect(words.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test("a group's top-level title carried inside its message prints once", async () => {
+    const contexted = {
+      requestId: "g4",
+      kind: "questions" as const,
+      title: "Set the lanes",
+      message: "Set the lanes\n\nPick where the work lands.",
+      questions: [
+        { id: "region", kind: "select" as const, title: "Region", options: [{ value: "us", label: "US" }] },
+      ],
+    }
+    const { view } = mount({ status: "idle", items: [], pendingRequests: [contexted] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer" })).toBeDefined())
+    expect(view.getAllByText("Set the lanes")).toHaveLength(1)
+    expect(view.getByText(/Pick where the work lands\./)).toBeDefined()
+  })
+
+  test("a projected single multiselect prints its context once, keeping the question as its own name", async () => {
+    const multi = { requestId: "m2", kind: "select" as const, title: "Lanes", message: "Choose every lane.", multiple: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] }
+    const { view } = mount({ status: "idle", items: [], pendingRequests: [multi] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer" })).toBeDefined())
+    expect(view.getAllByText("Lanes")).toHaveLength(1)
+    expect(view.getAllByText("Choose every lane.")).toHaveLength(1)
+    expect(view.getByRole("group", { name: "Lanes" })).toBeDefined()
+  })
+
+  test("an acknowledged grouped Submit cannot edit or speak again when a delayed pending snapshot replays it", async () => {
+    const { view, spoken } = mount(asking)
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    fireEvent.click(view.getByRole("radio", { name: "Shared" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "because" } })
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(view.queryByRole("group", { name: "Answer 2 questions" })).toBeNull())
+    act(() => pushSnapshot("s1", { status: "idle", revision: 4, items: asking.items, pendingRequests: [group] }))
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    expect(view.queryByText("Sending…")).toBeNull()
+    expect(view.getByRole("group", { name: "Answer 2 questions" }).getAttribute("aria-busy")).toBeNull()
+    const submit = view.getByRole("button", { name: "Submit" }) as HTMLButtonElement
+    const cancel = view.getByRole("button", { name: "Cancel" }) as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    expect(submit.disabled).toBe(true)
+    expect((view.getByRole("group", { name: "Which scope?" }) as HTMLFieldSetElement).disabled).toBe(true)
+    fireEvent.click(view.getByRole("radio", { name: "Dashboard" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "late edit" } })
+    expect((view.getByRole("radio", { name: "Dashboard" }) as HTMLInputElement).checked).toBe(false)
+    expect((view.getByRole("textbox", { name: "Why?" }) as HTMLTextAreaElement).value).toBe("")
+    fireEvent.click(submit)
+    fireEvent.click(cancel)
+    expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "answers", answers: [
+      { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+      { questionId: "why", answer: { kind: "text", text: "because" } },
+    ] } }])
+  })
+
+  test("an acknowledged grouped Cancel cannot speak again when a delayed pending snapshot replays it", async () => {
+    const { view, spoken } = mount(asking)
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    fireEvent.click(view.getByRole("radio", { name: "Shared" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "kept" } })
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "cancelled" } }]))
+    await waitFor(() => expect(view.queryByRole("group", { name: "Answer 2 questions" })).toBeNull())
+    act(() => pushSnapshot("s1", { status: "idle", revision: 4, items: asking.items, pendingRequests: [group] }))
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    expect(view.queryByText("Sending…")).toBeNull()
+    expect(view.getByRole("group", { name: "Answer 2 questions" }).getAttribute("aria-busy")).toBeNull()
+    const submit = view.getByRole("button", { name: "Submit" }) as HTMLButtonElement
+    const cancel = view.getByRole("button", { name: "Cancel" }) as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    expect(submit.disabled).toBe(true)
+    expect((view.getByRole("group", { name: "Which scope?" }) as HTMLFieldSetElement).disabled).toBe(true)
+    fireEvent.click(view.getByRole("radio", { name: "Dashboard" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "late edit" } })
+    expect((view.getByRole("radio", { name: "Dashboard" }) as HTMLInputElement).checked).toBe(false)
+    expect((view.getByRole("textbox", { name: "Why?" }) as HTMLTextAreaElement).value).toBe("")
+    fireEvent.click(cancel)
+    fireEvent.click(submit)
+    expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "cancelled" } }])
+  })
+
+  test("an acknowledged single multiselect cannot edit or speak again when a delayed pending snapshot replays it", async () => {
+    const multi = { requestId: "m2", kind: "select" as const, title: "Lanes", message: "Choose every lane.", multiple: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] }
+    const items = [say("Pick lanes.")]
+    const { view, spoken } = mount({ status: "idle", items, pendingRequests: [multi] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer" })).toBeDefined())
+    fireEvent.click(view.getByRole("checkbox", { name: "A" }))
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "m2", answer: { kind: "choices", values: ["a"] } }]))
+    await waitFor(() => expect(view.queryByRole("group", { name: "Answer" })).toBeNull())
+    act(() => pushSnapshot("s1", { status: "idle", revision: 4, items, pendingRequests: [multi] }))
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer" })).toBeDefined())
+    expect(view.queryByText("Sending…")).toBeNull()
+    expect(view.getByRole("group", { name: "Answer" }).getAttribute("aria-busy")).toBeNull()
+    const submit = view.getByRole("button", { name: "Submit" }) as HTMLButtonElement
+    const cancel = view.getByRole("button", { name: "Cancel" }) as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    expect(submit.disabled).toBe(true)
+    fireEvent.click(view.getByRole("checkbox", { name: "A" }))
+    fireEvent.click(view.getByRole("checkbox", { name: "B" }))
+    expect((view.getByRole("checkbox", { name: "A" }) as HTMLInputElement).checked).toBe(false)
+    expect((view.getByRole("checkbox", { name: "B" }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(submit)
+    fireEvent.click(cancel)
+    expect(spoken.responses).toEqual([{ requestId: "m2", answer: { kind: "choices", values: ["a"] } }])
+  })
+
+  test("an acknowledged group is inert where its drafts live: a late edit and a press cannot change or speak", () => {
+    const answers: unknown[] = []
+    const view = render(<Ask request={group} answered={null} onAnswer={async (_requestId, answer, letter) => { answers.push({ answer, letter }) }} />)
+    expect(view.getByRole("group", { name: "Answer 2 questions" }).getAttribute("aria-busy")).toBeNull()
+    const submit = view.getByRole("button", { name: "Submit" }) as HTMLButtonElement
+    const cancel = view.getByRole("button", { name: "Cancel" }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    expect(cancel.disabled).toBe(true)
+    fireEvent.click(view.getByRole("radio", { name: "Dashboard" }))
+    fireEvent.input(view.getByRole("textbox", { name: "Why?" }), { target: { value: "late words" } })
+    expect((view.getByRole("radio", { name: "Dashboard" }) as HTMLInputElement).checked).toBe(false)
+    expect((view.getByRole("textbox", { name: "Why?" }) as HTMLTextAreaElement).value).toBe("")
+    fireEvent.click(submit)
+    fireEvent.click(cancel)
+    expect(answers).toEqual([])
   })
 })
 
@@ -444,7 +894,7 @@ describe("the transcript", () => {
      was; Brian's words waited on a click he did not connect to sending. The
      composer stays; a send wakes the session and delivers once it is up. */
   test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session, then delivers the words as an ordinary prompt", async () => {
-    const { view, spoken } = mount({ status: "idle", messages: [{ role: "user", content: "earlier words" }] }, { alive: false })
+    const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
@@ -454,7 +904,7 @@ describe("the transcript", () => {
   })
 
   test("a refused wake hands the words back to the composer and says why", async () => {
-    const { view, spoken } = mount({ status: "idle", messages: [] }, { alive: false, revive: async () => { throw new Error("the machine is unreachable") } })
+    const { view, spoken } = mount({ status: "idle", items: [] }, { alive: false, revive: async () => { throw new Error("the machine is unreachable") } })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
@@ -467,14 +917,75 @@ describe("the transcript", () => {
   test("the fork pencil on a user turn hands the original words back to the composer", async () => {
     const { view, spoken } = mount({
       status: "idle",
-      messages: [{ role: "user", content: "the original words" }, { role: "assistant", content: [{ type: "text", text: "ok" }] }],
-      messageEntryIds: ["e1", null],
-      forkMessages: [{ entryId: "e1", text: "the original words" }],
+      items: [{ item: user("the original words"), cursor: "e1" }, say("ok")],
     })
     await waitFor(() => expect(view.getByRole("button", { name: "Fork from here" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Fork from here" }))
     await waitFor(() => expect(spoken.forks).toEqual(["e1"]))
     await waitFor(() => expect(field(view).value).toBe("the original words"))
+  })
+
+  test("a fork naming a new conversation opens it and leaves the original draft, transcript and boards alone", async () => {
+    const opened: string[] = []
+    const board = { revision: 1, shapes: [{ id: "r1", kind: "rect" as const, x: 0, y: 0, w: 10, h: 10 }] }
+    const { view, spoken } = mount(
+      { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
+      {
+        boards: { b1: board },
+        onOpenSession: (id, how) => opened.push(`${id}:${how}`),
+        chat: { fork: async () => ({ cancelled: false, text: "the original words\n\n[tend board]\nrect a", id: "s9" }) },
+      },
+    )
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "first" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts.length).toBe(1))
+    /* The first prompt moved the whole board: the delta is remembered. */
+    expect(String((spoken.prompts[0] as { message: string }).message)).toContain("[tend board]")
+    fireEvent.input(field(view), { target: { value: "my draft" } })
+    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
+    await waitFor(() => expect(opened).toEqual(["s9:replace"]))
+    expect(field(view).value).toBe("my draft")
+    expect(view.getByText("the original words")).toBeDefined()
+    expect(view.getByText("ok")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(spoken.prompts.length).toBe(2))
+    /* The remembered board is intact: an unchanged board rides no block. */
+    expect(String((spoken.prompts[1] as { message: string }).message)).toBe("my draft")
+  })
+
+  test("a fork without a new conversation id restores the words into the original draft and navigates nowhere", async () => {
+    const opened: string[] = []
+    const { view, spoken } = mount(
+      { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
+      { onOpenSession: (id, how) => opened.push(`${id}:${how}`) },
+    )
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "my draft" } })
+    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
+    await waitFor(() => expect(spoken.forks).toEqual(["e1"]))
+    await waitFor(() => expect(field(view).value).toBe("the original words"))
+    expect(opened).toEqual([])
+  })
+
+  test("a cancelled fork leaves the draft and the transcript exactly where they were", async () => {
+    const opened: string[] = []
+    const { view } = mount(
+      { status: "idle", items: [{ item: user("the original words"), cursor: "e1" }, say("ok")] },
+      {
+        onOpenSession: (id, how) => opened.push(`${id}:${how}`),
+        chat: { fork: async () => ({ cancelled: true, text: "the original words", id: "s9" }) },
+      },
+    )
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "my draft" } })
+    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(field(view).value).toBe("my draft")
+    expect(opened).toEqual([])
+    expect(view.getByText("the original words")).toBeDefined()
   })
 
   test("a delegated child prints as a card at the transcript's end: state chip, goal, age, last line; the click opens it like a row", async () => {
@@ -489,20 +1000,20 @@ describe("the transcript", () => {
     const { view } = mount(
       {
         status: "running",
-        messages: [
-          { role: "user", content: "split the work" },
-          { role: "assistant", content: [{ type: "toolCall", id: "t1", name: "tend", arguments: { command: "actions.workers.delegate", input: { goal: "rank the boxes" } } }], stopReason: "toolUse" },
-          { role: "toolResult", toolCallId: "t1", toolName: "tend", content: [{ type: "text", text: JSON.stringify({ slot: "c" }) }] },
-          { role: "assistant", content: [{ type: "text", text: "Delegated." }] },
+        items: [
+          user("split the work"),
+          callItem("t1", "tend", { command: "actions.workers.delegate", input: { goal: "rank the boxes" } }),
+          resultItem("t1", "tend", JSON.stringify({ slot: "c" })),
+          say("Delegated."),
         ],
       },
       {
         draw,
         also: [
-          { ...session("c1"), displayName: "rank the boxes", subtitle: "Ranked separately", conversation: { ...session("c1").conversation!, status: "running", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" } },
+          { ...session("c1"), displayName: "rank the boxes", subtitle: "Ranked separately", conversation: { ...session("c1").conversation!, programLabel: "Pi", status: "running", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" } },
           /* A needs-you child: the hand narrates something else, the card
              prints the QUESTION (ledger 127). */
-          { ...session("c2"), displayName: "scope THE-4335", conversation: { ...session("c2").conversation!, status: "waiting", pendingRequests: 1, model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "MCP: 0/3 servers", question: "two scopes for THE-4335 — which one?" } },
+          { ...session("c2"), displayName: "scope THE-4335", conversation: { ...session("c2").conversation!, status: "idle", pendingRequests: 1, model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "MCP: 0/3 servers", question: "two scopes for THE-4335 — which one?" } },
         ],
         onOpenSession: (id, how) => opened.push(`${id}:${how}`),
       },
@@ -516,8 +1027,11 @@ describe("the transcript", () => {
     expect(within(card).getByText("rank the boxes")).toBeDefined()
     expect(within(card).getByText("Ranked separately")).toBeDefined()
     expect(within(card).getByText("Kimi K3")).toBeDefined()
-    /* The effort chip, beside the model (ledger 223). */
+    /* The effort chip, beside the model (ledger 223), after the program's
+       mark — [mark] [model] [effort] (Brian, 2026-09-23). */
     expect(within(card).getByText("xhigh")).toBeDefined()
+    expect(within(card).getByRole("img", { name: "Pi" })).toBeDefined()
+    expect(card.querySelector("[data-subagent-metadata] svg[data-program-mark='pi']")).not.toBeNull()
     expect(within(card).getByText("14m")).toBeDefined()
     expect(card.querySelector("[data-last]")?.textContent).toBe("ranking by project now")
     expect(card.querySelector("[data-last]")?.className).not.toContain("font-hand")
@@ -575,7 +1089,7 @@ describe("the transcript", () => {
       ],
     }
     const { view } = mount(
-      { status: "running", messages: [{ role: "user", content: "split the work" }] },
+      { status: "running", items: [user("split the work")] },
       {
         draw,
         also: [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running" } }],
@@ -632,9 +1146,9 @@ describe("the transcript", () => {
       ],
     }
     const options = { draw, also: [{ ...session("c1"), displayName: "rank the boxes" }] }
-    const first = mount({ status: "idle", messages: [] }, options)
+    const first = mount({ status: "idle", items: [] }, options)
     /* A second surface of the same session — the shape 'Open beside' makes. */
-    const second = mount({ status: "idle", messages: [] }, options)
+    const second = mount({ status: "idle", items: [] }, options)
     await waitFor(() => expect(first.view.container.querySelectorAll("[data-subagent-deck]").length).toBe(1))
     const deckOf = (view: typeof first.view) => view.container.querySelector("[data-subagent-deck]") as HTMLElement
     expect(second.view.container.querySelector("[data-subagent]")).not.toBeNull()
@@ -649,7 +1163,7 @@ describe("the transcript", () => {
   })
 
   test("with no children the live leaf keeps the strip to itself", async () => {
-    const { view } = mount({ status: "running", messages: [{ role: "user", content: "go" }] })
+    const { view } = mount({ status: "running", items: [user("go")] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull())
     expect(view.container.querySelector("[data-subagent-deck]")).toBeNull()
   })
@@ -660,7 +1174,7 @@ describe("the transcript", () => {
     let stamp = Date.parse("2026-09-03T12:00:00Z")
     const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
     const { view } = mount(
-      { status: "running", messages: [{ role: "assistant", content: [{ type: "text", text: "Delegated." }] }] },
+      { status: "running", items: [say("Delegated.")] },
       {
         clock,
         draw: {
@@ -686,7 +1200,7 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
   test("its touch handle hides the whole chat on a downward drag without also toggling", () => {
     let hidden = 0
     let toggled = 0
-    const { view } = mount({ status: "idle", revision: 1, messages: [] }, { drawer: { open: false, onToggle: () => { toggled++ }, onHide: () => { hidden++ } } })
+    const { view } = mount({ status: "idle", revision: 1, items: [] }, { drawer: { open: false, onToggle: () => { toggled++ }, onHide: () => { hidden++ } } })
     const handle = view.getByRole("button", { name: "Open the transcript" })
     fireEvent.pointerDown(handle, { button: 0, clientY: 100, pointerId: 1 })
     fireEvent.pointerMove(handle, { clientY: 170, pointerId: 1 })
@@ -699,17 +1213,17 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
   })
 
   test("closed, it counts what arrived since — never the transcript it opened on; open, it counts nothing", async () => {
-    const { view } = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "first" }] }, { drawer: { open: false, onToggle: () => {} } })
+    const { view } = mount({ status: "idle", revision: 1, items: [user("first")] }, { drawer: { open: false, onToggle: () => {} } })
     await waitFor(() => expect(view.getByRole("button", { name: "Open the transcript" })).toBeDefined())
     /* The transcript is hidden while the drawer is closed, but it is in the tree. */
     await waitFor(() => expect(view.getByText("first")).toBeDefined())
     expect(view.queryByText(/new$/)).toBeNull()
-    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "user", content: "first" }, { role: "assistant", content: [{ type: "text", text: "second" }] }] })
+    pushSnapshot("s1", { status: "idle", revision: 2, items: [user("first"), say("second")] })
     await waitFor(() => expect(view.getByText("1 new")).toBeDefined())
     cleanup()
-    const open = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "first" }] }, { drawer: { open: true, onToggle: () => {} } })
+    const open = mount({ status: "idle", revision: 1, items: [user("first")] }, { drawer: { open: true, onToggle: () => {} } })
     await waitFor(() => expect(open.view.getByRole("button", { name: "Close the transcript" })).toBeDefined())
-    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "user", content: "first" }, { role: "user", content: "again" }] })
+    pushSnapshot("s1", { status: "idle", revision: 2, items: [user("first"), user("again")] })
     await waitFor(() => expect(open.view.getByText("again")).toBeDefined())
     expect(open.view.queryByText(/new$/)).toBeNull()
   })
@@ -717,7 +1231,7 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
   test("the drawer's composer is the pill alone — no print line (ledger 245)", async () => {
     setScreenWidth(390)
     try {
-      const { view } = mount({ status: "idle", messages: [] }, { drawer: { open: false, onToggle: () => {} } })
+      const { view } = mount({ status: "idle", items: [] }, { drawer: { open: false, onToggle: () => {} } })
       await waitFor(() => expect(view.getByRole("textbox", { name: "Message" })).toBeDefined())
       expect(view.container.querySelector("[data-phone-composer]")).not.toBeNull()
       expect(view.container.querySelector("[data-print-line]")).toBeNull()
@@ -729,7 +1243,7 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
 
 describe("a resting session (h8, ledger 255)", () => {
   test("an empty durable record resolves the skeleton to the empty transcript with Revive; the composer stands under it (B4.b)", async () => {
-    const { view } = mount({ status: "idle", messages: [] }, { alive: false })
+    const { view } = mount({ status: "idle", items: [] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: "Revive" })).toBeDefined())
     /* The skeleton stands until the (async) pull answers, then leaves. */
     await waitFor(() => expect(view.container.querySelector("[aria-label='Loading']")).toBeNull())
@@ -741,32 +1255,32 @@ describe("option cards, live (ledger 269)", () => {
   const asking = (id: string, question: string, options: string[]) => ({
     status: "running",
     revision: 3,
-    messages: [{ role: "assistant", content: [{ type: "toolCall", id: `call-${id}`, name: "ask_user", arguments: { question, options } }], stopReason: "toolUse" }],
-    pendingRequests: [{ id, method: "select", title: question, message: `${question}\n\nContext:\nfor the proof`, options }],
+    items: [callItem(`call-${id}`, "ask_user", { question, options })],
+    pendingRequests: [{ requestId: id, kind: "select", title: question, message: `${question}\n\nContext:\nfor the proof`, ...opts(options) }],
   })
 
   test("freeform selection preserves the draft until the displayed input is explicitly answered", async () => {
-    const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", "\u270f\ufe0f Type custom response..."]))
+    const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", OWN_WORDS]))
     await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
     expect(view.queryByRole("radio", { name: /custom response/ })).toBeNull()
     expect(field(view).placeholder).toBe("Answer, or steer…")
     fireEvent.input(field(view), { target: { value: "neither — split it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "\u270f\ufe0f Type custom response..." } }]))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", answer: { kind: "text", text: "neither — split it" } }]))
     expect(field(view).value).toBe("neither — split it")
     /* A new input is shown for review; its arrival never sends the draft. */
-    pushSnapshot("s1", { status: "running", revision: 4, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [{ id: "r1-text", method: "input", message: "Which scope?" }] })
+    pushSnapshot("s1", { status: "running", revision: 4, items: asking("r1", "Which scope?", []).items, pendingRequests: [{ requestId: "r1-text", kind: "text", message: "Which scope?" }] })
     await waitFor(() => expect(view.getByText(/Answering: Which scope/)).toBeDefined())
     expect(spoken.responses).toHaveLength(1)
     expect(field(view).value).toBe("neither — split it")
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toHaveLength(2))
-    expect(spoken.responses[1]).toEqual({ requestId: "r1-text", response: { value: "neither — split it" } })
+    expect(spoken.responses[1]).toEqual({ requestId: "r1-text", answer: { kind: "text", text: "neither — split it" } })
     expect(field(view).value).toBe("")
   })
 
   test("an unrelated input cannot consume a retained or newer draft on arrival", async () => {
-    const { view, spoken } = mount(asking("custom-select", "Scope", ["One", "✏️ Type custom response..."]))
+    const { view, spoken } = mount(asking("custom-select", "Scope", ["One", OWN_WORDS]))
     await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(1))
     fireEvent.input(field(view), { target: { value: "first draft" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
@@ -775,17 +1289,17 @@ describe("option cards, live (ledger 269)", () => {
     fireEvent.keyDown(field(view), { key: "Enter" })
     expect(spoken.prompts).toEqual([])
     expect(spoken.responses).toHaveLength(1)
-    act(() => pushSnapshot("s1", { revision: 4, status: "running", draft: "newer draft", pendingRequests: [{ id: "unrelated", method: "input", title: "Unrelated question" }] }))
+    act(() => pushSnapshot("s1", { revision: 4, status: "running", draft: "newer draft", pendingRequests: [{ requestId: "unrelated", kind: "text", title: "Unrelated question" }] }))
     await waitFor(() => expect(view.getByText(/Answering: Unrelated question/)).toBeDefined())
     expect(spoken.responses).toHaveLength(1)
     expect(field(view).value).toBe("newer draft")
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.responses[1]).toEqual({ requestId: "unrelated", response: { value: "newer draft" } }))
+    await waitFor(() => expect(spoken.responses[1]).toEqual({ requestId: "unrelated", answer: { kind: "text", text: "newer draft" } }))
   })
 
   test("a late custom-selection refusal cannot overwrite a newer draft", async () => {
     let refuse!: (error: Error) => void
-    const { view } = mount(asking("late-select", "Scope", ["One", "✏️ Type custom response..."]), { chat: { respond: () => new Promise<void>((_, reject) => { refuse = reject }) } })
+    const { view } = mount(asking("late-select", "Scope", ["One", OWN_WORDS]), { chat: { respond: () => new Promise<void>((_, reject) => { refuse = reject }) } })
     await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(1))
     fireEvent.input(field(view), { target: { value: "first draft" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
@@ -796,7 +1310,7 @@ describe("option cards, live (ledger 269)", () => {
   })
 
   test("reopening the surface with a retained draft and input never submits automatically", async () => {
-    const { view, spoken } = mount({ epoch: 2, revision: 1, status: "running", draft: "retained after reconnect", pendingRequests: [{ id: "input-new-epoch", method: "input", title: "Review after reconnect" }] })
+    const { view, spoken } = mount({ epoch: 2, revision: 1, status: "running", draft: "retained after reconnect", pendingRequests: [{ requestId: "input-new-epoch", kind: "text", title: "Review after reconnect" }] })
     await waitFor(() => expect(field(view).value).toBe("retained after reconnect"))
     expect(view.getByText(/Answering: Review after reconnect/)).toBeDefined()
     expect(spoken.responses).toEqual([])
@@ -808,15 +1322,15 @@ describe("option cards, live (ledger 269)", () => {
     installExternalLinkPort({ open: async (href) => { opened.push(href) } })
     try {
       const address = "https://accounts.google.com/o/oauth2/auth?client_id=x"
-      const secret = { id: "gcloud-code", method: "input", title: "Paste the Google authorization code", placeholder: secretAskPlaceholder({ open: address }) }
+      const secret = { requestId: "gcloud-code", kind: "secret", title: "Paste the Google authorization code", open: address }
       /* Which device follows — answered here or elsewhere — is the
          follow-through's own test; this is the desk's part of the dance. */
-      const confirm = { id: "gcloud-allow", method: "confirm", title: "Sign in to gcloud?", message: "Reason: read the staging bucket" }
-      const { view, spoken } = mount({ status: "waiting", revision: 2, messages: [], pendingRequests: [confirm] })
+      const confirm = { requestId: "gcloud-allow", kind: "permission", options: yesNo, title: "Sign in to gcloud?", message: "Reason: read the staging bucket" }
+      const { view, spoken } = mount({ status: "idle", revision: 2, items: [], pendingRequests: [confirm] })
       await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
       fireEvent.click(view.getByRole("radio", { name: /Yes/ }))
-      await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "gcloud-allow", response: { confirmed: true } }]))
-      act(() => pushSnapshot("s1", { status: "waiting", revision: 3, messages: [], pendingRequests: [{ ...secret, id: "gcloud-code-2" }] }))
+      await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "gcloud-allow", answer: { kind: "choice", value: "yes" } }]))
+      act(() => pushSnapshot("s1", { status: "idle", revision: 3, items: [], pendingRequests: [{ ...secret, requestId: "gcloud-code-2" }] }))
       await waitFor(() => expect(opened).toEqual([address]))
       const code = view.container.querySelector("input[type=password]") as HTMLInputElement
       expect(code.getAttribute("aria-label")).toBe("Paste the Google authorization code")
@@ -824,10 +1338,10 @@ describe("option cards, live (ledger 269)", () => {
       expect(view.queryByText(/Answering:/)).toBeNull()
       fireEvent.input(code, { target: { value: "4/0AX-secret" } })
       fireEvent.keyDown(code, { key: "Enter" })
-      await waitFor(() => expect(spoken.responses[1]).toEqual({ requestId: "gcloud-code-2", response: { value: "4/0AX-secret" } }))
+      await waitFor(() => expect(spoken.responses[1]).toEqual({ requestId: "gcloud-code-2", answer: { kind: "text", text: "4/0AX-secret" } }))
       await waitFor(() => expect(view.container.querySelector("input[type=password]")).toBeNull())
       /* The same ask re-drawn opens nothing twice. */
-      act(() => pushSnapshot("s1", { status: "waiting", revision: 4, messages: [], pendingRequests: [{ ...secret, id: "gcloud-code-2" }] }))
+      act(() => pushSnapshot("s1", { status: "idle", revision: 4, items: [], pendingRequests: [{ ...secret, requestId: "gcloud-code-2" }] }))
       expect(opened).toEqual([address])
     } finally {
       installExternalLinkPort()
@@ -835,34 +1349,34 @@ describe("option cards, live (ledger 269)", () => {
   })
 
   test("a cache warning without an asking tool keeps its transcript position as later messages arrive", async () => {
-    const messages = [{ role: "user", content: "continue" }]
-    const request = { id: "cache-cold", method: "select", message: "Cache cold (2h58m idle)", options: ["Send anyway", "Compact, then send", "Cancel"] }
-    const { view } = mount({ status: "waiting", revision: 1, messages, pendingRequests: [request] })
+    const items = [user("continue")]
+    const request = { requestId: "cache-cold", kind: "select", message: "Cache cold (2h58m idle)", ...opts(["Send anyway", "Compact, then send", "Cancel"]) }
+    const { view } = mount({ status: "idle", revision: 1, items, pendingRequests: [request] })
     await waitFor(() => expect(view.container.querySelector("[data-ask='cache-cold']")).not.toBeNull())
     const ask = view.container.querySelector("[data-ask='cache-cold']")!
     expect(view.container.querySelector("[data-transcript]")!.contains(ask)).toBe(true)
     expect(view.container.querySelector("[data-composer-column]")!.contains(ask)).toBe(false)
     const preceding = ask.previousElementSibling
-    pushSnapshot("s1", { status: "waiting", revision: 2, messages: [...messages, { role: "assistant", content: [{ type: "text", text: "Later output" }], stopReason: "stop" }], pendingRequests: [request] })
+    pushSnapshot("s1", { status: "idle", revision: 2, items: [...items, say("Later output")], pendingRequests: [request] })
     await waitFor(() => expect(view.getByText("Later output")).toBeDefined())
     expect(ask.previousElementSibling).toBe(preceding)
     expect(ask.nextElementSibling?.textContent).toContain("Later output")
   })
 
   test("a freeform answer leaves ONE ask on the page: the cards stay whole, none ringed, and the follow-up input never prints as a second ask (ledger 285 #21)", async () => {
-    const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", "\u270f\ufe0f Type custom response..."]))
+    const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", OWN_WORDS]))
     await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
     fireEvent.input(field(view), { target: { value: "neither — split it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toHaveLength(1))
-    pushSnapshot("s1", { status: "running", revision: 4, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [{ id: "r1-text", method: "input", message: "Which scope?" }] })
+    pushSnapshot("s1", { status: "running", revision: 4, items: asking("r1", "Which scope?", []).items, pendingRequests: [{ requestId: "r1-text", kind: "text", message: "Which scope?" }] })
     await waitFor(() => expect(view.getByText(/Answering: Which scope/)).toBeDefined())
     expect(spoken.responses).toHaveLength(1)
     expect(field(view).value).toBe("neither — split it")
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toHaveLength(2))
     /* The daemon drops the answered input; the select's cards keep their place. */
-    pushSnapshot("s1", { status: "running", revision: 5, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [] })
+    pushSnapshot("s1", { status: "running", revision: 5, items: asking("r1", "Which scope?", []).items, pendingRequests: [] })
     await waitFor(() => expect(view.container.querySelector("[data-ask='r1-text']")).toBeNull())
     expect(view.getAllByRole("radiogroup")).toHaveLength(1)
     expect(view.queryByText("input")).toBeNull()
@@ -889,7 +1403,7 @@ describe("option cards, live (ledger 269)", () => {
     await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[1]))
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" })
     fireEvent.click(document.activeElement as HTMLElement)
-    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "Emit + deliver" } }]))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", answer: { kind: "choice", value: "Emit + deliver" } }]))
     /* Answered, the transcript's keys are its own again. */
     transcript.focus()
     expect(fireEvent.keyDown(transcript, { key: "a" })).toBe(true)
@@ -907,44 +1421,75 @@ describe("option cards, live (ledger 269)", () => {
     pushSnapshot("s1", {
       status: "running",
       revision: 5,
-      messages: [
-        { role: "assistant", content: [{ type: "toolCall", id: "call-r1", name: "ask_user", arguments: { question: "Which scope?", options: ["A first", "B second"] } }], stopReason: "toolUse" },
-        { role: "toolResult", toolCallId: "call-r1", toolName: "ask_user", isError: true, content: [{ type: "text", text: "Request aborted" }] },
-        { role: "assistant", content: [{ type: "toolCall", id: "call-r2", name: "ask_user", arguments: { question: "Which scope?", options: ["A first", "B second"] } }], stopReason: "toolUse" },
+      items: [
+        callItem("call-r1", "ask_user", { question: "Which scope?", ...opts(["A first", "B second"]) }),
+        resultItem("call-r1", "ask_user", "Request aborted", true),
+        callItem("call-r2", "ask_user", { question: "Which scope?", ...opts(["A first", "B second"]) }),
       ],
-      pendingRequests: [{ id: "r2", method: "select", message: "Which scope?", options: ["A first", "B second"] }],
+      pendingRequests: [{ requestId: "r2", kind: "select", message: "Which scope?", ...opts(["A first", "B second"]) }],
     })
     await waitFor(() => expect(view.container.querySelector("[data-ask='r2']")).not.toBeNull())
     expect(view.container.querySelector("[data-ask='r1']")).toBeNull()
     expect(view.getAllByRole("radiogroup")).toHaveLength(1)
     fireEvent.click(view.getAllByRole("radio")[1]!)
-    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r2", response: { value: "B second" } }]))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r2", answer: { kind: "choice", value: "B second" } }]))
     /* Answered, the cards keep their place under their turn with the ring. */
     expect((view.container.querySelector("[data-ask='r2']") as HTMLElement).previousElementSibling?.getAttribute("data-turn")).toBe("agent")
+  })
+
+  test("a new epoch clears the sending state, and a stale completion cannot ring the next epoch's ask", async () => {
+    const ack = Promise.withResolvers<void>()
+    const { view } = mount(asking("r1", "Which scope?", ["One", "Two"]), { chat: { respond: () => ack.promise } })
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    fireEvent.click(view.getAllByRole("radio")[0]!)
+    await waitFor(() => expect(view.getByText("Sending…")).toBeDefined())
+    act(() => pushSnapshot("s1", { epoch: 2, status: "idle", revision: 4, items: [], pendingRequests: [{ requestId: "r1", kind: "select", title: "Which scope?", ...opts(["One", "Two"]) }] }))
+    await waitFor(() => expect(view.queryByText("Sending…")).toBeNull())
+    await act(async () => { ack.resolve(); await Promise.resolve() })
+    expect(view.getAllByRole("radio")[0]!.getAttribute("aria-checked")).toBe("false")
+  })
+
+  test("a composer answer is guarded while it is in flight: a second submit never speaks again", async () => {
+    const ack = Promise.withResolvers<void>()
+    const responses: unknown[] = []
+    const { view } = mount({ status: "idle", items: [], pendingRequests: [{ requestId: "t1", kind: "text", title: "Your words" }] }, {
+      chat: { respond: async (_id, requestId, answer) => { responses.push({ requestId, answer }); await ack.promise } },
+    })
+    await waitFor(() => expect(view.getByText(/Answering: Your words/)).toBeDefined())
+    fireEvent.input(field(view), { target: { value: "first words" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(responses).toHaveLength(1))
+    await waitFor(() => expect(view.getByText("Sending…")).toBeDefined())
+    fireEvent.input(field(view), { target: { value: "second words" } })
+    await waitFor(() => expect(field(view).value).toBe("second words"))
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    expect(responses).toHaveLength(1)
+    ack.resolve()
   })
 })
 
 describe("the composer's one live-work indicator", () => {
-  test("an informational compaction notice is not rendered as an error", async () => {
-    const { view } = mount({ status: "idle", revision: 1, messages: [] })
-    pushProgress("s1", 2, { type: "extension_ui_request", method: "notify", notifyType: "info", message: "Compacting — your message sends right after" })
-    await waitFor(() => expect(view.getByText("Compacting — your message sends right after")).toBeDefined())
-    const toast = view.getByText("Compacting — your message sends right after")
-    expect(toast.querySelector(".text-red")).toBeNull()
+  test("the program's busy word prints on the leaf, never as an error", async () => {
+    const { view } = mount({ status: "idle", revision: 1, items: [] })
+    await ready(view)
+    act(() => pushProgress("s1", 2, { kind: "status", status: "running", busy: "compacting" }))
+    await waitFor(() => expect(view.getByRole("status", { name: "compacting" })).toBeDefined())
+    expect(view.getByText("Compacting…")).toBeDefined()
+    expect(view.container.querySelector(".text-red")).toBeNull()
   })
   test("an answered cache choice does not move to the composer when compaction replaces its host entry", async () => {
-    const request = { id: "cache-history", method: "select", title: "Cache cold", options: ["Send anyway", "Compact, then send", "Cancel"] }
-    const { view, spoken } = mount({ status: "idle", revision: 1, messages: [{ role: "assistant", content: [{ type: "text", text: "Previous answer" }] }], messageEntryIds: ["previous-answer"], pendingRequests: [request] })
+    const request = { requestId: "cache-history", kind: "select", title: "Cache cold", ...opts(["Send anyway", "Compact, then send", "Cancel"]) }
+    const { view, spoken } = mount({ status: "idle", revision: 1, items: [{ item: say("Previous answer"), cursor: "previous-answer" }], pendingRequests: [request] })
     await waitFor(() => expect(view.getByRole("radio", { name: /Compact, then send/ })).toBeDefined())
     fireEvent.click(view.getByRole("radio", { name: /Compact, then send/ }))
     await waitFor(() => expect(spoken.responses).toHaveLength(1))
-    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "compactionSummary", summary: "Earlier context" }, { role: "user", content: "Continue" }], messageEntryIds: [null, "new-request"], pendingRequests: [] })
+    pushSnapshot("s1", { status: "idle", revision: 2, items: [compactionItem("Earlier context"), { item: user("Continue"), cursor: "new-request" }], pendingRequests: [] })
     await waitFor(() => expect(view.queryByRole("radio", { name: /Compact, then send/ })).toBeNull())
     expect(view.getByText("Continue")).toBeDefined()
   })
 
   test("a head stands between the header and the transcript, outside its scroll, and is not drawn unless lent", async () => {
-    const { view } = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "go" }] }, { head: <div data-strip="">monitor · pr-checks · ok</div> })
+    const { view } = mount({ status: "idle", revision: 1, items: [user("go")] }, { head: <div data-strip="">monitor · pr-checks · ok</div> })
     await ready(view)
     const strip = view.container.querySelector("[data-strip]")!
     const transcript = view.container.querySelector("[data-transcript]")!
@@ -952,21 +1497,21 @@ describe("the composer's one live-work indicator", () => {
     expect(transcript.contains(strip)).toBe(false)
     expect(strip.compareDocumentPosition(transcript) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(strip.compareDocumentPosition(field(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const bare = mount({ status: "idle", revision: 1, messages: [] })
+    const bare = mount({ status: "idle", revision: 1, items: [] })
     expect(bare.view.container.querySelector("[data-conversation-head]")).toBeNull()
     cleanup()
     /* Folded with the words into a closed phone drawer; standing when it opens. */
-    const closed = mount({ status: "idle", revision: 1, messages: [] }, { head: <div data-strip="">monitor</div>, drawer: { open: false, onToggle: () => {} } })
+    const closed = mount({ status: "idle", revision: 1, items: [] }, { head: <div data-strip="">monitor</div>, drawer: { open: false, onToggle: () => {} } })
     await waitFor(() => expect(closed.view.getByRole("button", { name: "Open the transcript" })).toBeDefined())
     expect(closed.view.container.querySelector("[data-conversation-head]")!.className).toContain("hidden")
     cleanup()
-    const opened = mount({ status: "idle", revision: 1, messages: [] }, { head: <div data-strip="">monitor</div>, drawer: { open: true, onToggle: () => {} } })
+    const opened = mount({ status: "idle", revision: 1, items: [] }, { head: <div data-strip="">monitor</div>, drawer: { open: true, onToggle: () => {} } })
     await waitFor(() => expect(opened.view.getByRole("button", { name: "Close the transcript" })).toBeDefined())
     expect(opened.view.container.querySelector("[data-conversation-head]")!.className).not.toContain("hidden")
   })
 
   test("a composer lead stands in the composer's column, directly above the field and outside the transcript", async () => {
-    const { view } = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "go" }] }, { composerLead: <div data-lead="">focus.ts · lines 1–2</div> })
+    const { view } = mount({ status: "idle", revision: 1, items: [user("go")] }, { composerLead: <div data-lead="">focus.ts · lines 1–2</div> })
     await ready(view)
     const lead = view.container.querySelector("[data-lead]")!
     const column = view.container.querySelector("[data-composer-column]")!
@@ -974,14 +1519,14 @@ describe("the composer's one live-work indicator", () => {
     expect(view.container.querySelector("[data-transcript]")!.contains(lead)).toBe(false)
     expect(lead.compareDocumentPosition(field(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     /* Nothing is drawn for a surface lent no lead. */
-    const bare = mount({ status: "idle", revision: 1, messages: [] })
+    const bare = mount({ status: "idle", revision: 1, items: [] })
     expect(bare.view.container.querySelector("[data-composer-lead]")).toBeNull()
     /* On the phone the column has no gutter of its own, so the lead keeps
        the composer's — a card is never flush with the viewport's edge. */
     expect(view.container.querySelector("[data-composer-lead]")!.className).not.toContain("px-3")
     setScreenWidth(390)
     try {
-      const phone = mount({ status: "idle", revision: 1, messages: [] }, { composerLead: <div data-lead="">focus.ts</div> })
+      const phone = mount({ status: "idle", revision: 1, items: [] }, { composerLead: <div data-lead="">focus.ts</div> })
       await ready(phone.view)
       expect(phone.view.container.querySelector("[data-composer-lead]")!.className).toContain("px-3")
     } finally {
@@ -990,7 +1535,7 @@ describe("the composer's one live-work indicator", () => {
   })
 
   test("keeps one leaf above the input outside the scrolling transcript through streamed output", async () => {
-    const { view } = mount({ status: "running", revision: 1, messages: [{ role: "user", content: "go" }] })
+    const { view } = mount({ status: "running", revision: 1, items: [user("go")] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull())
     const transcript = view.container.querySelector("[data-transcript]") as HTMLElement
     const loader = view.container.querySelector("[data-tail-loader]")!
@@ -1001,15 +1546,12 @@ describe("the composer's one live-work indicator", () => {
     expect(transcript.textContent).not.toMatch(/\bworking\b/)
     expect(view.container.querySelector("[data-print-line]")?.textContent).not.toMatch(/\bworking\b/)
 
-    pushProgress("s1", 2, {
-      type: "message_update",
-      assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "partway" },
-    })
+    pushProgress("s1", 2, { kind: "delta", delta: { part: 0, op: "append", text: "partway" } })
     await waitFor(() => expect(view.getByText("partway")).toBeDefined())
     expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
     expect(view.container.querySelector("[data-tail-loader]")).toBe(loader)
 
-    pushSnapshot("s1", { status: "idle", revision: 3, messages: [{ role: "user", content: "go" }, { role: "assistant", content: [{ type: "text", text: "done" }] }] })
+    pushSnapshot("s1", { status: "idle", revision: 3, items: [user("go"), say("done")] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).toBeNull())
     expect((view.container.querySelector("[data-transcript]") as HTMLElement).textContent).not.toMatch(/\bworking\b/)
   })
@@ -1026,7 +1568,7 @@ describe("links from the conversation's machine", () => {
     const { view } = mount(
       {
         status: "idle",
-        messages: [{ role: "assistant", content: [{ type: "text", text: "[worker](/home/brian/tend/src/worker.ts:42)" }] }],
+        items: [say("[worker](/home/brian/tend/src/worker.ts:42)")],
       },
       { machine: "brian@10.0.0.7", sshHost: "dev-brian" },
     )
@@ -1047,7 +1589,7 @@ describe("links from the conversation's machine", () => {
     const { view } = mount(
       {
         status: "idle",
-        messages: [{ role: "assistant", content: [{ type: "text", text: "[worker](/home/brian/tend/src/worker.ts:42)" }] }],
+        items: [say("[worker](/home/brian/tend/src/worker.ts:42)")],
       },
       { machine: "dev-brian", sshHost: "dev-brian" },
     )
@@ -1069,7 +1611,7 @@ describe("links from the conversation's machine", () => {
     })
     const { view } = mount({
       status: "idle",
-      messages: [{ role: "assistant", content: [{ type: "text", text: "[docs](https://tend.dev/docs)" }] }],
+      items: [say("[docs](https://tend.dev/docs)")],
     })
 
     await waitFor(() => expect(view.getByRole("link", { name: "docs" })).toBeDefined())
@@ -1079,12 +1621,12 @@ describe("links from the conversation's machine", () => {
 })
 
 test("Compact, then send keeps the composer available for additional queued messages", async () => {
-  const request = { id: "cache-queue", method: "select", message: "Cache cold", options: ["Send anyway", "Compact, then send", "Cancel"] }
-  const { view, spoken } = mount({ status: "waiting", revision: 1, messages: [], pendingRequests: [request] })
+  const request = { requestId: "cache-queue", kind: "select", message: "Cache cold", ...opts(["Send anyway", "Compact, then send", "Cancel"]) }
+  const { view, spoken } = mount({ status: "idle", revision: 1, items: [], pendingRequests: [request] })
   await waitFor(() => expect(view.getByRole("radio", { name: /Compact, then send/ })).toBeDefined())
   fireEvent.click(view.getByRole("radio", { name: /Compact, then send/ }))
   await waitFor(() => expect(spoken.responses).toHaveLength(1))
-  pushProgress("s1", 2, { type: "compaction_start", reason: "manual" })
+  pushProgress("s1", 2, { kind: "status", status: "running", busy: "compacting" })
   await waitFor(() => expect(view.getByRole("status", { name: "compacting" })).toBeDefined())
   for (const words of ["additional one", "additional two"]) {
     fireEvent.input(field(view), { target: { value: words } })
@@ -1093,7 +1635,7 @@ test("Compact, then send keeps the composer available for additional queued mess
   }
   await waitFor(() => expect(view.getByText("additional two")).toBeDefined())
   expect(spoken.prompts).toEqual([])
-  pushSnapshot("s1", { status: "running", revision: 3, messages: [{ role: "user", content: "original" }], pendingRequests: [] })
+  pushSnapshot("s1", { status: "running", revision: 3, items: [user("original")], pendingRequests: [] })
   await waitFor(() => expect(spoken.prompts).toEqual([
     { message: "additional one", mode: "followUp" },
     { message: "additional two", mode: "followUp" },
@@ -1101,13 +1643,13 @@ test("Compact, then send keeps the composer available for additional queued mess
 })
 
 const paged = (start: number, end: number, mode = "recent") => ({
-  status: "idle", revision: 1, messages: Array.from({ length: end - start }, (_, n) => ({ role: "user", content: `history-${start+n}` })),
+  status: "idle", revision: 1, items: Array.from({ length: end - start }, (_, n) => ({ item: user(`history-${start+n}`), cursor: `e${start+n}` })),
   page: { timeline: { sessionId: "s1", incarnation: "test", epoch: 1, generation: 1 }, mode, start, end, total: 30, before: start ? "older-cursor" : null, after: end < 30 ? "newer-cursor" : null, continuedTurn: false, entries: Array.from({ length: end-start }, (_, n) => ({ key: `k${start+n}`, entryId: `e${start+n}`, order: start+n, version: "1" })) },
 })
 
 test("the earlier button reads an actual older page and prepends its messages", async () => {
   const queries: unknown[] = []
-  const { view } = mount(paged(20,30), { transcript: async (_id, query) => { queries.push(query); const older = paged(0,20,"older"); return { ...older, items: older.messages } } })
+  const { view } = mount(paged(20,30), { transcript: async (_id, query) => { queries.push(query); const older = paged(0,20,"older"); return { ...older, held: true } } })
   fireEvent.click(await view.findByRole("button", { name: "Load earlier messages" }))
   await view.findByText("history-0")
   expect(queries).toEqual([{ read: "older", cursor: "older-cursor" }])
@@ -1124,11 +1666,11 @@ test("a deferred draft is explicit and cannot be edited as a truncated draft", a
 
 test("a head-first assistant turn comes back whole on its own, as the turn", async () => {
   const snapshot = paged(20,21)
-  const whole = JSON.stringify({ role: "assistant", content: [{ type: "thinking", thinking: "long deliberation" }, { type: "text", text: "The head of the answer.\n\nAnd the rest of the answer." }] })
-  const shown = { role: "assistant", deferred: true, omitted: { bytes: 4096, lines: 2 }, content: [{ type: "thinking", thinking: "long" }, { type: "text", text: "The head of the answer." }] }
+  const whole = JSON.stringify({ role: "agent", parts: [{ kind: "thinking", text: "long deliberation" }, { kind: "text", text: "The head of the answer.\n\nAnd the rest of the answer." }] })
+  const shown = { item: { role: "agent", parts: [{ kind: "thinking", text: "long" }, { kind: "text", text: "The head of the answer." }] }, cursor: "e20", preview: { omitted: { bytes: 4096, lines: 2 } } }
   const queries: unknown[] = []
   const { view } = mount(
-    { ...snapshot, messages: [shown], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: Buffer.byteLength(whole) } }] } },
+    { ...snapshot, items: [shown], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: Buffer.byteLength(whole) } }] } },
     { transcript: async (_id, query) => { queries.push(query); return { kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole), data: btoa(whole) } } },
   )
   await view.findByText("And the rest of the answer.")
@@ -1140,9 +1682,9 @@ test("a head-first assistant turn comes back whole on its own, as the turn", asy
 
 test("a head-first entry that is no turn comes back whole too, never as JSON", async () => {
   const snapshot = paged(20,21)
-  const whole = JSON.stringify({ role: "compactionSummary", summary: "Everything so far, in full." })
+  const whole = JSON.stringify(compactionItem("Everything so far, in full."))
   const { view } = mount(
-    { ...snapshot, messages: [{ role: "compactionSummary", deferred: true, omitted: { bytes: 20, lines: 0 }, summary: "Everything so far" }], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: Buffer.byteLength(whole) } }] } },
+    { ...snapshot, items: [{ item: compactionItem("Everything so far"), cursor: "e20", preview: { omitted: { bytes: 20, lines: 0 } } }], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: Buffer.byteLength(whole) } }] } },
     { transcript: async () => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole), data: btoa(whole) }) },
   )
   expect(view.queryByRole("button", { name: "Show the rest of this entry" })).toBeNull()
@@ -1155,7 +1697,7 @@ test("a head-first entry that is no turn comes back whole too, never as JSON", a
 test("an entry past the renderer's budget opens exactly in the bounded content viewer", async () => {
   const snapshot = paged(20,21); const byteLength = 9 * 1024 * 1024; const segment = "x".repeat(65536)
   const { view } = mount(
-    { ...snapshot, messages: [{ role: "compactionSummary", deferred: true, omitted: { bytes: byteLength, lines: 0 }, summary: "A summary" }], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength } }] } },
+    { ...snapshot, items: [{ item: compactionItem("A summary"), cursor: "e20", preview: { omitted: { bytes: byteLength, lines: 0 } } }], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength } }] } },
     { transcript: async () => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: 65536, byteLength, data: btoa(segment) }) },
   )
   fireEvent.click(await view.findByRole("button", { name: "open the full content" }))
@@ -1179,7 +1721,7 @@ test("prepending preserves the first visible row offset across the loading rende
   scroller.scrollTop = 100
   fireEvent.click(view.getByRole("button", { name: "Load earlier messages" }))
   await view.findByRole("button", { name: "Loading earlier…" })
-  const older = paged(0,20,"older"); resolve({ ...older, items: older.messages })
+  const older = paged(0,20,"older"); resolve({ ...older, held: true })
   await view.findByText("history-0")
   await waitFor(() => expect(scroller.scrollTop).toBe(300))
 })
@@ -1192,7 +1734,7 @@ test("a deep history window can return to the newest messages and keep following
     subscribe: (_id, handlers) => { incoming = handlers; handlers.onLine({ kind: "hello", epoch: 1 }); handlers.onLine({ kind: "snapshot", state: recent }); return () => {} },
   }, transcript: async () => {
     const older = paged(olderStart, olderStart + 200, "older"); olderStart -= 200
-    return { ...older, items: older.messages }
+    return { ...older, held: true }
   } })
   fireEvent.click(await view.findByRole("button", { name: "Load earlier messages" }))
   await view.findByText("history-400")
@@ -1209,18 +1751,18 @@ test("a deep history window can return to the newest messages and keep following
 describe("authored conversation parts", () => {
   test("parts change during work without replacing the editor, draft, ask or subscription", async () => {
     const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
-    const port = chatPort({ revision: 1, status: "running", messages: [{ role: "assistant", content: [{ type: "text", text: "Standing transcript" }] }], draft: "Unsent words", pendingRequests: [{ id: "ask-composition", method: "input", title: "Your answer" }] }, spoken)
+    const port = chatPort({ revision: 1, status: "running", items: [say("Standing transcript")], draft: "Unsent words", pendingRequests: [{ requestId: "ask-composition", kind: "text", title: "Your answer" }] }, spoken)
     let subscriptions = 0
     const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } }, { chat: { ...port, subscribe: (...args) => { subscriptions++; return port.subscribe(...args) } } })
     const props = { client, session: session("composition"), context: context(), sessions: new Map<string, TendBoardSession>() }
     let seen: ConversationFooterProps | undefined
     const CustomFooter = (facts: ConversationFooterProps) => { seen = facts; return <div>Authored footer<DefaultConversationFooter {...facts} /></div> }
-    const parts: ConversationPresentation = { ToolBody: ({ tool }) => <p>Selected tool {tool.toolName}</p>, Footer: CustomFooter, Activity: ({ status }) => <p>Authored {status}</p> }
+    const parts: ConversationPresentation = { ToolBody: ({ tool }) => <p>Selected tool {tool.toolName}</p>, Footer: CustomFooter, Activity: ({ status, word }) => <p>Authored {word ?? status}</p> }
     const view = render(<SessionSurface {...props} />)
     await waitFor(() => expect(field(view).value).toBe("Unsent words"))
     const editor = field(view)
-    act(() => pushProgress("composition", 2, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Live prelude" } }))
-    act(() => pushProgress("composition", 3, { type: "tool_execution_start", toolCallId: "composition-tool", toolName: "literal_tool", args: { value: "original" } }))
+    act(() => pushProgress("composition", 2, { kind: "delta", delta: { part: 0, op: "append", text: "Live prelude" } }))
+    act(() => pushProgress("composition", 3, { kind: "delta", delta: { part: 1, op: "open", body: { kind: "tool", callId: "composition-tool", name: "literal_tool", input: { value: "original" }, state: "running" } } }))
     view.rerender(<SessionSurface {...props} presentation={parts} />)
     await waitFor(() => expect(view.getByText("Selected tool literal_tool")).toBeDefined())
     expect(field(view)).toBe(editor)
@@ -1228,12 +1770,12 @@ describe("authored conversation parts", () => {
     expect(view.getByText("Authored running")).toBeDefined()
     expect(view.getByText("Standing transcript")).toBeDefined()
     expect(subscriptions).toBe(1)
-    expect(seen?.modelIdentity?.name).toBe("Kimi K3")
-    expect(seen?.modelIdentity?.provider).toBeNull()
-    act(() => pushProgress("composition", 4, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Still streaming through custom parts" } }))
+    expect(seen?.modelValue).toBe("moonshot/kimi-k3")
+    expect(seen?.effort).toBe("high")
+    act(() => pushProgress("composition", 4, { kind: "delta", delta: { part: 0, op: "append", text: "Still streaming through custom parts" } }))
     await waitFor(() => expect(view.getByText(/Still streaming through custom parts/)).toBeDefined())
     expect(field(view)).toBe(editor)
-    act(() => pushSnapshot("composition", { revision: 5, status: "compacting", draft: "Unsent words", messages: [{ role: "assistant", content: [{ type: "text", text: "Standing transcript" }] }], widgets: [{ key: "opaque", placement: "aboveEditor", lines: ["Standing widget"] }], pendingRequests: [{ id: "ask-composition", method: "input", title: "Your answer" }] }))
+    act(() => pushSnapshot("composition", { revision: 5, status: "running", busy: "compacting", draft: "Unsent words", items: [say("Standing transcript")], widgets: [{ key: "opaque", placement: "aboveEditor", lines: ["Standing widget"] }], pendingRequests: [{ requestId: "ask-composition", kind: "text", title: "Your answer" }] }))
     await waitFor(() => expect(view.getByText("Authored compacting")).toBeDefined())
     expect(view.getByText("Standing widget")).toBeDefined()
     expect(field(view)).toBe(editor)
@@ -1241,7 +1783,7 @@ describe("authored conversation parts", () => {
     expect(view.queryByText("Authored footer")).toBeNull()
     expect(editor.value).toBe("Unsent words")
     fireEvent.keyDown(editor, { key: "Enter" })
-    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "ask-composition", response: { value: "Unsent words" } }]))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "ask-composition", answer: { kind: "text", text: "Unsent words" } }]))
     expect(spoken.prompts).toEqual([])
     expect(subscriptions).toBe(1)
   })
@@ -1252,7 +1794,7 @@ describe("authored conversation parts", () => {
     const view = render(<SessionSurface client={client} session={session("first-page")} context={context()} sessions={new Map()} presentation={{ InitialLoading: () => <p role="status">Authored first page</p> }} />)
     await waitFor(() => expect(view.getByText("Authored first page")).toBeDefined())
     const editor = field(view)
-    act(() => handlers!.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", messages: [], widgets: [{ key: "", placement: "aboveEditor", lines: ["Upper opaque widget"] }, { key: "lower", placement: "belowEditor", lines: ["Lower opaque widget"] }] } }))
+    act(() => handlers!.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [], program: KIMI, widgets: [{ key: "", placement: "aboveEditor", lines: ["Upper opaque widget"] }, { key: "lower", placement: "belowEditor", lines: ["Lower opaque widget"] }] } }))
     await waitFor(() => expect(view.queryByText("Authored first page")).toBeNull())
     expect(field(view)).toBe(editor)
     const upper = view.getByText("Upper opaque widget"), lower = view.getByText("Lower opaque widget")
@@ -1267,7 +1809,7 @@ describe("authored conversation parts", () => {
 })
 
 const reviewMount = (snapshot: Snapshot, options: Parameters<typeof mount>[1] = {}) => mount(snapshot, { ...options, presentation: { ToolBody: PiConversationToolBody } })
-const reviewDiff = { status: "running", messages: [{ role: "assistant", content: [{ type: "toolCall", id: "edit-review", name: "edit", arguments: { path: "a.ts", oldText: "old", newText: "new" } }], stopReason: "toolUse" }, { role: "toolResult", toolCallId: "edit-review", toolName: "edit", content: [{ type: "text", text: "edited" }], isError: false }] }
+const reviewDiff = { status: "running", items: [callItem("edit-review", "edit", { path: "a.ts", oldText: "old", newText: "new" }), resultItem("edit-review", "edit", "edited")] }
 const addReviewNote = (view: ReturnType<typeof render>, note: string) => {
   if (view.queryAllByRole("button", { name: /Annotate line/ }).length === 0) fireEvent.click(view.getByRole("button", { name: /edit edit-review/ }))
   fireEvent.click(view.getAllByRole("button", { name: /Annotate line/ })[0]!)
@@ -1321,8 +1863,8 @@ describe("diff notes in ordinary chat", () => {
   })
 })
 
-for (const request of [{ id: "note-ask", method: "input", message: "Your answer?" }, { id: "note-ask", method: "select", options: ["A", FREEFORM_SENTINEL] }]) {
-  test(`notes wait while ${request.method} owns the composer`, async () => {
+for (const request of [{ requestId: "note-ask", kind: "text", message: "Your answer?" }, { requestId: "note-ask", kind: "select", ...opts(["A", OWN_WORDS]) }]) {
+  test(`notes wait while a ${request.kind} ask owns the composer`, async () => {
     const { view, spoken } = reviewMount({ ...reviewDiff, pendingRequests: [request] })
     await ready(view)
     addReviewNote(view, "Wait for answer")
@@ -1342,13 +1884,13 @@ test("an ask arriving after transfer neither submits nor clears the note; explic
   addReviewNote(view, "Review first")
   fireEvent.click(view.getByRole("button", { name: "Add notes to draft" }))
   const words = field(view).value
-  act(() => pushSnapshot("s1", { ...reviewDiff, revision: 2, pendingRequests: [{ id: "late", method: "input", message: "Answer?" }] }))
+  act(() => pushSnapshot("s1", { ...reviewDiff, revision: 2, pendingRequests: [{ requestId: "late", kind: "text", message: "Answer?" }] }))
   await view.findByText("Answer?")
   expect(field(view).value).toBe(words)
   expect(spoken.prompts).toEqual([])
   expect(spoken.responses).toEqual([])
   fireEvent.keyDown(field(view), { key: "Enter" })
-  await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "late", response: { value: words } }]))
+  await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "late", answer: { kind: "text", text: words } }]))
   expect(spoken.prompts).toEqual([])
 })
 
@@ -1401,7 +1943,7 @@ test("review transfer preserves an attachment through ordinary explicit prompt d
 
 
 test("pending notes wait across explicit freeform handoff until Use as message releases the composer", async () => {
-  const request = { id: "custom-review", method: "select", title: "Choose", options: ["A", FREEFORM_SENTINEL] }
+  const request = { requestId: "custom-review", kind: "select", title: "Choose", ...opts(["A", OWN_WORDS]) }
   const { view, spoken } = reviewMount({ ...reviewDiff, draft: "My answer", pendingRequests: [request] })
   await ready(view)
   addReviewNote(view, "Keep review separate")
@@ -1419,6 +1961,444 @@ test("pending notes wait across explicit freeform handoff until Use as message r
   expect(field(view).value).toContain("My answer\n\n")
   expect(field(view).value).toContain("Keep review separate")
   expect(spoken.prompts).toEqual([])
+})
+
+test("the provider chooser refuses switching while an ask is pending", async () => {
+  const request = { requestId: "pending-provider", kind: "select", title: "Which provider?", ...opts(["A", "B"]) }
+  const { view } = mount({ status: "idle", items: [], pendingRequests: [request] })
+  await ready(view)
+  await waitFor(() => expect(view.getByRole("button", { name: "Provider: pi" }).getAttribute("aria-disabled")).toBe("true"))
+  const chooser = view.getByRole("button", { name: "Provider: pi" }) as HTMLButtonElement
+  expect(chooser.disabled).toBe(false)
+  expect(document.getElementById(chooser.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Answer the pending request first")
+})
+
+test("the provider chooser stays enabled without a pending ask", async () => {
+  const { view } = mount({ status: "idle", items: [], pendingRequests: [] })
+  await ready(view)
+  await waitFor(() => expect(view.getByRole("button", { name: "Provider: pi" }).getAttribute("aria-disabled")).toBeNull())
+})
+
+describe("a provider's own requests are the person's to answer (C7)", () => {
+  test("a URL elicitation is a permission card with an Open link press: the page opens only on the press, never on arrival, and a card answers with its exact value", async () => {
+    const opened: string[] = []
+    installExternalLinkPort({ open: async (href) => { opened.push(href) } })
+    try {
+      const address = "https://auth.example.test/device?code=ABCD"
+      const request = {
+        requestId: "elicit-url",
+        kind: "permission",
+        title: "auth-server asks",
+        message: `Sign in to continue.\n\n${address}`,
+        open: address,
+        options: [
+          { value: "accept", label: "I've completed it", description: "Tell the server the page is done." },
+          { value: "decline", label: "Decline" },
+        ],
+      }
+      const { view, spoken } = mount({ status: "running", revision: 2, items: [], pendingRequests: [request] })
+      await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+      expect(view.getByText("auth-server asks")).toBeDefined()
+      /* Nothing opens on arrival: a permission's address is never a secret's
+         follow-through. */
+      expect(opened).toEqual([])
+      fireEvent.click(view.getByRole("button", { name: "Open link" }))
+      expect(opened).toEqual([address])
+      fireEvent.click(view.getByRole("radio", { name: /I've completed it/ }))
+      await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "elicit-url", answer: { kind: "choice", value: "accept" } }]))
+      /* The same request re-drawn opened nothing more. */
+      expect(opened).toEqual([address])
+    } finally {
+      installExternalLinkPort()
+    }
+  })
+
+  test("a permission without an address carries no Open link press", async () => {
+    const request = { requestId: "plain", kind: "permission", title: "Run rm -rf build?", options: yesNo }
+    const { view } = mount({ status: "running", items: [], pendingRequests: [request] })
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    expect(view.queryByRole("button", { name: "Open link" })).toBeNull()
+  })
+
+  test("a program's permissions request draws its grants as cards, each with its own words, and answers with the exact scope", async () => {
+    const request = {
+      requestId: "perm-1",
+      kind: "permission",
+      title: "Grant more permissions",
+      message: "Network access on\nWrite: /home/brian/work\n\nTo fetch the dependency index.\n\nIn /home/brian/work",
+      options: [
+        { value: "turn", label: "Allow for this turn" },
+        { value: "session", label: "Allow for this session", description: "The program keeps these permissions for the rest of the session." },
+        { value: "deny", label: "Deny" },
+      ],
+    }
+    const { view, spoken } = mount({ status: "running", revision: 2, items: [], pendingRequests: [request] })
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(3))
+    expect(view.getByText("The program keeps these permissions for the rest of the session.")).toBeDefined()
+    expect(view.getByText(/To fetch the dependency index/)).toBeDefined()
+    fireEvent.click(view.getByRole("radio", { name: /Allow for this session/ }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "perm-1", answer: { kind: "choice", value: "session" } }]))
+  })
+
+  test("a form elicitation is a group answered field by field, with the exact option values and the person's own words", async () => {
+    const request = {
+      requestId: "elicit-form",
+      kind: "questions" as const,
+      title: "deploy-server asks",
+      message: "Confirm the deployment.",
+      questions: [
+        { id: "environment", kind: "select" as const, title: "Environment", options: [{ value: "staging", label: "Staging" }, { value: "production", label: "Production" }] },
+        { id: "confirm", kind: "select" as const, title: "Proceed?", options: [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] },
+        { id: "note", kind: "text" as const, title: "Release note" },
+      ],
+    }
+    const { view, spoken } = mount({ status: "running", revision: 2, items: [], pendingRequests: [request] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Environment" })).toBeDefined())
+    expect(view.getByText("Confirm the deployment.")).toBeDefined()
+    fireEvent.click(view.getByRole("radio", { name: "Production" }))
+    fireEvent.click(view.getByRole("radio", { name: "Yes" }))
+    fireEvent.input(view.getByLabelText("Release note"), { target: { value: "ships the fix" } })
+    fireEvent.click(view.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "elicit-form", answer: { kind: "answers", answers: [
+      { questionId: "environment", answer: { kind: "choice", value: "production" } },
+      { questionId: "confirm", answer: { kind: "choice", value: "true" } },
+      { questionId: "note", answer: { kind: "text", text: "ships the fix" } },
+    ] } }]))
+  })
+})
+
+describe("a program's settings wear its own labels (A21)", () => {
+  const NEXT_TURN: ProgramDescription = {
+    settings: [
+      { id: "model", label: "Model (next turn)", kind: "choice", value: "openai/gpt-5", options: [{ value: "openai/gpt-5", label: "gpt-5" }, { value: "openai/gpt-5-mini", label: "gpt-5-mini" }] },
+      { id: "effort", label: "Reasoning (next turn)", kind: "choice", value: "medium", options: [{ value: "low", label: "low" }, { value: "medium", label: "medium" }] },
+      { id: "serviceTier", label: "Service tier (next turn)", kind: "text", value: "flex" },
+      { id: "permissionMode", label: "Approvals (next turn)", kind: "choice", value: "on-request", options: [{ value: "on-request", label: "on-request" }, { value: "never", label: "never" }] },
+      { id: "compact", label: "Compact the context", kind: "action" },
+    ],
+    commands: [],
+    chips: [],
+  }
+
+  test("the print line's ⋯ lists every setting under the program's label, as given; choosing an option sends that setting's exact value", async () => {
+    const configures: unknown[] = []
+    const { view } = mount({ status: "idle", items: [], program: NEXT_TURN, statusLine: "thinking about the index" }, {
+      chat: { configure: async (_id, change) => { configures.push(change) } },
+    })
+    await waitFor(() => expect(view.getByRole("button", { name: "gpt-5" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Print line" }))
+    const menu = await view.findByRole("menu", { name: "More" })
+    const rows = within(menu).getAllByRole("menuitem").map((row) => row.textContent)
+    expect(rows.filter((row) => row?.includes("(next turn)"))).toEqual([
+      "Model (next turn)gpt-5",
+      "Reasoning (next turn)medium",
+      "Service tier (next turn)flex",
+      "Approvals (next turn)on-request",
+    ])
+    /* An action has its own gesture; the hand line still closes the menu. */
+    expect(rows.some((row) => row?.includes("Compact the context"))).toBe(false)
+    expect(rows.at(-1)).toBe("thinking about the index")
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Approvals \(next turn\)/ }))
+    fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "never" }))
+    await waitFor(() => expect(configures).toEqual([{ setting: "permissionMode", value: "never" }]))
+  })
+
+  test("the model menu and the thinking popover wear the program's labels as their names", async () => {
+    const { view } = mount({ status: "idle", items: [], program: NEXT_TURN })
+    fireEvent.click(await view.findByRole("button", { name: "gpt-5" }))
+    await waitFor(() => expect(view.getByRole("menu", { name: "Model (next turn)" })).toBeDefined())
+    expect(within(view.getByRole("menu", { name: "Model (next turn)" })).getByRole("menuitemradio", { name: /gpt-5-mini/ })).toBeDefined()
+    fireEvent.keyDown(field(view), { key: "Escape" })
+    fireEvent.click(view.getByRole("button", { name: "medium" }))
+    await waitFor(() => expect(view.getByRole("dialog", { name: "Reasoning (next turn)" })).toBeDefined())
+  })
+
+  test("a program with plain labels keeps the plain titles, and an empty ⋯ says so", async () => {
+    const { view } = mount({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } })
+    await waitFor(() => expect(view.getByRole("button", { name: "Print line" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Print line" }))
+    const menu = await view.findByRole("menu", { name: "More" })
+    expect(within(menu).getAllByRole("menuitem").map((row) => row.textContent)).toEqual(["Nothing more"])
+  })
+})
+
+test("a resting conversation offers the chooser, says a switch wakes it, and a choice sends the configure and names the new program (C1, A1)", async () => {
+  const configures: unknown[] = []
+  const programs = {
+    currentProgram: "pi",
+    programs: [
+      { id: "pi", label: "Pi", state: "ready" as const, available: true },
+      { id: "claude-code", label: "Claude Code", state: "ready" as const, available: true },
+    ],
+  }
+  const { view } = mount({ status: "idle", items: [user("earlier words")] }, {
+    alive: false,
+    chat: { programs: async () => programs, configure: async (_id, change) => { configures.push(change) } },
+  })
+  await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
+  const chooser = view.getByRole("button", { name: "Provider: pi" }) as HTMLButtonElement
+  expect(chooser.getAttribute("aria-disabled")).toBeNull()
+  fireEvent.click(chooser)
+  const menu = await view.findByRole("menu", { name: "Provider" })
+  expect(menu.textContent).toContain("Switching wakes this conversation on the program you choose.")
+  fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
+  await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code" }]))
+  await waitFor(() => expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined())
+  /* The words the person left are still theirs to send; nothing was
+     prompted by the switch itself. */
+  expect(field(view).value).toBe("")
+})
+
+test("a live conversation's chooser carries no waking hint", async () => {
+  const programs = { currentProgram: "pi", programs: [{ id: "pi", label: "Pi", state: "ready" as const, available: true }] }
+  const { view } = mount({ status: "idle", items: [], pendingRequests: [] }, { chat: { programs: async () => programs } })
+  await ready(view)
+  fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+  const menu = await view.findByRole("menu", { name: "Provider" })
+  await view.findByRole("menuitemradio", { name: "Pi" })
+  expect(menu.textContent).not.toContain("Switching wakes")
+})
+
+describe("the program's control is its mark (Brian, 2026-09-23)", () => {
+  const glance = (also: Record<string, unknown>) => {
+    const root = session("s1")
+    return { ...root, conversation: { ...root.conversation!, ...also } } as TendBoardSession
+  }
+  /* The composer's line, from the glance alone: [mark] [model] [effort],
+     before the program described itself and before the menu ever opened. */
+  const line = async (view: ReturnType<typeof render>) => {
+    const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: Claude Code" }))
+    const toolbar = trigger.closest("[data-composer]") as HTMLElement
+    expect(trigger.querySelector("svg[data-program-mark='claude-code'][data-mark='path']")).not.toBeNull()
+    expect(trigger.getAttribute("title")).toBe("Claude Code")
+    expect(within(toolbar).getByRole("button", { name: "Opus 5" })).toBeDefined()
+    /* The effort is read from the glance: a fact until the program lists
+       something to pick, a press once it does. */
+    expect(within(toolbar).getByText("high")).toBeDefined()
+    /* The name is never visible text: only the mark, the model, the effort. */
+    expect(toolbar.textContent).not.toContain("Claude Code")
+    expect(toolbar.textContent).not.toContain("claude-code")
+    /* In that order, the mark first. */
+    const marks = [...toolbar.querySelectorAll("button, [data-level-fact]")].map((each) => each.getAttribute("aria-label") ?? each.textContent)
+    const at = (name: string) => marks.findIndex((entry) => entry === name)
+    expect(at("Provider: Claude Code")).toBeLessThan(at("Opus 5"))
+    expect(at("Opus 5")).toBeLessThan(at("high"))
+  }
+
+  test("on the desktop the trigger, the model and the effort stand in the composer's line, drawn from the glance before any read", async () => {
+    let reads = 0
+    const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
+    const client = createFakeTendClient(
+      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { chat: { ...chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), programs: async () => { reads += 1; return { currentProgram: "claude-code", programs: [] } } }, sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
+    )
+    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    await line(view)
+    expect(reads).toBe(0)
+  })
+
+  test("on the phone the same line stands in the composer's print line", async () => {
+    setScreenWidth(390)
+    try {
+      const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
+      const client = createFakeTendClient(
+        { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+        { chat: chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
+      )
+      const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+      await line(view)
+      expect(view.container.querySelector("[data-phone-composer] [data-print-line] [data-provider-control]")).not.toBeNull()
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+
+  test("an authored program's own mark is drawn from the glance", async () => {
+    const d = "M12 2 22 22H2z"
+    const home = glance({ program: "acme", programLabel: "Acme agent", programIcon: d })
+    const client = createFakeTendClient(
+      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { chat: chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
+    )
+    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: Acme agent" }))
+    expect(trigger.querySelector("path")?.getAttribute("d")).toBe(d)
+  })
+
+  test("a description that lists models and names none leaves the glance's model and effort on the line: the renderer reads the snapshot and drops nothing the daemon put there", async () => {
+    const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
+    const listing: ProgramDescription = {
+      settings: [{ id: "model", label: "Model", kind: "choice", worn: true, options: [{ value: "sonnet", label: "Sonnet" }, { value: "opus", label: "Opus" }] }],
+      commands: [],
+      chips: [],
+    }
+    const client = createFakeTendClient(
+      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
+    )
+    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    await line(view)
+    /* The stream's description arrived (the picker lists the program's
+       models) and the line still reads the glance's facts. */
+    await waitFor(() => expect(view.getByRole("button", { name: "Opus 5" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Opus 5" }))
+    expect(await view.findByText("Sonnet")).toBeDefined()
+  })
+
+  test.each([1440, 390])("an effort the program names as a fact — Claude Code's launch effort — is on the line and opens no picker, on a %dpx screen", async (width) => {
+    setScreenWidth(width)
+    const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "low" })
+    /* The transport's own shape: the reserved effort as a text value. */
+    const listing: ProgramDescription = {
+      settings: [
+        { id: "model", label: "Model", kind: "choice", value: "opus", worn: true, options: [{ value: "sonnet", label: "Sonnet" }, { value: "opus", label: "Opus" }] },
+        { id: "effort", label: "Effort", kind: "text", value: "high" },
+      ],
+      commands: [],
+      chips: [],
+    }
+    const client = createFakeTendClient(
+      { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+      { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
+    )
+    const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+    /* The stream's description arrived: the program's effort, over the
+       glance's, beside the model — read, not pressed. */
+    const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: Claude Code" }))
+    const toolbar = trigger.closest("[data-composer]") as HTMLElement
+    await waitFor(() => expect(within(toolbar).getByRole("button", { name: "Opus" })).toBeDefined())
+    const effort = within(toolbar).getByText("high")
+    expect(effort.closest("button")).toBeNull()
+    expect(within(toolbar).queryByRole("button", { name: "high" })).toBeNull()
+    expect(within(toolbar).queryByText("low")).toBeNull()
+    fireEvent.click(effort)
+    expect(view.queryByRole("dialog")).toBeNull()
+    /* Neither the slash command (one Enter completes the row, the next
+       runs it) nor the keys reach a picker; the command says why. */
+    fireEvent.input(field(view), { target: { value: "/effort" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    expect(view.queryByRole("dialog")).toBeNull()
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("Effort is not picked here: it is a fact of the launch."))
+    fireEvent.keyDown(field(view), { key: "ArrowUp", altKey: true })
+    expect(view.queryByRole("dialog")).toBeNull()
+    expect(within(toolbar).getByText("high")).toBeDefined()
+  })
+
+  test.each([1440, 390])("a choice effort — pi's — is a press from first paint, before the program has described itself, and the same press once it has, on a %dpx screen", async (width) => {
+    setScreenWidth(width)
+    try {
+      /* The stream's snapshot is held back until the test lets it go: the
+         line is drawn from the glance alone, as it is on every open before
+         the description lands. */
+      let release: () => void = () => {}
+      const home = glance({ model: "moonshot/Kimi K2", thinkingLevel: "high" })
+      const port = chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 })
+      const client = createFakeTendClient(
+        { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } },
+        {
+          chat: {
+            ...port,
+            subscribe: (_id, handlers) => {
+              release = () => {
+                handlers.onLine({ kind: "hello", epoch: 1 })
+                handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, program: KIMI, modes: MODES, draft: "", status: "idle", items: [] } })
+              }
+              return () => {}
+            },
+          },
+          sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} },
+        },
+      )
+      const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
+      const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: pi" }))
+      const toolbar = trigger.closest("[data-composer]") as HTMLElement
+      expect(within(toolbar).getByRole("button", { name: "Kimi K2" })).toBeDefined()
+      /* The effort is a press, not a fact: this program picks its effort,
+         and the line does not claim otherwise before it has said so. */
+      const press = within(toolbar).getByRole("button", { name: "high" })
+      expect(toolbar.querySelector("[data-level-fact]")).toBeNull()
+      /* Pressed before the description: no empty picker, and no claim
+         that the effort is a fact of the launch — neither by the press
+         nor by the command. */
+      /* (The transcript's own loading placeholder is a status region too
+         while the snapshot is held back; the toasts are read across all.) */
+      const spoken = () => view.getAllByRole("status").map((region) => region.textContent).join("\n")
+      fireEvent.click(press)
+      expect(view.queryByRole("dialog")).toBeNull()
+      await waitFor(() => expect(spoken()).toContain("The program has not described its effort yet."))
+      fireEvent.input(field(view), { target: { value: "/effort" } })
+      fireEvent.keyDown(field(view), { key: "Enter" })
+      fireEvent.keyDown(field(view), { key: "Enter" })
+      expect(view.queryByRole("dialog")).toBeNull()
+      expect(spoken()).not.toContain("fact of the launch")
+      /* The description lands: the same element — nothing swapped under
+         the pointer — now opens the picker with the program's levels. */
+      act(() => release())
+      await waitFor(() => expect(within(toolbar).getByRole("button", { name: "Kimi K3" })).toBeDefined())
+      expect(within(toolbar).getByRole("button", { name: "high" })).toBe(press)
+      expect(toolbar.querySelector("[data-level-fact]")).toBeNull()
+      fireEvent.click(press)
+      const picker = await view.findByRole("dialog", { name: "Thinking" })
+      expect(picker.textContent).toContain("low")
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+
+  /* The control reaches the screen in every state it did before it moved
+     into the composer's line: once, never twice. */
+  const oneTrigger = (view: ReturnType<typeof render>) => {
+    expect(view.getAllByRole("button", { name: "Provider: pi" })).toHaveLength(1)
+    expect(view.container.querySelectorAll("[data-provider-control]")).toHaveLength(1)
+  }
+
+  test("on the phone the drawer keeps the control on a line of its own above the pill, without a print line", async () => {
+    setScreenWidth(390)
+    try {
+      const { view } = mount({ status: "idle", items: [] }, { drawer: { open: true, onToggle: () => {} } })
+      await waitFor(() => expect(view.getByRole("textbox", { name: "Message" })).toBeDefined())
+      expect(view.container.querySelector("[data-print-line]")).toBeNull()
+      expect(view.container.querySelector("[data-provider-line] [data-provider-control]")).not.toBeNull()
+      oneTrigger(view)
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+
+  test("on the phone an authored Footer that replaces or hides the print line leaves the control standing, once", async () => {
+    setScreenWidth(390)
+    try {
+      const silent = mount({ status: "idle", items: [] }, { presentation: { Footer: () => <div>Authored footer</div> } })
+      await waitFor(() => expect(silent.view.getByText("Authored footer")).toBeDefined())
+      expect(silent.view.container.querySelector("[data-provider-line] [data-provider-control]")).not.toBeNull()
+      oneTrigger(silent.view)
+      cleanup()
+      /* One that redraws the default line from its facts draws the whole
+         [mark] [model] [effort] line — the mark is among the facts it is
+         handed — and gets no second control above the composer. */
+      const redrawn = mount({ status: "idle", items: [] }, { presentation: { Footer: (facts) => <div data-authored=""><DefaultConversationFooter {...facts} /></div> } })
+      await waitFor(() => expect(redrawn.view.container.querySelector("[data-authored] [data-print-line] [data-provider-control]")).not.toBeNull())
+      expect(redrawn.view.container.querySelector("[data-provider-line]")).toBeNull()
+      oneTrigger(redrawn.view)
+      cleanup()
+      const hidden = mount({ status: "idle", items: [] }, { presentation: { Footer: null } })
+      await waitFor(() => expect(hidden.view.getByRole("textbox", { name: "Message" })).toBeDefined())
+      expect(hidden.view.container.querySelector("[data-print-line]")).toBeNull()
+      oneTrigger(hidden.view)
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+
+  test("while the controls are deferred over the view budget the program can still be switched", async () => {
+    const snapshot = paged(20, 30)
+    const { view } = mount({ ...snapshot, draft: "", page: { ...snapshot.page, details: [{ field: "draft", content: { id: "draft-ref", byteLength: 200000 } }] } })
+    await view.findByText(/Conversation controls are unavailable/)
+    expect(view.queryByRole("textbox", { name: "Message" })).toBeNull()
+    expect(view.container.querySelector("[data-provider-line] [data-provider-control]")).not.toBeNull()
+    oneTrigger(view)
+  })
 })
 
 /* UX-20's general case on this surface: on the phone every kit Menu is a

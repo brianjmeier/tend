@@ -595,6 +595,22 @@ document once so a commit racing the parking cannot be missed. `drain()`
 unsubscribes and ends every parked wait speakably, so shutdown never blocks
 on a wait; `parkedWaiters()` is the leak check exit paths owe.
 
+`apps/daemon/src/conversations/conversation-host.ts` owns conversation
+custody over the program's `ChildTransport`: it spawns the child from
+`program.command`, runs the probe, encodes every verb (`prompt`, `abort`,
+`respond`, `configure`, `describe`, `history`) and folds each decoded
+`ConversationEvent` into the durable conversation state — pending asks with
+their `detail`, chips, the busy word, the queue, the program's description.
+`conversation-pages.ts` pages the state's items into rows (`{ item, cursor?,
+preview? }`) under the preview budget; `conversation-stream.ts` fans a
+`ConversationSnapshot` and the transient `ConversationProgressEvent`s to
+subscribers (`packages/protocol/src/conversation-wire.ts` is the shared
+vocabulary and its hostile decoders). `packages/renderer/src/chat/chat-session.ts`
+folds snapshots (authoritative) and progress (transient) into one
+`ChatModel`; `SessionSurface` and `option-cards.ts` paint from it, and
+`program-palette.ts` shapes `sessions.agentInfo` for authored contexts from
+the program's description. No module on that path names a program.
+
 `packages/tend/src/terminals.ts` ships zellij and tmux as free defaults written
 purely against the public interface — the file is `rebuild-plan.md` §9
 droppable source, so it reaches Bun/Node only through a locally-typed runtime
@@ -822,7 +838,11 @@ a later revive will need; failure leaves it archived. Move is not removal —
 it runs no hook and rewrites no `lifecycleOwner`. Revive
 clears the terminal's corpse first, then re-runs the recorded launch —
 same id, same card, fresh token. Move is ownership only, legal between
-contexts declaring the same machine and terminal; it clears the card's
+contexts declaring the same machine and terminal — for a conversation, the
+same machine and a destination whose machine offers the conversation's own
+program by id: it moves as it is, keeping its program, and the destination's
+declared `agent` is only the default for new conversations (Brian,
+2026-09-23); it clears the card's
 context slot, the agent slot rides along, and the destination's `arrival`
 closure runs after the move commits. Take-over: the app calls
 `sessions.attach`, gets an `AttachCommand`, and runs it in its own PTY —
@@ -856,9 +876,9 @@ badge, or mailbox composer. The durable mailbox and its public
 available to trusted contexts, agents, and authorized callers under their
 existing scopes. The optional `to: user` addressee remains durable metadata.
 
-**Messages in the transcript.** A delivered coordination message rides pi's
-transcript as words, because words are the only thing an agent hears; it must
-not therefore read as ordinary human chat. The daemon preserves Tend's
+**Messages in the transcript.** A delivered coordination message rides the
+program's transcript as words, because words are the only thing an agent hears;
+it must not therefore read as ordinary human chat. The daemon preserves Tend's
 sentinel line (`[tend mail]`, `conversation-pages.ts`) and prints each
 wire-stamped author and message revision. The transcript shows the delivered
 body separately under the accent **Messages** label, never in the user's
@@ -1454,9 +1474,17 @@ features split by lifecycle or responsibility, not to equalize file counts.
 - *A new terminal* is user code: implement `Terminal` against the public
   interface, keep the universe private, self-declare an honest `id`. If
   Tend ships it, it ships as droppable source with no private hooks.
-- *A new program adapter* follows pi's shape: read the credential from the
-  environment, speak the wire, register tools; materialize through
-  `apps/daemon/src/agents/source.ts` if the daemon must carry it.
+- *A new agent program* is user code against `AgentProgram` and
+  `ChildTransport` (rebuild-plan §10): `command` names the child, `encode`
+  and `decode` are pure and speak Tend's reading vocabulary, `probe` is
+  what the daemon trusts it on. Nothing in `apps/daemon/src/conversations`,
+  `packages/protocol` or `packages/renderer` learns its words — the
+  boundary check refuses them — and the acceptance suite runs it beside
+  `pi()`, `fakeAgent()`, `claudeCode()` and `opencode()`. A program that
+  keeps neither a read command nor a file Tend can read declares
+  `liveHistory: "events"`: the fold's items are the record, the daemon puts
+  the person's own prompt on the transcript, and a resting session reads
+  empty until the program replays its history on revive.
 - *A new wire route* needs its `uds.rs` arm (a route without one wears the
   symptoms of a dead daemon), its client-layer decoding, and a walking-
   skeleton-level test crossing both ends.

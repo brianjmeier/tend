@@ -829,6 +829,39 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
   await expect(read({ ...summary, boards: {} })).rejects.toThrow(/unreachable/)
 })
 
+test("a hosting daemon's glance names its conversation's program by id and name, with an authored mark, and a malformed face refuses the stream", async () => {
+  const summary = { program: "house-agent", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+  const read = async (conversation: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () =>
+        ndjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [{
+            id: "planner", title: "Planner", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+            sessions: [{ id: "sess-plan", displayName: "Planner", alive: true, machine: "brian@dev.internal", terminal: "zellij",
+              mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, conversation }],
+          }] } }),
+        ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => { seen.push(snapshot.contexts[0]?.sessions[0]?.conversation) },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  const face = { programLabel: "House Agent", programIcon: "M4 4h16v16H4z" }
+  expect(await read({ ...summary, ...face })).toEqual([{ ...summary, ...face }])
+  /* An older daemon's glance names neither. */
+  expect(await read(summary)).toEqual([summary])
+  await expect(read({ ...summary, programLabel: "" })).rejects.toThrow(/unreachable/)
+  await expect(read({ ...summary, programIcon: "javascript:alert(1)" })).rejects.toThrow(/unreachable/)
+})
+
 test("a remote snapshot carries an optional string subtitle and refuses null or another type", async () => {
   const read = async (subtitle: unknown, present = true) => {
     let seen: unknown

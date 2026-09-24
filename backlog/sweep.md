@@ -88,7 +88,7 @@ are not approvals and research alone does not prove implemented behavior.
 | Agent reveal | Open beside the board in the active session while preserving focus/selection; background sessions get a cue. | SS-01, SS-03, SS-05 |
 | File access | Session working directory plus explicitly configured additional roots, consistent across devices. | SS-01, SS-04 |
 | Code pins | Preserve the exact original excerpt and update only explicitly. | WB-04 |
-| Non-Pi support | Excluded from this delivery. AG-01 remains a future candidate; current features must work with Pi. | AG-01, CFG-01 |
+| Non-Pi support | Excluded from this delivery at the sweep. Superseded 2026-09-23: AG-01 is Lane 0 P0 work and ships in PR #282 (Claude Code, Codex, OpenCode); every provider, pi included, is optional. | AG-01, CFG-01 |
 | Claude collaboration authorization | Brian explicitly approved sharing Tend backlog/product/design documentation with Anthropic through Claude Code, and clarified that Fable/Opus must implement frontend work. | All frontend tickets |
 
 Pending questions are being presented in batches. Architectural recommendations

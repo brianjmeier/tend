@@ -681,6 +681,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "board.comments.delete",
       "sessions.transcript",
       "sessions.agentInfo",
+      "sessions.programs",
       "sessions.messages",
       "sessions.await",
       "stations.source",

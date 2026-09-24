@@ -14,6 +14,7 @@ import {
 } from "../../../../packages/boards/src/board-hands"
 import type { Timers } from "../runtime/timers"
 import {
+  mapConversationRun,
   projectSnapshot,
   type ContextRecord,
   type SessionRecord,
@@ -234,8 +235,10 @@ describe("a hand leaves", () => {
         ...context,
         sessions: context.sessions.map((session) => {
           if (session.id !== "sess-plan" || session.run?.kind !== "conversation") return session
-          const { boards: _gone, ...run } = session.run
-          return { ...session, run }
+          return mapConversationRun(session, (run) => {
+            const { boards: _gone, ...rest } = run
+            return rest
+          })
         }),
       })),
     }))

@@ -593,6 +593,7 @@ export const createRemoteProcedureRouter = (options: {
     "sessions.configure",
     "sessions.transcript",
     "sessions.agentInfo",
+    "sessions.programs",
   ] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardSession(name, local)

@@ -122,11 +122,6 @@ export const isStationId = (value: unknown): value is string =>
 export const isIconName = (value: unknown): value is IconName =>
   typeof value === "string" && (ICON_NAMES as readonly string[]).includes(value)
 
-/** The one `setStatus` key that is the agent's own hand (the sans line on
- *  rows and cards): every other key is an extension's fact and rides the
- *  print line's ⋯, never the hand (Brian, notes 3). */
-export const HAND_STATUS_KEY = "hand"
-
 /** A text draft stays comfortably beneath the ordinary 64 KiB RPC body
  * ceiling after JSON framing, including multi-byte UTF-8. */
 export const CONVERSATION_DRAFT_MAX_BYTES = 16 * 1024
@@ -164,6 +159,7 @@ export const FRAME_KINDS = Object.freeze([
   "reconnecting",
   "reload-failing",
   "unpinned-activation",
+  "program-missing",
   "adapter-failing",
   "arrival-failing",
   "loop-failing",
@@ -315,28 +311,96 @@ export const SESSION_REF_REQUIRED_KEYS = Object.freeze(["kind", "id"] as const)
 export const SESSION_REF_OPTIONAL_KEYS = Object.freeze(["url", "target"] as const)
 export const SESSION_REF_TARGET_KEYS = Object.freeze(["context", "desk"] as const)
 
+/** Where a candidate program stands on the machine that would launch it
+ *  (C8), as `sessions.programs` answers it: `ready` — its status command
+ *  says signed in; `installed` — present, with no status command or one
+ *  whose answer could not be read; `signed-out`; `missing` — not on the
+ *  launch PATH; `unavailable` — its launch could not be derived. */
+export const CONVERSATION_PROGRAM_STATES = Object.freeze(["ready", "installed", "signed-out", "missing", "unavailable"] as const)
+
+export type ConversationProgramState = (typeof CONVERSATION_PROGRAM_STATES)[number]
+
 /** The shape of a pending ask, beside its words (R10): a row that cannot
  *  open the dialog can still answer it — a select by one of its options,
- *  a permission by yes or no, free text by a reply, a secret by words
- *  nobody but the asking tool reads. The kinds are Tend's four answer
- *  shapes, folded from pi's dialog methods (select · confirm · input /
- *  editor · an input wearing the secret envelope), so a renderer never
- *  learns pi's names. */
-export const ASK_KINDS = Object.freeze(["select", "permission", "text", "secret"] as const)
+ *  a permission by one of its verdicts, free text by a reply, a secret by
+ *  words nobody but the asking tool reads. `questions` is one request that
+ *  asks several at once, each answered in its own leaf. The kinds are
+ *  Tend's answer shapes; a program's transport folds its own dialogs into
+ *  them, so a renderer never learns a program's names. */
+export const ASK_KINDS = Object.freeze(["select", "permission", "text", "secret", "questions"] as const)
 
 export type AskKind = (typeof ASK_KINDS)[number]
 
+/** One question inside a `questions` ask. A question has no permission and
+ *  no nested groups: one kind, its options, and whether a select takes
+ *  several values or the person's own words. */
+export const QUESTION_KINDS = Object.freeze(["select", "text", "secret"] as const)
+
+export type QuestionKind = (typeof QUESTION_KINDS)[number]
+
+/** One option on the glance's ask. `value` is the program's exact token —
+ *  what an answer names through `sessions.respond`, never clipped or
+ *  inferred; `label` and its optional `description` are the program's
+ *  words, clipped like the question. */
+export interface ConversationAskOption {
+  readonly value: string
+  readonly label: string
+  readonly description?: string
+}
+
+/** One question of a `questions` ask, on the request and on the glance
+ *  alike: `id` is the program's own within the request and is what an
+ *  answer names; `options` carries each exact value beside its label. */
+export interface ConversationQuestion {
+  readonly id: string
+  readonly kind: QuestionKind
+  readonly title?: string
+  readonly message?: string
+  readonly placeholder?: string
+  readonly options?: readonly ConversationAskOption[]
+  readonly allowFreeform?: boolean
+  readonly multiple?: boolean
+  readonly open?: string
+}
+
+/** One leaf answer: a choice names an option's exact value, `choices` names
+ *  several for a select that takes them, `text` is the person's own words
+ *  where the ask takes them. Never nested and never a cancel. */
+export type ConversationQuestionAnswer =
+  | { readonly kind: "choice"; readonly value: string }
+  | { readonly kind: "choices"; readonly values: readonly string[] }
+  | { readonly kind: "text"; readonly text: string }
+
+/** What a desk sends back for an ask. Closed, because the renderer builds
+ *  it and must not know any program's answer shape: a permission verdict is
+ *  a `choice` drawn from the ask's own options, "the user typed their own"
+ *  is `text`, a select that takes several takes `choices`, and a `questions`
+ *  ask takes one leaf per question — `answers`, each naming its question's
+ *  own id, in the program's order. `cancelled` is the whole ask's cancel;
+ *  a leaf is never `cancelled` alone. The adapter, not the renderer, knows
+ *  how its program spells each. */
+export type ConversationAnswer =
+  | ConversationQuestionAnswer
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "answers"; readonly answers: readonly { readonly questionId: string; readonly answer: ConversationQuestionAnswer }[] }
+
 /** The ask on the glance: the request the answer names (`sessions.respond`
- *  takes this id), its kind, and — for a select — its options, pi's own
- *  words, each clipped like the question; for a secret, the address the
- *  answering device opens on the way (a sign-in page whose code is the
- *  answer). Optional on the wire the way `question` is: an older daemon's
- *  glance carries neither. */
+ *  takes this id), its kind, and — for a select or a permission — its
+ *  options, each carrying the program's exact value beside its clipped
+ *  label (an answer names the value); for a select that also takes the
+ *  person's own words, `allowFreeform`; for a select that takes several, a
+ *  `multiple`; for a secret, the address the answering device opens on the
+ *  way (a sign-in page whose code is the answer); for a `questions` ask,
+ *  every question whole, in the program's order. Optional on the wire the
+ *  way `question` is: an older daemon's glance carries neither. */
 export interface ConversationAsk {
   readonly requestId: string
   readonly kind: AskKind
-  readonly options?: readonly string[]
+  readonly options?: readonly ConversationAskOption[]
+  readonly allowFreeform?: boolean
+  readonly multiple?: boolean
   readonly open?: string
+  readonly questions?: readonly ConversationQuestion[]
 }
 
 /** A secret ask is pi's `input` dialog wearing Tend's envelope as its
@@ -373,13 +437,41 @@ export const secretAskOf = (placeholder: unknown): SecretAsk | undefined => {
 /** The longest line the glance carries — the question, an option. */
 export const GLANCE_LINE_MAX = 140
 
-/** pi-ask-user's freeform option, verbatim: a select that carries it takes
- *  free text too — the sentinel is sent, then the follow-up `input` takes
- *  the words (ledger 269). Never drawn as a choice of its own. */
-export const FREEFORM_SENTINEL = "\u270f\ufe0f Type custom response..."
+/** The longest program name a conversation's glance carries: the name a
+ *  person reads in the tooltip and the menu, beside the program's icon. */
+export const PROGRAM_LABEL_MAX = 80
 
-export const isFreeformOption = (option: string): boolean =>
-  option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
+/** A program's name as the glance carries it: one non-empty trimmed line
+ *  of at most `PROGRAM_LABEL_MAX` characters. */
+export const isProgramLabel = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= PROGRAM_LABEL_MAX &&
+  value === value.trim() &&
+  !/[\r\n]/.test(value)
+
+/** The largest mark an authored program may supply, in characters. */
+export const PROGRAM_ICON_MAX = 4096
+
+/** An authored program's own mark: SVG path data (the `d` of one `<path>`)
+ *  drawn in a 24×24 box and filled with the text color, so it follows light
+ *  and dark like every other icon. Path commands, numbers, signs, commas
+ *  and whitespace only — never markup, a URL or a style — so a renderer
+ *  draws it without reading anything in it. */
+export const isProgramIcon = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= PROGRAM_ICON_MAX &&
+  /^\s*[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE+\-.,\s]*$/.test(value)
+
+/** The keys a conversation's glance adds for its program's face, beside
+ *  `program` (the catalog id): its name and, for an authored program that
+ *  supplied one, its mark. A shipped program's mark is the renderer's own,
+ *  found by the catalog id. */
+export const CONVERSATION_PROGRAM_FACE_KEYS = Object.freeze([
+  "programLabel",
+  "programIcon",
+] as const)
 
 // ---------------------------------------------------------------------------
 // Retired health statuses, pinned for the shell

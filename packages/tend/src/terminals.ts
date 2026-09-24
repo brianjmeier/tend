@@ -463,11 +463,23 @@ const launchLayout = (launch: Launch, wrapperPath?: string): string => {
   ].join("\n")
 }
 
-/** The measured version boundary, asked only after a spawn already failed. */
-const zellijVersionProblem = async (
+/** What a first run needs to know about a program a shipped adapter runs:
+ *  how to get it when it is not on PATH, and, where a version boundary is
+ *  measured, how to ask for it once the program is present — the ask is
+ *  put to the very file the check found, never to a bare name resolved a
+ *  second time. Keyed by the executable the adapter's attach command names. */
+export type ProgramRequirement = {
+  readonly install: string
+  readonly versionProblem?: (runner: CommandRunner, executable: string) => Promise<string | undefined>
+}
+
+/** The measured version boundary: asked by the first-run check of the
+ *  zellij it found, and again after a spawn of the bare name already failed. */
+export const zellijVersionProblem = async (
   runner: CommandRunner,
+  executable = "zellij",
 ): Promise<string | undefined> => {
-  const result = await runner.run(["zellij", "--version"]).catch(() => undefined)
+  const result = await runner.run([executable, "--version"]).catch(() => undefined)
   const version = result?.stdout.match(/(\d+)\.(\d+)\.(\d+)/)
   if (!version) return undefined
   const [major = 0, minor = 0, patch = 0] = version.slice(1).map(Number)
@@ -480,6 +492,20 @@ const zellijVersionProblem = async (
     ? `zellij ${major}.${minor}.${patch} is older than the ${MINIMUM_ZELLIJ_VERSION} Tend needs (--layout-string).`
     : undefined
 }
+
+/** The shipped adapters' programs, for the daemon's first-run check: Tend's
+ *  own code names neither program outside this module, so the sentence a
+ *  missing one earns is written here beside the adapter that runs it. */
+export const SHIPPED_TERMINAL_PROGRAMS: Readonly<Record<string, ProgramRequirement>> =
+  Object.freeze({
+    zellij: {
+      install: `install zellij ${MINIMUM_ZELLIJ_VERSION} or newer (https://zellij.dev/documentation/installation)`,
+      versionProblem: zellijVersionProblem,
+    },
+    tmux: {
+      install: "install tmux from your package manager (apt install tmux, brew install tmux)",
+    },
+  })
 
 /** The zellij adapter — sessions live in `/tmp/tend-zellij-<uid>`. */
 export const zellij = (options: {

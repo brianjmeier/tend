@@ -275,7 +275,7 @@ either is stale.
 | `sessions/terminal-runtime` | pending | Scoped custody before/after commit; spawn/revive and orphan-retirement timers are raw boundaries — adopt the adapter (EFF-04 terminal pass). |
 | `sessions/session-host` | pending | Scoped; `Effect.async` hook deadlines and raw timers remain — adopt `foreignCallback`. |
 | `sessions/tend-handle` | done | Authored-facing handle; its `await` cancellation rides managed work, whose teardown aborts the signal. |
-| `conversations/conversation-host`, `conversations/pi-rpc-client` | pending | Scoped; Pi child exit and command-settlement timeouts use own `Effect.async`/`Effect.promise` adapters — adopt `foreignPromise` with the child's kill as the cancel; `pi-rpc-client` keeps a `stopping` boolean beside its scope — retire it. |
+| `conversations/conversation-host`, `conversations/child`, `conversations/transport-client` | pending | Scoped; the child owner's exit observation and the driver's command-settlement timeouts run on `foreignPromise`/`foreignCallback` over the injected `Timers`; `child` keeps a `stopping` boolean beside its scope — retire it. |
 | `conversations/conversation-stream`, `conversations/conversation-state` | done | Pure turn ownership and coalescing. |
 | `sessions/session-mail`, `sessions/board-presence` | pending | Scoped; mail waiters, heartbeats and reapers use raw `Timers` — adopt `foreignCallback`; `board-presence` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `sessions/terminal-attachments` | pending | Scoped; device lease/PTY child and slow-reader timers are raw boundaries — adopt the adapter. |

@@ -71,6 +71,7 @@ import {
   IslandVerb,
   Menu,
   Presence,
+  ProgramFace,
   SWATCHES,
   Toast,
   PHONE_STRIP_BOTTOM,
@@ -2378,12 +2379,17 @@ export function BoardCanvas({
     if (shape.link !== undefined) openSession.current?.(shape.link.session, how)
   }, [])
   /* The agent's signature on the presence label (h4 'pi · <what>'): the
-     program that runs the session, its name when the wire has none. */
+     program that runs the session, shown by its MARK with the name as the
+     mark's accessible name and the pill's tooltip (Brian, 2026-09-23 —
+     a program is never named in text); a session without a program signs
+     with its own short name. */
+  const agentProgram = agentSelection === undefined ? undefined : resolveSession?.(agentSelection)?.conversation
   const agentName =
     agentSelection === undefined
       ? undefined
-      : (resolveSession?.(agentSelection)?.conversation?.program ??
-        shortName(resolveSession?.(agentSelection)?.displayName ?? names.current.get(agentSelection) ?? agentSelection))
+      : agentProgram !== undefined
+        ? (agentProgram.programLabel ?? agentProgram.program)
+        : shortName(resolveSession?.(agentSelection)?.displayName ?? names.current.get(agentSelection) ?? agentSelection)
 
   /* One selected box wears corner handles; a multi-selection wears a
      dashed box with its own four. */
@@ -3527,7 +3533,16 @@ export function BoardCanvas({
         {/* The agent's presence: its dashed amber outline wears its hand. */}
         {presencePlace === undefined || agentName === undefined ? null : (
           <div className="pointer-events-none absolute z-[3]" style={presencePlace} data-presence={agentSelection}>
-            <Presence>{`${agentName} · ${agentHand ?? "here"}`}</Presence>
+            <Presence>
+              {agentProgram === undefined ? (
+                `${agentName} · ${agentHand ?? "here"}`
+              ) : (
+                <>
+                  <ProgramFace program={agentProgram.program} label={agentName} icon={agentProgram.programIcon} size={12} />
+                  {agentHand ?? "here"}
+                </>
+              )}
+            </Presence>
           </div>
         )}
 

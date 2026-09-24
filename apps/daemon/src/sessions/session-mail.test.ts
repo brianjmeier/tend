@@ -18,7 +18,7 @@ import {
   MAIL_MAX_BODY_BYTES,
   MAIL_MAX_MESSAGES,
 } from "./session-mail"
-import { projectSnapshot, type ContextRecord } from "../state/state-document"
+import { projectSnapshot, withConversationRun, type ContextRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import type { Terminal } from "../../../../packages/tend/src/index"
@@ -116,6 +116,7 @@ const openWorld = async (): Promise<World> => {
   host.wireHosting({
     declaredFacts: () => ({ machine: "local", terminal: "fake" }),
     agentProgram: () => undefined,
+    agentPrograms: () => [],
     runArrival: async () => {},
     declaresSessionLifecycle: () => false,
     runSessionRemoval: async () => {},
@@ -165,18 +166,20 @@ const becomeConversation = async (
       ...context,
       sessions: context.sessions.map((session) =>
         session.id === id
-          ? {
-              ...session,
-              alive,
-              terminal: "conversation",
-              ...(alive ? {} : { terminalSessionId: null }),
-              run: {
-                kind: "conversation" as const,
+          ? withConversationRun(
+              {
+                ...session,
+                alive,
+                terminal: "conversation",
+                ...(alive ? {} : { terminalSessionId: null }),
+              },
+              {
+                kind: "conversation",
                 program: "pi",
                 sessionFile: `/state/conversations/${id}.jsonl`,
                 summary: { ...summary, epoch: 1, pendingRequests: 0 },
               },
-            }
+            )
           : session,
       ),
     })),

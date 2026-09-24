@@ -774,7 +774,7 @@ describe("a context's desk", () => {
       queueMicrotask(() => {
         if (!active) return
         handlers.onLine({ kind: "hello", epoch: 1 })
-        handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", messages: [] } })
+        handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [] } })
       })
       return () => { active = false }
     },
@@ -787,7 +787,7 @@ describe("a context's desk", () => {
     abort: async () => {},
     respond: async () => {},
     configure: async () => {},
-    agentInfo: async () => ({}),
+    programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const deskClient = () =>
     createFakeTendClient(

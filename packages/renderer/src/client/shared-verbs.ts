@@ -8,9 +8,10 @@
  */
 
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
-import type { BoardPatchInput } from "../../../tend/src/index"
+import type { BoardPatchInput, ConversationProgramsAnswer } from "../../../tend/src/index"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeConversationProgramsAnswer } from "../../../protocol/src/conversation-wire"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
@@ -540,6 +541,10 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     chatVerbs: {
       transcript: (sessionId, query, signal) => call("sessions.transcript", { id: sessionId, ...query }, signal),
+      programs: async (sessionId, signal): Promise<ConversationProgramsAnswer> =>
+        decodeConversationProgramsAnswer(await call("sessions.programs", { id: sessionId }, signal), "sessions.programs", (message) => {
+          throw new Error(`The daemon answered sessions.programs with a malformed list: ${message}.`)
+        }),
       prompt: async (sessionId, input) => {
         await call("sessions.prompt", { id: sessionId, ...input })
       },
@@ -548,19 +553,19 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
       fork: async (sessionId, entryId) =>
         (await call("sessions.fork", { id: sessionId, entryId })) as {
-          cancelled: boolean
-          text: string
+          readonly cancelled: boolean
+          readonly text: string
+          readonly id?: string
         },
       abort: async (sessionId) => {
         await call("sessions.abort", { id: sessionId })
       },
-      respond: async (sessionId, requestId, response) => {
-        await call("sessions.respond", { id: sessionId, requestId, response })
+      respond: async (sessionId, requestId, answer) => {
+        await call("sessions.respond", { id: sessionId, requestId, answer })
       },
       configure: async (sessionId, change) => {
         await call("sessions.configure", { id: sessionId, ...change })
       },
-      agentInfo: (sessionId) => call("sessions.agentInfo", { id: sessionId }),
     },
     /* The §8 dispatcher: the context's own action route, the answer's JSON
        as the resolution, a refusal's speakable sentence as the rejection. */

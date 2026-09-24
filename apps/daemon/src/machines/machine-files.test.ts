@@ -126,6 +126,30 @@ describe("a machine's uploaded files", () => {
     await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
   })
 
+  test("a session's claimed files are listed oldest upload first, with the paths the store keeps them at, and only while it holds them", async () => {
+    const { files } = await world()
+    const upload = (name: string) => files.upload({ machine: "local", name, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==" })
+    const first = await upload("first.png")
+    const second = await upload("second.png")
+    const other = await upload("other.png")
+    const unclaimed = await upload("unclaimed.png")
+    /* Claimed out of upload order: the listing is by upload. */
+    await files.claim("session-1", second)
+    await files.claim("session-1", first)
+    await files.claim("session-2", other)
+    const listed = await files.claimedBy("session-1")
+    expect(listed.map(entry => entry.file.name)).toEqual(["first.png", "second.png"])
+    expect(listed.map(entry => entry.path)).toEqual([await files.resolve(first), await files.resolve(second)])
+    expect((await files.claimedBy("session-2")).map(entry => entry.file.name)).toEqual(["other.png"])
+    expect(await files.claimedBy("session-3")).toEqual([])
+    expect((await files.claimedBy("session-1")).some(entry => entry.file.id === unclaimed.id)).toBe(false)
+    /* A file whose bytes are gone is not listed; a released session lists nothing. */
+    await rm(await files.resolve(second))
+    expect((await files.claimedBy("session-1")).map(entry => entry.file.name)).toEqual(["first.png"])
+    await files.releaseSession("session-1")
+    expect(await files.claimedBy("session-1")).toEqual([])
+  })
+
   test("a file shared by two sessions remains until both claims are released", async () => {
     const { files } = await world()
     const uploaded = await files.upload({

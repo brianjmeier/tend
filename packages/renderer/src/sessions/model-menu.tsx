@@ -11,7 +11,7 @@ import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { shortModel } from "./names"
 import type { ModelChoice } from "./use-chat"
 
-export const modelKey = (choice: ModelChoice): string => `${choice.provider}/${choice.id}`
+export const modelKey = (choice: ModelChoice): string => choice.value
 
 export function ModelMenu({
   ref,
@@ -20,6 +20,7 @@ export function ModelMenu({
   defaultKey,
   onChoose,
   onDefault,
+  label,
 }: {
   readonly ref?: Ref<HTMLDivElement>
   readonly rows: readonly ModelChoice[]
@@ -30,9 +31,13 @@ export function ModelMenu({
   readonly onChoose: (choice: ModelChoice) => void
   /** null clears the context's default. */
   readonly onDefault: (choice: ModelChoice | null) => void
+  /** The menu's name: the program's own label for its model setting, as
+   *  given ("Model (next turn)" where a change applies from the next turn
+   *  on — A21); "Model" without. */
+  readonly label?: string
 }) {
   return (
-    <div ref={ref} role="menu" aria-label="Model" className="max-h-[50vh] w-[320px] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop">
+    <div ref={ref} role="menu" aria-label={label ?? "Model"} className="max-h-[50vh] w-[320px] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop">
       {rows.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">No models yet</div> : null}
       {rows.map((choice) => {
         const key = modelKey(choice)
@@ -78,15 +83,19 @@ export function LevelSlider({
   level,
   onLevel,
   className,
+  label,
 }: {
   readonly ref?: Ref<HTMLDivElement>
   readonly levels: readonly string[]
   readonly level: string | null
   readonly onLevel: (level: string) => void
   readonly className?: string
+  /** The popover's name: the program's own label for its effort setting,
+   *  as given ("Reasoning (next turn)" — A21); "Thinking level" without. */
+  readonly label?: string
 }) {
   return (
-    <div ref={ref} role="dialog" aria-label="Thinking level" className={cx("w-[300px] rounded-menu bg-surface p-3 shadow-pop", className)}>
+    <div ref={ref} role="dialog" aria-label={label ?? "Thinking level"} className={cx("w-[300px] rounded-menu bg-surface p-3 shadow-pop", className)}>
       <input
         key={level}
         type="range"

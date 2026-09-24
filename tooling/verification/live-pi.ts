@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { mkdir, writeFile } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
+import { piSessionFileOf, piTransport } from "../../packages/tend/src/agents"
 import { closeWorlds, expectOk, openWorld } from "../../tests/acceptance/world"
 
 /** No prompt or provider call: exercise the installed program through Tend. */
@@ -33,14 +34,15 @@ export default defineContext({ id: 'live-pi', title: 'Live Pi verification', mac
       env: { PI_CODING_AGENT_DIR: agentDirectory, PI_OFFLINE: "1", PI_TELEMETRY: "0" },
       program: {
         id: "pi",
-        command: ({ sessionFile }) => ({
+        transport: piTransport(),
+        command: ({ stateDir, resume }) => ({
           executable: pi,
           args: [
             "--offline", "--no-context-files", "--no-extensions", "--no-skills",
             "--no-prompt-templates", "--no-themes", "--no-tools",
             "--system-prompt", "Isolated configuration verification; no prompt will be sent.",
             "--provider", "openai", "--model", "gpt-5.5", "--thinking", "medium",
-            "--mode", "rpc", "--session", sessionFile,
+            "--mode", "rpc", "--session", piSessionFileOf(stateDir, resume),
           ],
         }),
       },

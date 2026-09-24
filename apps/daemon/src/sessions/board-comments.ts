@@ -146,7 +146,7 @@ const withBoard = (
       ...context,
       sessions: context.sessions.map((session) =>
         session.id === id && session.run?.kind === "conversation"
-          ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), [boardId]: board } } }
+          ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), [boardId]: board } } } as typeof session
           : session,
       ),
     })),

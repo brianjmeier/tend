@@ -1540,8 +1540,13 @@ describe("the Board", () => {
     expect(intake.getAttribute("class")).not.toContain("stroke-accent")
     expect(intake.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("4 4")
     expect(intake.querySelector("[data-ring]")?.getAttribute("class")).toContain("stroke-amber")
-    /* The signature is the program that runs the session (h4 'pi · <what>'). */
-    expect(view.container.querySelector('[data-presence="sess-w1"]')?.textContent).toBe("pi · here")
+    /* The signature is the program that runs the session (h4 'pi · <what>'),
+       by its mark; the name is the mark's accessible name and the pill's
+       tooltip, never text (Brian, 2026-09-23). */
+    const presence = view.container.querySelector('[data-presence="sess-w1"]')!
+    expect(presence.querySelector("svg[data-program-mark='pi']")?.getAttribute("aria-label")).toBe("pi")
+    expect(presence.querySelector("[title='pi']")).not.toBeNull()
+    expect(presence.textContent).toBe("here")
     expect(view.container.querySelector("[data-handle]")).toBeNull()
     /* The person's own selection keeps the accent and its handles. */
     view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"], selectedBy: "user" } })} resolveSession={it.resolveSession} />)

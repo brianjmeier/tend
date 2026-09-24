@@ -551,7 +551,7 @@ describe("the ticket desk", () => {
 		expect(next.textContent).toContain("Keep the old name as an alias?");
 		fireEvent.click(within(next).getByText("Yes"));
 		await Promise.resolve();
-		expect(dispatched(happened)).toContainEqual({ action: "answer", input: { sessionId: "builder-2", requestId: "ask-2", value: "Yes" } });
+		expect(dispatched(happened)).toContainEqual({ action: "answer", input: { sessionId: "builder-2", requestId: "ask-2", answer: { kind: "choice", value: "Yes" } } });
 	});
 
 	test("spec drafted: the draft with Post and Discard, the Next card leading with Post", () => {

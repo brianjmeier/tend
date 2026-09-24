@@ -1,9 +1,9 @@
 # Importing an existing pi session into a Tend conversation
 
 A Tend conversation *is* a pi session: the daemon launches `pi --mode rpc
---session <file>` against a file it owns, and everything the app shows —
-the live transcript, the resting transcript, forks, revive — reads that one
-file. pi's `--session <path>` is open-or-create, and the file it keeps under
+--session <file>` against `session.jsonl` inside a state directory it owns
+for the conversation, and everything the app shows — the live transcript,
+the resting transcript, forks, revive — reads that one file. pi's `--session <path>` is open-or-create, and the file it keeps under
 `~/.pi/agent/sessions/**/*.jsonl` is byte-for-byte the same format. So a
 session that began in a terminal can become a Tend conversation with no
 code change: spawn an empty conversation, rest it, copy the session file
@@ -21,9 +21,9 @@ change that would make it a single `tend spawn --import` command.
 - **Close the terminal pi that owns it.** Two pi processes appending to one
   session file interleave entries — see *Two writers* below. Quit the
   terminal session (or let it idle and never touch it again) before copying.
-- **Know where the daemon's store is.** The conversations directory is
-  `<state>/conversations/`, where `<state>` is the daemon's state
-  directory:
+- **Know where the daemon's store is.** The conversation's state directory
+  is `<state>/conversations/<session id>/`, where `<state>` is the daemon's
+  state directory:
   - macOS (the app): `~/Library/Application Support/dev.michiadas.tend/`,
     so `~/Library/Application Support/dev.michiadas.tend/conversations/`.
   - a provisioned remote daemon: the `--state-directory` it was started
@@ -53,10 +53,11 @@ change that would make it a single `tend spawn --import` command.
    tend call sessions.archive id=sess-XXXXXXXXXXXXX
    ```
 
-   `archive` stops the child and *keeps the record*, launch and session
-   file path included, which is exactly what `restore` + `revive` need.
+   `archive` stops the child and *keeps the record*, launch and state
+   directory included, which is exactly what `restore` + `revive` need.
    `kill` removes the record from the board, so there is nothing left to
-   restore; `sessions.delete` on an archived conversation unlinks its file.
+   restore; `sessions.delete` on an archived conversation removes its
+   state directory.
 
 3. **Copy the source file over the conversation's file.** Copy, never move
    or symlink, and keep it private:
@@ -64,15 +65,19 @@ change that would make it a single `tend spawn --import` command.
    ```
    STATE="$HOME/Library/Application Support/dev.michiadas.tend"
    cp ~/.pi/agent/sessions/<slug>/<timestamp>_<uuid>.jsonl \
-      "$STATE/conversations/sess-XXXXXXXXXXXXX.jsonl"
-   chmod 600 "$STATE/conversations/sess-XXXXXXXXXXXXX.jsonl"
+      "$STATE/conversations/sess-XXXXXXXXXXXXX/session.jsonl"
+   chmod 600 "$STATE/conversations/sess-XXXXXXXXXXXXX/session.jsonl"
    ```
 
+   (A conversation spawned by a daemon older than SDK-03 keeps its file at
+   `$STATE/conversations/sess-XXXXXXXXXXXXX.jsonl` until its first revive
+   moves it into the directory; copy over whichever the record names.)
+
    Why copy: the daemon only deletes transcripts that live inside its own
-   store (`deleteArchived` refuses a path outside it), the file must be a
-   real file for the resting read, and a symlink would make the Tend child
-   append into `~/.pi/agent/sessions` — the two-writers problem by
-   construction. The original stays where it was; you can still open it in
+   store (`deleteArchived` refuses a home outside it), the file must be a
+   real file directly inside the state directory for the resting read, and
+   a symlink would make the Tend child append into `~/.pi/agent/sessions`
+   — the two-writers problem by construction. The original stays where it was; you can still open it in
    a terminal later, but do not do both at once.
 
 4. **Restore and revive.**
@@ -83,10 +88,10 @@ change that would make it a single `tend spawn --import` command.
    ```
 
    Between the two, the conversation is on the board and resting; opening
-   it shows the imported transcript read straight from the file. `revive`
-   re-runs the recorded launch verbatim — same executable, same
-   `--session` path, same guidance skills — so pi opens the imported file
-   and continues its entry tree.
+   it shows the imported transcript read straight from the file, shaped by
+   pi's transport. `revive` runs the recorded launch — same executable,
+   same `--session` path, same guidance skills — so pi opens the imported
+   file and continues its entry tree.
 
 5. **Check it.** Open the conversation (or `tend call sessions.transcript
    id=…`): the imported turns are the transcript. Send one prompt; the new
@@ -109,9 +114,9 @@ change that would make it a single `tend spawn --import` command.
   the board skill and the pairing/guidance skill; revive verifies those
   files and passes them again. The imported conversation therefore gets the
   same Tend guidance as a fresh one, which the terminal session never had.
-- **The resting read is bounded**: the last 500 messages of the active
-  path, files up to 64 MiB. A larger import still revives whole (pi reads
-  the file itself); only the at-rest preview is capped.
+- **The resting read is bounded**: the active path of a file up to 64 MiB,
+  paged by the transcript reader. A larger import still revives whole (pi
+  reads the file itself); only the at-rest read is capped.
 - **The header's `cwd` is informational.** The conversation's cwd is the
   one recorded at spawn (`--cwd`); pi opens a `--session <path>` regardless
   of the header. Spawn with the same cwd so relative paths in the old
@@ -130,12 +135,15 @@ as the one that continues.
 ## Why this works (D5 and the launch record)
 
 Decision D5 in `docs/chat-surface-decisions.md` fixed the daemon's contract
-with pi's session file: the daemon reads it with local types (header line
-skipped, `id`/`parentId` active path walked from the leaf, tolerant of lines
-it does not know) and never imports pi's session library. That is what
-makes "the file is the conversation" literally true on Tend's side —
-`readRestingTranscript` in `apps/daemon/src/conversations/conversation-host.ts`
-has no notion of where the bytes came from.
+with pi's session file: it is read with local types (header line skipped,
+`id`/`parentId` active path walked from the leaf, tolerant of lines it does
+not know) and never through pi's session library. Since SDK-03 the daemon
+does the bytes — `readRestingTranscript` in
+`apps/daemon/src/conversations/conversation-host.ts` stats, streams and
+parses the file its transport names — and pi's transport
+(`packages/tend/src/pi-transport.ts`) does the meaning, the walk included.
+That is what makes "the file is the conversation" literally true on
+Tend's side.
 
 On pi's side, `--session <path>` resolves an existing path to "open this
 file" (open-or-create), so a file copied in from elsewhere is resumed like
@@ -146,7 +154,7 @@ the only path pi ever sees. Put together: any v3 session file placed at
 that conversation's history at the next revive.
 
 Verified end to end against an isolated acceptance daemon in
-`tests/acceptance/conversation.test.ts` ("an existing pi session imports by
+`tests/acceptance/conversation.gate.ts` ("an existing pi session imports by
 copying its JSONL over an archived conversation's file"): promptless spawn,
 archive, a synthetic v3 file (header, `model_change`, two messages) copied
 over `run.sessionFile`, restore (resting transcript shows the imported

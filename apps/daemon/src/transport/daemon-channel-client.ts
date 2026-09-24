@@ -19,6 +19,7 @@ import {
   type WireSnapshot,
 } from "../state/state-document"
 import {
+  CONVERSATION_PROGRAM_FACE_KEYS,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   decodeArtifactGeneration,
@@ -31,7 +32,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -117,6 +118,7 @@ const decodeConversation = (
   const required = ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS]
   const optional: readonly string[] = [
     ...CONVERSATION_SUMMARY_OPTIONAL_KEYS,
+    ...CONVERSATION_PROGRAM_FACE_KEYS,
     "boards",
     "boardViewers",
   ]
@@ -129,6 +131,7 @@ const decodeConversation = (
   if (!isConversationStatus(value.status)) refuse()
   const summary: NonNullable<WireSession["conversation"]> = {
     program: expectString(value.program),
+    ...decodeProgramFace(value, "conversation", refuse),
     status: value.status,
     revision: expectRevision(value.revision),
     epoch: expectRevision(value.epoch),

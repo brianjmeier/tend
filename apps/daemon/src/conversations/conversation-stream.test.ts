@@ -73,7 +73,7 @@ describe("the conversation stream source", () => {
     w.emit({
       type: "progress",
       revision: 2,
-      event: { type: "message_update" },
+      event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } },
     })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 2 })
   })
@@ -128,7 +128,7 @@ describe("the conversation stream source", () => {
        buffered without end. */
     const flood = CONVERSATION_STREAM_QUEUE_LINES + 20
     for (let revision = 2; revision <= flood; revision += 1) {
-      w.emit({ type: "progress", revision, event: { type: "message_update" } })
+      w.emit({ type: "progress", revision, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
     }
 
     expect(await w.read()).toMatchObject({ type: "hello", epoch: 1 })
@@ -150,7 +150,7 @@ describe("the conversation stream source", () => {
       state: { revision: 9 },
     })
     /* And no progress backlog follows: the next line is fresh work. */
-    w.emit({ type: "progress", revision: flood + 1, event: { type: "x" } })
+    w.emit({ type: "progress", revision: flood + 1, event: { kind: "settled" } })
     expect(await w.read()).toMatchObject({ type: "progress", revision: flood + 1 })
   })
 
@@ -167,14 +167,14 @@ describe("the conversation stream source", () => {
     /* Two deltas off one pi chunk arrive in the same tick, before the
        consumer has pulled again. Before the queue this was already a
        "lag": the second dropped and the paint darkened. */
-    w.emit({ type: "progress", revision: 2, event: { type: "message_update" } })
-    w.emit({ type: "progress", revision: 3, event: { type: "message_update" } })
-    w.emit({ type: "progress", revision: 4, event: { type: "message_update" } })
+    w.emit({ type: "progress", revision: 2, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
+    w.emit({ type: "progress", revision: 3, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
+    w.emit({ type: "progress", revision: 4, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 2 })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 3 })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 4 })
     /* No catch-up snapshot follows a burst that was never lost. */
-    w.emit({ type: "progress", revision: 5, event: { type: "x" } })
+    w.emit({ type: "progress", revision: 5, event: { kind: "settled" } })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 5 })
   })
 
@@ -191,7 +191,7 @@ describe("the conversation stream source", () => {
        and a hello or snapshot still marked pending would go out again. */
     w.emit({ type: "hello", epoch: 2 })
     w.emit({ type: "snapshot", state: stateAt(1, 2) })
-    w.emit({ type: "progress", revision: 2, event: { type: "x" } })
+    w.emit({ type: "progress", revision: 2, event: { kind: "settled" } })
     expect(await w.read()).toMatchObject({ type: "hello", epoch: 2 })
     expect(await w.read()).toMatchObject({ type: "snapshot", state: { epoch: 2 } })
     expect(await w.read()).toMatchObject({ type: "progress", revision: 2 })
@@ -253,7 +253,7 @@ test("lost running paint is marked interrupted on the coalesced authoritative sn
   const w = world({ current: () => ({ ...stateAt(3), status: "running" }), greeting: [{ type: "hello", epoch: 1 }, { type: "snapshot", state: stateAt(1) }] })
   /* Fill the queue's remaining slots and one more: the one more is the lost paint. */
   for (let revision = 3; revision <= CONVERSATION_STREAM_QUEUE_LINES + 2; revision += 1) {
-    w.emit({ type: "progress", revision, event: { type: "message_update" } })
+    w.emit({ type: "progress", revision, event: { kind: "delta", delta: { part: 0, op: "append", text: "x" } } })
   }
   await w.read(); await w.read()
   for (let revision = 3; revision < CONVERSATION_STREAM_QUEUE_LINES + 1; revision += 1) await w.read()

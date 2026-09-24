@@ -110,3 +110,58 @@ choice; both keep D5's "import nothing of pi's" law. SDK-02 lands with this.
 
 2026-09-09 — Opened from the SDK generality audit. AG-01 (a non-pi program)
 stays excluded; this ticket makes it possible without building it.
+
+2026-09-16 — The design of record is `.scratch/agent-programs/design.md`;
+history is the adapter file read (`transcript.file(stateDir, resume)` +
+`select`), decided in its §3. The interface as shipped departs from the one
+above where the design says (§1: `respond` carries a closed
+`ConversationAnswer` and the ask's `detail`; `item`/`request` carry Tend's
+reading vocabulary; `decode` is a fold with a memo; `encode` is handed a
+`commandId`; `probe` is typed to the read verbs; `settled`, `accepted`,
+`refused`, `resume`, `draft`, `queue`, `widget`, `memo0`, `transcript`,
+`kind: "child"` and `modes[].queued` are additions). The daemon cut-over
+(`conversation-host.ts` on the transport driver, `pi-rpc-client.ts` deleted,
+`HAND_STATUS_KEY` out of the protocol, the boundary gate, the two-program
+acceptance suite, §10 of the plan) landed on `claude/sdk-03-agent-transport`;
+the renderer still reads the wire's first-program shapes through
+`legacy-wire.ts` until the stream carries events (design §5, commit 10).
+Decisions taken in the cut-over are listed for Brian in design §9.14–§9.21.
+
+2026-09-16 — Review of the cut-over (five findings) fixed on the same branch; the decisions
+are design §9.22: the resting-read fallback through a seen transport, `describe` at every
+settle, `compact` and `fork` reserved (five ids), the wire's queue sorted by declared modes
+and its requests built from the ask alone, and a program's `resume` naming its file inside
+the state directory it is handed so a migration never rewrites it.
+
+2026-09-16 — Stage 4 on the same branch: the stream carries the events
+(`packages/protocol/src/conversation-wire.ts`), `legacy-wire.ts` is gone, `sessions.respond`
+and `sessions.configure` take the transport's shapes, and `packages/renderer` (`chat-session.ts`,
+`SessionSurface`, `option-cards.ts`) paints Tend's reading vocabulary with no program's name;
+pi's freeform sentinel is private to `pi-transport.ts`. The examples read Tend items. Plan §10
+and `architecture.md` describe the wire and the renderer's fold; the decisions are design
+§9.23–§9.33. Open for Brian: §9.4–§9.13 and §9.10, plus `agentInfo`'s retirement (§9.24) and
+the `configured` record's shape (§9.27).
+
+2026-09-16 — Review of stage 4 (nine findings) fixed on the same branch; the decisions are
+design §9.34–§9.40: no verdict resolves by position (the glance's clipped label answers, a
+bare yes is refused where no option is one), chips carry an optional reserved `context` id
+and the composer's facts come from the reserved settings, `worn` is honoured through
+`configured.settings`, the transport seam decodes every event and drops a malformed one,
+`/reload` is sent only when the program declares it, pi's stats are chips again, and the
+identical-sends pager test is back. Open for Brian: the resting text setting (§9.35) and the
+print line's ⋯ split (§9.39).
+
+2026-09-16 — Two additive shapes on the seam from the OpenCode program (AG-01,
+`claude/agent-opencode`), decisions design §9.49–§9.54: `encode`'s context carries the
+program's last `resume` beside `commandId`, kept current by the driver the moment a `resume`
+event is decoded (a program whose session the client opens needs it on its next request);
+and `liveHistory: "events"` names a program with neither a read command nor a file Tend can
+read — the fold's items are the record, nothing is re-read at a settle, `transcript` must be
+absent, a resting session reads empty until the program replays its history on revive, and
+the daemon puts the person's own prompt on such a transcript itself, as a user item under the
+request's id, as it is sent. Open for Brian: §9.55–§9.58.
+
+2026-09-16 — Review of the OpenCode commit (six findings) fixed on `claude/agent-opencode`;
+design §9.59–§9.61. On the seam: `ProbeRequest` keeps the verb read, and OpenCode is the
+first adapter whose read verb makes the program write (its `describe` opens a session), which
+the type cannot forbid — open for Brian as §9.59.

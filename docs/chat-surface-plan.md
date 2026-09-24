@@ -207,7 +207,11 @@ sessions.spawn({ displayName, launch: Launch } | { displayName, conversation: { 
 SessionRecord gains `run: {kind:"terminal"} | {kind:"conversation", program,
 sessionFile, draft?}` (absent = terminal, restore-compat; absent draft = empty).
 Move legality extends
-`declaredFacts` with the agent program id. Naming DECIDED (D1 in
+`declaredFacts` with the agent program id. (Amended 2026-09-23 by Brian's
+ruling: a conversation moves as it is and keeps its program; the
+destination need only share its machine and offer that program by id, and
+its declared agent is the default for new conversations alone — see
+`agents/providers.md`.) Naming DECIDED (D1 in
 `chat-surface-decisions.md`): `conversation` for the kind/spawn key; `agent`
 for the adapter.
 

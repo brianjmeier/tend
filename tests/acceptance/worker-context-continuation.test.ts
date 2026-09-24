@@ -10,8 +10,9 @@ const install = async (world: World, directory: string, id: string, builder = fa
   await cp(example, join(directory, "source"), { recursive: true, filter: source => !source.endsWith(".test.ts") && !source.endsWith(".test.tsx") })
   await writeFile(join(directory, "tend.context.ts"), `import { deliveryContext } from './source/context'
 import { local } from 'tend'
+import { piSessionFileOf, piTransport } from 'tend/agents'
 ${terminal.import}
-export default deliveryContext({id:${JSON.stringify(id)},machine:local({terminal:${terminal.terminal},agent:{id:"delivery-peer",command:({sessionFile})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(example,"tests/worker-peer.ts"))},"--session",sessionFile],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}}),stateDirectory:${JSON.stringify(join(world.root, "authored", id))},setup:${JSON.stringify(setup)},childModel:{provider:"fixture",modelId:"review-model"},${builder ? `creation:{templateDirectory:${JSON.stringify(join(world.root,"template"))},sourceDirectory:${JSON.stringify(join(world.root,"written"))},destinationName:'review',contextId:'review',contextsRoot:${JSON.stringify(world.contextsRoot)}},` : ""}})
+export default deliveryContext({id:${JSON.stringify(id)},machine:local({terminal:${terminal.terminal},agent:{id:"delivery-peer",transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(example,"tests/worker-peer.ts"))},"--session",piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}}),stateDirectory:${JSON.stringify(join(world.root, "authored", id))},setup:${JSON.stringify(setup)},childModel:{provider:"fixture",modelId:"review-model"},${builder ? `creation:{templateDirectory:${JSON.stringify(join(world.root,"template"))},sourceDirectory:${JSON.stringify(join(world.root,"written"))},destinationName:'review',contextId:'review',contextsRoot:${JSON.stringify(world.contextsRoot)}},` : ""}})
 `)
 }
 
@@ -71,7 +72,7 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   const moved=sessionById(world,worker.id)
   expect(moved.contextId).toBe("review")
   expect(moved.token).toBe(before.token)
-  expect(moved.run).toMatchObject({kind:"conversation", program:"delivery-peer",sessionFile:(before.run as any).sessionFile})
+  expect(moved.run).toMatchObject({kind:"conversation", program:"delivery-peer",stateDir:(before.run as any).stateDir})
   expect(moved.lifecycleOwner).toEqual({contextId:"delivery"})
   const child=sessionById(world,answers[3].body.id)
   expect(child.id).not.toBe(worker.id)
@@ -122,7 +123,7 @@ test("interruption after readiness recovers the saved receipt and continues with
   const worker=await expectOk(world,"actions.delivery.spawn",{key:"restart",brief:"Continue after restart",invocationId:"start"})
   const [ready]=await drive(world,worker.id,"prepare",[{name:"actions.delivery.create",input:{requestId:"interrupted",invocationId:"prepare"}}])
   expect(ready.status).toBe(200)
-  const sessionFile=(sessionById(world,worker.id).run as any).sessionFile
+  const stateDir=(sessionById(world,worker.id).run as any).stateDir
   await world.restart()
   await rm(join(world.root,"written"),{recursive:true})
   await rm(join(world.root,"template"),{recursive:true})
@@ -134,7 +135,7 @@ test("interruption after readiness recovers the saved receipt and continues with
     {name:"actions.review.spawn",input:{key:"restart-child",brief:"Implement remaining chunk",invocationId:"restart-child"}},
   ])
   expect(answers.map(answer=>answer.status)).toEqual([200,200])
-  expect((sessionById(world,worker.id).run as any).sessionFile).toBe(sessionFile)
+  expect((sessionById(world,worker.id).run as any).stateDir).toBe(stateDir)
   expect(liveSessions(world)).toHaveLength(2)
 },45_000)
 
@@ -174,7 +175,7 @@ test("a worker moves into an already-active destination installed from source, w
   expect(JSON.stringify(tools.body)).toContain("actions.review.move")
   const after=sessionById(world,worker.id)
   expect(after).toMatchObject({contextId:"review",token:before.token,lifecycleOwner:{contextId:"delivery"}})
-  expect(after.run).toMatchObject({kind:"conversation",program:"delivery-peer",sessionFile:(before.run as any).sessionFile})
+  expect(after.run).toMatchObject({kind:"conversation",program:"delivery-peer",stateDir:(before.run as any).stateDir})
   expect(JSON.stringify(await expectOk(world,"sessions.transcript",{id:worker.id}))).toContain("refusals")
   expect((await expectOk(world,"actions.delivery.inspect")).activationReceipt).toBeNull()
   expect(exists(join(world.root,"written"))).toBe(false)
@@ -400,7 +401,7 @@ test("destination setup is explicit after committed move and captures one policy
   expect(configured.body).toMatchObject({sessionId:worker.id,requestId:"setup-one",status:"configured",policy})
   expect(replayed.body).toEqual(configured.body)
   expect(sessionById(world,worker.id)).toMatchObject({contextId:"review",token:before.token,lifecycleOwner:before.lifecycleOwner})
-  expect((sessionById(world,worker.id).run as any).sessionFile).toBe((before.run as any).sessionFile)
+  expect((sessionById(world,worker.id).run as any).stateDir).toBe((before.run as any).stateDir)
   expect((await observations(world)).filter(row=>row.id===worker.id&&row.value.configure?.modelId === "destination")).toHaveLength(1)
   expect(JSON.stringify(await expectOk(world,"sessions.transcript",{id:worker.id}))).toContain("Carry this history")
   const entry = join(world.contextsRoot,"review","tend.context.ts")
@@ -452,7 +453,7 @@ test("arrival failure preserves committed custody and explicit setup recovers a 
   const [retried]=await drive(world,worker.id,"setup-retried",[{name:"actions.review.setup",input:{id:worker.id,requestId:"recover"}}])
   expect(retried.status).toBe(200)
   expect(retried.body).toMatchObject({status:"configured",policy,sessionId:worker.id})
-  expect((sessionById(world,worker.id).run as any).sessionFile).toBe((before.run as any).sessionFile)
+  expect((sessionById(world,worker.id).run as any).stateDir).toBe((before.run as any).stateDir)
   expect(liveSessions(world)).toHaveLength(1)
   expect((await observations(world)).filter(row=>row.id===worker.id&&row.value.configureRefused?.modelId==="destination")).toHaveLength(1)
   expect((await observations(world)).filter(row=>row.id===worker.id&&row.value.configure?.modelId==="destination")).toHaveLength(1)
@@ -526,7 +527,7 @@ for (const destination of ["absent","incompatible"] as const) test(`authored mov
   expect(refused.status).not.toBe(200)
   const after=sessionById(world,worker.id)
   expect(after).toMatchObject({contextId:"delivery",token:before.token,lifecycleOwner:before.lifecycleOwner})
-  expect((after.run as any).sessionFile).toBe((before.run as any).sessionFile)
+  expect((after.run as any).stateDir).toBe((before.run as any).stateDir)
   expect(await stat(join(world.root,"authored","delivery","resources",worker.id))).toBeDefined()
   expect(liveSessions(world)).toHaveLength(1)
 },30_000)

@@ -18,7 +18,18 @@ import type {
   ConversationRead,
   ConversationTranscriptInput,
 } from "../../protocol/src/conversation-pages"
-import type { ConversationAsk, ConversationStatus } from "../../protocol/src/wire-vocabulary"
+import type {
+  ConversationAnswer,
+  ConversationAsk,
+  ConversationProgramState,
+  ConversationStatus,
+} from "../../protocol/src/wire-vocabulary"
+import type {
+  ConversationAskRequest,
+  ConversationChip,
+  ConversationItem,
+  ProgramDescription,
+} from "./machines"
 
 /** What a spawned session runs — recorded on the session for life. */
 export type Launch = {
@@ -188,10 +199,11 @@ export type ConversationPromptInput = {
   id: string
   message: string
   attachments?: UploadedFile[]
-  /** How to land while a turn is streaming: steer interrupts after the
-   *  current tool call; followUp queues for when the run is done. Absent =
-   *  an ordinary prompt (refused by pi mid-stream — surface its sentence). */
-  mode?: "steer" | "followUp"
+  /** A delivery mode the program declared (SDK-03 `modes`); absent = the
+   *  program's default, an ordinary prompt. An undeclared mode is refused
+   *  with the program's own words. pi declares `steer` (interrupt after the
+   *  current tool call) and `followUp` (queue for when the run is done). */
+  mode?: string
 }
 
 /** The unsent words in one conversation's composer. Kept deliberately
@@ -213,61 +225,72 @@ export type ConversationForkAnswer = {
   cancelled: boolean
   /** The selected user message, restored into the caller's composer. */
   text: string
+  /** The branch the fork stood, when one stood. Absent on a vetoed fork. */
+  readonly id?: string
 }
 
-export type ConversationForkMessage = {
-  entryId: string
-  text: string
-}
-
-/** Exactly one of the three shapes, mirroring pi's dialog protocol. */
-export type ConversationResponse =
-  | { value: unknown }
-  | { confirmed: boolean }
-  | { cancelled: true }
-
+/** The desk's closed answer to an ask, as the wire carries it: a choice
+ *  naming one of the ask's own option values exactly, several `choices`
+ *  where a select takes them, the person's own words, a whole `answers`
+ *  group for a `questions` ask, or a cancel. Nothing resolves by label or
+ *  position. */
 export type ConversationRespondInput = {
   id: string
   requestId: string
-  response: ConversationResponse
+  answer: ConversationAnswer
 }
 
-/** One control change per call (decision D2): a stored invocation answer
+/** One setting change per call (decision D2): a stored invocation answer
  *  then always corresponds to one gesture, so a retry can never half-apply
- *  a pair. */
-export type ConversationControlChange =
-  | { model: { provider: string; modelId: string } }
-  | { thinkingLevel: string }
-  | { compact: true }
+ *  a pair. The setting is one the program described — five ids are
+ *  reserved (`ProgramDescription`) — and its value is a choice's or a
+ *  text's string, or null for an action such as `compact`. */
+export type ConversationSettingChange = {
+  setting: string
+  value: string | null
+}
 
-/** The wire carries the same closed control vocabulary plus its target. */
-export type ConversationConfigureInput = {
-  id: string
-  model?: { provider: string; modelId: string }
-  thinkingLevel?: string
-  compact?: true
+/** The wire carries the same closed shape plus its target. */
+export type ConversationConfigureInput = { id: string } & ConversationSettingChange
+
+/** What a page left behind when it carried an item head-first: Tend's own
+ *  count of what waits behind a content read, and the daemon's bounded
+ *  witness for the whole text it was cut from (and for the words the hand
+ *  submitted, when Tend appended an attachment manifest to them). */
+export type ConversationPreview = {
+  omitted?: { bytes: number; lines: number }
+  fingerprint?: string
+  submittedFingerprint?: string
+}
+
+/** One transcript row as the wire carries it: Tend's reading vocabulary,
+ *  the program's cursor once the durable record named it, and the page's
+ *  preview facts when the row was shaped. */
+export type ConversationTranscriptRow = {
+  item: ConversationItem
+  cursor?: string
+  preview?: ConversationPreview
 }
 
 /** The pull-read of a conversation. `held` says whether this daemon holds
- *  live conversation state; when false, `items` and fork metadata are read
- *  from pi's durable session file. */
+ *  live conversation state; when false, `items` are read from the
+ *  program's own transcript file through its transport. */
 export type ConversationTranscriptAnswer = {
   epoch: number
   revision: number
   draft: string
   status: ConversationStatus
+  /** The program's own word for an operation that refuses new words. */
+  busy: string | null
   held: boolean
-  /** pi's message shapes, carried whole and read tolerantly. */
-  items: unknown[]
-  /** Entry ids aligned with `items`; null marks synthesized or live paint. */
-  messageEntryIds: Array<string | null>
-  /** Every user message pi offers from `/fork`, in append order. */
-  forkMessages: ConversationForkMessage[]
-  pendingRequests: unknown[]
-  statusLines: Record<string, string>
-  model: unknown
-  thinkingLevel: string | null
-  stats: unknown
+  items: readonly ConversationTranscriptRow[]
+  pendingRequests: readonly ConversationAskRequest[]
+  statusLine: string | null
+  chips: readonly ConversationChip[]
+  queue: readonly { mode?: string; message: string }[]
+  modes: readonly { id: string; label: string; queued?: true }[]
+  program: ProgramDescription
+  exit: { code: number | null; reason?: string } | null
   /** Bounded history coverage. Absent only in older in-memory test doubles. */
   page?: ConversationPage
 }
@@ -285,6 +308,38 @@ export type ConversationAgentInfoAnswer = {
   models: unknown
   thinkingLevels: unknown
   stats: unknown
+}
+
+/** Where a candidate program stands on the machine that would launch it
+ *  (C8): `ready` — installed and its status command says signed in;
+ *  `installed` — present, and either it declares no status command or the
+ *  answer could not be read (then `reason` says so); `signed-out` — present
+ *  but its status command says it is not signed in; `missing` — its
+ *  executable is not on the launch PATH; `unavailable` — its launch could
+ *  not be derived at all. */
+
+/** One candidate program the session's owning context offers, and where it
+ *  stands on that context's machine. `available` is whether a switch to it
+ *  can be chosen — `ready` or `installed` — kept beside `state` so a reader
+ *  written before the state existed keeps working. `reason` is the sentence
+ *  a row shows when there is something to say. */
+export type ConversationProgram = {
+  id: string
+  label: string
+  /** An authored program's own mark (`AgentProgram.icon`); absent for a
+   *  shipped program, whose mark a renderer finds by `id`. */
+  icon?: string
+  state: ConversationProgramState
+  available: boolean
+  reason?: string
+}
+
+/** Every program the session's owning context offers, with the program
+ *  the record currently runs. The current id comes from the durable record,
+ *  so a record whose program is no longer in the catalog still names it. */
+export type ConversationProgramsAnswer = {
+  currentProgram: string
+  programs: readonly ConversationProgram[]
 }
 
 export type StationLoadManifest = {
@@ -607,6 +662,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: the agent's palette — commands, models, thinking levels,
      *  session stats. Needs a running child. */
     agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+    /** Read: every program the session's owning context offers, each
+     *  with whether its executable is present, and the program the record
+     *  currently runs. A read: nothing is spawned, archived, or written. */
+    programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   }
 }
 

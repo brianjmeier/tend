@@ -15,10 +15,11 @@ const temps: string[] = [];
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });
 const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-workflow-node-")); temps.push(path); return path; };
 
-/* The tree imports `tend` and `tend/terminals` the way a context does; here,
-   outside the daemon's bundler, those names are pointed at the SDK's source. */
+/* The tree imports `tend`, `tend/terminals` and `tend/agents` the way a
+   context does; here, outside the daemon's bundler, those names are pointed at
+   the SDK's source. */
 const SDK = join(import.meta.dir, "../../../../../../packages/tend/src");
-const resolvable = (text: string): string => text.replace(/from "tend"/g, `from "${join(SDK, "index.ts")}"`).replace(/from "tend\/terminals"/g, `from "${join(SDK, "terminals.ts")}"`);
+const resolvable = (text: string): string => text.replace(/from "tend"/g, `from "${join(SDK, "index.ts")}"`).replace(/from "tend\/terminals"/g, `from "${join(SDK, "terminals.ts")}"`).replace(/from "tend\/agents"/g, `from "${join(SDK, "agents.ts")}"`);
 
 const owner = "sess-owner";
 const machine = local({ terminal: zellij(), agent: agentInShell("nix develop --command") });
@@ -84,6 +85,7 @@ test("a node tree passes the draft fence, declares the Worker's machine and agen
 	expect(readFileSync(join(directory, "tend.context.ts"), "utf8")).not.toContain("actions");
 	const machineSource = readFileSync(join(directory, "lib/node-machine.ts"), "utf8");
 	expect(machineSource).toContain('id: "shell-pi"');
+	expect(machineSource).toContain("transport: piTransport()");
 	expect(machineSource).toContain("local({ terminal: TERMINAL, agent: agent() })");
 	expect(nodeMachineSource(ssh({ host: "dev-example", terminal: zellij(), agent: agentInShell("nix develop --command") }))).toContain('ssh({ host: "dev-example", terminal: TERMINAL, agent: agent() })');
 	expect(() => nodeMachineSource(local({ terminal: zellij() }))).toThrow("declares none");
@@ -113,7 +115,10 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	expect(config.title).toBe("Research");
 	expect(config.machine.transport).toBe("local");
 	expect(config.machine.agent?.id).toBe("shell-pi");
-	expect(config.machine.agent?.command({ sessionFile: "/tmp/s.jsonl" }).args).toEqual(agentInShell("nix develop --command").command({ sessionFile: "/tmp/s.jsonl" }).args);
+	const launch = { stateDir: "/tmp/state" };
+	expect(config.machine.agent?.command(launch).args).toEqual(agentInShell("nix develop --command").command(launch).args);
+	const resumed = { stateDir: "/tmp/state", resume: { sessionFile: "/elsewhere/session-fork-7.jsonl" } };
+	expect(config.machine.agent?.command(resumed).args).toEqual(agentInShell("nix develop --command").command(resumed).args);
 	expect(Object.keys(config.actions ?? {}).sort()).toEqual(["hand", "leave", "next", "report"]);
 	expect(config.loop).toBeUndefined();
 
@@ -126,8 +131,8 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 
 	await config.arrival!.run(tend, ctx.sessions[0]!, ctx);
 	expect(calls).toEqual([
-		{ verb: "configure", input: { id: owner, model: { provider: "litellm", modelId: "openai/us/gpt-5.6-sol" } } },
-		{ verb: "configure", input: { id: owner, thinkingLevel: "high" } },
+		{ verb: "configure", input: { id: owner, setting: "model", value: "litellm/openai/us/gpt-5.6-sol" } },
+		{ verb: "configure", input: { id: owner, setting: "effort", value: "high" } },
 		{ verb: "send", input: { id: owner, body: "Standing brief for research." } },
 	]);
 	calls.splice(0);
@@ -135,8 +140,8 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	const next = (await config.actions!.next!.run(tend, { node: "build" } as never, ctx)) as Record<string, unknown>;
 	expect(next).toEqual({ node: "build", title: "Build", prompt: "Standing brief for build.", model: "anthropic/claude-opus-5", thinkingLevel: "medium", catalogue: ["next", "leave", "report", "hand", "runTests", "delegate", "requestTunnel", "releaseTunnel"] });
 	expect(calls).toEqual([
-		{ verb: "configure", input: { id: owner, model: { provider: "anthropic", modelId: "claude-opus-5" } } },
-		{ verb: "configure", input: { id: owner, thinkingLevel: "medium" } },
+		{ verb: "configure", input: { id: owner, setting: "model", value: "anthropic/claude-opus-5" } },
+		{ verb: "configure", input: { id: owner, setting: "effort", value: "medium" } },
 		{ verb: "move", input: { id: owner, contextId: nodeContextId(owner, "build") } },
 	]);
 	const traversed = lines("traversed");
@@ -150,8 +155,8 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	const leftHome = await config.actions!.leave!.run(tend, { outcome: "  found the seam  " } as never, ctx);
 	expect(leftHome).toEqual({ home: "workers", restored: { model: "anthropic/claude-opus-5", thinkingLevel: "medium" } });
 	expect(calls).toEqual([
-		{ verb: "configure", input: { id: owner, model: { provider: "anthropic", modelId: "claude-opus-5" } } },
-		{ verb: "configure", input: { id: owner, thinkingLevel: "medium" } },
+		{ verb: "configure", input: { id: owner, setting: "model", value: "anthropic/claude-opus-5" } },
+		{ verb: "configure", input: { id: owner, setting: "effort", value: "medium" } },
 		{ verb: "move", input: { id: owner, contextId: "workers" } },
 	]);
 	const gone = lines("left");
@@ -168,10 +173,10 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	refusing.tend.sessions.move = async () => { throw new Error("no such context"); };
 	await expect(config.actions!.next!.run(refusing.tend, { node: "build" } as never, ctx)).rejects.toThrow("no such context");
 	expect(refusing.calls.filter((call) => call.verb === "configure").map((call) => call.input)).toEqual([
-		{ id: owner, model: { provider: "anthropic", modelId: "claude-opus-5" } },
-		{ id: owner, thinkingLevel: "medium" },
-		{ id: owner, model: { provider: "litellm", modelId: "openai/us/gpt-5.6-sol" } },
-		{ id: owner, thinkingLevel: "high" },
+		{ id: owner, setting: "model", value: "anthropic/claude-opus-5" },
+		{ id: owner, setting: "effort", value: "medium" },
+		{ id: owner, setting: "model", value: "litellm/openai/us/gpt-5.6-sol" },
+		{ id: owner, setting: "effort", value: "high" },
 	]);
 
 	const promoted = join(root, "workflows", owner, "research-promoted");

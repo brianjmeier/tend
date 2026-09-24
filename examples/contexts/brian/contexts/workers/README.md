@@ -158,14 +158,16 @@ without a roster entry are drawn in an ungrouped lane.
 Conversations forked through `resume-conversation` are the frozen one-time
 import and never enter the roster.
 
-All sessions launch pi inside the repository's dev shell with
-`--workflow-profile tend`, through the machine's `agentShell` command when one
-is set and plainly otherwise. The repositories come from the station's
+Sessions start on the program the `program` setting names — pi by default,
+inside the repository's dev shell with `--workflow-profile tend`, through the
+machine's `agentShell` command when one is set and plainly otherwise. The
+machine's catalog carries the other shipped programs too, each taught
+Workers' skills, so a Worker switched from its Provider menu keeps them. The repositories come from the station's
 `repositories` setting; the first is the default.
 
 ## Settings
 
-Workers reads seven settings from `workers/settings.json` — a JSON object,
+Workers reads eight settings from `workers/settings.json` — a JSON object,
 edited as well in **Settings › Stations**:
 
 - `machine` — `local`, or the host Workers run on. `local` means this machine
@@ -179,6 +181,10 @@ edited as well in **Settings › Stations**:
   conversation is named from its own first line.
 - `agentShell` — the command that enters the machine's dev shell before pi,
   for a host whose pi runs inside one. Optional; empty means pi runs plainly.
+- `program` — what new Workers start on: `pi`, `claude-code`, `codex` or
+  `opencode`. Optional; absent means pi. Any other name is refused when the
+  station loads. Whichever it names, every Worker can switch to the others
+  from its Provider menu.
 - `gcloudAuth` — whether a Worker's pi program carries the gcloud sign-in
   extension: `ask_gcloud_auth` and `ask_gcloud_revoke`, the tools that put a
   scope in front of the person and sign in on their answer. A switch, off by
@@ -214,9 +220,12 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 - `recovery-actions.ts` — diagnostics and recovery, each the delegation's
   own (`inspect`, `models`, `logs`, `cancel`, `wait`, `retry`,
   `clearSettled`, `clones`, `stopTree`).
-- `worker-program.ts` — the profile's machine with the Worker's program
-  taught its skills (`*-guidance.ts`, ridden in through `launch-files.ts`)
-  and, when `gcloudAuth` is on, the gcloud extension.
+- `worker-program.ts` — the profile's machine with every program a Worker
+  may run on taught its skills (`*-guidance.ts`): pi through `--skill` files
+  (`launch-files.ts`) and, when `gcloudAuth` is on, the gcloud extension;
+  Claude Code, Codex and OpenCode through their own `guidance` option, which
+  each hands the program at launch (appended system prompt, developer
+  instructions, the `OPENCODE_CONFIG_CONTENT` layer).
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
   pairing facts (`workerRoot`, `withDeskFacts`).
 

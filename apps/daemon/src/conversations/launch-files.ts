@@ -46,6 +46,18 @@ export const prepareLaunchFiles = async (
   return { files: Object.freeze(files), manifest: Object.freeze(hashes) }
 }
 
+/** The names a program's own `files` would occupy under the conversation's
+ *  launch-files directory — the content-addressed shape `prepareLaunchFiles`
+ *  writes, derived as pure strings. */
+export const launchFileManifest = (
+  sources: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> | undefined => {
+  const entries = Object.entries(sources ?? {})
+  return entries.length === 0
+    ? undefined
+    : Object.fromEntries(entries.map(([name, source]) => [name, digest(source)]))
+}
+
 export const verifyLaunchFiles = async (root: string, id: string, manifest: Readonly<Record<string, string>> | undefined) => {
   if (manifest === undefined) return // Existing recorded launches predate source files.
   const hashes = manifest
@@ -70,6 +82,15 @@ export const verifyLaunchFiles = async (root: string, id: string, manifest: Read
       } finally { await file.close() }
     }
   } finally { await owned.close() }
+}
+
+/** The prepared files' paths, from the recorded manifest — what a program's
+ *  `command` is handed again at a revive that re-derives its launch. Call
+ *  after `verifyLaunchFiles` has proved the directory. */
+export const launchFilePaths = (root: string, id: string, manifest: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> | undefined => {
+  if (manifest === undefined || Object.keys(manifest).length === 0) return undefined
+  const directory = directoryFor(root, id)
+  return Object.freeze(Object.fromEntries(Object.entries(manifest).map(([name, hash]) => [name, join(directory, `${hash}-${name}`)])))
 }
 
 export const removeLaunchFiles = (root: string, id: string) => rm(directoryFor(root, id), { recursive: true, force: true })

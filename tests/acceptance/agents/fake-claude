@@ -1,0 +1,4 @@
+#!/bin/sh
+# The deterministic Claude Code as an executable, so `claudeCode({ executable })`
+# runs it exactly as it would run the real one: same argv, same wire.
+exec "${TEND_FAKE_CLAUDE_RUNTIME:-bun}" "$(dirname "$0")/fake-claude.ts" "$@"

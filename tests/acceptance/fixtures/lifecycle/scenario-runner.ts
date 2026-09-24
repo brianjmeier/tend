@@ -9,11 +9,13 @@ type Json = Record<string, unknown>
 type Mail = { messages: Array<{ revision: number; body: string }>; nextRevision: number }
 const { scenario, goal, supervisor, home } = JSON.parse(process.env.TEND_LIFECYCLE_SCENARIO!) as ScenarioConfiguration
 const sessionFile = process.argv[process.argv.indexOf("--session") + 1]!
-const sessionId = basename(sessionFile, ".jsonl")
+/* The session's id is the name of the state directory the daemon owns for
+   it — `<conversations>/<id>/session.jsonl`. */
+const sessionId = basename(dirname(sessionFile))
 const event = (value: Json) => recordEvent(home, value)
 const log = (step: string, detail: Json = {}) => event({ kind: "agent", tag: scenario.tag, step, ...detail })
 mkdirSync(dirname(sessionFile), { recursive: true })
-registerProcess(home, "conversations", basename(sessionFile), { pid: process.pid, sessionFile })
+registerProcess(home, "conversations", sessionId, { pid: process.pid, sessionFile })
 event({ kind: "spawn", pid: process.pid, sessionFile, args: process.argv.slice(2) })
 const call = async (name: string, input: Json = {}, timeoutMs = 15_000) => {
   const response = await fetch(`http://tend.local/v1/rpc/${name}`, {

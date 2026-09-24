@@ -1,30 +1,30 @@
 /**
  * The conversation behind a session surface: the controller (owned by the
- * mount, never by a render React abandons) and the agent's palette —
- * commands, models, thinking levels — asked once the child is there to
- * answer, and again after a wake or a reload.
+ * mount, never by a render React abandons) and the program's palette —
+ * commands, models, effort levels — read from the description the stream
+ * carries, so it is always the standing program's own.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
-import { createChatController, type ChatController, type ChatModel } from "../chat/chat-session"
-import type { PiCommandInfo } from "../chat/chat-protocol"
+import { createChatController, settingOf, type ChatController, type ChatModel } from "../chat/chat-session"
 import type { TendChatPort } from "../../../protocol/src/client"
+import { splitModelValue } from "../../../protocol/src/conversation-wire"
+import type { ProgramDescription } from "../../../tend/src/index"
 import { guidanceFactOf, type GuidanceFact } from "./guidance-facts"
 
-export type ModelChoice = { readonly id: string; readonly name: string; readonly provider: string }
+export type ModelChoice = { readonly id: string; readonly name: string; readonly provider: string; readonly value: string }
+
+export type PaletteCommand = { readonly id: string; readonly label: string; readonly description?: string }
 
 export type AgentPalette = {
-  readonly commands: readonly PiCommandInfo[]
+  readonly commands: readonly PaletteCommand[]
   readonly models: readonly ModelChoice[]
   readonly levels: readonly string[]
-  /** Which guidance this process registered (from the commands' source
-   *  metadata); null until the agent has answered with a commands list. */
+  /** Which guidance this process registered, when the program's own
+   *  palette (its `detail`) says; null when it says nothing. */
   readonly guidance: GuidanceFact | null
 }
-
-/** How long a refused palette ask waits before knocking again. */
-const INFO_RETRY_MS = 2_000
 
 /** A recently hidden tab keeps its logical conversation channel warm so a
  *  quick tab switch does not tear down and rebuild the stream. */
@@ -77,86 +77,31 @@ export const useChatController = (
   return controller
 }
 
-const NONE: AgentPalette = { commands: [], models: [], levels: [], guidance: null }
+export const NO_PALETTE: AgentPalette = { commands: [], models: [], levels: [], guidance: null }
 
-/** What `agentInfo` answered, as the palette — every shape the agent does
- *  not carry reads as empty. Commands are kept whole: their source metadata
- *  is what the guidance fact is derived from. */
-export const paletteOf = (answer: unknown): AgentPalette => {
-  const info = (answer ?? {}) as {
-    commands?: { commands?: PiCommandInfo[] }
-    models?: { models?: (Record<string, unknown> & ModelChoice)[] }
-    thinkingLevels?: { levels?: unknown[] }
-  }
+export { splitModelValue }
+
+/** The palette, from the program's description: the reserved `model` and
+ *  `effort` choices as the pickers' rows, the commands as the slash
+ *  palette, the guidance fact from the program's own palette when it kept
+ *  one in `detail`. */
+export const paletteOf = (program: ProgramDescription): AgentPalette => {
+  const model = settingOf(program, "model")
+  const effort = settingOf(program, "effort")
+  const detail = typeof program.detail === "object" && program.detail !== null ? program.detail as { commands?: unknown } : undefined
   return {
-    commands: Array.isArray(info.commands?.commands) ? info.commands.commands : [],
-    guidance: guidanceFactOf(info.commands),
-    models: Array.isArray(info.models?.models)
-      ? info.models.models.map((entry) => ({
-          id: String(entry.id),
-          name: typeof entry.name === "string" ? entry.name : String(entry.id),
-          provider: String(entry.provider ?? ""),
-        }))
+    commands: program.commands.map((command) => ({ id: command.id, label: command.label, ...(command.description === undefined ? {} : { description: command.description }) })),
+    models: model?.kind === "choice"
+      ? model.options.map((option) => ({ ...splitModelValue(option.value), name: option.label, value: option.value }))
       : [],
-    levels: Array.isArray(info.thinkingLevels?.levels) ? info.thinkingLevels.levels.map(String) : [],
+    levels: effort?.kind === "choice" ? effort.options.map((option) => option.value) : [],
+    guidance: guidanceFactOf(detail?.commands),
   }
 }
 
-/** The palette, and a way to ask again (after /reload). */
-export const useAgentPalette = (
-  controller: ChatController,
-  model: ChatModel,
-  alive: boolean,
-  retryMs = INFO_RETRY_MS,
-): { readonly palette: AgentPalette; readonly refresh: () => void } => {
-  const [registered, setRegistered] = useState<{
-    readonly controller: ChatController
-    readonly epoch: ChatModel["epoch"]
-    readonly palette: AgentPalette
-  } | null>(null)
-  const loaded = useRef(false)
-  const generation = useRef(0)
-  const [attempt, setAttempt] = useState(0)
-  const ready = alive && model.connection === "live" && model.status !== "starting"
-  useEffect(() => {
-    loaded.current = false
-  }, [controller, model.epoch])
-  useEffect(() => {
-    if (!ready || loaded.current) return
-    loaded.current = true
-    const asked = (generation.current += 1)
-    let retry: ReturnType<typeof setTimeout> | null = null
-    void controller.agentInfo().then(
-      (answer) => {
-        /* A pre-revive answer arriving late must not dress the new child. */
-        if (asked !== generation.current) return
-        setRegistered({ controller, epoch: model.epoch, palette: paletteOf(answer) })
-      },
-      () => {
-        /* A resting or mid-revive child has no palette yet: knock again. */
-        if (asked !== generation.current) return
-        loaded.current = false
-        retry = setTimeout(() => setAttempt((count) => count + 1), retryMs)
-      },
-    )
-    return () => {
-      generation.current += 1
-      loaded.current = false
-      if (retry !== null) clearTimeout(retry)
-    }
-  }, [ready, model.epoch, controller, attempt, retryMs])
-  return {
-    // Process facts belong to the process that answered, including the first
-    // render before the replacement process's request effect has run.
-    palette: registered?.controller === controller && registered.epoch === model.epoch
-      ? registered.palette
-      : NONE,
-    refresh: () => {
-      loaded.current = false
-      setAttempt((count) => count + 1)
-    },
-  }
-}
+/** The palette the chat model's program describes, memoized on it. */
+export const useAgentPalette = (model: ChatModel): AgentPalette =>
+  useMemo(() => paletteOf(model.program), [model.program])
 
 export const useChatModel = (controller: ChatController): ChatModel =>
   useSyncExternalStore(controller.subscribe, controller.getModel)

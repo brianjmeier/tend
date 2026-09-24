@@ -55,6 +55,13 @@ const wordOf = () => slot()?.querySelector("button[aria-controls]") as HTMLButto
 const sentenceOf = () => slot()?.querySelector("[data-header-state-detail]")?.textContent ?? null
 
 describe("the context page's frame in the header state slot", () => {
+  test("a missing program wears its own word, the daemon's sentence behind it", () => {
+    mount({ frame: { kind: "program-missing", detail: "zellij is not on PATH: install zellij 0.44.1 or newer (https://zellij.dev/documentation/installation)." } })
+    expect(slot()!.getAttribute("data-header-state")).toBe("broken")
+    expect(wordOf().textContent).toBe("Missing program · dev-brian")
+    expect(sentenceOf()).toBe("zellij is not on PATH: install zellij 0.44.1 or newer (https://zellij.dev/documentation/installation).")
+  })
+
   test("a failed build with a version waiting: the word and the machine, the detail behind it, and Reload runs the retry", () => {
     let retries = 0
     const view = mount(

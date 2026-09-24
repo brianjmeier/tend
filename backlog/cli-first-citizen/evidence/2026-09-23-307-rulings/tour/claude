@@ -1,0 +1,3 @@
+#!/bin/sh
+# Deterministic stand-in for claude: the acceptance suite's fake-claude peer (no model, no network). Only on the isolated daemon's PATH.
+exec /root/.bun142/bin/bun /home/user/wt-run/tests/acceptance/agents/fake-claude.ts "$@"

@@ -9,8 +9,8 @@ afterEach(cleanup)
 
 const footer: ConversationFooterProps = {
   sessionId: "s", epoch: 1, phone: false, bare: false,
-  modelIdentity: { provider: "provider", id: "literal-model-id", name: "Model name" },
-  thinkingLevel: "high", stats: null, statusLines: [],
+  modelValue: "provider/literal-model-id", effort: "high",
+  chips: [{ label: "model", value: "Model name" }, { label: "effort", value: "high" }, { label: "context", value: "12k" }], statusLine: null,
   model: "Model name", level: "high", facts: ["12k · $0.03"],
 }
 

@@ -23,6 +23,7 @@ import {
   createFakeTendClient,
   type TendBoardStation,
   type TendBoardSession,
+  type TendChatPort,
   type TendClientState,
   type TendSessionVerbsPort,
 } from "../../../protocol/src/client"
@@ -238,6 +239,104 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("menuitem", { name: /Archive/ })).toBeDefined()
   })
 
+  /* A conversation that says one thing after the person's first words, and
+     whose "Fork from here" answers a branch — by default one the board does
+     not hold yet; `fork` given, whenever the test says. */
+  const forkingChat = (branchId: string, fork: TendChatPort["fork"] = async () => ({ cancelled: false, text: "first words", id: branchId })): TendChatPort => ({
+    subscribe: (_sessionId, handlers) => {
+      queueMicrotask(() => {
+        handlers.onLine({ kind: "hello", epoch: 1 })
+        handlers.onLine({
+          kind: "snapshot",
+          state: {
+            epoch: 1,
+            revision: 1,
+            status: "idle",
+            draft: "",
+            items: [
+              { item: { role: "user", parts: [{ kind: "text", text: "first words" }] }, cursor: "e1" },
+              { item: { role: "agent", parts: [{ kind: "text", text: "ok" }] } },
+            ],
+          },
+        })
+      })
+      return () => {}
+    },
+    transcript: async () => ({}),
+    draft: async () => {},
+    prompt: async () => {},
+    fork,
+    abort: async () => {},
+    respond: async () => {},
+    configure: async () => {},
+    programs: async () => ({ currentProgram: "pi", programs: [] }),
+  })
+
+  test.each([1440, 390])("Fork from here opens the branch on its own desk once the board holds it, on a %dpx screen", async (width) => {
+    setScreenWidth(width)
+    const phone = width < 600
+    const state = world()
+    const workers = (also: readonly TendBoardSession[]) => context("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers([])] } }, { chat: forkingChat("w9") })
+    const original = "d:workers/session:w1"
+    leftAs({ active: original, tree: { kind: "tile", tabs: [original], active: original } })
+    const view = render(<TendApp client={client} />)
+    /* The phone starts at Home; its row opens the same desk. */
+    if (phone) fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint( |$)/ })[0]!)
+    expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
+
+    /* The daemon answers the fork before the snapshot that lists the
+       branch: the original stays in front until the board catches up. */
+    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "Fork from here" })).toBeDefined())
+    expect(readBoardPreferences().workspace?.active).toBe(original)
+    expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
+
+    /* The board holds the branch: it opens in the original's place — the
+       desk a row, ⌘K or + would land on (DK-09), phone and desktop alike. */
+    act(() => {
+      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, contexts: [workers([session("w9", "Extract Sprint (branch)")])] } })
+    })
+    await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w9"))
+    expect(view.getByRole("region", { name: "Extract Sprint (branch) on stage" })).toBeDefined()
+    expect(view.queryByRole("region", { name: "Extract Sprint on stage" })).toBeNull()
+    if (!phone) expect(tabIds(view)).toEqual(["d:workers/session:w9"])
+  })
+
+  test.each([1440, 390])("Fork from here opens the branch when the snapshot listing it lands before the daemon's answer, on a %dpx screen", async (width) => {
+    setScreenWidth(width)
+    const phone = width < 600
+    const state = world()
+    const workers = (also: readonly TendBoardSession[]) => context("workers", "Workers", [session("w1", "Extract Sprint"), ...also])
+    /* The daemon writes the branch's record — and publishes the snapshot
+       — before its fork answers: the answer arrives to a board that
+       already holds the branch, from a render that did not. */
+    let answer: (() => void) | null = null
+    const gate = new Promise<void>((resolve) => { answer = resolve })
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, contexts: [workers([])] } },
+      { chat: forkingChat("w9", async () => { await gate; return { cancelled: false, text: "first words", id: "w9" } }) },
+    )
+    const original = "d:workers/session:w1"
+    leftAs({ active: original, tree: { kind: "tile", tabs: [original], active: original } })
+    const view = render(<TendApp client={client} />)
+    if (phone) fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint( |$)/ })[0]!)
+    expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
+    fireEvent.click(await view.findByRole("button", { name: "Fork from here" }))
+    act(() => {
+      client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, contexts: [workers([session("w9", "Extract Sprint (branch)")])] } })
+    })
+    /* The board holds the branch; the view still shows the original,
+       since nothing has asked to open it yet. */
+    expect(readBoardPreferences().workspace?.active).toBe(original)
+    expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
+    await act(async () => { answer!() })
+    await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w9"))
+    expect(view.getByRole("region", { name: "Extract Sprint (branch) on stage" })).toBeDefined()
+    expect(view.queryByRole("region", { name: "Extract Sprint on stage" })).toBeNull()
+    if (!phone) expect(tabIds(view)).toEqual(["d:workers/session:w9"])
+  })
+
   test("the ⋯ on a session row splits and renames the desk the row itself opens", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
@@ -309,6 +408,57 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(rowOf(view, "#3075 workspace document registry"))
     expect(tabIds(view)).toEqual(["d:prs/3075", "prs"])
     expect(view.getByRole("tab", { name: /#3075/ })).toBeDefined()
+  })
+
+  /* CH-09: a station with no view of its own (the default interior draws
+     no intake) whose primary action needs no input — the live check's
+     claudeCode() station. The + requested an intake nothing took, so it
+     started nothing; it now runs the action, and a refusal is shown. */
+  const viewless = (dispatchAction: (contextId: string, action: string, input: object) => Promise<object>) => {
+    const state = world()
+    const station = context("claude-board", "Claude board", [], {
+      actions: [{ name: "new-conversation", title: "New conversation", primary: true, takesInput: false }],
+    })
+    return createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [...state.snapshot!.contexts, station] } }, { dispatchAction })
+  }
+
+  test("a view-less station's + runs its primary action, which takes no input, and opens its page", async () => {
+    const dispatched: [string, string, object][] = []
+    const client = viewless(async (contextId, action, input) => {
+      dispatched.push([contextId, action, input])
+      return {}
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(view.getByRole("button", { name: "Add to Claude board" }))
+    await waitFor(() => expect(dispatched).toEqual([["claude-board", "new-conversation", {}]]))
+    expect(tabIds(view)).toContain("claude-board")
+  })
+
+  test("a view-less station's + shows the action's refusal, never swallows it", async () => {
+    const client = viewless(async () => {
+      throw new Error("Claude Code is not installed on this machine.")
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(view.getByRole("button", { name: "Add to Claude board" }))
+    expect(await view.findByText("Claude Code is not installed on this machine.")).toBeDefined()
+  })
+
+  test("a view-less station whose primary action needs input says nothing can ask for it, and runs nothing", async () => {
+    const dispatched: string[] = []
+    const state = world()
+    const station = context("claude-board", "Claude board", [], {
+      actions: [{ name: "delegate", title: "Delegate…", primary: true, takesInput: true }],
+    })
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [station] } }, {
+      dispatchAction: async (_contextId, action) => {
+        dispatched.push(action)
+        return {}
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(view.getByRole("button", { name: "Add to Claude board" }))
+    expect(await view.findByText("\"Delegate…\" needs input, and Claude board has no view of its own to ask for it.")).toBeDefined()
+    expect(dispatched).toEqual([])
   })
 
   test("a row carried to a pane's edge splits it; the wash names only the verb", async () => {

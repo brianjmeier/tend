@@ -31,7 +31,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 	const renamed: unknown[] = []
 	const sessions = new Proxy({
 		rename: async (id: string, identity: unknown) => { renamed.push({ id, identity }) },
-		transcript: async () => ({ items: [{ kind: "message", role: "user", content: "Name this work" }] }),
+		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Name this work" }] } }] }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
 	const delegation = createWorkerDelegation({
@@ -266,6 +266,46 @@ test("a supervised Worker's brief names the one message verb and the choice it m
 	expect(supervised).toContain('"steer" interrupts its running turn after the current tool call and redirects it now — only to stop or redirect work in flight')
 	expect(supervised).toContain('A terminal report is "queue".')
 	expect(workerBrief({ goal: "Fix the thing." })).not.toContain("actions.workers.message")
+})
+
+/* The log regression over common rows: speech, notices, and failed tool markers
+   in order — notices included and redacted, never cut at the namer's line. */
+test("a Worker's log keeps speech, notices, and failed tool markers in order — notices included, redacted, and never cut at the namer's 400-char line", async () => {
+	let entries: any[] = [worker("a", "sess-a")]
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const long = "x".repeat(2_500)
+	const items = [
+		{ item: { role: "agent", parts: [
+			{ kind: "text", text: "Reading the test." },
+			{ kind: "tool", callId: "c1", name: "read", state: "failed" },
+			{ kind: "note", text: "503 provider unavailable", note: "system" },
+			{ kind: "thinking", text: "private" },
+		] } },
+		{ item: { role: "user", parts: [{ kind: "text", text: long }] } },
+		{ item: { role: "user", parts: [{ kind: "text", text: "authorization=Bearer sk-secret" }] } },
+	]
+	const sessions = new Proxy({
+		transcript: async () => ({ items, revision: 2, epoch: 1 }),
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		now: () => "2026-09-18T00:00:00.000Z",
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const answer = await delegation.logs(tend, { sessions: [glance("sess-a")] } as never, { workerId: "a", limit: 10 }, { kind: "user" })
+	if (answer.status !== "ok") throw new Error(`expected an ok log, got ${answer.status}`)
+	expect(answer.items[0]).toMatchObject({ role: "agent", text: "Reading the test. [read failed] 503 provider unavailable" })
+	expect(answer.items[0]!.text).not.toContain("agent: ")
+	expect(answer.items[1]!.role).toBe("user")
+	expect(answer.items[1]!.text.length).toBe(2_000)
+	expect(answer.items[2]!.text).not.toContain("sk-secret")
 })
 
 /* ————— one request is one worker, across a restart (WC-13) ————— */

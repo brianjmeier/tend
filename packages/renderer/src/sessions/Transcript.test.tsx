@@ -14,9 +14,22 @@ afterEach(() => {
   installExternalLinkPort()
 })
 
+describe("a system note (C1)", () => {
+  test("prints as Tend's own muted line, whole — never as the program's words, never clipped like a receipt", () => {
+    const sentence = "Switched from Pi to Claude Code. Claude Code gets this conversation's earlier history with your next message. The earlier history is long: the most recent part rides inline and all of it is in /state/conversations/s1-abc/tend-history.md, which Claude Code can read. The 2 images you attached go with your next message: as images while the message has room, and past that named by the file Tend keeps, which the program can open."
+    const view = render(<Entry entry={{ kind: "note", key: "n1", text: sentence }} />)
+    const note = view.container.querySelector("[data-note='system']") as HTMLElement
+    expect(note.textContent).toBe(sentence)
+    expect(note.classList.contains("text-muted")).toBe(true)
+    expect(note.classList.contains("text-red")).toBe(false)
+    expect(view.container.querySelector("[data-turn='agent']")).toBeNull()
+    expect(view.queryByText(/^Note ·/)).toBeNull()
+  })
+})
+
 describe("the leaf's calm working words", () => {
   test("compaction prints its actual progress instead of a rotating working phrase", () => {
-    const view = render(<TailLoader word="compacting" />)
+    const view = render(<TailLoader word="compacting" still />)
     expect(view.getByText("Compacting…")).toBeDefined()
     expect(view.getByRole("status", { name: "compacting" })).toBeDefined()
     expect(view.queryByText("Tending")).toBeNull()
@@ -41,7 +54,7 @@ describe("the leaf's calm working words", () => {
 })
 
 describe("an aborted turn (ledger 191, h8)", () => {
-  test("prints one muted 'aborted' row — never a red heading, never pi's sentence", () => {
+  test("prints one muted 'aborted' row — never a red heading, never the program's sentence", () => {
     const view = render(
       <Entry
         entry={{
@@ -50,9 +63,8 @@ describe("an aborted turn (ledger 191, h8)", () => {
           textParts: ["partway"],
           thinkingParts: [],
           tools: [],
-          stopReason: "aborted",
+          aborted: true,
           errorMessage: "Request was aborted",
-          model: null,
         }}
       />,
     )
@@ -67,7 +79,7 @@ describe("an aborted turn (ledger 191, h8)", () => {
 
   test("a turn that failed for another reason keeps its words", () => {
     const view = render(
-      <Entry entry={{ kind: "assistant", key: "a2", textParts: [], thinkingParts: [], tools: [], stopReason: "error", errorMessage: "rate limited", model: null }} />,
+      <Entry entry={{ kind: "assistant", key: "a2", textParts: [], thinkingParts: [], tools: [], aborted: false, errorMessage: "rate limited" }} />,
     )
     expect(view.getByText("rate limited")).toBeDefined()
     expect(view.queryByText("aborted")).toBeNull()
@@ -133,7 +145,7 @@ describe("addresses in a person's own words", () => {
 })
 
 test("generic tools keep literal names and arguments without Pi conventions", () => {
-  const view = render(<Entry entry={{ kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [{ toolCallId: "t", toolName: "thread_read", args: { path: "/skills/search/SKILL.md", count: 3 }, partial: null, resultText: "result", details: null, isError: false, done: false, omitted: null, content: null }], stopReason: null, errorMessage: null, model: null }} />)
+  const view = render(<Entry entry={{ kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [{ toolCallId: "t", toolName: "thread_read", args: { path: "/skills/search/SKILL.md", count: 3 }, partial: null, resultText: "result", details: null, isError: false, done: false, omitted: null, content: null }], aborted: false, errorMessage: null }} />)
   expect(view.getByText("thread_read")).toBeDefined()
   expect(view.container.querySelector('[data-trace="skill"]')).toBeNull()
   expect(view.container.textContent).toContain('/skills/search/SKILL.md')
@@ -149,7 +161,7 @@ describe("a tool result the page carried head-first", () => {
   const opened: string[] = []
   const row = (complete: ContentPort["complete"]) => render(
     <ContentContext.Provider value={{ complete, open: (content) => void opened.push(content.id) }}>
-      <Entry entry={{ kind: "assistant", key: "a1", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }} />
+      <Entry entry={{ kind: "assistant", key: "a1", textParts: [], thinkingParts: [], tools: [tool], aborted: false, errorMessage: null }} />
     </ContentContext.Provider>,
   )
   test("says what is waiting and asks for the entry whole, in place", async () => {
@@ -185,7 +197,7 @@ describe("a tool result the page carried head-first", () => {
 
 describe("selected tool body custody", () => {
   const tool = { toolCallId: "actual-call", toolName: "custom_edit", args: { count: 42 }, callCompleteness: "complete" as const, resultContent: ["literal", 7], resultDetails: { nested: true }, resultIsError: true, resultCompleteness: "complete" as const, partial: null, resultText: "refusal", details: null, isError: true, done: true, omitted: null, content: { id: "result-ref", byteLength: 10 } }
-  const entry: ChatEntry = { kind: "assistant", key: "entry-key", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }
+  const entry: ChatEntry = { kind: "assistant", key: "entry-key", textParts: [], thinkingParts: [], tools: [tool], aborted: false, errorMessage: null }
   test("custom bodies receive literal identity, and null cannot hide host refusal or original access", () => {
     const seen: unknown[] = [], opened: string[] = []
     const Body = (props: import("../../../kit/src/conversation").ConversationToolBodyProps) => { seen.push(props.tool); return <p>Authored body</p> }
@@ -233,7 +245,7 @@ describe("selected tool body custody", () => {
 test("selected Pi edit uses the stable host annotation component and each session's port", async () => {
   const collected: string[][] = [[], []]
   const tool = { toolCallId: "edit-call", toolName: "edit", args: { path: "file.ts", oldText: "old", newText: "new" }, callCompleteness: "complete" as const, resultContent: "edited", resultDetails: null, resultCompleteness: "complete" as const, resultIsError: false, partial: null, resultText: "edited", details: null, isError: false, done: true, omitted: null, content: null }
-  const entry: ChatEntry = { kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }
+  const entry: ChatEntry = { kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [tool], aborted: false, errorMessage: null }
   const tree = () => <>{collected.map((_, index) => <div key={index} data-session={index}><AnnotationContext.Provider value={{ collect: note => { collected[index]!.push(annotationText(note)) } }}><ToolPresentationContext.Provider value={{ sessionId: `session-${index}`, epoch: 1, component: PiConversationToolBody }}><Entry entry={entry} /></ToolPresentationContext.Provider></AnnotationContext.Provider></div>)}</>
   const view = render(tree())
   for (const button of view.getAllByRole("button", { name: /edit actual|edit edit-call/ })) fireEvent.click(button)
@@ -255,4 +267,48 @@ test("selected Pi edit uses the stable host annotation component and each sessio
   fireEvent.click(view.getByRole("button", { name: /edit edit-call/ }))
   expect(view.queryByRole("button", { name: "Annotate line 2" })).toBeNull()
   expect(view.container.textContent).toContain('"oldText": "old"')
+})
+
+describe("a switch note with its programs (Brian, 2026-09-23)", () => {
+  const text = "Switched from Pi to Claude Code. 1 image is carried as a description only."
+  const switched = {
+    from: { program: "pi", label: "Pi", model: "Kimi K3", effort: "high" },
+    to: { program: "claude-code", label: "Claude Code" },
+    caveats: "1 image is carried as a description only.",
+  }
+
+  test("draws [from mark] model effort → [to mark] with the names in the marks' tooltips, the caveats under, and the whole sentence for a reader", () => {
+    const view = render(<Entry entry={{ kind: "note", key: "n1", text, switched }} />)
+    const note = view.container.querySelector("[data-note='system'][data-switch]") as HTMLElement
+    expect(note.querySelector("svg[data-program-mark='pi']")).not.toBeNull()
+    expect(note.querySelector("svg[data-program-mark='claude-code']")).not.toBeNull()
+    expect(note.querySelector("[data-program-face='pi']")?.getAttribute("title")).toBe("Pi")
+    expect(note.querySelector("[data-program-face='pi']")?.textContent).toBe("Kimi K3high")
+    expect(note.querySelector("[title='Claude Code']")).not.toBeNull()
+    expect(view.getByText("1 image is carried as a description only.")).toBeDefined()
+    /* The names are never visible text; the sentence stays for a reader. */
+    const visible = [...note.querySelectorAll("[aria-hidden='true']")].map((node) => node.textContent).join("")
+    expect(visible).not.toContain("Pi")
+    expect(visible).not.toContain("Claude Code")
+    expect(note.querySelector(".sr-only")?.textContent).toBe(text)
+    expect(note.classList.contains("text-muted")).toBe(true)
+  })
+
+  test("the model prints as the composer prints it: the program's setting label loses its route and its endpoint suffix", () => {
+    const routed = render(<Entry entry={{ kind: "note", key: "n1", text, switched: { ...switched, from: { ...switched.from, model: "moonshot/Kimi K3" } } }} />)
+    expect(routed.container.querySelector("[data-program-face='pi']")?.textContent).toBe("Kimi K3high")
+    cleanup()
+    const suffixed = render(<Entry entry={{ kind: "note", key: "n1", text, switched: { ...switched, from: { ...switched.from, model: "openrouter/moonshotai/Kimi K3 (eu-west)" } } }} />)
+    expect(suffixed.container.querySelector("[data-program-face='pi']")?.textContent).toBe("Kimi K3high")
+    expect(suffixed.container.textContent).not.toContain("openrouter")
+    expect(suffixed.container.textContent).not.toContain("eu-west")
+  })
+
+  test("an authored program's own mark is drawn, and no caveats prints no second line", () => {
+    const d = "M12 2 22 22H2z"
+    const view = render(<Entry entry={{ kind: "note", key: "n1", text: "Switched from Pi to Acme.", switched: { from: { program: "pi", label: "Pi" }, to: { program: "acme", label: "Acme", icon: d }, caveats: "" } }} />)
+    const note = view.container.querySelector("[data-switch]") as HTMLElement
+    expect(note.querySelector("svg[data-program-mark='acme'] path")?.getAttribute("d")).toBe(d)
+    expect(note.querySelectorAll("p").length).toBe(0)
+  })
 })

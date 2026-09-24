@@ -16,7 +16,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
 
 import WorkersView, { Desk, present, conversation } from "./tend.view"
@@ -1035,7 +1035,7 @@ describe("a Worker's workflow on its desk", () => {
 
 describe("a row that needs you carries the ask and takes the answer (R10)", () => {
   afterEach(() => setScreenWidth(1440))
-  type Ask = { readonly requestId: string; readonly kind: "select" | "permission" | "text" | "secret"; readonly options?: readonly string[]; readonly open?: string }
+  type Ask = { readonly requestId: string; readonly kind: "select" | "permission" | "text" | "secret" | "questions"; readonly options?: readonly { readonly value: string; readonly label: string }[]; readonly allowFreeform?: boolean; readonly multiple?: boolean; readonly open?: string; readonly questions?: readonly { readonly id: string; readonly kind: "select" | "text" | "secret"; readonly title?: string; readonly message?: string; readonly options?: readonly { readonly value: string; readonly label: string }[]; readonly allowFreeform?: boolean; readonly multiple?: boolean; readonly open?: string }[] }
   const asking = (id: string, name: string, question: string, ask: Ask, statusLine?: string): Session => ({
     ...session(id, name),
     conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question, ask, ...(statusLine === undefined ? {} : { statusLine }) } as Session["conversation"],
@@ -1064,7 +1064,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   const rowOf = (view: ReturnType<typeof render>, name: string) => view.getByText(name).closest("[role=button]") as HTMLElement
 
   test("a select ask: line two is the question in ink, its options stand as quiet presses at the line's end, one answers the very request, and the ask clears with the draw", async () => {
-    const asks = asking("w-scope", "Previews V2 Prototyping Reuse", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: ["dashboard-only", "shared with the notifications worker"] }, "reading the ticket")
+    const asks = asking("w-scope", "Previews V2 Prototyping Reuse", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: [{ value: "dashboard", label: "dashboard-only" }, { value: "shared-worker", label: "shared with the notifications worker" }] }, "reading the ticket")
     const a = answering()
     const opened: Array<{ key: string; how: string | undefined }> = []
     /* Tips stand as the pointer rests: the delay is injected (kit tip.tsx),
@@ -1099,7 +1099,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
        context's `answer`; the row is busy while it is in flight and did
        not open. */
     fireEvent.click(presses[1]!)
-    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r1", value: "shared with the notifications worker" }]))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r1", answer: { kind: "choice", value: "shared-worker" } }]))
     /* A busy press drops its tooltip for the reason's native title, so the
        pressed options are fresh elements. */
     const working = within(lead).getAllByRole("button")
@@ -1127,7 +1127,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   })
 
   test("more than three options: the first two and a ⋯ that opens the desk", () => {
-    const asks = asking("w-many", "Pick a lane", "Which lane?", { requestId: "r1", kind: "select", options: ["a", "b", "c", "d"] })
+    const asks = asking("w-many", "Pick a lane", "Which lane?", { requestId: "r1", kind: "select", options: [{ value: "a", label: "a" }, { value: "b", label: "b" }, { value: "c", label: "c" }, { value: "d", label: "d" }] })
     const opened: Array<{ key: string; how: string | undefined }> = []
     const view = render(
       <TendViewProvider runtime={runtime}>
@@ -1139,17 +1139,17 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     fireEvent.click(within(lead).getByRole("button", { name: "More options" }))
     expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])
     /* Exactly three stand as three. */
-    const three = asking("w-three", "Three lanes", "Which lane?", { requestId: "r2", kind: "select", options: ["a", "b", "c"] })
+    const three = asking("w-three", "Three lanes", "Which lane?", { requestId: "r2", kind: "select", options: [{ value: "a", label: "a" }, { value: "b", label: "b" }, { value: "c", label: "c" }] })
     view.rerender(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={regionOf([three])} sessions={[three]} frame={null} dispatch={answering().dispatch} stage={stageOf(opened, [])} />
       </TendViewProvider>,
     )
     expect(within(rowOf(view, "Three lanes").querySelector("[data-hand-lead]") as HTMLElement).getAllByRole("button").map((press) => press.textContent)).toEqual(["a", "b", "c"])
-    /* pi's freeform sentinel is never a press of its own and never counts
-       against the three: it says the select takes words, and the words are
-       the desk's — the ⋯ stands for them (ledger 269). */
-    const freeform = asking("w-free", "Free lanes", "Which lane?", { requestId: "r3", kind: "select", options: ["a", "b", "c", "\u270f\ufe0f Type custom response..."] })
+    /* A select that also takes the person's own words says so on the glance
+       (`allowFreeform`), never as an option of its own: the words are the
+       desk's — the ⋯ stands for them (ledger 269). */
+    const freeform = asking("w-free", "Free lanes", "Which lane?", { requestId: "r3", kind: "select", options: [{ value: "a", label: "a" }, { value: "b", label: "b" }, { value: "c", label: "c" }], allowFreeform: true })
     view.rerender(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={regionOf([freeform])} sessions={[freeform]} frame={null} dispatch={answering().dispatch} stage={stageOf(opened, [])} />
@@ -1158,25 +1158,269 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(within(rowOf(view, "Free lanes").querySelector("[data-hand-lead]") as HTMLElement).getAllByRole("button").map((press) => press.textContent || press.getAttribute("aria-label"))).toEqual(["a", "b", "c", "More options"])
   })
 
-  test("a permission ask: ✓ Allow answers confirmed true, ✕ Deny confirmed false — never a cancel", async () => {
-    const asks = asking("w-perm", "Assess Bun 1.4.2 Upgrade Risks", "Wants to run bun install --frozen-lockfile in the clone", { requestId: "r7", kind: "permission" })
+  test("a questions ask: every question on the row, each answered on its own, submitted once as one group answer", async () => {
+    const asks = asking("w-both", "Settle two things", "Two things need you", { requestId: "r12", kind: "questions", questions: [
+      { id: "scope", kind: "select", title: "Which scope?", options: [{ value: "dashboard", label: "dashboard-only" }, { value: "shared", label: "shared" }] },
+      { id: "why", kind: "text", title: "Why?" },
+    ] }, "weighing the two")
+    const a = answering()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />
+      </TendViewProvider>,
+    )
+    const lead = rowOf(view, "Settle two things").querySelector("[data-hand-lead]") as HTMLElement
+    expect(within(lead).getByRole("group", { name: "Which scope?" })).toBeDefined()
+    expect(within(lead).getByRole("group", { name: "Why?" })).toBeDefined()
+    fireEvent.click(within(lead).getByRole("radio", { name: "shared" }))
+    fireEvent.input(within(lead).getByRole("textbox", { name: "Why?" }), { target: { value: "because" } })
+    fireEvent.click(within(lead).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r12", answer: { kind: "answers", answers: [
+      { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+      { questionId: "why", answer: { kind: "text", text: "because" } },
+    ] } }]))
+    expect(opened).toEqual([])
+    await act(async () => a.release())
+  })
+
+  test("two rows whose groups reuse a question id answer independently: choosing in one never unchecks the other", () => {
+    const group = (id: string, name: string) => asking(id, name, "Pick", { requestId: `${id}-r`, kind: "questions", questions: [
+      { id: "scope", kind: "select", title: "Which scope?", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] },
+    ] })
+    const one = group("w-one", "One")
+    const two = group("w-two", "Two")
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([one, two])} sessions={[one, two]} frame={null} dispatch={answering().dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const leadOf = (name: string) => within(rowOf(view, name).querySelector("[data-hand-lead]") as HTMLElement)
+    fireEvent.click(leadOf("One").getByRole("radio", { name: "A" }))
+    expect((leadOf("One").getByRole("radio", { name: "A" }) as HTMLInputElement).checked).toBe(true)
+    expect((leadOf("Two").getByRole("radio", { name: "A" }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(leadOf("Two").getByRole("radio", { name: "B" }))
+    expect((leadOf("One").getByRole("radio", { name: "A" }) as HTMLInputElement).checked).toBe(true)
+    expect((leadOf("Two").getByRole("radio", { name: "B" }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  test("a select that takes several also takes the person's own words: typing replaces the picks, picking replaces the words", async () => {
+    const multi = asking("w-multi", "Multi lane", "Which lanes?", { requestId: "r40", kind: "select", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], allowFreeform: true, multiple: true })
     const a = answering()
     const view = render(
       <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([multi])} sessions={[multi]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const lead = rowOf(view, "Multi lane").querySelector("[data-hand-lead]") as HTMLElement
+    const words = within(lead).getByLabelText("Your own words") as HTMLInputElement
+    fireEvent.click(within(lead).getByRole("checkbox", { name: "A" }))
+    fireEvent.input(words, { target: { value: "none of these" } })
+    expect((within(lead).getByRole("checkbox", { name: "A" }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(within(lead).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: multi.id, requestId: "r40", answer: { kind: "text", text: "none of these" } }]))
+    await act(async () => a.release())
+    view.unmount()
+
+    const b = answering()
+    const second = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([multi])} sessions={[multi]} frame={null} dispatch={b.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const lead2 = rowOf(second, "Multi lane").querySelector("[data-hand-lead]") as HTMLElement
+    fireEvent.input(within(lead2).getByLabelText("Your own words"), { target: { value: "draft words" } })
+    fireEvent.click(within(lead2).getByRole("checkbox", { name: "A" }))
+    expect((within(lead2).getByLabelText("Your own words") as HTMLInputElement).value).toBe("")
+    fireEvent.click(within(lead2).getByRole("checkbox", { name: "B" }))
+    fireEvent.click(within(lead2).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(b.calls).toEqual([{ sessionId: multi.id, requestId: "r40", answer: { kind: "choices", values: ["a", "b"] } }]))
+    await act(async () => b.release())
+  })
+
+  test("a group secret's sign-in page opens only on its press, and its field stays masked", async () => {
+    const opened: string[] = []
+    const doorway: TendViewRuntime = { ...runtime, openExternal: (href) => { opened.push(href); return true } }
+    const address = "https://accounts.example.test/o/oauth2/auth?client_id=x"
+    const asks = asking("w-code", "Sign in for staging", "Sign in", { requestId: "r41", kind: "questions", questions: [
+      { id: "code", kind: "secret", title: "Paste the code", open: address },
+    ] })
+    const a = answering()
+    const view = render(
+      <TendViewProvider runtime={doorway}>
         <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
-    const lead = rowOf(view, "Assess Bun 1.4.2 Upgrade Risks").querySelector("[data-hand-lead]") as HTMLElement
-    expect(within(lead).getAllByRole("button").map((press) => press.textContent)).toEqual(["Allow", "Deny"])
-    fireEvent.click(within(lead).getByRole("button", { name: "Deny" }))
-    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r7", confirmed: false }]))
+    const lead = rowOf(view, "Sign in for staging").querySelector("[data-hand-lead]") as HTMLElement
+    expect(opened).toEqual([])
+    const field = lead.querySelector("input[type=password]") as HTMLInputElement
+    expect(field.type).toBe("password")
+    fireEvent.click(within(lead).getByRole("button", { name: "Open sign-in page" }))
+    expect(opened).toEqual([address])
+    fireEvent.input(field, { target: { value: "4/0AX-group" } })
+    fireEvent.click(within(lead).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r41", answer: { kind: "answers", answers: [
+      { questionId: "code", answer: { kind: "text", text: "4/0AX-group" } },
+    ] } }]))
+    expect(rowOf(view, "Sign in for staging").textContent).not.toContain("4/0AX-group")
     await act(async () => a.release())
-    /* Answered once: Allow does not wake for the same request — the daemon
-       would only say it is no longer pending. */
-    await waitFor(() => expect(within(lead).getByRole("button", { name: "Deny" }).getAttribute("aria-busy")).not.toBe("true"))
-    expect((within(lead).getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(within(lead).getByRole("button", { name: "Allow" }))
+  })
+
+  test("a replaced request clears the row's draft, while the same request refused keeps it for the retry", async () => {
+    const questions = [
+      { id: "scope", kind: "select" as const, title: "Which scope?", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] },
+      { id: "why", kind: "text" as const, title: "Why?" },
+    ]
+    const first = asking("w-swap", "Swap it", "First", { requestId: "r50", kind: "questions", questions })
+    const second = asking("w-swap", "Swap it", "Second", { requestId: "r51", kind: "questions", questions })
+    const a = answering()
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([first])} sessions={[first]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const leadOf = () => rowOf(view, "Swap it").querySelector("[data-hand-lead]") as HTMLElement
+    fireEvent.click(within(leadOf()).getByRole("radio", { name: "A" }))
+    fireEvent.input(within(leadOf()).getByRole("textbox", { name: "Why?" }), { target: { value: "because" } })
+    /* A different request replaces it: the old entries do not ride along. */
+    view.rerender(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([second])} sessions={[second]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect((within(leadOf()).getByRole("radio", { name: "A" }) as HTMLInputElement).checked).toBe(false))
+    expect((within(leadOf()).getByRole("textbox", { name: "Why?" }) as HTMLInputElement).value).toBe("")
+    expect((within(leadOf()).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
+    /* The same request refused keeps every entry for the retry. */
+    const b = answering("the daemon said no")
+    view.rerender(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([first])} sessions={[first]} frame={null} dispatch={b.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    fireEvent.click(within(leadOf()).getByRole("radio", { name: "A" }))
+    fireEvent.input(within(leadOf()).getByRole("textbox", { name: "Why?" }), { target: { value: "kept" } })
+    fireEvent.click(within(leadOf()).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(b.calls).toHaveLength(1))
+    await act(async () => b.release())
+    await waitFor(() => expect((within(leadOf()).getByRole("radio", { name: "A" }) as HTMLInputElement).checked).toBe(true))
+    expect((within(leadOf()).getByRole("textbox", { name: "Why?" }) as HTMLInputElement).value).toBe("kept")
+  })
+
+  test("an answer in flight when its request is replaced lands on nobody: the replacement stays answerable and no follow-through is recorded", async () => {
+    const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }]
+    const first = asking("w-stale", "Stale lane", "First?", { requestId: "r60", kind: "select", options })
+    const second = asking("w-stale", "Stale lane", "Second?", { requestId: "r61", kind: "select", options })
+    const a = answering()
+    /* This renderer follows a session's next address only after it answered
+       there; a stale answer must not count as one. */
+    const followsAfterAnswer = (requestId: string) => askFollowThrough.addressToFollow("w-stale", { requestId, open: "https://follow.example.test" })
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([first])} sessions={[first]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const press = () => within(rowOf(view, "Stale lane").querySelector("[data-hand-lead]") as HTMLElement).getByRole("button", { name: "A" }) as HTMLButtonElement
+    fireEvent.click(press())
+    await waitFor(() => expect(a.calls).toHaveLength(1))
+    expect(a.calls[0]).toMatchObject({ requestId: "r60" })
+    view.rerender(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([second])} sessions={[second]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    await act(async () => a.release())
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(press().disabled).toBe(false)
+    expect(followsAfterAnswer("probe-stale")).toBeUndefined()
+    fireEvent.click(press())
+    await waitFor(() => expect(a.calls).toHaveLength(2))
+    expect(a.calls[1]).toMatchObject({ requestId: "r61" })
+    /* The replacement's own answer does count: this renderer follows the
+       next address once. */
+    await act(async () => a.release())
+    await waitFor(() => expect(followsAfterAnswer("probe-answered")).toBe("https://follow.example.test"))
+  })
+
+  test("a pending secret answer replaced before it is refused leaks no secret and shows no stale refusal, while the replacement's own refusal still surfaces", async () => {
+    const first = asking("w-stale-secret", "Stale secret", "Sign in", { requestId: "r62", kind: "secret", open: "https://accounts.example.test/auth" })
+    const second = asking("w-stale-secret", "Stale secret", "Second?", { requestId: "r63", kind: "select", options: [{ value: "a", label: "A" }] })
+    const a = answering("the daemon said no")
+    const followsAfterAnswer = (requestId: string) => askFollowThrough.addressToFollow("w-stale-secret", { requestId, open: "https://follow.example.test" })
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([first])} sessions={[first]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const leadOf = () => rowOf(view, "Stale secret").querySelector("[data-hand-lead]") as HTMLElement
+    const field = leadOf().querySelector("input[type=password]") as HTMLInputElement
+    fireEvent.input(field, { target: { value: "S3CR3T" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(a.calls).toHaveLength(1))
+    expect(a.calls[0]).toMatchObject({ requestId: "r62", answer: { kind: "text", text: "S3CR3T" } })
+    view.rerender(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([second])} sessions={[second]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    await act(async () => a.release())
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(view.container.textContent).not.toContain("S3CR3T")
+    expect(followsAfterAnswer("probe-stale-secret")).toBeUndefined()
+    const press = within(leadOf()).getByRole("button", { name: "A" }) as HTMLButtonElement
+    expect(press.disabled).toBe(false)
+    fireEvent.click(press)
+    await waitFor(() => expect(a.calls).toHaveLength(2))
+    await act(async () => a.release())
+    const banner = await view.findByRole("alert")
+    expect(banner.textContent).toContain("Stale secret: the daemon said no")
+    expect(banner.textContent).not.toContain("S3CR3T")
+  })
+
+  test("a permission ask: the program's own verdicts, in its order — three of them, the refusal first — each named as the glance printed it; never a cancel, never a yes or no of Tend's", async () => {
+    const verdicts = [
+      { value: "refuse", label: "Refuse" },
+      { value: "permit", label: "Permit" },
+      { value: "permit-always", label: "Permit this, and every request like it, without asking again" },
+    ]
+    const asks = asking("w-perm", "Assess Bun 1.4.2 Upgrade Risks", "Wants to run bun install --frozen-lockfile in the clone", { requestId: "r7", kind: "permission", options: verdicts })
+    const a = answering()
+    const view = render(
+      <TipDelayContext.Provider value={0}>
+        <TendViewProvider runtime={runtime}>
+          <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+        </TendViewProvider>
+      </TipDelayContext.Provider>,
+    )
+    const lead = rowOf(view, "Assess Bun 1.4.2 Upgrade Risks").querySelector("[data-hand-lead]") as HTMLElement
+    const presses = within(lead).getAllByRole("button")
+    expect(presses.map((press) => press.textContent)).toEqual(["Refuse", "Permit", "Permit this, an…"])
+    await act(async () => {
+      fireEvent.pointerEnter(presses[2]!, { pointerType: "mouse" })
+      fireEvent.mouseEnter(presses[2]!)
+      fireEvent.mouseMove(presses[2]!)
+    })
+    expect([...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)).toContain(verdicts[2]!.label)
+    const third = () => within(lead).getByRole("button", { name: "Permit this, an…" })
+    fireEvent.click(third())
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r7", answer: { kind: "choice", value: verdicts[2]!.value } }]))
+    await act(async () => a.release())
+    /* Answered once: another verdict does not wake for the same request —
+       the daemon would only say it is no longer pending. */
+    await waitFor(() => expect(third().getAttribute("aria-busy")).not.toBe("true"))
+    expect((within(lead).getByRole("button", { name: "Refuse" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(lead).getByRole("button", { name: "Refuse" }))
     expect(a.calls).toHaveLength(1)
+    /* A glance with no verdicts (an older daemon's) sends the person to the
+       desk rather than guess at a yes or a no. */
+    const bare = asking("w-bare", "Bare permission", "Run it?", { requestId: "r8", kind: "permission" })
+    view.rerender(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([bare])} sessions={[bare]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const bareLead = rowOf(view, "Bare permission").querySelector("[data-hand-lead]") as HTMLElement
+    expect(within(bareLead).getAllByRole("button").map((press) => press.textContent || press.getAttribute("aria-label"))).toEqual(["More options"])
   })
 
   test("an ask on the record (lib/asks): a resting Worker that asked Brian wears the amber dot and `Asks you`, the question is line two and Yes · No answer the ask's own id; a wait on a ticket wears no dot and still takes a paste", async () => {
@@ -1199,7 +1443,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     const lead = row.querySelector("[data-hand-lead]") as HTMLElement
     expect(within(lead).getAllByRole("button").map((press) => press.textContent)).toEqual(["Yes", "No"])
     fireEvent.click(within(lead).getByRole("button", { name: "Yes" }))
-    await waitFor(() => expect(a.calls).toEqual([{ sessionId: resting.id, requestId: "ask:split", value: "Yes" }]))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: resting.id, requestId: "ask:split", answer: { kind: "choice", value: "Yes" } }]))
     await act(async () => a.release())
     /* The wait: the place in the word, no attention, a reply field for Brian's paste. */
     const wait = rowOf(view, "Export builder")
@@ -1211,7 +1455,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   test("a secret ask: Allow here, then the next ask's address opens here once and a masked field answers it — the words never print", async () => {
     const opened: string[] = []
     const doorway: TendViewRuntime = { ...runtime, openExternal: (href) => { opened.push(href); return true } }
-    const permission = asking("w-gcloud", "Read the staging bucket", "Sign in to Google Cloud? gcloud auth login", { requestId: "r10", kind: "permission" })
+    const permission = asking("w-gcloud", "Read the staging bucket", "Sign in to Google Cloud? gcloud auth login", { requestId: "r10", kind: "permission", options: [{ value: "permit-once", label: "Allow once" }, { value: "deny", label: "Deny" }] })
     const a = answering()
     const view = render(
       <TendViewProvider runtime={doorway}>
@@ -1219,8 +1463,8 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
       </TendViewProvider>,
     )
     const row = () => rowOf(view, "Read the staging bucket")
-    fireEvent.click(within(row()).getByRole("button", { name: "Allow" }))
-    await waitFor(() => expect(a.calls).toEqual([{ sessionId: permission.id, requestId: "r10", confirmed: true }]))
+    fireEvent.click(within(row()).getByRole("button", { name: "Allow once" }))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: permission.id, requestId: "r10", answer: { kind: "choice", value: "permit-once" } }]))
     await act(async () => a.release())
     expect(opened).toEqual([])
     /* The glance carries the secret with its address: opened once, here. */
@@ -1237,7 +1481,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(field.autocomplete).toBe("off")
     fireEvent.input(field, { target: { value: "4/0AX-code" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(a.calls[1]).toEqual({ sessionId: secret.id, requestId: "r11", value: "4/0AX-code" }))
+    await waitFor(() => expect(a.calls[1]).toEqual({ sessionId: secret.id, requestId: "r11", answer: { kind: "text", text: "4/0AX-code" } }))
     await act(async () => a.release())
     await waitFor(() => expect(field.value).toBe(""))
     expect(row().textContent).not.toContain("4/0AX-code")
@@ -1293,7 +1537,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     fireEvent.input(field, { target: { value: "Keep the guard fail-closed.\nPort only the two scripts." } })
     expect(reply.lastElementChild?.textContent).toBe("⇧⏎ newline · ⏎ send · esc clears")
     fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r3", value: "Keep the guard fail-closed.\nPort only the two scripts." }]))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r3", answer: { kind: "text", text: "Keep the guard fail-closed.\nPort only the two scripts." } }]))
     expect(field.disabled).toBe(true)
     await act(async () => a.release())
     await waitFor(() => expect(field.value).toBe(""))
@@ -1324,7 +1568,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
 
   test("a needs row without a dialog keeps Answer, the desk; the phone's one line says the ask where the state word stood and the tap opens the desk", () => {
     const wrote = { ...session("w-wrote", "Grooming"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: new Date(Date.now() - 3_600_000).toISOString() }
-    const asks = asking("w-phone", "Previews V2", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: ["dashboard-only", "shared"] })
+    const asks = asking("w-phone", "Previews V2", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: [{ value: "dashboard", label: "dashboard-only" }, { value: "shared", label: "shared" }] })
     const opened: Array<{ key: string; how: string | undefined }> = []
     const view = render(
       <TendViewProvider runtime={runtime}>

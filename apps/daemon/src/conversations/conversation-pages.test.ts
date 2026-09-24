@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { textFingerprint } from "../../../../packages/protocol/src/conversation-pages"
+import type { ConversationItem } from "../../../../packages/tend/src/index"
 import { createConversationPager } from "./conversation-pages"
-import { initialConversationState } from "./conversation-state"
+import { initialConversationState, withItems, type ConversationRow } from "./conversation-state"
 
-const state = (count: number) => ({ ...initialConversationState(1), messages: Array.from({ length: count }, (_, n) => ({ role: "user", content: `row ${n}` })), messageEntryIds: Array.from({ length: count }, (_, n) => `id-${n}`) })
+const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
+const rowsOf = (items: readonly ConversationItem[], cursors = true): ConversationRow[] =>
+  items.map((item, n) => (cursors ? { item, cursor: `id-${n}` } : { item }))
+const state = (count: number) => withItems(initialConversationState(1), rowsOf(Array.from({ length: count }, (_, n) => user(`row ${n}`))))
+const withRows = (base: ReturnType<typeof state>, items: readonly ConversationItem[]) => withItems(base, rowsOf(items))
+
 describe("bounded conversation pages", () => {
   test("pages beyond 500 rows without gaps and keeps cursors on append", () => {
     const pager = createConversationPager(); const source = state(650)
@@ -14,33 +20,40 @@ describe("bounded conversation pages", () => {
     expect((pager.read("s", state(651), { read: "older", cursor: recent.page.before! }) as typeof page).page.end).toBe(640)
   })
   test("retains a provisional key on adoption and invalidates rewrites", () => {
-    const pager = createConversationPager(); const source = state(2); source.messageEntryIds[1] = null as never
-    const first = pager.snapshot("s", source); const adopted = pager.snapshot("s", state(2))
+    const pager = createConversationPager()
+    const provisional = withItems(initialConversationState(1), [{ item: user("row 0"), cursor: "id-0" }, { item: user("row 1") }])
+    const first = pager.snapshot("s", provisional); const adopted = pager.snapshot("s", state(2))
     expect(adopted.page.entries[1]!.key).toBe(first.page.entries[1]!.key)
-    const changed = state(2); changed.messages[0]!.content = "rewrite"
+    const changed = withRows(state(2), [user("rewrite"), user("row 1")])
     expect(pager.snapshot("s", changed).page.timeline.generation).toBeGreaterThan(first.page.timeline.generation)
   })
-  test("unknown huge JSON is deferred and recovered exactly in bounded segments", () => {
-    const pager = createConversationPager(); const source = state(1); source.messages = [{ alien: "😀".repeat(400000) }] as never
+  test("an alien huge detail is deferred and the item recovered exactly in bounded segments", () => {
+    const pager = createConversationPager()
+    const alien: ConversationItem = { role: "note", parts: [{ kind: "note", text: "strange" }], detail: { alien: "😀".repeat(400000) } }
+    const source = withRows(state(1), [alien])
     const page = pager.snapshot("s", source); expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512 * 1024)
+    expect(page.items[0]!.item.detail).toBeUndefined()
     const id = page.page.entries[0]!.content!.id; const pieces: Buffer[] = []; let offset: number | null = 0
     while (offset !== null) { const answer = pager.read("s", source, { read: "content", contentId: id, offset }); if (!("kind" in answer)) throw Error(); pieces.push(Buffer.from(answer.data, "base64")); expect(pieces.at(-1)!.length).toBeLessThanOrEqual(65536); offset = answer.nextOffset }
-    expect(JSON.parse(Buffer.concat(pieces).toString())).toEqual(source.messages[0])
+    expect(JSON.parse(Buffer.concat(pieces).toString())).toEqual(alien)
     pager.forget("s"); expect(() => pager.read("s", source, { read: "content", contentId: id })).toThrow()
   })
   test("an oversized tool result still reads by its head, under the call that made it", () => {
-    const pager = createConversationPager(); const source = state(1)
+    const pager = createConversationPager()
     const body = Array.from({ length: 5000 }, (_, n) => `line ${n}`).join("\n")
-    source.messages = [{ role: "toolResult", toolCallId: "call-1", isError: false, content: [{ type: "text", text: body }], details: { diff: "x".repeat(20000) } }] as never
+    const result: ConversationItem = { role: "tool", parts: [{ kind: "tool", callId: "call-1", name: "bash", state: "done", output: body, detail: { diff: "x".repeat(20000) } }] }
+    const source = withRows(state(1), [result])
     const page = pager.snapshot("s", source)
-    const shown = page.messages[0] as { role: string; toolCallId: string; deferred: boolean; content: { text: string }[]; omitted: { bytes: number; lines: number }; details?: unknown }
+    const shown = page.items[0]!
+    const part = shown.item.parts[0]!
+    if (part.kind !== "tool") throw new Error("a tool part")
     // Folding identity survives: the renderer still knows whose result this is.
-    expect(shown.role).toBe("toolResult"); expect(shown.toolCallId).toBe("call-1"); expect(shown.deferred).toBe(true)
-    expect(shown.content[0]!.text.startsWith("line 0\nline 1\n")).toBe(true)
-    expect(shown.content[0]!.text.endsWith("\n")).toBe(false)
-    expect(shown.details).toBeUndefined()
-    expect(shown.omitted.lines).toBeGreaterThan(4000)
-    expect(shown.omitted.bytes).toBeGreaterThan(20000)
+    expect(shown.item.role).toBe("tool"); expect(part.callId).toBe("call-1"); expect(shown.preview).toBeDefined()
+    expect(part.output!.startsWith("line 0\nline 1\n")).toBe(true)
+    expect(part.output!.endsWith("\n")).toBe(false)
+    expect(part.detail).toBeUndefined()
+    expect(shown.preview!.omitted!.lines).toBeGreaterThan(4000)
+    expect(shown.preview!.omitted!.bytes).toBeGreaterThan(20000)
     expect(Buffer.byteLength(JSON.stringify(shown))).toBeLessThanOrEqual(8 * 1024)
     // And the remainder is reachable, exactly, from the entry's own reference.
     const id = page.page.entries[0]!.content!.id
@@ -48,70 +61,66 @@ describe("bounded conversation pages", () => {
     if (!("kind" in answer)) throw Error()
     expect(Buffer.from(answer.data, "base64").toString()).toContain("line 0")
   })
-  test("an assistant's words spend the head budget before its thinking does", () => {
-    const pager = createConversationPager(); const source = state(1)
+  test("an agent's words spend the head budget before its thinking does", () => {
+    const pager = createConversationPager()
     const answer = Array.from({ length: 60 }, (_, n) => `answer line ${n}`).join("\n")
-    source.messages = [{ role: "assistant", content: [
-      { type: "thinking", thinking: "deliberation ".repeat(800) },
-      { type: "text", text: answer },
-    ] }] as never
-    const shown = pager.snapshot("s", source).messages[0] as { deferred: boolean; content: Array<{ type: string; text?: string; thinking?: string }> }
-    expect(shown.deferred).toBe(true)
-    expect(shown.content[1]!.text).toBe(answer)
-    expect(shown.content[0]!.thinking!.length).toBeLessThan(800 * 13)
+    const source = withRows(state(1), [{ role: "agent", parts: [
+      { kind: "thinking", text: "deliberation ".repeat(800) },
+      { kind: "text", text: answer },
+    ] }])
+    const shown = pager.snapshot("s", source).items[0]!
+    expect(shown.preview).toBeDefined()
+    expect(shown.item.parts[1]).toEqual({ kind: "text", text: answer })
+    const thinking = shown.item.parts[0]!
+    expect(thinking.kind === "thinking" && thinking.text.length).toBeLessThan(800 * 13)
   })
   test("an image's bytes step aside so the words beside it still read", () => {
-    const pager = createConversationPager(); const source = state(1)
+    const pager = createConversationPager()
     const words = "Inspect this screenshot."
-    source.messages = [{ role: "user", content: [
-      { type: "text", text: words },
-      { type: "image", mimeType: "image/png", data: "A".repeat(12000) },
-    ] }] as never
+    const source = withRows(state(1), [{
+      role: "user",
+      parts: [{ kind: "text", text: words }, { kind: "image", mimeType: "image/png" }],
+      detail: { content: [{ type: "text", text: words }, { type: "image", mimeType: "image/png", data: "A".repeat(12000) }] },
+    }])
     const page = pager.snapshot("s", source)
-    const shown = page.messages[0] as { role: string; deferred: boolean; fingerprint: string; content: Array<{ type: string; text?: string; data?: string }> }
-    expect(shown.role).toBe("user")
+    const shown = page.items[0]!
+    expect(shown.item.role).toBe("user")
     // The author's words survive whole; the payload does not.
-    expect(shown.content[0]!.text).toBe(words)
-    expect(shown.content[1]!.type).toBe("image")
-    expect(shown.content[1]!.data).toBeUndefined()
+    expect(shown.item.parts[0]).toEqual({ kind: "text", text: words })
+    expect(shown.item.parts[1]).toEqual({ kind: "image", mimeType: "image/png" })
+    expect(shown.item.detail).toBeUndefined()
     expect(Buffer.byteLength(JSON.stringify(shown))).toBeLessThanOrEqual(8 * 1024)
     // And the witness names the whole payload's words, so a pending send
     // is still claimed by exactly this message.
-    expect(shown.fingerprint).toBe(textFingerprint(words))
+    expect(shown.preview!.fingerprint).toBe(textFingerprint(words))
   })
   test("an oversized progress event is shaped, and only an unshapeable one interrupts", () => {
     const pager = createConversationPager()
     const body = "z".repeat(200000)
-    const shaped = pager.progress({ type: "message_end", message: { role: "toolResult", toolCallId: "call-2", content: [{ type: "text", text: body }] } }) as { type: string; message: { toolCallId: string; deferred: boolean; content: { text: string }[] } }
-    expect(shaped.type).toBe("message_end")
-    expect(shaped.message.toolCallId).toBe("call-2")
-    expect(shaped.message.deferred).toBe(true)
-    expect(shaped.message.content[0]!.text.length).toBeGreaterThan(1000)
+    const shaped = pager.progress({ kind: "item", item: { role: "tool", parts: [{ kind: "tool", callId: "call-2", name: "read", state: "done", output: body }] } })
+    if (shaped.kind !== "item") throw new Error("an item")
+    const part = shaped.item.parts[0]!
+    expect(part.kind === "tool" && part.callId).toBe("call-2")
+    expect(shaped.preview!.omitted!.bytes).toBeGreaterThan(100000)
+    expect(part.kind === "tool" && part.output!.length).toBeGreaterThan(1000)
     expect(Buffer.byteLength(JSON.stringify(shaped))).toBeLessThanOrEqual(8 * 1024)
-    expect(pager.progress({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: body } }))
-      .toMatchObject({ type: "tend_progress_interrupted" })
-    // A small delta beside a redundant accumulated message keeps the delta.
-    const beside = pager.progress({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "hi" }, message: { role: "assistant", content: [{ type: "text", text: body }] } }) as { assistantMessageEvent: { delta: string } }
-    expect(beside.assistantMessageEvent.delta).toBe("hi")
-    const small = { type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "hi" } }
+    expect(pager.progress({ kind: "delta", delta: { part: 0, op: "append", text: body } })).toMatchObject({ kind: "interrupted" })
+    const small = { kind: "delta" as const, delta: { part: 0, op: "append" as const, text: "hi" } }
     expect(pager.progress(small)).toBe(small)
-    const widgetPaint = { type: "extension_ui_request", method: "setWidget" }
-    /* Accepted and refused large values have the same harmless paint. The
-       authoritative snapshot alone carries widget identity and content. */
-    expect(pager.progress({ type: "extension_ui_request", method: "setWidget", widgetKey: "accepted", widgetLines: ["x".repeat(60 * 1024)] }))
-      .toEqual(widgetPaint)
-    expect(pager.progress({ type: "extension_ui_request", method: "setWidget", widgetKey: "refused", widgetLines: ["x".repeat(70 * 1024)] }))
-      .toEqual(widgetPaint)
-    expect(Buffer.byteLength(JSON.stringify(widgetPaint))).toBeLessThanOrEqual(8 * 1024)
+    /* An ask past the budget sheds the program's own request object: the
+       card is built from the ask alone, and the daemon keeps the detail. */
+    const asked = pager.progress({ kind: "request", ask: { requestId: "r", kind: "permission", options: [{ value: "y", label: "Yes" }], detail: { diff: body } } })
+    expect(asked).toEqual({ kind: "request", ask: { requestId: "r", kind: "permission", options: [{ value: "y", label: "Yes" }] } })
   })
   test("huge turns and controls remain bounded and every cursor advances", () => {
-    const pager = createConversationPager(); const source = state(2000); source.messages = source.messages.map(m => ({ ...m, role: "assistant", content: "x".repeat(4000) })); source.draft = "x".repeat(1000000)
+    const pager = createConversationPager()
+    const source = { ...withRows(state(2000), Array.from({ length: 2000 }, () => ({ role: "agent" as const, parts: [{ kind: "text" as const, text: "x".repeat(4000) }] }))), draft: "x".repeat(1000000) }
     const page = pager.snapshot("s", source); expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512 * 1024); expect(page.page.details?.some(d => d.field === "draft")).toBe(true)
     const older = pager.read("s", source, { read: "older", cursor: page.page.before! }); expect("page" in older && older.page.end === page.page.start).toBe(true)
   })
   test("defers the complete widget control value and invalidates its detail after replacement", () => {
-    const pager = createConversationPager({ incarnation: "widgets" }); const source = state(0)
-    source.widgets = [{ key: "long", placement: "aboveEditor", lines: ["😀".repeat(40000)] }]
+    const pager = createConversationPager({ incarnation: "widgets" })
+    const source = { ...state(0), widgets: [{ key: "long", placement: "aboveEditor" as const, lines: ["😀".repeat(40000)] }] }
     const page = pager.snapshot("s", source)
     expect(page.widgets).toEqual([])
     const reference = page.page.details?.find(detail => detail.field === "widgets")?.content
@@ -157,20 +166,20 @@ test("ordinary large drafts remain complete while huge indexes refuse before all
 
 test("provider JSON property order does not replace the timeline", () => {
   const pager = createConversationPager()
-  const first = { ...state(1), messages: [{ role: "user", content: "hello", extra: { a: 1, b: 2 } }] }
-  const next = { ...first, messages: [{ extra: { b: 2, a: 1 }, content: "hello", role: "user" }] }
+  const first = withRows(state(1), [{ role: "user", parts: [{ kind: "text", text: "hello" }], detail: { a: 1, b: 2 } }])
+  const next = withRows(state(1), [{ parts: [{ kind: "text", text: "hello" }], detail: { b: 2, a: 1 }, role: "user" }])
   expect(pager.snapshot("s", next).page.timeline).toEqual(pager.snapshot("s", first).page.timeline)
 })
 
 test("content segments remain consistent across semantically identical provider reserialization", () => {
   const pager = createConversationPager()
-  const message = { role: "user", content: "a".repeat(90000), extra: "tail" }
-  const source = { ...state(1), messages: [message] }
+  const item: ConversationItem = { role: "user", parts: [{ kind: "text", text: "a".repeat(90000) }], detail: { extra: "tail" } }
+  const source = withRows(state(1), [item])
   const reference = pager.snapshot("s", source).page.entries[0]!.content!
   const first = pager.read("s", source, { read: "content", contentId: reference.id })
   if (!("kind" in first)) throw Error()
-  const reordered = { ...source, messages: [{ extra: message.extra, content: message.content, role: message.role }] }
+  const reordered = withRows(state(1), [{ detail: item.detail, parts: item.parts, role: item.role }])
   const second = pager.read("s", reordered, { read: "content", contentId: reference.id, offset: first.nextOffset! })
   if (!("kind" in second)) throw Error()
-  expect(JSON.parse(Buffer.concat([Buffer.from(first.data, "base64"), Buffer.from(second.data, "base64")]).toString())).toEqual(message)
+  expect(JSON.parse(Buffer.concat([Buffer.from(first.data, "base64"), Buffer.from(second.data, "base64")]).toString())).toEqual(item)
 })

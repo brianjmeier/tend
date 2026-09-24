@@ -57,7 +57,7 @@ const fakeTend = (shapes: BoardShape[], requests: unknown) => {
 			move: async (id: string, contextId: string) => { calls.push({ verb: "move", input: { id, contextId } }); },
 			send: async (input: unknown) => { calls.push({ verb: "send", input }); },
 			archive: async (id: string) => { calls.push({ verb: "archive", input: { id } }); },
-			transcript: async () => ({ items: [], model: { provider: "anthropic", id: "claude-opus-5", name: "Opus 5" }, thinkingLevel: "medium", revision: 3 }),
+			transcript: async () => ({ items: [], program: { settings: [{ id: "model", value: "anthropic/claude-opus-5" }, { id: "effort", value: "medium" }] }, revision: 3 }),
 		},
 		stations: {
 			host: async (input: unknown) => { activations.push(input); return { contextId: (input as { expectedContextId: string }).expectedContextId, fingerprint: `fp-${activations.length}`, revision: activations.length }; },
@@ -241,8 +241,8 @@ test("enter records what the session wore and its revision, wears the node's mod
 		model: "litellm/openai/us/gpt-5.6-sol", thinkingLevel: "high", catalogue: ["next", "leave", "report", "hand", "delegate", "requestTunnel", "releaseTunnel"],
 	});
 	expect(f.calls).toEqual([
-		{ verb: "configure", input: { id: OWNER, model: { provider: "litellm", modelId: "openai/us/gpt-5.6-sol" } } },
-		{ verb: "configure", input: { id: OWNER, thinkingLevel: "high" } },
+		{ verb: "configure", input: { id: OWNER, setting: "model", value: "litellm/openai/us/gpt-5.6-sol" } },
+		{ verb: "configure", input: { id: OWNER, setting: "effort", value: "high" } },
 		{ verb: "move", input: { id: OWNER, contextId: nodeContextId(OWNER, "research") } },
 	]);
 	const research = (await f.records.read(OWNER))!.nodes[0]!;
@@ -268,7 +268,7 @@ test("enter records what the session wore and its revision, wears the node's mod
 	f.calls.splice(0);
 	await expect(f.actions.enter.run(f.tend, { node: "research" } as never, home(OWNER, SUB))).rejects.toThrow("same machine");
 	expect(f.calls.map((call) => call.verb)).toEqual(["configure", "configure", "configure", "configure"]);
-	expect(f.calls[2]).toEqual({ verb: "configure", input: { id: OWNER, model: { provider: "anthropic", modelId: "claude-opus-5" } } });
+	expect(f.calls[2]).toEqual({ verb: "configure", input: { id: OWNER, setting: "model", value: "anthropic/claude-opus-5" } });
 	expect((await f.records.read(OWNER))!.nodes[0]!.passed).toEqual([]);
 	f.tend.sessions.move = move;
 });

@@ -136,11 +136,11 @@ export const decodeAsk = (value: unknown): Ask => {
 /** A confirm stands on the row as a Yes/No select: the kit's permission shape says Allow · Deny, which reads wrong for "Should I split this?". */
 export const CONFIRM_OPTIONS: readonly string[] = ["Yes", "No"];
 
-/** The ask as the row answers it (`AskAnswer`): the record's id is the request an answer names. */
+/** The ask as the row answers it (`AskAnswer`): the record's id is the request an answer names. The record's option is one string, so it is both the exact value an answer names and the label the row prints. */
 export const shapeOf = (ask: Pick<Ask, "id" | "kind" | "options">): ConversationAsk => {
 	if (ask.kind === "text") return { requestId: ask.id, kind: "text" };
-	if (ask.kind === "confirm") return { requestId: ask.id, kind: "select", options: [...CONFIRM_OPTIONS] };
-	return { requestId: ask.id, kind: "select", options: [...ask.options] };
+	if (ask.kind === "confirm") return { requestId: ask.id, kind: "select", options: CONFIRM_OPTIONS.map((option) => ({ value: option, label: option })) };
+	return { requestId: ask.id, kind: "select", options: ask.options.map((option) => ({ value: option, label: option })) };
 };
 
 /** The row's answer, in the daemon's one shape. */

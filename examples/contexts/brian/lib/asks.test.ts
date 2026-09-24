@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { ActionProps, Tend } from "tend";
 
 import { answerText, confirmedAsk, decodeAsk, requestIdOf, responseOf, shapeOf, shortDigest, wordsOf, type Ask } from "./asks";
-import { askActions, responseIn, settleAndDeliver, type AnswerInput, type AskInput } from "./asks-actions";
+import { answerIn, askActions, responseIn, settleAndDeliver, type AnswerInput, type AskInput } from "./asks-actions";
 import { asksRecord } from "./asks-record";
 import { rowAskOf } from "./asks-rows";
 
@@ -69,8 +69,8 @@ describe("what the record says → what the row reads", () => {
 	});
 
 	test("a confirm stands on the row as a Yes/No select, a select as its options, text as a reply; the record's id is the request the answer names", () => {
-		expect(shapeOf(ask())).toEqual({ requestId: "ask:1", kind: "select", options: ["Yes", "No"] });
-		expect(shapeOf(ask({ kind: "select", options: ["Squash", "Rebase"] }))).toEqual({ requestId: "ask:1", kind: "select", options: ["Squash", "Rebase"] });
+		expect(shapeOf(ask())).toEqual({ requestId: "ask:1", kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] });
+		expect(shapeOf(ask({ kind: "select", options: ["Squash", "Rebase"] }))).toEqual({ requestId: "ask:1", kind: "select", options: [{ value: "Squash", label: "Squash" }, { value: "Rebase", label: "Rebase" }] });
 		expect(shapeOf(ask({ kind: "text" }))).toEqual({ requestId: "ask:1", kind: "text" });
 		/* The row's Yes press records `confirmed`, a select's press must be one of its options, and words answer a text ask. */
 		expect(responseOf(ask(), { value: "Yes" })).toEqual({ value: null, confirmed: true });
@@ -150,13 +150,13 @@ describe("the verbs", () => {
 	const world = (unreachable: readonly string[] = []) => {
 		const record1 = record();
 		const mail = mailbox(unreachable);
-		const responded: { id: string; requestId: string; response: unknown }[] = [];
+		const responded: { id: string; requestId: string; answer: unknown }[] = [];
 		const posted: { id: string; text: string }[] = [];
-		const tend = { sessions: { send: mail.send, respond: async (input: { id: string; requestId: string; response: unknown }) => { responded.push(input); } } } as unknown as Tend<unknown, unknown>;
+		const tend = { sessions: { send: mail.send, respond: async (input: { id: string; requestId: string; answer: unknown }) => { responded.push(input); } } } as unknown as Tend<unknown, unknown>;
 		const actions = askActions<unknown, unknown>({
 			record: record1,
 			adapters: { ticket: { deliver: async (asked, words) => { posted.push({ id: (asked.to as { id: string }).id, text: `Question from ${words.asker}: ${asked.question}` }); } } },
-			otherwise: async (handle, input) => { await handle.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseIn(input) }); return {}; },
+			otherwise: async (handle, input) => { await handle.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) }); return {}; },
 			now: clock,
 		});
 		const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], caller });
@@ -174,8 +174,8 @@ describe("the verbs", () => {
 		expect(asked.words).toContain("End your turn");
 		const standing = w.record.find(asked.id)!;
 		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
-		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: ["Yes", "No"] } });
-		await w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Yes" });
+		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] } });
+		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } });
 		expect(w.mail.sent).toEqual([{ id: "sess-builder", body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
 		expect(w.record.openAsks()).toEqual([]);
@@ -183,25 +183,51 @@ describe("the verbs", () => {
 		expect(w.responded).toEqual([]);
 	});
 
-	test("one answer verb: a request the record knows is answered on the record; any other is pi's dialog", async () => {
+	test("one answer verb: a request the record knows is answered on the record; any other is the program's dialog, answered through the common answer object", async () => {
 		const w = world();
-		await w.answer({ sessionId: "sess-builder", requestId: "req-7", confirmed: false });
-		expect(w.responded).toEqual([{ id: "sess-builder", requestId: "req-7", response: { confirmed: false } }]);
+		/* A program's verdicts are its own options, as the row printed them:
+		   nothing is Tend's yes or no, so `confirmed` names nothing there. */
+		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-7", confirmed: false })).rejects.toThrow("has no confirmed");
+		expect(w.responded).toEqual([]);
+		await w.answer({ sessionId: "sess-builder", requestId: "req-7", answer: { kind: "choice", value: "Deny" } });
+		expect(w.responded).toEqual([{ id: "sess-builder", requestId: "req-7", answer: { kind: "choice", value: "Deny" } }]);
+		/* A reply is text, a multiple select's picks are values, a group is one
+		   leaf per question, and a cancel is the dialog's own — never coerced
+		   into a choice, and never echoed into the record's mail. */
+		await w.answer({ sessionId: "sess-builder", requestId: "req-8", answer: { kind: "text", text: "words of my own" } });
+		await w.answer({ sessionId: "sess-builder", requestId: "req-9", answer: { kind: "choices", values: ["a", "b"] } });
+		await w.answer({ sessionId: "sess-builder", requestId: "req-10", answer: { kind: "answers", answers: [
+			{ questionId: "scope", answer: { kind: "choice", value: "shared" } },
+			{ questionId: "why", answer: { kind: "text", text: "because" } },
+		] } });
+		await w.answer({ sessionId: "sess-builder", requestId: "req-11", answer: { kind: "cancelled" } });
+		expect(w.responded.slice(1)).toEqual([
+			{ id: "sess-builder", requestId: "req-8", answer: { kind: "text", text: "words of my own" } },
+			{ id: "sess-builder", requestId: "req-9", answer: { kind: "choices", values: ["a", "b"] } },
+			{ id: "sess-builder", requestId: "req-10", answer: { kind: "answers", answers: [
+				{ questionId: "scope", answer: { kind: "choice", value: "shared" } },
+				{ questionId: "why", answer: { kind: "text", text: "because" } },
+			] } },
+			{ id: "sess-builder", requestId: "req-11", answer: { kind: "cancelled" } },
+		]);
 		expect(w.mail.sent).toEqual([]);
+		/* A leaf names exactly one shape and only its own field. */
+		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-12", answer: { kind: "answers", answers: [{ questionId: "scope", answer: { kind: "choice", value: "shared", text: "both" } }] } })).rejects.toThrow("exactly one of");
+		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-13" })).rejects.toThrow("Answer with");
 		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Squash or rebase?", kind: "select", options: ["Squash", "Rebase"] });
-		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Merge" })).rejects.toThrow("Squash, Rebase");
-		await w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Rebase" });
+		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Merge" } })).rejects.toThrow("Squash, Rebase");
+		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Rebase" } });
 		expect(w.mail.sent.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: Rebase"]);
 		/* The same answer pressed again returns quietly; a different one is refused with the accepted. */
-		await w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Rebase" });
-		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Squash" })).rejects.toThrow("already answered: Rebase");
+		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Rebase" } });
+		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Squash" } })).rejects.toThrow("already answered: Rebase");
 		expect(w.mail.sent).toHaveLength(1);
 	});
 
 	test("an asker that cannot be reached keeps the answer on the record with the reason, and the next press delivers it", async () => {
 		const w = world(["sess-builder"]);
 		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Keep the guard fail-closed?", kind: "text" });
-		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "Yes, fail closed." })).rejects.toThrow("recorded, but sess-builder could not be reached");
+		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "Yes, fail closed." } })).rejects.toThrow("recorded, but sess-builder could not be reached");
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ value: "Yes, fail closed.", deliveredAt: null, deliveryError: expect.stringContaining("not on the board") });
 		expect(w.record.openAsks()).toEqual([]);
 		const reachable = mailbox();
@@ -231,7 +257,35 @@ describe("the verbs", () => {
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "?", kind: "select", options: ["Only one"] })).rejects.toThrow("at least two options");
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "   " })).rejects.toThrow("between 1 and");
 		/* Brian's paste on the row is the fallback: the same answer path. */
-		await w.answer({ sessionId: "sess-builder", requestId: asked.id, value: "CSV, they said." });
+		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "CSV, they said." } });
 		expect(w.mail.sent.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: CSV, they said."]);
+	});
+
+	test("the common answer object is decoded exactly: one discriminator, only its own field, never a nested group or a leaf cancel", () => {
+		expect(answerIn({ answer: { kind: "choice", value: "a" } })).toEqual({ kind: "choice", value: "a" });
+		expect(answerIn({ answer: { kind: "choices", values: ["a", "b"] } })).toEqual({ kind: "choices", values: ["a", "b"] });
+		expect(answerIn({ answer: { kind: "text", text: "words" } })).toEqual({ kind: "text", text: "words" });
+		expect(answerIn({ answer: { kind: "cancelled" } })).toEqual({ kind: "cancelled" });
+		expect(answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "choice", value: "a" } }] } })).toEqual({ kind: "answers", answers: [{ questionId: "q", answer: { kind: "choice", value: "a" } }] });
+		/* The required field missing, a second shape's field riding along, an empty value or list. */
+		expect(() => answerIn({ answer: { kind: "choice" } })).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "choice", value: "a", text: "b" } })).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "choices", values: ["a"], value: "a" } })).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "text", text: "x", values: ["a"] } })).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "choice", value: "" } })).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "choices", values: [] } })).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "cancelled", value: "a" } })).toThrow("exactly one of");
+		/* A leaf is never a group and never a cancel; a group never doubles a question. */
+		expect(() => answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "cancelled" } }] } } as never)).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "answers", answers: [] } }] } } as never)).toThrow("exactly one of");
+		expect(() => answerIn({ answer: { kind: "answers", answers: [{ questionId: "q", answer: { kind: "choice", value: "a" } }, { questionId: "q", answer: { kind: "choice", value: "b" } }] } })).toThrow("more than once");
+		/* The program's dialog takes no confirmed of this context's. */
+		expect(() => answerIn({ confirmed: true })).toThrow("has no confirmed");
+		/* The record's own shape is unchanged: a choice or a reply, or its own confirmed. */
+		expect(responseIn({ answer: { kind: "choice", value: "Yes" } })).toEqual({ value: "Yes" });
+		expect(responseIn({ answer: { kind: "text", text: "words" } })).toEqual({ value: "words" });
+		expect(responseIn({ confirmed: false })).toEqual({ confirmed: false });
+		expect(() => responseIn({ answer: { kind: "choice", value: "Yes" }, confirmed: true })).toThrow("not both");
+		expect(() => responseIn({ answer: { kind: "choices", values: ["a"] } })).toThrow("takes one of its options or a reply");
 	});
 });

@@ -98,7 +98,29 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     visit(syntax)
     if (sourceSet.has(file)) graph.set(file, edges)
   }
-  // Runtime cycles make initialization order another hidden interface.
+  // SDK-03: the daemon's generic conversation code, the state document and the
+// protocol speak Tend's own conversation vocabulary; an agent program's
+// words — pi's frame types, commands and mode ids, Claude Code's control
+// protocol and stream events, Codex's app-server methods, and OpenCode's
+// Agent Client Protocol methods and updates — live in that
+// program's adapter (`packages/tend/src/pi-transport.ts`,
+// `packages/tend/src/claude-code-transport.ts`,
+// `packages/tend/src/codex-transport.ts`, and
+// `packages/tend/src/opencode-transport.ts`) and nowhere else.
+const PROGRAM_VOCABULARY = /\b(extension_ui_request|extension_ui_response|agent_settled|agent_start|message_update|message_end|tool_execution_start|tool_execution_update|tool_execution_end|get_entries|get_messages|get_session_stats|get_available_models|get_available_thinking_levels|set_thinking_level|set_model|compaction_start|compaction_end|steer|follow_up|steeringMessages|followUpMessages|assistantMessageEvent|toolcall_end|control_request|control_response|control_cancel_request|can_use_tool|set_permission_mode|compact_boundary|content_block_start|content_block_delta|content_block_stop|input_json_delta|stream_event|command_lifecycle|CLAUDE_CONFIG_DIR|thread\/start|thread\/resume|thread\/fork|thread\/read|thread\/compact\/start|turn\/start|turn\/steer|turn\/interrupt|turn\/started|turn\/completed|item\/started|item\/completed|item\/agentMessage\/delta|requestApproval|requestUserInput|serverRequest\/resolved|acceptForSession|CODEX_HOME|session\/prompt|session\/update|session\/load|session\/request_permission|session\/set_config_option|agent_message_chunk|agent_thought_chunk|user_message_chunk|tool_call_update|available_commands_update|config_option_update|usage_update|OPENCODE_CONFIG_CONTENT)\b/g
+const PROGRAM_FREE_ROOTS = ["apps/daemon/src/conversations/", "apps/daemon/src/state/", "packages/protocol/src/"]
+const PROGRAM_VOCABULARY_CARRIED = new Map<string, string>([])
+for (const file of sources) {
+  const name = relative(root, file)
+  if (!PROGRAM_FREE_ROOTS.some((prefix) => name.startsWith(prefix))) continue
+  const words = [...new Set([...(await readFile(file, "utf8")).matchAll(PROGRAM_VOCABULARY)].map((match) => match[1]!))]
+  if (words.length === 0) {
+    if (PROGRAM_VOCABULARY_CARRIED.has(name)) violations.push(`${name}: carries no agent program vocabulary any more; remove its allowance`)
+    continue
+  }
+  if (!PROGRAM_VOCABULARY_CARRIED.has(name)) violations.push(`${name}: names an agent program's vocabulary (${words.join(", ")}); a program's words belong in its transport adapter`)
+}
+// Runtime cycles make initialization order another hidden interface.
   const complete = new Set<string>(), active = new Set<string>(), trail: string[] = []
   const visitGraph = (file: string): void => {
     if (active.has(file)) {

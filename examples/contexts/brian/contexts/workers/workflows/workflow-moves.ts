@@ -6,13 +6,11 @@
 // inbox lines (workflow-inbox.ts).
 import { join } from "node:path";
 
-import type { ActionProps, ActionSection, Tend } from "tend";
+import type { ActionProps, ActionSection, ConversationTranscriptAnswer, Tend } from "tend";
 
 import { callerOf } from "../lib/caller";
-import { isString, opt } from "../lib/decode";
+import { opt } from "../lib/decode";
 import { messageOf, quietly } from "../lib/errors";
-import { parseModelRoute } from "../lib/model-route";
-import { modelName } from "../lib/worker-diagnostics";
 import type { WorkspaceChoice } from "../lib/worker-delegation";
 import type { RosterEntry, WorkerRole, WorkerWorkspace } from "../lib/worker-roster";
 import { enterInput, type EnterInput } from "./workflow-action-inputs";
@@ -31,24 +29,30 @@ type Standing = { readonly sessions: readonly { readonly id: string; readonly co
 
 const revisionOf = (ctx: Standing, id: string): number => ctx.sessions.find((session) => session.id === id)?.conversation?.revision ?? 0;
 
-const wear = async (tend: Tend<unknown, unknown>, id: string, worn: Worn): Promise<void> => {
-	if (worn.model !== undefined) {
-		const route = parseModelRoute(worn.model);
-		if (route === undefined) throw new Error(`"${worn.model}" is not a provider/model route.`);
-		await tend.sessions.configure({ id, model: route });
+/** The value a program declared for a reserved setting id, when it is a string. */
+const settingValueOf = (settings: readonly unknown[], id: string): string | undefined => {
+	for (const setting of settings) {
+		const record = setting as { readonly id?: unknown; readonly value?: unknown };
+		if (record.id === id && typeof record.value === "string") return record.value;
 	}
-	if (worn.thinkingLevel !== undefined) await tend.sessions.configure({ id, thinkingLevel: worn.thinkingLevel });
+	return undefined;
+};
+
+const wear = async (tend: Tend<unknown, unknown>, id: string, worn: Worn): Promise<void> => {
+	if (worn.model !== undefined) await tend.sessions.configure({ id, setting: "model", value: worn.model });
+	if (worn.thinkingLevel !== undefined) await tend.sessions.configure({ id, setting: "effort", value: worn.thinkingLevel });
 };
 
 /** What a conversation wears now, read off its transcript: the baseline `leave` restores. */
 const wornOf = async (tend: Tend<unknown, unknown>, id: string): Promise<Worn> => {
-	let answer: { model?: unknown; thinkingLevel?: string | null };
+	let answer: ConversationTranscriptAnswer;
 	try {
 		answer = await tend.sessions.transcript({ id });
 	} catch (error) {
 		throw new Error(`Only a conversation enters a node; "${id}" has no transcript: ${messageOf(error)}`);
 	}
-	return { ...opt("model", modelName(answer.model)), ...opt("thinkingLevel", isString(answer.thinkingLevel) ? answer.thinkingLevel : undefined) };
+	const settings = answer.program.settings;
+	return { ...opt("model", settingValueOf(settings, "model")), ...opt("thinkingLevel", settingValueOf(settings, "effort")) };
 };
 
 const catalogueOf = (node: WorkflowNode): string[] => [...KIT_VERBS, ...node.actions, "delegate", "requestTunnel", "releaseTunnel"];

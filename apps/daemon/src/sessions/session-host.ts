@@ -32,7 +32,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
  */
 
 import { narrateCondition } from "../contexts/condition-narration"
-import { SESSION_DESK_MAX_BYTES, cloneRefs } from "../state/state-document"
+import { SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
 import type { ContextDefaults, ContextRecord } from "../state/state-document"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
@@ -54,6 +54,7 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { clampDetail } from "../contexts/loop-host"
+import { missingTerminalProgram, shippedTerminalProgram } from "../contexts/program-preflight"
 import { realTimers, type Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import {
@@ -69,14 +70,18 @@ import type {
   ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  ConversationProgramsAnswer,
   ConversationPromptInput,
   ConversationRespondInput,
-  ConversationResponse,
+  ConversationAnswer,
+  ConversationQuestionAnswer,
+  ConversationSettingChange,
   ConversationSpawnDetails,
   ConversationTranscriptAnswer,
   ConversationTranscriptInput,
   ConversationTranscriptReader,
   ConversationContentAnswer,
+  ConversationTransport,
   Launch,
   UploadedFile,
   SessionIdentity,
@@ -88,13 +93,16 @@ import { decodeTendToolInput } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
   initialConversationState,
+  withItems,
+  type ConversationRow,
   type ConversationState,
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import type { ConversationTranscriptFacts } from "../conversations/conversation-host"
+import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
+import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -250,6 +258,7 @@ export type UserSessionVerbs = {
   ): Promise<void>
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+  programs(input: { id: string }): Promise<ConversationProgramsAnswer>
 }
 
 export type AgentIdentity = {
@@ -272,7 +281,8 @@ export type AgentSessionVerbs = {
  *  wired by the daemon entry. */
 export type HostingPort = {
   /** The destination's declared facts, when it is running. `agent` is the
-   *  declared agent program's id — conversation move legality's half. */
+   *  declared agent program's id: the default a new conversation starts on,
+   *  never a wall a moving conversation must match. */
   declaredFacts(
     contextId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined
@@ -280,6 +290,10 @@ export type HostingPort = {
    *  Live from the activation — a conversation spawns only into a running
    *  context, and a revive re-runs the recorded launch without this. */
   agentProgram(contextId: string): AgentProgram | undefined
+  /** Every program the context's machine offers — shipped, custom and the
+   *  explicit `agent` alike — for the conversation provider read. Live from
+   *  the activation; an empty list when the context is not running. */
+  agentPrograms(contextId: string): readonly AgentProgram[]
   /** Fire the destination's arrival (§6) — after the move commits. */
   runArrival(
     contextId: string,
@@ -332,42 +346,56 @@ export type ConversationCustody = {
       guard?: (record: SessionRecord, ownerContextId: string) => void
     },
   ): Promise<void>
-  revive(id: string): Promise<void>
+  /** Resume the conversation — with its program at hand when its context
+   *  is running, so the launch is derived again with the program's resume. */
+  revive(id: string, options?: ProgramAtHand): Promise<void>
   /** Archive's half: stop the child, keep the record, mark it resting. */
   rest(id: string): Promise<void>
   /** Permanent archive cleanup: transcript and per-session attachments. */
-  deleteArchived(id: string, sessionFile: string): Promise<void>
+  deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
     id: string,
     input: {
       message: string
       attachments?: UploadedFile[]
-      mode?: "steer" | "followUp"
+      /** One of the program's declared modes. */
+      mode?: string
     },
   ): Promise<void>
   /** Speak committed mail into a standing conversation: its own turn when
-   *  the agent settled, a queued follow-up when one is running. */
+   *  the agent settled, its queued mode when one is running. */
   deliverMail(id: string, message: string): Promise<void>
   draft(id: string, draft: string): Promise<void>
-  fork(id: string, entryId: string): Promise<ConversationForkAnswer>
+  fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
+  switchProgram(
+    id: string,
+    program: AgentProgram,
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram },
+  ): Promise<void>
   abort(id: string): Promise<void>
   respond(
     id: string,
     requestId: string,
-    response: ConversationResponse,
+    answer: ConversationAnswer,
   ): Promise<void>
   configure(
     id: string,
-    change:
-      | { model: { provider: string; modelId: string } }
-      | { thinkingLevel: string }
-      | { compact: true },
+    change: ConversationSettingChange,
     options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
   ): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
+  /** Every program the session's owning context offers, judged by
+   *  executable presence against the launch the record would run. */
+  programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   transcript(id: string): ConversationState | undefined
-  /** The durable transcript off the session file (D5), for resting reads. */
-  readRestingTranscript(sessionFile: string): Promise<ConversationTranscriptFacts>
+  /** The durable transcript off the program's own file, shaped by its
+   *  transport (SDK-03 design §3), for resting reads. The transport is the
+   *  program's when its context is running and declares the same program;
+   *  without one — the context reloading, its file failing to load, its
+   *  program changed, an archived record whose context is gone — the host
+   *  answers through a transport it has seen for the record's program id,
+   *  or reads empty. */
+  readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined): Promise<ConversationRow[]>
 }
 
 export type AdapterRegistryUpdate = {
@@ -719,9 +747,13 @@ export const createSessionHost = (options: {
     (session.alive === expected.alive || (expected.alive && !session.alive))
 
   /** §5's move wall, judged twice — at the precheck and again inside the
-   *  commit, one implementation so the two can never disagree. A
-   *  conversation's home is its machine and agent program; a terminal
-   *  session's, its machine and terminal (chat-surface §5). */
+   *  commit, one implementation so the two can never disagree. A terminal
+   *  session's home is its machine and terminal (chat-surface §5). A
+   *  conversation's is its machine alone: it moves as it is, keeping the
+   *  program it runs — the destination's declared agent is only the default
+   *  for the conversations it starts (Brian, 2026-09-23). It is refused
+   *  only where it could not run: a destination whose machine offers no
+   *  program by its id. */
   const requireLikeHomes = (
     id: string,
     session: SessionRecord,
@@ -729,14 +761,20 @@ export const createSessionHost = (options: {
     destination: { machine: string; terminal: string; agent?: string },
   ): void => {
     if (session.run?.kind === "conversation") {
-      if (
-        destination.machine !== session.machine ||
-        destination.agent !== session.run.program
-      ) {
+      const run = session.run
+      if (destination.machine !== session.machine) {
         speakably(
-          `The session "${id}" is a conversation on ${session.machine}/${session.run.program}; ` +
-            `"${targetContextId}" declares ${destination.machine}/${destination.agent ?? "no agent"} — ` +
-            `a conversation moves only between contexts declaring the same machine and agent program.`,
+          `The session "${id}" is a conversation on ${session.machine}; ` +
+            `"${targetContextId}" declares ${destination.machine} — ` +
+            `a conversation moves only between contexts declaring the same machine.`,
+        )
+      }
+      const offered = hostingPort?.agentPrograms(targetContextId) ?? []
+      if (!offered.some((program) => program.id === run.program)) {
+        speakably(
+          `The session "${id}" is a conversation on ${programLabelOf(run)}; ` +
+            `"${targetContextId}" offers no program "${run.program}", so it could not run there. ` +
+            `Switch its program first, or move it to a context that offers it.`,
         )
       }
       return
@@ -825,6 +863,29 @@ export const createSessionHost = (options: {
     return conversationCustody
   }
 
+  /** The program a record was spawned on, live from its context's
+   *  activation when the context runs and still declares the same program
+   *  — what a revive, a fork or a resting read hands the conversation host
+   *  so the launch and the transcript follow the program's own word. */
+  const programAtHand = (contextId: string, programId: string): ProgramAtHand => {
+    const catalog = hostingPort?.agentPrograms?.(contextId)
+    if (catalog !== undefined) {
+      const matching = catalog.find((candidate) => candidate.id === programId)
+      return matching === undefined ? {} : { program: matching }
+    }
+    const program = hostingPort?.agentProgram(contextId)
+    return program !== undefined && program.id === programId ? { program } : {}
+  }
+
+  const programNamed = (contextId: string, programId: string): AgentProgram | undefined => {
+    const catalog = hostingPort?.agentPrograms?.(contextId)
+    if (catalog !== undefined) {
+      return catalog.find((candidate) => candidate.id === programId)
+    }
+    const program = hostingPort?.agentProgram(contextId)
+    return program !== undefined && program.id === programId ? program : undefined
+  }
+
   /** The wall every conversation verb shares: the session exists, the caller
    *  reaches it, and it is a conversation. */
   const requireOwnedConversation = (
@@ -883,7 +944,8 @@ export const createSessionHost = (options: {
       withinContextId,
       "a context forks only its own sessions",
     )
-    return conversationsOr().fork(input.id, input.entryId)
+    const found = requireOwnedConversation(input.id, withinContextId, "a context forks only its own sessions")
+    return conversationsOr().fork(input.id, input.entryId, programAtHand(found.contextId, found.run.program))
   }
 
   const conversationAbort = async (
@@ -898,6 +960,47 @@ export const createSessionHost = (options: {
     await conversationsOr().abort(id)
   }
 
+/** The desk's closed answer, checked at the wire: exactly one of its
+ *  shapes, with the fields that shape carries. A group names one leaf per
+ *  question and never nests; a leaf is never a cancel — the whole group
+ *  carries its own `cancelled`. */
+const decodeLeafAnswer = (value: unknown): ConversationQuestionAnswer => {
+  const REFUSAL = 'A question answer is exactly one of: {kind:"choice", value}, {kind:"choices", values}, or {kind:"text", text}.'
+  if (typeof value !== "object" || value === null || Array.isArray(value)) speakably(REFUSAL)
+  const answer = value as Record<string, unknown>
+  if (answer.kind === "choice" && Object.keys(answer).sort().join(",") === "kind,value" && typeof answer.value === "string") {
+    return { kind: "choice", value: answer.value }
+  }
+  if (answer.kind === "choices" && Object.keys(answer).sort().join(",") === "kind,values" && Array.isArray(answer.values) && answer.values.length > 0 && answer.values.every((entry) => typeof entry === "string" && entry !== "")) {
+    return { kind: "choices", values: answer.values as string[] }
+  }
+  if (answer.kind === "text" && Object.keys(answer).sort().join(",") === "kind,text" && typeof answer.text === "string") {
+    return { kind: "text", text: answer.text }
+  }
+  return speakably(REFUSAL)
+}
+
+const decodeAnswer = (value: unknown): ConversationAnswer => {
+  const REFUSAL = 'A dialog answer is exactly one of: {kind:"choice", value}, {kind:"choices", values}, {kind:"text", text}, {kind:"cancelled"}, or {kind:"answers", answers}.'
+  if (typeof value !== "object" || value === null || Array.isArray(value)) speakably(REFUSAL)
+  const answer = value as Record<string, unknown>
+  const keys = Object.keys(answer).sort().join(",")
+  if (answer.kind === "choice" || answer.kind === "choices" || answer.kind === "text") return decodeLeafAnswer(value)
+  if (answer.kind === "cancelled" && keys === "kind") return { kind: "cancelled" }
+  /* The keys are compared sorted, as every shape above is. */
+  if (answer.kind === "answers" && keys === "answers,kind" && Array.isArray(answer.answers)) {
+    const answers = answer.answers.map((entry) => {
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) speakably(REFUSAL)
+      const record = entry as Record<string, unknown>
+      if (Object.keys(record).sort().join(",") !== "answer,questionId") speakably(REFUSAL)
+      if (typeof record.questionId !== "string" || record.questionId === "") speakably(REFUSAL)
+      return { questionId: record.questionId, answer: decodeLeafAnswer(record.answer) }
+    })
+    return { kind: "answers", answers }
+  }
+  return speakably(REFUSAL)
+}
+
   const conversationRespond = async (
     input: ConversationRespondInput,
     withinContextId?: string,
@@ -907,25 +1010,10 @@ export const createSessionHost = (options: {
       withinContextId,
       "a context answers only its own sessions' dialogs",
     )
-    const response = input.response as Record<string, unknown>
-    const REFUSAL =
-      "A dialog response is exactly one of: {value}, {confirmed: boolean}, or {cancelled: true}."
-    const shape = exactlyOneOf(
-      response,
-      ["value", "confirmed", "cancelled"] as const,
-      REFUSAL,
-    )
-    if (
-      Object.keys(response).length !== 1 ||
-      (shape === "confirmed" && typeof response.confirmed !== "boolean") ||
-      (shape === "cancelled" && response.cancelled !== true)
-    ) {
-      speakably(REFUSAL)
-    }
     await conversationsOr().respond(
       input.id,
       input.requestId,
-      input.response,
+      decodeAnswer(input.answer),
     )
   }
 
@@ -934,28 +1022,52 @@ export const createSessionHost = (options: {
     withinContextId?: string,
     lease?: MutationLease,
   ): Promise<void> => {
-    requireOwnedConversation(
+    const found = requireOwnedConversation(
       input.id,
       withinContextId,
       "a context configures only its own sessions",
     )
     /* Decision D2: exactly one change per call, so a stored invocation
-       answer always corresponds to one gesture. */
-    const change = exactlyOneOf(
-      input as unknown as Record<string, unknown>,
-      ["model", "thinkingLevel", "compact"] as const,
-      "sessions.configure takes exactly one of model, thinkingLevel, or compact.",
-    )
-    if (change === "compact" && input.compact !== true) {
-      speakably("compact must be true — omit it to change nothing.")
+       answer always corresponds to one gesture — the shape says so. */
+    if (typeof input.setting !== "string" || input.setting === "") {
+      speakably("sessions.configure takes the id of one setting the program described.")
+    }
+    if (input.value !== undefined && input.value !== null && typeof input.value !== "string") {
+      speakably("A setting's value is a string, or null for an action.")
+    }
+    if (input.setting === "program") {
+      const programId = input.value
+      if (typeof programId !== "string" || programId === "") {
+        speakably("A program switch names the id of one program the context offers.")
+      }
+      const program = programNamed(found.contextId, programId)
+      if (program === undefined) {
+        speakably(`The context does not offer a program "${programId}".`)
+      }
+      await conversationsOr().switchProgram(input.id, program, {
+        guard: (_record, ownerContextId) => {
+          lease?.assertLive()
+          requireOwnership(
+            input.id,
+            ownerContextId,
+            withinContextId,
+            "a context configures only its own sessions",
+          )
+        },
+        /* The program the record runs now, from the same catalog: what
+           reads a resting history, revives a source whose history lives
+           inside it, and tells a legacy launch's authored environment from
+           its program's. Absent, the switch still moves the conversation. */
+        ...(() => {
+          const source = programAtHand(found.contextId, found.run.program).program
+          return source === undefined ? {} : { source }
+        })(),
+      })
+      return
     }
     await conversationsOr().configure(
       input.id,
-      change === "model"
-        ? { model: input.model! }
-        : change === "thinkingLevel"
-          ? { thinkingLevel: input.thinkingLevel! }
-          : { compact: true },
+      { setting: input.setting, value: input.value ?? null },
       {
         guard: (_record, ownerContextId) => {
           lease?.assertLive()
@@ -987,13 +1099,18 @@ export const createSessionHost = (options: {
       if (!scope.accepting) throw new Error("The session host is closed.")
       decodeTendToolInput("sessions.transcript", input)
       const { run } = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
+      const { contextId } = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
       let source = conversationCustody?.transcript(input.id)
       let held = source !== undefined
+      let restingStatus: ConversationStatus | undefined
+      let restingModel: string | undefined
+      let restingEffort: string | undefined
       if (source === undefined) {
-        // No child or model call: authoritative history is on the existing file.
-        const facts = conversationCustody === undefined
-          ? { messages: [], messageEntryIds: [], forkMessages: [] }
-          : await conversationCustody.readRestingTranscript(run.sessionFile)
+        // No child or model call: authoritative history is on the existing file,
+        // shaped by the program's transport (SDK-03 design §3).
+        const rows = conversationCustody === undefined
+          ? []
+          : await conversationCustody.readRestingTranscript(run, programAtHand(contextId, run.program).program?.transport)
         if (!scope.accepting) throw new Error("The session host is closed.")
         const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions").run
         // A revive can win while the disk read is in flight. Its live state is
@@ -1001,22 +1118,37 @@ export const createSessionHost = (options: {
         source = conversationCustody?.transcript(input.id)
         held = source !== undefined
         if (source === undefined) {
-          if (current.sessionFile !== run.sessionFile || current.summary.epoch !== run.summary.epoch) {
+          if (current.stateDir !== run.stateDir || current.sessionFile !== run.sessionFile || current.summary.epoch !== run.summary.epoch) {
             throw new ConversationReadFailure("stale-cursor", "The conversation changed while history was loading. Refresh this view.")
           }
           source = {
-            ...initialConversationState(current.summary.epoch, current.draft ?? ""),
-            ...facts,
+            ...withItems(initialConversationState(current.summary.epoch, current.draft ?? ""), rows),
             revision: current.summary.revision,
-            status: current.summary.status === "waiting" ? "idle" : current.summary.status,
-            model: current.summary.model ?? null,
+            status: current.summary.status === "waiting" || current.summary.status === "compacting" ? "idle" : current.summary.status,
           }
+          restingStatus = current.summary.status
+          restingModel = current.summary.model
+          restingEffort = current.summary.thinkingLevel
         }
       }
-      const result = conversationPager.read(input.id, source, input)
+      /* A resting record's glance facts stand in for the description a
+         standing program would give: the model and the effort it wore, as
+         the reserved settings, each a text setting holding the label the
+         glance kept (the record knows no value or option list — a resting
+         card wears its facts and offers no picker). Never as chips: a chip
+         is the program's own words and is matched on by nothing. */
+      const restingSettings = [
+        ...(restingModel === undefined ? [] : [{ id: "model", label: "Model", kind: "text" as const, value: restingModel }]),
+        ...(restingEffort === undefined ? [] : [{ id: "effort", label: "Effort", kind: "text" as const, value: restingEffort }]),
+      ]
+      const result = conversationPager.read(
+        input.id,
+        restingSettings.length === 0 ? source : { ...source, program: { ...source.program, settings: restingSettings } },
+        input,
+      )
       if ("kind" in result) return result
-      const { messages, ...state } = result
-      return { ...state, status: summarizeConversation(source).status, held, items: messages }
+      const { progressInterrupted: _mark, ...state } = result
+      return { ...state, status: restingStatus ?? summarizeConversation(source).status, held }
       } finally {
         const next = waitingTranscriptReads.shift()
         if (next) next()
@@ -1038,6 +1170,22 @@ export const createSessionHost = (options: {
       "a context reads only its own sessions",
     )
     return conversationsOr().agentInfo(input.id)
+  }
+
+  const conversationPrograms = async (
+    input: { id: string },
+    withinContextId?: string,
+  ): Promise<ConversationProgramsAnswer> => {
+    const found = requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context reads only its own sessions",
+    )
+    const programs = hostingPort?.agentPrograms(found.contextId)
+    if (programs === undefined) {
+      speakably("The daemon hosting this session's context does not offer its machine's agent programs.")
+    }
+    return conversationsOr().programs(input.id, programs)
   }
 
   /** The credential, laid over the recorded launch: minted at spawn,
@@ -1407,6 +1555,14 @@ export const createSessionHost = (options: {
       hostingPort?.declaresSessionLifecycle(contextId) === true
         ? { contextId }
         : undefined
+    /* C2: a terminal this machine does not have refuses this one session
+       with its install sentence, before the adapter is called — no record,
+       no frame narration. */
+    const neededTerminal = shippedTerminalProgram(terminal)
+    if (neededTerminal !== undefined) {
+      const missingTerminal = await missingTerminalProgram(neededTerminal, inheritedPath)
+      if (missingTerminal !== undefined) speakably(missingTerminal)
+    }
     const id = `sess-${crypto.randomUUID().slice(0, 13)}`
     const token = mintToken()
     const runtimeLaunch = withCredential(launch, token)
@@ -1642,10 +1798,10 @@ export const createSessionHost = (options: {
     /* A revive during a removal would hand the owner's hook a session whose
        custody it just released — the same interleaving move is refused for. */
     refuseHeldForRemoval(id, "it can be revived")
-    /* A conversation revives by resuming its session file, not through a
-       terminal adapter. */
+    /* A conversation revives by resuming its state directory, not through
+       a terminal adapter — with its program at hand when its context runs. */
     if (found.session.run?.kind === "conversation") {
-      await conversationsOr().revive(id)
+      await conversationsOr().revive(id, programAtHand(found.contextId, found.session.run.program))
       return
     }
     const expected = incarnationOf(found.session)
@@ -1656,7 +1812,18 @@ export const createSessionHost = (options: {
       )
     }
     const token = mintToken()
-    const runtimeLaunch = withCredential(found.session.launch, token)
+    const recorded = found.session.launch
+    if (isConfiguredAgentLaunch(recorded)) {
+      speakably(
+        `The session "${id}" records a configured agent launch, not a terminal command; revive it as a conversation.`,
+      )
+    }
+    const neededTerminal = shippedTerminalProgram(adapter)
+    if (neededTerminal !== undefined) {
+      const missingTerminal = await missingTerminalProgram(neededTerminal, inheritedPath)
+      if (missingTerminal !== undefined) speakably(missingTerminal)
+    }
+    const runtimeLaunch = withCredential(recorded, token)
     /* Clear the terminal's remnant first (§5) — an attach against a corpse
        resurrects the suspended layout instead of running the launch. This is
        its own bounded adapter seam; only then may process creation begin. */
@@ -2145,8 +2312,14 @@ export const createSessionHost = (options: {
 
   const cleanupDeletedArchive = async (session: SessionRecord): Promise<void> => {
     if (session.run?.kind !== "conversation") return
-    const sessionFile = session.run.sessionFile
-    const sweep = () => conversationsOr().deleteArchived(session.id, sessionFile)
+    const { stateDir, sessionFile, resume, retired } = session.run
+    const source: TranscriptSource = {
+      ...(stateDir === undefined ? {} : { stateDir }),
+      ...(sessionFile === undefined ? {} : { sessionFile }),
+      ...(resume === undefined ? {} : { resume }),
+      ...(retired === undefined ? {} : { retired }),
+    }
+    const sweep = () => conversationsOr().deleteArchived(session.id, source)
     try {
       await sweep()
       return
@@ -2664,6 +2837,7 @@ export const createSessionHost = (options: {
       configure: (input) => conversationConfigure(input, contextId, lease),
       transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, contextId)) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input, contextId),
+      programs: (input) => conversationPrograms(input, contextId),
     }),
     userVerbs: (): UserSessionVerbs => ({
       spawnInto: (contextId, input) => spawnInto(contextId, input),
@@ -2687,6 +2861,7 @@ export const createSessionHost = (options: {
         configureContext(contextId, change),
       transcript: conversationTranscript as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
+      programs: (input) => conversationPrograms(input),
       archived: () =>
         writer.current().archived.map((entry) => ({
           contextId: entry.contextId,

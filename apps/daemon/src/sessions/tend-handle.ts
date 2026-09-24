@@ -30,6 +30,7 @@ import type {
   ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  ConversationProgramsAnswer,
   ConversationPromptInput,
   ConversationRespondInput,
   ConversationSpawnDetails,
@@ -120,6 +121,7 @@ export type SessionVerbs = {
   configure(input: ConversationConfigureInput): Promise<void>
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+  programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   /** `board.patch` in the context's voice — the session is named, never
    *  implied, since context code holds no conversation of its own. Answers
    *  what it drew about the file cards in it (DK-12). */
@@ -177,6 +179,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   configure: () => notBuilt("configure"),
   transcript: () => notBuilt("transcript"),
   agentInfo: () => notBuilt("agentInfo"),
+  programs: () => notBuilt("programs"),
   patchBoard: () => Promise.reject(new Error("The verb board.patch is not built yet.")),
   readBoard: () => Promise.reject(new Error("The read board.read is not built yet.")),
   boardComments: {
@@ -445,6 +448,10 @@ export const makeTendHandle = (options: {
       agentInfo: async (input) => {
         assertLive()
         return sessionVerbs.agentInfo(input)
+      },
+      programs: async (input) => {
+        assertLive()
+        return sessionVerbs.programs(input)
       },
       /* A wait can outlive the closure that started it, so it is managed
          work: retirement claims it and its teardown cancels the wait

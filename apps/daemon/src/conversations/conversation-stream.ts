@@ -21,6 +21,7 @@ import type {
   ConversationStreamLine,
 } from "./conversation-host"
 import type { ConversationState } from "./conversation-state"
+import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 
 export type ConversationStreamSourceOptions<T> = {
   subscribe(listener: (line: ConversationStreamLine) => void): () => void
@@ -33,7 +34,7 @@ export type ConversationStreamSourceOptions<T> = {
   /** Stamp one wire line: the caller owns the envelope (protocol, stream
    *  identity, sequence) and the encoding. */
   snapshot?(state: ConversationState): unknown
-  progress?(event: unknown): unknown
+  progress?(event: ConversationProgressEvent): ConversationProgressEvent
   encode(line: Record<string, unknown>): T
 }
 
@@ -59,7 +60,7 @@ export const createConversationStreamSource = <T>(
     if (cancelled) return
     try { const projected = line.type === "snapshot" && options.snapshot
         ? { ...line, state: options.snapshot(line.state as ConversationState) }
-        : line.type === "progress" && options.progress ? { ...line, event: options.progress(line.event) } : line
+        : line.type === "progress" && options.progress ? { ...line, event: options.progress(line.event as ConversationProgressEvent) } : line
       controller.enqueue(options.encode(projected)) } catch (error) {
       cancelled = true
       pendingHello = undefined; pendingSnapshot = null; dirty = false

@@ -3,6 +3,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
+import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
+import type { ConversationAskRequest, ConversationItem, ConversationPart, ProgramDescription } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 
 /** Flip to make the next prompt on the wire refuse. */
@@ -10,6 +12,26 @@ let refuseNext = false
 
 const userRows = (w: { controller: ChatController }) =>
   w.controller.getModel().entries.filter((entry) => entry.kind === "user")
+
+/* ————— Tend's reading vocabulary, as fixtures ————— */
+
+const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
+const agent = (...parts: ConversationPart[]): ConversationItem => ({ role: "agent", parts })
+const say = (text: string): ConversationItem => agent({ kind: "text", text })
+const result = (callId: string, name: string, output: string, extra: { detail?: unknown; failed?: boolean } = {}): ConversationItem =>
+  ({ role: "tool", parts: [{ kind: "tool", callId, name, state: extra.failed ? "failed" : "done", output, ...(extra.detail === undefined ? {} : { detail: extra.detail }) }] })
+const compaction = (summary: string): ConversationItem => ({ role: "note", parts: [{ kind: "note", text: summary, note: "compaction" }] })
+const yesNo = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]
+const MODES = [{ id: "steer", label: "Steer" }, { id: "followUp", label: "After this turn", queued: true as const }]
+const PROGRAM: ProgramDescription = {
+  settings: [
+    { id: "model", label: "Model", kind: "choice", value: "fake/fake", options: [{ value: "fake/fake", label: "Fake" }] },
+    { id: "effort", label: "Thinking", kind: "choice", value: "high", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }] },
+    { id: "compact", label: "Compact the context", kind: "action" },
+  ],
+  commands: [],
+  chips: [],
+}
 
 /** A hand-cranked port: the test IS the daemon, and the schedule seam makes
  *  every publish deliberate — no frames, no timers. */
@@ -21,12 +43,13 @@ const world = (options?: {
   productionReconnect?: boolean
   deliveryRetryDelayMs?: number
   prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
+  respond?: TendChatPort["respond"]
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let close: (() => void) | undefined
   let subscribes = 0
   const calls: string[] = []
-  const prompts: { message: string; mode?: "steer" | "followUp" }[] = []
+  const prompts: { message: string; mode?: string }[] = []
   const drafts: string[] = []
   const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
@@ -65,14 +88,15 @@ const world = (options?: {
     abort: async () => {
       calls.push("abort")
     },
-    respond: async (_id, requestId) => {
+    respond: async (_id, requestId, answer) => {
       calls.push(`respond:${requestId}`)
+      await options?.respond?.(_id, requestId, answer)
     },
     configure: async () => {
       calls.push("configure")
       await options?.configure?.()
     },
-    agentInfo: async () => ({}),
+    programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const controller: ChatController = createChatController(port, "sess-1", {
     schedule: (run) => scheduled.push(run),
@@ -94,6 +118,7 @@ const world = (options?: {
     drafts,
     promptInputs,
     emit: (line: TendChatStreamLine) => emit!(line),
+    progress: (revision: number, event: ConversationProgressEvent) => emit!({ kind: "progress", revision, event }),
     close: () => close!(),
     subscribes: () => subscribes,
     flush,
@@ -102,69 +127,90 @@ const world = (options?: {
   }
 }
 
-const snapshotAt = (
+type SnapshotFacts = {
+  status?: string
+  busy?: string | null
+  draft?: string
+  queue?: { mode?: string; message: string }[]
+  pendingRequests?: ConversationAskRequest[]
+  widgets?: unknown[]
+  program?: ProgramDescription
+  chips?: { label: string; value: string }[]
+  page?: unknown
+  progressInterrupted?: boolean
+}
+
+/** A snapshot in Tend's shape: items without cursors unless given. */
+const snapshotOf = (
   revision: number,
-  messages: unknown[],
+  items: (ConversationItem | { item: ConversationItem; cursor?: string; preview?: ConversationPreview })[],
   epoch = 1,
+  facts: SnapshotFacts = {},
 ): TendChatStreamLine => ({
   kind: "snapshot",
   state: {
     epoch,
     revision,
-    status: "idle",
-    messages,
-    queue: { steering: [], followUp: [] },
-    pendingRequests: [],
-    statusLines: {},
-    model: { id: "fake", name: "Fake" },
-    thinkingLevel: "high",
-    stats: null,
+    status: facts.status ?? "idle",
+    busy: facts.busy ?? null,
+    draft: facts.draft ?? "",
+    items: items.map((entry) => ("item" in entry ? entry : { item: entry })),
+    queue: facts.queue ?? [],
+    pendingRequests: facts.pendingRequests ?? [],
+    statusLine: null,
+    chips: facts.chips ?? [],
+    widgets: facts.widgets ?? [],
+    modes: MODES,
+    program: facts.program ?? PROGRAM,
     exit: null,
+    ...(facts.page === undefined ? {} : { page: facts.page }),
+    ...(facts.progressInterrupted === undefined ? {} : { progressInterrupted: facts.progressInterrupted }),
   },
+})
+
+const snapshotAt = (revision: number, items: ConversationItem[], epoch = 1): TendChatStreamLine =>
+  snapshotOf(revision, items, epoch)
+
+const textDelta = (revision: number, text: string): TendChatStreamLine => ({
+  kind: "progress",
+  revision,
+  event: { kind: "delta", delta: { part: 0, op: "append", text } },
 })
 
 test.each([
-  { reason: "manual", aborted: false, expected: "idle" },
-  { reason: "manual", aborted: true, expected: "idle" },
-  { reason: "manual", errorMessage: "summary failed", expected: "idle" },
-  { reason: "overflow", aborted: false, willRetry: true, expected: "running" },
-])("compaction progress alone controls the loader and releases held messages: %j", async ({ expected, ...outcome }) => {
+  { manual: true, expected: "idle" },
+  { manual: false, expected: "running" },
+])("a busy program alone controls the loader and releases held messages: %j", async ({ manual, expected }) => {
   const w = world()
   w.emit(snapshotAt(1, []))
-  w.emit({ kind: "progress", revision: 2, event: { type: "compaction_start", reason: outcome.reason } })
-  expect(w.controller.getModel().status).toBe("compacting")
-  // A surrounding turn starting must not hide the compaction indicator.
-  w.emit({ kind: "progress", revision: 3, event: { type: "agent_start" } })
-  expect(w.controller.getModel().status).toBe("compacting")
+  w.progress(2, { kind: "status", status: "running", busy: "compacting" })
+  expect(w.controller.getModel().busy).toBe("compacting")
+  // A surrounding turn starting must not hide the busy indicator.
+  w.progress(3, { kind: "status", status: "running", busy: "compacting" })
+  expect(w.controller.getModel().busy).toBe("compacting")
   await w.controller.prompt("after the summary")
   expect(w.prompts).toHaveLength(0)
-  w.emit({ kind: "progress", revision: 4, event: { type: "compaction_end", ...outcome } })
+  /* A manual compaction leaves the program idle; an automatic one stays
+     inside the turn until it settles. The program says which. */
+  w.progress(4, { kind: "status", status: manual ? "idle" : "running" })
   expect(w.controller.getModel().status).toBe(expected)
+  expect(w.controller.getModel().busy).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 0))
+  /* The held words land through the program's queued mode. */
   expect(w.prompts).toEqual([{ message: "after the summary", mode: "followUp" }])
-  expect(w.calls).toContain("transcript")
   w.controller.stop()
 })
 
-const textDelta = (revision: number, delta: string): TendChatStreamLine => ({
-  kind: "progress",
-  revision,
-  event: {
-    type: "message_update",
-    assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta },
-  },
-})
-
 describe("the chat controller", () => {
-  test("a later durable entry ID does not remount the confirmed outgoing row", async () => {
+  test("a later durable cursor does not remount the confirmed outgoing row", async () => {
     const w = world()
     w.emit(snapshotAt(1, []))
     w.flush()
     await w.controller.prompt("stable row")
     const key = userRows(w)[0]!.key
-    w.emit(snapshotAt(2, [{ role: "user", content: "stable row" }]))
+    w.emit(snapshotAt(2, [user("stable row")]))
     w.flush()
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 3, status: "idle", messages: [{ role: "user", content: "stable row" }], messageEntryIds: ["durable-id"] } })
+    w.emit(snapshotOf(3, [{ item: user("stable row"), cursor: "durable-id" }]))
     w.flush()
     expect(userRows(w)).toMatchObject([{ key, entryId: "durable-id" }])
     w.controller.stop()
@@ -173,13 +219,13 @@ describe("the chat controller", () => {
   test("queue confirmation wins over a late error, and consumption removes its queued row", async () => {
     const delivery = Promise.withResolvers<void>()
     const w = world({ prompt: () => delivery.promise })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.flush()
     const sending = w.controller.prompt("next tool please")
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "running", messages: [], queue: { steering: ["next tool please"], followUp: [] } } })
+    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ mode: "steer", message: "next tool please" }] }))
     delivery.reject(new Error("response lost"))
     await expect(sending).resolves.toBeUndefined()
-    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: { role: "user", content: "next tool please" } } })
+    w.progress(3, { kind: "item", item: user("next tool please") })
     w.flush()
     expect(w.controller.getModel().queued).toEqual([])
     expect(userRows(w).map(row => row.text)).toEqual(["next tool please"])
@@ -189,12 +235,12 @@ describe("the chat controller", () => {
   test("a restarted session's old history cannot confirm a send from the previous epoch", async () => {
     const delivery = Promise.withResolvers<void>()
     const w = world({ prompt: () => delivery.promise })
-    w.emit(snapshotAt(1, [{ role: "user", content: "again" }]))
+    w.emit(snapshotAt(1, [user("again")]))
     w.flush()
     const sending = w.controller.prompt("again")
     const pendingKey = userRows(w)[1]!.key
     w.emit({ kind: "hello", epoch: 2 })
-    w.emit(snapshotAt(1, [{ role: "user", content: "again" }], 2))
+    w.emit(snapshotAt(1, [user("again")], 2))
     w.flush()
     expect(userRows(w)).toHaveLength(2)
     expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "sending" })
@@ -208,18 +254,18 @@ describe("the chat controller", () => {
 
   test("historical identical words and a snapshot-before-event cannot consume the next submission", async () => {
     const w = world()
-    w.emit(snapshotAt(1, [{ role: "user", content: "again" }]))
+    w.emit(snapshotAt(1, [user("again")]))
     w.flush()
     await w.controller.prompt("again")
     const firstKey = userRows(w)[1]!.key
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "running", messages: [{ role: "user", content: "again" }, { role: "user", content: "again" }] } })
+    w.emit(snapshotOf(2, [user("again"), user("again")], 1, { status: "running" }))
     w.flush()
     await w.controller.prompt("again")
     const secondKey = w.controller.getModel().queued[0]!.key
-    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: { role: "user", content: "again" } } })
+    w.progress(3, { kind: "item", item: user("again") })
     w.flush()
     expect(w.controller.getModel().queued.map(row => row.key)).toEqual([secondKey])
-    w.emit({ kind: "progress", revision: 4, event: { type: "message_end", message: { role: "user", content: "again" } } })
+    w.progress(4, { kind: "item", item: user("again") })
     w.flush()
     expect(w.controller.getModel().queued).toEqual([])
     expect(userRows(w).map(row => row.key).slice(1)).toEqual([firstKey, secondKey])
@@ -231,12 +277,12 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, []))
     w.flush()
     await w.controller.prompt("again")
-    // The first message_end was lost; the daemon catches us up with a snapshot.
+    // The first item was lost; the daemon catches us up with a snapshot.
     if (recovery === "reconnect") w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 4, status: recovery === "idle" ? "idle" : "running", messages: [{ role: "user", content: "again" }] } })
+    w.emit(snapshotOf(4, [user("again")], 1, { status: recovery === "idle" ? "idle" : "running" }))
     w.flush()
     await w.controller.prompt("again")
-    w.emit({ kind: "progress", revision: 5, event: { type: "message_end", message: { role: "user", content: "again" } } })
+    w.progress(5, { kind: "item", item: user("again") })
     w.flush()
     expect(w.controller.getModel().queued).toEqual([])
     expect(userRows(w)).toHaveLength(2)
@@ -278,7 +324,7 @@ describe("the chat controller", () => {
     const sending = w.controller.prompt("keep my words")
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: "lost response" })
-    w.emit({ kind: "progress", revision: 2, event: { type: "message_end", message: { role: "user", content: "keep my words" } } })
+    w.emit({ kind: "progress", revision: 2, event: { kind: "item", item: user("keep my words") } })
     w.flush()
     await sending
     expect(userRows(w)).toMatchObject([{ text: "keep my words", local: false }])
@@ -333,19 +379,19 @@ describe("the chat controller", () => {
     const w = world({
       prompt: async () => { if (!reachable) throw new Error('The machine "dev-brian" is unreachable.') },
     })
-    w.emit(snapshotAt(1, [{ role: "user", content: "keep my words" }]))
+    w.emit(snapshotAt(1, [user("keep my words")]))
     w.flush()
     const sending = w.controller.prompt("keep my words")
     await new Promise(resolve => setTimeout(resolve, 0))
     w.emit({ kind: "hello", epoch: 2 })
     /* The old history says the same words; it cannot confirm this send. */
-    w.emit(snapshotAt(1, [{ role: "user", content: "keep my words" }], 2))
+    w.emit(snapshotAt(1, [user("keep my words")], 2))
     w.flush()
     expect(userRows(w)[1]).toMatchObject({ delivery: "sending", local: true })
     reachable = true
     await sending
     expect(userRows(w)[1]).toMatchObject({ delivery: "accepted", local: true })
-    w.emit({ kind: "progress", revision: 2, event: { type: "message_end", message: { role: "user", content: "keep my words" } } })
+    w.emit({ kind: "progress", revision: 2, event: { kind: "item", item: user("keep my words") } })
     w.flush()
     expect(userRows(w).map(row => row.local)).toEqual([false, false])
     w.controller.stop()
@@ -382,7 +428,7 @@ describe("the chat controller", () => {
     await w.controller.submit({ ...input, draftVersion: w.controller.getModel().draftVersion })
     expect(w.prompts).toHaveLength(2)
     const keys = userRows(w).map(row => row.key)
-    w.emit(snapshotAt(2, [{ role: "user", content: "yes" }, { role: "user", content: "yes" }]))
+    w.emit(snapshotAt(2, [user("yes"), user("yes")]))
     w.flush()
     expect(userRows(w).map(row => row.key)).toEqual(keys)
     w.controller.stop()
@@ -394,7 +440,7 @@ describe("the chat controller", () => {
     w.flush()
     await w.controller.prompt("read this", [{ type: "file", id: "f1", machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 10 }])
     const key = userRows(w)[0]!.key
-    w.emit(snapshotAt(2, [{ role: "user", content: "read this\n\n[tend attachments]\n[Attached file notes.txt]" }]))
+    w.emit(snapshotAt(2, [user("read this\n\n[tend attachments]\n[Attached file notes.txt]")]))
     w.flush()
     expect(userRows(w)).toMatchObject([{ key, local: false }])
     expect(userRows(w)).toHaveLength(1)
@@ -417,7 +463,7 @@ describe("the chat controller", () => {
     w.flush()
     expect(userRows(w).map(row => row.text)).toEqual(["keep this visible"])
     const key = userRows(w)[0]!.key
-    w.emit(snapshotAt(4, [{ role: "user", content: "keep this visible" }]))
+    w.emit(snapshotAt(4, [user("keep this visible")]))
     w.flush()
     expect(userRows(w)).toHaveLength(1)
     expect(userRows(w)[0]!.key).toBe(key)
@@ -431,7 +477,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, []))
     w.flush()
     const sending = w.controller.prompt("already received")
-    w.emit(snapshotAt(2, [{ role: "user", content: "already received" }]))
+    w.emit(snapshotAt(2, [user("already received")]))
     w.flush()
     delivery.reject(new Error("response timed out"))
     await expect(sending).resolves.toBeUndefined()
@@ -448,13 +494,13 @@ describe("the chat controller", () => {
     w.controller.draft("old words")
     await new Promise(resolve => setTimeout(resolve, 5))
     w.controller.draft("")
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "idle", draft: "old words", messages: [] } })
+    w.emit(snapshotOf(2, [], 1, { draft: "old words" }))
     w.flush()
     expect(w.controller.getModel().draft).toBe("")
     w.controller.draft("next thought")
     saving.resolve()
     await new Promise(resolve => setTimeout(resolve, 5))
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 3, status: "idle", draft: "", messages: [] } })
+    w.emit(snapshotOf(3, [], 1, { draft: "" }))
     w.flush()
     expect(w.controller.getModel().draft).toBe("next thought")
     w.controller.stop()
@@ -468,7 +514,7 @@ describe("the chat controller", () => {
       persisted = text
     } })
     const echo = (revision: number, draft: string) => {
-      w.emit({ kind: "snapshot", state: { epoch: 1, revision, status: "idle", draft, messages: [] } })
+      w.emit(snapshotOf(revision, [], 1, { draft }))
       w.flush()
     }
     echo(1, "")
@@ -579,10 +625,12 @@ describe("the chat controller", () => {
     expect(w.drafts).toEqual(["saved words", ""])
   })
 
-  test("reload sends the exact extension command without adding a transcript row", async () => {
+  const reloading: ProgramDescription = { ...PROGRAM, commands: [{ id: "reload", label: "/reload", description: "Reload extensions and resources" }] }
+
+  test("reload sends the program's own reload command, when it declares one, without adding a transcript row", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(1, [{ role: "user", content: "before" }]))
+    w.emit(snapshotOf(1, [user("before")], 1, { program: reloading }))
     w.flush()
 
     const before = userRows(w)
@@ -593,13 +641,21 @@ describe("the chat controller", () => {
     expect(userRows(w)).toEqual(before)
   })
 
+  test("reload refuses, off the wire, when the program declares no reload command: no program's word is sent as the person's", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [user("before")]))
+    w.flush()
+
+    await expect(w.controller.reload()).rejects.toThrow("The program declares no reload command.")
+    expect(w.prompts).toEqual([])
+    expect(w.controller.getModel().notices.at(-1)?.message).toBe("The program declares no reload command.")
+  })
+
   test("reload refuses while the agent is running without touching the wire", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: { epoch: 1, revision: 1, status: "running", messages: [] },
-    })
+    w.emit(snapshotOf(1, [], 1, { status: "running", program: reloading }))
     w.flush()
 
     await expect(w.controller.reload()).rejects.toThrow(
@@ -608,20 +664,10 @@ describe("the chat controller", () => {
     expect(w.prompts).toEqual([])
   })
 
-  test("a snapshot carries durable fork points and the fork verb restores its prompt", async () => {
+  test("a snapshot's user items with cursors are the fork points, and the fork verb restores its prompt", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 1,
-        status: "idle",
-        messages: [{ role: "user", content: "try this" }],
-        messageEntryIds: ["entry-1"],
-        forkMessages: [{ entryId: "entry-1", text: "try this" }],
-      },
-    })
+    w.emit(snapshotOf(1, [{ item: user("try this"), cursor: "entry-1" }, say("ok")]))
     w.flush()
 
     expect(w.controller.getModel().entries[0]).toMatchObject({
@@ -659,12 +705,8 @@ describe("the chat controller", () => {
 
   test("completed entries keep identity across snapshots that did not touch them", () => {
     const w = world()
-    const userA = { role: "user", content: "first" }
-    const assistantA = {
-      role: "assistant",
-      content: [{ type: "text", text: "answer one" }],
-      stopReason: "stop",
-    }
+    const userA = user("first")
+    const assistantA = say("answer one")
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(1, [userA, assistantA]))
     w.flush()
@@ -677,7 +719,7 @@ describe("the chat controller", () => {
       snapshotAt(2, [
         JSON.parse(JSON.stringify(userA)),
         JSON.parse(JSON.stringify(assistantA)),
-        { role: "user", content: "second" },
+        user("second"),
       ]),
     )
     w.flush()
@@ -691,7 +733,7 @@ describe("the chat controller", () => {
     let answer: Record<string, unknown> = {}
     const w = world({ transcript: () => Promise.resolve(answer) })
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(5, [{ role: "user", content: "seen" }]))
+    w.emit(snapshotAt(5, [user("seen")]))
     w.flush()
 
     answer = {
@@ -699,14 +741,8 @@ describe("the chat controller", () => {
       epoch: 1,
       revision: 40,
       status: "idle",
-      items: [
-        { role: "user", content: "seen" },
-        { role: "user", content: "missed" },
-      ],
+      items: [{ item: user("seen") }, { item: user("missed") }],
       pendingRequests: [],
-      statusLines: {},
-      thinkingLevel: "high",
-      stats: null,
       exit: null,
     }
     /* Revision 6 was never seen: 5 → 12 is a hole. */
@@ -726,7 +762,7 @@ describe("the chat controller", () => {
   test("a new epoch resets the previous child's caches whole", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(3, [{ role: "user", content: "old life" }]))
+    w.emit(snapshotAt(3, [user("old life")]))
     w.flush()
     expect(w.controller.getModel().entries.length).toBe(1)
 
@@ -735,45 +771,37 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().entries.length).toBe(0)
     expect(w.controller.getModel().epoch).toBe(2)
 
-    w.emit(snapshotAt(4, [{ role: "user", content: "new life" }], 2))
+    w.emit(snapshotAt(4, [user("new life")], 2))
     w.flush()
     const entries = w.controller.getModel().entries
     expect(entries.length).toBe(1)
     expect(entries[0]?.kind === "user" && entries[0].text).toBe("new life")
   })
 
-  test("snapshot model identity keeps only literal wire facts across reconnect and epoch changes", () => {
+  test("the model fact is the program's own — its reserved setting, else its chip — and never survives an epoch", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 1,
-        status: "idle",
-        messages: [],
-        model: { provider: "openai", id: "gpt-5.6-sol", name: "Sol" },
-      },
-    })
-    expect(w.controller.getModel()).toMatchObject({
-      modelName: "Sol",
-      modelIdentity: { provider: "openai", id: "gpt-5.6-sol", name: "Sol" },
-    })
+    w.emit(snapshotOf(1, [], 1, { program: {
+      settings: [{ id: "model", label: "Model", kind: "choice", value: "openai/gpt-5.6-sol", options: [{ value: "openai/gpt-5.6-sol", label: "Sol" }] }],
+      commands: [], chips: [],
+    } }))
+    expect(w.controller.getModel()).toMatchObject({ modelName: "Sol", modelValue: "openai/gpt-5.6-sol" })
 
+    /* A chip is the program's own words and names no model: a program that
+       declares no `model` setting wears none, whatever it chips. */
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "idle", messages: [], model: { name: "Display only" } } })
-    expect(w.controller.getModel()).toMatchObject({
-      modelName: "Display only",
-      modelIdentity: { provider: null, id: null, name: "Display only" },
-    })
+    w.emit(snapshotOf(2, [], 1, { program: { settings: [], commands: [], chips: [] }, chips: [{ label: "model", value: "Display only" }] }))
+    expect(w.controller.getModel()).toMatchObject({ modelName: null, modelValue: null, chips: [{ label: "model", value: "Display only" }] })
+    /* A resting read's text setting is a name and its own identity. */
+    w.emit(snapshotOf(3, [], 1, { program: { settings: [{ id: "model", label: "Model", kind: "text", value: "Worn at rest" }, { id: "effort", label: "Effort", kind: "text", value: "xhigh" }], commands: [], chips: [] } }))
+    expect(w.controller.getModel()).toMatchObject({ modelName: "Worn at rest", modelValue: "Worn at rest", effort: "xhigh" })
 
     w.emit({ kind: "hello", epoch: 2 })
-    expect(w.controller.getModel().modelIdentity).toBeNull()
-    w.emit({ kind: "snapshot", state: { epoch: 2, revision: 1, status: "idle", messages: [], model: "literal-model-id" } })
-    expect(w.controller.getModel()).toMatchObject({
-      modelName: null,
-      modelIdentity: { provider: null, id: "literal-model-id", name: null },
-    })
+    expect(w.controller.getModel().modelName).toBeNull()
+    expect(w.controller.getModel().modelValue).toBeNull()
+    /* A setting whose value names no option is still its own identity. */
+    w.emit(snapshotOf(1, [], 2, { program: { settings: [{ id: "model", label: "Model", kind: "choice", value: "literal-model-id", options: [] }], commands: [], chips: [] } }))
+    expect(w.controller.getModel()).toMatchObject({ modelName: "literal-model-id", modelValue: "literal-model-id" })
   })
 
   test("the snapshot's last reply is the provider's output rate; an absent or unrateable one is no rate", () => {
@@ -797,55 +825,33 @@ describe("the chat controller", () => {
   test("snapshot widgets replace wholesale, omission clears them, and stale snapshots cannot restore them", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 3,
-      status: "idle",
-      messages: [],
-      widgets: [
-        { key: "branch", placement: "aboveEditor", lines: ["first"] },
-        { key: "usage", placement: "belowEditor", lines: ["42%"] },
-      ],
-    } })
+    w.emit(snapshotOf(3, [], 1, { widgets: [
+      { key: "branch", placement: "aboveEditor", lines: ["first"] },
+      { key: "usage", placement: "belowEditor", lines: ["42%"] },
+    ] }))
     expect(w.controller.getModel().widgets).toEqual([
       { key: "branch", placement: "aboveEditor", lines: ["first"] },
       { key: "usage", placement: "belowEditor", lines: ["42%"] },
     ])
 
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 4,
-      status: "idle",
-      messages: [],
-      widgets: [{ key: "branch", placement: "belowEditor", lines: ["replacement"] }],
-    } })
+    w.emit(snapshotOf(4, [], 1, { widgets: [{ key: "branch", placement: "belowEditor", lines: ["replacement"] }] }))
     expect(w.controller.getModel().widgets).toEqual([
       { key: "branch", placement: "belowEditor", lines: ["replacement"] },
     ])
 
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 3,
-      status: "idle",
-      messages: [],
-      widgets: [{ key: "stale", placement: "aboveEditor", lines: ["old"] }],
-    } })
+    w.emit(snapshotOf(3, [], 1, { widgets: [{ key: "stale", placement: "aboveEditor", lines: ["old"] }] }))
     expect(w.controller.getModel().widgets).toEqual([
       { key: "branch", placement: "belowEditor", lines: ["replacement"] },
     ])
 
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 5, status: "idle", messages: [] } })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 5, status: "idle", items: [] } })
     expect(w.controller.getModel().widgets).toEqual([])
   })
 
   test("widget deferral exposes its detail without deferring editor controls", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 1,
-      status: "idle",
-      messages: [],
+    w.emit(snapshotOf(1, [], 1, {
       draft: "ordinary draft",
       widgets: [],
       page: {
@@ -860,7 +866,7 @@ describe("the chat controller", () => {
         continuedTurn: false,
         details: [{ field: "widgets", content: { id: "widgets", byteLength: 200_000 } }],
       },
-    } })
+    }))
     expect(w.controller.getModel()).toMatchObject({
       widgets: [],
       draft: "ordinary draft",
@@ -872,42 +878,30 @@ describe("the chat controller", () => {
   test("a new epoch clears widgets before its authoritative snapshot", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", messages: [], widgets: [{ key: "old", placement: "aboveEditor", lines: ["old"] }] } })
+    w.emit(snapshotOf(1, [], 1, { widgets: [{ key: "old", placement: "aboveEditor", lines: ["old"] }] }))
     w.emit({ kind: "hello", epoch: 1 })
     expect(w.controller.getModel().widgets).toHaveLength(1)
     w.emit({ kind: "hello", epoch: 2 })
     expect(w.controller.getModel().widgets).toEqual([])
   })
 
-  test("setWidget progress reveals no payload and only an accepted snapshot changes widgets", () => {
+  test("progress never carries a widget: only an accepted snapshot changes them", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 1,
-      status: "running",
-      messages: [],
-      widgets: [{ key: "branch", placement: "aboveEditor", lines: ["main"] }],
-    } })
+    w.emit(snapshotOf(1, [], 1, { status: "running", widgets: [{ key: "branch", placement: "aboveEditor", lines: ["main"] }] }))
     const before = w.controller.getModel().widgets
 
-    /* Refused and accepted writes have the same bounded progress paint. It
-       carries no widget value, so neither can mutate authoritative state. */
-    w.emit({ kind: "progress", revision: 2, event: { type: "extension_ui_request", method: "setWidget" } })
+    /* The program's other progress — a hand line, a chip set — leaves the
+       widgets alone, and costs the paint nothing. */
+    w.progress(2, { kind: "statusLine", text: "writing the widget" })
     expect(w.controller.getModel().widgets).toBe(before)
     expect(w.controller.getModel().interrupted).toBe(false)
 
-    w.emit({ kind: "progress", revision: 3, event: { type: "extension_ui_request", method: "setWidget" } })
+    w.progress(3, { kind: "chips", chips: [{ label: "context", value: "3%" }] })
     expect(w.controller.getModel().widgets).toBe(before)
     expect(w.controller.getModel().interrupted).toBe(false)
 
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 3,
-      status: "running",
-      messages: [],
-      widgets: [{ key: "branch", placement: "belowEditor", lines: ["accepted"] }],
-    } })
+    w.emit(snapshotOf(3, [], 1, { status: "running", widgets: [{ key: "branch", placement: "belowEditor", lines: ["accepted"] }] }))
     expect(w.controller.getModel().widgets).toEqual([
       { key: "branch", placement: "belowEditor", lines: ["accepted"] },
     ])
@@ -917,20 +911,12 @@ describe("the chat controller", () => {
   test("tool snapshots preserve raw call and result facts with independent completeness", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(1, [
+    w.emit(snapshotOf(1, [
       {
-        role: "assistant",
-        deferred: true,
-        content: [{ type: "toolCall", id: "call-1", name: "opaque_tool", arguments: { nested: { value: 1 }, clipped: "head…" } }],
+        item: agent({ kind: "tool", callId: "call-1", name: "opaque_tool", input: { nested: { value: 1 }, clipped: "head…" }, state: "running" }),
+        preview: { omitted: { bytes: 9, lines: 0 } },
       },
-      {
-        role: "toolResult",
-        toolCallId: "call-1",
-        toolName: "opaque_tool",
-        content: [{ type: "text", text: "readable" }, { type: "data", value: [1, 2, 3] }],
-        details: ["opaque", { receipt: 7 }],
-        isError: true,
-      },
+      result("call-1", "opaque_tool", "readable", { detail: ["opaque", { receipt: 7 }], failed: true }),
     ]))
     w.flush()
     const entry = w.controller.getModel().entries[0]
@@ -943,7 +929,7 @@ describe("the chat controller", () => {
       hasCall: true,
       args: { nested: { value: 1 }, clipped: "head…" },
       callCompleteness: "preview",
-      resultContent: [{ type: "text", text: "readable" }, { type: "data", value: [1, 2, 3] }],
+      resultContent: "readable",
       resultDetails: ["opaque", { receipt: 7 }],
       resultIsError: true,
       resultCompleteness: "complete",
@@ -956,14 +942,10 @@ describe("the chat controller", () => {
   test("preview references stay attached to the call and result that owns them", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 1,
-      status: "idle",
-      messages: [
-        { role: "assistant", deferred: true, content: [{ type: "toolCall", id: "c", name: "tool", arguments: { value: "head…" } }] },
-        { role: "toolResult", deferred: true, toolCallId: "c", content: [{ type: "text", text: "result head" }] },
-      ],
+    w.emit(snapshotOf(1, [
+      { item: agent({ kind: "tool", callId: "c", name: "tool", input: { value: "head…" }, state: "running" }), cursor: "assistant-id", preview: {} },
+      { item: result("c", "tool", "result head"), cursor: "result-id", preview: {} },
+    ], 1, {
       page: {
         timeline: { sessionId: "sess-1", incarnation: "one", epoch: 1, generation: 1 },
         mode: "recent",
@@ -973,7 +955,7 @@ describe("the chat controller", () => {
         ],
         before: null, after: null, start: 0, end: 2, total: 2, continuedTurn: false,
       },
-    } })
+    }))
     w.flush()
     const entry = w.controller.getModel().entries[0]
     if (entry?.kind !== "assistant") throw new Error("expected assistant")
@@ -988,14 +970,7 @@ describe("the chat controller", () => {
   test("orphan tool results retain identity and opaque result facts as their own row", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(1, [{
-      role: "toolResult",
-      toolCallId: "off-page-call",
-      toolName: "literal_name",
-      content: { structured: true },
-      details: "literal detail",
-      isError: false,
-    }]))
+    w.emit(snapshotAt(1, [result("off-page-call", "literal_name", "structured", { detail: "literal detail" })]))
     w.flush()
     expect(w.controller.getModel().entries).toEqual([expect.objectContaining({
       kind: "tool-result",
@@ -1004,7 +979,7 @@ describe("the chat controller", () => {
         toolCallId: "off-page-call",
         toolName: "literal_name",
         hasCall: false,
-        resultContent: { structured: true },
+        resultContent: "structured",
         resultDetails: "literal detail",
         resultIsError: false,
         resultCompleteness: "complete",
@@ -1016,63 +991,65 @@ describe("the chat controller", () => {
   test("streaming tools keep raw complete args and result while partial paint remains cumulative", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
-    w.emit({ kind: "progress", revision: 2, event: { type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: { id: "live", name: "literal", arguments: { raw: [1, 2] } } } } })
-    w.emit({ kind: "progress", revision: 3, event: { type: "tool_execution_start", toolCallId: "live", toolName: "literal", args: { raw: [1, 2] } } })
-    w.emit({ kind: "progress", revision: 4, event: { type: "tool_execution_update", toolCallId: "live", partialResult: { content: [{ type: "text", text: "first" }] } } })
-    w.emit({ kind: "progress", revision: 5, event: { type: "tool_execution_update", toolCallId: "live", partialResult: { content: [{ type: "text", text: "replacement" }] } } })
-    w.emit({ kind: "progress", revision: 6, event: { type: "tool_execution_end", toolCallId: "live", result: { content: { answer: 42 }, details: 0 }, isError: false } })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.progress(2, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", input: { raw: [1, 2] }, state: "running" } } })
+    /* An open on a standing tool part is a cumulative partial: it replaces. */
+    w.progress(3, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", input: { raw: [1, 2] }, state: "running", output: "first" } } })
+    w.progress(4, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", input: { raw: [1, 2] }, state: "running", output: "replacement" } } })
+    w.progress(5, { kind: "delta", delta: { part: 0, op: "close", body: { kind: "tool", callId: "live", name: "literal", state: "done", output: "42", detail: 0 } } })
     w.flush()
     expect(w.controller.getModel().live?.tools[0]).toMatchObject({
       hasCall: true,
       args: { raw: [1, 2] },
       callCompleteness: "complete",
-      partial: "replacement",
-      resultContent: { answer: 42 },
+      partial: null,
+      resultContent: "42",
       resultDetails: 0,
       resultIsError: false,
       resultCompleteness: "complete",
       done: true,
     })
+    /* Between the partials, the cumulative text stood as the partial. */
+    const again = world()
+    again.emit({ kind: "hello", epoch: 1 })
+    again.emit(snapshotOf(1, [], 1, { status: "running" }))
+    again.progress(2, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", state: "running", output: "first" } } })
+    again.progress(3, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "live", name: "literal", state: "running", output: "replacement" } } })
+    again.flush()
+    expect(again.controller.getModel().live?.tools[0]).toMatchObject({ partial: "replacement", done: false })
   })
 
   test("a streamed result folds once under its actual call and the snapshot keeps one owner", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
-    const assistant = { role: "assistant", content: [{ type: "toolCall", id: "joined", name: "literal", arguments: { attempt: true } }] }
-    const result = { role: "toolResult", toolCallId: "joined", toolName: "literal", content: [{ type: "text", text: "done" }], details: { receipt: 1 } }
-    w.emit({ kind: "progress", revision: 2, event: { type: "message_end", message: assistant } })
-    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: result } })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    const assistant = agent({ kind: "tool", callId: "joined", name: "literal", input: { attempt: true }, state: "running" })
+    const done = result("joined", "literal", "done", { detail: { receipt: 1 } })
+    w.progress(2, { kind: "item", item: assistant })
+    w.progress(3, { kind: "item", item: done })
     w.flush()
     expect(w.controller.getModel().entries).toHaveLength(1)
     const folded = w.controller.getModel().entries[0]
     if (folded?.kind !== "assistant") throw new Error("expected assistant")
     expect(folded.tools).toHaveLength(1)
-    expect(folded.tools[0]?.resultContent).toEqual(result.content)
+    expect(folded.tools[0]?.resultContent).toEqual("done")
 
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 4, status: "idle", messages: [assistant, result] } })
+    w.emit(snapshotAt(4, [assistant, done]))
     w.flush()
     expect(w.controller.getModel().entries).toHaveLength(1)
     const settled = w.controller.getModel().entries[0]
     if (settled?.kind !== "assistant") throw new Error("expected assistant")
     expect(settled.tools).toHaveLength(1)
     expect(settled.tools[0]?.resultDetails).toEqual({ receipt: 1 })
-    expect(settled.tools[0]?.resultIsError).toBeNull()
+    expect(settled.tools[0]?.resultIsError).toBe(false)
   })
 
   test("a mid-run snapshot cannot manufacture an absent result while adopting a live call", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
-    w.emit({ kind: "progress", revision: 2, event: { type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: { id: "pending", name: "literal", arguments: { value: 1 } } } } })
-    w.emit({ kind: "progress", revision: 3, event: { type: "tool_execution_start", toolCallId: "pending", toolName: "literal", args: { value: 1 } } })
-    w.emit({ kind: "snapshot", state: {
-      epoch: 1,
-      revision: 4,
-      status: "running",
-      messages: [{ role: "assistant", content: [{ type: "toolCall", id: "pending", name: "literal", arguments: { value: 1 } }] }],
-    } })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.progress(2, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "pending", name: "literal", input: { value: 1 }, state: "running" } } })
+    w.emit(snapshotOf(4, [agent({ kind: "tool", callId: "pending", name: "literal", input: { value: 1 }, state: "running" })], 1, { status: "running" }))
     w.flush()
     const entry = w.controller.getModel().entries[0]
     if (entry?.kind !== "assistant") throw new Error("expected assistant")
@@ -1084,10 +1061,29 @@ describe("the chat controller", () => {
     expect(Object.hasOwn(tool, "resultCompleteness")).toBe(false)
   })
 
+  test("a tool the transcript already owns keeps painting there: its execution never opens a second tail", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.progress(2, { kind: "item", item: agent({ kind: "text", text: "Reading." }, { kind: "tool", callId: "t1", name: "read", input: { path: "a" }, state: "running" }) })
+    w.progress(3, { kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "t1", name: "read", state: "running", output: "half" } } })
+    w.flush()
+    expect(w.controller.getModel().live).toBeNull()
+    const folded = w.controller.getModel().entries[0]
+    if (folded?.kind !== "assistant") throw new Error("expected assistant")
+    expect(folded.tools[0]).toMatchObject({ partial: "half", done: false })
+    w.progress(4, { kind: "delta", delta: { part: 2, op: "close", body: { kind: "tool", callId: "t1", name: "read", state: "done", output: "whole" } } })
+    w.flush()
+    const ended = w.controller.getModel().entries[0]
+    if (ended?.kind !== "assistant") throw new Error("expected assistant")
+    expect(ended.tools[0]).toMatchObject({ partial: null, resultText: "whole", done: true })
+    expect(w.controller.getModel().live).toBeNull()
+  })
+
   test("a lost stream knocks again; the fresh greeting re-syncs", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(1, [{ role: "user", content: "before" }]))
+    w.emit(snapshotAt(1, [user("before")]))
     w.flush()
     expect(w.subscribes()).toBe(1)
 
@@ -1098,7 +1094,7 @@ describe("the chat controller", () => {
     expect(w.subscribes()).toBe(2)
     /* The new daemon greets; the panel is live again without a remount. */
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(2, [{ role: "user", content: "before" }]))
+    w.emit(snapshotAt(2, [user("before")]))
     w.flush()
     expect(w.controller.getModel().connection).toBe("live")
   })
@@ -1122,7 +1118,7 @@ describe("the chat controller", () => {
     try {
       w = world({ productionReconnect: true })
       w.emit({ kind: "hello", epoch: 1 })
-      w.emit(snapshotAt(1, [{ role: "user", content: "still here" }]))
+      w.emit(snapshotAt(1, [user("still here")]))
       w.flush()
 
       for (let failure = 1; failure <= 7; failure += 1) {
@@ -1153,7 +1149,7 @@ describe("the chat controller", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
     /* History already contains this exact sentence. */
-    w.emit(snapshotAt(1, [{ role: "user", content: "do it" }]))
+    w.emit(snapshotAt(1, [user("do it")]))
     w.flush()
 
     await w.controller.prompt("do it")
@@ -1165,15 +1161,7 @@ describe("the chat controller", () => {
 
     /* A dialog snapshot arrives mid-run WITHOUT the new message folded yet:
        the optimistic copy must survive — history is not confirmation. */
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 2,
-        status: "running",
-        messages: [{ role: "user", content: "do it" }],
-      },
-    })
+    w.emit(snapshotOf(2, [user("do it")], 1, { status: "running" }))
     w.flush()
     expect(
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
@@ -1181,18 +1169,7 @@ describe("the chat controller", () => {
     ).toBe(2)
 
     /* And once the daemon folds it, exactly one optimistic copy retires. */
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 3,
-        status: "running",
-        messages: [
-          { role: "user", content: "do it" },
-          { role: "user", content: "do it" },
-        ],
-      },
-    })
+    w.emit(snapshotOf(3, [user("do it"), user("do it")], 1, { status: "running" }))
     w.flush()
     expect(
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
@@ -1200,19 +1177,19 @@ describe("the chat controller", () => {
     ).toBe(2)
   })
 
-  test("the submitted prompt survives preflight and compaction snapshots until Pi confirms it", async () => {
+  test("the submitted prompt survives preflight and busy snapshots until the program confirms it", async () => {
     let release!: () => void
     const w = world({ prompt: () => new Promise<void>(resolve => { release = resolve }) })
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(1, []))
     const sent = w.controller.prompt("read today's meeting")
-    for (const [index, status] of ["idle", "compacting", "idle", "running"].entries()) {
-      w.emit({ kind: "snapshot", state: { epoch: 1, revision: index + 2, status, messages: [] } })
-      if (status === "compacting") { release(); await sent }
+    for (const [index, facts] of [{ status: "idle" }, { status: "running", busy: "compacting" }, { status: "idle" }, { status: "running" }].entries()) {
+      w.emit(snapshotOf(index + 2, [], 1, facts))
+      if (facts.busy !== undefined) { release(); await sent }
       w.flush()
       expect(userRows(w).map(row => row.text)).toEqual(["read today's meeting"])
     }
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 6, status: "running", messages: [{ role: "user", content: "read today's meeting" }] } })
+    w.emit(snapshotOf(6, [user("read today's meeting")], 1, { status: "running" }))
     w.flush()
     expect(userRows(w)).toHaveLength(1)
     expect(userRows(w)[0]?.local).not.toBe(true)
@@ -1226,26 +1203,23 @@ describe("the chat controller", () => {
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(1, []))
     await w.controller.prompt("keep my request")
-    w.emit({ kind: "progress", revision: 2, event: { type: "compaction_start", reason: "manual" } })
-    w.emit({ kind: "progress", revision: 3, event: { type: "compaction_end", reason: "manual", errorMessage: "summary failed" } })
-    w.emit({ kind: "progress", revision: 4, event: { type: "extension_ui_request", method: "set_editor_text", text: "keep my request" } })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 5, status: "idle", messages: [], draft: "keep my request" } })
+    w.progress(2, { kind: "status", status: "running", busy: "compacting" })
+    w.progress(3, { kind: "status", status: "idle" })
+    w.progress(4, { kind: "draft", text: "keep my request" })
+    w.emit(snapshotOf(5, [], 1, { draft: "keep my request" }))
     w.flush()
     expect(userRows(w)).toHaveLength(0)
     expect(w.controller.getModel().draft).toBe("keep my request")
     w.controller.stop()
   })
 
-  test("messages written during compaction wait locally, then send in order", async () => {
+  test("messages written while the program is busy wait locally, then send in order", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: { epoch: 1, revision: 1, status: "compacting", messages: [] },
-    })
+    w.emit(snapshotOf(1, [], 1, { status: "running", busy: "compacting" }))
     w.flush()
 
-    expect(w.controller.getModel().status).toBe("compacting")
+    expect(w.controller.getModel().busy).toBe("compacting")
     const picture = { type: "file" as const, machine: "local", id: "held.png", name: "held.png", mimeType: "image/png", sizeBytes: 2 }
     const first = w.controller.prompt("first after compaction")
     const second = w.controller.prompt("second after compaction", [picture])
@@ -1257,10 +1231,7 @@ describe("the chat controller", () => {
       "second after compaction",
     ])
 
-    w.emit({
-      kind: "snapshot",
-      state: { epoch: 1, revision: 2, status: "compacting", messages: [] },
-    })
+    w.emit(snapshotOf(2, [], 1, { status: "running", busy: "compacting" }))
     w.flush()
     expect(w.calls.some((call) => call.startsWith("prompt:"))).toBe(false)
 
@@ -1283,15 +1254,7 @@ describe("the chat controller", () => {
   test("a completed compaction prints the context summary in the transcript", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(
-      snapshotAt(1, [
-        {
-          role: "compactionSummary",
-          summary: "The user wants the board controls to stay quiet and direct.",
-          tokensBefore: 42_100,
-        },
-      ]),
-    )
+    w.emit(snapshotAt(1, [compaction("The user wants the board controls to stay quiet and direct.")]))
     w.flush()
 
     /* The summary rides the model as its own entry (the transcript prints
@@ -1301,6 +1264,33 @@ describe("the chat controller", () => {
     expect(printed).toContain(
       "The user wants the board controls to stay quiet and direct.",
     )
+  })
+
+  test("a system note — the switch's own sentence — rides the model as Tend's note entry, whole (C1)", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    const sentence = "Switched from Pi to Claude Code. Claude Code gets this conversation's earlier history with your next message. The earlier history is long: the most recent part rides inline and all of it is in /state/tend-history.md, which Claude Code can read."
+    w.emit(snapshotAt(1, [
+      user("earlier words"),
+      { role: "note", parts: [{ kind: "note", text: sentence, note: "system" }] },
+      { role: "note", parts: [{ kind: "note", text: "a note with no tag" }] },
+    ]))
+    w.flush()
+    const entries = w.controller.getModel().entries
+    expect(entries.map(entry => entry.kind)).toEqual(["user", "note", "receipt"])
+    expect(entries[1]).toMatchObject({ kind: "note", text: sentence })
+    expect(entries[1]).not.toHaveProperty("switched")
+  })
+
+  test("a switch note's programs ride its entry beside the sentence, so the renderer can draw them as marks", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    const switched = { from: { program: "pi", label: "Pi", model: "Kimi K3", effort: "high" }, to: { program: "claude-code", label: "Claude Code" }, caveats: "" }
+    w.emit(snapshotAt(1, [
+      { role: "note", parts: [{ kind: "note", text: "Switched from Pi to Claude Code.", note: "system", switched }] },
+    ]))
+    w.flush()
+    expect(w.controller.getModel().entries[0]).toMatchObject({ kind: "note", text: "Switched from Pi to Claude Code.", switched })
   })
 
   test("starting compaction paints immediately and a failed-to-start call clears it", async () => {
@@ -1313,11 +1303,12 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, []))
     w.flush()
 
-    const compact = w.controller.configure({ compact: true })
-    expect(w.controller.getModel().status).toBe("compacting")
+    const compact = w.controller.configure({ setting: "compact", value: null })
+    /* The optimistic word is the program's label for its own action. */
+    expect(w.controller.getModel().busy).toBe("Compact the context")
     refuse(new Error("the daemon could not start compaction"))
     await compact
-    expect(w.controller.getModel().status).toBe("idle")
+    expect(w.controller.getModel().busy).toBeNull()
     expect(w.controller.getModel().notices.at(-1)?.message).toContain(
       "could not start compaction",
     )
@@ -1326,24 +1317,73 @@ describe("the chat controller", () => {
   test("an answered dialog leaves neither its card nor a persistent receipt", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 1,
-        status: "running",
-        messages: [],
-        pendingRequests: [
-          { id: "req-1", method: "confirm", title: "Push the branch?" },
-        ],
-      },
-    })
+    w.emit(snapshotOf(1, [], 1, { status: "running", pendingRequests: [{ requestId: "req-1", kind: "permission", title: "Push the branch?", options: yesNo }] }))
     w.flush()
 
-    await w.controller.respond("req-1", { confirmed: true })
+    await w.controller.respond("req-1", { kind: "choice", value: "yes" })
     w.flush()
     expect(w.controller.getModel().pendingRequests).toEqual([])
     expect(JSON.stringify(w.controller.getModel().pendingRequests)).not.toContain("Push the branch?")
+  })
+
+  test("an answer is not dismissed until the daemon acknowledges it", async () => {
+    const ack = Promise.withResolvers<void>()
+    const w = world({ respond: async () => { await ack.promise } })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running", pendingRequests: [{ requestId: "req-1", kind: "permission", title: "Push the branch?", options: yesNo }] }))
+    w.flush()
+    const sending = w.controller.respond("req-1", { kind: "choice", value: "yes" })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(w.controller.getModel().pendingRequests.map((ask) => ask.requestId)).toEqual(["req-1"])
+    ack.resolve()
+    await sending
+    expect(w.controller.getModel().pendingRequests).toEqual([])
+    w.controller.stop()
+  })
+
+  test("a refused answer keeps the request and reports the refusal", async () => {
+    const w = world({ respond: async () => { throw new Error("the daemon said no") } })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running", pendingRequests: [{ requestId: "req-1", kind: "permission", title: "Push the branch?", options: yesNo }] }))
+    w.flush()
+    await expect(w.controller.respond("req-1", { kind: "choice", value: "yes" })).rejects.toThrow("the daemon said no")
+    expect(w.controller.getModel().pendingRequests.map((ask) => ask.requestId)).toEqual(["req-1"])
+    expect(w.controller.getModel().notices.at(-1)?.message).toContain("the daemon said no")
+    w.controller.stop()
+  })
+
+  test("an answer that outlives its epoch never clears the next epoch's request", async () => {
+    const ack = Promise.withResolvers<void>()
+    const w = world({ respond: async () => { await ack.promise } })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running", pendingRequests: [{ requestId: "req-1", kind: "permission", title: "Push the branch?", options: yesNo }] }))
+    w.flush()
+    const sending = w.controller.respond("req-1", { kind: "choice", value: "yes" })
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotOf(1, [], 2, { status: "running", pendingRequests: [{ requestId: "req-2", kind: "permission", title: "Push again?", options: yesNo }] }))
+    w.flush()
+    ack.resolve()
+    await sending
+    expect(w.controller.getModel().epoch).toBe(2)
+    expect(w.controller.getModel().pendingRequests.map((ask) => ask.requestId)).toEqual(["req-2"])
+    w.controller.stop()
+  })
+
+  test("a request arrives as its own event and leaves on `answered`, whoever answered", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.progress(2, { kind: "request", ask: { requestId: "r1", kind: "select", options: [{ value: "a", label: "A" }] } })
+    w.flush()
+    expect(w.controller.getModel().pendingRequests.map((ask) => ask.requestId)).toEqual(["r1"])
+    /* A re-asked id replaces its earlier self. */
+    w.progress(3, { kind: "request", ask: { requestId: "r1", kind: "select", options: [{ value: "b", label: "B" }] } })
+    w.flush()
+    expect(w.controller.getModel().pendingRequests).toHaveLength(1)
+    expect(w.controller.getModel().pendingRequests[0]?.options?.[0]?.value).toBe("b")
+    w.progress(4, { kind: "answered", requestId: "r1" })
+    w.flush()
+    expect(w.controller.getModel().pendingRequests).toEqual([])
   })
 
   test("an end line marks the conversation over; stop unsubscribes", () => {
@@ -1359,10 +1399,7 @@ describe("the chat controller", () => {
   test("a mid-run send waits BELOW the work until the agent reads it", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: { epoch: 1, revision: 1, status: "running", messages: [] },
-    })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.flush()
 
     await w.controller.prompt("also check the tests")
@@ -1372,49 +1409,24 @@ describe("the chat controller", () => {
     /* Not a turn: the agent has not read it. A queued steer. */
     expect(userRows().length).toBe(0)
     expect(w.controller.getModel().queued).toEqual([
-      { key: expect.any(String), text: "also check the tests", mode: "steer" },
+      { key: expect.any(String), text: "also check the tests", mode: "steer", queued: false },
     ])
     const key = w.controller.getModel().queued[0]!.key
 
     /* The daemon's queue catches up: one row, same identity — no double. */
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 2,
-        status: "running",
-        messages: [],
-        queue: { steering: ["also check the tests"], followUp: [] },
-      },
-    })
+    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ mode: "steer", message: "also check the tests" }] }))
     w.flush()
     expect(w.controller.getModel().queued.map((q) => q.key)).toEqual([key])
 
-    /* pi pulls it from the queue BEFORE it starts the user message: the
-       row holds through that gap. */
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 3,
-        status: "running",
-        messages: [],
-        queue: { steering: [], followUp: [] },
-      },
-    })
+    /* The program pulls it from the queue BEFORE it starts the user item:
+       the row holds through that gap. */
+    w.emit(snapshotOf(3, [], 1, { status: "running", queue: [] }))
     w.flush()
     expect(w.controller.getModel().queued.length).toBe(1)
     expect(userRows().length).toBe(0)
 
     /* Read: it leaves the queue and prints as a turn. */
-    w.emit({
-      kind: "progress",
-      revision: 4,
-      event: {
-        type: "message_end",
-        message: { role: "user", content: "also check the tests" },
-      },
-    })
+    w.progress(4, { kind: "item", item: user("also check the tests") })
     w.flush()
     expect(w.controller.getModel().queued).toEqual([])
     expect(userRows().map((row) => (row.kind === "user" ? row.text : ""))).toEqual([
@@ -1425,16 +1437,7 @@ describe("the chat controller", () => {
   test("a follow-up queues behind the steers; an unconfirmed error retains its words", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: {
-        epoch: 1,
-        revision: 1,
-        status: "running",
-        messages: [],
-        queue: { steering: ["first, the lint"], followUp: [] },
-      },
-    })
+    w.emit(snapshotOf(1, [], 1, { status: "running", queue: [{ mode: "steer", message: "first, the lint" }] }))
     w.flush()
 
     await w.controller.followUp("then bump the version")
@@ -1450,10 +1453,7 @@ describe("the chat controller", () => {
 
     const refusing = world()
     refusing.emit({ kind: "hello", epoch: 1 })
-    refusing.emit({
-      kind: "snapshot",
-      state: { epoch: 1, revision: 1, status: "running", messages: [] },
-    })
+    refusing.emit(snapshotOf(1, [], 1, { status: "running" }))
     refusing.flush()
     /* A plain error cannot prove non-delivery: the row stays, its ladder
        spent, with its Retry. */
@@ -1467,10 +1467,7 @@ describe("the chat controller", () => {
   test("prompting mid-run steers, and a picture rides the steer (CH-08)", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: { epoch: 1, revision: 1, status: "running", messages: [] },
-    })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.flush()
 
     await w.controller.prompt("steer this")
@@ -1494,13 +1491,19 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().notices).toEqual([])
   })
 
+  test("a program that declares no modes is prompted plainly mid-run", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", items: [], modes: [] } })
+    w.flush()
+    await w.controller.prompt("no modes here")
+    expect(w.prompts).toEqual([{ message: "no modes here" }])
+  })
+
   test("an ordinary prompt carries a staged host attachment reference", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({
-      kind: "snapshot",
-      state: { epoch: 1, revision: 1, status: "idle", messages: [] },
-    })
+    w.emit(snapshotAt(1, []))
     w.flush()
     const attachment = {
       type: "file" as const,
@@ -1520,15 +1523,12 @@ describe("the chat controller", () => {
 })
 
 describe("queued rows (Brian's ruling)", () => {
-  const running = (messages: unknown[], queue: { steering: string[]; followUp: string[] }): TendChatStreamLine => {
-    const base = snapshotAt(2, messages)
-    if (base.kind !== "snapshot") throw new Error("a snapshot")
-    return { kind: "snapshot", state: { ...(base.state as Record<string, unknown>), status: "running", queue } }
-  }
+  const running = (items: ConversationItem[], queue: { mode: string; message: string }[]): TendChatStreamLine =>
+    snapshotOf(2, items, 1, { status: "running", queue })
 
   test("a follow-up queued with Tab, then a normal send while the run is live: the send is a steer and prints ABOVE", async () => {
     const w = world()
-    w.emit(running([], { steering: [], followUp: [] }))
+    w.emit(running([], []))
     w.flush()
     await w.controller.followUp("later, also tidy the tests")
     await w.controller.prompt("wait — use the other branch")
@@ -1541,32 +1541,32 @@ describe("queued rows (Brian's ruling)", () => {
       ["steer", "wait — use the other branch"],
       ["followUp", "later, also tidy the tests"],
     ])
-    /* pi's own queue says the same, whatever order it lists them in. */
-    w.emit(running([], { steering: ["wait — use the other branch"], followUp: ["later, also tidy the tests"] }))
+    /* The program's own queue says the same, whatever order it lists them in. */
+    w.emit(running([], [{ mode: "followUp", message: "later, also tidy the tests" }, { mode: "steer", message: "wait — use the other branch" }]))
     w.flush()
     expect(w.controller.getModel().queued.map((row) => row.mode)).toEqual(["steer", "followUp"])
   })
 
-  test("a consumed steer prints ONCE when the snapshot confirms it before pi's message_end arrives", async () => {
+  test("a consumed steer prints ONCE when the snapshot confirms it before the program's item arrives", async () => {
     const w = world()
-    w.emit(running([], { steering: [], followUp: [] }))
+    w.emit(running([], []))
     w.flush()
     await w.controller.prompt("use that same motivation")
     w.flush()
     expect(w.controller.getModel().queued).toHaveLength(1)
     /* The daemon's coarse snapshot lands first: the steer is a message now. */
-    w.emit(running([{ role: "user", content: "use that same motivation" }], { steering: [], followUp: [] }))
+    w.emit(running([user("use that same motivation")], []))
     w.flush()
     expect(w.controller.getModel().queued).toHaveLength(0)
     expect(userRows(w)).toHaveLength(1)
-    /* Then pi's own event for the same words — not a second turn. */
-    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: { role: "user", content: "use that same motivation" } } })
+    /* Then the program's own item for the same words — not a second turn. */
+    w.progress(3, { kind: "item", item: user("use that same motivation") })
     w.flush()
     expect(userRows(w)).toHaveLength(1)
-    /* A message the snapshot does not carry (another client's) still folds —
+    /* An item the snapshot does not carry (another client's) still folds —
        even one repeating words an OLDER confirmed turn already said. */
-    w.emit({ kind: "progress", revision: 4, event: { type: "message_end", message: { role: "user", content: "from the phone" } } })
-    w.emit({ kind: "progress", revision: 5, event: { type: "message_end", message: { role: "user", content: "use that same motivation" } } })
+    w.progress(4, { kind: "item", item: user("from the phone") })
+    w.progress(5, { kind: "item", item: user("use that same motivation") })
     w.flush()
     expect(userRows(w).map((row) => row.text)).toEqual(["use that same motivation", "from the phone", "use that same motivation"])
   })
@@ -1592,10 +1592,10 @@ describe("a resting session's seed (h8, ledger 255)", () => {
 
   test("a live snapshot outranks a seed that resolves late", async () => {
     let answer: () => void = () => {}
-    const w = world({ transcript: () => new Promise((resolve) => (answer = () => resolve({ items: [{ role: "user", content: "old" }] }))) })
+    const w = world({ transcript: () => new Promise((resolve) => (answer = () => resolve({ items: [{ item: user("old") }] }))) })
     const seeding = w.controller.seed()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotAt(3, [{ role: "user", content: "now" }]))
+    w.emit(snapshotAt(3, [user("now")]))
     w.flush()
     answer()
     await seeding
@@ -1604,26 +1604,36 @@ describe("a resting session's seed (h8, ledger 255)", () => {
   })
 })
 
-test("messages held during extension compaction survive a run starting before its snapshot arrives", async () => {
-  let piRunning = false
+test("messages held while the program is busy survive a run starting before its snapshot arrives", async () => {
+  let programRunning = false
   const accepted: string[] = []
   const w = world({ prompt: async (input) => {
-    if (piRunning && input.mode !== "followUp") throw new Error("already streaming")
+    if (programRunning && input.mode !== "followUp") throw new Error("already streaming")
     accepted.push(input.message)
-    piRunning = true
+    programRunning = true
   } })
   w.emit({ kind: "hello", epoch: 1 })
-  w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "compacting", messages: [] } })
+  w.emit(snapshotOf(1, [], 1, { status: "running", busy: "compacting" }))
   w.flush()
   await w.controller.prompt("additional one")
   await w.controller.followUp("additional two")
   w.flush()
   expect(accepted).toEqual([])
   expect(w.controller.getModel().queued.map(item => item.text)).toEqual(["additional one", "additional two"])
-  piRunning = true // The extension resumed its original message; its agent_start is still in transit.
+  programRunning = true // The program resumed its original message; its running status is still in transit.
   w.emit(snapshotAt(2, []))
   w.flush()
   for (let i = 0; i < 12; i++) await Promise.resolve()
   expect(accepted).toEqual(["additional one", "additional two"])
   expect(w.controller.getModel().notices).toEqual([])
+})
+
+test("the render model is plain data a component can paint", () => {
+  const w = world()
+  w.emit({ kind: "hello", epoch: 1 })
+  w.emit(snapshotAt(1, [user("hello"), say("hi")]))
+  w.flush()
+  const html = renderToStaticMarkup(createElement("pre", null, JSON.stringify(w.controller.getModel().entries.map((entry) => entry.kind))))
+  expect(html).toContain("user")
+  expect(html).toContain("assistant")
 })

@@ -99,7 +99,7 @@ export const deliveryContext = (options: DeliveryOptions, files: DeliveryFiles =
             await save()
             try {
               await tend.sessions.transcript({id:input.id})
-              await control.dispatch(permit, () => tend.sessions.configure({id:input.id,model:request!.policy.model}))
+              await control.dispatch(permit, () => tend.sessions.configure({id:input.id,setting:"model",value:request!.policy.model.provider===""?request!.policy.model.modelId:`${request!.policy.model.provider}/${request!.policy.model.modelId}`}))
             } catch (error) {
               request.status = "failed"
               request.error = messageOf(error)

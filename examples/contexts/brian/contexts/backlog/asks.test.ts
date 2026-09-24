@@ -109,7 +109,7 @@ test("a builder's ask to Brian about a ticket is the ticket row's `Asks you`, re
   expect(hasNoOpenQuestion.holds(folded[0]!, "me")).toBe(false)
   expect(hasNoOpenQuestion.holds(folded[1]!, "me")).toBe(true)
   /* Brian answers on the row; the ask clears from the ticket on the next fold. */
-  await w.answerAs({ sessionId: "sess-builder", requestId: asked.id, value: "Yes" })
+  await w.answerAs({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } })
   expect(w.mail.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: Yes"])
   const after = withAsks(subjects, w.record.openAsks())
   expect(after[0]!.memory.question).toBeNull()

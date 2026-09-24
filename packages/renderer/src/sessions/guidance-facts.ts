@@ -1,8 +1,9 @@
 /**
- * Which guidance this Pi process registered — derived from `get_commands`'
- * per-command source metadata (`location` / `sourceInfo`), the same answer
- * `sessions.agentInfo` returns whole. Pure: it reads a tolerant shape and
- * never throws on a stranger.
+ * Which guidance this program registered — derived from the program's own
+ * palette when it keeps one in its description's `detail` (pi: the
+ * `get_commands` answer with each command's `location` / `sourceInfo`).
+ * This is the one tolerant read Tend makes inside a program's `detail`,
+ * and it proves only what it says. Pure: it never throws on a stranger.
  *
  * What it proves is narrow and stated in its own line: a listed skill was
  * supplied to and accepted by the process (registration). It says nothing

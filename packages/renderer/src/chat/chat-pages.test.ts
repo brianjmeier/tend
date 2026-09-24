@@ -1,24 +1,30 @@
 import { expect, test } from "bun:test"
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
+import type { ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
 import { ConversationReadFailure, type ConversationPage } from "../../../protocol/src/conversation-pages"
+import type { ConversationItem } from "../../../tend/src/index"
 import { createChatController, type ToolCallView } from "./chat-session"
-const snapshot = (start: number, end: number, revision: number, mode: ConversationPage["mode"] = "recent", generation = 1) => ({ epoch: 1, revision, status: "idle", draft: `draft-${revision}`, messages: Array.from({ length: end - start }, (_, n) => ({ role: "user", content: `row-${start+n}` })), page: { timeline: { sessionId: "s", incarnation: "one", epoch: 1, generation }, mode, entries: Array.from({ length: end-start }, (_, n) => ({ key: `k${start+n}`, entryId: `e${start+n}`, version: "1", order: start+n })), before: start ? `before-${start}` : null, after: null, start, end, total: end, continuedTurn: false } })
+
+const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
+const agent = (text: string): ConversationItem => ({ role: "agent", parts: [{ kind: "text", text }] })
+const snapshot = (start: number, end: number, revision: number, mode: ConversationPage["mode"] = "recent", generation = 1) => ({ epoch: 1, revision, status: "idle", draft: `draft-${revision}`, items: Array.from({ length: end - start }, (_, n) => ({ item: user(`row-${start+n}`), cursor: `e${start+n}` })), page: { timeline: { sessionId: "s", incarnation: "one", epoch: 1, generation }, mode, entries: Array.from({ length: end-start }, (_, n) => ({ key: `k${start+n}`, entryId: `e${start+n}`, version: "1", order: start+n })), before: start ? `before-${start}` : null, after: null, start, end, total: end, continuedTurn: false } })
 const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) => void = run => run()) => {
   let emit!: (line: TendChatStreamLine) => void; let failure!: (message: string) => void; let close!: () => void; let subscribes = 0
-  const port = { transcript: read, subscribe: (_id, handlers) => { emit = handlers.onLine; failure = handlers.onProtocolFailure!; close = handlers.onClosed; subscribes++; return () => {} }, draft: async () => {}, prompt: async () => {}, fork: async () => ({ cancelled: true, text: "" }), abort: async () => {}, respond: async () => {}, configure: async () => {}, agentInfo: async () => ({}) } satisfies TendChatPort
+  const port = { transcript: read, subscribe: (_id, handlers) => { emit = handlers.onLine; failure = handlers.onProtocolFailure!; close = handlers.onClosed; subscribes++; return () => {} }, draft: async () => {}, prompt: async () => {}, fork: async () => ({ cancelled: true, text: "" }), abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }) } satisfies TendChatPort
   const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1 })
-  return { controller, progress: (revision: number, event: unknown) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
+  return { controller, progress: (revision: number, event: ConversationProgressEvent) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
 }
+const append = (text: string) => ({ kind: "delta" as const, delta: { part: 0, op: "append" as const, text } })
 test("older page resolving after live snapshot preserves controls and stable rows", async () => {
   let resolve!: (value: unknown) => void
   const w = harness(() => new Promise(r => { resolve = r })); w.emit(snapshot(20,30,1)); const row = w.controller.getModel().entries[0]
-  const pending = w.controller.loadHistory("older"); w.emit(snapshot(20,31,3)); const older = snapshot(0,20,1,"older"); resolve({ ...older, items: older.messages }); await pending
+  const pending = w.controller.loadHistory("older"); w.emit(snapshot(20,31,3)); const older = snapshot(0,20,1,"older"); resolve({ ...older, held: true }); await pending
   expect(w.controller.getModel().draft).toBe("draft-3"); expect(w.controller.getModel().entries).toHaveLength(31); expect(w.controller.getModel().entries[20]).toBe(row)
   w.emit(snapshot(25,31,4)); expect(w.controller.getModel().entries).toHaveLength(31); w.controller.stop()
 })
 test("generation change fences a pending older page", async () => {
   let resolve!: (value: unknown) => void; const w = harness(() => new Promise(r => { resolve = r })); w.emit(snapshot(20,30,1)); const pending = w.controller.loadHistory("older")
-  w.emit(snapshot(20,30,2,"recent",2)); const older = snapshot(0,20,1,"older"); resolve({ ...older, items: older.messages }); await pending
+  w.emit(snapshot(20,30,2,"recent",2)); const older = snapshot(0,20,1,"older"); resolve({ ...older, held: true }); await pending
   expect(w.controller.getModel().entries).toHaveLength(10); w.controller.stop()
 })
 test("protocol failure stays visible without automatic retries", async () => {
@@ -42,7 +48,7 @@ test("a typed stale history failure asks for one bounded recent repair", async (
   const w = harness(async (_id, query) => {
     queries.push(query)
     if (query?.read === "older") throw new ConversationReadFailure("stale-cursor", "refresh")
-    const recent = snapshot(20,30,2,"recent",2); return { ...recent, held: true, items: recent.messages }
+    const recent = snapshot(20,30,2,"recent",2); return { ...recent, held: true }
   })
   w.emit(snapshot(20,30,1)); await w.controller.loadHistory("older"); await Promise.resolve(); await Promise.resolve()
   expect(queries).toEqual([{ read: "older", cursor: "before-20" }, { read: "recent" }]); w.controller.stop()
@@ -50,7 +56,7 @@ test("a typed stale history failure asks for one bounded recent repair", async (
 
 test("many small append deltas are bounded and cannot pretend to be complete", () => {
   const w = harness(async () => ({})); w.emit({ ...snapshot(20,30,1), status: "running" })
-  for (let revision = 2; revision < 100; revision++) w.progress(revision, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x".repeat(8192) } })
+  for (let revision = 2; revision < 100; revision++) w.progress(revision, append("x".repeat(8192)))
   expect(w.controller.getModel().interrupted).toBe(true); expect(w.controller.getModel().live).toBeNull()
   w.emit({ ...snapshot(20,30,100), status: "running" }); expect(w.controller.getModel().interrupted).toBe(true)
   w.emit(snapshot(20,31,101)); expect(w.controller.getModel().interrupted).toBe(false); w.controller.stop()
@@ -58,20 +64,23 @@ test("many small append deltas are bounded and cannot pretend to be complete", (
 
 test("deferred compaction and tool result entries keep visible full-content targets", () => {
   const w = harness(async () => ({})); const state = snapshot(0,2,1)
-  w.emit({ ...state, messages: [{ role: "compactionSummary", deferred: true, content: [{ type: "text", text: "Deferred summary" }] }, { role: "toolResult", deferred: true, content: [{ type: "text", text: "Deferred output" }] }], page: { ...state.page, entries: state.page.entries.map(entry => ({ ...entry, content: { id: entry.key, byteLength: 100000 } })) } })
+  w.emit({ ...state, items: [
+    { item: { role: "note", parts: [{ kind: "note", text: "Deferred summary", note: "compaction" }] }, cursor: "e0", preview: { omitted: { bytes: 9, lines: 0 } } },
+    { item: { role: "tool", parts: [{ kind: "tool", callId: "c9", name: "read", state: "done", output: "Deferred output" }] }, cursor: "e1", preview: { omitted: { bytes: 9, lines: 0 } } },
+  ], page: { ...state.page, entries: state.page.entries.map(entry => ({ ...entry, content: { id: entry.key, byteLength: 100000 } })) } })
   expect(w.controller.getModel().entries).toHaveLength(2); expect(Object.keys(w.controller.getModel().contentRefs!)).toEqual(["k0","k1"]); w.controller.stop()
 })
 
 test("a deferred tool result folds under its call and its remainder reads in place", async () => {
-  const whole = JSON.stringify({ role: "toolResult", toolCallId: "c1", content: [{ type: "text", text: "line 0\nline 1\nline 2" }] })
+  const whole = JSON.stringify({ role: "tool", parts: [{ kind: "tool", callId: "c1", name: "bash", state: "done", output: "line 0\nline 1\nline 2" }] })
   const w = harness(async (_id, query) => {
     if (query?.read !== "content") throw Error()
     return { kind: "content", contentId: "k1", data: Buffer.from(whole).toString("base64"), offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole) }
   })
   const state = snapshot(0,2,1)
-  w.emit({ ...state, messages: [
-    { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls" } }] },
-    { role: "toolResult", toolCallId: "c1", deferred: true, omitted: { bytes: 4096, lines: 120 }, content: [{ type: "text", text: "line 0" }] },
+  w.emit({ ...state, items: [
+    { item: { role: "agent", parts: [{ kind: "tool", callId: "c1", name: "bash", input: { command: "ls" }, state: "running" }] }, cursor: "e0" },
+    { item: { role: "tool", parts: [{ kind: "tool", callId: "c1", name: "bash", state: "done", output: "line 0" }] }, cursor: "e1", preview: { omitted: { bytes: 4096, lines: 120 } } },
   ], page: { ...state.page, entries: [state.page.entries[0]!, { ...state.page.entries[1]!, content: { id: "k1", byteLength: Buffer.byteLength(whole) } }] } })
   const entries = w.controller.getModel().entries
   // One row, not two: the result reads under the call that made it.
@@ -92,7 +101,7 @@ test("a deferred tool result folds under its call and its remainder reads in pla
 })
 
 test("rows asking together for the same entry share one read, and the reads go one at a time", async () => {
-  const whole = (n: number) => JSON.stringify({ role: "assistant", content: [{ type: "text", text: `answer ${n}` }] })
+  const whole = (n: number) => JSON.stringify(agent(`answer ${n}`))
   let inFlight = 0, most = 0
   const reads: string[] = []
   const w = harness(async (_id, query) => {
@@ -104,7 +113,7 @@ test("rows asking together for the same entry share one read, and the reads go o
   })
   const state = snapshot(0,6,1)
   const page = { ...state.page, entries: state.page.entries.map(entry => ({ ...entry, content: { id: entry.key, byteLength: Buffer.byteLength(whole(Number(entry.key.slice(1)))) } })) }
-  w.emit({ ...state, messages: state.page.entries.map(() => ({ role: "assistant", deferred: true, omitted: { bytes: 9, lines: 0 }, content: [{ type: "text", text: "answer" }] })), page })
+  w.emit({ ...state, items: state.page.entries.map(entry => ({ item: agent("answer"), cursor: entry.entryId, preview: { omitted: { bytes: 9, lines: 0 } } })), page })
   const refs = w.controller.getModel().contentRefs!
   await Promise.all([...Object.values(refs), ...Object.values(refs)].map(reference => w.controller.completeEntry(reference)))
   expect(reads).toEqual(["k0", "k1", "k2", "k3", "k4", "k5"])
@@ -124,37 +133,35 @@ test("an entry past the renderer's budget is refused whole, never returned in pa
   w.controller.stop()
 })
 
-test("an interrupted paint resumes at the next whole message", () => {
+test("an interrupted paint resumes at the next whole item", () => {
   const w = harness(async () => ({})); w.emit({ ...snapshot(20,30,1), status: "running" })
-  for (let revision = 2; revision < 100; revision++) w.progress(revision, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x".repeat(8192) } })
+  for (let revision = 2; revision < 100; revision++) w.progress(revision, append("x".repeat(8192)))
   expect(w.controller.getModel().interrupted).toBe(true)
-  // A message that starts whole has no hole in it: the tail paints again.
-  w.progress(100, { type: "message_start", message: { role: "assistant" } })
+  // An item that starts whole has no hole in it: the tail paints again.
+  w.progress(100, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "text", text: "" } } })
   expect(w.controller.getModel().interrupted).toBe(false)
-  w.progress(101, { type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } })
-  w.progress(102, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "after" } })
+  w.progress(101, append("after"))
   expect(w.controller.getModel().live?.textParts[0]).toBe("after")
   w.controller.stop()
 })
 
-test("an interrupted paint ends with the interrupted message: its message_end folds it whole and the wait is over", () => {
+test("an interrupted paint ends with the interrupted item: its `item` folds it whole and the wait is over", () => {
   const w = harness(async () => ({})); w.emit({ ...snapshot(20,30,1), status: "running" })
-  for (let revision = 2; revision < 100; revision++) w.progress(revision, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x".repeat(8192) } })
+  for (let revision = 2; revision < 100; revision++) w.progress(revision, append("x".repeat(8192)))
   expect(w.controller.getModel().interrupted).toBe(true)
   const before = w.controller.getModel().entries.length
-  // Paint for the interrupted message stays dark…
-  w.progress(100, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "lost" } })
+  // Paint for the interrupted item stays dark…
+  w.progress(100, append("lost"))
   expect(w.controller.getModel().live).toBeNull(); expect(w.controller.getModel().interrupted).toBe(true)
-  // …until the message ends whole: it folds, and nothing is waited for any more.
-  w.progress(101, { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "the whole answer" }] } })
+  // …until the item ends whole: it folds, and nothing is waited for any more.
+  w.progress(101, { kind: "item", item: agent("the whole answer") })
   expect(w.controller.getModel().interrupted).toBe(false)
   expect(w.controller.getModel().entries).toHaveLength(before + 1)
   expect(JSON.stringify(w.controller.getModel().entries.at(-1))).toContain("the whole answer")
   expect(w.controller.getModel().live).toBeNull()
-  // The next message paints live from its first delta.
-  w.progress(102, { type: "message_start", message: { role: "assistant" } })
-  w.progress(103, { type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } })
-  w.progress(104, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "next" } })
+  // The next item paints live from its first delta.
+  w.progress(102, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "text", text: "" } } })
+  w.progress(103, append("next"))
   expect(w.controller.getModel().live?.textParts[0]).toBe("next")
   w.controller.stop()
 })
@@ -162,7 +169,7 @@ test("an interrupted paint ends with the interrupted message: its message_end fo
 test("history completion waits for coalesced model publication and stop releases that wait", async () => {
   const frames: Array<() => void> = []
   const older = snapshot(0,20,1,"older")
-  const w = harness(async () => ({ ...older, items: older.messages }), run => frames.push(run))
+  const w = harness(async () => ({ ...older, held: true }), run => frames.push(run))
   w.emit(snapshot(20,30,1)); frames.shift()!()
   let completed = false
   const read = w.controller.loadHistory("older").then(() => { completed = true })
@@ -173,7 +180,7 @@ test("history completion waits for coalesced model publication and stop releases
   expect(w.controller.getModel().entries).toHaveLength(30)
   w.controller.stop()
 
-  const ending = harness(async () => ({ ...older, items: older.messages }), run => frames.push(run))
+  const ending = harness(async () => ({ ...older, held: true }), run => frames.push(run))
   ending.emit(snapshot(20,30,1)); frames.shift()!()
   const pending = ending.controller.loadHistory("older")
   await new Promise(resolve => setTimeout(resolve, 0))
@@ -181,13 +188,13 @@ test("history completion waits for coalesced model publication and stop releases
 })
 
 
-test("paged outgoing confirmation keeps its row and content target when the durable ID arrives", async () => {
+test("paged outgoing confirmation keeps its row and content target when the durable cursor arrives", async () => {
   const w = harness(async () => ({}))
   w.emit(snapshot(0, 0, 1))
   await w.controller.prompt("row-0")
   const key = w.controller.getModel().entries[0]!.key
   const first = snapshot(0, 1, 2)
-  w.emit({ ...first, page: { ...first.page, entries: [{ ...first.page.entries[0]!, entryId: null }] } })
+  w.emit({ ...first, items: [{ item: first.items[0]!.item }], page: { ...first.page, entries: [{ ...first.page.entries[0]!, entryId: null }] } })
   const adopted = snapshot(0, 1, 3)
   w.emit({ ...adopted, page: { ...adopted.page, entries: [{ ...adopted.page.entries[0]!, content: { id: "full", byteLength: 100000 } }] } })
   expect(w.controller.getModel().entries).toMatchObject([{ key, entryId: "e0" }])

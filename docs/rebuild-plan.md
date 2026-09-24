@@ -1038,8 +1038,8 @@ One snapshot document, complete and immutable, revision-monotonic:
 - `frame` is Tend speaking about its own machinery — the one voice that
   is Tend's. Its `kind`s are a closed list pinned in
   `wire-vocabulary.ts` — `context-unavailable`, `duplicate-id`,
-  `provisioning`, `reconnecting`, `reload-failing`, `adapter-failing`,
-  `arrival-failing`, `loop-failing` — and the payload is exactly
+  `provisioning`, `reconnecting`, `reload-failing`, `program-missing`,
+  `adapter-failing`, `arrival-failing`, `loop-failing` — and the payload is exactly
   `{kind, detail}`. Hosting re-derives the frame from the conditions
   still active: when one ends, the earliest in that pinned order
   stands; none active, `null`.
@@ -1259,6 +1259,496 @@ the free default adapters in `tend/terminals` (§9), implemented against
 this same public interface with no private hooks. A failing adapter call
 lands on the frame, labeled, like any hosting failure — including a
 declared terminal that is missing on an `ssh()` machine.
+
+**Writing an agent adapter** (amendment, 2026-09-16 — SDK-03). A
+conversation's program is declared beside the terminal —
+`machine: local({ terminal: zellij(), agent: pi() })` — and, like the
+terminal, it is user-side code against one public interface. Tend
+ships `pi()` in `tend/agents` under the same §9 deal as the terminals:
+copy it, edit it into whatever agent you run. The daemon owns the child,
+the framing, the ids, the deadlines, the bounds, the state document and
+revival; the program owns what to run and, through its `transport`, the
+vocabulary spoken over the child's stdio.
+
+```ts
+interface AgentProgram {
+  readonly id: string                        // a program universe — compared, never interpreted
+  readonly label?: string                    // the name a person reads, printed as given
+  readonly files?: Readonly<Record<string, string>>   // copied to private immutable launch files
+  readonly install?: string                  // how to get it: ends a missing row's and a refused spawn's sentence
+  readonly status?: {                        // a cheap, non-interactive, side-effect-free login-status command; no model call
+    args: readonly string[]
+    read(result: { exitCode: number; stdout: string; stderr: string }): "signed-in" | "signed-out" | undefined
+    signIn?: string
+  }
+  command(input: AgentLaunchInput): { executable: string; args: string[]; env?: Record<string, string> }
+  transcriptRoots?(input: TranscriptRootsInput): readonly string[]   // extra resting-read roots, captured once
+  readonly transport: ConversationTransport  // today: ChildTransport, kind "child", framing "ndjson"
+}
+type AgentLaunchInput = { stateDir: string; files?: Readonly<Record<string, string>>; resume?: unknown; environment?: Readonly<Record<string, string>> }
+type TranscriptRootsInput = { stateDir: string; cwd?: string; environment: Readonly<Record<string, string>> }  // cwd is the canonical child directory, not the authored string
+
+interface ChildTransport {
+  readonly kind: "child"; readonly framing: "ndjson"
+  readonly modes?: readonly { id: string; label: string; queued?: true }[]
+  readonly probe: readonly [ProbeRequest, ...ProbeRequest[]]      // describe | history — read verbs only
+  readonly memo0?: unknown
+  readonly liveHistory?: "history" | "transcript"   // where a standing child's transcript is re-read at settle
+  readonly transcript?: { file(stateDir: string, resume?: unknown, roots?: readonly string[]): string; select(lines, page): { items, next? } }
+  encode(request: ConversationRequest, context: { commandId: string; memo?: unknown; resume?: unknown }): readonly unknown[]
+  decode(frame: unknown, memo: unknown): { events: readonly ConversationEvent[]; memo: unknown; reply?: readonly unknown[] }
+}
+```
+
+The exact unions — `ConversationRequest` (prompt · abort · respond ·
+configure · describe · history · probe) and `ConversationEvent` (status ·
+settled · item · delta · request · answered · statusLine · chips · widget ·
+draft · queue · described · history · resume · accepted · refused ·
+exited) — are the SDK's, in `packages/tend/src/index.ts`, and they are a
+reading vocabulary: roles, parts, ask kinds and setting ids are facts about
+a person looking at a conversation, never about any agent. The program's
+own object rides opaque in `detail`, the deal a draw gets. The rules:
+
+- **Five reserved setting ids.** `describe` answers the program's
+  settings under ids of its own choosing, except five every program that
+  has the concept declares under Tend's name, because Tend's own gestures
+  reach every program through them: `model`, `effort` and
+  `permissionMode` (choices the board sorts on and a lane wears across
+  revives), `compact` (an action — `configure` sends it with `value:
+  null`) and `fork` (an action — the cursor of a user item as its value,
+  the program continuing from before that item and speaking the new
+  branch as its `resume`). A program without the concept declares no such
+  setting and refuses the `configure` in its own words. Tend's own branch
+  gesture does not use the `fork` action: `sessions.fork` opens a new
+  session instead, so the source is never rewritten.
+
+- **Pure, with one fold.** `encode` and `decode` do no I/O and read no
+  clock. `decode` carries a memo between frames — what the program never
+  says out loud (which tool is running, which dialog it asked, the paint
+  index of a part). The daemon bounds the memo, resets it at every spawn
+  and revive, never reads inside it, and never sends it over the wire.
+  Pending asks do not live in it: they live in the daemon's durable
+  state, each with the program's `detail`, and come back on `respond`.
+  `decode` may also hand back a `reply` — frames the daemon writes to the
+  child at once, unread: the adapter's own answer, in the program's
+  vocabulary, to a line that demands one and that no verb of Tend's will
+  ever answer (a request the program raised that the adapter does not
+  serve). A program is never left waiting in silence on a question Tend
+  cannot hear, and the refusal is printed on the transcript.
+- **The probe rule.** At every spawn the daemon sends each entry of
+  `probe` — read verbs only, at least one — and the child must accept
+  every one before it is trusted; a refusal, a silence past the deadline,
+  or an exit is a speakable refusal in the program's own words. A probe
+  must change nothing.
+- **The state directory.** The daemon owns `<conversations>/<id>/` for
+  each conversation and hands it to `command` as `stateDir`; the program
+  keeps its durable state inside it (pi: `session.jsonl`; a program with a
+  whole home of its own can be pointed at `<stateDir>/<home>`). `resume`
+  is whatever the program last emitted as `{kind:"resume"}` — a session
+  uuid, a thread id, a forked file — persisted on the record, bounded,
+  never read, never rewritten, handed back at the next launch. The
+  directory moves with the record (a remote-state migration rebases every
+  launch argument and environment value inside it; the resume rides
+  verbatim), so an adapter that keeps a file's name in its `resume` opens
+  that name inside the `stateDir` it is handed, never the path it once
+  had.
+- **One environment snapshot, and a launch that keeps no secrets.** A
+  conversation's `command` is handed `environment` — the daemon's inherited
+  environment overlaid with the author's explicit session overrides,
+  captured once before `command` is called and before any asynchronous
+  launch preparation, and frozen. The program reads it to derive
+  caller-specific configuration; the child's final environment is computed
+  against that same captured base, so a `process.env` change after the
+  capture cannot reach it. The precedence is exact and one-way: inherited
+  environment, then the program's derived `command().env`, then the
+  author's session env, then the program-adapter PATH policy, then the
+  generated `TEND_SOCKET`/`TEND_SESSION_TOKEN`. The conversation's durable
+  `launch` therefore records only the program id (in `run.program`) and the
+  author's explicit `cwd`/`env`; the derived executable, argv and
+  environment live in runtime memory alone and are regenerated at every
+  spawn and revive. A record whose program is missing or mismatched refuses
+  actionably before any mutation, leaving its history, draft, resume and
+  token intact for a retry once the adapter is restored. Raw
+  executable/argv launches remain the shape for terminals and for
+  conversation records written before this contract; a revive keeps their
+  recorded environment exactly and never re-interprets it as authored
+  inputs. A program switch or a fork is the one move that migrates such a
+  record onto the configured shape, subtracting only what its own program
+  derives (see "One program switch" below).
+- **One captured working directory.** At every spawn and revive the daemon
+  snapshots its own process working directory synchronously, beside the
+  inherited environment and before the first await. The author's `cwd` is
+  resolved against that snapshot — an omitted `cwd` selects it — and the
+  resolved directory is canonicalized once through its aliases before the
+  program's `command`, its `transcriptRoots`, launch-file preparation or the
+  child. The same canonical directory is handed to the child and to
+  `transcriptRoots` as `cwd`; no later `process.cwd()` read determines either.
+  The durable launch keeps the author's `cwd` verbatim: an absent one stays
+  absent, a relative string stays relative. A missing, non-directory or
+  unresolvable directory refuses in the ordinary speakable voice before the
+  command, the root callback, the child or any durable record or epoch move.
+  This promises matching captured strings, not directory-descriptor pinning:
+  a same-user directory mutation can still race the spawn.
+- **Live history reads the same file at rest and at settle.** A program
+  whose transcript is a file it writes and has no read command declares
+  `liveHistory: "transcript"`, and the daemon re-reads that file at every
+  settle exactly as at rest — no child is ever asked for pages. A read
+  that cannot complete — refused, cancelled, or past its one overall
+  deadline — never replaces the timeline: the last complete history
+  stands. Every exit releases the read's descriptor, its joined streams,
+  the page correlation and the exit subscription exactly once; a direct
+  cancellation is quiet, while a teardown failure is reported as the
+  cleanup failure it is. A source that outgrows the read's budget is said
+  once, in Tend's voice, on the conversation's own transcript; the note is
+  not repeated at the next settle and is replaced whole by the next read
+  that succeeds.
+- **Forking branches into a new session; the source is never modified.**
+  `sessions.fork({id, entryId})` spawns a *new* session in the same
+  context on the same program, `cwd` and authored environment: the new
+  lane opens on the whole canonical history before the selected user
+  message, with that message restored into its own composer and no
+  provider prompt sent. The history is carried exactly as a switch carries
+  it (below): into a file of the new lane's own state directory, the
+  images the person attached handed on (the branch keeps their files), a
+  long history as an inline tail beside a readable
+  file, and a daemon note when there is a caveat to say. A standing source
+  must be settled; a resting source forks from its resting read and stays
+  resting — a fork never revives, so a source whose history lives only
+  inside its program (no transcript file Tend reads) refuses with "revive
+  it to fork". The source record, child, history and draft are untouched
+  until the new lane stands, and a failure cleans only the new session.
+  The provider's own `fork` action is deliberately not the default,
+  because it rewrites the source's branch in place. The child is spawned
+  through the same catalog a revive uses; a raw legacy record's launch is
+  moved onto the configured shape for the new lane exactly as a switch
+  moves it, while a record whose adapter is unavailable refuses before any
+  provider request or write.
+- **One program switch, through `configure`.** A settled or resting
+  conversation moves to another program its context offers through
+  `sessions.configure({id, setting: "program", value: programId})`. The
+  daemon resolves the id against `hostingPort.agentPrograms(contextId)`
+  — falling back to the single `agentProgram` when no catalog seam is
+  wired — hands the host the record's own program from the same catalog as
+  the source, and re-checks ownership and the caller's lease at the
+  commit. The switch is seamless: it carries the whole history and
+  refuses no conversation for its age, its size, its pictures or its rest.
+  - *The source's history, whole.* A standing source re-reads its whole
+    transcript first; one running, waiting, busy or holding a pending ask
+    is refused, cancelling nothing. A resting source is read from its
+    program's own file. A source whose history lives only inside its
+    program — a transport with no file Tend reads, or a record that has
+    run (it carries a resume) whose file is absent — is revived first
+    through the ordinary revive, so a history is never carried as empty;
+    a revive that fails refuses the switch in its own words and leaves the
+    record resting. That is the one refusal left: an unreadable history.
+  - *Legacy records migrate.* A raw launch (every conversation an older
+    daemon recorded) is moved onto the configured shape: its `cwd`
+    verbatim, its environment minus exactly the pairs its own program
+    derives today — asked of that program, so no provider's name enters
+    the host — and never its argv, which the next program derives for
+    itself. With no source program at hand the environment is kept whole
+    and the switch's note says so. The source's own files stay until the
+    conversation is killed or deleted.
+  - *Retired directories.* The source's place in Tend's store (its state
+    directory, or an older record's session file) is recorded on the run
+    as `retired` — oldest first, at most 16, a switch past the bound
+    removing the oldest once it commits — kept while the conversation
+    stands and removed at kill and at an archived delete, only inside the
+    store and never through a link. A killed conversation's current state
+    directory stays, as it always has. A boot removes a `<id>-<nonce>`
+    switch directory that a standing conversation names nowhere — a
+    switch that stood its target and never committed.
+  - *The carry.* The source is retired only after an atomic, guarded
+    record swap onto a provisional target child that stood in its own
+    state directory with its own captured grant, epoch and files; the
+    commit refuses a record that is not the one judged (same incarnation,
+    standing or resting as it was, its launch byte for byte), and a
+    resting conversation wakes on the target. The canonical history —
+    within the transcript read's own bounds (50 000 rows, 64 MiB), the
+    oldest rows past them left behind and said — is written to
+    `tend-handoff.json` in the target's state directory, owner-only; the
+    record keeps only its name, SHA-256, rows and bytes with a
+    `pending`/`sending`/`sent` lifecycle, so a long history costs the
+    state document nothing. Every revive and resting read takes the file
+    back whole or refuses; it never reads as empty. The carried rows end
+    with one daemon note in Tend's voice (`note: "system"`): "Switched from
+    A to B. B gets this conversation's earlier history with your next
+    message.", plus, only when true, that images ride as descriptions,
+    that a long history rides partly inline, or that a legacy launch's
+    settings were kept.
+  - *The hand-over.* The next explicit user prompt carries the history
+    once — clearly delimited as context, never as commands to re-execute —
+    together with the user's own words in a single provider prompt; the
+    switch itself sends nothing. An image the person attached is handed on
+    as an image: Tend keeps every file a conversation was handed, so that
+    prompt re-attaches the most recent of them as images, as many as fit
+    beside the person's own attachments (eight attachments, four inline
+    images of at most 8 MiB, 32 MiB inline), and the envelope names every
+    kept image by its file (name, type, size, path) so the program can
+    open the rest. An image a program produced keeps a textual stand-in
+    that says its bytes are not carried: they live only in the item's
+    `detail`, which Tend never reads. The echo of that prompt loses the
+    re-attached images with the envelope, by the count the envelope states
+    under its nonce. The prompt
+    inlines the most recent rows that fit 256 KiB; when rows remain, the
+    whole history is also written as plain text to `tend-history.md`
+    beside the rows, and the envelope names that file for the program to
+    read. The envelope is deterministic from the rows, the nonce and that
+    path. The `sending` lifecycle is persisted before the prompt is
+    written, and an ambiguous, refused or unconfirmed outcome leaves it
+    `sending` so later prompts refuse visibly instead of replaying the
+    history. A switched conversation displays the carried rows ahead of
+    the new program's rows, filters only the exact daemon-owned envelope
+    out of a target user row, and preserves draft, boards and lineage. The
+    source's provider-specific settings are never carried to the new
+    program.
+  - *The target must be here.* A switch whose target program is not on
+    this machine refuses before it reads, revives or retires anything, in
+    the sentence below.
+- **A program is optional; its absence refuses one session (C2, C8).**
+  `sessions.programs` answers each candidate the context offers with a
+  `state`: `ready` (its declared `status` command says signed in),
+  `installed` (present, and it declares no status command or its answer
+  could not be read — then the row says so), `signed-out` (with the
+  program's own sign-in sentence), `missing`, or `unavailable` (its launch
+  could not be derived); `available` is true for `ready` and `installed`.
+  Presence is judged on the candidate's own launch PATH before any daemon
+  overlay (a shim is not the program); a status command runs with the
+  candidate's own launch environment and directory and no Tend
+  credential, bounded at 2 s and 64 KiB, and each answer is kept 15 s so
+  an open menu's poll does not run it every tick. A spawn, a revive or a
+  switch that needs a program the machine does not have refuses that one
+  session — "<Label> is not installed: "<exe>" is not on the launch PATH —
+  <install>." — before any record, directory or child; a terminal spawn
+  whose shipped terminal is missing refuses the same way before its
+  adapter is called. Nothing is global: no frame, no activation warning
+  for an agent program.
+- **The facts move with the turns.** At every settle the daemon re-reads
+  the transcript through `history` and the program's facts through
+  `describe`, so a context percentage, a model or an effort the turn
+  changed reaches the card without the program volunteering it; a
+  program that does volunteer (`described` without a command id, `chips`)
+  is merged the same way.
+- **History.** A resting session is read from the program's own file:
+  `transcript.file(stateDir, resume, roots)` names it, the daemon does every
+  byte of I/O — the stat, the 64 MiB budget, the symlink refusal, the
+  tolerant per-line parse — and `select` shapes the parsed lines. A
+  standing child pages its own transcript through the `history` verb. No
+  child is ever spawned to read a transcript; a program with no local
+  file omits `transcript` and reads empty until revived.
+- **The transcript authority is captured once and never inferred.** A
+  program whose transcript cannot live inside `stateDir` — Claude Code's
+  `<home>/projects/<slug>/<id>.jsonl` — declares extra directories with a
+  synchronous `transcriptRoots({stateDir, cwd, environment})`, handed the
+  same frozen final environment the child runs with and the same canonical
+  child working directory the daemon resolved for the launch. The daemon validates
+  the declaration (at most eight normalized absolute paths, each bounded,
+  no NUL, no duplicate, never the filesystem root) before the record
+  commits or the child stands, resolves every existing alias with
+  `realpath` once, and persists a closed tagged grant beside the record's
+  epoch: an `owned` descendant relative to the state directory, or an
+  `external` anchor pinned by device and inode with its validated
+  descendant. A missing directory is anchored at its nearest existing
+  ancestor — Tend never creates it in a provider's home — and a root that
+  appears later reads then. Each trusted spawn or revive replaces the
+  whole grant at that incarnation's epoch; an absent grant is the state
+  directory alone, never inferred permission. A read validates the epoch
+  and the pinned anchor first, reconstructs the canonical intended paths
+  in declared order (handing them to `file` as its third argument; a
+  two-argument callback still works), and admits a file only under
+  `stateDir` or one captured subtree, walking the descendant
+  segment-by-segment without symlink substitution, verifying
+  `O_RDONLY|O_NOFOLLOW` dev/ino against the observed regular file and
+  revalidating the anchor before consuming it through the same bounded
+  stream. A missing legitimate file is absent data; a replaced anchor, a
+  symlink escape, a malformed grant or an I/O failure refuses explicitly.
+  A native fork rebinds the unchanged grant to the branch's new epoch;
+  a failed revive restores the standing grant (never widened) bound to the
+  resting epoch it leaves behind. Same-host state-directory cutover
+  rebases owned roots with the state directory and carries external
+  descriptors verbatim; no cross-host transfer is added. Cleanup owns only
+  Tend's state directory and launch files — a read grant never reaches
+  `rm`, archive or delete. Providers that need this (Claude Code's home
+  redirect) ship it in a later adapter step; none of this is provider
+  specific.
+- **Asks are never expired, and verdicts are the program's.** A `request`
+  stands until the program says `answered` or Tend answers it; the daemon
+  derives `waiting` from the pending asks and mints no permission
+  vocabulary. Permission policy is the provider's own: Tend never turns a
+  program's approvals off on its own initiative, while an explicitly
+  authored mode, argument or settings file is relayed byte-exact and the
+  program answers for it. A permission's options are its verdicts, in the
+  program's own words and order — allow, deny, allow-and-stop-asking,
+  whatever it has — and an answer names one by its exact value alone: the
+  label is display text, never an answer token, and the label as the glance
+  clipped it is not one either; nothing is resolved by position, so a
+  bare "yes" is a verdict only where the program lists an option whose
+  value is "yes", and is refused otherwise.
+- **Several questions are separate answers, associated by id.** A
+  `questions` ask carries one to thirty-two questions, each with its own
+  non-empty id, unique within the request; the id is the program's own and
+  is what an answer names. Each question is a `select`, `text` or `secret`
+  — never a permission and never a nested group — and an answer is one
+  leaf per question, keyed by that question's id and reordered into the
+  program's own question order before anything is sent. Option identity is
+  the exact value beside its label and (where the program wrote one) its
+  description; the value is never clipped and a label or position is never
+  an answer token. A select may take several values (`multiple`) or the
+  person's own words (`allowFreeform`); where it takes both, the words and
+  the values are exclusive alternatives, never one mixed answer. A group
+  is submitted once — the whole group is answered only after the daemon
+  acknowledges it, and a refusal keeps every entry for the retry — and a
+  cancel is the whole group's, never a leaf's. A single select that takes
+  several wears the same one-question form. A secret stays masked: its
+  sign-in address opens only on an explicit press and nowhere a notice can
+  carry its words. A permission may carry an address too (`open`, an MCP
+  server's URL elicitation: a sign-in or consent page the program asks the
+  person to visit); the card shows an *Open link* press beside the
+  verdicts, and the address opens only on that press, never on arrival.
+- **Chips are printed, one is read.** A chip is `{ id?, label, value }`:
+  the label and the value are the program's words, printed as given and
+  matched on by nothing. The one reserved chip id is `context`, whose
+  value's percentage the glance carries. The model and the effort are
+  never chips — they are the reserved settings, and the composer wears
+  them from the description (a resting record's are text settings holding
+  the labels the glance kept).
+- **What a lane wears.** A setting declared `worn` is recorded when its
+  `configure` is accepted and sent again, in the record's order, to every
+  child spawned for the conversation — the reserved `model` and `effort`
+  always, a `permissionMode` when the program says so — so a revived
+  Claude Code comes back on the mode it was put on. A setting without the
+  flag, and an action, is the program's for one incarnation.
+- **The seam checks every event.** An adapter is user-owned droppable
+  code reached through a TypeScript interface, which stops nothing at
+  runtime; so the daemon decodes every event `decode` produces
+  (`apps/daemon/src/conversations/conversation-event.ts`, the wire's own
+  decoders for the shapes the wire carries) and drops a malformed one
+  with a diagnostic, the way an unknown frame yields no events — never a
+  refusal at the renderer's exact decoder that would kill the stream.
+- **The daemon's words.** A refusal is the program's own sentence, spoken
+  verbatim. The daemon names no program's frame: the boundary check
+  refuses an agent program's vocabulary under
+  `apps/daemon/src/conversations`, `apps/daemon/src/state` and
+  `packages/protocol`.
+- **The wire speaks the same vocabulary.** The conversation stream
+  carries the events, not a projection of them: a `ConversationSnapshot`
+  (rows of `{ item, cursor?, preview? }` with `busy`, `chips`, `queue`,
+  `modes`, `statusLine` and the program's `ProgramDescription`) and, between
+  snapshots, a `ConversationProgressEvent` (`item`, `delta`, `request`,
+  `answered`, `status`, `settled`, `statusLine`, `chips`, `draft`, `queue`,
+  `exited`) — `packages/protocol/src/conversation-wire.ts`, decoded
+  hostilely at the client. Preview facts (what the pager omitted, a
+  fingerprint) ride beside a row, never inside the item. The verbs are the
+  transport's: `sessions.respond { id, requestId, answer }` with a closed
+  `ConversationAnswer` (choice · choices · text · cancelled · answers),
+  where `answers` carries one leaf per question of a `questions` ask; `sessions.configure
+  { id, setting, value }` against the program's declared settings (a
+  `null` value is an action). `packages/renderer` (`chat-session.ts`,
+  `SessionSurface`, `option-cards.ts`) paints the reading vocabulary and
+  knows no program's word: a "compacting" is the program's own `busy`
+  word; a footer is the chips; the palette is `describe`'s answer. There
+  is no legacy wire and no adapter-side shape a renderer reads through.
+
+`tend/testing` ships `fakeAgent()` — a second program whose wire shares no
+word with pi's, written from this interface alone — and the acceptance
+suite runs the whole conversation surface against both.
+
+**Claude Code** (amendment, 2026-09-16 — AG-01) is the first program
+beyond pi Tend ships, `claudeCode()` in `tend/agents` beside `pi()`, and
+it settled three things about the seam. A program whose transcript is a
+file it writes and has no read command declares `liveHistory:
+"transcript"`, and the daemon re-reads that file at every settle exactly
+as at rest — no child is ever asked for pages. A program whose identity
+is an id it mints and a home it needs speaks its id and cwd through
+`resume`; Claude Code keeps the home its captured environment names — an
+explicit `CLAUDE_CONFIG_DIR`, else `HOME/.claude` — and declares
+`<resolved config>/projects/<cwd slug>` as its one resting-read root, so
+the person's own login is reused and Tend reads exactly that session's
+directory, never the whole home. A legacy record whose home was private
+keeps its `<stateDir>/claude/...` read and may carry that home as one
+tagged `resume.configDir` for a correct revive. And a
+program's approvals ride its own pipe as Tend requests: a tool approval
+is a `permission` ask whose verdicts are the program's own (a subagent's
+included), a question tool is a `select` ask (one question) or one
+`questions` ask (several, each answered under its own id), permission
+policy stays the provider's own — Tend never turns approvals off on its
+own initiative, while an explicitly authored `permissionMode`, `args` or
+settings file is relayed byte-exact, never replaced by an implicit
+default — an MCP server's `elicitation` control request is the person's
+ask like any other (the shared elicitation reading in
+`transport-helpers.ts`; the answer is the MCP result), and a control
+request the adapter does not serve is refused at once through `decode`'s
+`reply` and printed, never left blocking. Tend's tools reach the program through
+the credentialed `tend` CLI on its PATH and a guidance file appended to
+its system prompt — no MCP server, no hook. `docs/agents/claude-code.md`
+is the page.
+
+**Codex** (amendment, 2026-09-16 — AG-02) is the third program, `codex()`
+in `tend/agents`, over `codex app-server`: JSON-RPC over stdio, one object
+per line and no `"jsonrpc"` field, so the child arm's `ndjson` framing
+carries it and no second framing was needed. It settled one thing about
+the seam: **`encode` reads the fold.** A program whose requests name ids it
+minted — a thread id in every `turn/start`, a turn id in every interrupt,
+the thread to `thread/resume` at a revive — cannot spell them from the
+request and the command id alone, so `encode`'s context now carries the
+memo as `decode` last left it and the record's `resume` as `command` was
+handed it, both read-only (`encode(request, { commandId, memo?, resume? })`);
+a transport that needs neither ignores them, and the driver passes them to
+every adapter. Its describe is the handshake (`initialize`, `thread/start`
+or `thread/resume`, `model/list`), acknowledged once both the thread and
+the models have answered; its approvals (`item/commandExecution/
+requestApproval`, `item/fileChange/requestApproval`,
+`item/tool/requestUserInput`, and — amended 2026-09-23, C7 —
+`item/permissions/requestApproval`, allowed for the turn or the session
+with exactly the profile asked, and an MCP server's
+`mcpServer/elicitation/request`) are Tend requests answered on the
+server's own id, never by Tend on the person's behalf, with `cancel` never
+a verdict and the provider owning its own permissions — Tend states an
+approval policy or a sandbox only when the configuration explicitly names
+one, and a policy the program reports, `never` included, stands; a
+request it does not serve (`item/tool/call`, the auth-token refresh,
+anything later) is refused with a JSON-RPC error and printed,
+and the note is kept on the memo and printed again from every
+`thread/read`, so a settle re-read does not drop Tend's line; its identity
+is a thread id and a rollout path under the program's own home
+(`CODEX_HOME`, else `$HOME/.codex` — Tend forces neither), read at rest as
+the program's own file, with the home's `sessions` and `archived_sessions`
+subtrees declared as the read roots. `model`, `effort` and
+`permissionMode` are `turn/start` parameters taken only from explicit
+launch options and accepted `configure` selections, so a `configure` is
+proven by a `thread/read` whose id carries the value and takes effect on
+the next turn — the settings say so, "(next turn)" in their labels. Written from the protocol's sources with no binary at hand —
+the fixtures say so — so the first thing owed is a recording;
+`docs/agents/codex.md` is the page.
+
+**OpenCode** (amendment, 2026-09-16 — AG-01) is the fourth program,
+`opencode()` in `tend/agents`, over `opencode acp` — the Agent Client
+Protocol, JSON-RPC one object per line on the child's stdio, which is the
+ndjson framing the daemon already owns, so no second framing and no
+service arm were needed. It settled three more things about the seam. A
+program whose session the *client* opens (`initialize`, then
+`session/new` or `session/load` of the id the program minted) needs its
+last `resume` in `encode`, so `encode`'s context carries `resume` beside
+`commandId` — the value the program last spoke, which the driver hands
+to every later request the moment it is spoken (Codex's `thread/resume`
+will want the same). A program that keeps neither a read command nor a
+file Tend can read (OpenCode keeps its sessions in a database) declares
+`liveHistory: "events"`: the fold's items are the record, nothing is
+re-read at a settle, a resting session reads empty until the program
+replays its own history at the next revive, and — because such a program
+echoes nothing back — the daemon puts the person's own prompt on the
+transcript itself, as a user item in Tend's reading vocabulary under the
+request's id, as it is sent (and takes it off again if the program
+refuses it). And a program whose
+turn answers only when the turn is over, and whose cancel and permission
+answers are never acknowledged, is proven line by line the way pi is: one
+cheap read (`session/list` for this working directory) after each,
+carrying the command id, whose answer proves the line before it was
+consumed. Its permissions are Tend requests whose verdicts are the
+program's own options; a turn cancelled while one stands answers it
+`cancelled`, as the protocol requires of a client; and a client request
+Tend does not serve (`fs/*`, `terminal/*`) is refused at once through
+`reply` and printed. `docs/agents/opencode.md` is the page.
 
 **The connection model: one master connection per machine.** `Machine.id`
 dedupes it — every context declaring the same host shares one

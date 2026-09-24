@@ -26,11 +26,15 @@
  */
 
 import { relateBuilds } from "../../../../packages/protocol/src/build-version"
-import { isBuildIdentity, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import {
+  GLANCE_LINE_MAX,
+  isBuildIdentity,
+  isRecord,
+} from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeStateDocument, type StateDocument } from "./state-document"
 
 /** The shape this build writes and reads without migration. */
-export const STATE_DOCUMENT_SCHEMA_VERSION = 4
+export const STATE_DOCUMENT_SCHEMA_VERSION = 8
 
 /** The envelope keys the file carries beside the document. */
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
@@ -72,6 +76,16 @@ export type StateDocumentMigration = {
 
 const mapArray = (value: unknown, map: (entry: unknown) => unknown): unknown =>
   Array.isArray(value) ? value.map(map) : value
+
+/** Whether a value is the old options shape the last decoder accepted: a
+ *  nonempty list of bare labels, each a string the glance could hold. The
+ *  old decoder read every label with `expectString` and refused one past
+ *  `GLANCE_LINE_MAX`, so an array outside that is corruption the rung does
+ *  not touch: the strict decoder meets it and refuses. */
+const isLegacyOptionLabels = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((label) => typeof label === "string" && label.length <= GLANCE_LINE_MAX)
 
 /** The key the last unversioned build (CS-04, #101) stamped its build on. */
 const WRITER_BUILD_KEY = "writerBuild"
@@ -210,6 +224,104 @@ const migrateV3ToV4: StateDocumentMigration = {
   apply: (raw) => (Object.hasOwn(raw, "requests") ? raw : { ...raw, requests: [] }),
 }
 
+/** Version 4 → 5: the glance's ask options became exact `{ value, label }`
+ *  records (R10). A document written before that carries the bare labels the
+ *  program showed, which the current decoder refuses; the rung drops the
+ *  options from that one ask and leaves everything else — the request id,
+ *  the kind, freeform or open, the question, and every session, history,
+ *  resume and draft fact — exactly as it found it. An ask with no options
+ *  opens the desk until the program's next replay reconstructs exact
+ *  identities. No value is invented and no verdict guessed: options already
+ *  shaped as records, an empty list, and an ask with none are left for the
+ *  decoder to read, and every malformed shape — a mixed list, a non-list,
+ *  a label past the glance's line, options on a kind that never carried
+ *  them — is left for it to refuse. */
+const migrateV4ToV5: StateDocumentMigration = {
+  from: 4,
+  summary: "legacy ask option labels dropped, the desk re-asks until replay",
+  apply: (raw) => {
+    const withoutLegacyOptions = (session: unknown): unknown => {
+      if (!isRecord(session)) return session
+      if (!isRecord(session.run)) return session
+      const run = session.run
+      if (run.kind !== "conversation") return session
+      if (!isRecord(run.summary)) return session
+      const summary = run.summary
+      if (!isRecord(summary.ask)) return session
+      const ask = summary.ask
+      if (ask.kind !== "select" && ask.kind !== "permission") return session
+      if (!isLegacyOptionLabels(ask.options)) return session
+      const { options: _labels, ...askWithoutOptions } = ask
+      return { ...session, run: { ...run, summary: { ...summary, ask: askWithoutOptions } } }
+    }
+    const contexts = mapArray(raw.contexts, (context) => {
+      if (!isRecord(context)) return context
+      return { ...context, sessions: mapArray(context.sessions, withoutLegacyOptions) }
+    })
+    const archived = mapArray(raw.archived, (entry) =>
+      isRecord(entry) ? { ...entry, session: withoutLegacyOptions(entry.session) } : entry,
+    )
+    return {
+      ...raw,
+      ...(raw.contexts === undefined ? {} : { contexts }),
+      ...(raw.archived === undefined ? {} : { archived }),
+    }
+  },
+}
+
+/** Version 5 → 6: a conversation records its launch as a program id plus
+ *  the author's explicit `cwd`/`env`, and derives the executable, argv and
+ *  environment again at each launch (SDK-03). A record written before that
+ *  keeps its raw launch — executable, argv and recorded environment — byte
+ *  for byte: this rung manufactures no authored provenance, strips no
+ *  recorded environment, and rewrites nothing. The strict decoder reads
+ *  both shapes, and the bump is what tells a build that predates the
+ *  configured shape to refuse a newer document by name rather than mistake
+ *  it for corruption. */
+const migrateV5ToV6: StateDocumentMigration = {
+  from: 5,
+  summary: "conversation launches record only authored overrides",
+  apply: (raw) => raw,
+}
+
+/** Version 6 → 7: a conversation records the read roots its program declared
+ *  at its last trusted spawn or revive, bound to that incarnation's epoch
+ *  (transcript authority). A document written before that carries no grant,
+ *  which is exactly the state directory alone: this rung manufactures no
+ *  root, widens no read scope, and rewrites nothing. The strict decoder reads
+ *  the optional key; the bump is what tells a build that predates the
+ *  authority to refuse a newer document by name rather than mistake it for
+ *  corruption. */
+const migrateV6ToV7: StateDocumentMigration = {
+  from: 6,
+  summary: "conversations record the read roots captured at spawn or revive",
+  apply: (raw) => raw,
+}
+
+/** Version 7 → 8: a switched or forked conversation records the portable
+ *  context a program handoff carried forward — the source program id, the
+ *  file in its state directory that holds the canonical source history (by
+ *  name, SHA-256, row count and size; the rows themselves never ride the
+ *  document), and the pending/sending/sent lifecycle — and the Tend-owned
+ *  directories its earlier programs kept (`retired`), removed with the
+ *  conversation. A document written before that carries neither, which is
+ *  exactly a conversation that never switched: this rung manufactures no
+ *  prefix, drops no record and rewrites nothing. The strict decoder reads the optional key; the bump is what tells
+ *  a build that predates the handoff to refuse a newer document by name
+ *  rather than mistake it for corruption.
+ *
+ *  Amended in place (2026-09-23): the rung's first draft carried the rows
+ *  inline, bounded at 4000 rows / 8 MiB. No build that wrote it was ever
+ *  released, so the shape is changed here rather than laddered, and an
+ *  inline prefix is refused as the shape of no build. The branch's rungs were
+ *  numbered 3 → 7 before SDK-08 took the 3 → 4 rung; they now follow it,
+ *  4 → 8, so a document main wrote at 4 walks every one of them. */
+const migrateV7ToV8: StateDocumentMigration = {
+  from: 7,
+  summary: "switched conversations record their portable handoff prefix and retired directories",
+  apply: (raw) => raw,
+}
+
 /** The ladder, one rung per version, in order; `STATE_DOCUMENT_SCHEMA_VERSION`
  *  is its length. */
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze([
@@ -217,6 +329,10 @@ export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Obje
   migrateV1ToV2,
   migrateV2ToV3,
   migrateV3ToV4,
+  migrateV4ToV5,
+  migrateV5ToV6,
+  migrateV6ToV7,
+  migrateV7ToV8,
 ])
 
 export type RestoredStateDocument = {

@@ -130,15 +130,9 @@ const BYTES = 1024 * 1024;
 const PER_EDGE = 8;
 let sequence = 0;
 
-const routeOf = (route: string): { provider: string; modelId: string } => {
-	const slash = route.indexOf("/");
-	if (slash <= 0) throw new Error("A model is provider/model, like provider/model: " + route);
-	return { provider: route.slice(0, slash), modelId: route.slice(slash + 1) };
-};
-
 const wear = async (tend: Handle, id: string, worn: Wear): Promise<void> => {
-	if (worn.model !== undefined) await tend.sessions.configure({ id, model: routeOf(worn.model) });
-	if (worn.thinkingLevel !== undefined) await tend.sessions.configure({ id, thinkingLevel: worn.thinkingLevel });
+	if (worn.model !== undefined) await tend.sessions.configure({ id, setting: "model", value: worn.model });
+	if (worn.thinkingLevel !== undefined) await tend.sessions.configure({ id, setting: "effort", value: worn.thinkingLevel });
 };
 
 const callerOf = (ctx: ActionProps): string => {
@@ -444,34 +438,43 @@ export default function NodeView({ sessions }: RegionProps) {
 `;
 
 const TERMINALS: Readonly<Record<string, string>> = { zellij: "zellij()", tmux: "tmux()" };
+const STATE_DIR = "__TEND_STATE_DIR__";
 const SESSION_FILE = "__TEND_SESSION_FILE__";
 
 /** The tree's `lib/node-machine.ts`: the Worker's own machine, terminal and
  *  agent program declared again so a session moves legally (`requireLikeHomes`
  *  reads machine and agent id). The program's command is captured once with a
- *  placeholder session file and replayed with the real one. */
+ *  placeholder state directory and session file, then replayed with the real
+ *  state directory and the session file pi resolves from it. */
 export const nodeMachineSource = (machine: MachineDeclaration): string => {
 	const terminal = TERMINALS[machine.terminal.id];
 	if (terminal === undefined) throw new Error(`The node kit declares zellij or tmux terminals; this machine's is "${machine.terminal.id}".`);
 	const agent = machine.agent;
 	if (agent === undefined) throw new Error("A node needs the Worker's agent program; this machine declares none.");
-	const command = agent.command({ sessionFile: SESSION_FILE });
+	const command = agent.command({ stateDir: STATE_DIR, resume: { sessionFile: SESSION_FILE } });
 	const declaration = machine.transport === "local" ? "local({ terminal: TERMINAL, agent: agent() })" : `ssh({ host: ${JSON.stringify(machine.host)}, terminal: TERMINAL, agent: agent() })`;
 	return [
-		`import { ${machine.transport}, type AgentProgram, type MachineDeclaration } from "tend";`,
+		`import { basename } from "node:path";`,
+		`import { ${machine.transport}, type AgentLaunchInput, type AgentProgram, type MachineDeclaration } from "tend";`,
+		`import { piSessionFileOf, piTransport } from "tend/agents";`,
 		`import { ${machine.terminal.id} } from "tend/terminals";`,
 		"",
+		`const STATE_DIR = ${JSON.stringify(STATE_DIR)};`,
 		`const SESSION_FILE = ${JSON.stringify(SESSION_FILE)};`,
 		`const COMMAND = ${JSON.stringify({ executable: command.executable, args: command.args, ...(command.env === undefined ? {} : { env: command.env }) })};`,
-		"const fill = (value: string, sessionFile: string): string => value.split(SESSION_FILE).join(sessionFile);",
+		"const fill = (value: string, stateDir: string, name: string): string => value.split(STATE_DIR).join(stateDir).split(SESSION_FILE).join(name);",
 		"",
 		"const agent = (): AgentProgram => ({",
 		`	id: ${JSON.stringify(agent.id)},`,
-		"	command: ({ sessionFile }: { sessionFile: string }) => ({",
-		"		executable: fill(COMMAND.executable, sessionFile),",
-		"		args: COMMAND.args.map((arg) => fill(arg, sessionFile)),",
-		'		...("env" in COMMAND && COMMAND.env !== undefined ? { env: Object.fromEntries(Object.entries(COMMAND.env).map(([key, value]) => [key, fill(value, sessionFile)])) } : {}),',
-		"	}),",
+		"	transport: piTransport(),",
+		"	command: ({ stateDir, resume }: AgentLaunchInput) => {",
+		"		const name = basename(piSessionFileOf(stateDir, resume));",
+		"		return {",
+		"			executable: fill(COMMAND.executable, stateDir, name),",
+		"			args: COMMAND.args.map((arg) => fill(arg, stateDir, name)),",
+		'			...("env" in COMMAND && COMMAND.env !== undefined ? { env: Object.fromEntries(Object.entries(COMMAND.env).map(([key, value]) => [key, fill(value, stateDir, name)])) } : {}),',
+		"		};",
+		"	},",
 		"});",
 		"",
 		`const TERMINAL = ${terminal};`,

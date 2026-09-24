@@ -56,6 +56,26 @@ first-run check, not code.
 
 2026-09-16 — Backlog sweep, what the tree already proves for the page (no code changed): `pi` is resolved on `PATH` and spoken in RPC mode (`packages/tend/src/agents.ts`); no adapter reads a pi version, so a minimum can only be documented until something reads one; zellij's floor is `MINIMUM_ZELLIJ_VERSION` = 0.44.1 (`terminals.ts`) and tmux has none; Bun ≥ 1.4.2 is what `build-sidecar.ts` refuses below and what `release.yml` pins, while `README.md:141` still says 1.3.5; SSH hosts are Linux x64 at launch, ARM64 deferred (`.scratch/installation-updates/plan.md`); `tooling/release/INSTALL.txt` already has the per-platform install text. The docs half (page, README corrections, `packages/tend/package.json` + stability paragraph, the protocol barrel, the issue-tracker guide) is one agent slice with `check-deps` and `check-types:core` as its gates — note a barrel that lists itself trips the runtime-cycle check. The first-run `pi`/terminal check is a second slice in the spawn path. Ranked in [launch priorities](../../launch-priorities.md).
 
+2026-09-16 — The first-run check (second criterion) is on
+`claude/ld02-first-run-check`: hosting runs a preflight with every
+activation — boot and reload — resolving the declared terminal's program
+(`attach().argv[0]`) and the agent program's executable on the daemon's
+inherited PATH and asking zellij its version; what is missing lands on the
+context's frame as `program-missing` with the install sentence the shipped
+adapter carries in its own module. Spawn is not gated by it (open question on
+the PR). The docs half is PR #228.
+
+2026-09-16, after review — the check asks the launch PATH policy
+(`createProgramAdapterPathPolicy`) first and skips the relative entries it
+refuses, so a PATH every spawn turns away is the frame's one sentence; a
+zellij named by path is asked its version as that file; a path-named program
+is reported as the adapter's choice, not with the shipped install copy. The
+frame's last sentence now says what hosting does: an unchanged source does
+not reload, so an install after the check waits for a changed source or a
+daemon restart. Open for Brian: whether reload (or a standing
+`program-missing`) should re-run the check on an unchanged source, and
+whether a session start should wait on the check's answer.
+
 2026-09-18 — From the Tiago and Nakul calls, adopted into the
 [Stations](../../stations/spec.md) project. The page gains a "bring your own
 pi" section, Tiago's first practical question (23:20): your tools and
@@ -65,3 +85,15 @@ land. Name the one accommodation, from Nakul's call: Brian switched off his pi
 subagent extension so agents spawn workers instead; it still works if an
 agent uses pi's own subagents, the two just overlap. Under ST-03 the page
 describes only the stock launch.
+
+2026-09-23 — PR #282 (which carries #233's first-run check) rewrote
+`docs/getting-started.md` for the provider rulings: every agent program, pi included, is
+optional; a new conversation starts on the context's `agent` and the conversation's Provider
+menu switches it; a program not installed or not signed in is a disabled row with its reason;
+a spawn that needs a missing program or terminal refuses on that one session with what to
+install (C2). The page now has the "Bring your own pi" section this ticket's 2026-09-18
+comment asked for (launch-time `--extension` / `--skill` / `--session`, `~/.pi` never
+edited, the chat without extensions, the subagent overlap), and a "Bring your own Claude
+Code, Codex or OpenCode" paragraph. The terminal check stays at activation; a missing agent
+program is no longer on the frame (A8). #233's open questions are answered in
+`.scratch/agent-programs/design.md` §9, "2026-09-23 dispositions".

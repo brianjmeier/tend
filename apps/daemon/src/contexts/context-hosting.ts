@@ -33,8 +33,15 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  *
  * Conditions are shared territory: the reconciler owns `duplicate-id`,
  * `reload-failing`, `context-unavailable`; the loop host owns
- * `loop-failing`; later arrivals and adapters own theirs. Each writer
- * replaces only its own kinds, so nobody erases anybody's narration.
+ * `loop-failing`; the first-run check owns `program-missing`; later
+ * arrivals and adapters own theirs. Each writer replaces only its own
+ * kinds, so nobody erases anybody's narration.
+ *
+ * The first-run check (LD-02) runs with every activation — boot, a changed
+ * source reloading — on the programs the declaration names, so a missing
+ * terminal or agent program reaches the frame without waiting for a spawn
+ * to fail; it gates no spawn. It is fetched through `programs`; absent,
+ * nothing is checked.
  */
 
 import { randomUUID } from "node:crypto"
@@ -53,6 +60,9 @@ import {
   type DiscoveredContextDirectory,
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
+import type { ProgramPreflight } from "./program-preflight"
+import { foreignPromise } from "../runtime/foreign-work"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 import {
   admitStationSettings,
   isSettingsRefusal,
@@ -121,7 +131,6 @@ import {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { writeOwnerFile } from "../state/owner-file"
-import { messageOf } from "../../../../packages/protocol/src/errors"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { pendingRequestsFor, requestsAskedBy } from "./context-requests"
 import {
@@ -140,6 +149,7 @@ import {
   type SessionRef,
   type SessionRemovalReason,
 } from "../../../../packages/tend/src/index"
+import { agentProgramsFor } from "../../../../packages/tend/src/agents"
 import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
@@ -151,6 +161,10 @@ import { report } from "../runtime/report"
 /** The one repair program, until CFG-02 makes providers peers: the same
  *  `pi()` every shipped example declares. */
 const REPAIR_PROGRAM: AgentProgram = pi()
+
+/** How long a retiring activation waits for an unanswered program check
+ *  before reporting it: a version ask that hangs must not hold the drain. */
+const PROGRAM_CHECK_JOIN_MS = 5_000
 
 /** The kinds this reconciler owns on a context's condition list. */
 const RECONCILER_KINDS: readonly FrameKind[] = [
@@ -572,13 +586,17 @@ export type ContextHost = {
    *  ones. */
   actionTools(audience: ActionToolAudience): ActionTool[]
   /** A running context's declared facts, for move legality (§5). `agent`
-   *  is the declared agent program's id, when one is declared. */
+   *  is the declared agent program's id, when one is declared — the program
+   *  its new conversations start on; a moving conversation keeps its own. */
   publicationGeneration(contextId: string): { fingerprint: string; viewStatus: "absent" | "built" | "failed" } | undefined
   declaredFacts(
     contextId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined
   /** The declared agent program, for conversation spawns (chat-surface §5). */
   agentProgram(contextId: string): AgentProgram | undefined
+  /** Every program a running context's machine offers — shipped, custom and
+   *  explicit peers alike. An unavailable context offers none. */
+  agentPrograms(contextId: string): readonly AgentProgram[]
   /** The destination's arrival (§6): runs after a move commits; its
    *  failure lands on the frame, never on the mover. */
   runArrival(
@@ -641,6 +659,9 @@ export const startContextHosting = (options: {
   /** Where the board learns what each definition declares — the half of a
    *  machine pin only the source tree knows. Reading daemon only. */
   machinePins?: MachinePinSink
+  /** The first-run check on each activation's declared programs; absent,
+   *  no program is checked. Bootstrap hands in the daemon's inherited PATH. */
+  programs?: ProgramPreflight
   /** Fault-injection seam for proving loop construction and start
    *  preparation happen before persistence. */
   prepareLoopHost?: (options: LoopHostOptions) => {
@@ -679,6 +700,7 @@ export const startContextHosting = (options: {
   const machineId = options.machineId ?? "local"
   const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
   const timers = options.timers ?? realTimers
+  const programs = options.programs
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const directories = new Map<string, DirectoryState>()
   type PublicationReservation = {
@@ -886,6 +908,22 @@ export const startContextHosting = (options: {
               timers,
               deferFirstRun: true,
             }),
+      startWork:
+        programs === undefined
+          ? undefined
+          : (scope) => {
+              scope.runFork(
+                foreignPromise(
+                  (signal) =>
+                    programs.check(config.machine, signal).then(
+                      (failure) => narratePrograms(next, failure),
+                      (error: unknown) =>
+                        narratePrograms(next, `Tend could not check the context's programs: ${messageOf(error)}`),
+                    ),
+                  { boundMs: PROGRAM_CHECK_JOIN_MS, timers },
+                ),
+              )
+            },
     })
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
@@ -968,6 +1006,18 @@ export const startContextHosting = (options: {
     return undefined
   }
 
+  /** The first-run check's own kind on the shared condition list. The
+   *  check's outcome belongs to the activation that asked: a replaced
+   *  activation's late answer withdraws instead of painting the new one. */
+  const narratePrograms = (activation: Activation, failure: string | null) =>
+    narrateCondition(
+      writer,
+      activation.config.id,
+      "program-missing",
+      failure,
+      () => activationOf(activation.config.id) === activation,
+    )
+
   /** The arrival's own kind on the shared condition list — nobody else's. */
   const narrateArrival = (activation: Activation, failure: string | null) =>
     narrateCondition(
@@ -1008,6 +1058,13 @@ export const startContextHosting = (options: {
     return name !== undefined && directories.get(name) !== undefined
       ? REPAIR_PROGRAM
       : undefined
+  }
+
+  /** Every peer a running context's machine offers, in catalog order. An
+   *  unavailable context declares nothing, so it offers nothing. */
+  const agentPrograms = (contextId: string): readonly AgentProgram[] => {
+    const machine = activationOf(contextId)?.config.machine
+    return machine === undefined ? [] : agentProgramsFor(machine)
   }
 
   const runArrival = async (
@@ -3955,6 +4012,7 @@ export const startContextHosting = (options: {
       return undefined
     },
     agentProgram,
+    agentPrograms,
     runArrival,
     declaresSessionLifecycle,
     runSessionRemoval,

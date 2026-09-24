@@ -451,7 +451,7 @@ describe("topRowsOf", () => {
 	});
 	test("the ask is the row's own (R10): the asking child carries it, the parent it bubbled to does not, and a needs row without a dialog has none", () => {
 		const parent = session("parent", { lastActiveAt: ago(2) });
-		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, statusLine: "weighing the two", question: "Ship it?", ask: { requestId: "r1", kind: "select", options: ["ship", "hold"] } } });
+		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, statusLine: "weighing the two", question: "Ship it?", ask: { requestId: "r1", kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }] } } });
 		const head = worker("w-parent", "parent");
 		const child = worker("w-asks", "asks", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 });
 		const projection = {
@@ -469,7 +469,7 @@ describe("topRowsOf", () => {
 		const rows = topRowsOf(workersScreen(projection, [parent, asks]), [head, child], [parent, asks], {}, {}, NOW);
 		expect(rows[0]!.work).toBe("needs");
 		expect(rows[0]!.ask).toBeNull();
-		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", options: ["ship", "hold"], requestId: "r1" });
+		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }], requestId: "r1" });
 		/* While an ask stands the row's line is the question, ahead of the
 		   agent's own hand (R10): the words to answer, where the answer is. */
 		expect(rows[0]!.children[0]!.hand).toBe("Ship it?");
@@ -500,7 +500,7 @@ describe("topRowsOf", () => {
 			["w-waiting", "settled", "done", "Asked on THE-2", "CSV or JSON?"],
 			["w-quiet", "settled", "done", "settled", null],
 		]);
-		expect(rows[0]!.ask).toEqual({ requestId: "ask:1", kind: "select", options: ["Yes", "No"] });
+		expect(rows[0]!.ask).toEqual({ requestId: "ask:1", kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] });
 		expect(rows[1]!.ask).toEqual({ requestId: "ask:2", kind: "text" });
 		expect(rows[2]!.ask).toBeNull();
 		expect(dotOf(rows[0]!)).toBe("needs");

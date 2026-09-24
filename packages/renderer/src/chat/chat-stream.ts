@@ -1,9 +1,10 @@
 /**
  * The conversation stream, decoded to the envelope: protocol version,
  * stream identity, sequence contiguity — the same discipline as the board
- * stream — and then the four line kinds handed on with their payloads
- * untouched. Payloads are pi-shaped and the chat controller reads them
- * tolerantly; the envelope is Tend's own wire and is checked exactly.
+ * stream — and then the four line kinds handed on. A progress event is
+ * Tend's own reading vocabulary and is decoded exactly
+ * (`conversation-wire.ts`); the snapshot is handed on whole, and the chat
+ * controller reads it tolerantly because the pager may defer a field.
  *
  * Shared by both transports: the live harness feeds it fetch bytes, the
  * shell bridge feeds it channel chunks. `\n` is the only delimiter.
@@ -16,6 +17,9 @@ import {
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
 import type { TendChatStreamLine } from "../../../protocol/src/client"
+import { decodeConversationProgress } from "../../../protocol/src/conversation-wire"
+
+class Refusal extends Error {}
 
 const PROTOCOL_VERSION = 1
 
@@ -156,11 +160,14 @@ export const createChatStreamConsumer = (
           refuse("progress carries no revision")
           return
         }
-        handlers.onLine({
-          kind: "progress",
-          revision: parsed.revision,
-          event: parsed.event,
-        })
+        let event: ReturnType<typeof decodeConversationProgress>
+        try {
+          event = decodeConversationProgress(parsed.event, "progress.event", (detail) => { throw new Refusal(detail) })
+        } catch (error) {
+          refuse(error instanceof Refusal ? error.message : "a progress line carries an unreadable event")
+          return
+        }
+        handlers.onLine({ kind: "progress", revision: parsed.revision, event })
         return
       }
       case "end":

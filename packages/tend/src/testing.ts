@@ -18,8 +18,16 @@ import type {
   ConversationConfigureInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  AgentProgram,
+  ChildTransport,
+  ConversationAnswer,
+  ConversationAskRequest,
+  ConversationEvent,
   ConversationGlance,
-  ConversationPromptInput,
+  ConversationItem,
+  ConversationPart,
+  ConversationRequest,
+  ConversationSettingChange,
   ConversationSpawnDetails,
   MessageAuthor,
   RequestForgetInput,
@@ -29,6 +37,7 @@ import type {
   RequestSettleInput,
   SessionIdentity,
   SessionRef,
+  UploadedFile,
 } from "./index"
 import {
   askedBy,
@@ -48,7 +57,8 @@ const speakably: (message: string) => never = (message) => {
   throw new Error(message)
 }
 
-export type TestConversationConfigure = Omit<ConversationConfigureInput, "id">
+/** One setting change as the code under test asked for it. */
+export type TestConversationConfigure = ConversationSettingChange
 
 /** One lane, with everything the code under test did to it. */
 export type TestConversation = {
@@ -61,10 +71,14 @@ export type TestConversation = {
   details: ConversationSpawnDetails
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
-  prompts: Omit<ConversationPromptInput, "id">[]
+  prompts: {
+    message: string
+    attachments?: UploadedFile[]
+    mode?: string
+  }[]
   sends: { body: string; to?: "user" }[]
   configures: TestConversationConfigure[]
-  responses: { requestId: string; response: unknown }[]
+  responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
   aborts: number
   revives: number
@@ -86,11 +100,19 @@ export type ConversationTestKit = {
     /** The daemon's mail: recorded on the lane, and a resting one is
      *  revived to hear it, exactly as `revive` would. */
     send(input: { id: string; body: string; to?: "user" }): Promise<void>
-    prompt(input: ConversationPromptInput): Promise<void>
-    fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
+    prompt(input: {
+      id: string
+      message: string
+      attachments?: UploadedFile[]
+      mode?: string
+    }): Promise<void>
+    fork(input: { id: string; entryId: string }): Promise<{
+      cancelled: boolean
+      text: string
+    }>
     abort(id: string): Promise<void>
-    respond(input: { id: string; requestId: string; response: unknown }): Promise<void>
-    configure(input: ConversationConfigureInput): Promise<void>
+    respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
+    configure(input: { id: string } & TestConversationConfigure): Promise<void>
     revive(id: string): Promise<void>
     kill(id: string): Promise<void>
   }
@@ -225,9 +247,9 @@ export const conversationTestKit = (): ConversationTestKit => {
         lane.aborts += 1
         lane.glance.status = "idle"
       },
-      respond: async ({ id, requestId, response }) => {
+      respond: async ({ id, requestId, answer }) => {
         const lane = get(id)
-        lane.responses.push({ requestId, response })
+        lane.responses.push({ requestId, answer })
         lane.glance.pendingRequests = Math.max(
           0,
           lane.glance.pendingRequests - 1,
@@ -237,8 +259,8 @@ export const conversationTestKit = (): ConversationTestKit => {
       configure: async ({ id, ...change }) => {
         const lane = get(id)
         lane.configures.push(change)
-        if (change.model !== undefined) {
-          lane.glance.model = `${change.model.provider}/${change.model.modelId}`
+        if (change.setting === "model" && typeof change.value === "string") {
+          lane.glance.model = change.value
         }
       },
       revive: async (id) => {
@@ -356,4 +378,381 @@ export const requestTestKit = (options: {
       return standing.map(copy)
     },
   }
+}
+
+// The fake agent — the second program (SDK-03).
+// ---------------------------------------------------------------------------
+
+/** The fake agent's child, shipped as a program file so the daemon's own
+ *  launch-file custody puts it on disk: a plain script that speaks a wire
+ *  deliberately unlike pi's. Scripted prompts: "ask me" blocks on a
+ *  permission ask whose verdicts are three, in the program's own words,
+ *  the refusal listed FIRST (so nothing that resolves a verdict by position
+ *  can pass); "choose" on a select that also takes the person's words;
+ *  "write" on a text ask; "whisper" on a secret with a sign-in address;
+ *  "sleep" never settles; "quit" exits 3; anything else streams a thinking
+ *  fold and a text answer. A cue is read from the message's last line, so
+ *  history a message carries ahead of the person's words scripts nothing;
+ *  the answer echoes the whole message. `--old` refuses the probe, `--mute` never
+ *  acknowledges anything, `--deaf` answers the probe alone. */
+const FAKE_AGENT_SCRIPT = `// The fake agent: a deterministic child that speaks a wire deliberately
+// unlike pi's, far enough for Tend's conversation machinery to be proven
+// against a second program. Argv: --session <file> [--old] [--mute] [--deaf] [--quiet-boot]
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs"
+import { createInterface } from "node:readline"
+
+const argv = process.argv.slice(2)
+const flag = (name) => { const at = argv.indexOf(name); return at === -1 ? undefined : argv[at + 1] }
+let session = flag("--session")
+if (session === undefined) { process.stderr.write("fake-agent: --session <file> is required\\n"); process.exit(64) }
+const old = argv.includes("--old")
+const mute = argv.includes("--mute")
+const deaf = argv.includes("--deaf")
+const emit = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n")
+
+let lines = existsSync(session)
+  ? readFileSync(session, "utf8").split("\\n").filter((line) => line !== "").map((line) => JSON.parse(line))
+  : []
+// Cursors only ever grow, across forks and revives alike: the next is one
+// past the largest on file, never the count.
+let counter = lines.reduce((largest, entry) => Math.max(largest, entry.n), 0)
+let forks = 0
+let model = "fake-1"
+let permissionMode = "ask"
+let busy = false
+let pending = null
+const queued = []
+const options = [{ value: "fake-1", label: "Fake 1" }, { value: "fake-2", label: "Fake 2" }]
+const permissionModes = [{ value: "ask", label: "Ask first" }, { value: "careful", label: "Ask, and explain" }]
+// The verdicts, refusal first, two of them past a glance row and sharing
+// their clipped head — so their labels read alike and only the distinct
+// value tells them apart, and an answer must name a verdict.
+const verdicts = [
+  { value: "refuse", label: "Refuse" },
+  { value: "permit", label: "Permit this request, and every request like it for the rest of this conversation, without asking again — the fake agent remembers this decision for one." },
+  { value: "permit-always", label: "Permit this request, and every request like it for the rest of this conversation, without asking again — the fake agent remembers this decision for always." },
+]
+const chips = () => [{ label: "wearing", value: model }]
+const leafWords = (leaf) => {
+  if (leaf === null || typeof leaf !== "object") return ""
+  if (leaf.kind === "text") return leaf.text
+  if (leaf.kind === "choices") return leaf.values.join("+")
+  return String(leaf.value)
+}
+const record = (who, parts) => {
+  counter += 1
+  const entry = { n: counter, who, parts }
+  lines.push(entry)
+  appendFileSync(session, JSON.stringify(entry) + "\\n")
+  emit({ line: { who, parts }, at: String(counter) })
+  return String(counter)
+}
+const describe = (id) => emit({
+  me: {
+    label: "fake agent",
+    settings: [{ id: "model", label: "Model", kind: "choice", value: model, worn: true, options },
+      { id: "permissionMode", label: "Permissions", kind: "choice", value: permissionMode, worn: true, options: permissionModes },
+      { id: "compact", label: "Compact", kind: "action" },
+      { id: "fork", label: "Branch before a line", kind: "action" }],
+    commands: [{ id: "compact", label: "Compact the conversation" }],
+    chips: chips(),
+  },
+  ...(id === undefined ? {} : { id }),
+})
+const settle = () => {
+  busy = false
+  emit({ hand: null })
+  emit({ turn: "done", at: String(counter) })
+  emit({ is: "free" })
+  const next = queued.shift()
+  if (next !== undefined) turn(next)
+}
+const turn = (text) => {
+  /* Cues are read from the message's last line: history a message carries
+     ahead of the person's words scripts nothing. The echo is the whole message. */
+  const cue = text.split("\\n").at(-1) ?? ""
+  busy = true
+  emit({ is: "busy" })
+  emit({ hand: "thinking" })
+  record("user", [{ kind: "text", text }])
+  if (cue.includes("quit")) { process.stderr.write("fake agent quit\\n"); process.exit(3) }
+  if (cue.includes("sleep")) return
+  const ask = (shape) => {
+    pending = "q" + String(counter)
+    emit({ ask: { id: pending, message: text, detail: { text }, ...shape } })
+  }
+  if (cue.includes("ask me")) return ask({ kind: "permission", title: "May I?", options: verdicts, lean: "permit" })
+  if (cue.includes("ask both")) return ask({ kind: "questions", title: "Two things", questions: [
+    { id: "scope", kind: "select", title: "Which scope?", options: [{ value: "dashboard", label: "Dashboard" }, { value: "shared", label: "Shared" }] },
+    { id: "why", kind: "text", title: "Why?", placeholder: "Because" },
+  ] })
+  if (cue.includes("choose many")) return ask({ kind: "select", title: "Which lanes?", multiple: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }] })
+  if (cue.includes("choose")) return ask({ kind: "select", title: "Which?", options: [{ value: "a", label: "Apples" }, { value: "b", label: "Bananas" }], allowFreeform: true })
+  if (cue.includes("write")) return ask({ kind: "text", title: "Say it", placeholder: "Your words" })
+  if (cue.includes("whisper")) return ask({ kind: "secret", title: "The code", open: "https://example.test/sign-in" })
+  emit({ paint: { part: 0, open: { kind: "thinking", text: "" } } })
+  emit({ paint: { part: 0, add: "hm" } })
+  emit({ paint: { part: 0, close: true } })
+  emit({ paint: { part: 1, open: { kind: "text", text: "" } } })
+  emit({ paint: { part: 1, add: "You said: " } })
+  emit({ paint: { part: 1, add: text } })
+  emit({ paint: { part: 1, close: true } })
+  emit({ paint: { part: 7, add: "never opened" } })
+  record("agent", [{ kind: "thinking", text: "hm" }, { kind: "text", text: "You said: " + text }])
+  settle()
+}
+const answered = (verdict) => {
+  const question = pending
+  pending = null
+  emit({ asked: question })
+  record("agent", [{ kind: "text", text: verdict }])
+  settle()
+}
+
+const handle = (frame) => {
+  if (typeof frame !== "object" || frame === null || typeof frame.id !== "string") return
+  const id = frame.id
+  if (mute || (deaf && frame.do !== "who")) return
+  const ok = () => emit({ ok: id })
+  const no = (why) => emit({ no: id, why })
+  switch (frame.do) {
+    case "who":
+      if (old) return no("This fake agent predates who.")
+      describe(id)
+      return ok()
+    case "say":
+      if (typeof frame.text !== "string") return no("say needs text.")
+      if (busy && frame.mode !== "later") return no("The fake agent is mid-turn; wait for it to settle or send it later.")
+      ok()
+      if (busy) { queued.push(frame.text); emit({ queue: queued.map((message) => ({ mode: "later", message })) }); return }
+      return turn(frame.text)
+    case "stop":
+      ok()
+      if (pending !== null) return answered("(cancelled)")
+      if (busy) { record("agent", [{ kind: "text", text: "(stopped)" }]); settle() }
+      return
+    case "answer":
+      if (pending === null || frame.ask !== pending) return no("No question " + JSON.stringify(frame.ask) + " is pending.")
+      ok()
+      if (frame.cancel === true) return answered("(cancelled)")
+      if (Array.isArray(frame.choices)) return answered("You chose: " + frame.choices.join(", ") + " about " + String(frame.about?.text))
+      if (Array.isArray(frame.answers)) return answered("You answered: " + frame.answers.map((entry) => String(entry.questionId) + "=" + leafWords(entry.answer)).join("; "))
+      if (typeof frame.text === "string") return answered("You wrote: " + frame.text)
+      return answered("You chose: " + String(frame.choice) + " about " + String(frame.about?.text))
+    case "set":
+      if (frame.key === "model") {
+        if (!options.some((option) => option.value === frame.value)) return no("The fake agent has no model " + JSON.stringify(frame.value) + ".")
+        model = frame.value
+        ok()
+        emit({ facts: chips() })
+        return describe()
+      }
+      if (frame.key === "permissionMode") {
+        if (!permissionModes.some((option) => option.value === frame.value)) return no("The fake agent has no permission mode " + JSON.stringify(frame.value) + ".")
+        permissionMode = frame.value
+        ok()
+        return describe()
+      }
+      if (frame.key === "compact") {
+        ok()
+        emit({ is: "free", doing: "compacting" })
+        record("note", [{ kind: "note", text: "compacted", note: "compaction" }])
+        emit({ turn: "done", at: String(counter) })
+        return emit({ is: "free" })
+      }
+      if (frame.key === "fork") {
+        // The reserved fork action: its value is the cursor of a user line;
+        // the conversation continues in a new file holding what came before
+        // it, and the file is spoken as the thing to remember.
+        if (busy) return no("The fake agent is mid-turn; it branches only at rest.")
+        const at = Number(frame.value)
+        if (!lines.some((entry) => entry.n === at && entry.who === "user")) return no("The fake agent has no user line " + JSON.stringify(frame.value) + " to branch before.")
+        forks += 1
+        const next = session.replace(/(-fork-\\d+-\\d+)?\\.jsonl$/, "") + "-fork-" + String(Date.now()) + "-" + String(forks) + ".jsonl"
+        lines = lines.filter((entry) => entry.n < at)
+        writeFileSync(next, lines.map((entry) => JSON.stringify(entry) + "\\n").join(""))
+        session = next
+        emit({ remember: { session } })
+        return ok()
+      }
+      return no("The fake agent has no setting " + JSON.stringify(frame.key) + ".")
+    case "log": {
+      const from = typeof frame.from === "string" ? Number(frame.from) : 0
+      const page = lines.filter((entry) => entry.n > from).slice(0, 2)
+      ok()
+      return emit({ log: page.map((entry) => ({ line: { who: entry.who, parts: entry.parts }, at: String(entry.n) })),
+        ...(lines.some((entry) => entry.n > (page.at(-1)?.n ?? from)) ? { more: String(page.at(-1)?.n ?? from) } : {}), id })
+    }
+    default:
+      return no("The fake agent does not do " + JSON.stringify(frame.do) + ".")
+  }
+}
+
+if (!argv.includes("--quiet-boot")) {
+  emit({ weather: "fine" })
+  emit({ remember: { session } })
+  emit({ is: "free" })
+}
+const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
+input.on("line", (line) => {
+  let frame
+  try { frame = JSON.parse(line) } catch { return }
+  handle(frame)
+})
+input.on("close", () => process.exit(0))
+`
+
+/* \`tend/testing\` is shipped to contexts as one self-contained module, so it
+   carries its own reader rather than importing the adapters' helpers. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** The file the fake agent opens: the one it last asked Tend to remember,
+ *  by its NAME inside the state directory (a fork moved it to a file beside
+ *  the first; the directory itself is Tend's and may have moved), else the
+ *  directory's own `fake-agent.jsonl`. */
+export const fakeSessionFileOf = (stateDir: string, resume?: unknown): string => {
+  const named = isRecord(resume) && typeof resume.session === "string" ? resume.session : undefined
+  const name = named?.slice(named.lastIndexOf("/") + 1)
+  const usable = name !== undefined && name !== "" && name !== "." && name !== ".."
+  return usable ? `${stateDir}/${name}` : `${stateDir}/fake-agent.jsonl`
+}
+
+const FAKE_ITEM_ROLES = new Set(["user", "agent", "tool", "note"])
+const FAKE_ASK_KINDS = new Set(["select", "permission", "text", "secret", "questions"])
+
+const itemOf = (value: unknown): ConversationItem | undefined => {
+  if (!isRecord(value) || typeof value.who !== "string" || !FAKE_ITEM_ROLES.has(value.who) || !Array.isArray(value.parts)) return undefined
+  return { role: value.who as ConversationItem["role"], parts: value.parts as ConversationPart[] }
+}
+
+type FakeMemo = { readonly open: readonly number[] }
+
+const fakeDecode: ChildTransport["decode"] = (frame, memo) => {
+  const open = isRecord(memo) && Array.isArray(memo.open) ? (memo as FakeMemo).open : []
+  const keep = { events: [] as ConversationEvent[], memo: { open } }
+  if (!isRecord(frame)) return keep
+  const one = (event: ConversationEvent, nextOpen: readonly number[] = open) => ({ events: [event], memo: { open: nextOpen } })
+  if (typeof frame.ok === "string") return one({ kind: "accepted", commandId: frame.ok })
+  if (typeof frame.no === "string") return one({ kind: "refused", commandId: frame.no, message: typeof frame.why === "string" ? frame.why : "refused" })
+  if (frame.is === "busy") return one({ kind: "status", status: "running" })
+  if (frame.is === "free") return one({ kind: "status", status: "idle", ...(typeof frame.doing === "string" ? { busy: frame.doing } : {}) })
+  if (frame.turn === "done") return one({ kind: "settled", ...(typeof frame.at === "string" ? { cursor: frame.at } : {}) })
+  if ("line" in frame) {
+    const item = itemOf(frame.line)
+    return item === undefined ? keep : one({ kind: "item", item, ...(typeof frame.at === "string" ? { cursor: frame.at } : {}) })
+  }
+  if (isRecord(frame.paint) && typeof frame.paint.part === "number") {
+    const part = frame.paint.part
+    if (isRecord(frame.paint.open)) {
+      return one({ kind: "delta", delta: { part, op: "open", body: frame.paint.open as ConversationPart } }, [...open.filter(index => index !== part), part])
+    }
+    /* A paint on a part that was never opened is dropped — the fold is
+       what knows, which is why decode carries a memo. */
+    if (!open.includes(part)) return keep
+    if (typeof frame.paint.add === "string") return one({ kind: "delta", delta: { part, op: "append", text: frame.paint.add } })
+    if (frame.paint.close === true) return one({ kind: "delta", delta: { part, op: "close" } }, open.filter(index => index !== part))
+    return keep
+  }
+  if (isRecord(frame.ask) && typeof frame.ask.id === "string") {
+    const { id, kind, ...rest } = frame.ask
+    if (typeof kind !== "string" || !FAKE_ASK_KINDS.has(kind)) return keep
+    return one({ kind: "request", ask: { requestId: id, kind: kind as ConversationAskRequest["kind"], ...(rest as object) } })
+  }
+  if (typeof frame.asked === "string") return one({ kind: "answered", requestId: frame.asked })
+  if ("hand" in frame) return one({ kind: "statusLine", text: typeof frame.hand === "string" ? frame.hand : null })
+  if (Array.isArray(frame.facts)) return one({ kind: "chips", chips: frame.facts as { label: string; value: string }[] })
+  if (Array.isArray(frame.queue)) return one({ kind: "queue", queued: frame.queue as { mode?: string; message: string }[] })
+  if (isRecord(frame.me)) return one({ kind: "described", program: frame.me, ...(typeof frame.id === "string" ? { commandId: frame.id } : {}) })
+  if (Array.isArray(frame.log) && typeof frame.id === "string") {
+    const items = frame.log.flatMap((entry: unknown) => {
+      if (!isRecord(entry) || typeof entry.at !== "string") return []
+      const item = itemOf(entry.line)
+      return item === undefined ? [] : [{ item, cursor: entry.at }]
+    })
+    return one({ kind: "history", items, commandId: frame.id, ...(typeof frame.more === "string" ? { next: frame.more } : {}) })
+  }
+  if ("remember" in frame) return one({ kind: "resume", resume: frame.remember })
+  return keep
+}
+
+const fakeAnswerFrame = (answer: ConversationAnswer): Record<string, unknown> => {
+  if (answer.kind === "choice") return { choice: answer.value }
+  if (answer.kind === "choices") return { choices: [...answer.values] }
+  if (answer.kind === "text") return { text: answer.text }
+  if (answer.kind === "answers") return { answers: answer.answers.map(entry => ({ questionId: entry.questionId, answer: entry.answer })) }
+  return { cancel: true }
+}
+
+const fakeEncode: ChildTransport["encode"] = (request, { commandId }) => {
+  switch (request.kind) {
+    case "prompt": {
+      const attachments = (request.attachments ?? []).map(file => file.name).join(", ")
+      return [{ do: "say", id: commandId, text: attachments === "" ? request.message : `${request.message} [${attachments}]`,
+        ...(request.mode === undefined ? {} : { mode: request.mode }) }]
+    }
+    case "abort": return [{ do: "stop", id: commandId }]
+    case "respond":
+      return [{ do: "answer", id: commandId, ask: request.requestId, about: request.detail, ...fakeAnswerFrame(request.answer) }]
+    case "configure": return [{ do: "set", id: commandId, key: request.setting, value: request.value }]
+    case "describe": return [{ do: "who", id: commandId }]
+    case "history": return [{ do: "log", id: commandId, ...(request.cursor === undefined ? {} : { from: request.cursor }) }]
+    case "probe": return fakeEncode(request.probe, { commandId })
+  }
+}
+
+/** The fake agent's transport alone — for a test that drives `encode` and
+ *  `decode` by hand. Pure: the same frame and memo always answer the same
+ *  events and memo. */
+export const fakeAgentTransport = (): ChildTransport => Object.freeze({
+  kind: "child" as const,
+  framing: "ndjson" as const,
+  modes: [{ id: "later", label: "After this turn", queued: true as const }],
+  probe: [{ kind: "describe" as const }] as const,
+  memo0: { open: [] },
+  transcript: {
+    file: fakeSessionFileOf,
+    select: (lines: readonly unknown[], page: { readonly cursor?: string; readonly limit: number }) => {
+      const from = page.cursor === undefined ? 0 : Number(page.cursor)
+      const rows = lines.flatMap(line => {
+        if (!isRecord(line) || typeof line.n !== "number" || line.n <= from) return []
+        const item = itemOf(line)
+        return item === undefined ? [] : [{ item, cursor: String(line.n) }]
+      })
+      const items = rows.slice(0, page.limit)
+      return { items, ...(rows.length > items.length ? { next: items.at(-1)!.cursor } : {}) }
+    },
+  },
+  encode: fakeEncode,
+  decode: fakeDecode,
+})
+
+/**
+ * A second agent program, written from the published interface alone: a
+ * real child whose wire shares no word with pi's. Options:
+ * - `executable`: what runs the script (default `"bun"`, on PATH).
+ * - `args`: extra argv for the script — `"--old"` plays a program that
+ *   refuses the probe, `"--mute"` one that never acknowledges a request,
+ *   `"--deaf"` one that answers the probe and then nothing else.
+ */
+export const fakeAgent = (options?: { executable?: string; args?: string[] }): AgentProgram => {
+  const executable = options?.executable ?? "bun"
+  const extra = options?.args ?? []
+  if (typeof executable !== "string" || executable === "" || !Array.isArray(extra) || extra.some(arg => typeof arg !== "string")) {
+    speakably("fakeAgent(...) takes an executable and an array of string args.")
+  }
+  const files = Object.freeze({ "fake-agent.mjs": FAKE_AGENT_SCRIPT })
+  const transport = fakeAgentTransport()
+  return Object.freeze({
+    id: "fake-agent",
+    files,
+    command: ({ stateDir, files: prepared, resume }: Parameters<AgentProgram["command"]>[0]) => {
+      const script = prepared?.["fake-agent.mjs"]
+      if (script === undefined) speakably("fakeAgent() needs its prepared program files; launch it through the daemon's launch-file custody.")
+      /* The one transcript path: the child is told to write where the
+         transport says a resting read will look, so the two cannot disagree. */
+      return { executable, args: [script!, "--session", transport.transcript!.file(stateDir, resume), ...extra] }
+    },
+    transport,
+  })
 }

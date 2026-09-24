@@ -104,7 +104,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
 					move: (sessionId) => tend.sessions.move(sessionId, contextId),
-					compact: (sessionId) => tend.sessions.configure({ id: sessionId, compact: true }),
+					compact: (sessionId) => tend.sessions.configure({ id: sessionId, setting: "compact", value: null }),
 					revive: (sessionId) => tend.sessions.revive(sessionId),
 					watch: async (item) => {
 						await registerBabysitter(roster, item);

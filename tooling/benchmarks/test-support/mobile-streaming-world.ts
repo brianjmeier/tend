@@ -7,7 +7,7 @@ import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-run
 import { openStateWriter } from "../../../apps/daemon/src/state/state-writer"
 import { createSessionHost, type ConversationCustody } from "../../../apps/daemon/src/sessions/session-host"
 import { createConversationPager } from "../../../apps/daemon/src/conversations/conversation-pages"
-import { initialConversationState } from "../../../apps/daemon/src/conversations/conversation-state"
+import { initialConversationState, withItems, type ConversationRow } from "../../../apps/daemon/src/conversations/conversation-state"
 import { startDaemonServer, objectProcedure } from "../../../apps/daemon/src/transport/daemon-server"
 import { createPageTendClient } from "../../../packages/renderer/src/client/page-client"
 import type { ConversationRead } from "../../../packages/protocol/src/conversation-pages"
@@ -22,10 +22,15 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
     run: { kind: "conversation" as const, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }
   await writer.write(document => ({ ...document, contexts: [{ id: "context", title: "Synthetic", updatedRevision: 1,
     draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }] }))
-  const state = { ...initialConversationState(1), revision: 1, draft: "Keep my draft",
-    messages: Array.from({ length: turns * 2 }, (_, n) => ({ role: n % 2 ? "assistant" : "user", content: `${n}: ${"Synthetic conversation output. ".repeat(n % 2 ? 450 : 15)}` })),
-    messageEntryIds: Array.from({ length: turns * 2 }, (_, n) => `e${n}`) }
-  if (lastOutputBytes) state.messages.at(-1)!.content = "Large synthetic result. ".repeat(Math.ceil(lastOutputBytes / 24))
+  /* The program's own message objects ride each row's `detail`; the wire
+     projects them as `messages` (SDK-03 `legacy-wire.ts`). The rows carry no
+     cursor — live paint, no branch points — as this fixture always had. */
+  const messages = Array.from({ length: turns * 2 }, (_, n) => ({ role: n % 2 ? "assistant" : "user", content: `${n}: ${"Synthetic conversation output. ".repeat(n % 2 ? 450 : 15)}` }))
+  if (lastOutputBytes) messages.at(-1)!.content = "Large synthetic result. ".repeat(Math.ceil(lastOutputBytes / 24))
+  const rows: ConversationRow[] = messages.map((message) => ({
+    item: { role: message.role === "user" ? "user" : "agent", parts: [{ kind: "text", text: message.content }], detail: message },
+  }))
+  const state = { ...withItems(initialConversationState(1), rows), revision: 1, draft: "Keep my draft" }
   const pager = createConversationPager()
   const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)

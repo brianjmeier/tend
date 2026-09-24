@@ -1,5 +1,5 @@
 import { local, ssh, type AgentProgram, type MachineDeclaration } from "tend";
-import { pi } from "tend/agents";
+import { claudeCode, codex, opencode, pi } from "tend/agents";
 import { zellij } from "tend/terminals";
 
 import { createExcerptNamer, createPiNamer, type ConversationNamer } from "./conversation-naming";
@@ -41,22 +41,44 @@ const profileNamespace = (name: string): string => {
 	return validNamespace(name);
 };
 
-/** pi plainly, or through the dev shell the settings name — an empty command is none. */
-const agentFor = (shell: string | undefined): AgentProgram => {
-	if (shell === undefined || shell.length === 0) return pi();
-	return agentInShell(shell);
+/** The catalog programs a station may name as the one its sessions start on. */
+export const WORKFLOW_PROGRAMS = ["pi", "claude-code", "codex", "opencode"] as const;
+
+/** The program the settings name (pi when they name none): pi plainly, or
+ *  — on another machine — through the dev shell the settings name (an
+ *  empty command is none); any other catalog program as it ships. */
+const agentFor = (settings: WorkflowSettings): AgentProgram => {
+	const program = settings.program === undefined || settings.program === "" ? "pi" : settings.program;
+	switch (program) {
+		case "pi": {
+			const shell = settings.agentShell;
+			if (settings.machine === "local" || shell === undefined || shell.length === 0) return pi();
+			return agentInShell(shell);
+		}
+		case "claude-code":
+			return claudeCode();
+		case "codex":
+			return codex();
+		case "opencode":
+			return opencode();
+		default:
+			throw new Error(`Workers runs on ${WORKFLOW_PROGRAMS.join(", ")}; "${program}" is none of them.`);
+	}
 };
 
 /** The one installed workflow dependency bundle, built from the station's settings. */
 export const createWorkflowProfile = (settings: WorkflowSettings): WorkflowProfile => {
 	const catalog = repositoriesOf(settings.repositories);
 	const allowed = Object.freeze(Object.keys(catalog));
+	/* Named once, so a program the catalog does not have is refused when
+	   the station loads, not at its first spawn. */
+	const agent = agentFor(settings);
 	return {
 		execution: {
 			machine: (withAgent = true) =>
 				settings.machine === "local"
-					? local({ terminal: zellij(), ...(withAgent ? { agent: pi() } : {}) })
-					: ssh({ host: settings.machine, terminal: zellij(), ...(withAgent ? { agent: agentFor(settings.agentShell) } : {}) }),
+					? local({ terminal: zellij(), ...(withAgent ? { agent } : {}) })
+					: ssh({ host: settings.machine, terminal: zellij(), ...(withAgent ? { agent } : {}) }),
 			typescript: { executable: "typescript-language-server", args: ["--stdio"] },
 		},
 		identity: { login: settings.login },

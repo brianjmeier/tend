@@ -11,7 +11,7 @@ import { createPortal } from "react-dom"
 import { DropLine, Grip, type GripProps } from "./carry"
 import { cx } from "./cx"
 import { useTimers } from "./clock"
-import { Icon, type IconName } from "./icons"
+import { Icon, ProgramFace, type IconName, type ProgramIdentity } from "./icons"
 import { useScreen } from "./screen"
 import {
   Chip,
@@ -1310,6 +1310,7 @@ export function SubagentCard({
   state,
   word,
   age,
+  program,
   chips = [],
   last,
   ring,
@@ -1324,6 +1325,9 @@ export function SubagentCard({
   readonly state: LifeState
   readonly word: string
   readonly age: string
+  /** The child's program, shown as its mark before the chips (the line is
+   *  [mark] [model] [effort]; the name is the mark's tooltip). */
+  readonly program?: ProgramIdentity
   /** model · effort, mono. */
   readonly chips?: readonly string[]
   /** The last line: the child's own words, the question's first line, the
@@ -1414,8 +1418,9 @@ export function SubagentCard({
         </span>
       </div>
       {subtitle === undefined ? null : <div data-session-subtitle="" title={subtitle} className="mt-1 truncate pl-[21px] text-meta text-muted">{subtitle}</div>}
-      {chips.length === 0 ? null : (
-        <div className="mt-1 flex flex-wrap gap-1 pl-[21px]" data-subagent-metadata="">
+      {chips.length === 0 && program === undefined ? null : (
+        <div className="mt-1 flex flex-wrap items-center gap-1 pl-[21px]" data-subagent-metadata="">
+          {program === undefined ? null : <ProgramFace {...program} size={13} className="h-[18px] text-muted" />}
           {chips.map((chip) => <Chip key={chip}>{chip}</Chip>)}
         </div>
       )}

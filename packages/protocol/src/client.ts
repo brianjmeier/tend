@@ -29,9 +29,12 @@ import type {
   BoardCommentResolveInput,
   BoardCommentsSendInput,
   BoardPatchInput,
-  ConversationControlChange,
+  ConversationAnswer,
+  ConversationProgramsAnswer,
+  ConversationSettingChange,
   SettingField,
 } from "../../tend/src/index"
+import type { ConversationProgressEvent } from "./conversation-wire"
 import type { ConversationAsk, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
 
 // ---------------------------------------------------------------------------
@@ -63,7 +66,7 @@ export interface TendInitialSources {
   }
 }
 
-export type TendChatConfigure = ConversationControlChange
+export type TendChatConfigure = ConversationSettingChange
 
 // ---------------------------------------------------------------------------
 // The board (§7), one-to-one with the snapshot document.
@@ -73,7 +76,16 @@ export type TendChatConfigure = ConversationControlChange
  *  text. Written by the daemon on coarse transitions, so a card can pulse
  *  and stamp without subscribing to the conversation's own stream. */
 export interface TendBoardConversation {
+  /** The program's catalog id — what a renderer finds a shipped program's
+   *  mark by. Shown as the mark, never as text. */
   readonly program: string
+  /** The program's name: the mark's tooltip and accessible name, and the
+   *  menu row's text. Absent only from an older daemon's glance. */
+  readonly programLabel?: string
+  /** An authored program's own mark — SVG path data in a 24×24 box, filled
+   *  with the text color. Absent: a shipped program's mark by `program`,
+   *  else a neutral glyph with the name's initial. */
+  readonly programIcon?: string
   readonly status: ConversationStatus
   readonly revision: number
   readonly epoch: number
@@ -548,10 +560,11 @@ export interface TendSessionVerbsPort {
 // ---------------------------------------------------------------------------
 
 /**
- * One line of a conversation stream, decoded to the envelope only. The
- * payloads (`state`, `event`) are pi-shaped and read tolerantly by the chat
- * controller — an exact-key decode here would break every time pi grows a
- * field, and pi's side of the boundary is somebody else's protocol.
+ * One line of a conversation stream, decoded to the envelope and, for
+ * progress, to the event: Tend's own reading vocabulary
+ * (`conversation-wire.ts`), checked exactly. The snapshot is Tend's too;
+ * the chat controller reads it tolerantly because the pager may defer an
+ * oversized control field, and an older daemon's snapshot may omit one.
  */
 export type TendChatStreamLine =
   | { readonly kind: "hello"; readonly epoch: number }
@@ -559,7 +572,7 @@ export type TendChatStreamLine =
   | {
       readonly kind: "progress"
       readonly revision: number
-      readonly event: unknown
+      readonly event: ConversationProgressEvent
     }
   /** The conversation left the board — the stream is over, not idle. */
   | { readonly kind: "end" }
@@ -603,6 +616,9 @@ export interface TendChatPort {
   ) => () => void
   /** The pull-read: `sessions.transcript`, answered tolerantly. */
   readonly transcript: (sessionId: string, query?: ConversationRead, signal?: AbortSignal) => Promise<unknown>
+  /** The pull-read: `sessions.programs` — the machine's programs and the
+   *  record's current one. */
+  readonly programs: (sessionId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
   /** `invocationId` makes the send exactly-once at the daemon (its
    *  invocation store, daemon-server §6): a re-send under the same id
    *  replays the stored answer instead of prompting twice. */
@@ -611,7 +627,9 @@ export interface TendChatPort {
     input: {
       readonly message: string
       readonly attachments?: readonly TendUploadedFile[]
-      readonly mode?: "steer" | "followUp"
+      /** A delivery mode the program declared, in its own words (SDK-03
+       *  design §9.20); the daemon refuses an undeclared one. */
+      readonly mode?: string
       readonly invocationId?: string
     },
   ) => Promise<void>
@@ -620,20 +638,20 @@ export interface TendChatPort {
   readonly fork: (
     sessionId: string,
     entryId: string,
-  ) => Promise<{ readonly cancelled: boolean; readonly text: string }>
+  ) => Promise<{ readonly cancelled: boolean; readonly text: string; readonly id?: string }>
   readonly abort: (sessionId: string) => Promise<void>
+  /** Answer a pending ask in the desk's closed shape: a choice from the
+   *  ask's own options, the person's words, or a cancel. */
   readonly respond: (
     sessionId: string,
     requestId: string,
-    response: object,
+    answer: ConversationAnswer,
   ) => Promise<void>
-  /** One control change per call: {model} | {thinkingLevel} | {compact}. */
+  /** One setting change per call, by the id the program described. */
   readonly configure: (
     sessionId: string,
     change: TendChatConfigure,
   ) => Promise<void>
-  /** The agent's palette: commands, models, thinking levels, stats. */
-  readonly agentInfo: (sessionId: string) => Promise<unknown>
 }
 
 // ---------------------------------------------------------------------------
@@ -918,13 +936,13 @@ const chatUnavailable: TendChatPort = {
     return () => {}
   },
   transcript: chatUnavailableRefusal,
+  programs: chatUnavailableRefusal,
   prompt: chatUnavailableRefusal,
   draft: chatUnavailableRefusal,
   fork: chatUnavailableRefusal,
   abort: chatUnavailableRefusal,
   respond: chatUnavailableRefusal,
   configure: chatUnavailableRefusal,
-  agentInfo: chatUnavailableRefusal,
 }
 
 const machineFilesUnavailable: TendMachineFilesPort = {

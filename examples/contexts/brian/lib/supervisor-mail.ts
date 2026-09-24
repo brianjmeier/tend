@@ -210,15 +210,14 @@ export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; no
 	): Promise<WorkerResult> => {
 		try {
 			const snapshot = await tend.sessions.transcript({ id: entry.sessionId });
-			return resultFromTranscript(
-				{
-					...snapshot,
-					model: snapshot.model ?? entry.recipe?.model,
-					thinkingLevel: snapshot.thinkingLevel ?? entry.recipe?.thinkingLevel,
-				},
-				now(),
-				reported,
-			);
+			const result = resultFromTranscript(snapshot, now(), reported);
+			return {
+				...result,
+				...(result.model === undefined && entry.recipe?.model !== undefined ? { model: entry.recipe.model } : {}),
+				...(result.thinkingLevel === undefined && entry.recipe?.thinkingLevel !== undefined
+					? { thinkingLevel: entry.recipe.thinkingLevel }
+					: {}),
+			};
 		} catch (error) {
 			return {
 				status: "unknown",

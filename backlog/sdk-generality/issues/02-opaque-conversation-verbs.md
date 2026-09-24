@@ -120,3 +120,15 @@ Depends on SDK-03 for the program-side declarations. `draft` stays a verb
 ## Comments
 
 2026-09-09 — Opened from the SDK generality audit.
+
+2026-09-23 — Design §9.8 (does SDK-02 land in SDK-03's branch or before it?) is answered by
+PR #282: the parts SDK-03 needed land there, and this ticket keeps the rest. Landed in #282:
+chips (`ConversationChip { id?, label, value }`, the model and effort as reserved settings,
+not chips); `pi()` mapping `configure` of the reserved `model`, `effort` and `compact`
+settings to its commands inside the adapter; `fakeAgent()` in `tend/testing` speaking chips.
+Different from this ticket's text: `respond` takes the closed `ConversationAnswer` (`choice`,
+`choices`, `text`, `answers`, `cancelled`) rather than passing `{value}` / `{confirmed}`
+through, because the renderer must not know a program's answer shape (design §9.34); the
+persisted `configured` record is mapped at every revive rather than migrated (§9.27). Still
+open here: the migration of persisted `model` / `thinkingLevel` / `contextPercent` into
+chips, the visual-harness evidence, and the §5 / chat-surface decisions text.

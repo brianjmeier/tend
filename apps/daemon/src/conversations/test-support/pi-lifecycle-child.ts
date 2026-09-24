@@ -21,16 +21,19 @@ if (args.includes("--background-loop")) {
 }
 
 const emit = (value: unknown) => process.stdout.write(JSON.stringify(value) + "\n")
-let messageReads = 0
+/* The daemon reads the transcript through `get_entries`: once at the probe,
+   once at adoption, and once per settle. The third read is the first
+   settle's — the one the race fixtures hold. */
+const HELD_ENTRIES_READ = 3
+let entriesReads = 0
 const answer = async (command: Record<string, unknown>) => {
   const type = String(command.type)
-  const messageRead = type === "get_messages" ? ++messageReads : 0
+  const entriesRead = type === "get_entries" ? ++entriesReads : 0
   appendFileSync(join(directory, "requests"), type + "\n")
   if ((args.includes("--hold-probe") && type === "get_state") ||
-      (args.includes("--hold-messages") && type === "get_messages") ||
       (args.includes("--hold-compact") && type === "compact") ||
       (args.includes("--hold-model") && type === "set_model") ||
-      ((args.includes("--ordered-reconcile") || args.includes("--compaction-race")) && messageRead === 2)) {
+      ((args.includes("--ordered-reconcile") || args.includes("--compaction-race")) && entriesRead === HELD_ENTRIES_READ)) {
     writeFileSync(join(directory, "held"), type)
     while (!existsSync(join(directory, "release"))) await Bun.sleep(5)
   }
@@ -59,14 +62,16 @@ const answer = async (command: Record<string, unknown>) => {
     if (command.command === "settle") emit({ type: "agent_settled" })
     if (command.command === "overflow") process.stdout.write("x".repeat(32 * 1024 * 1024 + 1))
   }
-  const data = type === "get_messages" ? { messages: args.includes("--ordered-reconcile") ? [{ role: "assistant", content: [{ type: "text", text: `read-${messageRead}` }] }] : [] }
-    : type === "get_entries" ? { entries: [], leafId: null }
+  const data = type === "get_entries"
+    ? (args.includes("--ordered-reconcile") && entriesRead >= HELD_ENTRIES_READ
+      ? { entries: [{ id: "e", parentId: null, type: "message", message: { role: "assistant", content: [{ type: "text", text: `read-${entriesRead}` }] } }], leafId: "e" }
+      : { entries: [], leafId: null })
     : type === "get_state" ? { isStreaming: false, thinkingLevel: "off" }
     : type === "get_commands" ? { commands: [] }
     : type === "get_available_models" ? { models: [] }
     : type === "get_available_thinking_levels" ? { levels: ["off"] } : {}
   emit({ type: "response", id: command.id, command: type, success: true, data })
-  if ((args.includes("--ordered-reconcile") || args.includes("--compaction-race")) && messageRead === 2) writeFileSync(join(directory, "old-replied"), "sent")
+  if ((args.includes("--ordered-reconcile") || args.includes("--compaction-race")) && entriesRead === HELD_ENTRIES_READ) writeFileSync(join(directory, "old-replied"), "sent")
 }
 let buffered = ""
 process.stdin.on("data", (chunk: Buffer) => {

@@ -8,13 +8,17 @@ export type WorkerResult = {
 	thinkingLevel?: string;
 	revision?: number;
 };
+/** What a worker's transcript read carries, read tolerantly: Tend's rows
+ *  (`{ item, cursor?, preview? }` over `ConversationItem`) and the program's
+ *  description, whose reserved `model` and `effort` settings say what the
+ *  worker wears — at rest as much as alive. A bare item is read too. A
+ *  chip is the program's own words and is never read for a fact. */
 export type WorkerTranscript = {
-	items: unknown[];
+	items: readonly unknown[];
 	status?: string;
 	epoch?: number;
 	revision?: number;
-	model?: unknown;
-	thinkingLevel?: string | null;
+	program?: { settings?: readonly unknown[] };
 };
 export const recordOf = (v: unknown): Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -33,47 +37,63 @@ export const modelName = (value: unknown): string | undefined => {
 		? `${m.provider}/${m.id}`
 		: undefined;
 };
-/** A provider saying the money is out: a `budget_exceeded` 429, an exhausted quota or credit balance — an error waking the worker cannot fix. */
-export const BUDGET_EXHAUSTED = /budget_exceeded|budget has been exceeded|budget.{0,40}(exceed|exhaust)|(exceed|exhaust).{0,30}budget/i;
-
-const CATEGORY_OF_STATUS: Record<number, string> = { 400: "invalid_request", 401: "authentication", 403: "authentication", 429: "rate_limit" };
-const categoryOfStatus = (httpStatus: number | undefined): string => (httpStatus === undefined ? "provider" : CATEGORY_OF_STATUS[httpStatus] ?? "provider");
-
-/** The message an item carries: its `message` when it wraps one, itself otherwise. */
-const spokenIn = (item: unknown): Record<string, unknown> => {
-	const outer = recordOf(item);
-	return outer.message ? recordOf(outer.message) : outer;
+/** The item a transcript row carries — a Tend row's `item`, else the value itself. */
+export const itemOf = (row: unknown): Record<string, unknown> => {
+	const outer = recordOf(row);
+	return outer.item === undefined ? outer : recordOf(outer.item);
 };
-
-const isSaid = (message: Record<string, unknown>): boolean => message.role === "user" || message.role === "assistant";
-
-/** The latest thing said in the transcript, by either side. Only the newest
- *  assistant response of the current turn may determine its outcome: tool
- *  failures, quoted user errors and old failures followed by a new prompt do
- *  not, and a user message newer than any assistant one means no verdict. */
-const latestSaidIn = (items: readonly unknown[]): Record<string, unknown> | undefined => {
-	for (let index = items.length - 1; index >= 0; index--) {
-		const said = spokenIn(items[index]);
-		if (isSaid(said)) return said;
+/** The value a program declared for a reserved setting id, when it is a string. */
+const settingValueOf = (program: WorkerTranscript["program"], id: string): string | undefined => {
+	const settings = program?.settings;
+	if (!Array.isArray(settings)) return undefined;
+	for (const setting of settings) {
+		const record = recordOf(setting);
+		if (record.id === id && typeof record.value === "string") return record.value;
 	}
 	return undefined;
 };
-
-const hasErrored = (message: Record<string, unknown>): boolean =>
-	message.stopReason === "error" || typeof message.errorMessage === "string";
-
-const errorMessageOf = (message: Record<string, unknown>): string =>
-	diagnosticText(
-		typeof message.errorMessage === "string" && message.errorMessage.trim().length > 0
-			? message.errorMessage
-			: "Agent request failed without an error message.",
-	);
-
+/** The common cancellation fact: an `aborted` note part, on any adapter. */
+const hasAbortedNote = (parts: unknown): boolean =>
+	Array.isArray(parts) &&
+	parts.some((part) => {
+		const record = recordOf(part);
+		return record.kind === "note" && record.note === "aborted";
+	});
+/** pi's own stop reasons, the vocabulary its transport reads. */
+const PI_STOP_REASONS: ReadonlySet<string> = new Set(["stop", "length", "toolUse", "tool_use", "error", "aborted"]);
+/** pi compatibility, read ONLY from the structured `detail` the pi adapter
+ *  keeps beside each item. A generic adapter's agent rows carry no such
+ *  detail and stay honest unknown; prose, tool errors, and quoted user
+ *  errors can never be mistaken for the provider's failure. */
+const piFailureOf = (detail: unknown): { message: string } | "aborted" | undefined => {
+	const record = recordOf(detail);
+	if (Object.keys(record).length === 0) return undefined;
+	if (record.role !== "assistant") return undefined;
+	if (typeof record.stopReason !== "string" || !PI_STOP_REASONS.has(record.stopReason)) return undefined;
+	if (record.stopReason === "aborted") return "aborted";
+	const explicit =
+		typeof record.errorMessage === "string" && record.errorMessage.trim().length > 0
+			? record.errorMessage
+			: undefined;
+	if (record.stopReason !== "error" && explicit === undefined) return undefined;
+	return { message: explicit ?? "Agent request failed without an error message." };
+};
+/** A provider saying the money is out: LiteLLM's `budget_exceeded` 429, an
+ *  exhausted quota or credit balance — an error waking the worker cannot fix. */
+export const BUDGET_EXHAUSTED =
+	/budget_exceeded|budget has been exceeded|budget.{0,40}(exceed|exhaust)|(exceed|exhaust).{0,30}budget/i;
+const CATEGORY_OF_STATUS: Record<number, string> = {
+	400: "invalid_request",
+	401: "authentication",
+	403: "authentication",
+	429: "rate_limit",
+};
+const categoryOfStatus = (httpStatus: number | undefined): string =>
+	httpStatus === undefined ? "provider" : CATEGORY_OF_STATUS[httpStatus] ?? "provider";
 const httpStatusIn = (message: string): number | undefined => {
 	const status = message.match(/\b([45]\d{2})\b/);
 	return status ? Number(status[1]) : undefined;
 };
-
 /* A provider saying the money is out reads as a 429, but waking the worker
    fixes nothing — the cap is a person's to raise. It is never retried. */
 const failedResult = (base: WorkerResult, message: string): WorkerResult => {
@@ -92,25 +112,39 @@ const failedResult = (base: WorkerResult, message: string): WorkerResult => {
 		},
 	};
 };
-
 export function resultFromTranscript(
 	snapshot: WorkerTranscript,
 	at: string,
 	reported = false,
 ): WorkerResult {
-	const model = modelName(snapshot.model);
+	const model = settingValueOf(snapshot.program, "model");
+	const thinkingLevel = settingValueOf(snapshot.program, "effort");
 	const base: WorkerResult = {
 		status: reported ? "succeeded" : "unknown",
 		at,
 		summary: reported ? "Worker reported and returned." : "Worker came to rest without reporting.",
-		...(model ? { model } : {}),
-		...(snapshot.thinkingLevel ? { thinkingLevel: snapshot.thinkingLevel } : {}),
+		...(model === undefined ? {} : { model }),
+		...(thinkingLevel === undefined ? {} : { thinkingLevel }),
 		...(snapshot.revision === undefined ? {} : { revision: snapshot.revision }),
 	};
-	const latest = latestSaidIn(snapshot.items);
-	if (latest === undefined || latest.role !== "assistant") return base;
-	if (latest.stopReason === "aborted") return { ...base, status: "cancelled", summary: "Worker turn was aborted." };
-	return hasErrored(latest) ? failedResult(base, errorMessageOf(latest)) : base;
+	// Only the latest agent response in the current turn may determine its
+	// outcome. Tool failures, quoted user errors, and old failures followed by
+	// a new prompt do not. A common `aborted` note is the one cancellation
+	// fact every adapter speaks, and it overrides a reported success.
+	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];
+	for (let i = items.length - 1; i >= 0; i--) {
+		const item = itemOf(items[i]);
+		if (item.role === "user") break;
+		if (hasAbortedNote(item.parts))
+			return { ...base, status: "cancelled", summary: "Worker turn was aborted." };
+		if (item.role === "agent") {
+			const pi = piFailureOf(item.detail);
+			if (pi === "aborted") return { ...base, status: "cancelled", summary: "Worker turn was aborted." };
+			if (pi === undefined) break;
+			return failedResult(base, diagnosticText(pi.message));
+		}
+	}
+	return base;
 }
 
 export type WorkerModel = {

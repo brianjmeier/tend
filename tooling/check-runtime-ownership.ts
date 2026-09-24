@@ -151,10 +151,6 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     reason: "Managed-work teardown diagnostic: `diagnose` is authored-facing and must never replace or delay the primary outcome, so its rejection is deliberately dropped after the primary error is preserved (rebuild plan §5, managed work).",
   },
   {
-    file: "apps/daemon/src/conversations/pi-rpc-client.ts", pattern: "unowned void", count: 2,
-    reason: "Pending conversation owner (EFF-04): the reader `cancel` memoizes its cancellation and records its failure through `recordFailure`, which the client's close reports; the void calls only trigger it.",
-  },
-  {
     file: "apps/daemon/src/machines/machine-ssh.ts", pattern: "unowned void", count: 2,
     reason: "Pending SSH/provisioner owner (EFF-04): `retirement` is returned to its caller, who owns it, and the latched arm keeps a failed retirement from clearing custody; `exitObserved` maps its failure to an outcome before the void-ed then.",
   },
@@ -194,10 +190,6 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
   {
     file: "apps/daemon/src/contexts/managed-work.ts", pattern: "Effect.promise", count: 1,
     reason: "Managed-work teardown driver (checklist: done): the interruptible wait on an authored cleanup promise is raced against the injected-timer bound and cannot be cancelled further; nothing to join.",
-  },
-  {
-    file: "apps/daemon/src/conversations/pi-rpc-client.ts", pattern: "Effect.promise", count: 2,
-    reason: "Pending conversation owner (checklist row): the reader consumption and exit observation adapters move to foreignPromise with the child's kill as the cancel.",
   },
   {
     file: "apps/daemon/src/machines/machine-provisioner.ts", pattern: "Effect.promise", count: 1,

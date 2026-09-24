@@ -19,6 +19,7 @@ import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary
 import { writeOwnerFile } from "../state/owner-file"
 import {
   emptyStateDocument,
+  isConfiguredAgentLaunch,
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
@@ -73,28 +74,107 @@ const refused = (): never => {
   throw refusalError()
 }
 
+/** The one name a conversation's home has inside the conversations
+ *  directory — an older record's file or a state directory — checked
+ *  before anything is moved by it. */
+const conversationEntryName = (path: string, root: string): string => {
+  const prefix = `${root}/`
+  if (!path.startsWith(prefix)) refused()
+  const name = path.slice(prefix.length)
+  if (
+    name.length === 0 ||
+    name.length > 255 ||
+    name.includes("/") ||
+    name === "." ||
+    name === ".." ||
+    /[\u0000\r\n]/.test(name)
+  ) {
+    refused()
+  }
+  return name
+}
+
 const rewriteConversation = (
   session: SessionRecord,
   sourceConversationRoot: string,
   targetConversationRoot: string,
 ): SessionRecord => {
   if (session.run?.kind !== "conversation") return session
-  const sourceFile = session.run.sessionFile
-  const prefix = `${sourceConversationRoot}/`
-  if (!sourceFile.startsWith(prefix)) refused()
-  const filename = sourceFile.slice(prefix.length)
-  if (
-    filename.length === 0 ||
-    filename.length > 255 ||
-    filename.includes("/") ||
-    filename === "." ||
-    filename === ".." ||
-    /[\u0000\r\n]/.test(filename)
-  ) {
-    refused()
+  /* The directories earlier programs kept (a switched record's `retired`)
+     are homes under the same root: each moves with it, by its one name, or
+     the migration refuses. Left behind, they would name paths outside the
+     new store, which the conversation's delete refuses to remove. */
+  const retired = session.run.retired
+  const movedRetired = retired === undefined
+    ? {}
+    : { retired: retired.map((path) => `${targetConversationRoot}/${conversationEntryName(path, sourceConversationRoot)}`) }
+  if (isConfiguredAgentLaunch(session.launch)) {
+    /* A configured record keeps no derived argv or environment: the
+       directory moves whole and only explicitly authored paths that name
+       this conversation's own home are rebased. A value naming another
+       conversation's home under the same root is refused, exactly as the
+       raw shape refuses it; an arbitrary provider home outside the owned
+       root is carried verbatim, never rewritten. */
+    const sourceDir = session.run.stateDir
+    if (sourceDir === undefined) return refused()
+    const targetDir = `${targetConversationRoot}/${conversationEntryName(sourceDir, sourceConversationRoot)}`
+    const ownHome = (value: string): boolean => value === sourceDir || value.startsWith(`${sourceDir}/`)
+    const underRoot = (value: string): boolean => value === sourceConversationRoot || value.startsWith(`${sourceConversationRoot}/`)
+    const authored = [
+      ...(session.launch.cwd === undefined ? [] : [session.launch.cwd]),
+      ...Object.values(session.launch.env ?? {}),
+    ]
+    for (const value of authored) {
+      if (underRoot(value) && !ownHome(value)) refused()
+    }
+    const rebase = (value: string): string =>
+      value === sourceDir ? targetDir : value.startsWith(`${sourceDir}/`) ? `${targetDir}${value.slice(sourceDir.length)}` : value
+    return {
+      ...session,
+      launch: {
+        ...session.launch,
+        ...(session.launch.cwd === undefined ? {} : { cwd: rebase(session.launch.cwd) }),
+        ...(session.launch.env === undefined
+          ? {}
+          : { env: Object.fromEntries(Object.entries(session.launch.env).map(([key, value]) => [key, rebase(value)])) }),
+      },
+      run: { ...session.run, stateDir: targetDir, ...movedRetired },
+    }
   }
   const arguments_ = session.launch.args
   if (arguments_ === undefined) return refused()
+  if (session.run.stateDir !== undefined) {
+    /* A record with a state directory: the directory moves whole, and
+       every launch argument or environment value naming it, or a path
+       inside it, follows — a program names its home however it likes, in
+       as many places as it likes. What no launch may name is ANOTHER
+       conversation's home under the same root: that binding is not this
+       record's, and rebasing it would be silently wrong. The program's
+       `resume` is carried verbatim — Tend never reads it — which is why a
+       program names its files by name inside the directory Tend gives it,
+       never by the directory's own path. */
+    const sourceDir = session.run.stateDir
+    const targetDir = `${targetConversationRoot}/${conversationEntryName(sourceDir, sourceConversationRoot)}`
+    const ownHome = (value: string): boolean => value === sourceDir || value.startsWith(`${sourceDir}/`)
+    const underRoot = (value: string): boolean => value === sourceConversationRoot || value.startsWith(`${sourceConversationRoot}/`)
+    for (const value of [...arguments_, ...Object.values(session.launch.env ?? {})]) {
+      if (underRoot(value) && !ownHome(value)) refused()
+    }
+    const rebase = (value: string): string =>
+      value === sourceDir ? targetDir : value.startsWith(`${sourceDir}/`) ? `${targetDir}${value.slice(sourceDir.length)}` : value
+    return {
+      ...session,
+      launch: {
+        ...session.launch,
+        args: arguments_.map(rebase),
+        ...(session.launch.env === undefined ? {} : { env: Object.fromEntries(Object.entries(session.launch.env).map(([key, value]) => [key, rebase(value)])) }),
+      },
+      run: { ...session.run, stateDir: targetDir, ...movedRetired },
+    }
+  }
+  const sourceFile = session.run.sessionFile
+  if (sourceFile === undefined) return refused()
+  const filename = conversationEntryName(sourceFile, sourceConversationRoot)
   if (arguments_.filter((argument) => argument === sourceFile).length !== 1) {
     refused()
   }
@@ -198,6 +278,23 @@ const validatePrivateDirectory = async (
     refused()
   }
   return standing
+}
+
+/** A conversation's state directory in the prepared generation, whole: the
+ *  directory itself and every entry beneath it private to the owner — a
+ *  regular file with no other link, or a directory held to the same rule.
+ *  Anything else refuses the migration, the statement the one transcript
+ *  file made of itself before the directory replaced it; the transcript's
+ *  own name is the program's, so the whole directory is held to it. */
+const validatePrivateTree = async (path: string, uid: number): Promise<void> => {
+  await validatePrivateDirectory(path, uid)
+  const children = await readdir(path, { withFileTypes: true })
+  for (const child of children) {
+    const entry = join(path, child.name)
+    if (child.isDirectory()) await validatePrivateTree(entry, uid)
+    else if (child.isFile()) await validatePrivateFile(entry, uid)
+    else refused()
+  }
 }
 
 const validateOwnedFile = async (
@@ -443,8 +540,8 @@ const validateConversationFiles = async (input: {
   ): Promise<void> => {
     rewriteConversation(session, conversations, conversations)
     if (session.run?.kind !== "conversation") return
-    const filename = session.run.sessionFile.slice(conversations.length + 1)
-    const path = join(input.directory, "conversations", filename)
+    const home = session.run.stateDir ?? session.run.sessionFile!
+    const path = join(input.directory, "conversations", home.slice(conversations.length + 1))
     if (
       allowMissingExitedTranscript &&
       session.alive === false &&
@@ -453,7 +550,8 @@ const validateConversationFiles = async (input: {
     ) {
       return
     }
-    await validatePrivateFile(path, input.numericUid)
+    if (session.run.stateDir !== undefined) await validatePrivateTree(path, input.numericUid)
+    else await validatePrivateFile(path, input.numericUid)
   }
   for (const context of input.document.contexts) {
     for (const session of context.sessions) await validate(session, false)

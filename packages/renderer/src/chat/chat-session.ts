@@ -3,15 +3,21 @@
  * render model, on the daemon's own discipline — **snapshots are
  * authoritative, progress events are transient paint**.
  *
- * Confirmed entries come only from snapshots (and message_end folds, which
- * the next snapshot replaces whole). The live tail is the one mutable
- * thing, rebuilt delta by delta and discarded when its message completes.
+ * What it reduces is Tend's reading vocabulary (SDK-03): items with roles
+ * and parts, deltas keyed on a part, asks whole, the run pill with the
+ * program's own busy word, chips, a hand line, the program's description.
+ * No program's frame reaches this file; the transport adapter folded it
+ * before the daemon ever saw it.
+ *
+ * Confirmed entries come only from snapshots (and `item` folds, which the
+ * next snapshot replaces whole). The live tail is the one mutable thing,
+ * rebuilt delta by delta and discarded when its item completes.
  *
  * Three hardenings over the M0 prototype this was promoted from:
  *   - **Identity-stable confirmed entries.** A snapshot re-reduces the whole
- *     message list, but an entry whose source message did not change keeps
- *     its previous object identity, so a memoized row never re-renders for
- *     a snapshot that did not touch it.
+ *     row list, but an entry whose source row did not change keeps its
+ *     previous object identity, so a memoized row never re-renders for a
+ *     snapshot that did not touch it.
  *   - **Epoch changes reset.** A revive re-greets with a new epoch; caches
  *     from the previous child are dropped whole.
  *   - **Gap reconcile.** A progress revision beyond the last seen +1 means
@@ -23,21 +29,15 @@ import type {
   TendUploadedFile,
   TendChatConfigure,
   TendChatPort,
+  TendChatStreamLine,
 } from "../../../protocol/src/client"
-import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
 import { deliveredMail } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
+import { settingOf, textOfItem, type ConversationChip, type ConversationMode, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
+import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ProgramDescription, ProgramSetting } from "../../../tend/src/index"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
-import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
-import type {
-  AssistantBlock,
-  ConversationSnapshot,
-  Json,
-  PendingRequest,
-  PiMessage,
-} from "./chat-protocol"
 import { ladderDelay } from "../../../protocol/src/backoff"
 import { outputRateOf, providerReplyOf } from "../../../protocol/src/provider-output-rate"
 
@@ -46,12 +46,12 @@ import { outputRateOf, providerReplyOf } from "../../../protocol/src/provider-ou
 export type ToolCallView = {
   toolCallId: string
   toolName: string
-  args: Json
+  args: unknown
   /* running while result is absent; partial output replaces (never appends) */
   partial: string | null
   resultText: string | null
-  /* the tool's structured details — pi's edit tool puts its display diff here */
-  details: Json | null
+  /* the tool's structured detail — a program's edit tool puts its display diff here */
+  details: unknown
   isError: boolean
   done: boolean
   /** A result too large for its page reads head-first: what it left behind,
@@ -93,17 +93,20 @@ export type ChatEntry =
       textParts: string[]
       thinkingParts: string[]
       tools: ToolCallView[]
-      stopReason: string | null
+      /** The turn was stopped by the person: one muted row, never an error. */
+      aborted: boolean
       errorMessage: string | null
-      model: string | null
       omitted?: { bytes: number; lines: number } | null
     }
-  /** Mail the daemon delivered into this lane. It rides pi's transcript as
-   *  a user message because words are how an agent hears anything — but it
-   *  is not the person speaking, and it never prints as their turn. */
+  /** Mail the daemon delivered into this lane. It rides the transcript as
+   *  a user item because words are how an agent hears anything — but it is
+   *  not the person speaking, and it never prints as their turn. */
   | { kind: "mail"; key: string; text: string; entryId: string | null; omitted?: { bytes: number; lines: number } | null }
-  | { kind: "bash"; key: string; command: string; output: string; exitCode: number | null }
   | { kind: "compaction"; key: string; summary: string }
+  /** A line that is Tend's own — the daemon's `note: "system"` row, such as
+   *  what a program switch did — printed whole and muted, never as the
+   *  program's words. */
+  | { kind: "note"; key: string; text: string; switched?: ConversationSwitch }
   | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
   | { kind: "tool-result"; key: string; entryId: string | null; tool: ToolCallView }
 
@@ -114,24 +117,20 @@ export type LiveTail = {
   thinkingOpen: boolean
 }
 
-export type ChatStats = {
-  contextTokens: number | null
-  contextWindow: number | null
-  contextPercent: number | null
-  cost: number | null
-  cacheHitPercent: number | null
-}
+export type ChatStatus = "idle" | "running" | "exited" | "starting"
 
-export type ChatStatus = Exclude<ConversationStatus, "waiting"> | "starting"
-
-/** A message the agent has NOT read yet: waiting locally for compaction, or
- *  in pi's steer queue (after the current tool call) / follow-up queue (once
- *  the turn settles). It leaves this list when pi folds it into the
- *  transcript as a user message. */
+/** A message the agent has NOT read yet: waiting locally while the program
+ *  is busy, or in the program's own queue in one of its declared modes —
+ *  a steer (lands in the running turn) or a queued mode (lands after it).
+ *  It leaves this list when the program folds it into the transcript as a
+ *  user item. */
 export type QueuedMessage = {
   key: string
   text: string
-  mode: "steer" | "followUp"
+  /** The declared mode's id. */
+  mode: string
+  /** Whether that mode lands after the running turn. */
+  queued: boolean
   delivery?: Delivery
   deliveryError?: string
 }
@@ -144,6 +143,9 @@ export type ChatModel = {
   interrupted?: boolean
   connection: "connecting" | "live" | "lost" | "over"
   status: ChatStatus
+  /** The program's own word for an operation that refuses new words
+   *  ("compacting"); printed on the run pill, never matched on. */
+  busy: string | null
   /** A snapshot has landed for this epoch: `status` is the daemon's fact,
    *  not the client's opening 'starting' (ledger 278). */
   synced: boolean
@@ -151,110 +153,130 @@ export type ChatModel = {
   /** The visible draft; local edits stay protected until their saved echo. */
   draft: string
   draftVersion: number
+  /** The model the conversation is on, as the program labels it: the
+   *  reserved `model` setting's current option, else the program's `model`
+   *  chip. Never manufactured. */
   modelName: string | null
-  /** Pi's model fields exactly as the snapshot supplied them. Missing wire
-   *  fields stay null; display formatting must never manufacture identity. */
-  modelIdentity?: {
-    readonly provider: string | null
-    readonly id: string | null
-    readonly name: string | null
-  } | null
-  thinkingLevel: string | null
-  stats: ChatStats | null
+  /** The reserved `model` setting's current value (`provider/id`), the
+   *  picker's identity for it. */
+  modelValue: string | null
+  /** The reserved `effort` setting's current value, else the `effort` chip. */
+  effort: string | null
+  /** The program's chips, replace-whole — the print line's facts. */
+  chips: readonly ConversationChip[]
+  /** The agent's own hand line. */
+  statusLine: string | null
+  /** What the program says about itself: settings, commands, chips. */
+  program: ProgramDescription
+  /** The delivery modes the program's transport declared. */
+  modes: readonly ConversationMode[]
   /** Output tokens per second of the last finished reply long enough to
    *  rate, clocked by the agent program at the provider's edge. */
   outputRate: number | null
   entries: ChatEntry[]
-  /** User messages pi can branch before, in transcript order. */
+  /** User items the program can branch before, in transcript order. */
   forkMessages: { entryId: string; text: string }[]
   live: LiveTail | null
   /** Submitted but unread — the snapshot's queue, copies still in flight,
-   *  and compaction-held follow-ups; steers before follow-ups. */
+   *  and busy-held messages; steers before queued ones. */
   queued: QueuedMessage[]
-  pendingRequests: PendingRequest[]
-  statusLines: string[]
+  pendingRequests: ConversationAskRequest[]
   widgets?: readonly ConversationWidget[]
-  exit: { code: number | null; stderrTail: string } | null
+  exit: { code: number | null; reason?: string } | null
   notices: { key: string; tone: string; message: string }[]
 }
 
-/* ————— reduction helpers ————— */
+/* ————— the program's facts ————— */
 
-const textOf = (content: unknown): string => {
-  if (typeof content === "string") return content
-  if (Array.isArray(content)) {
-    return content
-      .map((block) => {
-        const b = (typeof block === "object" && block !== null ? block : {}) as Json
-        if (b.type === "text" && typeof b.text === "string") return b.text
-        return ""
-      })
-      .join("")
-  }
-  return ""
+export { settingOf }
+
+const choiceOf = (program: ProgramDescription, id: string): { value: string | null; label: string | null } => {
+  const setting = settingOf(program, id)
+  if (setting === undefined || setting.kind === "action" || setting.value === undefined) return { value: null, label: null }
+  if (setting.kind === "text") return { value: setting.value, label: setting.value }
+  return { value: setting.value, label: setting.options.find(option => option.value === setting.value)?.label ?? setting.value }
 }
 
-const imageCountOf = (content: unknown): number =>
-  Array.isArray(content)
-    ? content.filter((block) => typeof block === "object" && block !== null && (block as Json).type === "image").length
-    : 0
+/** The declared mode that steers the running turn, and the one that lands
+ *  after it — by the transport's `queued` mark, never by a mode's id. */
+/** The command id a program declares for reloading its extensions and
+ *  resources; `controller.reload()` sends it only when declared. */
+export const RELOAD_COMMAND = "reload"
+
+export const steerModeOf = (modes: readonly ConversationMode[]): string | undefined => modes.find(mode => mode.queued !== true)?.id
+export const queuedModeOf = (modes: readonly ConversationMode[]): string | undefined => modes.find(mode => mode.queued === true)?.id
+
+const EMPTY_PROGRAM: ProgramDescription = { settings: [], commands: [], chips: [] }
+
+/* ————— reduction helpers ————— */
 
 let keyCounter = 0
 const nextKey = (prefix: string): string => `${prefix}-${(keyCounter += 1)}`
 
-const omittedOf = (message: PiMessage): { bytes: number; lines: number } | null => {
-  const held = message.omitted
-  if (message.deferred !== true) return null
-  return { bytes: typeof held?.bytes === "number" ? held.bytes : 0, lines: typeof held?.lines === "number" ? held.lines : 0 }
-}
-
-const legacyDetailsOf = (details: unknown): Json | null =>
-  (details as Json | undefined) ?? null
+const omittedOf = (preview: ConversationPreview | undefined): { bytes: number; lines: number } | null =>
+  preview?.omitted === undefined ? null : preview.omitted
 
 const completenessOf = (
-  message: PiMessage,
+  preview: ConversationPreview | undefined,
   content: ConversationContentRef | null = null,
 ): "complete" | "preview" =>
-  message.deferred === true || omittedOf(message) !== null || content !== null
-    ? "preview"
-    : "complete"
+  preview !== undefined || content !== null ? "preview" : "complete"
+
+type ToolPart = Extract<ConversationPart, { kind: "tool" }>
+
+const toolViewOf = (part: ToolPart, preview: ConversationPreview | undefined): ToolCallView => ({
+  toolCallId: part.callId,
+  toolName: part.name,
+  args: part.input ?? {},
+  partial: null,
+  resultText: null,
+  details: null,
+  isError: false,
+  done: part.state !== "running",
+  omitted: null,
+  content: null,
+  hasCall: true,
+  callCompleteness: completenessOf(preview),
+})
 
 const resultToolOf = (
-  message: PiMessage,
+  part: ToolPart,
+  preview: ConversationPreview | undefined,
   content: ConversationContentRef | null,
 ): ToolCallView => ({
-  toolCallId: typeof message.toolCallId === "string" ? message.toolCallId : "",
-  toolName: typeof message.toolName === "string" ? message.toolName : "",
+  toolCallId: part.callId,
+  toolName: part.name,
   args: {},
   partial: null,
-  resultText: textOf(message.content),
-  details: legacyDetailsOf(message.details),
-  isError: message.isError === true,
+  resultText: part.output ?? "",
+  details: part.detail ?? null,
+  isError: part.state === "failed",
   done: true,
-  omitted: omittedOf(message),
+  omitted: omittedOf(preview),
   content,
   hasCall: false,
-  resultContent: message.content,
-  resultDetails: message.details,
-  resultIsError: typeof message.isError === "boolean" ? message.isError : null,
-  resultCompleteness: completenessOf(message, content),
+  resultContent: part.output,
+  resultDetails: part.detail,
+  resultIsError: part.state === "failed",
+  resultCompleteness: completenessOf(preview, content),
 })
 
 const applyResult = (
   owner: ToolCallView,
-  message: PiMessage,
+  part: ToolPart,
+  preview: ConversationPreview | undefined,
   content: ConversationContentRef | null,
 ): void => {
-  owner.resultText = textOf(message.content)
-  owner.details = legacyDetailsOf(message.details)
-  owner.isError = message.isError === true
+  owner.resultText = part.output ?? ""
+  owner.details = part.detail ?? null
+  owner.isError = part.state === "failed"
   owner.done = true
-  owner.omitted = omittedOf(message)
+  owner.omitted = omittedOf(preview)
   owner.content = content
-  owner.resultContent = message.content
-  owner.resultDetails = message.details
-  owner.resultIsError = typeof message.isError === "boolean" ? message.isError : null
-  owner.resultCompleteness = completenessOf(message, content)
+  owner.resultContent = part.output
+  owner.resultDetails = part.detail
+  owner.resultIsError = part.state === "failed"
+  owner.resultCompleteness = completenessOf(preview, content)
 }
 
 /** Preserve the difference between an unobserved result and an observed
@@ -271,129 +293,113 @@ const adoptOptionalResultFacts = (target: ToolCallView, source: ToolCallView): v
   else delete target.resultCompleteness
 }
 
-const entryFromMessage = (
-  message: PiMessage,
+const adoptLive = (target: ToolCallView, live: ToolCallView): void => {
+  target.partial = live.partial
+  target.resultText = live.resultText
+  target.details = live.details
+  target.isError = live.isError
+  target.done = live.done
+  adoptOptionalResultFacts(target, live)
+}
+
+/** The tool result part of a tool item, if it is one. */
+const resultPartOf = (item: ConversationItem): ToolPart | undefined =>
+  item.role === "tool" ? item.parts.find((part): part is ToolPart => part.kind === "tool") : undefined
+
+const entryFromItem = (
+  item: ConversationItem,
+  preview: ConversationPreview | undefined,
   key: string,
   entryId: string | null = null,
 ): ChatEntry | null => {
-  if (message.deferred && message.role !== "user" && message.role !== "assistant") {
-    return { kind: "receipt", key, label: `Deferred ${message.role ?? "entry"}`, body: textOf(message.content), omitted: omittedOf(message) }
-  }
-  switch (message.role) {
+  switch (item.role) {
     case "user": {
-      const text = textOf(message.content)
+      const text = textOfItem(item)
       const mail = deliveredMail(text)
       if (mail !== undefined) {
-        return { kind: "mail", key, text: mail, entryId, omitted: omittedOf(message) }
+        return { kind: "mail", key, text: mail, entryId, omitted: omittedOf(preview) }
       }
       return {
         kind: "user",
         key,
         text,
-        imageCount: imageCountOf(message.content),
+        imageCount: item.parts.filter(part => part.kind === "image").length,
         local: false,
         entryId,
-        omitted: omittedOf(message),
-        ...(typeof message.fingerprint === "string" ? { fingerprint: message.fingerprint } : {}),
-        ...(typeof message.submittedFingerprint === "string" ? { submittedFingerprint: message.submittedFingerprint } : {}),
+        omitted: omittedOf(preview),
+        ...(preview?.fingerprint === undefined ? {} : { fingerprint: preview.fingerprint }),
+        ...(preview?.submittedFingerprint === undefined ? {} : { submittedFingerprint: preview.submittedFingerprint }),
       }
     }
-    case "assistant": {
-      const blocks = Array.isArray(message.content)
-        ? (message.content.filter(block => typeof block === "object" && block !== null) as AssistantBlock[])
-        : []
+    case "agent": {
+      const notes = item.parts.filter((part): part is Extract<ConversationPart, { kind: "note" }> => part.kind === "note")
+      const aborted = notes.some(note => note.note === "aborted")
+      const error = notes.find(note => note.note !== "aborted")
       return {
         kind: "assistant",
         key,
-        textParts: blocks.filter((b) => b.type === "text").map((b) => b.text),
-        thinkingParts: blocks
-          .filter((b) => b.type === "thinking")
-          .map((b) => b.thinking),
-        tools: blocks
-          .filter((b): b is Extract<AssistantBlock, { type: "toolCall" }> => b.type === "toolCall")
-          .map((b) => ({
-            toolCallId: b.id,
-            toolName: b.name,
-            args: b.arguments ?? {},
-            partial: null,
-            resultText: null,
-            details: null,
-            isError: false,
-            done: true,
-            omitted: null,
-            content: null,
-            hasCall: true,
-            callCompleteness: completenessOf(message),
-          })),
-        stopReason: message.stopReason ?? null,
-        errorMessage: typeof message.errorMessage === "string" ? message.errorMessage : null,
-        model: typeof message.model === "string" ? message.model : null,
-        omitted: omittedOf(message),
+        textParts: item.parts.flatMap(part => (part.kind === "text" ? [part.text] : [])),
+        thinkingParts: item.parts.flatMap(part => (part.kind === "thinking" ? [part.text] : [])),
+        tools: item.parts.flatMap(part => (part.kind === "tool" ? [toolViewOf(part, preview)] : [])),
+        aborted,
+        errorMessage: error?.text ?? null,
+        omitted: omittedOf(preview),
       }
     }
-    case "toolResult":
-      /* folded into the owning assistant entry by reduceMessages */
+    case "tool":
+      /* folded into the owning agent entry by reduceRows */
       return null
-    case "bashExecution":
-      return {
-        kind: "bash",
-        key,
-        command: message.command ?? "",
-        output: message.output ?? "",
-        exitCode: message.exitCode ?? null,
+    case "note": {
+      const compaction = item.parts.find(part => part.kind === "note" && part.note === "compaction")
+      if (compaction !== undefined && compaction.kind === "note") {
+        return compaction.text === "" ? null : { kind: "compaction", key, summary: compaction.text }
       }
-    case "compactionSummary":
-      return typeof message.summary === "string" && message.summary !== ""
-        ? { kind: "compaction", key, summary: message.summary }
-        : null
-    default: {
-      const body = textOf(message.content) || JSON.stringify(message)
-      if (message.display === false) return null
-      return {
-        kind: "receipt",
-        key,
-        label: message.customType ?? message.role ?? "Unknown entry",
-        body,
+      const body = item.parts.flatMap(part => ("text" in part ? [part.text] : [])).join("\n")
+      const system = item.parts.find((part): part is Extract<ConversationPart, { kind: "note" }> => part.kind === "note" && part.note === "system")
+      if (system !== undefined) {
+        /* Tend's switch note carries the two programs beside its words:
+           the renderer draws them as marks, and the words stay whole. */
+        return body === "" ? null : { kind: "note", key, text: body, ...(system.switched === undefined ? {} : { switched: system.switched }) }
       }
+      return { kind: "receipt", key, label: "Note", body, omitted: omittedOf(preview) }
     }
   }
 }
 
-const reduceMessages = (
-  messages: PiMessage[],
-  messageEntryIds: Array<string | null>,
+const reduceRows = (
+  rows: readonly ConversationTranscriptRow[],
   keyAt: (index: number) => string,
   refAt: (index: number) => ConversationContentRef | undefined = () => undefined,
 ): ChatEntry[] => {
   const entries: ChatEntry[] = []
   const toolOwners = new Map<string, ToolCallView>()
-  messages.forEach((candidate, index) => {
-    const message: PiMessage = typeof candidate === "object" && candidate !== null ? candidate : { role: "unknown", content: JSON.stringify(candidate) }
-    if (message.role === "toolResult") {
-      const owner = message.toolCallId ? toolOwners.get(message.toolCallId) : undefined
+  rows.forEach((row, index) => {
+    const result = resultPartOf(row.item)
+    if (result !== undefined) {
+      const owner = toolOwners.get(result.callId)
       if (owner !== undefined) {
         /* A deferred result folds under its call like any other: it reads by
            its own head, and says what is still waiting behind it. */
-        applyResult(owner, message, refAt(index) ?? null)
+        applyResult(owner, result, row.preview, refAt(index) ?? null)
       } else {
-        // Paging and assistant previews can omit a tool call while its result
-        // is loaded. Keep that independent message readable by its stable key;
+        // Paging and previews can omit a tool call while its result is
+        // loaded. Keep that independent item readable by its stable key;
         // reducing again folds it once if the complete owner later arrives.
         entries.push({
           kind: "tool-result",
           key: keyAt(index),
-          entryId: messageEntryIds[index] ?? null,
-          tool: resultToolOf(message, refAt(index) ?? null),
+          entryId: row.cursor ?? null,
+          tool: resultToolOf(result, row.preview, refAt(index) ?? null),
         })
       }
       return
     }
-    const entry = entryFromMessage(message, keyAt(index), messageEntryIds[index] ?? null)
+    const entry = entryFromItem(row.item, row.preview, keyAt(index), row.cursor ?? null)
     if (entry === null) return
     if (entry.kind === "assistant") {
       for (const tool of entry.tools) {
         tool.callContent = refAt(index) ?? null
-        tool.callCompleteness = completenessOf(message, tool.callContent)
+        tool.callCompleteness = completenessOf(row.preview, tool.callContent)
         toolOwners.set(tool.toolCallId, tool)
       }
     }
@@ -402,80 +408,55 @@ const reduceMessages = (
   return entries
 }
 
-const statsOf = (raw: unknown): ChatStats | null => {
-  if (typeof raw !== "object" || raw === null) return null
-  const record = raw as Json
-  const tokens = record.tokens as
-    | { input?: number; cacheRead?: number }
-    | undefined
-  const context = record.contextUsage as
-    | { tokens?: number | null; contextWindow?: number; percent?: number | null }
-    | undefined
-  const input = tokens?.input ?? 0
-  const cacheRead = tokens?.cacheRead ?? 0
-  const readTotal = input + cacheRead
-  return {
-    contextTokens: context?.tokens ?? null,
-    contextWindow: context?.contextWindow ?? null,
-    contextPercent:
-      typeof context?.percent === "number"
-        ? Math.round(context.percent * 10) / 10
-        : null,
-    cost: typeof record.cost === "number" ? record.cost : null,
-    cacheHitPercent: readTotal > 0 ? Math.round((cacheRead / readTotal) * 100) : null,
-  }
-}
-
+/* The provider's pace on the last finished reply rides the snapshot's own
+   `lastReply` (the neutral fact the daemon folds); the generic
+   `ConversationSnapshot` type carries only Tend's reading vocabulary, so it
+   is read through a local cast and never widens the wire type. */
 const outputRateOfSnapshot = (raw: unknown): number | null => {
   const reply = providerReplyOf(raw)
   return reply === null ? null : outputRateOf(reply)
 }
 
-const modelNameOf = (model: unknown): string | null => {
-  if (typeof model !== "object" || model === null) return null
-  const record = model as Json
-  if (typeof record.name === "string") return record.name
-  if (typeof record.id === "string") return record.id
-  return null
-}
-
-const modelIdentityOf = (model: unknown): NonNullable<ChatModel["modelIdentity"]> | null => {
-  if (typeof model === "string") {
-    return { provider: null, id: model, name: null }
-  }
-  if (typeof model !== "object" || model === null) return null
-  const record = model as Json
-  const provider = typeof record.provider === "string" ? record.provider : null
-  const id = typeof record.id === "string" ? record.id : null
-  const name = typeof record.name === "string" ? record.name : null
-  return provider === null && id === null && name === null
-    ? null
-    : { provider, id, name }
-}
-
 const statusOf = (value: unknown): ChatStatus =>
-  value === "running" ||
-  value === "compacting" ||
-  value === "exited" ||
-  value === "starting"
-    ? value
-    : "idle"
+  value === "running" || value === "exited" || value === "starting" ? value : "idle"
 
-const messageEntryIdsOf = (value: unknown): Array<string | null> =>
-  Array.isArray(value)
-    ? value.map((entryId) => (typeof entryId === "string" ? entryId : null))
-    : []
-
-const forkMessagesOf = (value: unknown): ChatModel["forkMessages"] =>
+const rowsOf = (value: unknown): ConversationTranscriptRow[] =>
   Array.isArray(value)
     ? value.flatMap((candidate) => {
         if (typeof candidate !== "object" || candidate === null) return []
-        const record = candidate as Json
-        return typeof record.entryId === "string" &&
-          typeof record.text === "string"
-          ? [{ entryId: record.entryId, text: record.text }]
-          : []
+        const row = candidate as Partial<ConversationTranscriptRow>
+        if (typeof row.item !== "object" || row.item === null || !Array.isArray(row.item.parts)) return []
+        return [row as ConversationTranscriptRow]
       })
+    : []
+
+const forkMessagesOf = (rows: readonly ConversationTranscriptRow[]): ChatModel["forkMessages"] =>
+  rows.flatMap((row) => {
+    if (row.item.role !== "user" || row.cursor === undefined) return []
+    const text = textOfItem(row.item)
+    return text === "" ? [] : [{ entryId: row.cursor, text }]
+  })
+
+const programOf = (value: unknown): ProgramDescription => {
+  if (typeof value !== "object" || value === null) return EMPTY_PROGRAM
+  const record = value as Partial<ProgramDescription>
+  return {
+    ...(typeof record.label === "string" ? { label: record.label } : {}),
+    settings: Array.isArray(record.settings) ? record.settings : [],
+    commands: Array.isArray(record.commands) ? record.commands : [],
+    chips: Array.isArray(record.chips) ? record.chips : [],
+    ...(record.detail === undefined ? {} : { detail: record.detail }),
+  }
+}
+
+const chipsOf = (value: unknown): ConversationChip[] =>
+  Array.isArray(value)
+    ? value.flatMap((chip) => (typeof chip === "object" && chip !== null && typeof (chip as ConversationChip).label === "string" && typeof (chip as ConversationChip).value === "string" ? [chip as ConversationChip] : []))
+    : []
+
+const modesOf = (value: unknown): ConversationMode[] =>
+  Array.isArray(value)
+    ? value.flatMap((mode) => (typeof mode === "object" && mode !== null && typeof (mode as ConversationMode).id === "string" ? [mode as ConversationMode] : []))
     : []
 
 /* ————— the controller ————— */
@@ -501,7 +482,8 @@ export type ChatController = {
     draftVersion: number
     message: string
     attachments?: readonly TendUploadedFile[]
-    mode?: "steer" | "followUp"
+    /** One of the program's declared modes. */
+    mode?: string
   }) => Promise<void> | null
   /** The person's Retry on a failed send: the same words under the same
    *  invocation id walk the ladder again. Resolves on acceptance; rejects
@@ -510,17 +492,20 @@ export type ChatController = {
   prompt: (
     message: string,
     attachments?: TendUploadedFile[],
-    /** steer: hold the words for the agent's next tool call even while it
+    /** steer: hold the words for the agent's next step even while it
      *  waits on a dialog (the status reads idle then). */
     options?: { readonly steer?: boolean },
   ) => Promise<void>
   reload: () => Promise<void>
-  fork: (entryId: string) => Promise<{ cancelled: boolean; text: string }>
+  fork: (entryId: string) => Promise<{ cancelled: boolean; text: string; id?: string }>
+  /** Queue the words for after the running turn, in the program's queued mode. */
   followUp: (message: string) => Promise<void>
   abort: () => Promise<void>
-  respond: (requestId: string, response: object) => Promise<void>
-  configure: (change: TendChatConfigure) => Promise<void>
-  agentInfo: () => Promise<unknown>
+  respond: (requestId: string, answer: ConversationAnswer) => Promise<void>
+  configure: (change: TendChatConfigure) => Promise<boolean>
+  /** The machine's programs and the record's current one — a pull-read the
+   *  provider menu makes while it is open. */
+  programs: (signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
   /** A resting session's transcript, pulled once off the durable record —
    *  the stream cannot snapshot what no child holds (S11/D5). Applied only
    *  while nothing live has arrived. */
@@ -554,6 +539,12 @@ const CHAT_RECONNECT_ERROR_AFTER = CHAT_RECONNECT_DELAYS_MS.length
 const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
 const CHAT_DELIVERY_FAILED_AFTER = CHAT_DELIVERY_RETRY_DELAYS_MS.length
 
+/** The reserved setting id for the program's context rewrite. */
+export const COMPACT_SETTING = "compact"
+
+/** One live tail part, as the deltas build it. */
+type LivePart = { kind: "text" | "thinking"; text: string; open: boolean } | { kind: "tool"; callId: string }
+
 export const createChatController = (
   port: TendChatPort,
   sessionId: string,
@@ -568,26 +559,29 @@ export const createChatController = (
   let model: ChatModel = {
     connection: "connecting",
     status: "starting",
+    busy: null,
     synced: false,
     epoch: null,
     draft: "",
     draftVersion: 0,
     modelName: null,
-    modelIdentity: null,
-    thinkingLevel: null,
-    stats: null,
+    modelValue: null,
+    effort: null,
+    chips: [],
+    statusLine: null,
+    program: EMPTY_PROGRAM,
+    modes: [],
     outputRate: null,
     entries: [],
     forkMessages: [],
     live: null,
     queued: [],
     pendingRequests: [],
-    statusLines: [],
     widgets: [],
     exit: null,
     notices: [],
   }
-  /* Entries appended from message_end since the last snapshot; the next
+  /* Entries appended from `item` folds since the last snapshot; the next
      snapshot replaces confirmed + folded together. */
   const history = createConversationHistory()
   const utf8 = new TextEncoder()
@@ -595,7 +589,7 @@ export const createChatController = (
   let sourceKeys = new Map<string, string>()
   /* Entries read back whole, by the content they replaced: a content id is
      scoped to its revision, so a rewritten row never wears a stale body. */
-  const completed = new Map<string, { message: PiMessage; bytes: number }>()
+  const completed = new Map<string, { item: ConversationItem; bytes: number }>()
   let completedBytes = 0
   /* One at a time: rows ask together when a page lands, and the read pool
      is four wide. */
@@ -615,22 +609,26 @@ export const createChatController = (
   let confirmed: ChatEntry[] = []
   let folded: ChatEntry[] = []
   const outgoing = new OutgoingMessages()
-  /** Snapshot confirmations whose message_end events have not arrived yet. */
+  /** Snapshot confirmations whose `item` events have not arrived yet. */
   const confirmedAhead = new Map<string, number>()
-  /* Compaction is a client-side admission boundary: words remain visible
-     here until the daemon can accept them as its ordinary follow-up queue. */
-  let afterCompaction: OutgoingMessage[] = []
-  let drainingAfterCompaction = false
-  let live: LiveTail | null = null
+  /* A busy program is a client-side admission boundary: words remain
+     visible here until the daemon can accept them as its ordinary queue. */
+  let whileBusy: OutgoingMessage[] = []
+  let drainingBusy = false
+  /* The live tail's parts, keyed on the part index the deltas name. */
+  let liveParts: (LivePart | undefined)[] | null = null
   let liveBytes = 0
   let foldedBytes = 0
   const liveTools = new Map<string, ToolCallView>()
   /* Identity stability: the previous snapshot's entries by index, with the
-     serialized source message that produced each. */
+     serialized source that produced each. */
   let entryCache: { sourceKey: string; source: string; entry: ChatEntry }[] = []
   let lastRevision = -1
   let reconcilePending = false
   let stopped = false
+
+  const isQueuedMode = (mode: string | undefined): boolean =>
+    mode !== undefined && model.modes.some(declared => declared.id === mode && declared.queued === true)
 
   const listeners = new Set<() => void>()
   const publicationWaiters = new Set<() => void>()
@@ -654,6 +652,23 @@ export const createChatController = (
     for (const sleeper of sleepers) if (sleeper.isOver()) sleeper.wake()
   }
 
+  const liveTail = (): LiveTail | null => {
+    if (liveParts === null) return null
+    const tools: ToolCallView[] = []
+    const textParts: string[] = []
+    const thinkingParts: string[] = []
+    let thinkingOpen = false
+    for (const part of liveParts) {
+      if (part === undefined) continue
+      if (part.kind === "text") textParts.push(part.text)
+      else if (part.kind === "thinking") { thinkingParts.push(part.text); if (part.open) thinkingOpen = true }
+      else if (part.kind === "tool") {
+        const tool = liveTools.get(part.callId)
+        if (tool !== undefined) tools.push(tool)
+      }
+    }
+    return { textParts, thinkingParts, tools, thinkingOpen }
+  }
   const publishNow = (): void => {
     scheduled = false
     wakeSettledLadders()
@@ -663,9 +678,8 @@ export const createChatController = (
       draft: draft.value,
       draftVersion: draft.version,
       entries: [...confirmed, ...folded, ...outgoing.entries()],
-      live: live === null ? null : { ...live, tools: [...liveTools.values()] },
-      queued: outgoing.queue(),
-
+      live: liveTail(),
+      queued: outgoing.queue(isQueuedMode),
     }
     try { for (const listener of listeners) listener() } finally { finishPublication() }
   }
@@ -685,14 +699,14 @@ export const createChatController = (
 
   /** What the daemon said about a payload it carried head-first, if anything:
    *  absent means the words on the page ARE the words that were sent. */
-  const witnessIn = (held: { fingerprint?: string; submittedFingerprint?: string }): Witness | undefined =>
-    held.fingerprint === undefined && held.submittedFingerprint === undefined ? undefined : {
+  const witnessIn = (held: { fingerprint?: string; submittedFingerprint?: string } | undefined): Witness | undefined =>
+    held === undefined || (held.fingerprint === undefined && held.submittedFingerprint === undefined) ? undefined : {
       ...(held.fingerprint === undefined ? {} : { whole: held.fingerprint }),
       ...(held.submittedFingerprint === undefined ? {} : { submitted: held.submittedFingerprint }),
     }
 
   /** What names a user's turn across projections: ONE namespace, whichever
-   *  way the turn arrived. The same message can be carried whole by a
+   *  way the turn arrived. The same item can be carried whole by a
    *  snapshot and shaped in its progress envelope — the witness the daemon
    *  sends and the witness of the words it sent whole are the same value, so
    *  bookkeeping must never hold one of each. */
@@ -701,35 +715,24 @@ export const createChatController = (
   const countUser = (entries: readonly ChatEntry[], name: string): number =>
     entries.filter((entry) => entry.kind === "user" && nameOf(entry) === name).length
 
-  const queueTexts = (items: unknown[]): string[] =>
-    items.map((item) => {
-      if (typeof item === "string") return item
-      const record = item as Json
-      if (typeof record.message === "string") return record.message
-      if (typeof record.text === "string") return record.text
-      return JSON.stringify(item)
-    })
-
   /** Re-reduce the whole list, reusing the previous entry object wherever
-   *  the source message is byte-identical — frozen rows keep identity. */
+   *  the source row is byte-identical — frozen rows keep identity. */
   const reduceConfirmed = (
-    messages: unknown[],
-    messageEntryIds: Array<string | null>,
+    rows: readonly ConversationTranscriptRow[],
     keys?: string[],
     refs?: Array<ConversationContentRef | undefined>,
   ): ChatEntry[] => {
     const nextCache: { sourceKey: string; source: string; entry: ChatEntry }[] = []
-    const reduced = reduceMessages(
-      messages as PiMessage[],
-      messageEntryIds,
-      // Legacy user rows can acquire a durable ID after outgoing confirmation.
+    const reduced = reduceRows(
+      rows,
+      // User rows can acquire a durable cursor after outgoing confirmation.
       // Keep their source slot so that enrichment does not remount the row.
-      (index) => keys?.[index] ?? ((messages[index] as PiMessage)?.role !== "user" && messageEntryIds[index]
-        ? `entry-${messageEntryIds[index]}` : `m${index}`),
+      (index) => keys?.[index] ?? (rows[index]!.item.role !== "user" && rows[index]!.cursor !== undefined
+        ? `entry-${rows[index]!.cursor}` : `m${index}`),
       (index) => refs?.[index],
     )
-    /* reduceMessages folds toolResults, so entry indices do not line up
-       with message indices — cache on the reduced list instead. */
+    /* reduceRows folds tool results, so entry indices do not line up with
+       row indices — cache on the reduced list instead. */
     const previous = new Map(entryCache.map(cached => [cached.sourceKey, cached]))
     const stable = reduced.map((entry) => {
       const sourceKey = entry.key
@@ -764,21 +767,39 @@ export const createChatController = (
       const whole = row.metadata.content === undefined ? undefined : completed.get(row.metadata.content.id)
       if (whole === undefined) return row
       const { content: _content, ...metadata } = row.metadata
-      return { ...row, message: whole.message, metadata }
+      const held = row.message as ConversationTranscriptRow
+      const { preview: _preview, ...rest } = held
+      return { ...row, message: { ...rest, item: whole.item }, metadata }
     })
+    const rows = historyRows.map(row => row.message as ConversationTranscriptRow)
     confirmed = reduceConfirmed(
-      historyRows.map(row => row.message),
-      historyRows.map(row => row.metadata.entryId),
+      rows,
       historyRows.map(row => row.metadata.key),
       historyRows.map(row => row.metadata.content),
     )
     updateHistoryModel()
   }
 
+  /* The model and the effort the composer wears come from the reserved
+     settings alone; a chip's label is the program's own words and is
+     matched on by nothing here. */
+  const applyProgramFacts = (program: ProgramDescription, chips: readonly ConversationChip[]): void => {
+    const chosenModel = choiceOf(program, "model")
+    const chosenEffort = choiceOf(program, "effort")
+    model = {
+      ...model,
+      program,
+      chips,
+      modelName: chosenModel.label,
+      modelValue: chosenModel.value,
+      effort: chosenEffort.value,
+    }
+  }
+
   const applySnapshot = (raw: unknown, streamBaseline = false): void => {
     if (stopped || protocolFailed) return
     consecutiveFailures = 0
-    const state = (raw ?? {}) as ConversationSnapshot
+    const state = (raw ?? {}) as Partial<ConversationSnapshot>
     if (state.page) {
       const held = history.timeline()
       const next = state.page.timeline
@@ -800,24 +821,26 @@ export const createChatController = (
     const draftDeferred = state.page?.details?.some(detail => detail.field === "draft") === true
     const snapshotDraft = draftDeferred ? model.draft : typeof state.draft === "string" ? state.draft : ""
     if (!draftDeferred) draft.observe(snapshotDraft)
-    /* Snapshot authority is total: an absent message list is an empty one
-       (the M0 lesson — a partial snapshot must wipe, not linger). */
+    /* Snapshot authority is total: an absent row list is an empty one (the
+       M0 lesson — a partial snapshot must wipe, not linger). */
     const previousConfirmed = confirmed
     const previousFolded = folded
+    const rows = rowsOf(state.items)
     if (state.page) {
       try {
-        history.merge(state.page, Array.isArray(state.messages) ? state.messages : [], state.revision ?? 0)
+        history.merge(state.page, rows, state.revision ?? 0)
         reduceHistory()
       } catch (error) {
         notice("error", error instanceof Error ? error.message : "The conversation page could not be loaded")
         return
       }
     } else {
-      confirmed = reduceConfirmed(Array.isArray(state.messages) ? state.messages : [], messageEntryIdsOf(state.messageEntryIds))
+      confirmed = reduceConfirmed(rows)
     }
     folded = []
     foldedBytes = 0
     const status = statusOf(state.status)
+    const busy = typeof state.busy === "string" ? state.busy : null
     // Idle and reconnect snapshots recover events that may never arrive.
     // They cannot leave debt to consume a later identical user's message.
     if (status !== "running" || streamBaseline) confirmedAhead.clear()
@@ -825,11 +848,11 @@ export const createChatController = (
     reconcilePending = false
 
     {
-      /* Only newly confirmed messages release outgoing custody, regardless
-         of agent status. A draft save or a repeated historical message is
-         not evidence that a pending prompt disappeared or was delivered. */
+      /* Only newly confirmed rows release outgoing custody, regardless of
+         agent status. A draft save or a repeated historical message is not
+         evidence that a pending prompt disappeared or was delivered. */
       /* Counted by what names the turn, so a page that carried it head-first
-         still points at the same message. */
+         still points at the same item. */
       const countTexts = (entries: ChatEntry[]): Map<string, number> => {
         const counts = new Map<string, number>()
         for (const entry of entries) {
@@ -860,9 +883,9 @@ export const createChatController = (
         if (key !== undefined) entry.key = key
       }
       for (const [text, count] of newlyConfirmed) {
-        /* A copy the snapshot confirmed whose message_end had NOT folded it
-           yet is pi's own coming event: remembered so that event does not
-           fold it a second time (and nothing else is mistaken for it). */
+        /* A copy the snapshot confirmed whose `item` had NOT folded it yet
+           is the program's own coming event: remembered so that event does
+           not fold it a second time (and nothing else is mistaken for it). */
         const ahead = count - countUser(previousFolded, text)
         // Initial history is a baseline, not a set of events still to arrive.
         if (model.synced && status === "running" && !streamBaseline && ahead > 0) {
@@ -873,18 +896,19 @@ export const createChatController = (
          their live state back so partials keep painting behind a dialog. */
       if (status === "running") reconnectRunningTools()
     }
-    outgoing.observeQueue({
-      steering: queueTexts(state.queue?.steering ?? []),
-      followUp: queueTexts(state.queue?.followUp ?? []),
-    })
+    const modes = modesOf(state.modes)
+    model = { ...model, modes }
+    outgoing.observeQueue(Array.isArray(state.queue) ? state.queue : [], isQueuedMode)
     if (status !== "running") {
-      live = null
+      liveParts = null
       liveTools.clear()
     }
+    applyProgramFacts(programOf(state.program), chipsOf(state.chips))
     model = {
       ...model,
       connection: model.connection === "over" ? "over" : "live",
       status,
+      busy,
       synced: true,
       interrupted: status === "running" && (model.interrupted === true || state.progressInterrupted === true),
       details: state.page?.details ?? [],
@@ -892,23 +916,19 @@ export const createChatController = (
       epoch: typeof state.epoch === "number" ? state.epoch : model.epoch,
       draft: draft.value,
       draftVersion: draft.version,
-      modelName: modelNameOf(state.model),
-      modelIdentity: modelIdentityOf(state.model),
-      thinkingLevel: state.thinkingLevel ?? null,
-      stats: statsOf(state.stats),
-      outputRate: outputRateOfSnapshot(state.lastReply),
-      forkMessages: forkMessagesOf(state.forkMessages),
+      statusLine: typeof state.statusLine === "string" ? state.statusLine : null,
+      outputRate: outputRateOfSnapshot((state as { lastReply?: unknown }).lastReply),
+      forkMessages: forkMessagesOf(rows),
       pendingRequests: Array.isArray(state.pendingRequests)
-        ? state.pendingRequests
+        ? state.pendingRequests.filter((ask): ask is ConversationAskRequest => typeof ask === "object" && ask !== null && typeof ask.requestId === "string")
         : [],
-      statusLines: Object.values(state.statusLines ?? {}),
       widgets: Array.isArray(state.widgets) ? state.widgets : [],
       exit: state.exit ?? null,
     }
     updateHistoryModel()
-    if (model.interrupted || status !== "running") { live = null; liveBytes = 0; liveTools.clear() }
+    if (model.interrupted || status !== "running") { liveParts = null; liveBytes = 0; liveTools.clear() }
     publish()
-    if (status !== "compacting") drainAfterCompaction()
+    if (busy === null) drainWhileBusy()
   }
 
   const resetForEpoch = (epoch: number): void => {
@@ -919,80 +939,109 @@ export const createChatController = (
     model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false, interrupted: false }
     confirmed = []
     folded = []
-    outgoing.changeEpoch(new Set(afterCompaction.map(queued => queued.key)))
+    outgoing.changeEpoch(new Set(whileBusy.map(queued => queued.key)))
     confirmedAhead.clear()
-    live = null
+    liveParts = null
     liveTools.clear()
     entryCache = []
     lastRevision = -1
-    model = { ...model, epoch, synced: false, modelIdentity: null, widgets: [], exit: null, forkMessages: [] }
+    /* The previous child's facts are history too: a revived program says
+       its own description and chips before it wears any. */
+    model = { ...model, epoch, synced: false, modelName: null, modelValue: null, effort: null, chips: [], program: EMPTY_PROGRAM, outputRate: null, widgets: [], exit: null, forkMessages: [], pendingRequests: [] }
     publish()
   }
 
-  const ensureLive = (): LiveTail => {
-    if (live === null) {
-      live = { textParts: [], thinkingParts: [], tools: [], thinkingOpen: false }
-    }
-    return live
-  }
-
   const interruptPaint = (): void => {
-    live = null
+    liveParts = null
     liveBytes = 0
     liveTools.clear()
     model = { ...model, interrupted: true }
     publish()
   }
-  const applyDelta = (delta: Json): void => {
-    const index = typeof delta.contentIndex === "number" ? delta.contentIndex : 0
-    const growth = typeof delta.delta === "string" ? utf8.encode(delta.delta).byteLength : 0
-    if (!Number.isSafeInteger(index) || index < 0 || index > CONVERSATION_PAINT_MAX_PART_INDEX || liveBytes + growth > CONVERSATION_PAINT_BYTES || liveTools.size >= CONVERSATION_PAINT_MAX_TOOLS) {
+
+  const liveToolOf = (part: ToolPart): ToolCallView => {
+    const standing = liveTools.get(part.callId)
+    if (standing !== undefined) return standing
+    if (liveTools.size >= CONVERSATION_PAINT_MAX_TOOLS) throw new RangeError("too many live tools")
+    const view = toolViewOf(part, undefined)
+    view.done = false
+    view.callCompleteness = "complete"
+    liveTools.set(part.callId, view)
+    return view
+  }
+
+  /** One delta on the open item: `open` places a part at its index (an
+   *  open on a standing tool part replaces its output — a cumulative
+   *  partial), `append` grows a text or thinking part, `close` ends one — a
+   *  tool with its result. */
+  const applyDelta = (delta: ConversationDelta): void => {
+    const index = delta.part
+    const growth = delta.op === "append" ? utf8.encode(delta.text).byteLength : delta.op === "open" ? utf8.encode(JSON.stringify(delta.body)).byteLength : 0
+    if (!Number.isSafeInteger(index) || index < 0 || index > CONVERSATION_PAINT_MAX_PART_INDEX || liveBytes + growth > CONVERSATION_PAINT_BYTES) {
       interruptPaint()
       reconcile()
       return
     }
     liveBytes += growth
-    const tail = ensureLive()
-    switch (delta.type) {
-      case "text_start":
-        tail.textParts[index] = tail.textParts[index] ?? ""
-        break
-      case "text_delta":
-        tail.textParts[index] = (tail.textParts[index] ?? "") + String(delta.delta ?? "")
-        break
-      case "thinking_start":
-        tail.thinkingOpen = true
-        tail.thinkingParts[index] = tail.thinkingParts[index] ?? ""
-        break
-      case "thinking_delta":
-        tail.thinkingParts[index] =
-          (tail.thinkingParts[index] ?? "") + String(delta.delta ?? "")
-        break
-      case "thinking_end":
-        tail.thinkingOpen = false
-        break
-      case "toolcall_end": {
-        const call = delta.toolCall as Json | undefined
-        if (call !== undefined && typeof call.id === "string") {
-          liveTools.set(call.id, {
-            toolCallId: call.id,
-            toolName: String(call.name ?? "tool"),
-            args: (call.arguments as Json) ?? {},
-            partial: null,
-            resultText: null,
-            details: null,
-            isError: false,
-            done: false,
-            omitted: null,
-            content: null,
-            hasCall: true,
-            callCompleteness: "complete",
-          })
-        }
-        break
+    const toolPart = delta.op !== "append" && delta.body?.kind === "tool" ? delta.body : undefined
+    /* A tool the transcript already owns (its call folded under an agent
+       turn) keeps painting there: its execution never opens a second tail. */
+    const inTail = liveParts !== null && liveParts.some(part => part !== undefined && part.kind === "tool" && part.callId === toolPart?.callId)
+    if (toolPart !== undefined && liveTools.has(toolPart.callId) && !inTail) {
+      const tool = liveTools.get(toolPart.callId)!
+      if (delta.op === "open") {
+        tool.partial = toolPart.output ?? null
+      } else {
+        applyResult(tool, toolPart, undefined, null)
+        tool.partial = null
       }
-      default:
-        break
+      refreshFoldedOwning(toolPart.callId)
+      publish()
+      return
+    }
+    if (liveParts === null) liveParts = []
+    const parts = liveParts
+    try {
+      switch (delta.op) {
+        case "open": {
+          const body = delta.body
+          if (body.kind === "tool") {
+            const tool = liveToolOf(body)
+            tool.args = body.input ?? {}
+            tool.toolName = body.name
+            if (body.state === "running") tool.partial = body.output ?? null
+            else applyResult(tool, body, undefined, null)
+            parts[index] = { kind: "tool", callId: body.callId }
+          } else if (body.kind === "text" || body.kind === "thinking") {
+            parts[index] = { kind: body.kind, text: body.text, open: true }
+          }
+          break
+        }
+        case "append": {
+          const part = parts[index]
+          if (part === undefined) parts[index] = { kind: "text", text: delta.text, open: true }
+          else if (part.kind !== "tool") part.text += delta.text
+          break
+        }
+        case "close": {
+          const part = parts[index]
+          const body = delta.body
+          if (body?.kind === "tool") {
+            const tool = liveToolOf(body)
+            applyResult(tool, body, undefined, null)
+            tool.partial = null
+            if (part === undefined) parts[index] = { kind: "tool", callId: body.callId }
+          } else if (part !== undefined && part.kind !== "tool") {
+            if (body !== undefined && (body.kind === "text" || body.kind === "thinking")) part.text = body.text
+            part.open = false
+          }
+          break
+        }
+      }
+    } catch {
+      interruptPaint()
+      reconcile()
+      return
     }
     publish()
   }
@@ -1022,12 +1071,7 @@ export const createChatController = (
         if (tool.resultText !== null || tool.isError) continue
         const live = liveTools.get(tool.toolCallId)
         if (live !== undefined && live !== tool) {
-          tool.partial = live.partial
-          tool.resultText = live.resultText
-          tool.details = live.details
-          tool.isError = live.isError
-          tool.done = live.done
-          adoptOptionalResultFacts(tool, live)
+          adoptLive(tool, live)
           liveTools.set(tool.toolCallId, tool)
         } else if (live === undefined) {
           /* No execution record yet: the call streamed but has not ended —
@@ -1102,7 +1146,7 @@ export const createChatController = (
   const sendPrompt = (
     message: string,
     attachments: readonly TendUploadedFile[] = [],
-    mode?: "steer" | "followUp",
+    mode?: string,
     consumeDraft?: number,
   ): Promise<void> | null => {
     if (consumeDraft !== undefined && consumeDraft !== draft.version) return null
@@ -1114,221 +1158,163 @@ export const createChatController = (
     if (stopped) refuse("This conversation is no longer open.")
     if (consumeDraft !== undefined && !model.synced) refuse("The conversation is still connecting. Try sending again in a moment.")
     if (message.trim() === "" && attachments.length === 0) refuse("A prompt needs words or an attachment.")
-    const compacting = model.status === "compacting"
-    const receipt = outgoing.add(nextKey("u"), message, attachments, compacting ? "followUp" : mode, compacting)
-    if (compacting) afterCompaction.push(receipt)
+    const busy = model.busy !== null
+    /* Held words land after the busy operation in the program's queued mode,
+       or as a plain prompt when it declares none. */
+    const receipt = outgoing.add(nextKey("u"), message, attachments, busy ? queuedModeOf(model.modes) : mode, busy)
+    if (busy) whileBusy.push(receipt)
     if (consumeDraft !== undefined) draft.edit("")
     publishNow()
-    return compacting ? Promise.resolve() : deliver(receipt)
+    return busy ? Promise.resolve() : deliver(receipt)
   }
 
-  const drainAfterCompaction = (): void => {
-    if (stopped || drainingAfterCompaction || model.status === "compacting" || afterCompaction.length === 0) return
-    drainingAfterCompaction = true
+  const drainWhileBusy = (): void => {
+    if (stopped || drainingBusy || model.busy !== null || whileBusy.length === 0) return
+    drainingBusy = true
     void (async () => {
-      while (!stopped && model.status !== "compacting") {
-        const queued = afterCompaction.shift()
+      while (!stopped && model.busy === null) {
+        const queued = whileBusy.shift()
         if (queued === undefined) break
         queued.delivery = "sending"
         publishNow()
-        // Follow-up starts an idle agent too. The daemon, not a stale local
-        // status, decides whether to start or queue it.
+        // A queued prompt starts an idle agent too. The daemon, not a stale
+        // local status, decides whether to start or queue it.
         await deliver(queued).catch(() => {})
       }
     })().finally(() => {
-      drainingAfterCompaction = false
-      if (afterCompaction.length > 0) drainAfterCompaction()
+      drainingBusy = false
+      if (whileBusy.length > 0) drainWhileBusy()
     })
   }
 
-  const applyEvent = (event: Json): void => {
-    if (event.type === "tend_progress_interrupted") {
+  const foldEntry = (entry: ChatEntry): boolean => {
+    foldedBytes += utf8.encode(JSON.stringify(entry)).byteLength
+    if (foldedBytes > CONVERSATION_PAINT_BYTES) {
+      folded = []
+      foldedBytes = 0
+      interruptPaint()
+      reconcile()
+      return false
+    }
+    folded = [...folded, entry]
+    return true
+  }
+
+  const applyItem = (item: ConversationItem, preview: ConversationPreview | undefined): void => {
+    let confirmedKey: string | undefined
+    if (item.role === "user") {
+      /* Consume snapshot-ahead evidence first: a delayed event for an
+         earlier message must not claim a newer identical submission. */
+      const text = textOfItem(item)
+      const identity = preview?.fingerprint ?? witnessOf(text)
+      const ahead = confirmedAhead.get(identity) ?? 0
+      if (ahead > 0) {
+        if (ahead === 1) confirmedAhead.delete(identity)
+        else confirmedAhead.set(identity, ahead - 1)
+        return
+      }
+      confirmedKey = outgoing.confirm(text, witnessIn(preview))?.key
+    }
+    if (item.role === "agent") {
+      liveParts = null
+      /* keep running tools painting until their execution ends */
+    }
+    const result = resultPartOf(item)
+    if (result !== undefined) {
+      const owner = liveTools.get(result.callId)
+      if (owner !== undefined) {
+        applyResult(owner, result, preview, null)
+        owner.partial = null
+        refreshFoldedOwning(result.callId)
+      } else {
+        foldEntry({ kind: "tool-result", key: nextKey("f"), entryId: null, tool: resultToolOf(result, preview, null) })
+      }
+      publish()
+      return
+    }
+    const entry = entryFromItem(item, preview, confirmedKey ?? nextKey("f"))
+    if (entry !== null) {
+      if (entry.kind === "assistant") {
+        for (const tool of entry.tools) {
+          const seen = liveTools.get(tool.toolCallId)
+          if (seen !== undefined) adoptLive(tool, seen)
+          else tool.done = false
+          liveTools.set(tool.toolCallId, tool)
+        }
+      }
+      if (!foldEntry(entry)) return
+    }
+    publish()
+  }
+
+  const applyEvent = (event: ConversationProgressEvent): void => {
+    if (event.kind === "interrupted") {
       interruptPaint()
       reconcile()
       return
     }
     /* An interruption is a lost footing, not a lost turn: the paint stays
-       dark only until a message is whole again — the interrupted one
-       ending (its message_end carries it entire, and folds it), or the
-       next one starting, because from its first delta the live tail has
-       no hole in it. */
+       dark only until an item is whole again — the interrupted one ending
+       (its `item` carries it entire, and folds it), or the next one
+       starting, because from its first delta the live tail has no hole in
+       it. */
     if (model.interrupted) {
-      const role = (event.message as PiMessage | undefined)?.role
-      const whole = role === "assistant" && (event.type === "message_start" || event.type === "message_end")
+      const whole = event.kind === "item" || (event.kind === "delta" && event.delta.op === "open" && liveParts === null)
       if (!whole) {
-        if (event.type !== "agent_settled") return
+        if (event.kind !== "status" && event.kind !== "settled") return
       } else {
         liveBytes = 0
         model = { ...model, interrupted: false }
       }
     }
-    const compacting = compactionStatus(event)
-    if (compacting !== undefined) {
-      model = { ...model, status: compacting }
-      publish()
-      if (compacting !== "compacting") {
-        reconcile()
-        drainAfterCompaction()
-      }
-      return
-    }
-    switch (event.type) {
-      case "agent_start":
-        model = { ...model, status: model.status === "compacting" ? "compacting" : "running" }
+    switch (event.kind) {
+      case "status": {
+        const busy = event.busy ?? null
+        model = { ...model, status: event.status, busy }
+        if (event.status !== "running") { liveParts = null; liveTools.clear() }
         publish()
+        if (busy === null) drainWhileBusy()
         break
-      case "agent_settled":
+      }
+      case "settled":
         /* The snapshot that follows is authoritative; keep painting until then. */
         break
-      case "message_start": {
-        const message = event.message as PiMessage | undefined
-        if (message?.role === "assistant") {
-          live = { textParts: [], thinkingParts: [], tools: [], thinkingOpen: false }
-          liveBytes = 0
-          liveTools.clear()
-          publish()
-        }
+      case "item":
+        applyItem(event.item, event.preview)
         break
-      }
-      case "message_update": {
-        const delta = event.assistantMessageEvent as Json | undefined
-        if (delta !== undefined) applyDelta(delta)
+      case "delta":
+        applyDelta(event.delta)
         break
-      }
-      case "message_end": {
-        const message = event.message as PiMessage | undefined
-        if (message === undefined) break
-        let confirmedKey: string | undefined
-        if (message.role === "user") {
-          /* Consume snapshot-ahead evidence first: a delayed event for an
-             earlier message must not claim a newer identical submission. */
-          const text = textOf(message.content)
-          const identity = message.fingerprint ?? witnessOf(text)
-          const ahead = confirmedAhead.get(identity) ?? 0
-          if (ahead > 0) {
-            if (ahead === 1) confirmedAhead.delete(identity)
-            else confirmedAhead.set(identity, ahead - 1)
-            break
-          }
-          confirmedKey = outgoing.confirm(text, witnessIn(message))?.key
-        }
-        if (message.role === "assistant") {
-          live = null
-          /* keep running tools painting until their execution ends */
-        }
-        const entry = entryFromMessage(message, confirmedKey ?? nextKey("f"))
-        if (entry !== null) {
-          if (entry.kind === "assistant") {
-            for (const tool of entry.tools) {
-              const seen = liveTools.get(tool.toolCallId)
-              if (seen !== undefined) {
-                tool.partial = seen.partial
-                tool.resultText = seen.resultText
-                tool.details = seen.details
-                tool.isError = seen.isError
-                tool.done = seen.done
-                adoptOptionalResultFacts(tool, seen)
-              } else {
-                tool.done = false
-              }
-              liveTools.set(tool.toolCallId, tool)
-            }
-          }
-          foldedBytes += utf8.encode(JSON.stringify(entry)).byteLength
-          if (foldedBytes > CONVERSATION_PAINT_BYTES) {
-            folded = []
-            foldedBytes = 0
-            interruptPaint()
-            reconcile()
-            break
-          }
-          folded = [...folded, entry]
-        }
-        if (message.role === "toolResult") {
-          const owner = typeof message.toolCallId === "string" ? liveTools.get(message.toolCallId) : undefined
-          if (owner !== undefined) {
-            applyResult(owner, message, null)
-          } else {
-            const orphan: ChatEntry = { kind: "tool-result", key: nextKey("f"), entryId: null, tool: resultToolOf(message, null) }
-            foldedBytes += utf8.encode(JSON.stringify(orphan)).byteLength
-            if (foldedBytes > CONVERSATION_PAINT_BYTES) {
-              folded = []
-              foldedBytes = 0
-              interruptPaint()
-              reconcile()
-              break
-            }
-            folded = [...folded, orphan]
-          }
-        }
+      case "request":
+        model = { ...model, pendingRequests: [...model.pendingRequests.filter(ask => ask.requestId !== event.ask.requestId), event.ask] }
         publish()
         break
-      }
-      case "tool_execution_start": {
-        if (liveTools.size >= CONVERSATION_PAINT_MAX_TOOLS) { interruptPaint(); reconcile(); break }
-        const id = String(event.toolCallId ?? "")
-        const existing = liveTools.get(id)
-        if (existing === undefined) {
-          liveTools.set(id, {
-            toolCallId: id,
-            toolName: String(event.toolName ?? "tool"),
-            args: (event.args as Json) ?? {},
-            partial: null,
-            resultText: null,
-            details: null,
-            isError: false,
-            done: false,
-            omitted: null,
-            content: null,
-            hasCall: true,
-            callCompleteness: "complete",
-          })
-        }
+      case "answered":
+        model = { ...model, pendingRequests: model.pendingRequests.filter(ask => ask.requestId !== event.requestId) }
         publish()
         break
-      }
-      case "tool_execution_update": {
-        const id = String(event.toolCallId ?? "")
-        const tool = liveTools.get(id)
-        if (tool !== undefined) {
-          const partial = event.partialResult as { content?: unknown } | undefined
-          /* partialResult is CUMULATIVE — replace, never append */
-          tool.partial = textOf(partial?.content)
-          refreshFoldedOwning(id)
-          publish()
-        }
+      case "statusLine":
+        model = { ...model, statusLine: event.text }
+        publish()
         break
-      }
-      case "tool_execution_end": {
-        const id = String(event.toolCallId ?? "")
-        const tool = liveTools.get(id)
-        if (tool !== undefined) {
-          const result = event.result as { content?: unknown; details?: unknown } | undefined
-          tool.resultText = textOf(result?.content)
-          tool.details = legacyDetailsOf(result?.details)
-          tool.isError = event.isError === true
-          tool.done = true
-          tool.resultContent = result?.content
-          tool.resultDetails = result?.details
-          tool.resultIsError = typeof event.isError === "boolean" ? event.isError : null
-          tool.resultCompleteness = "complete"
-          refreshFoldedOwning(id)
-          publish()
-        }
+      case "chips":
+        applyProgramFacts(model.program, event.chips)
+        publish()
         break
-      }
-      case "extension_ui_request": {
+      case "draft":
         // An explicit return to the editor releases the matching outgoing copy.
-        if (event.method === "set_editor_text" && typeof event.text === "string") outgoing.confirm(event.text)
-        if (event.method === "notify") {
-          notice(String(event.notifyType ?? "info"), String(event.message ?? ""))
-        }
+        outgoing.confirm(event.text)
+        publish()
         break
-      }
-      case "extension_error":
-        notice("error", `extension error: ${String(event.error ?? "").slice(0, 200)}`)
+      case "queue":
+        outgoing.observeQueue(event.queued, isQueuedMode)
+        publish()
         break
-      default:
+      case "exited":
+        model = { ...model, status: "exited", busy: null, exit: { code: event.code, ...(event.reason === undefined ? {} : { reason: event.reason }) }, pendingRequests: [] }
+        liveParts = null
+        liveTools.clear()
+        publish()
         break
     }
   }
@@ -1357,6 +1343,22 @@ export const createChatController = (
     }
   }
 
+  const boundedPrograms = async (signal?: AbortSignal): Promise<ConversationProgramsAnswer> => {
+    if (stopped) throw new Error("The conversation is closed")
+    const read = new AbortController()
+    const abort = () => read.abort(signal?.reason)
+    reads.add(read)
+    signal?.addEventListener("abort", abort, { once: true })
+    if (signal?.aborted) abort()
+    try {
+      read.signal.throwIfAborted()
+      return await port.programs(sessionId, read.signal)
+    } finally {
+      signal?.removeEventListener("abort", abort)
+      reads.delete(read)
+    }
+  }
+
   const reconcile = (): void => {
     if (reconcilePending) return
     reconcilePending = true
@@ -1366,12 +1368,7 @@ export const createChatController = (
       .then((answer) => {
         if (stopped || fence !== readFence || !reconcilePending) return
         reconcilePending = false
-        const record = (answer ?? {}) as {
-          held?: boolean
-          items?: unknown[]
-          revision?: number
-          epoch?: number
-        } & ConversationSnapshot
+        const record = (answer ?? {}) as { held?: boolean } & Partial<ConversationSnapshot>
         if (record.held !== true) return
         if (model.epoch !== askedEpoch || record.epoch !== askedEpoch) return
         if (typeof record.revision === "number" && record.revision < lastRevision) {
@@ -1379,7 +1376,7 @@ export const createChatController = (
         }
         /* Only a live tail this snapshot supersedes costs the paint its
            footing; a resync with nothing in flight is not an interruption. */
-        applySnapshot({ ...record, messages: record.items, progressInterrupted: record.status === "running" && live !== null })
+        applySnapshot({ ...record, progressInterrupted: record.status === "running" && liveParts !== null })
       })
       .catch((error: unknown) => {
         reconcilePending = false
@@ -1395,7 +1392,7 @@ export const createChatController = (
     options?.reconnectDelayMs ??
     ladderDelay(CHAT_RECONNECT_DELAYS_MS, consecutiveFailures - 1)
   const handlers = {
-    onLine: (line: import("../../../protocol/src/client").TendChatStreamLine) => {
+    onLine: (line: TendChatStreamLine) => {
       if (stopped || protocolFailed) return
       switch (line.kind) {
         case "hello":
@@ -1431,9 +1428,7 @@ export const createChatController = (
              by a snapshot; re-reducing it would double it. */
           if (line.revision <= lastRevision) return
           lastRevision = line.revision
-          if (typeof (line.event as Json | undefined)?.type === "string") {
-            applyEvent(line.event as Json)
-          }
+          applyEvent(line.event)
           return
         }
         case "end":
@@ -1520,8 +1515,8 @@ export const createChatController = (
       offset = page.nextOffset
     }
     const parsed = JSON.parse(segments.join("")) as unknown
-    if (typeof parsed !== "object" || parsed === null) throw new Error("The entry could not be read as a message")
-    completed.set(reference.id, { message: parsed as PiMessage, bytes: reference.byteLength })
+    if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as ConversationItem).parts)) throw new Error("The entry could not be read as an item")
+    completed.set(reference.id, { item: parsed as ConversationItem, bytes: reference.byteLength })
     completedBytes += reference.byteLength
     /* Bounded like the history it overlays — but a body a loaded row still
        wears is never dropped, or the row would only ask for it again. */
@@ -1550,10 +1545,10 @@ export const createChatController = (
       publish()
       const fence = readFence
       try {
-        const answer = await boundedRead({ read: direction, cursor }) as ConversationSnapshot & { items?: unknown[] }
+        const answer = await boundedRead({ read: direction, cursor }) as Partial<ConversationSnapshot>
         if (stopped || fence !== readFence) return
         if (!answer.page || !sameConversationTimeline(timeline, answer.page.timeline)) throw new Error("The conversation changed while history was loading")
-        history.merge(answer.page, answer.items ?? answer.messages ?? [], answer.revision ?? 0)
+        history.merge(answer.page, rowsOf(answer.items), answer.revision ?? 0)
         reduceHistory()
       } catch (error) {
         if (!stopped && fence === readFence) {
@@ -1574,7 +1569,7 @@ export const createChatController = (
     },
     draft: holdDraft,
     submit: ({ draftVersion, message, attachments, mode }) =>
-      sendPrompt(message, attachments, mode ?? (model.status === "running" ? "steer" : undefined), draftVersion),
+      sendPrompt(message, attachments, mode ?? (model.status === "running" ? steerModeOf(model.modes) : undefined), draftVersion),
     retryDelivery: async (key) => {
       const message = stopped ? undefined : outgoing.retry(key)
       if (message === undefined) return
@@ -1582,24 +1577,33 @@ export const createChatController = (
       await deliver(message)
     },
     prompt: async (message, attachments, options) => {
-      await sendPrompt(message, attachments, model.status === "running" || options?.steer === true ? "steer" : undefined)
+      await sendPrompt(message, attachments, model.status === "running" || options?.steer === true ? steerModeOf(model.modes) : undefined)
     },
     reload: async () => {
+      /* A program's commands are its own slash words, sent as a prompt of
+         `/<id>` the way the palette sends every one of them; a reload is
+         the command the program declares as `reload`, and a program that
+         declares none is not sent a sentence it would read as the
+         person's words. */
+      const declared = model.program.commands.find(command => command.id === RELOAD_COMMAND)
+      if (declared === undefined) {
+        const error = new Error("The program declares no reload command.")
+        notice("error", error.message)
+        throw error
+      }
       if (model.status === "running") {
         const error = new Error("Reload after the current run settles.")
         notice("error", error.message)
         throw error
       }
-      if (model.status === "compacting") {
-        const error = new Error(
-          "Wait for compaction to finish before reloading.",
-        )
+      if (model.busy !== null) {
+        const error = new Error(`Wait for the program to finish ${model.busy} before reloading.`)
         notice("error", error.message)
         throw error
       }
       try {
-        await port.prompt(sessionId, { message: "/reload" })
-        notice("info", "Pi extensions and resources reloaded.")
+        await port.prompt(sessionId, { message: `/${declared.id}` })
+        notice("info", "The program was asked to reload its extensions and resources.")
       } catch (error) {
         notice(
           "error",
@@ -1620,7 +1624,7 @@ export const createChatController = (
       }
     },
     followUp: async (message) => {
-      await sendPrompt(message, [], "followUp")
+      await sendPrompt(message, [], queuedModeOf(model.modes))
     },
     abort: async () => {
       try {
@@ -1630,10 +1634,10 @@ export const createChatController = (
         throw error
       }
     },
-    respond: async (requestId, response) => {
+    respond: async (requestId, answer) => {
       const askedEpoch = model.epoch
       try {
-        await port.respond(sessionId, requestId, response)
+        await port.respond(sessionId, requestId, answer)
       } catch (error) {
         notice(
           "error",
@@ -1649,37 +1653,40 @@ export const createChatController = (
       model = {
         ...model,
         pendingRequests: model.pendingRequests.filter(
-          (pending) => pending.id !== requestId,
+          (pending) => pending.requestId !== requestId,
         ),
       }
       publish()
     },
     configure: async (change) => {
-      const compaction = "compact" in change
-      const previousStatus = model.status
-      if (compaction && previousStatus === "idle") {
-        model = { ...model, status: "compacting" }
+      const compaction = change.setting === COMPACT_SETTING
+      const previousBusy = model.busy
+      if (compaction && previousBusy === null && model.status === "idle") {
+        /* The optimistic run pill, until the program speaks its own word. */
+        model = { ...model, busy: settingOf(model.program, COMPACT_SETTING)?.label ?? "compacting" }
         publish()
       }
+      let accepted = false
       try {
         await port.configure(sessionId, change)
+        accepted = true
       } catch (error) {
         notice(
           "error",
           error instanceof Error ? error.message : "the change was refused",
         )
       } finally {
-        /* The daemon's snapshots normally take this from compacting to idle.
-           If the command never reached it, do not strand the optimistic
-           loader locally. */
-        if (compaction && model.status === "compacting") {
-          model = { ...model, status: previousStatus }
+        /* The daemon's snapshots normally take this from busy to idle. If
+           the command never reached it, do not strand the optimistic loader
+           locally. */
+        if (compaction && model.busy !== null && previousBusy === null) {
+          model = { ...model, busy: previousBusy }
           publish()
-          drainAfterCompaction()
+          drainWhileBusy()
         }
       }
+      return accepted
     },
-    agentInfo: () => port.agentInfo(sessionId),
     seed: async () => {
       const fence = readFence
       const answer = await boundedRead({ read: "recent" }).catch((error: unknown) => {
@@ -1689,11 +1696,9 @@ export const createChatController = (
       if (stopped || fence !== readFence) return
       /* A live snapshot outranks a seed that resolved late. */
       if (confirmed.length > 0 || lastRevision !== -1) return
-      const record = (answer ?? {}) as {
-        items?: unknown[]
-      } & ConversationSnapshot
+      const record = (answer ?? {}) as Partial<ConversationSnapshot>
       if (record.page || (Array.isArray(record.items) && record.items.length > 0)) {
-        applySnapshot({ ...record, messages: record.items ?? [] })
+        applySnapshot(record)
         return
       }
       /* Nothing on the record (or none readable): the pull has answered,
@@ -1707,6 +1712,7 @@ export const createChatController = (
     notify: (tone, message) => {
       notice(tone, message)
     },
+    programs: (signal) => boundedPrograms(signal),
     stop: () => {
       draft.flush()
       stopped = true

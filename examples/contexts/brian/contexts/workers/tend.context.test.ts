@@ -117,22 +117,35 @@ test("the person's providers are switches: the example settings carry the tunnel
   expect(Object.keys(off.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
 })
 
-test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option or a reply as value, a permission as confirmed — denied is false, never a cancel", async () => {
+test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option, a verdict, a reply or a group — a permission's verdict is the program's own option, never a yes or no of Tend's", async () => {
   const f = await fixture()
   expect(f.context.actions?.answer?.access).toBe("user")
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r1", value: "shared" })
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", confirmed: false })
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r3", value: "Keep the guard fail-closed." })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r1", answer: { kind: "choice", value: "shared" } })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", answer: { kind: "choice", value: "Refuse" } })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r3", answer: { kind: "text", text: "Keep the guard fail-closed." } })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4", answer: { kind: "choices", values: ["a", "b"] } })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r5", answer: { kind: "answers", answers: [
+    { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+    { questionId: "why", answer: { kind: "text", text: "because" } },
+  ] } })
   expect(f.kit.get(f.isolated.id).responses).toEqual([
-    { requestId: "r1", response: { value: "shared" } },
-    { requestId: "r2", response: { confirmed: false } },
-    { requestId: "r3", response: { value: "Keep the guard fail-closed." } },
+    { requestId: "r1", answer: { kind: "choice", value: "shared" } },
+    { requestId: "r2", answer: { kind: "choice", value: "Refuse" } },
+    { requestId: "r3", answer: { kind: "text", text: "Keep the guard fail-closed." } },
+    { requestId: "r4", answer: { kind: "choices", values: ["a", "b"] } },
+    { requestId: "r5", answer: { kind: "answers", answers: [
+      { questionId: "scope", answer: { kind: "choice", value: "shared" } },
+      { questionId: "why", answer: { kind: "text", text: "because" } },
+    ] } },
   ])
+  /* `confirmed` names no verdict of a program's: refused, and nothing is sent. */
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", confirmed: false })).rejects.toThrow("has no confirmed")
+  expect(f.kit.get(f.isolated.id).responses).toHaveLength(5)
   /* One shape per answer, and always one. */
-  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4" })).rejects.toThrow("value or with confirmed")
-  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4", value: "a", confirmed: true })).rejects.toThrow("not both")
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r6" })).rejects.toThrow("Answer with")
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r6", value: "a", text: "b" })).rejects.toThrow("Answer with")
   /* A session not on the board is the daemon's refusal, not a swallowed one. */
-  await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
+  await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r7", answer: { kind: "choice", value: "a" } })).rejects.toThrow("not on the board")
 })
 
 test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {
@@ -144,12 +157,12 @@ test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answe
   const drawn = f.draws.at(-1)!
   expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
   /* The row's Yes press is the answer; the Worker hears it as mail; the record settles; the row clears on the draw. */
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, value: "Yes" })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "Yes" } })
   expect(f.mail).toEqual([{ id: f.isolated.id, body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
   expect(f.draws.at(-1)!.asks).toEqual([])
   /* A second answer to the same ask is refused with the accepted one. */
-  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, value: "No" })).rejects.toThrow("already answered: Yes")
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "No" } })).rejects.toThrow("already answered: Yes")
   /* Workers delivers to no ticket: a builder asks the ticket through the backlog context. */
   await expect(f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "?" }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("Workers delivers no ask to a ticket")
 })

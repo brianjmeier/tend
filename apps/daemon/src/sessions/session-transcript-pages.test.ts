@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
-import { initialConversationState } from "../conversations/conversation-state"
+import { initialConversationState, withItems } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 
@@ -26,20 +26,24 @@ const world = async () => {
         summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
     }],
   }] }))
-  const state = { ...initialConversationState(1), revision: 7,
-    messages: Array.from({ length: 260 }, (_, n) => ({ role: "user", content: `${n}: ${"x".repeat(21_000)}` })),
-    messageEntryIds: Array.from({ length: 260 }, (_, n) => `entry-${n}`),
-  }
+  /* The program's own message objects ride each row's `detail`; the wire
+     carries the item, and a content read answers the item whole. */
+  const rows = Array.from({ length: 260 }, (_, n) => {
+    const message = { role: "user", content: `${n}: ${"x".repeat(21_000)}` }
+    return { item: { role: "user" as const, parts: [{ kind: "text" as const, text: message.content }], detail: message }, cursor: `entry-${n}` }
+  })
+  const state = { ...withItems(initialConversationState(1), rows), revision: 7 }
+  const snapshot = state
   const pager = createConversationPager({ incarnation: "test-daemon" })
   const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
-  return { host, state, pager, writer, runtime, directory }
+  return { host, state, snapshot, rows, pager, writer, runtime, directory }
 }
 
 test("catalogued session reads share stream cursors and keep a 5.3MB history bounded", async () => {
-  const { host, state, pager } = await world()
-  expect(Buffer.byteLength(JSON.stringify(state))).toBeGreaterThan(5_300_000)
-  const streamed = pager.snapshot("conversation", state)
+  const { host, snapshot, pager, rows } = await world()
+  expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeGreaterThan(5_300_000)
+  const streamed = pager.snapshot("conversation", snapshot)
   const recent = await host.userVerbs().transcript({ id: "conversation" })
   expect(recent.page?.timeline).toEqual(streamed.page.timeline)
   expect(Buffer.byteLength(JSON.stringify(recent))).toBeLessThan(512 * 1024)
@@ -49,7 +53,7 @@ test("catalogued session reads share stream cursors and keep a 5.3MB history bou
   const ref = recent.page!.entries[0]!.content!
   const detail = await host.userVerbs().transcript({ id: "conversation", read: "content", contentId: ref.id })
   expect(detail.kind).toBe("content")
-  expect(JSON.parse(Buffer.from(detail.data, "base64").toString())).toEqual(state.messages[250])
+  expect(JSON.parse(Buffer.from(detail.data, "base64").toString())).toEqual(rows[250]!.item)
 })
 
 test("history/detail reads retain context ownership and fail after removal", async () => {
@@ -85,7 +89,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
       const next = await reader.read(); expect(next.done).toBe(false)
       wireBytes += next.value!.byteLength; await consumer.receive(next.value!)
     }
-    expect(baseline.messages).toHaveLength(10)
+    expect(baseline.items).toHaveLength(10)
     expect(wireBytes).toBeLessThan(512 * 1024)
     const result = await server.arm.wire(new Request("http://tend.local/v1/rpc/sessions.transcript", {
       method: "POST", headers: { "content-type": "application/json", accept: STREAM_OBJECT_CONTENT_TYPE },
@@ -100,12 +104,12 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
 })
 
 test("a fifth resting read waits for capacity and completes without a resource refusal", async () => {
-  const { host, state } = await world()
+  const { host, rows } = await world()
   const release = Promise.withResolvers<void>()
   let started = 0
   host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => {
     started++; await release.promise
-    return { messages: state.messages, messageEntryIds: state.messageEntryIds, forkMessages: [] }
+    return rows
   } } as unknown as ConversationCustody)
   const reads = Array.from({ length: 5 }, () => host.userVerbs().transcript({ id: "conversation" }))
   await Promise.resolve()
