@@ -7,7 +7,7 @@ import { decodeResolved, FILE_TICKET, type FileTicket, type Items } from "./lib/
 import type { Inbox, Outcome } from "./lib/requests"
 import { lineOf, refersToNorth } from "./log"
 import type { State } from "./memory"
-import { agreeNorth, SCOPE_KINDS, type Scope, type ScopeKind } from "./north"
+import { agreeNorth, isScope, type Scope } from "./north"
 import { isStarting, projectOf, type WorkerStart } from "./start"
 import { writtenOf, type Instant } from "./time"
 
@@ -40,13 +40,12 @@ const refuse = (reason: string): never => {
   throw new Error(reason)
 }
 
-const isScope = (value: Scope): boolean => SCOPE_KINDS.includes(value.kind as ScopeKind) && boundedLine(value.id, LINE_AT_MOST) && boundedLine(value.name, LINE_AT_MOST)
-
 const idFor = (state: State, at: Instant): string => {
   const taken = new Set(state.proposals.map((proposal) => proposal.id))
+  const idAt = (index: number): string => `p-${at.toString(36)}-${index}`
   let index = 0
-  while (taken.has(`p-${at.toString(36)}-${index}`)) index += 1
-  return `p-${at.toString(36)}-${index}`
+  while (taken.has(idAt(index))) index += 1
+  return idAt(index)
 }
 
 /** A block's scope, when it has one: the project it belongs to. A line of text has none. */
@@ -155,10 +154,8 @@ export const encodeProposal = (proposal: NorthProposal) => ({ ...proposal, scope
 const isTicket = (value: unknown): value is SuggestedTicket =>
   isRecord(value) && isString(value.title) && FILINGS.includes(value.filing as SuggestedTicket["filing"]) && isString(value.note)
 
-const isWrittenScope = (value: unknown): value is Scope => isRecord(value) && isScope(value as Scope)
-
 const isWrittenProposal = (value: unknown): value is ReturnType<typeof encodeProposal> =>
-  isRecord(value) && boundedLine(value.id, LINE_AT_MOST) && isWrittenScope(value.scope) && boundedLine(value.line, LINE_AT_MOST) &&
+  isRecord(value) && boundedLine(value.id, LINE_AT_MOST) && isScope(value.scope) && boundedLine(value.line, LINE_AT_MOST) &&
   boundedLine(value.proposedBy, LINE_AT_MOST) && boundedLine(value.block, LINE_AT_MOST) && isTimestamp(value.at) && isTicket(value.ticket)
 
 export const decodeProposal = (value: unknown): NorthProposal => {

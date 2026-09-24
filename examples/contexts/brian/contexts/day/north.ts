@@ -55,7 +55,7 @@ export const encodeNorth = (north: North) => ({
 
 export const encodeApproval = (approval: NorthApproval) => ({ ...approval, steer: [...approval.steer], intents: approval.intents.map((intent) => ({ ...intent })), at: writtenOf(approval.at) })
 
-const isScope = (value: unknown): value is Scope =>
+export const isScope = (value: unknown): value is Scope =>
   isRecord(value) && SCOPE_KINDS.includes(value.kind as ScopeKind) && boundedLine(value.id, LINE_AT_MOST) && boundedLine(value.name, LINE_AT_MOST)
 
 const isProposerOrAbsent = (value: unknown): boolean => value === undefined || boundedLine(value, LINE_AT_MOST)
