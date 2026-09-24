@@ -381,7 +381,7 @@ describe("the Day scenes", () => {
     expect(draw.corner).toMatchObject({ words: "moved Close the loop to 14:00 · not undone", reason: "Google refused the write.", press: { action: "undo" } })
   })
 
-  test("Later stands under every scene but the first run: a project counting its tickets done, a ticket by its key, an idea parked at a time — each led by Plan, its ⋯ holding Park, Open where the source gave a link, and Drop", () => {
+  test("Later stands under every scene but the first run: a project counting its tickets done, a ticket by its key, an idea parked at a time — each led by Plan, its ⋯ holding Park, Plan with a worker, Open where the source gave a link, and Drop", () => {
     type Latered = { later: { id: string; title: string; chips: string[]; word: string; press: { action: string }; menu: { label: string; href?: string }[] }[] }
     const later = (dayOf("day") as unknown as Latered).later
     expect(later.map((row) => [row.title, row.chips, row.word])).toEqual([
@@ -390,8 +390,9 @@ describe("the Day scenes", () => {
       ["A richer station layout", [], "parked 09:48"],
     ])
     expect(later.every((row) => row.press.action === "plan")).toBe(true)
-    expect(later.map((row) => row.menu.map((item) => item.label))).toEqual([["Park", "Drop"], ["Park", "Open the ticket", "Drop"], ["Park", "File as a ticket", "Drop"]])
-    expect(later[1]!.menu[1]!.href).toBe("https://linear.app/the/issue/THE-4266")
+    expect(later.map((row) => row.menu.map((item) => item.label))).toEqual([["Park", "Plan with a worker", "Drop"], ["Park", "Plan with a worker", "Open the ticket", "Drop"], ["Park", "Plan with a worker", "File as a ticket", "Drop"]])
+    expect(later[1]!.menu[2]!.href).toBe("https://linear.app/the/issue/THE-4266")
+    expect(later[2]!.menu[1]).toMatchObject({ action: "planWithWorker", reason: "Start needs a repository." })
     expect((dayOf("day-empty") as unknown as Latered).later).toEqual([])
     expect(getVisualState("day-later-dark").settings?.appearance).toBe("dark")
   })
@@ -431,6 +432,21 @@ describe("the Day scenes", () => {
     expect(notes("day-repo-attached").menu.map((item) => item.label)).not.toContain("Attach a repository")
     expect((dayOf("day-repo-attached") as unknown as Scene).corner.words).toBe("attached tend to Tidy the intake notes")
     expect(getVisualState("day-repo-dark").settings?.appearance).toBe("dark")
+  })
+
+  test("A7: Start is live on the morning; day-starting is just after it — the block reads Starting…, Start gone and Delegate waiting; day-start-refused is Workers' refusal on the row with Start back; day-planned-worker is just after Plan with a worker", () => {
+    type Scene = { blocks: { id: string; title: string; headline: string; headlineTone: string; press: { action: string; label: string; icon: string; reason?: string } | null; menu: { label: string; action: string; reason?: string }[] }[]; later: { title: string }[] }
+    const loop = (name: string) => (dayOf(name) as unknown as Scene).blocks.find((block) => block.id === "b-loop")!
+    expect(loop("day").press).toEqual({ action: "start", label: "Start", icon: "bolt" })
+    expect(loop("day").menu.find((item) => item.action === "delegate")).toEqual({ label: "Delegate to a worker", action: "delegate" })
+    expect(loop("day-starting")).toMatchObject({ headline: "Starting…", headlineTone: "none", press: null })
+    expect(loop("day-starting").menu.find((item) => item.action === "delegate")).toMatchObject({ reason: "A worker is already starting for this block." })
+    expect(loop("day-start-refused")).toMatchObject({ headline: "Not started · Workers refused: The repository is not managed here: nowhere.", headlineTone: "warn", press: { action: "start" } })
+    const planned = dayOf("day-planned-worker") as unknown as Scene
+    expect(planned.blocks.find((block) => block.title === "Retire Planner")).toMatchObject({ headline: "Starting…", press: null })
+    expect(planned.later.map((row) => row.title)).toEqual(["Storage cleanup follow-ups", "A richer station layout"])
+    expect(getVisualState("day-starting-dark").settings?.appearance).toBe("dark")
+    expect(getVisualClientOptions("day-starting")?.fetchViewBundle).toBeDefined()
   })
 
   test("day-empty is the first run: no north, no block, no worker", () => {

@@ -111,8 +111,8 @@ const ticketFacts = (tickets: readonly Ticket[]): string[] =>
 
 const childOf = (ticket: Ticket): BlockChild => ({ id: ticket.key, title: ticket.title, state: ticket.isDone ? "settled" : "resting", word: "", age: "" })
 
-/** `facts` are the draw's own, said after the tickets and before the decider's reason. */
-export const blockWordsOf = (block: Block, now: Instant, facts: readonly string[] = []): BlockWords => {
+/** `facts` are the draw's own, said after the tickets and before the decider's reason; `lead` stands first in the state word's place when the draw has a word of its own (`Starting…`). */
+export const blockWordsOf = (block: Block, now: Instant, facts: readonly string[] = [], lead = ""): BlockWords => {
   const tickets = ticketsOf(block.name)
   const state = blockStateOf(block, now)
   const reason = block.reason === "" ? [] : [block.reason]
@@ -120,7 +120,7 @@ export const blockWordsOf = (block: Block, now: Instant, facts: readonly string[
     title: titleOf(block.name),
     chips: chipsOf(block.name),
     state: state.life,
-    headline: [state.word, ...ticketFacts(tickets), ...facts, ...reason].join(" · "),
+    headline: [lead === "" ? state.word : lead, ...ticketFacts(tickets), ...facts, ...reason].join(" · "),
     children: tickets.map(childOf),
   }
 }

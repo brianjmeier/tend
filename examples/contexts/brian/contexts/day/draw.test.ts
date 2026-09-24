@@ -44,24 +44,24 @@ describe("the day as the daemon draws it", () => {
     expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") } })
   })
 
-  test("the block in progress leads with Park; the one not begun with Start, which waits for A7 and says so; one ended or done leads with nothing", () => {
+  test("the block in progress leads with Park; the one not begun with Start, live once its workspace resolves; one ended or done leads with nothing", () => {
     const [inProgress, notBegun] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks
     expect(inProgress!.press).toEqual({ action: "park", label: "Park", icon: "square" })
-    expect(notBegun!.press).toEqual({ action: "start", label: "Start", icon: "bolt", reason: "Starting a worker from a block is not built yet (A7)." })
+    expect(notBegun!.press).toEqual({ action: "start", label: "Start", icon: "bolt" })
     const [ended] = dayDrawOf(state, clock, HOURS, utc("2026-09-21T19:00:00Z"), NO_ITEMS, REPOS).blocks
     expect(ended).toMatchObject({ headline: "Ended · 1 of 3 tickets done", press: null })
     const done = { ...state.blocks[0]!, name: { ...state.blocks[0]!.name, tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }] } }
     expect(dayDrawOf({ ...state, blocks: [done] }, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks[0]).toMatchObject({ headline: "Done · 1 of 1 tickets done", press: null })
   })
 
-  test("every block's ⋯ holds the audit's six in its order — Later, then Re-plan, Delegate and Open in Calendar each disabled naming what is missing, Drop last; Open the ticket only where the source gave a link", () => {
+  test("every block's ⋯ holds the audit's six in its order — Later, Re-plan and Open in Calendar disabled naming what is missing, Delegate live once the workspace resolves, Drop last; Open the ticket only where the source gave a link", () => {
     const ticket = { id: "b-10", name: { kind: "ticket" as const, id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "", repository: "" }
     const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10", repository: "tend" }] }
     const [text, linked] = dayDrawOf({ ...state, blocks: [state.blocks[1]!, ticket] }, clock, HOURS, NOW, items, REPOS).blocks
     expect(text!.menu).toEqual([
       { label: "Later", action: "later" },
       { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." },
-      { label: "Delegate to a worker", action: "delegate", reason: "Starting a worker from a block is not built yet (A7)." },
+      { label: "Delegate to a worker", action: "delegate" },
       { label: "Open in Calendar", action: "openCalendar", reason: "The calendar is not built yet (slice 3)." },
       { label: "Drop", action: "drop", danger: true },
     ])
@@ -111,6 +111,7 @@ describe("the day as the daemon draws it", () => {
       const [free] = drawnOf([text])
       expect(free).toMatchObject({ headline: "Not started · Start needs a repository", headlineTone: "warn" })
       expect(free!.press).toEqual({ action: "start", label: "Start", icon: "bolt", reason: "Start needs a repository." })
+      expect(free!.menu.find((item) => item.action === "delegate")).toEqual({ label: "Delegate to a worker", action: "delegate", reason: "Start needs a repository." })
     })
 
     test("its ⋯ offers to attach one of the repositories Workers manages, in place, after Delegate", () => {
@@ -124,7 +125,7 @@ describe("the day as the daemon draws it", () => {
       const [attached, named] = drawnOf([{ ...text, repository: "tend" }, ticket], { ...REPOS, fallback: "monorepo" })
       for (const block of [attached!, named!]) {
         expect(block).toMatchObject({ headline: "Not started", headlineTone: "none" })
-        expect(block.press?.reason).toBe("Starting a worker from a block is not built yet (A7).")
+        expect(block.press).toEqual({ action: "start", label: "Start", icon: "bolt" })
         expect(block.menu.map((item) => item.label)).not.toContain("Attach a repository")
       }
     })
@@ -141,6 +142,34 @@ describe("the day as the daemon draws it", () => {
     test("with no repository managed there is nothing to attach: the item says so", () => {
       const [free] = drawnOf([text], { catalog: {}, fallback: "" })
       expect(free!.menu[3]).toEqual({ label: "Attach a repository", action: "attach", reason: "Workers manages no repository to attach." })
+    })
+  })
+
+  describe("a worker started from a block (A7)", () => {
+    const drawnWith = (starts: State["starts"], at = NOW) => dayDrawOf({ ...state, starts }, clock, HOURS, at, NO_ITEMS, REPOS).blocks.find((block) => block.id === "b-loop")!
+    const asked = { state: "asked" as const, requestId: "start-b-loop-a", block: "b-loop", at: NOW }
+    const accepted = { state: "accepted" as const, requestId: "start-b-loop-a", slot: "slot-7", block: "b-loop", at: NOW }
+
+    test("while Workers is asked, and once it accepted a slot, the block reads Starting… and Start is gone: a block asks for one worker", () => {
+      for (const start of [asked, accepted]) {
+        const drawn = drawnWith([start])
+        expect(drawn).toMatchObject({ headline: "Starting… · stop at useful", headlineTone: "none", press: null })
+        expect(drawn.menu.find((item) => item.action === "delegate")).toEqual({ label: "Delegate to a worker", action: "delegate", reason: "A worker is already starting for this block." })
+      }
+    })
+
+    test("a block in progress keeps Park while its worker starts", () => {
+      const inProgress = drawnWith([accepted], utc("2026-09-21T16:30:00Z"))
+      expect(inProgress).toMatchObject({ headline: "Starting… · stop at useful", press: { action: "park" } })
+    })
+
+    test("a refusal stands on the block's second line, amber, and Start is there again to ask anew", () => {
+      const refused = { state: "refused" as const, requestId: "start-b-loop-a", refusal: "The repository is not managed here: nowhere.", block: "b-loop", at: NOW }
+      expect(drawnWith([accepted, refused])).toMatchObject({ headline: "Not started · Workers refused: The repository is not managed here: nowhere. · stop at useful", headlineTone: "warn", press: { action: "start", label: "Start", icon: "bolt" } })
+    })
+
+    test("the latest start is the one that stands; another block's says nothing of this one", () => {
+      expect(drawnWith([{ ...accepted, block: "b-day" }])).toMatchObject({ headline: "Not started · stop at useful", press: { action: "start" } })
     })
   })
 
@@ -200,18 +229,27 @@ describe("Later, under the timeline", () => {
     expect(later([idea], NOW + 86_400_000)[0]!.word).toBe("parked Mon 21 Sep")
   })
 
-  test("each row leads with Plan, a bare glyph; its ⋯ holds Park, then what reads it, then Drop — Open the ticket only where the source gave a link", () => {
+  const NO_WORKER_HERE = { label: "Plan with a worker", action: "planWithWorker", reason: "Start needs a repository." }
+
+  test("each row leads with Plan, a bare glyph; its ⋯ holds Park, Plan with a worker, then what reads it, then Drop — Open the ticket only where the source gave a link", () => {
     const [drawnProject, drawnTicket] = later([project, ticket])
-    expect(drawnTicket).toMatchObject({ press: { action: "plan", label: "Plan", icon: "clock" }, menu: [{ label: "Park", action: "park" }, { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" }, { label: "Drop", action: "drop", danger: true }] })
-    expect(drawnProject!.menu).toEqual([{ label: "Park", action: "park" }, { label: "Drop", action: "drop", danger: true }])
+    expect(drawnTicket).toMatchObject({ press: { action: "plan", label: "Plan", icon: "clock" }, menu: [{ label: "Park", action: "park" }, NO_WORKER_HERE, { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" }, { label: "Drop", action: "drop", danger: true }] })
+    expect(drawnProject!.menu).toEqual([{ label: "Park", action: "park" }, NO_WORKER_HERE, { label: "Drop", action: "drop", danger: true }])
+  })
+
+  test("Plan with a worker is live where the row's item places its worker, and waits on a repository where it does not", () => {
+    const placed: Items = { ...items, items: items.items.map((item) => ({ ...item, repository: "tend" })) }
+    const [drawnTicket] = dayDrawOf({ ...EMPTY_STATE, later: [ticket] }, clock, HOURS, NOW, placed, REPOS).later
+    expect(drawnTicket!.menu[1]).toEqual({ label: "Plan with a worker", action: "planWithWorker" })
+    expect(later([idea])[0]!.menu[1]).toEqual(NO_WORKER_HERE)
   })
 
   test("an idea's ⋯ offers to file it as a ticket; while the publisher has not answered the row says filing, and a refusal stands on the row", () => {
     const [drawnIdea] = later([idea])
-    expect(drawnIdea!.menu).toEqual([{ label: "Park", action: "park" }, { label: "File as a ticket", action: "file" }, { label: "Drop", action: "drop", danger: true }])
+    expect(drawnIdea!.menu).toEqual([{ label: "Park", action: "park" }, NO_WORKER_HERE, { label: "File as a ticket", action: "file" }, { label: "Drop", action: "drop", danger: true }])
     const [filing] = later([{ ...idea, isFiling: true }])
     expect(filing).toMatchObject({ word: "parked 10:18 · filing" })
-    expect(filing!.menu.map((item) => item.label)).toEqual(["Park", "Drop"])
+    expect(filing!.menu.map((item) => item.label)).toEqual(["Park", "Plan with a worker", "Drop"])
     expect(later([{ ...idea, reason: "The source is down." }])[0]).toMatchObject({ headline: "The source is down.", headlineTone: "warn" })
   })
 

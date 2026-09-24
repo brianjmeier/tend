@@ -1,17 +1,18 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, and the edit history ⌘Z walks with its position. Every time in it is an instant; a planning day is a key, never a time. Imports block, later, lib/decode, north, time and undo. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, and the edit history ⌘Z walks with its position. Every time in it is an instant; a planning day is a key, never a time. Imports block, later, lib/decode, north, start, time and undo. No Tend import; nothing here reaches node.
 
 import { decodeName, encodeName, type Block } from "./block"
 import { decodeLaterRow, encodeLaterRow, type LaterRow } from "./later"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
+import { decodeStart, encodeStart, type WorkerStart } from "./start"
 import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
 import { EMPTY_UNDO, LATER_UNTOUCHED, type Entry, type Last, type Sides, type UndoStack } from "./undo"
 
 export type { Block } from "./block"
 export type LogLine = { at: Instant; what: string }
-export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack }
+export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[] }
 
-export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO }
+export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO, starts: [] }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -41,6 +42,7 @@ export const encodeState = (state: State) => ({
   norths: state.norths.map(encodeNorth),
   approvals: state.approvals.map(encodeApproval),
   undo: encodeUndo(state.undo),
+  starts: state.starts.map(encodeStart),
 })
 
 const REPOSITORY_AT_MOST = 200
@@ -114,5 +116,6 @@ export const decodeState = (value: unknown): State => {
     norths: oneNorthPerScope(listOf(value.norths).map(decodeNorth)),
     approvals: listOf(value.approvals).map(decodeApproval),
     undo: undoOf(value.undo),
+    starts: listOf(value.starts).map(decodeStart),
   }
 }

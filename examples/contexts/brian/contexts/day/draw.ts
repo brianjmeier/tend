@@ -1,4 +1,4 @@
-// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (waiting on A7, so disabled saying so; one whose block resolves no repository says `Start needs a repository` on its second line instead), each with Later, Re-plan, Delegate to a worker, Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation, repository, undo; types from later, lib/published-items, memory, north, settings, time.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). Workers and the rail's state arrive with later slices. Imports block, names, presentation, repository, start, undo; types from later, lib/published-items, memory, north, settings, time.
 
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import type { LaterRow } from "./later"
@@ -7,6 +7,7 @@ import type { State } from "./memory"
 import { latestName, linkOf } from "./names"
 import type { North } from "./north"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
+import { isStarting, startOf, type WorkerStart } from "./start"
 import { NO_CORNER, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
@@ -31,15 +32,16 @@ const overlaps = (block: Block, from: Instant, to: Instant): boolean => block.st
 
 const refusedOn = (last: Last, id: string): boolean => last.isRefused && last.ids.includes(id)
 
-const NO_WORKER_YET = "Starting a worker from a block is not built yet (A7)."
 const PARK: DrawnPress = { action: "park", label: "Park", icon: "square" }
 const NEEDS_REPOSITORY = "Start needs a repository"
-const START: DrawnPress = { action: "start", label: "Start", icon: "bolt", reason: NO_WORKER_YET }
+const STARTING = "Starting…"
+const START: DrawnPress = { action: "start", label: "Start", icon: "bolt" }
 const START_NEEDS_REPOSITORY: DrawnPress = { ...START, reason: `${NEEDS_REPOSITORY}.` }
 const PLAN: DrawnPress = { action: "plan", label: "Plan", icon: "clock" }
 const LATER_ITEM: DrawnMenuItem = { label: "Later", action: "later" }
 const REPLAN_ITEM: DrawnMenuItem = { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." }
-const DELEGATE_ITEM: DrawnMenuItem = { label: "Delegate to a worker", action: "delegate", reason: NO_WORKER_YET }
+const DELEGATE_ITEM: DrawnMenuItem = { label: "Delegate to a worker", action: "delegate" }
+const PLAN_WITH_WORKER_ITEM: DrawnMenuItem = { label: "Plan with a worker", action: "planWithWorker" }
 const CALENDAR_ITEM: DrawnMenuItem = { label: "Open in Calendar", action: "openCalendar", reason: "The calendar is not built yet (slice 3)." }
 const PARK_ITEM: DrawnMenuItem = { label: "Park", action: "park" }
 const FILE_ITEM: DrawnMenuItem = { label: "File as a ticket", action: "file" }
@@ -60,27 +62,55 @@ const attachItemOf = (repositories: DayRepositories): DrawnMenuItem => {
 }
 
 /** The audit's order: the acts — attaching a repository beside Delegate while the block resolves none — then what reads the block, then Drop. */
-const blockMenuOf = (link: string, attach: DrawnMenuItem[]): DrawnMenuItem[] => [LATER_ITEM, REPLAN_ITEM, DELEGATE_ITEM, ...attach, ...openTicketOf(link), CALENDAR_ITEM, DROP_ITEM]
+const blockMenuOf = (link: string, delegate: DrawnMenuItem, attach: DrawnMenuItem[]): DrawnMenuItem[] => [LATER_ITEM, REPLAN_ITEM, delegate, ...attach, ...openTicketOf(link), CALENDAR_ITEM, DROP_ITEM]
 
-const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, last: Last, repositories: DayRepositories) => (block: Block): DrawnBlock => {
+/** Where a block stands for asking a worker: on its way already, with nowhere to start, done, or free to ask. */
+type Delegable = "starting" | "unplaced" | "done" | "free"
+
+const DELEGATE_BY: Record<Delegable, DrawnMenuItem> = {
+  starting: { ...DELEGATE_ITEM, reason: "A worker is already starting for this block." },
+  unplaced: { ...DELEGATE_ITEM, reason: `${NEEDS_REPOSITORY}.` },
+  done: { ...DELEGATE_ITEM, reason: "The block is done: nothing is left to delegate." },
+  free: DELEGATE_ITEM,
+}
+
+const delegableOf = (isOnItsWay: boolean, isUnplaced: boolean, word: BlockStateWord): Delegable => {
+  if (isOnItsWay) return "starting"
+  if (isUnplaced) return "unplaced"
+  return word === "Done" ? "done" : "free"
+}
+
+/** The lead: none for a block not begun whose worker is on its way — it asks for one — else Start waiting on a repository, else the state's own. */
+const blockPressOf = (word: BlockStateWord, needsRepository: boolean, isOnItsWay: boolean): DrawnPress | null => {
+  if (isOnItsWay && word === "Not started") return null
+  return needsRepository ? START_NEEDS_REPOSITORY : BLOCK_PRESS[word]
+}
+
+const refusalFactsOf = (start: WorkerStart): string[] => (start.state === "refused" && start.refusal !== "" ? [`Workers refused: ${start.refusal}`] : [])
+
+const blockDrawn = (clock: PlanningClock, now: Instant, items: Items, state: State, repositories: DayRepositories) => (block: Block): DrawnBlock => {
   const named = { ...block, name: latestName(block.name, items) }
   const word = blockStateOf(named, now).word
   const isUnplaced = !isResolved(workspaceOf(named, items, repositories))
   const needsRepository = isUnplaced && word === "Not started"
-  const words = blockWordsOf(named, now, needsRepository ? [NEEDS_REPOSITORY] : [])
+  const start = startOf(state.starts, block.id)
+  const isOnItsWay = isStarting(start)
+  const refusal = refusalFactsOf(start)
+  const words = blockWordsOf(named, now, [...(needsRepository ? [NEEDS_REPOSITORY] : []), ...refusal], isOnItsWay ? STARTING : "")
+  const last = state.undo.last
   const isRefused = refusedOn(last, block.id)
   const isAttachable = isUnplaced && word !== "Done"
   return {
     ...words,
     headline: isRefused ? `${words.headline} · ${last.reason}` : words.headline,
-    headlineTone: isRefused || needsRepository ? "warn" : "none",
+    headlineTone: isRefused || needsRepository || refusal.length > 0 ? "warn" : "none",
     id: block.id,
     span: { start: block.start, end: block.end },
     spanLabel: `${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}`,
     word: "",
     age: "",
-    press: needsRepository ? START_NEEDS_REPOSITORY : BLOCK_PRESS[word],
-    menu: blockMenuOf(linkOf(named.name, items), isAttachable ? [attachItemOf(repositories)] : []),
+    press: blockPressOf(word, needsRepository, isOnItsWay),
+    menu: blockMenuOf(linkOf(named.name, items), DELEGATE_BY[delegableOf(isOnItsWay, isUnplaced, word)], isAttachable ? [attachItemOf(repositories)] : []),
   }
 }
 
@@ -94,15 +124,25 @@ const parkedWordOf = (clock: PlanningClock, row: LaterRow, now: Instant): string
   return [`parked ${clock.dayOf(row.at) === clock.dayOf(now) ? clock.timeOf(row.at) : clock.dateOf(row.at)}`]
 }
 
-/** Park, then filing an idea while it is not already asked, then Open where the source gave a link, then Drop. */
-const laterMenuOf = (row: LaterRow, link: string): DrawnMenuItem[] => [
+const PLAN_WITH_WORKER_BY: Record<"placed" | "unplaced", DrawnMenuItem> = {
+  placed: PLAN_WITH_WORKER_ITEM,
+  unplaced: { ...PLAN_WITH_WORKER_ITEM, reason: `${NEEDS_REPOSITORY}.` },
+}
+
+/** Whether the row, planned into today, would place its worker: a row carries no repository of its own, so only its item's can. */
+const isPlaced = (row: LaterRow, name: BlockName, items: Items, repositories: DayRepositories): boolean =>
+  isResolved(workspaceOf({ id: row.id, name, start: row.at, end: row.at, reason: "", repository: "" }, items, repositories))
+
+/** Park, then Plan with a worker, then filing an idea while it is not already asked, then Open where the source gave a link, then Drop. */
+const laterMenuOf = (row: LaterRow, link: string, planWithWorker: DrawnMenuItem): DrawnMenuItem[] => [
   PARK_ITEM,
+  planWithWorker,
   ...(row.name.kind === "text" && !row.isFiling ? [FILE_ITEM] : []),
   ...openTicketOf(link),
   DROP_ITEM,
 ]
 
-const laterDrawn = (clock: PlanningClock, now: Instant, items: Items) => (row: LaterRow): DrawnLater => {
+const laterDrawn = (clock: PlanningClock, now: Instant, items: Items, repositories: DayRepositories) => (row: LaterRow): DrawnLater => {
   const name = latestName(row.name, items)
   return {
     id: row.id,
@@ -116,7 +156,7 @@ const laterDrawn = (clock: PlanningClock, now: Instant, items: Items) => (row: L
     chips: chipsOf(name),
     age: "",
     press: PLAN,
-    menu: laterMenuOf(row, linkOf(name, items)),
+    menu: laterMenuOf(row, linkOf(name, items), PLAN_WITH_WORKER_BY[isPlaced(row, name, items, repositories) ? "placed" : "unplaced"]),
   }
 }
 
@@ -190,8 +230,8 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     sources: sourcesOf(items, now),
     names: items.items.map(nameDrawn(items.source)),
     afk: "off",
-    blocks: state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end)).map(blockDrawn(clock, now, items, state.undo.last, repositories)),
-    later: state.later.map(laterDrawn(clock, now, items)),
+    blocks: state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end)).map(blockDrawn(clock, now, items, state, repositories)),
+    later: state.later.map(laterDrawn(clock, now, items, repositories)),
     workers: [],
     corner: cornerOf(state.undo.last, now),
   }

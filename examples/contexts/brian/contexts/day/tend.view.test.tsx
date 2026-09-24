@@ -200,7 +200,7 @@ describe("the header", () => {
 
 describe("the rules every press and every ⋯ keep on the page", () => {
   test("a lead press that waits on its story is drawn in its place, disabled: a press on it dispatches nothing", () => {
-    const start = { action: "start", label: "Start", icon: "bolt" as const, reason: "Starting a worker from a block is not built yet (A7)." }
+    const start = { action: "start", label: "Start", icon: "bolt" as const, reason: "Start needs a repository." }
     const { view, dispatched } = mount({ ...draw, blocks: [draw.blocks[0]!, { ...draw.blocks[1]!, press: start }] })
     const lead = q(view, '[data-block="b-loop"]').querySelector('[data-lead] button[aria-label="Start"]') as HTMLButtonElement
     expect(lead.disabled).toBe(true)
@@ -208,12 +208,23 @@ describe("the rules every press and every ⋯ keep on the page", () => {
     expect(dispatched).toEqual([])
   })
 
+  test("a live Start asks the daemon for the block's worker with the block's id, and Delegate to a worker in ⋯ the same way", async () => {
+    const start = { action: "start", label: "Start", icon: "bolt" as const }
+    const menu = [{ label: "Later", action: "later" }, { label: "Delegate to a worker", action: "delegate" }, { label: "Drop", action: "drop", danger: true }]
+    const { view, dispatched } = mount({ ...draw, blocks: [draw.blocks[0]!, { ...draw.blocks[1]!, press: start, menu }] })
+    fireEvent.click(q(view, '[data-block="b-loop"]').querySelector('[data-lead] button[aria-label="Start"]') as HTMLElement)
+    await waitFor(() => expect(dispatched).toEqual([{ action: "start", input: { id: "b-loop" } }]))
+    fireEvent.click(q(view, '[data-block="b-loop"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Delegate to a worker" }))
+    await waitFor(() => expect(dispatched).toEqual([{ action: "start", input: { id: "b-loop" } }, { action: "delegate", input: { id: "b-loop" } }]))
+  })
+
   test("a ⋯ item that waits on its story is disabled with its reason, and a press on it dispatches nothing", () => {
-    const menu = [{ label: "Later", action: "later" }, { label: "Delegate to a worker", action: "delegate", reason: "Starting a worker from a block is not built yet (A7)." }, { label: "Drop", action: "drop", danger: true }]
+    const menu = [{ label: "Later", action: "later" }, { label: "Delegate to a worker", action: "delegate", reason: "A worker is already starting for this block." }, { label: "Drop", action: "drop", danger: true }]
     const { view, dispatched } = mount({ ...draw, blocks: [{ ...draw.blocks[0]!, menu }] })
     fireEvent.click(q(view, '[data-block="b-day"]').querySelector('button[aria-label="More"]') as HTMLElement)
     const delegate = view.getByRole("menuitem", { name: "Delegate to a worker" })
-    expect([delegate.getAttribute("aria-disabled"), delegate.getAttribute("title")]).toEqual(["true", "Starting a worker from a block is not built yet (A7)."])
+    expect([delegate.getAttribute("aria-disabled"), delegate.getAttribute("title")]).toEqual(["true", "A worker is already starting for this block."])
     fireEvent.click(delegate)
     expect(dispatched).toEqual([])
   })

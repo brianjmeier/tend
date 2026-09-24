@@ -1,4 +1,4 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket and attaching a repository to a block that resolves none, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, later, lib/caller, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, store, time, undo.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, start, store, time, undo.
 
 import { randomUUID } from "node:crypto"
 
@@ -8,6 +8,7 @@ import { arrangeBlock, cutBlock, readName, type Block } from "./block"
 import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
 import { dayDrawOf, railOf } from "./draw"
 import { callerOf } from "./lib/caller"
+import { delegations } from "./lib/delegate-requests"
 import { messageOf, quietly } from "./lib/errors"
 import { managedRepositoryOf } from "./lib/managed-repositories"
 import { itemsPath, readItems, type Item, type Items } from "./lib/published-items"
@@ -20,6 +21,7 @@ import type { State } from "./memory"
 import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
+import { askStart, delegationOf, heardStarts, type Asked } from "./start"
 import { createDayStore } from "./store"
 import { planningClockOf, type Instant } from "./time"
 import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction, type Outbound } from "./undo"
@@ -89,8 +91,8 @@ export type DayCalendar = { blockCut: (block: Block) => Promise<void>; blockMove
 
 const NO_CALENDAR: DayCalendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {} }
 
-/** The seams a test stands in for: the clock, a block's id, where names come from, the calendar. Production takes the machine's clock and ids, the items Backlog publishes and Backlog's inbox, and writes no calendar. */
-export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; calendar?: DayCalendar }
+/** The seams a test stands in for: the clock, a block's id, where names come from, Workers' inbox, the calendar. Production takes the machine's clock and ids, the items Backlog publishes and Backlog's inbox, Workers' inbox, and writes no calendar. */
+export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; workers?: Inbox; calendar?: DayCalendar }
 
 export const createDayContext = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams = {}) => {
   const clock = planningClockOf(settings)
@@ -101,6 +103,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)), inbox: requests(backlogId) }
   const calendar = seams.calendar ?? NO_CALENDAR
+  const workers = seams.workers ?? requests(profile.state.contextId("workers"))
+  const asked = delegations(workers, dayId)
   const catalog = profile.repositories.catalog
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
   let turn: Promise<unknown> = Promise.resolve()
@@ -121,6 +125,24 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   })
   const resolveNames = () => answered((state) => resolvedState(state, names.inbox, dayId))
   const fileAnswers = () => answered((state) => filedState(state, names.inbox, now()))
+  /** One tick's reading of Workers' answers for each block's worker: the state they made saved, each answered request forgotten. */
+  const hearStarts = () => inTurn(async () => {
+    const state = await store.load()
+    const items = await names.read()
+    const heard = heardStarts(state, workers, dayId, (block) => delegationOf(block, items, state.norths, repositories), now())
+    if (heard.state === state) return
+    await store.save(heard.state)
+    for (const id of heard.answered) workers.forget(id)
+  })
+  /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers' inbox is asked again on the tick. */
+  const askWorkers = async (tend: Tend<DayDraw>, ask: Asked, cut: readonly Block[] = []): Promise<Record<string, never>> => {
+    await store.save(ask.state)
+    for (const block of cut) await calendar.blockCut(block)
+    for (const request of ask.requests) asked.open(request.id, request.delegation)
+    await drawn(tend)
+    return {}
+  }
+  const startWorker = (tend: Tend<DayDraw>, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, askStart(await store.load(), id, await names.read(), repositories, now())))
   /** An act of Brian's over the store: the day after it saved, what it cut or took out of the day told to the calendar, the day drawn again. */
   const acting = (tend: Tend<DayDraw>, act: (state: State, at: Instant) => Done): Promise<Record<string, never>> => inTurn(async () => {
     const done = act(await store.load(), now())
@@ -159,6 +181,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       run: async (tend) => {
         await resolveNames()
         await fileAnswers()
+        await quietly(hearStarts())
         await drawn(tend)
       },
     },
@@ -247,6 +270,25 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         description: "Attach a repository to a block that resolves none, so Start has one to ask Workers for; opens nothing.",
         input: attachInput, title: "Attach a repository", access: "user",
         run: (tend, input: InferActionInput<typeof attachInput>) => acting(tend, (state, at) => withinDay(attachRepository(state, input.id, input.repository, catalog, at))),
+      },
+      start: {
+        description: "Ask Workers for a worker on a block: a durable delegate request whose goal is the block's brief. The block reads Starting… until Workers answers with the slot the worker stands in.",
+        input: rowInput, title: "Start a worker", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => startWorker(tend, input.id),
+      },
+      delegate: {
+        description: "Hand a block to a worker: the same ask as Start, from the block's ⋯.",
+        input: rowInput, title: "Delegate to a worker", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => startWorker(tend, input.id),
+      },
+      planWithWorker: {
+        description: "Plan a row of Later into today, as Plan does, and ask Workers for its worker in the same press; refused before anything is planned when the row places no worker.",
+        input: rowInput, title: "Plan with a worker", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
+          const at = now()
+          const planned = planRow(await store.load(), input.id, railOf(clock, clock.dayOf(at), settings.hours), clock, at)
+          return askWorkers(tend, askStart(planned.state, input.id, await names.read(), repositories, at), planned.cut)
+        }),
       },
       undo: {
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",

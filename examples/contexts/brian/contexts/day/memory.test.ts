@@ -18,6 +18,10 @@ const STATE: State = {
     position: 1,
     last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: utc("2026-09-23T12:10:00Z") },
   },
+  starts: [
+    { state: "refused", requestId: "start-b1-a", refusal: "The repository is not managed here: nowhere.", block: "b1", at: utc("2026-09-23T12:11:00Z") },
+    { state: "accepted", requestId: "start-b1-b", slot: "slot-7", block: "b1", at: utc("2026-09-23T12:13:00Z") },
+  ],
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -35,6 +39,10 @@ describe("nothing in the store is a wall-clock string", () => {
         position: 1,
         last: { kind: "act", isRefused: false, what: "cut Close the loop 14:00 – 15:30", reason: "", ids: ["b1"], at: "2026-09-23T12:10:00.000Z" },
       },
+      starts: [
+        { state: "refused", requestId: "start-b1-a", refusal: "The repository is not managed here: nowhere.", block: "b1", at: "2026-09-23T12:11:00.000Z" },
+        { state: "accepted", requestId: "start-b1-b", slot: "slot-7", block: "b1", at: "2026-09-23T12:13:00.000Z" },
+      ],
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
   })
@@ -106,6 +114,15 @@ describe("nothing in the store is a wall-clock string", () => {
     const file = encodeState(STATE)
     expect(() => decodeState({ ...file, undo: { ...file.undo, position: 2 } })).toThrow("day.json's edit history stands at a position it does not hold.")
     expect(() => decodeState({ ...file, undo: { ...file.undo, entries: [{ what: "cut", before: [], after: [{ id: "b1", start: "14:00", end: "15:00" }] }] } })).toThrow("A block in day.json is not one")
+  })
+
+  test("a store written before workers were started from blocks reads with none; a start that is not asked, accepted into a slot or refused with the reason is refused", () => {
+    const { starts: _, ...before } = encodeState(STATE)
+    expect(decodeState(before).starts).toEqual([])
+    const file = encodeState(STATE)
+    expect(() => decodeState({ ...file, starts: [{ ...file.starts[1]!, slot: "" }] })).toThrow("A worker's start in day.json is not one")
+    expect(() => decodeState({ ...file, starts: [{ ...file.starts[0]!, at: "10:11" }] })).toThrow("A worker's start in day.json is not one")
+    expect(() => decodeState({ ...file, starts: [{ ...file.starts[0]!, state: "started" }] })).toThrow("A worker's start in day.json is not one")
   })
 
   test("two norths over one scope are refused: a scope has one north", () => {
