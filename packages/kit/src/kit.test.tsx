@@ -1328,6 +1328,23 @@ describe("menus in the window and the phone's sheets (ledger 285 #25 #27–#29)"
     expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
   })
 
+  /* The strip's ⋯ has nothing of its own besides the sheet, which is
+     portaled to the body: a finger on a row is the sheet's (use-dismiss),
+     so the row's click still runs (UX-20). */
+  test("a finger on a row of the phone strip's ⋯ sheet picks that tool, and the sheet lets go", () => {
+    setScreenWidth(390)
+    const picked: string[] = []
+    const view = render(<ToolStrip companion="phone" active="select" onPick={(tool) => picked.push(tool)} />)
+    fireEvent.click(view.getByRole("button", { name: "More tools" }))
+    const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
+    expect(view.container.contains(sheet)).toBe(false)
+    const eraser = within(sheet).getByRole("menuitem", { name: new RegExp(TOOL_TITLE.eraser) })
+    fireEvent.pointerDown(eraser, { pointerType: "touch", isPrimary: true })
+    fireEvent.click(eraser)
+    expect(picked).toEqual(["eraser"])
+    expect(document.querySelector("[data-menu-sheet]")).toBeNull()
+  })
+
   /** A shell's hanging of a Menu, as SessionPane and ContextPage hang it:
    *  inside its own ref, with the dismiss over that ref. */
   function HungInRef({ onDismiss }: { readonly onDismiss: () => void }) {

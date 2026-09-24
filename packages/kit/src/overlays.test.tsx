@@ -339,13 +339,17 @@ describe("a menu button", () => {
       fireEvent.click(trigger)
       await frame()
     })
+    /* A finger: the pointer lands on the row (what the dismiss hears, in
+       the capture phase) and the tap's click follows. */
     await act(async () => {
+      fireEvent.pointerDown(view.getByRole("menuitemcheckbox"), { pointerType: "touch", isPrimary: true })
       fireEvent.click(view.getByRole("menuitemcheckbox"))
       await frame()
     })
     expect(toggles).toBe(1)
     expect(document.body.querySelector("[data-menu-sheet]")).not.toBeNull()
     await act(async () => {
+      fireEvent.pointerDown(view.getByRole("menuitem", { name: "Open on GitHub" }), { pointerType: "touch", isPrimary: true })
       fireEvent.click(view.getByRole("menuitem", { name: "Open on GitHub" }))
       await frame()
     })

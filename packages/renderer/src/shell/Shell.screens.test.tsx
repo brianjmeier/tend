@@ -340,6 +340,35 @@ describe("the phone (390px)", () => {
     const none = within(sheet()!).getByRole("menuitem", { name: "No other context" })
     expect((none as HTMLButtonElement).disabled).toBe(true)
   })
+
+  /* UX-20's general case, in the whole app: the context page's ⋯ is the
+     same portaled sheet, past the page's menuRef — a finger on its History
+     row must run the row, not dismiss the sheet under it. */
+  test("the context page's ⋯ → History opens the change log in place of the sheet's rows (UX-20)", async () => {
+    setScreenWidth(390)
+    const asked: string[] = []
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(world(), {
+          stationHistory: async (contextId) => {
+            asked.push(contextId)
+            return []
+          },
+        })}
+      />,
+    )
+    fireEvent.click(within(view.container.querySelector("[data-sidebar-section='workers']") as HTMLElement).getByRole("button", { name: "Workers" }))
+    expect(home(view)).toBeNull()
+    tap(within(header(view)).getByRole("button", { name: "Context menu" }))
+    expect(sheet()).not.toBeNull()
+    expect(view.container.contains(sheet())).toBe(false)
+
+    tap(within(sheet()!).getByRole("menuitem", { name: "History" }))
+    expect(asked).toEqual(["workers"])
+    expect(view.getByRole("menu", { name: "History" })).toBeDefined()
+    expect(view.queryByRole("menuitem", { name: "History" })).toBeNull()
+    await view.findByText("No in-place change yet")
+  })
 })
 
 describe("the tablet's portrait (820px)", () => {
