@@ -15,7 +15,27 @@ export type PhoneAppFile = {
   readonly body: Blob
   readonly contentType: string
   readonly cacheControl: string
+  /** The page's Content-Security-Policy; only a page carries one. */
+  readonly contentSecurityPolicy?: string
 }
+
+/**
+ * The phone page's Content-Security-Policy: the desktop window's
+ * (`native/tend-shell/tauri.conf.json`), with the daemon that served the
+ * page in place of Tauri's IPC. Scripts, styles, images and fonts come
+ * only from the page's own origin (a `data:` image or font, an inline
+ * style, a `blob:` module for a context view), and the page connects
+ * only back to where it came from.
+ *
+ * This is what stands between a board's diagram and the network on a
+ * phone or an iPad (BD-53): Mermaid draws in the live document before
+ * `cleanMermaidSvg` sees the drawing, and a source can name an outside
+ * image (a flowchart's `img:`) or an outside paint (`fill:url(https://…)`)
+ * that the browser would fetch as it lays the drawing out. Under this
+ * policy the browser refuses the load, and nothing leaves the page.
+ */
+export const PHONE_PAGE_CSP =
+  "default-src 'self'; script-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'"
 
 export type PhoneAppFiles = {
   /** The file behind a request path, or undefined for none. */
@@ -60,11 +80,15 @@ export const normalizePhoneAppPath = (pathname: string): string | undefined => {
 }
 
 /** A served file: the body with the headers its path decides. */
-const fileAt = (path: string, body: Blob): PhoneAppFile => ({
-  body,
-  contentType: contentTypeFor(path),
-  cacheControl: cacheControlFor(path),
-})
+const fileAt = (path: string, body: Blob): PhoneAppFile => {
+  const contentType = contentTypeFor(path)
+  return {
+    body,
+    contentType,
+    cacheControl: cacheControlFor(path),
+    ...(contentType.startsWith("text/html") ? { contentSecurityPolicy: PHONE_PAGE_CSP } : {}),
+  }
+}
 
 export const phoneAppFromEmbedded = (
   entries: Readonly<Record<string, string>>,

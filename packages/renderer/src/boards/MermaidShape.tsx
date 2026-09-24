@@ -27,11 +27,16 @@ import { MERMAID_LOAD_FAILURE } from "./mermaid-render"
 export type MermaidShapeRecord = Extract<BoardShape, { kind: "mermaid" }>
 
 /** What the canvas hands every diagram: its cache, the theme for the
- *  appearance on screen, and whether the hand is still. */
+ *  appearance on screen, whether the hand is still, and whether the
+ *  shape's box is in the camera's view. */
 export type DiagramSurface = {
   readonly cache: DiagramCache
   readonly theme: DiagramTheme
   readonly settled: boolean
+  /** The shape is on screen. Off screen a face asks for nothing (Brian,
+   *  2026-09-23: Mermaid loads only when a diagram shape is on screen)
+   *  and shows what it already holds; it asks the moment it comes in. */
+  readonly onScreen: boolean
 }
 
 export const DIAGRAM_BROKEN_TITLE = "Mermaid could not draw this"
@@ -68,11 +73,13 @@ export const diagramErrorLine = (error: { readonly line?: number; readonly messa
  * goes blank nor asks again — it asks only when it holds nothing for its
  * key. While the hand is mid-gesture the entry last shown stands, and the
  * fresh one is taken up when the hand settles. `retry` forgets a failed
- * load and asks again.
+ * load and asks again. A face off screen asks nothing — so a board whose
+ * diagrams all lie outside the camera never loads Mermaid — and asks as
+ * soon as it is on screen, mid-pan included.
  */
 export const useDiagram = (surface: DiagramSurface, source: string): { entry: DiagramEntry; digest: string; retry: () => void; measured: (box: DrawingBox) => void } => {
   const digest = useMemo(() => mermaidDigest(source), [source])
-  const { cache, theme, settled } = surface
+  const { cache, theme, settled, onScreen } = surface
   const key = `${digest}|${theme.appearance}`
   const [, bump] = useReducer((n: number) => n + 1, 0)
   const [, retried] = useReducer((n: number) => n + 1, 0)
@@ -88,7 +95,7 @@ export const useDiagram = (surface: DiagramSurface, source: string): { entry: Di
   if (standing !== undefined && standing.state !== "drawing") owned.current = { key, entry: standing }
   else if (owned.current?.key !== key) owned.current = undefined
   useEffect(() => {
-    if (owned.current?.key === key) return
+    if (owned.current?.key === key || !onScreen) return
     if (asked.current?.key !== key) asked.current = { key, answer: cache.draw(source, theme, digest) }
     let live = true
     void asked.current.answer.then((entry) => {

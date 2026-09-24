@@ -2,7 +2,9 @@
  * The one door to Mermaid (BD-53). Nothing else in the tree imports
  * `mermaid` — `tooling/check-boundaries.ts` refuses any other file that
  * does — and this file imports it lazily, inside `loadMermaid`, so a
- * screen with no diagram on it never fetches the chunk.
+ * screen with no diagram on it never fetches the chunk; a diagram off
+ * screen asks for nothing (`useDiagram`), so neither does a board whose
+ * diagrams all lie outside the camera.
  *
  * What comes back is a `DiagramRenderer`: `render` draws a source into
  * SVG under a given id and appearance, `parse` says where a source is
@@ -14,6 +16,18 @@
  * labels off and deterministic ids — and whatever it draws still goes
  * through `cleanMermaidSvg` before a page sees it. `bindFunctions` is
  * never called: a diagram on the board has no clicks of its own.
+ *
+ * Mermaid draws in the live document — the render room below is a real
+ * element, so its text measures — and the cleaner sees the drawing only
+ * afterwards. What a source makes the browser load meanwhile is not this
+ * module's to stop: a flowchart image node's picture is loaded by
+ * Mermaid's own `new Image()`, and a `fill:url(https://…)` style is
+ * resolved as the room lays out. That is the screen's policy's to
+ * refuse — the desktop window's CSP (`native/tend-shell/tauri.conf.json`)
+ * and the phone page's (`PHONE_PAGE_CSP`, sent by the daemon) both allow
+ * images only from the page's own origin — and the gate proves it under
+ * that policy, in Chromium, for each such source. `themeCSS` is secured
+ * here because that one Mermaid would write into the drawing itself.
  *
  * ZenUML is refused before Mermaid runs (Brian, 2026-09-23): it is a
  * separate package the board does not carry.

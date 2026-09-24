@@ -525,7 +525,7 @@ describe("a double-tap on a diagram", () => {
   test("two finger taps within the time and the slop open the source editor; slow ones pick twice", () => {
     const it = world()
     const time = clock()
-    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagramTimers={time.timers} />)
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withDiagram()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} diagrams={diagrams} diagramTimers={time.timers} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     tap(svg, finger(1), { x: 200, y: 200 })

@@ -49,13 +49,25 @@ describe("the drawing read out of Mermaid's SVG", () => {
   test("the render token is swapped for the shape's id — a preview's base id, kept to what a selector accepts", () => {
     const digest = mermaidDigest("pie\n")
     const token = renderTokenOf(digest)
-    expect(token).toBe(`tend-mmd-src-${digest.slice(0, 8)}`)
+    expect(token).toBe(`tend-mmd_src_${digest.slice(0, 8)}`)
     expect(mountIdOf("preview-s-1")).toBe("tend-mmd-s-1")
     expect(mountIdOf("flow.v2")).toBe("tend-mmd-flow_v2")
     const inner = `<style>#${token} .node{fill:red}</style><marker id="${token}_pointEnd"/><path marker-end="url(#${token}_pointEnd)"/>`
     expect(mountDiagram(inner, digest, "preview-flow")).toBe(
       '<style>#tend-mmd-flow .node{fill:red}</style><marker id="tend-mmd-flow_pointEnd"/><path marker-end="url(#tend-mmd-flow_pointEnd)"/>',
     )
+  })
+
+  test("no shape id mounts under another source's render token: Mermaid selects its drawing by id across the document", () => {
+    const digest = mermaidDigest("sequenceDiagram\n  A->>B: hi\n")
+    const token = renderTokenOf(digest)
+    /* A shape named after the token's tail, and every other spelling of
+       it a shape id could take: none wears the token on the sheet. */
+    for (const shapeId of [`src-${digest.slice(0, 8)}`, `src_${digest.slice(0, 8)}`, token, token.slice("tend-mmd-".length), `preview-src-${digest.slice(0, 8)}`, `_src_${digest.slice(0, 8)}`]) {
+      expect(mountIdOf(shapeId)).not.toBe(token)
+      expect(mountIdOf(shapeId).startsWith("tend-mmd-")).toBe(true)
+    }
+    expect(token.startsWith("tend-mmd-")).toBe(false)
   })
 })
 

@@ -16,6 +16,7 @@ import { brotliCompressSync } from "node:zlib"
 
 import {
   contentTypeFor,
+  PHONE_PAGE_CSP,
   phoneAppFromDirectory,
   phoneAppFromEmbedded,
   normalizePhoneAppPath,
@@ -63,9 +64,14 @@ describe("a directory", () => {
     expect(await index?.body.text()).toBe("<h1>Tend</h1>")
     expect(index?.contentType).toBe("text/html; charset=utf-8")
     expect(index?.cacheControl).toBe("no-store")
+    /* The page carries the policy that keeps a drawing off the network; a script does not. */
+    expect(index?.contentSecurityPolicy).toBe(PHONE_PAGE_CSP)
+    expect(PHONE_PAGE_CSP).toContain("img-src 'self' data:")
+    expect(PHONE_PAGE_CSP).toContain("default-src 'self'")
 
     const asset = await source.file("/assets/app-abc.js")
     expect(asset?.cacheControl).toBe("public, max-age=31536000, immutable")
+    expect(asset?.contentSecurityPolicy).toBeUndefined()
 
     expect(await source.file("/missing.js")).toBeUndefined()
     expect(await source.file("/assets")).toBeUndefined()

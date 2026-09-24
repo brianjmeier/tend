@@ -6,6 +6,8 @@
  *   mermaid-types.html?source=<encoded>&w=400&h=300&companion=phone
  *   mermaid-types.html?none=1            a board with no diagram at all
  *   mermaid-types.html?select=1          the diagram selected (its handles)
+ *   mermaid-types.html?far=1             the diagram at 2000,40 — off screen
+ *                                        at 1:1 until the camera pans to it
  *
  * A fixture is fetched from `./fixtures/<name>` — the gate serves the
  * type table's directory there. The renderer is on `window.tendDiagrams`
@@ -72,7 +74,7 @@ const source = await sourceOf()
 const shapes: BoardShape[] =
   source === undefined
     ? [{ id: "intake", kind: "rect", x: 40, y: 40, w: 160, h: 56, text: "no diagram here" }]
-    : [{ id: "flow", kind: "mermaid", x: 40, y: 40, w, h, source }]
+    : [{ id: "flow", kind: "mermaid", x: params.get("far") === "1" ? 2000 : 40, y: 40, w, h, source }]
 const board: BoardRecord = { name: "types", revision: 2, shapes, ...(params.get("select") === "1" ? { selection: ["flow"] } : {}) }
 /* Every patch is taken: the harness has no daemon to refuse one. */
 const client = createVisualTendClient(getVisualState("whiteboard"), { patchBoard: () => Promise.resolve() })

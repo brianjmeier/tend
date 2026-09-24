@@ -151,6 +151,7 @@ import { isDoubleTap, type Tap } from "./double-tap"
 import { mermaidRenderer, SOURCE_TOO_LONG, type DiagramRenderer } from "./mermaid-render"
 import { DIAGRAM_EMPTY_REFUSAL, DIAGRAM_SHEET_SHARE, diagramPanelPlace, MermaidEditor, type DiagramEditorPlace } from "./MermaidEditor"
 import { diagramErrorLine, MermaidFace, useDiagram, type DiagramSurface } from "./MermaidShape"
+import { boxesTouch, shownBox } from "./on-screen"
 import { REQUEST_BODY_BOUND } from "../../../protocol/src/request-limits"
 import {
   dropRefused,
@@ -1486,7 +1487,8 @@ function DiagramSourceEditor({
   draft,
   ...editor
 }: Omit<ComponentProps<typeof MermaidEditor>, "error"> & { readonly surface: DiagramSurface; readonly draft: string }) {
-  const { entry } = useDiagram({ ...surface, settled: true }, draft)
+  /* The editor is open on it: the draft is in view and the hand is on the keys. */
+  const { entry } = useDiagram({ ...surface, settled: true, onScreen: true }, draft)
   const error = entry.state === "broken" ? diagramErrorLine(entry.error) : undefined
   return <MermaidEditor {...editor} {...(error === undefined ? {} : { error })} />
 }
@@ -3048,7 +3050,14 @@ export function BoardCanvas({
     cache: diagramsHeld,
     theme: diagramTheme,
     settled: gesture.kind === "idle" && !panning && pinch.current === null,
+    onScreen: true,
   }
+  /* A diagram outside the camera's view draws from a surface that asks
+     for nothing, so Mermaid loads only for a diagram on screen. */
+  const shown = shownBox(camera, canvasViewport)
+  const offScreenSurface: DiagramSurface = { ...diagramSurface, onScreen: false }
+  const surfaceFor = (shape: BoardShape): DiagramSurface =>
+    shape.kind === "mermaid" && !boxesTouch(shape, shown) ? offScreenSurface : diagramSurface
 
   /* The selection's island (h4): 8px above the selection's box, in screen
      space, kept inside the sheet — and flipped beneath when the top has
@@ -3503,12 +3512,12 @@ export function BoardCanvas({
                   {...(shape.kind !== "file" || reachOf === undefined ? {} : { reach: reachOf(shape.source) })}
                   erasing={erasing.has(shape.id)}
                   {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
-                  diagram={diagramSurface}
+                  diagram={surfaceFor(shape)}
                 />
               )
             })}
             {preview.map((shape) => (
-              <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+              <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview diagram={surfaceFor(shape)} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {(gesture.snap?.guides ?? []).map((guide) => (
               <line

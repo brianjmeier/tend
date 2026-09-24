@@ -151,7 +151,7 @@ describe("a Mermaid diagram on the Board", () => {
     const mount = drawn.querySelector("[data-diagram-mount]")!
     expect(mount.getAttribute("id")).toBe("tend-mmd-flow")
     expect(mount.innerHTML).toContain('id="tend-mmd-flow_arrow"')
-    expect(mount.innerHTML).not.toContain("tend-mmd-src-")
+    expect(mount.innerHTML).not.toContain(renderTokenOf(mermaidDigest(SOURCE)))
     /* 800×300 into 376×276: scale 376/800, centred down the viewport. */
     expect(mount.getAttribute("transform")).toBe("translate(0 67.5) scale(0.47)")
     expect(face(view)).toBeNull()
@@ -308,7 +308,7 @@ describe("a Mermaid diagram on the Board", () => {
     const draws = recording()
     /* A cache of one: the second diagram's ask lets the first's go, mid-flight. */
     const cache = new DiagramCache(draws.renderer, 1)
-    const surface = { cache, theme: diagramThemeOf({}, "light"), settled: true }
+    const surface = { cache, theme: diagramThemeOf({}, "light"), settled: true, onScreen: true }
     const a: Extract<BoardShape, { kind: "mermaid" }> = { ...diagram, id: "a", source: "pie\n  \"A\" : 1\n" }
     const b: Extract<BoardShape, { kind: "mermaid" }> = { ...diagram, id: "b", x: 500, source: "pie\n  \"B\" : 1\n" }
     const sheet = (shapes: readonly Extract<BoardShape, { kind: "mermaid" }>[]) => (
@@ -341,6 +341,61 @@ describe("a Mermaid diagram on the Board", () => {
     expect(draws.calls[2]!.source).toBe(a.source)
     expect(drawing(view, "c")).not.toBeNull()
     expect(view.container.querySelectorAll('[data-diagram="drawing"]')).toHaveLength(0)
+  })
+
+  test("a diagram outside the camera's view asks for no drawing, so a board with none on screen loads nothing; it asks the moment it comes in", async () => {
+    const it = world()
+    const draws = recording()
+    /* A box in view and a diagram just past the fallback 800×600 viewport at 1:1. */
+    const box: BoardShape = { id: "note", kind: "rect", x: 40, y: 40, w: 160, h: 56, text: "here" }
+    const far: BoardShape = { ...diagram, x: 1200, y: 0 }
+    const view = open(it, draws.renderer, { revision: 2, shapes: [box, far] })
+    await settle()
+    expect(draws.calls).toEqual([])
+    expect(view.container.querySelector('[data-shape="flow"] rect[data-diagram]')?.getAttribute("data-diagram")).toBe("drawing")
+    expect(drawing(view)).toBeNull()
+    /* A pan by the middle button brings it in: asked for once, and drawn. */
+    const svg = view.getByRole("img", { name: "plan" })
+    fireEvent.pointerDown(svg, { clientX: 600, clientY: 300, button: 1, pointerId: 2 })
+    fireEvent.pointerMove(svg, { clientX: 100, clientY: 300, pointerId: 2 })
+    fireEvent.pointerUp(svg, { clientX: 100, clientY: 300, pointerId: 2 })
+    await settle()
+    expect(draws.calls.map((call) => call.source)).toEqual([SOURCE])
+    expect(drawing(view)).not.toBeNull()
+    /* Panned back out: the drawing it holds stands, and nothing more is asked. */
+    fireEvent.pointerDown(svg, { clientX: 100, clientY: 300, button: 1, pointerId: 2 })
+    fireEvent.pointerMove(svg, { clientX: 600, clientY: 300, pointerId: 2 })
+    fireEvent.pointerUp(svg, { clientX: 600, clientY: 300, pointerId: 2 })
+    await settle()
+    expect(svg.getAttribute("viewBox")).toBe("0 0 800 600")
+    expect(draws.calls).toHaveLength(1)
+    expect(drawing(view)).not.toBeNull()
+  })
+
+  test("while a source draws, no element on the sheet wears its render id, whatever the shapes are called", async () => {
+    const it = world()
+    /* Answered by hand, so the first drawing is on the sheet while the second is still drawing. */
+    const draws = recording(() => undefined)
+    const sequence = "sequenceDiagram\n  A->>B: hi\n"
+    const token = renderTokenOf(mermaidDigest(sequence))
+    /* A shape named after the sequence source's digest, holding a pie; the sequence source on a second shape. */
+    const named: BoardShape = { ...diagram, id: `src-${mermaidDigest(sequence).slice(0, 8)}`, source: "pie\n  \"A\" : 1\n" }
+    const second: BoardShape = { ...diagram, id: "b", x: 500, source: sequence }
+    const view = open(it, draws.renderer, { revision: 2, shapes: [named, second] })
+    await settle()
+    expect(draws.calls.map((call) => call.source)).toEqual([named.source, sequence])
+    draws.calls[0]!.settle({ svg: svgFor(draws.calls[0]!.id) })
+    await settle()
+    expect(drawing(view, named.id)).not.toBeNull()
+    /* Mermaid finds its drawing with a document-wide id selector: while
+       the sequence draws, nothing on the sheet answers to its token. */
+    expect(document.querySelector(`[id="${token}"]`)).toBeNull()
+    expect(document.querySelectorAll('[id^="tend-mmd_"]')).toHaveLength(0)
+    draws.calls[1]!.settle({ svg: svgFor(token) })
+    await settle()
+    expect(drawing(view, "b")?.querySelector("[data-diagram-mount]")?.getAttribute("id")).toBe("tend-mmd-b")
+    expect(drawing(view, named.id)?.querySelector("[data-diagram-mount]")?.getAttribute("id")).toBe(`tend-mmd-${named.id}`)
+    expect(document.querySelector(`[id="${token}"]`)).toBeNull()
   })
 })
 

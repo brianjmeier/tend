@@ -910,6 +910,7 @@ export const createPhoneGateway = async (options: {
       headers: {
         "content-type": file.contentType,
         "cache-control": file.cacheControl,
+        ...(file.contentSecurityPolicy === undefined ? {} : { "content-security-policy": file.contentSecurityPolicy }),
       },
     })
   }

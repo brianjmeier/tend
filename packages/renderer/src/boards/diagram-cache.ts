@@ -7,11 +7,20 @@
  * finds its own entry or draws once. The cache is per canvas, bounded and
  * least-recently-used: sixty-four drawings, then the oldest goes.
  *
- * Every drawing is rendered under a token id — `tend-mmd-src-<digest8>`,
+ * Every drawing is rendered under a token id — `tend-mmd_src_<digest8>`,
  * one a selector accepts, since Mermaid selects its own drawing by id —
  * and the token is swapped for the shape's own id when the drawing is
  * mounted, so a `preview-` copy of a shape reuses the entry and two
  * shapes with one source do not collide in the document.
+ *
+ * The token and the mount ids are disjoint by construction: a mount id is
+ * `tend-mmd-` and the shape's id, the token `tend-mmd_src_` and the
+ * digest, so they differ at their ninth character whatever the shape is
+ * called. That matters because Mermaid finds its drawing with a
+ * document-wide `[id="…"]` selector: were a shape named so that its mount
+ * id read as another source's token, Mermaid would draw that source
+ * straight into the shape's `<g>` on the sheet — past `cleanMermaidSvg`,
+ * the one gate every drawing must pass.
  */
 
 import { mermaidDigest } from "../../../boards/src/board-mermaid"
@@ -32,7 +41,10 @@ export type DiagramEntry =
   | { readonly state: "broken"; readonly error: DiagramError }
   | { readonly state: "unavailable" }
 
-const TOKEN_PREFIX = "tend-mmd-src-"
+/* The two prefixes share `tend-mmd` and part there: `_` for a token,
+   `-` for a mount. No shape id reaches a token, and no digest a mount. */
+const TOKEN_PREFIX = "tend-mmd_src_"
+const MOUNT_PREFIX = "tend-mmd-"
 
 /** The id a source is drawn under, before it is mounted. */
 export const renderTokenOf = (digest: string): string => `${TOKEN_PREFIX}${digest.slice(0, 8)}`
@@ -40,7 +52,7 @@ export const renderTokenOf = (digest: string): string => `${TOKEN_PREFIX}${diges
 /** The id a drawing wears on the sheet: the shape's, a preview's base
  *  id, kept to what an id selector accepts. */
 export const mountIdOf = (shapeId: string): string =>
-  `tend-mmd-${shapeId.replace(/^preview-/, "").replace(/[^A-Za-z0-9_-]/g, "_")}`
+  `${MOUNT_PREFIX}${shapeId.replace(/^preview-/, "").replace(/[^A-Za-z0-9_-]/g, "_")}`
 
 /** The drawing's markup with the token swapped for the mount id. */
 export const mountDiagram = (inner: string, digest: string, shapeId: string): string =>

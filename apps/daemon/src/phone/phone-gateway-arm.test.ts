@@ -29,7 +29,7 @@ import {
   sessionProofMessage,
   type LineAudience,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
-import { phoneAppFromDirectory } from "./phone-app"
+import { PHONE_PAGE_CSP, phoneAppFromDirectory } from "./phone-app"
 import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
 import { SEAL_REFUSED_CODE } from "./sealed-door"
@@ -412,8 +412,11 @@ describe("the gateway arm", () => {
     expect(index.status).toBe(200)
     expect(index.headers.get("content-type")).toBe("text/html; charset=utf-8")
     expect(index.headers.get("cache-control")).toBe("no-store")
+    /* The page carries the policy that keeps a board's drawing off the network (BD-53). */
+    expect(index.headers.get("content-security-policy")).toBe(PHONE_PAGE_CSP)
     expect(await index.text()).toContain("<h1>Tend on a phone</h1>")
     const asset = await arm(base, "/assets/app-1.js")
+    expect(asset.headers.get("content-security-policy")).toBeNull()
     expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
     expect((await arm(base, "/nothing.js")).status).toBe(404)
     expect((await arm(base, "/", { method: "POST" })).status).toBe(405)
