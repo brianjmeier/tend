@@ -638,6 +638,67 @@ describe("RegionView", () => {
     }
   })
 
+  for (const outcome of ["success", "failure"] as const) test(`an earlier arrival-close and ${outcome} cannot close a new queued submit on the same intake`, async () => {
+    const first = Promise.withResolvers<object>()
+    const second = Promise.withResolvers<object>()
+    const dispatched: Array<{ input: object; start: { program: string } | undefined }> = []
+    let land: (() => void) | undefined
+    const client: Parameters<typeof RegionView>[0]["client"] = {
+      fetchViewBundle: () => Promise.resolve(globalsReactSource(
+        `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
+         let count = 0
+         export default (props) => runtime.createElement(ui.RegionIntake,
+           { label: "New chat", submitLabel: "Start", onSubmit: () => props.dispatch("spawn", { count: ++count }) },
+           runtime.createElement("p", null, "fields"))`,
+      )),
+      dispatchAction: async (_contextId, _action, input, start) => {
+        dispatched.push({ input, start })
+        return (input as { count: number }).count === 1 ? first.promise : second.promise
+      },
+      contextPrograms: async () => ({ currentProgram: "pi", programs: [
+        { id: "pi", label: "Pi", state: "ready", available: true },
+        { id: "codex", label: "Codex", state: "installed", available: true },
+        { id: "claude-code", label: "Claude Code", state: "installed", available: true },
+      ] }),
+    }
+    const context = aContext(`reopened-pending-${outcome}`, "fp1", { agent: "pi", agentLabel: "Pi" })
+    function Host() {
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      const [sessions, setSessions] = useState<TendBoardStation["sessions"]>([])
+      land = () => setSessions([aSession("first-arrived", "First")])
+      const current = { ...context, sessions }
+      return (
+        <TendViewProvider runtime={{ context: current, titleId: "region-title-0" }}>
+          <span data-title-actions-for="reopened-pending" ref={setSlot} />
+          <RegionView context={current} client={client} revision={1} titleActions={slot} addsSessions />
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Host />)
+    await waitFor(() => expect(view.getByRole("button", { name: "New chat" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "New chat" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await view.findByRole("menuitemradio", { name: "Codex" }))
+    fireEvent.click(view.getByRole("button", { name: "Start" }))
+    expect(dispatched).toEqual([{ input: { count: 1 }, start: { program: "codex" } }])
+    await act(async () => land?.())
+    expect(view.queryByRole("dialog", { name: "New chat" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "New chat" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
+    fireEvent.click(view.getByRole("button", { name: "Start" }))
+    const queued = view.getByRole("dialog", { name: "New chat" })
+    expect(within(queued).getByRole("button", { name: "Waiting to start…" })).toBeDefined()
+    if (outcome === "success") first.resolve({})
+    else first.reject(new Error("First failed."))
+    await waitFor(() => expect(dispatched).toHaveLength(2))
+    expect(dispatched[1]).toEqual({ input: { count: 2 }, start: { program: "claude-code" } })
+    expect(view.getByRole("dialog", { name: "New chat" })).toBe(queued)
+    expect(within(queued).getByRole("button", { name: "Start…" })).toBeDefined()
+    second.resolve({})
+    await waitFor(() => expect(view.queryByRole("dialog", { name: "New chat" })).toBeNull())
+  })
+
   test("a queued submit that throws synchronously releases the next queued start", async () => {
     let start: ReturnType<typeof useRegionStart>["start"]
     const calls: string[] = []

@@ -620,14 +620,19 @@ export function RegionIntake({
     })
     void answer.then(
       () => {
-        if (submitted.current === controller) submitted.current = null
+        /* Arrival can close this card before its answer; a new submit may
+           already be queued on the same intake. Only the current submit may
+           update that card when the older answer finally settles. */
+        if (submitted.current !== controller) return
+        submitted.current = null
         if (!mounted.current) return
         setPending(false)
         setQueued(false)
         close()
       },
       (failure: unknown) => {
-        if (submitted.current === controller) submitted.current = null
+        if (submitted.current !== controller) return
+        submitted.current = null
         if (!mounted.current) return
         setPending(false)
         setQueued(false)
