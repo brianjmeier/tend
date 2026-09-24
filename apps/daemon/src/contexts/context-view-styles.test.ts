@@ -234,6 +234,25 @@ describe("context-authored view styles", () => {
     expect(viewSheetFault(css)).toBeNull()
   })
 
+  test("a bracketed token whose property part is no CSS name never reaches the sheet: a quote before its first colon compiled to a declaration cut mid-string", async () => {
+    const { contextDirectory } = writeStyleFixture()
+    /* A test beside the Day view (day/undo.test.ts): the scanner read
+       `[moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")]` as an
+       arbitrary property named `moved(WIRE, "14`; Tailwind wrote its value
+       cut inside a quote, and the sheet reader refused the whole build as
+       unbalanced. */
+    writeFileSync(
+      join(contextDirectory, "undo.test.ts"),
+      `const recut = { blocks: [moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")] }`,
+    )
+
+    const { css } = await buildContextViewStyles(contextDirectory)
+
+    expect(css).not.toContain("moved(")
+    expect(css).toContain("margin-top")
+    expect(viewSheetFault(css)).toBeNull()
+  })
+
   test("quoted punctuation remains valid content in arbitrary utilities", async () => {
     const { contextDirectory, viewPath } = writeStyleFixture()
     const classes = String.raw`before:content-[';'] after:content-['{'] [--closing:'}'] [--double:";{}"] [--quote:'\';'] [--escaped:\{]`

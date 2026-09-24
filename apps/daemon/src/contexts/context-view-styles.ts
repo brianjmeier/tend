@@ -151,6 +151,14 @@ const stylesheetCache = new Map<
 
 type CompileStyles = typeof compile
 
+/** A bare `[property:value]` candidate names a CSS property before its
+ *  first colon; one that opens a quote before it (`[moved(WIRE, "14:00")]`
+ *  read out of a test) compiles to a declaration cut mid-string, and the
+ *  reader then refuses the whole sheet. */
+const QUOTE_BEFORE_PROPERTY_COLON = /^\[[^:\]]*["'][^:\]]*:/
+const isMisnamedArbitraryProperty = (token: string): boolean =>
+  QUOTE_BEFORE_PROPERTY_COLON.test(token)
+
 const carriesDeclarationDelimiter = (token: string): boolean => {
   let quote: string | null = null
   let inUrl = false
@@ -197,6 +205,7 @@ export const tailwindCandidatesFrom = (
       if (
         token.length > 0 &&
         !carriesDeclarationDelimiter(token) &&
+        !isMisnamedArbitraryProperty(token) &&
         !candidates.has(token)
       ) {
         candidates.set(token, file)
