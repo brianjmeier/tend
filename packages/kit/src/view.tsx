@@ -596,9 +596,11 @@ export function RegionIntake({
      it is one of the form's rows. */
   const picker =
     start === undefined ? null : (
-      <div className={cx("flex", phone ? "mx-4 h-11 items-center gap-[10px] border-b border-line text-[15px] text-ink" : "flex-col gap-[5px]")}>
+      <div className={cx("flex", phone ? "relative mx-4 h-11 items-center gap-[10px] border-b border-line text-[15px] text-ink" : "flex-col gap-[5px]")}>
         <span className={phone ? "w-24 flex-none text-muted" : "text-meta font-medium text-muted"}>Program</span>
-        <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} />
+        {/* On the phone the menu hangs from the row, not the trigger, so it
+            opens from the row's left edge and stays on the screen. */}
+        <ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} anchored={!phone} />
       </div>
     )
   if (titleActions === undefined || titleActions === null || addsSessions === false) return null

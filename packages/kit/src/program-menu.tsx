@@ -277,6 +277,7 @@ export function ProgramPicker({
   load,
   intervalMs,
   timers,
+  anchored = true,
 }: {
   readonly contextId: string
   /** The station's declared agent — the default. */
@@ -287,6 +288,10 @@ export function ProgramPicker({
   readonly load: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly intervalMs?: number
   readonly timers?: ProgramMenuTimers
+  /** Whether the menu hangs from the trigger (the default) or from the
+   *  nearest positioned ancestor — a phone's form row, so a 300px menu
+   *  opens from the row's left edge rather than off the screen. */
+  readonly anchored?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const container = useRef<HTMLDivElement | null>(null)
@@ -306,7 +311,7 @@ export function ProgramPicker({
   const currentId = value ?? agent
   const face = faceOfRow(availability.rows, currentId)
   return (
-    <div ref={container} className="relative flex shrink-0 items-center" data-start-picker={contextId}>
+    <div ref={container} className={cx("flex shrink-0 items-center", anchored ? "relative" : "static")} data-start-picker={contextId}>
       <ProgramTrigger face={face} open={open} onPress={() => setOpen((held) => !held)} />
       {open ? (
         <ProgramMenu
