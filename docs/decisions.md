@@ -1779,6 +1779,22 @@ rejected. His options:
 3. Accept the residual for general multi-machine setup. The gate then lifts
    with the binding as built, and this amendment records the acceptance.
 
+**2026-09-24 follow-up ruling — Brian chose option 1.** The question above is
+answered: machine-served code stays out of the origin that holds the phone's
+one device key. On a selected machine, the native door serves the trusted app
+shell and assets from the mobile bundle; the machine supplies only canonical
+`/v1/` API data. An authored view bundle is fetched as inert text and runs in
+an opaque sandboxed frame with a bounded action-only bridge, never in the
+key-holding page. The audience-bound proof remains, and per-route origins and
+keys remain rejected.
+
+This resolves the isolation choice, not LD-10's release gate. Automatic
+machine doors remain off until normal enrollment, device-grant sync/revoke,
+Mac-off failover and the remaining authored surfaces are implemented and
+reviewed with signed mobile packages. The D037 direct-browser devbox is still
+the one-install exception recorded above; it is not evidence that general
+machine-served browser code is isolated.
+
 ## D039 — Migration preserves already-missing exited archive transcripts
 
 **Status:** Accepted on 2026-09-02.
