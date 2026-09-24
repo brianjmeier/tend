@@ -1,0 +1,19 @@
+/* The agent's image of the BD-58 board: the daemon's boardToImage and boardToSvg of the harness's own board. */
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { boardToImage } from "../../apps/daemon/src/boards/board-image"
+import { boardToSvg } from "../../packages/boards/src/board-svg"
+import { endsBoard } from "../../tooling/visual/src/ends-fixture"
+const out = process.argv[2]!
+mkdirSync(out, { recursive: true })
+for (const layout of ["desktop", "phone"] as const) {
+  const board = endsBoard(layout)
+  const image = await boardToImage(board)
+  const name = layout === "desktop" ? "agent-image-ends" : "agent-image-ends-phone-layout"
+  writeFileSync(join(out, `${name}.png`), Buffer.from(image.data, "base64"))
+  const svg = boardToSvg(board).svg
+  writeFileSync(join(out, `${name}.svg`), svg)
+  if (layout === "desktop") writeFileSync(join(out, "agent-image-board.json"), JSON.stringify(board, null, 2) + "\n")
+  const count = (re: RegExp) => (svg.match(re) ?? []).length
+  console.log(layout, image.width, image.height, JSON.stringify({ arrow: count(/data-head="arrow"/g), triangle: count(/data-head="triangle"/g), diamond: count(/data-head="diamond"/g), "filled-diamond": count(/data-head="filled-diamond"/g), dashed: count(/stroke-dasharray/g) }))
+}

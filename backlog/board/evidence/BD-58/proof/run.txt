@@ -1,0 +1,77 @@
+harness http://127.0.0.1:35509/ (vite build + preview)
+bd58-ends: BD-58: every head and the dash in light and dark on the desk and the phone, and the Ends control on a selected arrow with a mouse and ⌘Z (desk) and a finger (iPad)
+bd58-ends on desk (1440×1000, mouse)
+  heads drawn, desktop light: {"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7,"dashed":7,"appearance":"light"}
+  ok   the light theme is on
+  ok   every head and the dash drawn (desktop, light)
+  shot heads-desktop-light
+  heads drawn, desktop dark: {"arrow":8,"triangle":8,"diamond":7,"filled-diamond":7,"dashed":7,"appearance":"dark"}
+  ok   the dark theme is on
+  ok   every head and the dash drawn (desktop, dark)
+  shot heads-desktop-dark
+  selected: ["r-arrow"]
+  the control on the bound arrow alone: From end=none · To end=triangle · Dash=false
+  ok   a bound arrow selected alone shows the Ends control, reading none ─ triangle, solid
+  the island on a 1440 px window with the conversation open: {"island":{"left":256,"right":960,"width":704,"height":54},"sheet":{"left":248,"right":968},"inside":true,"keysInPill":true,"wrapped":true}
+  ok   the island and every key stay inside the sheet and the pill (it wraps when its row is wider)
+  shot bound-arrow-alone-ends-control
+  ok   From → Filled diamond draws a filled diamond at from
+  shot from-filled-diamond
+  focus after the pick: From end
+  after ⌘Z on the focused select: {"from":"none","to":"triangle","dash":false}
+  ok   ⌘Z pressed on the focused select undoes the pick
+  shot cmd-z-on-the-select
+  ok   diamond ─ ─ ◆ after the two heads and the dash
+  shot two-heads-dashed
+  ok   the swap exchanges the heads
+  shot swapped
+  after ⌘Z (swap): {"from":"diamond","to":"filled-diamond","dash":true}
+  ok   one ⌘Z takes back the swap, one step
+  after ⌘Z (dash): {"from":"diamond","to":"filled-diamond","dash":false}
+  ok   one ⌘Z takes back the dash, one step
+  after ⌘Z (to): {"from":"diamond","to":"triangle","dash":false}
+  ok   one ⌘Z takes back the to, one step
+  after ⌘Z (from): {"from":"none","to":"triangle","dash":false}
+  ok   one ⌘Z takes back the from, one step
+  shot undone-to-start
+  two lines, none and triangle at to: From end=none · To end=Mixed · Dash=false
+  ok   the control reads Mixed at to
+  shot mixed-selection
+  ok   one choice sets both lines' to end
+  shot both-set-together
+  after one ⌘Z: [{"from":"none","to":"none","dash":false},{"from":"none","to":"triangle","dash":false}]
+  ok   one ⌘Z takes both back
+  shot both-undone
+bd58-ends on ipad-land (1366×1024, touch and pen)
+  pointers tap on the arrow: {"events":2,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  pointers for the tap: {"events":2,"pointerTypes":["touch"],"pressure":{"min":1,"max":1},"tilts":["0/0"],"widestContact":2}
+  selected: ["r-arrow"]
+  ok   a finger's tap selects the bound arrow alone
+  ok   the Ends control shows for it
+  the control's keys under a finger (px): [{"key":"From end","width":123,"height":44},{"key":"Swap ends","width":44,"height":44},{"key":"To end","width":123,"height":44},{"key":"Dash","width":44,"height":44}]
+  ok   every key of the control is at least 44 × 44 px
+  the island on the iPad: {"island":{"left":256,"right":915,"width":659,"height":75},"sheet":{"left":248,"right":923},"inside":true,"keysInPill":true,"wrapped":true}
+  ok   the island and its keys stay inside the sheet and the pill
+  shot ipad-ends-control
+  ok   the finger's picks draw ◆ at from and ◇ at to
+  shot ipad-two-heads
+  ok   a tap on Dash dashes it
+  ok   a tap on ⇄ swaps the heads
+  shot ipad-dashed-swapped
+  ok   a tap on Undo takes back one step ({"from":"filled-diamond","to":"diamond","dash":true})
+  ok   a tap on Undo takes back one step ({"from":"filled-diamond","to":"diamond","dash":false})
+  ok   a tap on Undo takes back one step ({"from":"filled-diamond","to":"triangle","dash":false})
+  ok   a tap on Undo takes back one step ({"from":"none","to":"triangle","dash":false})
+  shot ipad-undone-to-start
+  heads drawn, phone light: {"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7,"dashed":6,"appearance":"light"}
+  ok   the light theme is on
+  ok   every head and the dash drawn (phone, light)
+  shot heads-phone-light
+  heads drawn, phone dark: {"arrow":7,"triangle":8,"diamond":7,"filled-diamond":7,"dashed":6,"appearance":"dark"}
+  ok   the dark theme is on
+  ok   every head and the dash drawn (phone, dark)
+  shot heads-phone-dark
+
+PASS bd58-ends on desk: /home/user/wt-bd58/.cache/board-proof/bd58-ends/desk.webm, 11 screenshots
+PASS bd58-ends on ipad-land: /home/user/wt-bd58/.cache/board-proof/bd58-ends/ipad-land.webm, 6 screenshots
+output: /home/user/wt-bd58/.cache/board-proof/bd58-ends

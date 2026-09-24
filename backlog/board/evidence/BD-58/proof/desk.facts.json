@@ -1,0 +1,95 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "heads drawn, desktop light": {
+      "arrow": 8,
+      "triangle": 8,
+      "diamond": 7,
+      "filled-diamond": 7,
+      "dashed": 7,
+      "appearance": "light"
+    },
+    "heads drawn, desktop dark": {
+      "arrow": 8,
+      "triangle": 8,
+      "diamond": 7,
+      "filled-diamond": 7,
+      "dashed": 7,
+      "appearance": "dark"
+    },
+    "selected": [
+      "r-arrow"
+    ],
+    "the control on the bound arrow alone": "From end=none · To end=triangle · Dash=false",
+    "the island on a 1440 px window with the conversation open": {
+      "island": {
+        "left": 256,
+        "right": 960,
+        "width": 704,
+        "height": 54
+      },
+      "sheet": {
+        "left": 248,
+        "right": 968
+      },
+      "inside": true,
+      "keysInPill": true,
+      "wrapped": true
+    },
+    "focus after the pick": "From end",
+    "after ⌘Z on the focused select": {
+      "from": "none",
+      "to": "triangle",
+      "dash": false
+    },
+    "after ⌘Z (swap)": {
+      "from": "diamond",
+      "to": "filled-diamond",
+      "dash": true
+    },
+    "after ⌘Z (dash)": {
+      "from": "diamond",
+      "to": "filled-diamond",
+      "dash": false
+    },
+    "after ⌘Z (to)": {
+      "from": "diamond",
+      "to": "triangle",
+      "dash": false
+    },
+    "after ⌘Z (from)": {
+      "from": "none",
+      "to": "triangle",
+      "dash": false
+    },
+    "two lines, none and triangle at to": "From end=none · To end=Mixed · Dash=false",
+    "after one ⌘Z": [
+      {
+        "from": "none",
+        "to": "none",
+        "dash": false
+      },
+      {
+        "from": "none",
+        "to": "triangle",
+        "dash": false
+      }
+    ]
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-heads-desktop-light.png",
+    "desk--02-heads-desktop-dark.png",
+    "desk--03-bound-arrow-alone-ends-control.png",
+    "desk--04-from-filled-diamond.png",
+    "desk--05-cmd-z-on-the-select.png",
+    "desk--06-two-heads-dashed.png",
+    "desk--07-swapped.png",
+    "desk--08-undone-to-start.png",
+    "desk--09-mixed-selection.png",
+    "desk--10-both-set-together.png",
+    "desk--11-both-undone.png"
+  ]
+}

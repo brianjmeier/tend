@@ -1,0 +1,54 @@
+spawn: {"id":"sess-e482a3a8-98f2"}
+session sess-e482a3a8-98f2 board b-b1570t
+seed: 200 {}
+stored seeded: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/01-seeded.png
+selected flow: ["From end=none","To end=arrow","Dash=false"]
+island: {"island":[420,1203],"sheet":[248,1259],"inside":true,"keysInPill":true,"wrapped":false}
+shot $SCRATCH/bd58ev/out/dark-1920/02-arrow-selected-ends-control.png
+from=diamond: ["From end=diamond","To end=arrow","Dash=false"]
+stored after from=diamond: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"diamond"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/03-from-diamond-focus-on-select.png
+undo from=diamond with focus on the select (⌘Z, focus on From end): ["From end=none","To end=arrow","Dash=false"]
+stored after undo from=diamond with focus on the select: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/04-cmd-z-on-the-select.png
+from=filled-diamond: ["From end=filled-diamond","To end=arrow","Dash=false"]
+stored after from=filled-diamond: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/05-from-filled-diamond.png
+to=triangle: ["From end=filled-diamond","To end=triangle","Dash=false"]
+stored after to=triangle: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/06-to-triangle.png
+dash: ["From end=filled-diamond","To end=triangle","Dash=true"]
+stored after dash: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle","dash":true},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/07-dashed.png
+swap: ["From end=triangle","To end=filled-diamond","Dash=true"]
+stored after swap: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"triangle","toHead":"filled-diamond","dash":true},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/08-swapped.png
+undo swap (⌘Z, focus on Swap ends): ["From end=filled-diamond","To end=triangle","Dash=true"]
+stored after undo swap: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle","dash":true},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/09-undo-swap.png
+undo dash (⌘Z, focus on Swap ends): ["From end=filled-diamond","To end=triangle","Dash=false"]
+stored after undo dash: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond","toHead":"triangle"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/10-undo-dash.png
+undo to (⌘Z, focus on Swap ends): ["From end=filled-diamond","To end=arrow","Dash=false"]
+stored after undo to: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","fromHead":"filled-diamond"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/11-undo-to.png
+undo from (⌘Z, focus on Swap ends): ["From end=none","To end=arrow","Dash=false"]
+stored after undo from: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/12-undo-from-back-to-start.png
+mixed selection: ["From end=none","To end=Mixed","Dash=false"]
+shot $SCRATCH/bd58ev/out/dark-1920/13-mixed-selection.png
+both to=diamond: ["From end=none","To end=diamond","Dash=false"]
+stored after both to=diamond: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow","toHead":"diamond"},{"id":"note","kind":"line","toHead":"diamond"}]
+shot $SCRATCH/bd58ev/out/dark-1920/14-both-set-together.png
+undo both (⌘Z, focus on BODY): ["From end=none","To end=Mixed","Dash=false"]
+stored after undo both: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/15-undo-both-one-step.png
+bound arrow alone: island true ends ["From end=none","To end=arrow","Dash=false"] fit {"island":[468,1251],"sheet":[248,1259],"inside":true,"keysInPill":true,"wrapped":false}
+shot $SCRATCH/bd58ev/out/dark-1920/16-bound-arrow-alone-ends-control.png
+holds from=diamond: ["From end=diamond","To end=arrow","Dash=false"]
+stored after holds from=diamond: [{"id":"holds","kind":"arrow","fromHead":"diamond"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/17-bound-arrow-diamond.png
+undo holds (⌘Z, focus on BODY): ["From end=none","To end=arrow","Dash=false"]
+stored after undo holds: [{"id":"holds","kind":"arrow"},{"id":"flow","kind":"arrow"},{"id":"note","kind":"line"}]
+shot $SCRATCH/bd58ev/out/dark-1920/18-bound-arrow-undo.png
