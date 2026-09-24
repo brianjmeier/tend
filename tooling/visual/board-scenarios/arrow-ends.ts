@@ -12,8 +12,10 @@
  *  - "then" (a1, intake → rank) picked: it wears a round handle at each end,
  *    the `to` one on rank's left side;
  *  - its `to` handle pressed and walked, pressed all the way: over intake —
- *    the shape its other end holds — no outline; over the bare sheet, none;
- *    over "deliver", exactly one, 2 screen px wide, outside deliver's rim;
+ *    the shape its other end holds — no outline, and "then" is drawn as it
+ *    stands, still ending on rank (the release there is refused and leaves
+ *    it so); over the bare sheet, none; over "deliver", exactly one, 2
+ *    screen px wide, outside deliver's rim;
  *  - released there, "then" ends on deliver's rim; one ⌘Z puts it back on
  *    rank;
  *  - with the Arrow tool, a new arrow drawn from "gate" onto "rank": mid-
@@ -21,8 +23,8 @@
  *    it; ⌘Z takes it back.
  *
  *  Exits non-zero when the handles are missing, an outline is missing,
- *  doubled, the wrong width or on the wrong shape, or an end lands on the
- *  wrong shape. */
+ *  doubled, the wrong width or on the wrong shape, an end is drawn over
+ *  intake anywhere but where it stood, or an end lands on the wrong shape. */
 import { centreOf, near, type Point, type Proof, type Scenario } from "../board-proof/proof"
 
 type Hand = "mouse" | "finger" | "pen"
@@ -157,15 +159,25 @@ const repointThen = async (proof: Proof, hand: Hand): Promise<void> => {
   check(before !== null && near(before.to.x, RANK_LEFT, 1.5), `"then" starts on rank's left side`)
   const legs = [await board.toScreen(INTAKE), await board.toScreen(BARE), await board.toScreen(DELIVER)]
   const readings: (readonly Halo[])[] = []
-  const midway: { ends: Awaited<ReturnType<typeof drawnEnds>> } = { ends: null }
+  const midway: { overIntake: Awaited<ReturnType<typeof drawnEnds>>; ends: Awaited<ReturnType<typeof drawnEnds>> } = { overIntake: null, ends: null }
   const lift = await walk(proof, hand, centreOf(to), legs, async (leg) => {
     readings.push(await halos(proof))
+    if (leg === 0) {
+      midway.overIntake = await drawnEnds(proof, "a1")
+      await shot(`${hand}-then-over-intake`)
+    }
     if (leg !== 2) return
     midway.ends = await drawnEnds(proof, "a1")
     await shot(`${hand}-then-over-deliver`)
   })
   fact(`the outlines as the ${hand} walked "then"'s end over intake, the bare sheet and deliver`, readings)
   check(readings[0]?.length === 0, `${hand}: over intake, which the other end holds, nothing is outlined`)
+  const refused = midway.overIntake
+  fact(`"then"'s ends mid-drag over intake, under the ${hand} (board units)`, refused)
+  check(
+    refused !== null && before !== null && near(refused.from.x, before.from.x, 1.5) && near(refused.from.y, before.from.y, 1.5) && near(refused.to.x, before.to.x, 1.5) && near(refused.to.y, before.to.y, 1.5),
+    `${hand}: over intake (refused) "then" is drawn as it stands, still ending on rank`,
+  )
   check(readings[1]?.length === 0, `${hand}: over the bare sheet nothing is outlined`)
   oneHaloOn(proof, `${hand}: over deliver`, readings[2] ?? [], "deliver", scale, { x: DELIVER.x - DELIVER.rx, y: DELIVER.y - DELIVER.ry, w: DELIVER.rx * 2, h: DELIVER.ry * 2 })
   await lift()
