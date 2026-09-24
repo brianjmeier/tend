@@ -95,6 +95,8 @@ const isEveryTicketDone = (tickets: readonly Ticket[]): boolean => tickets.lengt
 export const isNameDone = (name: BlockName): boolean => (name.kind === "ticket" ? name.isDone : isEveryTicketDone(ticketsOf(name)))
 
 /** The block Brian is in: not done, and now within its span. */
+export const overlaps = (block: Block, from: Instant, to: Instant): boolean => block.start < to && block.end > from
+
 export const isInProgress = (block: Block, now: Instant): boolean => !isNameDone(block.name) && block.start <= now && now < block.end
 
 export type BlockStateWord = "Not started" | "In progress" | "Ended" | "Done"

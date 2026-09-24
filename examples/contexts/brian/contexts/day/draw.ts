@@ -1,6 +1,6 @@
 // draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, the Wrap up band at the Wrap up time — on the rail when its hour fits there, under the rail otherwise, its headline naming the closure list and what the press writes (or, once it ran, what it did), its worded pill with the moon, Skip tonight, Change the time and the report B9 owns behind its ⋯ — and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane and the rail's state arrive with later slices. Imports block, focus, names, presentation, repository, start, undo, wrap-up; types from later, lib/published-items, memory, north, settings, time.
 
-import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, projectChipOf, titleOf, type Block, type BlockName } from "./block"
+import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, overlaps, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import { focusOf, isBackBurner, type FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
 import type { Item, Items } from "./lib/published-items"
@@ -9,11 +9,11 @@ import { latestName, linkOf } from "./names"
 import type { North } from "./north"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
 import { isStarting, startOf, type WorkerStart } from "./start"
-import { NO_CORNER, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp } from "./presentation"
+import { NO_CORNER, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
 import { PAST, type Direction, type Last } from "./undo"
-import { isSkippedOn, isWrappedUpOn, WRAPPED_UP, wrappedUpReasonOf, wrapUpLineOf } from "./wrap-up"
+import { isSkippedOn, isWrappedUpOn, SKIPPED_REASON, WRAPPED_UP, wrappedUpReasonOf, wrapUpLineOf } from "./wrap-up"
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -30,7 +30,6 @@ const edgeOf = (clock: PlanningClock, day: PlanningDay, time: LocalTime): Instan
 /** The rail over a planning day's working hours, two instants; working hours the clocks skip that day are refused with the reason. */
 export const railOf = (clock: PlanningClock, day: PlanningDay, hours: WorkingHours): { start: Instant; end: Instant } => ({ start: edgeOf(clock, day, hours.from), end: edgeOf(clock, day, hours.to) })
 
-const overlaps = (block: Block, from: Instant, to: Instant): boolean => block.start < to && block.end > from
 
 const refusedOn = (last: Last, id: string): boolean => last.isRefused && last.ids.includes(id)
 
@@ -252,8 +251,6 @@ export type Evening = { time: LocalTime; isReportWired: boolean }
 const WRAP_UP_PRESS: DrawnPress = { action: "wrapUp", label: "Wrap up", icon: "moon" }
 const SKIP_TONIGHT: DrawnMenuItem = { label: "Skip tonight", action: "skipTonight" }
 const CHANGE_THE_TIME: DrawnMenuItem = { label: "Change the time", action: "settings" }
-const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." }
-const SKIPPED = "Tonight's Wrap up is already skipped."
 
 const daysWord = (days: number): string => `${days} ${days === 1 ? "day" : "days"}`
 
@@ -289,7 +286,7 @@ const wrapUpDrawn = (state: State, clock: PlanningClock, now: Instant, rail: { s
     state: "resting",
     headline: [...(isSkipped ? ["Skipped tonight"] : []), ...closureWordsOf(state, now), "writes the log", ...(evening.isReportWired ? ["writes tonight's report"] : [])].join(" · "),
     press: WRAP_UP_PRESS,
-    menu: [isSkipped ? { ...SKIP_TONIGHT, reason: SKIPPED } : SKIP_TONIGHT, CHANGE_THE_TIME, OPEN_REPORT],
+    menu: [isSkipped ? { ...SKIP_TONIGHT, reason: SKIPPED_REASON } : SKIP_TONIGHT, CHANGE_THE_TIME, OPEN_REPORT],
   }
 }
 

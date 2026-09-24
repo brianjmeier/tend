@@ -94,11 +94,12 @@ function Matches({ matches, selected, onSelect }: { readonly matches: readonly D
 
 const IN_A_FIELD = "input, textarea, [contenteditable='true'], [contenteditable='']";
 
+const isInAField = (event: KeyboardEvent): boolean => event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
+
 /** The step a key asks for: ⌘Z undo, ⌘⇧Z redo (ctrl off a Mac); none for any other key, or in a field. */
 const historyStepOf = (event: KeyboardEvent): string => {
 	const isHistoryKey = event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.altKey;
-	const isInAField = event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
-	if (!isHistoryKey || isInAField || event.defaultPrevented) return "";
+	if (!isHistoryKey || isInAField(event) || event.defaultPrevented) return "";
 	return event.shiftKey ? "redo" : "undo";
 };
 
@@ -121,8 +122,7 @@ const usePageKeys = (page: { readonly current: HTMLElement | null }, actionOf: (
 /** ⌘⇧W asks for Wrap up (ctrl off a Mac); nothing in a field. */
 const wrapUpKeyOf = (event: KeyboardEvent): string => {
 	const isWrapUpKey = event.key.toLowerCase() === "w" && (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey;
-	const isInAField = event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
-	if (!isWrapUpKey || isInAField || event.defaultPrevented) return "";
+	if (!isWrapUpKey || isInAField(event) || event.defaultPrevented) return "";
 	return "wrapUp";
 };
 
@@ -130,8 +130,7 @@ const wrapUpKeyOf = (event: KeyboardEvent): string => {
 const ROW_KEYS: Readonly<Record<string, string>> = { p: "park", l: "later" };
 
 const rowActionOf = (event: KeyboardEvent): string => {
-	const isInAField = event.target instanceof Element && event.target.closest(IN_A_FIELD) !== null;
-	if (event.metaKey || event.ctrlKey || event.altKey || isInAField || event.defaultPrevented) return "";
+	if (event.metaKey || event.ctrlKey || event.altKey || isInAField(event) || event.defaultPrevented) return "";
 	return ROW_KEYS[event.key.toLowerCase()] ?? "";
 };
 
