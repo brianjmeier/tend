@@ -648,6 +648,7 @@ describe("the home link on the host", () => {
     const gateway = await createPhoneGateway({
     scope: fixtureScope(),
       placement: "relay-only",
+      machineRoute: "b".repeat(26),
       document: {
         load: async () => ({
           enabled: true,
@@ -685,6 +686,9 @@ describe("the home link on the host", () => {
     ).toBe(200)
     expect(saves).toBe(1)
     expect(gateway.status().fingerprint).toMatch(/^[a-z2-7]{32}$/)
+    expect(gateway.status().code).toBeNull()
+    expect(() => gateway.mintCode()).toThrow(/machine.*pairing authority/i)
+    await expect(gateway.pair("AAAA-AAAA", "Unexpected phone")).rejects.toThrow(/machine.*pairing authority/i)
     // Machine authority is a local fact, never inferred from a relay path header.
     for (const headers of [new Headers(), new Headers({ "x-tend-base": `/h/${"a".repeat(26)}` })]) {
       const pairing = await gateway.answerFromAway(new Request("http://home/v1/pair", {

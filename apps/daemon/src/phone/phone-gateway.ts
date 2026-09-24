@@ -976,6 +976,7 @@ export const createPhoneGateway = async (options: {
   }
 
   const pair: PhoneGateway["pair"] = async (typed, name, publicKey) => {
+    if (options.machineRoute !== undefined) throw new Error("A machine is not pairing authority.")
     if (!acceptingAnswers) throw new Error("The phone gateway has stopped.")
     const attempt = code.attempt(typed)
     /* A spent or burnt code is no longer anyone's to look up. */
@@ -1421,7 +1422,7 @@ export const createPhoneGateway = async (options: {
            code either way — the switch is where pairing starts. */
         if (enabled) {
           await startListening()
-          code.mint()
+          if (options.machineRoute === undefined) code.mint()
           link?.connect()
           tellRelayCode()
         }
@@ -1442,7 +1443,7 @@ export const createPhoneGateway = async (options: {
           )
         }
         /* On means pairable: the switch shows a code at once. */
-        code.mint()
+        if (options.machineRoute === undefined) code.mint()
         link?.connect()
         tellRelayCode()
       } else {
@@ -1492,6 +1493,7 @@ export const createPhoneGateway = async (options: {
     status,
     setEnabled,
     mintCode: () => {
+      if (options.machineRoute !== undefined) throw new Error("A machine is not pairing authority.")
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       if (!document.enabled) throw new Error("Turn the phone gateway on first.")
       code.mint()
@@ -1553,7 +1555,7 @@ export const createPhoneGateway = async (options: {
         sealKey = fresh
         fingerprint = await sealFingerprint(crypto.subtle, fresh.publicJwk)
         await closeCarriedDoors()
-        if (document.enabled) code.mint()
+        if (document.enabled && options.machineRoute === undefined) code.mint()
         await restartLink()
         return status()
         } finally { acceptingPipes = true }

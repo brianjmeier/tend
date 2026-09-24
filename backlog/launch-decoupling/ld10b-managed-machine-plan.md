@@ -28,21 +28,20 @@ retires the intent; a lost retirement answer is completed on the next
 adoption. No phone credential or grant is published in this setup.
 
 1. Prove canonical SSH account, runtime prerequisites, empty persistent
-   authority, and a running systemd user manager with linger enabled. The
-   privilege step remains an explicit prerequisite pending Brian's ruling.
+   authority, and a running systemd user manager with linger enabled. Brian
+   chose linger as a one-time host prerequisite: ordinary setup speaks the
+   missing prerequisite and never requests sudo or changes host policy.
 2. Stage and health-check the desired artifact pair under the existing
    provision gate. Prepare the persistent root and inactive user unit, using
    the bounded D037 commands as reviewed primitives rather than invoking its
    CLI or its closed-Mac coordinator.
-3. Create the installation-root machine endpoint intent, idempotently enroll
-   its exact tuple with the relay, and stage the home gateway's current
-   public-key-only device projection. Zero key phones is valid. Never copy a
-   LAN secret.
+3. Keep the persistent service local and inert while Mac phone access is off.
+   Brian ruled that ordinary setup defers relay enrollment until phone access
+   is enabled; a registration-only relay connection is not setup. A prepared
+   private grant verifier is no phone route or credential.
 4. Fence all local use of the transient client, stop its exact process, and
-   migrate the state under the persistent gate. Publish the public projection
-   and relay URL, then publish the private machine endpoint credential last.
-   Start the user service and prove exact artifact/state identity and its
-   sealed phone route. Persist the observed seal pin only after that proof.
+   migrate the state under the persistent gate. Start the user service and
+   prove exact artifact/state identity without opening a phone route.
 5. Forward the persistent socket, create the managed client, and admit
    contexts. If a post-stop step fails, restore the exact transient service
    before returning failure. A failed restore is a combined failure, never a
@@ -75,6 +74,33 @@ reconnect; a Mac-side revoke cannot be described as complete while such a
 machine still accepts the old key. No remote endpoint accepts a grant update
 from a phone or relay carrier. The D037 stopped-target file publisher is not
 a live sync mechanism.
+
+Brian chose a pending-per-machine revoke result. Home commits the revoke and
+advances its revision first; each enrolled machine remains visibly pending
+until its durable exact revision-and-digest acknowledgment removes the key.
+Reconnect catch-up clears that machine's pending result. No offline machine
+may be described as fully revoked. The current transport owns internal
+convergence only; pair/revoke product reporting and its enrolled-machine
+ledger are still to be wired and tested before a phone door opens.
+
+## Pairing and tenant isolation ruling
+
+Brian requires a QR minted by the trusted Tend installation on a Mac or Linux
+PC for every phone pairing. Only that installation root may mint invitations.
+The phone scans into its pinned native home door and creates or keeps its key
+there. Relay pages and enrolled machine doors may neither mint invitations
+nor create phone keys; a typed code routed through the shared relay is not a
+fallback. The current typed launcher and browser pairing paths predate this
+ruling and must be removed or fenced before the automatic door gate opens.
+
+The shared relay can host multiple installations. Before lifting the gate,
+prove that another installation's lookup, machine enrollment, route, nonce,
+grant, cookie, and context bytes cannot be used to pair with, authenticate as,
+or read this installation. Also prove that a peer machine's page or authored
+view cannot reach the one phone signing key to open this home or another
+machine. The current D038 audience proof alone does not give that isolation;
+the accepted trusted-bundle and sandboxed-view design must be implemented and
+proved. See ld10b-security-audit.md for the concrete paths and test matrix.
 
 ## Phone behavior already in this local stack
 
