@@ -56,6 +56,14 @@ const STATE_WORD: Readonly<Record<RequestListRow["state"], string>> = {
 
 export const REFUSE_REASON_LABEL = "Why not, in one line"
 
+/** A ref that files its element under the row's id while it stands. */
+const heldIn =
+  <E extends HTMLElement>(held: Map<string, E>, id: string) =>
+  (element: E | null): void => {
+    if (element === null) held.delete(id)
+    else held.set(id, element)
+  }
+
 /** JSON as it came, two-space indented; anything JSON cannot say reads as
  *  its own name rather than vanishing. */
 export const prettyJson = (value: unknown): string => {
@@ -171,10 +179,7 @@ export function RequestList({
       {rows.map((row) => (
         <section
           key={row.id}
-          ref={(element) => {
-            if (element === null) sections.current.delete(row.id)
-            else sections.current.set(row.id, element)
-          }}
+          ref={heldIn(sections.current, row.id)}
           data-request={row.id}
           data-request-state={row.state}
           tabIndex={-1}
@@ -201,10 +206,7 @@ export function RequestList({
           ) : (
             <div className="mt-2 flex">
               <Press
-                ref={(element) => {
-                  if (element === null) presses.current.delete(row.id)
-                  else presses.current.set(row.id, element)
-                }}
+                ref={heldIn(presses.current, row.id)}
                 kind="quiet"
                 size={touch ? "touch" : "sm"}
                 label={`Refuse ${row.kind} ${row.party}`}

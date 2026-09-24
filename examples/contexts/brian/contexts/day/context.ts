@@ -13,7 +13,7 @@ import { backBurner, bringBack, closedState } from "./focus"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { messageOf, quietly } from "./lib/errors"
-import { afterCarry, carryAsked, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
+import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
 import { FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, type Item, type Items } from "./lib/published-items"
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
@@ -192,23 +192,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   }
   /** What Day asked the publisher, as this pass's props carry it. */
   const askedOf = (pass: RequestPass): ContextRequest[] => pass.ctx.asked.filter((request) => request.to === backlogId && ASKS.includes(request.kind))
-  /* The old queue's carry-over never fails the loop: a file the daemon
-     refuses stays on disk, and the refusal is said once, as it changes. */
-  let carryRefusal: string | null = null
-  /* Answers the pass with what it re-opened among what Day asked, so the same
-     pass never asks again for a block the old queue already asked about. */
-  const carryOld = async (pass: RequestPass): Promise<RequestPass> => {
-    let refusal: string | null
-    let carried = pass
-    try {
-      const done = await carryAsked(pass, legacyQueue(backlogId, legacyRequestsRoot()), ASKS, { answered: true })
-      refusal = done.refusal
-      carried = { ...pass, ctx: afterCarry(pass.ctx, done) }
-    } catch (error) { refusal = messageOf(error) }
-    if (refusal !== null && refusal !== carryRefusal) console.error(`[${dayId}] ${refusal}`)
-    carryRefusal = refusal
-    return carried
-  }
+  /* The old queue's carry-over: the same pass never asks again for a block the old queue already asked about. */
+  const carryOld = carriedEachPass(dayId, () => legacyQueue(backlogId, legacyRequestsRoot()), ASKS)
   /** One tick's hearing: the publisher's answers make the state they made, saved, and each answered request is forgotten — but a file-ticket answer its row has not read yet, which the next press on that row reads back. Answers the requests still to open: every resolving block not asked yet. */
   const heard = (pass: RequestPass): Promise<Opening[]> => inTurn(async () => {
     const mine = askedOf(pass)
@@ -298,7 +283,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         /* What Day asked on the old on-disk queue is re-opened through the
            verb, answered ones included (SDK-08 carry-over); the rest of the
            pass reads it among what Day asked. */
-        const pass = await carryOld({ tend, ctx })
+        const pass: RequestPass = { tend, ctx: await carryOld(tend, ctx) }
         const open = await heard(pass)
         await quietly(hearStarts(pass))
         await listClosures()

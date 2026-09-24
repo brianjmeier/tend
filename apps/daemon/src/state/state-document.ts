@@ -557,7 +557,7 @@ export const sameVisibleContext = (
   serializedVisibleContext(left) === serializedVisibleContext(right)
 
 /** Each context's request counts, in one pass over the document's list. */
-export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, { waiting: number; asked: number }> => {
+export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, WireRequestCounts> => {
   const counts = new Map<string, { waiting: number; asked: number }>()
   const of = (contextId: string) => {
     let entry = counts.get(contextId)
@@ -577,7 +577,7 @@ export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<
  *  way it moves a remote one. */
 export const projectContextWithRequests = (
   context: ContextRecord,
-  counts: ReadonlyMap<string, { waiting: number; asked: number }>,
+  counts: ReadonlyMap<string, WireRequestCounts>,
 ): WireContext => {
   const projected = projectContext(context)
   const requests = counts.get(context.id)

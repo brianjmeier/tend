@@ -20,7 +20,7 @@ const answeredName = (outcome: Outcome<unknown>, words: string): BlockName => {
   return resolved.item === null ? textName(words, false) : nameOfItem(resolved.item, resolved.source)
 }
 
-const standingOf = (asked: Asked) => (block: Block): Standing => {
+const standingOf = (asked: Asked, block: Block): Standing => {
   const words = block.name.kind === "text" ? block.name.line : ""
   const id = requestIdOf(block.id)
   const outcome = asked.get(id)
@@ -31,7 +31,7 @@ const standingOf = (asked: Asked) => (block: Block): Standing => {
 
 /** One tick's asking: the blocks the publisher answered renamed, and a request to open for every resolving block not yet asked. Save the state, then open `open`; the answers read here Day forgets. */
 export const resolvedState = (state: State, asked: Asked): { state: State; open: Opening[] } => {
-  const standing = new Map(state.blocks.filter(isResolving).map((block) => [block.id, standingOf(asked)(block)]))
+  const standing = new Map(state.blocks.filter(isResolving).map((block) => [block.id, standingOf(asked, block)]))
   const blocks = state.blocks.map((block) => {
     const held = standing.get(block.id)
     return held?.state === "answered" ? { ...block, name: held.name } : block

@@ -21,8 +21,7 @@ import { childrenIndexOf } from "../sessions/subagents"
 import { paletteOf, type ModelChoice } from "../sessions/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { sessionState } from "./sidebar-model"
-import { useDismiss } from "./use-dismiss"
-import { focusIsDropped } from "../../../kit/src/use-dismiss"
+import { focusIsDropped, useDismiss } from "./use-dismiss"
 
 /** An authored subtitle, or generic session and machine facts. */
 export const subtitleOf = (context: TendBoardStation, machine: string | undefined): string => {

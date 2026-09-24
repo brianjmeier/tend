@@ -144,6 +144,27 @@ export const carryAsked = async (pass: RequestPass, queue: LegacyQueue, kinds: r
 	return { opened, refusal };
 };
 
+/** A sender's carry-over run on every pass of its loop, answered requests
+ *  included, never failing the pass: a file the daemon refuses stays on
+ *  disk, and the refusal is logged under `name` once, as it changes.
+ *  Answers the pass's props with what it re-opened among what it asked
+ *  (`afterCarry`). */
+export const carriedEachPass = (name: string, queue: () => LegacyQueue, kinds: readonly string[]) => {
+	let said: string | null = null;
+	return async <C extends RequestPass["ctx"]>(tend: RequestPass["tend"], ctx: C): Promise<C> => {
+		let refusal: string | null;
+		let carried = ctx;
+		try {
+			const done = await carryAsked({ tend, ctx }, queue(), kinds, { answered: true });
+			refusal = done.refusal;
+			carried = afterCarry(ctx, done);
+		} catch (error) { refusal = messageOf(error); }
+		if (refusal !== null && refusal !== said) console.error(`[${name}] ${refusal}`);
+		said = refusal;
+		return carried;
+	};
+};
+
 /** The receiver's part: a request of `kinds` the old queue already answered,
  *  once its sender has re-opened it through the verb, is answered through
  *  the verb as the file says, and the file goes. Answers the ids it answered,

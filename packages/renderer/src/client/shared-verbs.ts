@@ -195,7 +195,11 @@ const decodeArchivedBoards = (value: unknown): readonly TendArchivedBoard[] => {
   })
 }
 
-const decodeMessageAuthor = (value: unknown): TendMessageAuthor => {
+const malformedMailbox = (): never => {
+  throw new Error("The daemon answered a malformed mailbox page.")
+}
+
+const decodeMessageAuthor = (value: unknown, malformed: () => never = malformedMailbox): TendMessageAuthor => {
   if (isObject(value)) {
     if (value.kind === "user") return { kind: "user" }
     if (value.kind === "agent" && typeof value.sessionId === "string") {
@@ -205,7 +209,7 @@ const decodeMessageAuthor = (value: unknown): TendMessageAuthor => {
       return { kind: "context", contextId: value.contextId }
     }
   }
-  throw new Error("The daemon answered a malformed mailbox page.")
+  return malformed()
 }
 
 const malformedRequests = (): never => {
@@ -216,10 +220,7 @@ const decodeRequestOutcome = (value: unknown): TendRequestOutcome => {
   if (!isObject(value)) return malformedRequests()
   if (value.state === "pending") return { state: "pending" }
   if (typeof value.at !== "string") return malformedRequests()
-  let by: { by?: TendMessageAuthor } = {}
-  if (Object.hasOwn(value, "by")) {
-    try { by = { by: decodeMessageAuthor(value.by) } } catch { return malformedRequests() }
-  }
+  const by = Object.hasOwn(value, "by") ? { by: decodeMessageAuthor(value.by, malformedRequests) } : {}
   if (value.state === "settled" && Object.hasOwn(value, "result")) return { state: "settled", result: value.result, at: value.at, ...by }
   if (value.state === "refused" && typeof value.refusal === "string") return { state: "refused", refusal: value.refusal, at: value.at, ...by }
   return malformedRequests()
@@ -240,9 +241,7 @@ const decodeRequestList = (value: unknown): readonly TendContextRequest[] => {
     ) {
       return malformedRequests()
     }
-    let from: TendMessageAuthor
-    try { from = decodeMessageAuthor(entry.from) } catch { return malformedRequests() }
-    return { id: entry.id, from, to: entry.to, kind: entry.kind, input: entry.input, openedAt: entry.openedAt, outcome: decodeRequestOutcome(entry.outcome) }
+    return { id: entry.id, from: decodeMessageAuthor(entry.from, malformedRequests), to: entry.to, kind: entry.kind, input: entry.input, openedAt: entry.openedAt, outcome: decodeRequestOutcome(entry.outcome) }
   })
 }
 

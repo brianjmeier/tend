@@ -1,1 +1,1 @@
-export { useDismiss } from "../../../kit/src/use-dismiss"
+export { focusIsDropped, useDismiss } from "../../../kit/src/use-dismiss"
