@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2098,7 +2098,9 @@ const backlogContexts: readonly TendBoardStation[] = [
    day-group is day-cut after Wire the cut was dragged over Close the loop
    (A4): the two stand as one band over both; day-late holds a block that
    runs past the rail's end, and its daemon refuses a move that would carry
-   the hidden edge further off it. `ui=carry:<block>:<px>` over any of them
+   the hidden edge further off it; day-gap is the Sunday Madrid's clocks go
+   forward, its rail seven hours across the shift, and its daemon refuses a
+   move into the hour that does not happen. `ui=carry:<block>:<px>` over any of them
    holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
    its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
    daemon answers shows.
@@ -2210,6 +2212,19 @@ const dayLate = dayScene("10:12", [
   dayMorning.blocks[0]!,
   dayBlock("b-late", "Review the intake rules", "16:00", "18:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
+/* The Sunday the clocks go forward in Madrid (02:00 becomes 03:00): the rail
+   from 01:00 to 09:00 draws seven hours across the shift, as the daemon draws
+   a day the clocks skip an hour of, and a block carried into the hour that
+   does not happen is refused with the daemon's reason. */
+const DAY_GAP_REFUSAL = "02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes."
+const gapAt = (time: string): number => Date.parse(`2026-03-29T${time}:00+02:00`)
+const dayGap: DayDrawLike = {
+  ...dayScene("04:12", [
+    { ...dayBlock("b-early", "Review the intake rules", "03:30", "05:00", { headline: "Not started", menu: [] }), span: { start: gapAt("03:30"), end: gapAt("05:00") } },
+  ], []),
+  zone: "Europe/Madrid",
+  day: { label: "Sun 29 Mar", now: gapAt("04:12"), nowLabel: "04:12", rail: { start: Date.parse("2026-03-29T01:00:00+01:00"), end: gapAt("09:00"), hours: 7 }, hours: ["01:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"] },
+}
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
 const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
@@ -2730,6 +2745,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-group": ready(dayContextsOf(dayGroup), "light", s2Pins),
   "day-group-dark": ready(dayContextsOf(dayGroup), "dark", s2Pins),
   "day-late": ready(dayContextsOf(dayLate), "light", s2Pins),
+  "day-gap": ready(dayContextsOf(dayGap), "light", s2Pins),
+  "day-gap-dark": ready(dayContextsOf(dayGap), "dark", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -2940,6 +2957,15 @@ const stationsClient: FakeTendClientOptions = (() => {
   }
 })()
 
+/* A Day fixture whose daemon answers every arrange with one refusal, so the row's reason shows. */
+const dayRefusing = (refusal: string): FakeTendClientOptions => ({
+  fetchViewBundle: fetchFixtureView,
+  dispatchAction: async (_context: string, action: string) => {
+    if (action === "arrange") throw new Error(refusal)
+    return {}
+  },
+})
+
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workflow-defined": workflowClientOptions,
   "workflow-locked": workflowClientOptions,
@@ -3025,13 +3051,10 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   /* Day's client: the view; a dispatch answers so a press settles. */
   ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark"].map((name) => [name, { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) }])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
-  "day-late": {
-    fetchViewBundle: fetchFixtureView,
-    dispatchAction: async (_context: string, action: string) => {
-      if (action === "arrange") throw new Error(DAY_LATE_REFUSAL)
-      return {}
-    },
-  },
+  "day-late": dayRefusing(DAY_LATE_REFUSAL),
+  /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */
+  "day-gap": dayRefusing(DAY_GAP_REFUSAL),
+  "day-gap-dark": dayRefusing(DAY_GAP_REFUSAL),
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

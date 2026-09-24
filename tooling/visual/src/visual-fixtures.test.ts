@@ -352,6 +352,17 @@ describe("the Day scenes", () => {
     expect(await dispatch("day", "refresh", {})).toEqual({})
   })
 
+  test("day-gap is the Sunday the clocks go forward in Madrid: the rail draws seven hours across the shift, and its daemon refuses a move into the hour that does not happen", async () => {
+    const draw = dayOf("day-gap") as unknown as { day: { label: string; hours: string[] }; zone: string; blocks: { id: string; spanLabel: string }[] }
+    expect(draw.zone).toBe("Europe/Madrid")
+    expect(draw.day.label).toBe("Sun 29 Mar")
+    expect(draw.day.hours).toEqual(["01:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"])
+    expect(draw.blocks.map((block) => [block.id, block.spanLabel])).toContainEqual(["b-early", "03:30 – 05:00"])
+    const dispatch = getVisualClientOptions("day-gap")!.dispatchAction!
+    await expect(dispatch("day", "arrange", { id: "b-early", start: 0, end: 1 })).rejects.toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
+    expect(getVisualState("day-gap-dark").settings?.appearance).toBe("dark")
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])
