@@ -488,6 +488,19 @@ describe("the Day scenes", () => {
     expect(getVisualClientOptions("day-wrap-skipped")?.fetchViewBundle).toBeDefined()
   })
 
+  test("A2a: day-proposed stands a worker's proposed north under Tend's with the ticket it suggests; day-proposed-filing after File the ticket; day-proposed-agreed after ✓", () => {
+    type Proposal = { id: string; scope: { name: string }; line: string; facts: string; ticket: { title: string; word: string }; press: { action: string; icon: string }; menu: { label: string; reason?: string }[] }
+    const proposals = (name: string) => (dayOf(name) as unknown as { proposals: Proposal[] }).proposals
+    expect(proposals("day")).toEqual([])
+    expect(proposals("day-proposed")).toMatchObject([{ id: "p-loop", scope: { name: "Tend" }, facts: "proposed 10:40 · Close the loop", ticket: { title: "Answer what came back from the intake review", word: "suggested" }, press: { action: "agreeProposal", icon: "check" } }])
+    expect(proposals("day-proposed")[0]!.menu.map((item) => item.label)).toEqual(["Edit", "File the ticket", "Dismiss"])
+    expect(proposals("day-proposed-filing")[0]).toMatchObject({ ticket: { word: "filing…" }, menu: [{ label: "Edit" }, { label: "File the ticket", reason: "The ticket is being filed." }, { label: "Dismiss" }] })
+    expect(proposals("day-proposed-agreed")).toEqual([])
+    expect(dayOf("day-proposed-agreed").norths).toMatchObject([{ line: proposals("day-proposed")[0]!.line, agreedLabel: "agreed 10:45", revision: 2 }])
+    expect(getVisualState("day-proposed-dark").settings?.appearance).toBe("dark")
+    expect(getVisualClientOptions("day-proposed-agreed")?.fetchViewBundle).toBeDefined()
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

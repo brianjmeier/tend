@@ -424,18 +424,21 @@ if (carryVerb in CARRIED_BY_UI) {
   window.setTimeout(() => pick(0), 200)
 }
 /* `ui=more:<row>` presses the ⋯ on the Day page's block or row of Later
-   or Workers-lane block by its id (A5, A8), so the menu behind it stands
-   open for the camera;
+   or Workers-lane block or proposed north by its id (A5, A8, A2a), so the
+   menu behind it stands open for the camera;
+   `ui=edit-proposal:<id>` presses Edit behind a proposed north's ⋯, so its
+   line stands open in place (A2a);
    `ui=more:header` presses Day's own ⋯ in the header (A6),
    `ui=more:wrap-up` the Wrap up band's ⋯ (A9), `ui=more:doubled` the AFK
    band's ⋯ (A13), and
    `ui=day-settings` presses Settings behind it, so the sheet stands open. */
 const DAY_MORES: Readonly<Record<string, string>> = { header: 'button[aria-label="More on Day"]', "wrap-up": '[data-wrap-up] button[aria-label="More"]', doubled: '[data-doubled] button[aria-label="More"]' }
 const isDaySettings = ui === "day-settings"
-if (ui.startsWith("more:") || isDaySettings) {
-  const row = isDaySettings ? "header" : ui.slice("more:".length)
+const isProposalEdit = ui.startsWith("edit-proposal:")
+if (ui.startsWith("more:") || isDaySettings || isProposalEdit) {
+  const row = isDaySettings ? "header" : ui.slice(ui.indexOf(":") + 1)
   const open = (attempt: number) => {
-    const more = document.querySelector<HTMLButtonElement>(DAY_MORES[row] ?? `[data-later-row="${row}"] button[aria-label="More"], [data-block="${row}"] button[aria-label="More"], [data-worker="${row}"] button[aria-label="More"]`)
+    const more = document.querySelector<HTMLButtonElement>(DAY_MORES[row] ?? `[data-later-row="${row}"] button[aria-label="More"], [data-block="${row}"] button[aria-label="More"], [data-worker="${row}"] button[aria-label="More"], [data-proposal="${row}"] button[aria-label="More"]`)
     if (more === null) {
       if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
       return
@@ -443,6 +446,7 @@ if (ui.startsWith("more:") || isDaySettings) {
     const box = more.getBoundingClientRect()
     more.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.bottom }))
     if (isDaySettings) window.setTimeout(() => document.querySelector<HTMLElement>('[role="menuitem"]')?.click(), 100)
+    if (isProposalEdit) window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Edit")?.click(), 100)
   }
   window.setTimeout(() => open(0), 200)
 }

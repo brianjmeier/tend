@@ -7,6 +7,7 @@ import { NO_ITEMS, type Items } from "./lib/published-items"
 import type { LaterRow } from "./later"
 import { lineOf, refersTo, refersToNorth } from "./log"
 import { EMPTY_STATE, type State } from "./memory"
+import type { NorthProposal } from "./proposal"
 import { repositoriesOf } from "./lib/managed-repositories"
 import type { DayRepositories } from "./repository"
 import { planningClockOf } from "./time"
@@ -100,12 +101,12 @@ describe("the day as the daemon draws it", () => {
 
   describe("a north a worker proposed (A2a)", () => {
     const tend = { kind: "project" as const, id: "p-tend", name: "Tend" }
-    const proposal = { id: "p-1", scope: tend, line: "Tidy notes into the intake flow.", proposedBy: "s-notes", block: "b-loop", at: utc("2026-09-21T13:40:00Z"), ticket: { title: "", filing: "suggested" as const, note: "" } }
-    const AGREE = { action: "agreeProposal", label: "Agree", icon: "check" }
+    const proposal: NorthProposal = { id: "p-1", scope: tend, line: "Tidy notes into the intake flow.", proposedBy: "s-notes", block: "b-loop", at: utc("2026-09-21T13:40:00Z"), ticket: { title: "", filing: "suggested", note: "" } }
+    const AGREE = { action: "agreeProposal", label: "Agree", icon: "check" as const }
     const EDIT = { label: "Edit", action: "editProposal" }
     const DISMISS = { label: "Dismiss", action: "dismissProposal", danger: true }
     const FILE = { label: "File the ticket", action: "fileProposalTicket" }
-    const drawnOf = (over: Partial<typeof proposal> = {}) => dayDrawOf({ ...state, proposals: [{ ...proposal, ...over }] }, clock, HOURS, NOW, NO_ITEMS, REPOS).proposals
+    const drawnOf = (over: Partial<NorthProposal> = {}) => dayDrawOf({ ...state, proposals: [{ ...proposal, ...over }] }, clock, HOURS, NOW, NO_ITEMS, REPOS).proposals
 
     test("stands under the norths: its scope, its line, when it came and from which block, ✓ to agree, Edit and Dismiss behind ⋯", () => {
       expect(drawnOf()).toEqual([{ id: "p-1", scope: tend, line: "Tidy notes into the intake flow.", facts: "proposed 10:40 · Close the loop", ticket: { title: "", word: "", tone: "none" }, press: AGREE, menu: [EDIT, DISMISS] }])
