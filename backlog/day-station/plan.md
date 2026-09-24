@@ -46,7 +46,7 @@ Six things an engineer must hold before the stories make sense:
 5. **Determinism is a control point.** Timers, routing, ordering, eligibility, the access check and the ledger are `if`s. Only wording and judgement (the double's reach, the report's sentences, the north proposal) are a model's.
 6. **Day and its doubles run on dev-brian**, on the same daemon and disk as Workers. Google OAuth lives there. The Mac only draws the page.
 
-**Reports** are a fourth thing: a sweep of every running agent (through the projections Day already reads) plus cycle/project state, written as a plain recap with proposed Linear changes that apply on one press. They fire at Wrap up, at 08:00 local, before standup, and on demand, and live as entries in Log.
+**Reports** are a fourth thing: a sweep of every running agent (through the projections Day already reads) plus cycle/project state as Backlog publishes it, written as a plain recap with proposed ticket changes that apply on one press — through Backlog, never by Day writing a tracker (ruling 0, 2026-09-23). They fire at Wrap up, at 08:00 local, before standup, and on demand, and live as entries in Log.
 
 ---
 
@@ -62,7 +62,7 @@ Every story: `As Brian, I want …, so that …` · acceptance checklist · slic
 
 **A1. Two lanes over an hour rail**
 As Brian, I want the day drawn as my lane and the workers' lane over one hour rail with a now-line, so that I read the day at a glance in the grammar every other station uses.
-- [ ] Header: title `Day`, one crumb line of facts (`Mon 21 Sep · 10:12 · Google Calendar · Linear · THE · 2 workers · 1 needs you`), the AFK rail, header `↻` and header `⋯`. No hero, no tagline.
+- [ ] Header: title `Day`, one crumb line of facts (`Mon 21 Sep · 10:12 · Google Calendar · Linear · THE · 2 workers · 1 needs you`), the AFK rail, header `↻` and header `⋯`. No hero, no tagline. **Ruled 2026-09-23:** each source in the crumb is the label its publisher supplies (`Linear · THE` is Backlog's label for its tracker, data Day prints and never spells); Day's code names no tracker.
 - [ ] Hour rail from the working-hours setting; the now-line crosses both lanes; both lanes share the now-line and nothing else.
 - [ ] Lane headers in the eyebrow voice with counts kept apart: `You 2` · `Workers 5 · 1 needs you · 1 outside · 1 back-burner`.
 - [ ] My lane positions blocks on the clock; the workers' lane stacks in start order and each row shows its own `11:00 – 13:00`.
@@ -85,7 +85,13 @@ As Brian, I want one north line per scope under the title that I can edit in pla
 
 **A3. Cut a block by hand**
 As Brian, I want to cut a block with `+` or a drag on empty time and give it only a name, so that Plan from Later is the quick path and not the only door.
-- [ ] `+` on my lane, or a drag across empty time, cuts a block where I drop it; it asks for nothing but a name: a Linear ticket (mono id), a Linear project (chip `Project · Linear`, tickets nested with their own dots and ids, headline counts them `1 of 3 tickets done`), or a line of text.
+- [ ] `+` on my lane, or a drag across empty time, cuts a block where I drop it; it asks for nothing but a name: a ticket (its display key in mono), a project (chip `Project · <source>`, tickets nested with their own dots and keys, headline counts them `1 of 3 tickets done`), or a line of text — tickets and projects as Backlog publishes them (below).
+- [ ] **Ruled 2026-09-23 (0 — the point): Day is not coupled to Linear at all.** Day's code, types, store, tests and strings carry no Linear knowledge: no `Linear` word, no ticket-id pattern, no Linear field names, no hard-coded `Project · Linear`. Linear is Backlog's business; if Backlog were backed by another tracker tomorrow, Day would not change. Whatever Day shows about a source (a chip's source word, the crumb's `Linear · THE`) comes from the data Backlog publishes. A test in `contexts/day/decoupled.test.ts` fails if `linear` appears in any file Day owns, or a key-dash-digits pattern in its code.
+- [ ] **Ruled 2026-09-23 (1):** Backlog publishes a source-agnostic projection on its own tick through `lib/private-state` (`stateRoot`) + `lib/durable-file` (`lib/published-items.ts`, `$XDG_STATE_HOME/tend/backlog/items.json`), stamped with when Backlog last read its source so Day tells stale from empty: items of kind `ticket` | `project`, each with an opaque id, a display key (Backlog chooses: a ticket's own id; a project none), a title, done or not (Backlog maps its source's states), a project's tickets, and the `source` label (Backlog's source name, `Linear · THE`). Bounded: 500 items, 100 tickets a project, a title one line of 200. Backlog owns every mapping into it (`backlog/published.ts`); a project's tickets are the ones Backlog's own read holds.
+- [ ] **Ruled 2026-09-23 (2):** as Brian types in the one name field, the published items that match list under it (display key + title; a project wears `Project · <source>` from the data), ⌘K-style: ↑↓ moves, ↵ picks; ↵ on his own words with nothing selected makes a text block. Matching is deterministic code (`contexts/day/names.ts`): an exact key, then keys that start with the words, then titles that do, then titles whose words do, the published order within each; every typed word must stand in the key or title. A click on a match only selects it. The north draft's name for a scope of kind `project` lists the published projects the same way; ↵ on one takes its name and id.
+- [ ] **Ruled 2026-09-23 (3):** Day never interprets a typed string. A text block whose words matched nothing published is sent once to Backlog as a durable `resolve-name` request (`lib/requests`, id `resolve-<block id>`, settled on Backlog's tick — Backlog decides with its own source whether the words name one of its items: a project's name, a ticket's id or title, exactly one, in any case). If Backlog answers with an item, the block becomes that item on a later tick; otherwise it stays text for good. Words that matched an item Brian chose not to pick stay text and are never sent.
+- [ ] **Ruled 2026-09-23 (4):** block state words are `Not started`, `In progress`, `Ended`, `Done` (a ticket Backlog publishes as done, or a project whose tickets all are, is `Done`). The `+` default (1 hour at the first free quarter-hour from now) stays.
+- [ ] A block named by an item wears the item's latest words from the projection on every draw (title, tickets, done); a projection older than half an hour still counts, and the crumb then prints the label with its age (`Linear · THE 42m old`, after the calendar's `calendar 42m old`).
 - [ ] A block owns a start and an end. There is no budget field anywhere; headlines do not repeat the end (`ends 11:30`, `78m left`, `20m left` are all gone — the row already shows the span).
 - [ ] The block's second line is `State · fact · fact` with the decider's reason after the dot when there is one.
 - [ ] An empty span in my lane may draw as a dashed block with one press, `Pull from Backlog`.
@@ -110,7 +116,7 @@ As Brian, I want ⌘Z to walk back every cut, move and resize I have made today,
 As Brian, I want a worker to be able to propose or change its own north and suggest the ticket for it, so that a pivot is a normal act rather than something only I or the planner can do.
 - [ ] A worker with no north (a block cut as text) notices, asks me the questions it needs, suggests creating a ticket, and proposes a goal — that sequence lives in the worker brief, not in Day's code.
 - [ ] A proposed north is exactly the planner's shape: it lands as a proposal, I agree or edit, and the record keeps `revision`, `history` and **who proposed it**.
-- [ ] Creating the ticket is a Linear write, so it waits for a press (the rule: anything whose cost lands outside Tend).
+- [ ] Creating the ticket is a write to Backlog's tracker (through Backlog's own verb, never Day's), so it waits for a press (the rule: anything whose cost lands outside Tend).
 - [ ] While doubled, a proposed goal is product-shaped: the double **holds** it rather than approving in my name, so a pivot always reaches me.
 - Must not break: the north is never written by an agent directly — only proposed.
 
@@ -124,7 +130,8 @@ As Brian, I want to drag a block to move it and drag its edge to resize it, and 
 
 **A5. Later and Park**
 As Brian, I want a Later plate under the timeline that holds what is on my radar but not today, so that leftovers and parked ideas do not become today's obligations or vanish.
-- [ ] `Later N` plate; a row is a project (with `2 of 6`), a ticket, or a parked idea stamped with its time; ⋯ on an idea files a ticket in Linear.
+- [ ] `Later N` plate; a row is a project (with `2 of 6`), a ticket, or a parked idea stamped with its time; ⋯ on an idea files a ticket through Backlog (a durable request; which tracker is Backlog's business — ruling 0, 2026-09-23).
+- [ ] **Ruled 2026-09-23:** a Later row's ticket or project is an item Backlog publishes (A3's projection), named, keyed, counted and marked done from that data alone; Day holds no tracker field and no id pattern.
 - [ ] Row lead press **Plan** (into today: cuts a block with an end where it fits, asks whether to start a worker); ⋯ holds `Park · Open the ticket · Drop`.
 - [ ] `Later` in a block's ⋯ (and key `L`) moves it out of today; **Park** (key `P`) on an in-progress block parks it to Later stamped.
 - [ ] Later never holds running work; a running block that leaves focus is back-burner (A8), not Later.
@@ -308,9 +315,9 @@ As Brian, I want a proposal each morning of a north per scope and which Later it
 - Must not break: authority — a re-aimed scope is never a fact agents wake up to.
 
 **B9. Reports: the sweep, the recap, the board**
-As Brian, I want a report that sweeps every running agent and proposes the Linear changes that would make the board true, so that I know everything going on and my tickets stay current.
-- [ ] A report reads every running agent through the projections (what each is doing, landed, blocked, back from review, back-burner and for how long) plus cycle/project state from Linear.
-- [ ] Output: one recap in plain sentences (what moved, what is open and why, what needs me) + a list of proposed Linear changes (statuses, closes, estimates, comments). **Apply** lands the list together after I edit it; nothing is written by itself.
+As Brian, I want a report that sweeps every running agent and proposes the ticket changes that would make the board true, so that I know everything going on and my tickets stay current.
+- [ ] A report reads every running agent through the projections (what each is doing, landed, blocked, back from review, back-burner and for how long) plus cycle/project state as Backlog publishes it (ruling 0, 2026-09-23: Day reads no tracker).
+- [ ] Output: one recap in plain sentences (what moved, what is open and why, what needs me) + a list of proposed ticket changes (statuses, closes, estimates, comments). **Apply** lands the list together after I edit it, handed to Backlog, which writes its tracker; nothing is written by itself. The exact door (a request kind Backlog settles) is settled when B9 is built.
 - [ ] Triggers: Wrap up · 08:00 local · before standup (C7) · on demand (header ⋯ / a press). The first three run alone. The 08:00 run rewrites the evening draft with the night's changes; if Day is opened before 08:00 and the run has not happened, opening runs it — one refresh per planning day.
 - [ ] Lives as an openable entry in Log in the same sequence as the calls it summarises; `Open last night's report` in header ⋯ and the Wrap up ⋯.
 - [ ] The chat is one press away: opening it lands in the sweep's session in the desk with the same sweep in front — nothing re-run, nothing re-asked.
@@ -534,7 +541,7 @@ Screen → control pressed → next screen. A dashed return (`⇢`) changed noth
 **F6. A report and the board**
 1. Wrap up band 16:00 `2 to close · 1 on the back burner, 3 days · writes the log · writes tonight's report` → **Wrap up** (or the timer) → leftovers to Later, merged/finished to Log, the sweep runs → Log gains `16:00 report`.
 2. 08:00 local next day (or Day opened earlier) → the sweep re-runs and rewrites the draft → Log `08:00 report`; the morning cut (F1) starts from it.
-3. Log → **Open** → the report entry → **Open** in place → recap paragraph + `Proposed changes N` list (status moves, closes, estimates, comments) each editable/removable → **Apply** → Linear written together; Log `applied 4 changes`. Nothing applied without the press.
+3. Log → **Open** → the report entry → **Open** in place → recap paragraph + `Proposed changes N` list (status moves, closes, estimates, comments) each editable/removable → **Apply** → handed to Backlog together, which writes its tracker; Log `applied 4 changes`. Nothing applied without the press.
 4. Header ⋯ → **Open last night's report** → same entry. Header ⋯ / a press → on-demand sweep → a new entry.
 5. Report entry → **Open the chat** → the sweep's session in the desk, the same tool call readable as prose; a wrong line argued there improves the next one.
 
@@ -542,7 +549,7 @@ Screen → control pressed → next screen. A dashed return (`⇢`) changed noth
 1. Calendar sync lists `Stand Up 2/4 Week 1` → the regex marks it a standup → the sweep runs ahead of it.
 2a. Nothing to ask → corner strip `standup in 10m · 3 landed · 1 blocked on review · board is current` → read on the way in; press nothing; it drains.
 2b. Something to ask → the strip carries the questions (`what do you want to highlight?`) → answer in a sentence in the strip → recorded on the report.
-3. Strip → **Open** → the sweep's session with the same sweep; nothing re-run. The report entry sits in Log like the others; its proposed Linear changes apply as in F6.
+3. Strip → **Open** → the sweep's session with the same sweep; nothing re-run. The report entry sits in Log like the others; its proposed ticket changes apply as in F6.
 
 ---
 
@@ -557,7 +564,7 @@ Screen → control pressed → next screen. A dashed return (`⇢`) changed noth
 - Determinism is a control point: timers, routing, ordering, eligibility, access, the ledger, the cut's inputs and the report's inputs are `if`s; a model writes words and judges reach.
 - No agent on the page. Day is a decided render.
 - Agents never learn where Brian is: no presence, no calendar, no zone, no other scope's north in any agent's context. AFK changes who hears a question, nothing else.
-- Anything whose cost lands outside Tend waits for a press: a meeting move, a Linear change. Everything inside Tend acts and says what it did.
+- Anything whose cost lands outside Tend waits for a press: a meeting move, a change to a tracker (made by Backlog). Everything inside Tend acts and says what it did.
 - Tool calls Day's agents make are read by a human in the transcript: inputs and outputs are skimmable prose, never JSON.
 - Day never reaches into another station's life: Retire the block stops managing; killing is Workers' act on Workers' page.
 - Destructive acts carry a word that says what they do; no `Remove`.
@@ -574,7 +581,7 @@ Screen → control pressed → next screen. A dashed return (`⇢`) changed noth
 - **outside** — a session another station started, drawn but not managed; **Adopt** makes it Day's.
 - **in review** — work that left the worker and waits on a review; attention only when the review is Brian's. **merged** — a settled block, announced once.
 - **needs you** — a worker waiting on Brian for any reason; amber; counted in the tree.
-- **north** — one line per scope the day answers to; on disk; revisioned. **block** — a start and an end with a name; no budget. **Later** — on the radar, not today, not running. **Log** — the record; opens into every day. **Catch up** — the pending slice of the record, reviewed with Stands/Change/Answer. **report** — a sweep of every running agent with proposed Linear changes.
+- **north** — one line per scope the day answers to; on disk; revisioned. **block** — a start and an end with a name; no budget. **Later** — on the radar, not today, not running. **Log** — the record; opens into every day. **Catch up** — the pending slice of the record, reviewed with Stands/Change/Answer. **report** — a sweep of every running agent with proposed ticket changes.
 - **reach** — `local · shared · product · architecture`, the double's judgement and the Catch up sort key.
 - **grant** — the daemon-owned authority record a double acts under. **claim** — one signal, taken once, settled once.
 - State words capitalised where they stand as a state (`Answered · …`), lowercase inside a sentence and beside a title.
@@ -606,6 +613,7 @@ Verified at HEAD of this worktree, 2026-09-23.
 | T8 | Kit: hour rail, time band, a `Suggestion` whose expiry differs from its dismissal | `packages/kit/src/overlays.tsx:808-822` — one `onDismiss` for ttl, ✕ and the press |
 | T9 | A station-declared attention count, or Day drawing its own rows | `packages/renderer/src/shell/sidebar-model.ts:499-500` (`needsYouOf`) |
 | T10 | A daemon-wide timezone setting, read by every station | none exists — `settingsOf` is per-context (`packages/tend/src/settings.ts:92-95`, `:172-174`); needs a ticket before slice 2's timers are trustworthy |
+| T12 | **Ruled 2026-09-23 (0–3):** Backlog's published items and its `resolve-name` settlement — Day's only view of any tracker | `examples/contexts/brian/lib/published-items.ts` (shape, bounds, `items.json` under Backlog's state root, `RESOLVE_NAME`); `contexts/backlog/published.ts` (Backlog's mapping and its resolve rule), wired into Backlog's loop in `contexts/backlog/context.ts`; Day reads it through `DaySeams.names` (`contexts/day/context.ts`) and asks through `contexts/day/resolving.ts` |
 | T11 | A `state=day` harness fixture, so the seven flows can be shot | in this repo, with a worked template: a build entry in `tooling/visual/fixture-views.ts:33-38` (as `brian-backlog` is built), then a `dayDraw` beside `backlogDraw` at `tooling/visual/src/visual-fixtures.ts:2062-2109` (~50 hand-built lines) |
 
 **Risks carried from the design**
@@ -632,7 +640,7 @@ All ten were put to Brian one at a time; none is guessed at. The stories above c
 | 2 | A text block's worker has no north | **Pivots are first-class.** A worker may propose or change its goal with his approval; a northless one notices, asks, suggests a ticket and proposes a goal (A2a). |
 | 3 | Undo | **A full undo stack with a position** (undo and redo), daemon-held, bounded by height (200) rather than by the day; one press is one entry; a calendar un-write takes the ordinary outbound path and asks first (A3a). |
 | 4 | `in review`, and the word for a rejected review | **`in review` means waiting on someone else**; a PR that came back wears **`changes asked`** in amber and is attention (B4). |
-| 5 | Approving N proposed changes | **A ghost day** drawn over the real one, `Take the re-cut` to accept, `⋯` on a ghost to drop one (B6a). Linear lists stay lists in their Log entry. |
+| 5 | Approving N proposed changes | **A ghost day** drawn over the real one, `Take the re-cut` to accept, `⋯` on a ghost to drop one (B6a). Proposed ticket changes stay lists in their Log entry. |
 | 6 | The going-away note | **Dropped.** No field, no prompt. The north is the only standing channel, which is what A2a keeps current. |
 | 7 | The rest trigger | **`resting` or `dialog-waiting`**, and both read the transcript before deciding (B1, D6). |
 | 8 | The projection | **A thin lifecycle projection** — publish what `WorkerSummary` already computes plus four fields (B1) — with meaning coming from **a scoped transcript verb** (B1a) and **a fan-out of fast subagents** (B1b). |
@@ -680,3 +688,4 @@ An adversarial pass on 2026-09-23 read every citation against the branch. The co
 5. ~~**Day's own sessions pollute Day's counts.**~~ **Ruled: account for it.** Doubles and sweep subagents are spawned by Day (`sessions.spawn`), not through Workers' delegate request, so they never enter Workers' **roster** — but they are sessions, and any count Day derives from the session tree sees them. The rule: **a lane count counts only sessions Day did not spawn.** `WorkerSummary.supervisor` / `root` (`worker-projection.ts:33-35`) is the filter; Day's own children are counted separately, and only as `N doubles working`.
 6. ~~**The double's north.**~~ **Dissolved by the model ruling.** A double is **the worker's counterpart**: it is spawned **with the worker's scope**, so it reads **the same north from the same place** the worker does — north lives on disk per scope, and the double is handed that scope rather than owning one. Nothing is injected, `day.read` keeps its rule, and no double is stamped to a block. *Verify the north-on-disk scoping against the code before building — the whole model rests on it.*
 7. ~~**The harness.**~~ **Answered, and it was my error, not a gap:** an earlier draft said the fixtures live in `ai-sharing`. They do not. `tooling/visual/fixture-views.ts:33-38` builds Brian's own views from `examples/contexts/brian/contexts/<id>/tend.view.tsx` — that is how `brian-workers` and `brian-backlog` exist — so a station under `examples/` needs no ai-sharing checkout to be screenshotted. What remains is ordinary work with a template beside it, and it now sits in the dependency table as **T11** rather than here.
+8. **Ruled 2026-09-23: Day is not coupled to Linear at all** (A3 rulings 0–4). What used to read Linear in this plan now reads Backlog's published items (A3), asks Backlog through `resolve-name`, or hands a change to Backlog (A5, B9); the crumb's and the chips' source words are Backlog's `source` label. Built in A3b. Left open, for Brian: (a) the chip reads `Project · Linear · THE`, because the one label Backlog supplies is its source name — the design drew `Project · Linear`, and a shorter chip word would need a second label from Backlog; (b) a stale projection is marked in the crumb past 30 minutes as `<label> 42m old`, borrowed from the calendar's C2 wording — undrawn; (c) a project's tickets are the ones Backlog's own filtered read holds (open, mine or this cycle), so a project's `N of M done` counts only those — reading every ticket of a project would cost Backlog more reads of its tracker.
