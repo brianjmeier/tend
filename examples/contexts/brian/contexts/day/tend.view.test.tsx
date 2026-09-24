@@ -46,11 +46,17 @@ const draw: DayDrawLike = {
     { scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 2 },
     { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror Day once Brian says.", agreedLabel: "agreed Sun 20 Sep", revision: 1 },
   ],
-  sources: ["Linear · THE"],
+  sources: ["Tracker · ONE"],
+  names: [
+    { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", lead: "Project · Tracker · ONE" },
+    { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", lead: "ONE-10" },
+    { kind: "ticket", id: "t-11", key: "ONE-11", title: "Decode the board stream", lead: "ONE-11" },
+    { kind: "project", id: "p-intake", key: "", title: "Backlog intake", lead: "Project · Tracker · ONE" },
+  ],
   afk: "off",
   blocks: [
     block("b-day", "Bring the Day station to life", "2026-09-21T12:00:00Z", "2026-09-21T14:30:00Z", "09:00 – 11:30", {
-      state: "working", headline: "In progress · 1 of 3 tickets done", chips: ["Project · Linear"],
+      state: "working", headline: "In progress · 1 of 3 tickets done", chips: ["Project · Tracker · ONE"],
       press: { action: "park", label: "Park", icon: "square" }, menu: [{ label: "Later", action: "later" }, { label: "Drop", action: "drop", danger: true }],
       children: [{ id: "THE-4401", title: "Agree on the smallest useful scope", state: "settled", word: "", age: "" }, { id: "THE-4402", title: "Prototype the focus-group view", state: "working", word: "", age: "" }],
     }),
@@ -116,7 +122,7 @@ describe("the header", () => {
 
   test("the shell reads the crumb as the subtitle and Refresh in the ⋯", () => {
     expect(present).toBe(presentDay)
-    expect(present({ draw, sessions: [] }).subtitle).toBe("Mon 21 Sep · 10:12 · Linear · THE · 5 workers · 1 needs you")
+    expect(present({ draw, sessions: [] }).subtitle).toBe("Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you")
   })
 })
 
@@ -239,6 +245,28 @@ describe("+ adds the first north for a scope", () => {
     }
     expect(dispatched).toEqual([])
     expect(view.container.querySelector("[data-north-draft]")).not.toBeNull()
+  })
+
+  test("a project's name lists the published projects that match under it; ↓ ↵ takes the project's name and id, and ↵ again agrees", () => {
+    const { view, dispatched } = open({ ...draw, norths: [] })
+    fireEvent.input(fieldOf(view, "The scope's name"), { target: { value: "in" } })
+    const listed = () => qa(view, "[data-north-draft] [data-match]").map((row) => row.querySelector("[data-match-title]")?.textContent)
+    expect(listed()).toEqual(["Backlog intake", "Bring the Day station to life"])
+    fireEvent.keyDown(fieldOf(view, "The scope's name"), { key: "ArrowDown" })
+    fireEvent.keyDown(fieldOf(view, "The scope's name"), { key: "Enter" })
+    expect([fieldOf(view, "The scope's name").value, fieldOf(view, "The scope's id").value]).toEqual(["Backlog intake", "p-intake"])
+    expect(view.container.querySelector("[data-north-draft] [data-matches]")).toBeNull()
+    expect(dispatched).toEqual([])
+    fireEvent.input(fieldOf(view, "The north"), { target: { value: "Intake that holds." } })
+    fireEvent.keyDown(fieldOf(view, "The north"), { key: "Enter" })
+    expect(dispatched).toEqual([{ action: "agreeNorth", input: { scope: { kind: "project", id: "p-intake", name: "Backlog intake" }, line: "Intake that holds.", steer: [] } }])
+  })
+
+  test("a repo or a station lists nothing under its name: only projects are published", () => {
+    const { view } = open(draw)
+    fireEvent.click([...q(view, "[data-north-draft]").querySelectorAll('[role="radio"]')].find((radio) => radio.textContent === "repo") as HTMLElement)
+    fireEvent.input(fieldOf(view, "The scope's name"), { target: { value: "in" } })
+    expect(view.container.querySelector("[data-north-draft] [data-matches]")).toBeNull()
   })
 
   test("esc abandons it", () => {
@@ -368,13 +396,61 @@ describe("cutting a block by hand", () => {
     expect(view.queryAllByRole("dialog")).toHaveLength(0)
   })
 
-  test("↵ cuts the block with its name where it was drafted", () => {
+  const matchesOf = (view: ReturnType<typeof render>): string[][] => qa(view, "[data-draft] [data-match]").map((row) => [row.querySelector("[data-match-lead]")?.textContent ?? "", row.querySelector("[data-match-title]")?.textContent ?? "", row.getAttribute("aria-selected") ?? ""])
+
+  test("↵ with nothing selected cuts the block with his own words, where it was drafted", () => {
     const { view, dispatched } = mount(draw)
     fireEvent.click(plusOf(view))
-    fireEvent.input(fieldOf(view), { target: { value: "THE-4410" } })
+    fireEvent.input(fieldOf(view), { target: { value: "ONE-10" } })
     fireEvent.keyDown(fieldOf(view), { key: "Enter" })
-    expect(dispatched).toEqual([{ action: "cut", input: { start: HALF_PAST_ELEVEN, end: HALF_PAST_ELEVEN + 3_600_000, name: "THE-4410" } }])
+    expect(dispatched).toEqual([{ action: "cut", input: { start: HALF_PAST_ELEVEN, end: HALF_PAST_ELEVEN + 3_600_000, name: "ONE-10" } }])
     expect(view.container.querySelector("[data-draft]")).toBeNull()
+  })
+
+  test("as he types, the published items that match list under the name: the key and the title, a project led by what it was published as; nothing typed lists nothing", () => {
+    const { view } = mount(draw)
+    fireEvent.click(plusOf(view))
+    expect(view.container.querySelector("[data-draft] [data-matches]")).toBeNull()
+    fireEvent.input(fieldOf(view), { target: { value: "d" } })
+    expect(q(view, "[data-draft] [data-matches]").getAttribute("role")).toBe("listbox")
+    expect(matchesOf(view)).toEqual([
+      ["ONE-11", "Decode the board stream", "false"],
+      ["Project · Tracker · ONE", "Bring the Day station to life", "false"],
+      ["ONE-10", "Wire the day cut", "false"],
+    ])
+    fireEvent.input(fieldOf(view), { target: { value: "nothing like it" } })
+    expect(view.container.querySelector("[data-draft] [data-matches]")).toBeNull()
+  })
+
+  test("↓ and ↑ move through the matches and back to his own words; ↵ cuts the block named by the one selected", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(plusOf(view))
+    fireEvent.input(fieldOf(view), { target: { value: "day" } })
+    fireEvent.keyDown(fieldOf(view), { key: "ArrowDown" })
+    fireEvent.keyDown(fieldOf(view), { key: "ArrowDown" })
+    expect(matchesOf(view).map(([, , selected]) => selected)).toEqual(["false", "true"])
+    fireEvent.keyDown(fieldOf(view), { key: "ArrowDown" })
+    fireEvent.keyDown(fieldOf(view), { key: "ArrowUp" })
+    fireEvent.keyDown(fieldOf(view), { key: "ArrowUp" })
+    fireEvent.keyDown(fieldOf(view), { key: "ArrowUp" })
+    expect(matchesOf(view).map(([, , selected]) => selected)).toEqual(["false", "false"])
+    fireEvent.keyDown(fieldOf(view), { key: "ArrowDown" })
+    fireEvent.keyDown(fieldOf(view), { key: "Enter" })
+    expect(dispatched).toEqual([{ action: "cut", input: { start: HALF_PAST_ELEVEN, end: HALF_PAST_ELEVEN + 3_600_000, name: "day", item: { kind: "project", id: "p-day" } } }])
+    expect(view.container.querySelector("[data-draft]")).toBeNull()
+  })
+
+  test("a click on a match only selects it, and the name keeps its focus; typing again lets it go", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(plusOf(view))
+    fireEvent.input(fieldOf(view), { target: { value: "wire" } })
+    const row = q(view, "[data-draft] [data-match]")
+    expect(fireEvent.mouseDown(row)).toBe(false)
+    fireEvent.click(row)
+    expect(matchesOf(view)).toEqual([["ONE-10", "Wire the day cut", "true"]])
+    expect(dispatched).toEqual([])
+    fireEvent.input(fieldOf(view), { target: { value: "wire the" } })
+    expect(matchesOf(view)).toEqual([["ONE-10", "Wire the day cut", "false"]])
   })
 
   test("↵ with no name cuts nothing; esc, or leaving the field, takes the draft away", () => {

@@ -19,7 +19,7 @@ afterEach(async () => {
 
 const withBlock: State = {
   ...EMPTY_STATE,
-  blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop" }, start: Date.parse("2026-09-23T17:00:00Z"), end: Date.parse("2026-09-23T18:30:00Z"), reason: "" }],
+  blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: Date.parse("2026-09-23T17:00:00Z"), end: Date.parse("2026-09-23T18:30:00Z"), reason: "" }],
 }
 
 test("a Day that has never saved reads an empty day", async () => {

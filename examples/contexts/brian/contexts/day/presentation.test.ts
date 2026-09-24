@@ -31,6 +31,7 @@ const draw: DayDrawLike = {
   zone: "America/Argentina/Buenos_Aires",
   norths: [],
   sources: [],
+  names: [],
   afk: "off",
   blocks: [],
   workers: [intake, decoder, review, readPath],
@@ -76,7 +77,7 @@ describe("the lane headers count workers, not blocks, and keep the counts apart"
 
 describe("the header's crumb line", () => {
   test("date · time · the sources · N workers · N needs you", () => {
-    expect(crumbOf({ ...draw, sources: ["Google Calendar", "Linear · THE"] }).crumb).toBe("Mon 21 Sep · 10:12 · Google Calendar · Linear · THE · 5 workers · 1 needs you")
+    expect(crumbOf({ ...draw, sources: ["Google Calendar", "Tracker · ONE"] }).crumb).toBe("Mon 21 Sep · 10:12 · Google Calendar · Tracker · ONE · 5 workers · 1 needs you")
   })
 
   test("with nothing to say about workers the crumb stops at the sources", () => {

@@ -5,8 +5,10 @@ import { join } from "node:path"
 
 import type { Tend } from "tend"
 
-import type { Block, BlockName } from "./block"
-import { createDayContext, type DayDraw, type DaySeams } from "./context"
+import type { Block } from "./block"
+import { createDayContext, type DayDraw, type DayNames, type DaySeams } from "./context"
+import { NO_ITEMS, RESOLVE_NAME, type Items } from "./lib/published-items"
+import { requests } from "./lib/requests"
 import { EMPTY_STATE } from "./memory"
 import { agreeNorth } from "./north"
 import { createDayStore } from "./store"
@@ -15,6 +17,9 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { DAY_SETTINGS, daySettingsOf } from "./settings"
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, {})
+
+/** What another station published, and its inbox, both on a private root: nothing here reaches the machine's own state. */
+const namesOf = async (items: Items = NO_ITEMS): Promise<DayNames> => ({ read: async () => items, inbox: requests("backlog", { root: await mkdtemp(join(tmpdir(), "day-requests-")) }) })
 
 test("Day stands as a station of its own that declares the zone it keeps time in", () => {
   const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS)
@@ -35,8 +40,8 @@ const props = { machine: "m", id: "day", title: "Day", sessions: [] }
 test("every half minute the loop draws the day from the store: the rail in the zone, today's blocks on it", async () => {
   const root = await mkdtemp(join(tmpdir(), "day-station-"))
   const path = join(root, "day.json")
-  await createDayStore(path).save({ ...EMPTY_STATE, blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop" }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "" }] })
-  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z") })
+  await createDayStore(path).save({ ...EMPTY_STATE, blocks: [{ id: "b1", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "" }] })
+  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
   expect(station.loop?.every).toBe("30s")
   await station.loop!.run(tendOf(draws), props)
@@ -47,7 +52,7 @@ test("every half minute the loop draws the day from the store: the rail in the z
 })
 
 test("Refresh is Brian's press and draws the day again at once", async () => {
-  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json") }, { now: () => utc("2026-09-21T13:12:00Z") })
+  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json") }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
   expect(station.actions?.refresh).toMatchObject({ access: "user", title: "Refresh day" })
   await station.actions!.refresh!.run(tendOf(draws), {} as never, { ...props, caller: { kind: "user" } })
@@ -58,7 +63,7 @@ describe("✎ agrees a north", () => {
   const TEND = { kind: "project" as const, id: "p-tend", name: "Tend" }
   const stationAt = async (at: string) => {
     const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
-    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc(at) })
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc(at), names: await namesOf() })
     return { station, path }
   }
   const user = { ...props, caller: { kind: "user" as const } }
@@ -104,59 +109,140 @@ describe("✎ agrees a north", () => {
   })
 })
 
+const PUBLISHED: Items = {
+  source: "Tracker · ONE",
+  publishedAt: utc("2026-09-21T13:10:00Z"),
+  items: [
+    { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }] },
+    { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false },
+  ],
+}
+
 describe("a block cut by hand", () => {
-  const PROJECT: BlockName = { kind: "project", id: "p-day", name: "Bring the Day station to life", tickets: [{ id: "THE-4401", title: "Agree on the smallest useful scope", isDone: true }, { id: "THE-4402", title: "Prototype the focus-group view", isDone: false }] }
   const user = { ...props, caller: { kind: "user" as const } }
   const stationWith = async (seams: DaySeams = {}) => {
     const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
     const written: Block[] = []
+    const names = await namesOf(PUBLISHED)
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-cut",
       calendar: { blockCut: async (block) => { written.push(block) } },
+      names,
       ...seams,
     })
-    return { station, path, written }
+    return { station, path, written, names }
   }
   const THIRTEEN = utc("2026-09-21T16:00:00Z")
   const FIFTEEN = utc("2026-09-21T18:00:00Z")
 
-  test("cutting is Brian's press, and asks for nothing but where and a name", async () => {
+  test("cutting is Brian's press, and asks for nothing but where and a name — his words, or the item he picked from the matches", async () => {
     const { station } = await stationWith()
     expect(station.actions?.cut).toMatchObject({ access: "user", title: "Cut a block" })
-    expect(Object.keys(station.actions!.cut!.input)).toEqual(["start", "end", "name"])
+    expect(Object.keys(station.actions!.cut!.input)).toEqual(["start", "end", "name", "item"])
   })
 
-  test("a line of text cuts a block where it was dropped: on disk, in the log, handed to the calendar's seam, drawn at once", async () => {
+  test("words that match nothing published cut a text block where it was dropped, to be resolved: on disk, in the log, handed to the calendar's seam, drawn at once", async () => {
     const { station, path, written } = await stationWith()
     const draws: DayDraw[] = []
     expect(await station.actions!.cut!.run(tendOf(draws), { start: THIRTEEN, end: FIFTEEN, name: "  Close the loop " } as never, user)).toEqual({ id: "b-cut" })
-    const block: Block = { id: "b-cut", name: { kind: "text", line: "Close the loop" }, start: THIRTEEN, end: FIFTEEN, reason: "" }
+    const block: Block = { id: "b-cut", name: { kind: "text", line: "Close the loop", isResolving: true }, start: THIRTEEN, end: FIFTEEN, reason: "" }
     const stored = await createDayStore(path).load()
     expect(stored.blocks).toEqual([block])
     expect(stored.log).toEqual([{ at: utc("2026-09-21T13:12:00Z"), what: "block cut · Close the loop · 13:00 – 15:00" }])
     expect(written).toEqual([block])
-    expect(draws.at(-1)!.blocks).toMatchObject([{ id: "b-cut", title: "Close the loop", spanLabel: "13:00 – 15:00", headline: "Not begun" }])
+    expect(draws.at(-1)!.blocks).toMatchObject([{ id: "b-cut", title: "Close the loop", spanLabel: "13:00 – 15:00", headline: "Not started" }])
   })
 
-  test("a Linear ticket's id cuts a ticket's block", async () => {
+  test("words that match an item Brian did not pick stay his own words: a text block, never sent to be resolved", async () => {
     const { station, path } = await stationWith()
-    await station.actions!.cut!.run(tendOf([]), { start: THIRTEEN, end: FIFTEEN, name: "THE-4410" } as never, user)
-    expect((await createDayStore(path).load()).blocks[0]!.name).toEqual({ kind: "ticket", id: "THE-4410", title: "" })
+    await station.actions!.cut!.run(tendOf([]), { start: THIRTEEN, end: FIFTEEN, name: "wire" } as never, user)
+    expect((await createDayStore(path).load()).blocks[0]!.name).toEqual({ kind: "text", line: "wire", isResolving: false })
   })
 
-  test("a name Linear knows is read through the one seam: a project's block carries its tickets", async () => {
-    const { station } = await stationWith({ names: async (name) => (name === "Bring the Day station to life" ? PROJECT : { kind: "text", line: name }) })
+  test("a picked ticket cuts that ticket's block, wearing the key its source prints", async () => {
+    const { station, path } = await stationWith()
     const draws: DayDraw[] = []
-    await station.actions!.cut!.run(tendOf(draws), { start: THIRTEEN, end: FIFTEEN, name: "Bring the Day station to life" } as never, user)
-    expect(draws.at(-1)!.blocks[0]).toMatchObject({ chips: ["Project · Linear"], headline: "Not begun · 1 of 2 tickets done", children: [{ id: "THE-4401" }, { id: "THE-4402" }] })
+    await station.actions!.cut!.run(tendOf(draws), { start: THIRTEEN, end: FIFTEEN, name: "wire", item: { kind: "ticket", id: "t-10" } } as never, user)
+    expect((await createDayStore(path).load()).blocks[0]!.name).toEqual({ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false })
+    expect(draws.at(-1)!.blocks[0]).toMatchObject({ title: "Wire the day cut", chips: ["ONE-10"] })
   })
 
-  test("no name, or a block that ends before it starts, is refused with the reason and nothing is written", async () => {
+  test("a picked project's block carries its tickets and wears Project · the source's label", async () => {
+    const { station } = await stationWith()
+    const draws: DayDraw[] = []
+    await station.actions!.cut!.run(tendOf(draws), { start: THIRTEEN, end: FIFTEEN, name: "day", item: { kind: "project", id: "p-day" } } as never, user)
+    expect(draws.at(-1)!.blocks[0]).toMatchObject({ chips: ["Project · Tracker · ONE"], headline: "Not started · 1 of 2 tickets done", children: [{ id: "ONE-1" }, { id: "ONE-2" }] })
+  })
+
+  test("no name, a block that ends before it starts, or a pick no longer published is refused with the reason and nothing is written", async () => {
     const { station, path, written } = await stationWith()
     await expect(station.actions!.cut!.run(tendOf([]), { start: THIRTEEN, end: FIFTEEN, name: "  " } as never, user)).rejects.toThrow("A block's name is one line of at most 200 characters")
     await expect(station.actions!.cut!.run(tendOf([]), { start: FIFTEEN, end: THIRTEEN, name: "Close the loop" } as never, user)).rejects.toThrow("A block ends after it starts.")
+    await expect(station.actions!.cut!.run(tendOf([]), { start: THIRTEEN, end: FIFTEEN, name: "gone", item: { kind: "ticket", id: "t-99" } } as never, user)).rejects.toThrow("What was picked is no longer among the items Day names a block by")
     expect(await createDayStore(path).load()).toEqual(EMPTY_STATE)
     expect(written).toEqual([])
+  })
+
+  test("the loop draws the source by the label it published, and every item ready for the name field", async () => {
+    const { station } = await stationWith()
+    const draws: DayDraw[] = []
+    await station.loop!.run(tendOf(draws), props)
+    expect(draws[0]!.sources).toEqual(["Tracker · ONE"])
+    expect(draws[0]!.names.map((name) => name.lead)).toEqual(["Project · Tracker · ONE", "ONE-10"])
+  })
+})
+
+describe("a text block whose words matched nothing is asked of the publisher once", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const cutText = async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const names = await namesOf(PUBLISHED)
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names })
+    await station.actions!.cut!.run(tendOf([]), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "ONE-77" } as never, user)
+    const tick = async () => {
+      const draws: DayDraw[] = []
+      await station.loop!.run(tendOf(draws), props)
+      return draws.at(-1)!
+    }
+    return { station, path, names, tick }
+  }
+
+  test("the tick opens one durable resolve-name request in the publisher's inbox with the words as typed; a tick after it opens no second", async () => {
+    const { names, tick } = await cutText()
+    await tick()
+    await tick()
+    expect(names.inbox.pending(RESOLVE_NAME).map((request) => [request.id, request.from, request.input])).toEqual([["resolve-b-cut", "day", { words: "ONE-77" }]])
+  })
+
+  test("an answer naming an item makes the block that item on a later tick, and the request is forgotten", async () => {
+    const { path, names, tick } = await cutText()
+    await tick()
+    names.inbox.settle("resolve-b-cut", { result: { item: { kind: "ticket", id: "t-77", key: "ONE-77", title: "Name the block", isDone: false }, source: "Tracker · ONE" } })
+    const drawn = await tick()
+    expect((await createDayStore(path).load()).blocks[0]!.name).toEqual({ kind: "ticket", id: "t-77", key: "ONE-77", title: "Name the block", isDone: false })
+    expect(drawn.blocks[0]).toMatchObject({ title: "Name the block", chips: ["ONE-77"] })
+    expect(names.inbox.status("resolve-b-cut")).toBeNull()
+  })
+
+  test("an answer naming nothing, or a refusal, leaves the block text for good: the request is forgotten and never opened again", async () => {
+    for (const answer of [{ result: { item: null, source: "Tracker · ONE" } }, { refusal: "No." }]) {
+      const { path, names, tick } = await cutText()
+      await tick()
+      names.inbox.settle("resolve-b-cut", answer)
+      await tick()
+      await tick()
+      expect((await createDayStore(path).load()).blocks[0]!.name).toEqual({ kind: "text", line: "ONE-77", isResolving: false })
+      expect(names.inbox.status("resolve-b-cut")).toBeNull()
+    }
+  })
+
+  test("a text block Brian kept as his own words over a match is never asked", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    const names = await namesOf(PUBLISHED)
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names })
+    await station.actions!.cut!.run(tendOf([]), { start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), name: "wire" } as never, user)
+    await station.loop!.run(tendOf([]), props)
+    expect(names.inbox.pending(RESOLVE_NAME)).toEqual([])
   })
 })

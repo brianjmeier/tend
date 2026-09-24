@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type MenuEntry, Press, RAIL_HOUR_PX, Refusal, type RegionProps, RegionActions, Row, type RowProps, Segmented, TimeBand, useControls } from "tend/kit";
 
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, NO_SPAN, onTheRail, type Span, underThePointer } from "./cutting";
+import { matchesOf, type Pick } from "./names";
 import { workersLaneOf } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
+import { AFK_MODES, crumbOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name before ↵ hands it to the daemon. The daemon decides every word; this file is kit pieces over the draw. */
+/* The PAGE: the norths under the title with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail and ↻; the legend closes the page. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. The daemon decides every word; this file is kit pieces over the draw. */
 
 const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -34,6 +35,42 @@ const keysOf = (enter: () => void, escape: () => void) => (event: ReactKeyboardE
 	}
 };
 
+const NONE = -1;
+const MOVES: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
+
+/** Where ↑ or ↓ leaves the selection: down to the last match at most, up past the first back to his own words. */
+const movedOf = (key: string, selected: number, count: number): number => Math.min(Math.max(selected + (MOVES[key] ?? 0), NONE), count - 1);
+
+const isMove = (key: string): boolean => key in MOVES;
+
+/** A press on a match leaves the field its focus: a click only selects. */
+const keepFieldFocus = (event: { preventDefault: () => void }) => event.preventDefault();
+
+/** The published items that match what is typed, listed under the field ⌘K-style: what leads each (its key, or what a project was published as) and its title. */
+function Matches({ matches, selected, onSelect }: { readonly matches: readonly DrawnName[]; readonly selected: number; readonly onSelect: (index: number) => void }) {
+	if (matches.length === 0) return null;
+	return (
+		<div role="listbox" aria-label="Matches" data-matches="" className="border-t border-line py-1">
+			{matches.map((match, index) => (
+				<div
+					key={`${match.kind}:${match.id}`}
+					role="option"
+					data-match=""
+					aria-selected={index === selected}
+					className={cx("flex h-7 cursor-default items-center gap-2 px-[10px]", index === selected ? "bg-selected" : "hover:bg-hover")}
+					onMouseDown={keepFieldFocus}
+					onClick={() => onSelect(index)}
+				>
+					<span data-match-lead="" className="shrink-0 font-mono text-fact text-muted">{match.lead}</span>
+					<span data-match-title="" className="min-w-0 truncate text-row-title text-ink">{match.title}</span>
+				</div>
+			))}
+		</div>
+	);
+}
+
+const pickOf = (match: DrawnName): Pick => ({ kind: match.kind, id: match.id });
+
 /** The eyebrow, its count in mono, the facts apart. */
 function LaneHead({ lane, word, counts, verbs }: { readonly lane: string; readonly word: string; readonly counts: readonly string[]; readonly verbs?: ReactNode }) {
 	const [count, ...facts] = counts;
@@ -47,11 +84,22 @@ function LaneHead({ lane, word, counts, verbs }: { readonly lane: string; readon
 	);
 }
 
-/** The block being cut: its span on the rail and the one field it asks for, its name. ↵ cuts it; ↵ with no name does nothing; esc or leaving the field takes it away. */
-function Draft({ span, label, onCut, onCancel }: { readonly span: Span; readonly label: string; readonly onCut: (name: string) => void; readonly onCancel: () => void }) {
+type Cut = (name: string, item: { readonly item?: Pick }) => void;
+
+/** The block being cut: its span on the rail and the one field it asks for, its name, with what matches it listed under. ↵ cuts it by the match selected, else by his words; ↵ with no name does nothing; esc or leaving the field takes it away. */
+function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; readonly label: string; readonly names: readonly DrawnName[]; readonly onCut: Cut; readonly onCancel: () => void }) {
 	const [name, setName] = useState("");
+	const [selected, setSelected] = useState(NONE);
+	const matches = matchesOf(names, name);
+	const words = name.trim();
+	const enter = () => {
+		const picked = matches[selected];
+		if (picked !== undefined) onCut(words, { item: pickOf(picked) });
+		else if (words !== "") onCut(words, {});
+	};
+	const keys = keysOf(enter, onCancel);
 	return (
-		<TimeBand span={span} data-draft="" className="z-20 border-line-strong">
+		<TimeBand span={span} data-draft="" className="z-20 min-h-fit border-line-strong">
 			<div className="flex min-h-7 items-center gap-2 px-[10px] py-1">
 				<span data-span="" className="shrink-0 font-mono text-fact text-muted">{label}</span>
 				<input
@@ -60,13 +108,19 @@ function Draft({ span, label, onCut, onCancel }: { readonly span: Span; readonly
 					placeholder="A ticket, a project or a line of text"
 					className={cx(FIELD, "flex-1 font-medium")}
 					value={name}
-					onInput={(event) => setName((event.target as HTMLInputElement).value)}
-					onKeyDownCapture={keysOf(() => {
-						if (name.trim() !== "") onCut(name.trim());
-					}, onCancel)}
+					onInput={(event) => {
+						setName((event.target as HTMLInputElement).value);
+						setSelected(NONE);
+					}}
+					onKeyDownCapture={(event) => {
+						if (!isMove(event.key)) return keys(event);
+						event.preventDefault();
+						setSelected(movedOf(event.key, selected, matches.length));
+					}}
 					onBlur={onCancel}
 				/>
 			</div>
+			<Matches matches={matches} selected={selected} onSelect={setSelected} />
 		</TimeBand>
 	);
 }
@@ -112,38 +166,61 @@ function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly c
 	);
 }
 
-type Adding = { readonly kind: ScopeKind; readonly name: string; readonly id: string; readonly line: string };
+/** The north being written; `isPicked` once its name and id were taken from a published project. */
+type Adding = { readonly kind: ScopeKind; readonly name: string; readonly id: string; readonly line: string; readonly isPicked: boolean };
 type Written = { readonly scope: Scope; readonly line: string };
 
-const EMPTY_NORTH: Adding = { kind: "project", name: "", id: "", line: "" };
+const EMPTY_NORTH: Adding = { kind: "project", name: "", id: "", line: "", isPicked: false };
+const isProject = (name: DrawnName): boolean => name.kind === "project";
 const KIND_OPTIONS = SCOPE_KINDS.map((kind) => ({ value: kind, label: kind }));
 
-/** The first north for a scope, drawn as an empty north line in place: the scope's kind, its name and id, then the line. ↵ agrees it when all three are written; esc or leaving the line abandons it. */
-function NorthDraft({ onAgree, onAbandon }: { readonly onAgree: (written: Written) => void; readonly onAbandon: () => void }) {
+/** The first north for a scope, drawn as an empty north line in place: the scope's kind, its name and id, then the line. A project's name lists the published projects that match under it; ↑↓ ↵ takes one's name and id. ↵ agrees the north when all three are written; esc or leaving the line abandons it. */
+function NorthDraft({ names, onAgree, onAbandon }: { readonly names: readonly DrawnName[]; readonly onAgree: (written: Written) => void; readonly onAbandon: () => void }) {
 	const [adding, setAdding] = useState<Adding>(EMPTY_NORTH);
+	const [selected, setSelected] = useState(NONE);
 	const written: Written = { scope: { kind: adding.kind, id: adding.id.trim(), name: adding.name.trim() }, line: adding.line.trim() };
 	const isWritten = written.scope.name !== "" && written.scope.id !== "" && written.line !== "";
+	const isNamingAProject = adding.kind === "project" && !adding.isPicked;
+	const matches = isNamingAProject ? matchesOf(names.filter(isProject), adding.name) : [];
 	const field = (key: "name" | "id" | "line") => ({
 		value: adding[key],
-		onInput: (event: { readonly target: EventTarget }) => setAdding({ ...adding, [key]: (event.target as HTMLInputElement).value }),
+		onInput: (event: { readonly target: EventTarget }) => {
+			setAdding({ ...adding, [key]: (event.target as HTMLInputElement).value, isPicked: key === "line" && adding.isPicked });
+			setSelected(NONE);
+		},
 	});
+	const take = (project: DrawnName) => {
+		setAdding({ ...adding, name: project.title, id: project.id, isPicked: true });
+		setSelected(NONE);
+	};
+	const keys = keysOf(() => {
+		const picked = matches[selected];
+		if (picked !== undefined) take(picked);
+		else if (isWritten) onAgree(written);
+	}, onAbandon);
 	return (
 		<div
 			data-north-draft=""
 			className="border-b border-line px-[10px] py-[6px]"
-			onKeyDownCapture={keysOf(() => {
-				if (isWritten) onAgree(written);
-			}, onAbandon)}
+			onKeyDownCapture={(event) => {
+				if (!isMove(event.key) || matches.length === 0) return keys(event);
+				event.preventDefault();
+				setSelected(movedOf(event.key, selected, matches.length));
+			}}
 			onBlur={(event) => {
 				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onAbandon();
 			}}
 		>
 			<div className="flex min-h-7 flex-wrap items-center gap-[10px]">
 				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">North</span>
-				<Segmented label="The scope's kind" value={adding.kind} options={KIND_OPTIONS} onChange={(kind) => setAdding({ ...adding, kind })} />
+				<Segmented label="The scope's kind" value={adding.kind} options={KIND_OPTIONS} onChange={(kind) => {
+					setAdding({ ...adding, kind });
+					setSelected(NONE);
+				}} />
 				<input aria-label="The scope's name" autoFocus placeholder="Its name" className={cx(FIELD, "w-40 font-medium")} {...field("name")} />
 				<input aria-label="The scope's id" placeholder="its id" className={cx(FIELD, "w-40 font-mono text-fact")} {...field("id")} />
 			</div>
+			<Matches matches={matches} selected={selected} onSelect={setSelected} />
 			<div className="flex min-h-7 items-center">
 				<input aria-label="The north" placeholder="What the day is for, in one line" className={cx(FIELD, "flex-1 font-medium")} {...field("line")} />
 			</div>
@@ -152,7 +229,7 @@ function NorthDraft({ onAgree, onAbandon }: { readonly onAgree: (written: Writte
 }
 
 /** The foot of the norths: + while nothing is being added, the empty north line while it is, and what the daemon refused. */
-function AddNorth({ controls }: { readonly controls: Controls }) {
+function AddNorth({ names, controls }: { readonly names: readonly DrawnName[]; readonly controls: Controls }) {
 	const [isAdding, setIsAdding] = useState(false);
 	const key = controlKey("agreeNorth", "new");
 	const state = controls.state(key);
@@ -163,7 +240,7 @@ function AddNorth({ controls }: { readonly controls: Controls }) {
 	return (
 		<>
 			{isAdding ? (
-				<NorthDraft onAgree={agree} onAbandon={() => setIsAdding(false)} />
+				<NorthDraft names={names} onAgree={agree} onAbandon={() => setIsAdding(false)} />
 			) : (
 				<div className="flex h-7 items-center px-1">
 					<IconButton name="plus" label="Add a north" size={13} box={24} busy={state.busy === true} onClick={() => setIsAdding(true)} />
@@ -269,8 +346,8 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 	const plus = cutByPlus(spans, draw.day.rail, draw.day.now);
 	const clock = planningClockOf({ zone: draw.zone });
 	const isDrafting = hasLength(draft);
-	const cut = (name: string) => {
-		controls.run("cut", "cut", { start: draft.start, end: draft.end, name });
+	const cut: Cut = (name, item) => {
+		controls.run("cut", "cut", { start: draft.start, end: draft.end, name, ...item });
 		setDraft(NO_SPAN);
 	};
 	const pressEmptyTime = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -292,7 +369,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 			<div data-day-page="" className="px-2 pb-2 pt-[2px]">
 				<div data-norths="" className="mb-2">
 					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
-					<AddNorth controls={controls} />
+					<AddNorth names={draw.names} controls={controls} />
 				</div>
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
@@ -310,7 +387,7 @@ export default function DayView({ draw, dispatch }: RegionProps<DayDrawLike>) {
 									<Block block={block} controls={controls} more={more} />
 								</TimeBand>
 							))}
-							{isDrafting ? <Draft span={draft} label={`${clock.timeOf(draft.start)} – ${clock.timeOf(draft.end)}`} onCut={cut} onCancel={() => setDraft(NO_SPAN)} /> : null}
+							{isDrafting ? <Draft span={draft} label={`${clock.timeOf(draft.start)} – ${clock.timeOf(draft.end)}`} names={draw.names} onCut={cut} onCancel={() => setDraft(NO_SPAN)} /> : null}
 							{draw.blocks.length > 0 || isDrafting ? null : (
 								<TimeBand span={{ start: emptyFrom, end: draw.day.rail.end }} data-empty-span="" className="grid place-content-center border-dashed bg-transparent shadow-none">
 									<Press kind="ghost" icon="list" disabled title="Pulling from Backlog is not built yet">Pull from Backlog</Press>

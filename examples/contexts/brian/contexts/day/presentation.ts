@@ -43,6 +43,9 @@ export type DrawnChild = { readonly id: string; readonly title: string; readonly
 /** A row in the workers' lane: what the comparator reads (`LaneRow`) with what the page prints; its workers are its children. */
 export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & { readonly children: DrawnWorker[] }
 
+/** An item another station published, as the name field lists it: its kind and opaque id, the key and title it is matched on, and what leads its row — its key, or `Project · <source>`. */
+export type DrawnName = { readonly kind: "ticket" | "project"; readonly id: string; readonly key: string; readonly title: string; readonly lead: string }
+
 /** A north under the title: its scope, its line, `agreed 09:05` in Day's zone, and the revision an edit builds on. */
 export type DrawnNorth = { readonly scope: Scope; readonly line: string; readonly agreedLabel: string; readonly revision: number }
 
@@ -59,8 +62,10 @@ export type DayDrawLike = {
   readonly zone: string
   /** One per scope, in the order each was first agreed. */
   readonly norths: readonly DrawnNorth[]
-  /** The sources' names: `Google Calendar · Linear · THE`. */
+  /** Each source by the label it published, its age once it is old. */
   readonly sources: readonly string[]
+  /** What a block, or a project's north, can be named by: every item published, in the published order. */
+  readonly names: readonly DrawnName[]
   readonly afk: "off" | "on"
   readonly blocks: readonly DrawnBlock[]
   readonly workers: readonly DrawnWorker[]
@@ -88,7 +93,7 @@ const workersHeaderOf = (workers: readonly DrawnWorker[]): string[] => {
   return [String(counts.total), ...needYouWord(counts.needYou), ...unlessNone(counts.working, `${counts.working} working`), ...unlessNone(counts.backBurner, `${counts.backBurner} back-burner`), ...unlessNone(counts.outside, `${counts.outside} outside`)]
 }
 
-/** `Mon 21 Sep · 10:12 · Google Calendar · Linear · THE · 2 workers · 1 needs you`, and each lane header's counts. */
+/** `Mon 21 Sep · 10:12 · <each source's label> · 2 workers · 1 needs you`, and each lane header's counts. */
 export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly lanes: { readonly you: string[]; readonly workers: string[] } } => {
   const counts = laneCountsOf(draw.workers)
   return {

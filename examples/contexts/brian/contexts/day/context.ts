@@ -1,15 +1,19 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that draws the day from the store, Refresh, ✎ agreeing a north, and cutting a block by hand. Imports block, draw, lib/caller, north, settings, store, time.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing and draws the day from the store and the published items, Refresh, ✎ agreeing a north, and cutting a block by hand. Imports block, draw, lib/caller, lib/published-items, lib/requests, names, north, resolving, settings, store, time.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type InferActionInput, type Tend } from "tend"
 
-import { cutBlock, nameOf, readName, type Block, type BlockName } from "./block"
+import { cutBlock, readName, type Block } from "./block"
 import { dayDrawOf } from "./draw"
 import { callerOf } from "./lib/caller"
+import { itemsPath, readItems, type Item, type Items } from "./lib/published-items"
+import { requests, type Inbox } from "./lib/requests"
 import type { WorkflowProfile } from "./lib/workflow-profile"
+import { pickedName, textNameOf } from "./names"
 import { agreeNorth, SCOPE_KINDS } from "./north"
 import type { DayDrawLike } from "./presentation"
+import { resolvedState } from "./resolving"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
 import { createDayStore } from "./store"
 import { planningClockOf, type Instant } from "./time"
@@ -26,39 +30,61 @@ const agreeNorthInput = {
   steer: { type: "array", items: "string", optional: true, description: "The sessions to tell of the change; usually none." },
 } as const
 
+const ITEM_KINDS: readonly Item["kind"][] = ["ticket", "project"]
+
 const cutInput = {
   start: { type: "number", description: "Where the block starts: an instant, milliseconds since the epoch." },
   end: { type: "number", description: "Where it ends: an instant after the start." },
-  name: { type: "string", description: "Its name, one line: a Linear ticket's id, a Linear project, or a line of text." },
+  name: { type: "string", description: "The words typed in the name field, one line." },
+  item: {
+    type: "object",
+    optional: true,
+    description: "The item picked from the matches under the name, by its kind and id as it was published; without one, the words are a line of text.",
+    properties: { kind: { type: "string", enum: ITEM_KINDS }, id: "string" },
+  },
 } as const
 
-/** What a name is. Until Day can ask Linear, a ticket's id is a ticket and anything else a line of text. */
-export type NameReader = (name: string) => Promise<BlockName>
+/** Where Day's names come from: the items the publisher last wrote, and its inbox for words that matched none of them. */
+export type DayNames = { read: () => Promise<Items>; inbox: Inbox }
 /** The calendar Day owns (`Tend · Day`). Until the calendar slice fills it, a cut is written nowhere else. */
 export type DayCalendar = { blockCut: (block: Block) => Promise<void> }
 
 const NO_CALENDAR: DayCalendar = { blockCut: async () => {} }
 
-/** The seams a test stands in for: the clock, a block's id, how a name is read, the calendar. Production takes the machine's clock and ids, reads names without Linear, and writes no calendar. */
-export type DaySeams = { now?: () => Instant; newId?: () => string; names?: NameReader; calendar?: DayCalendar }
+/** The seams a test stands in for: the clock, a block's id, where names come from, the calendar. Production takes the machine's clock and ids, the items Backlog publishes and Backlog's inbox, and writes no calendar. */
+export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; calendar?: DayCalendar }
 
 export const createDayContext = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams = {}) => {
   const clock = planningClockOf(settings)
   const store = createDayStore(settings.statePath)
   const now = seams.now ?? Date.now
   const newId = seams.newId ?? (() => `b-${randomUUID()}`)
-  const names = seams.names ?? (async (name: string) => nameOf(name))
+  const dayId = profile.state.contextId("day")
+  const backlogId = profile.state.contextId("backlog")
+  const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)), inbox: requests(backlogId) }
   const calendar = seams.calendar ?? NO_CALENDAR
   const drawn = async (tend: Tend<DayDraw>): Promise<void> => {
-    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now()))
+    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read()))
+  }
+  const resolveNames = async (): Promise<void> => {
+    const resolved = resolvedState(await store.load(), names.inbox, dayId)
+    if (resolved.answered.length === 0) return
+    await store.save(resolved.state)
+    for (const id of resolved.answered) names.inbox.forget(id)
   }
   return defineStation<DayDraw>({
-    id: profile.state.contextId("day"),
+    id: dayId,
     title: "Day",
     icon: "clock",
     settings: DAY_SETTINGS,
     machine: profile.execution.machine(false),
-    loop: { every: "30s", run: drawn },
+    loop: {
+      every: "30s",
+      run: async (tend) => {
+        await resolveNames()
+        await drawn(tend)
+      },
+    },
     actions: {
       refresh: {
         description: "Draw the day again now.",
@@ -87,10 +113,12 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       cut: {
-        description: "Cut a block in Brian's lane where he dropped it, named by a Linear ticket, a Linear project or a line of text.",
+        description: "Cut a block in Brian's lane where he dropped it, named by an item he picked from what was published, or by his own words as a line of text.",
         input: cutInput, title: "Cut a block", access: "user",
         run: async (tend, input: InferActionInput<typeof cutInput>) => {
-          const name = await names(readName(input.name))
+          const words = readName(input.name)
+          const items = await names.read()
+          const name = input.item === undefined ? textNameOf(words, items.items) : pickedName(items, input.item)
           const state = await store.load()
           const block: Block = { id: newId(), name, start: input.start, end: input.end, reason: "" }
           await store.save(cutBlock(state, block, clock, now()))

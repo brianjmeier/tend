@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { dayDrawOf } from "./draw"
+import { NO_ITEMS, type Items } from "./lib/published-items"
 import { EMPTY_STATE, type State } from "./memory"
 import { planningClockOf } from "./time"
 
@@ -14,15 +15,15 @@ const NOW = utc("2026-09-21T13:12:00Z")
 const state: State = {
   ...EMPTY_STATE,
   blocks: [
-    { id: "b-day", name: { kind: "project", id: "p-day", name: "Bring the Day station to life", tickets: [{ id: "THE-4401", title: "Agree on the smallest useful scope", isDone: true }, { id: "THE-4402", title: "Prototype the focus-group view", isDone: false }, { id: "THE-4403", title: "Walk through one complete day", isDone: false }] }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z"), reason: "" },
-    { id: "b-loop", name: { kind: "text", line: "Close the loop" }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "stop at useful" },
-    { id: "b-yesterday", name: { kind: "text", line: "Yesterday's block" }, start: utc("2026-09-20T13:00:00Z"), end: utc("2026-09-20T14:00:00Z"), reason: "" },
+    { id: "b-day", name: { kind: "project", id: "p-day", name: "Bring the Day station to life", source: "Tracker · ONE", tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: false }, { id: "t-3", key: "ONE-3", title: "Walk through one complete day", isDone: false }] }, start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z"), reason: "" },
+    { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "stop at useful" },
+    { id: "b-yesterday", name: { kind: "text", line: "Yesterday's block", isResolving: false }, start: utc("2026-09-20T13:00:00Z"), end: utc("2026-09-20T14:00:00Z"), reason: "" },
   ],
 }
 
 describe("the day as the daemon draws it", () => {
   test("the rail runs the working hours of now's planning day, labelled in Day's zone, the now-line stamped", () => {
-    const drawn = dayDrawOf(state, clock, HOURS, NOW)
+    const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS)
     expect(drawn.day).toEqual({
       label: "Mon 21 Sep",
       now: NOW,
@@ -34,21 +35,22 @@ describe("the day as the daemon draws it", () => {
   })
 
   test("today's blocks stand in the You lane with their span in words; another day's do not", () => {
-    const drawn = dayDrawOf(state, clock, HOURS, NOW)
+    const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS)
     expect(drawn.blocks.map((block) => [block.id, block.spanLabel])).toEqual([["b-day", "09:00 – 11:30"], ["b-loop", "13:00 – 15:00"]])
     expect(drawn.blocks[0]).toMatchObject({ title: "Bring the Day station to life", span: { start: utc("2026-09-21T12:00:00Z"), end: utc("2026-09-21T14:30:00Z") }, menu: [], press: null })
   })
 
   test("each block wears its name's words: a project its chip and its tickets counted, a line of text its reason after the dot", () => {
-    const [project, text] = dayDrawOf(state, clock, HOURS, NOW).blocks
-    expect(project).toMatchObject({ chips: ["Project · Linear"], state: "working", headline: "In progress · 1 of 3 tickets done" })
-    expect(project!.children.map((child) => [child.id, child.state])).toEqual([["THE-4401", "settled"], ["THE-4402", "resting"], ["THE-4403", "resting"]])
-    expect(text).toMatchObject({ title: "Close the loop", chips: [], state: "resting", headline: "Not begun · stop at useful", children: [] })
+    const [project, text] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS).blocks
+    expect(project).toMatchObject({ chips: ["Project · Tracker · ONE"], state: "working", headline: "In progress · 1 of 3 tickets done" })
+    expect(project!.children.map((child) => [child.id, child.state])).toEqual([["ONE-1", "settled"], ["ONE-2", "resting"], ["ONE-3", "resting"]])
+    expect(text).toMatchObject({ title: "Close the loop", chips: [], state: "resting", headline: "Not started · stop at useful", children: [] })
   })
 
-  test("before the projection there are no workers, no sources, and the rail is off", () => {
-    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW)).toMatchObject({ workers: [], sources: [], afk: "off", blocks: [] })
+  test("before the projection there are no workers, no sources, nothing to name a block by, and the rail is off", () => {
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS)).toMatchObject({ workers: [], sources: [], names: [], afk: "off", blocks: [] })
   })
+
 
   test("each north stands in the order it was first agreed, wearing when it was agreed in Day's zone: the time today, the date before", () => {
     const tend = { kind: "project" as const, id: "p-tend", name: "Tend" }
@@ -57,18 +59,47 @@ describe("the day as the daemon draws it", () => {
       { scope: repo, line: "Mirror Day once Brian says.", agreedAt: utc("2026-09-20T21:30:00Z"), revision: 1, history: [{ line: "Mirror Day once Brian says.", at: utc("2026-09-20T21:30:00Z") }] },
       { scope: tend, line: "One working station flow, end to end.", agreedAt: utc("2026-09-21T12:05:00Z"), revision: 2, history: [{ line: "The first flow.", at: utc("2026-09-18T12:00:00Z") }, { line: "One working station flow, end to end.", at: utc("2026-09-21T12:05:00Z") }] },
     ]
-    expect(dayDrawOf({ ...state, norths }, clock, HOURS, NOW).norths).toEqual([
+    expect(dayDrawOf({ ...state, norths }, clock, HOURS, NOW, NO_ITEMS).norths).toEqual([
       { scope: tend, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 2 },
       { scope: repo, line: "Mirror Day once Brian says.", agreedLabel: "agreed Sun 20 Sep", revision: 1 },
     ])
   })
 
   test("a day with no north agreed draws none", () => {
-    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW).norths).toEqual([])
+    expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, NO_ITEMS).norths).toEqual([])
   })
 
   test("working hours the clocks skip on a shift day are refused with the reason, never moved", () => {
     const madrid = planningClockOf({ zone: "Europe/Madrid" })
-    expect(() => dayDrawOf(EMPTY_STATE, madrid, { from: "02:30", to: "05:30" }, utc("2026-03-29T08:00:00Z"))).toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
+    expect(() => dayDrawOf(EMPTY_STATE, madrid, { from: "02:30", to: "05:30" }, utc("2026-03-29T08:00:00Z"), NO_ITEMS)).toThrow("02:30 does not happen on 2026-03-29 in Europe/Madrid: the clocks go forward 60 minutes.")
+  })
+
+  describe("with the items another station published", () => {
+    const published = (minutesAgo: number): Items => ({
+      source: "Tracker · ONE",
+      publishedAt: NOW - minutesAgo * 60_000,
+      items: [
+        { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", isDone: false, tickets: [{ id: "t-1", key: "ONE-1", title: "Agree on the smallest useful scope", isDone: true }, { id: "t-2", key: "ONE-2", title: "Prototype the focus-group view", isDone: true }] },
+        { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false },
+      ],
+    })
+
+    test("the crumb names the source by the label it published; past half an hour the label says how old it is", () => {
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(2)).sources).toEqual(["Tracker · ONE"])
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(42)).sources).toEqual(["Tracker · ONE 42m old"])
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(3 * 60 + 5)).sources).toEqual(["Tracker · ONE 3h old"])
+    })
+
+    test("every published item stands ready for the name field: its kind and id, the key and title it matches on, and what leads it in the list — its key, or Project · the source", () => {
+      expect(dayDrawOf(EMPTY_STATE, clock, HOURS, NOW, published(2)).names).toEqual([
+        { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", lead: "Project · Tracker · ONE" },
+        { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", lead: "ONE-10" },
+      ])
+    })
+
+    test("a block named by an item wears the item as it now stands; a stale projection is still the latest word", () => {
+      const [project] = dayDrawOf(state, clock, HOURS, NOW, published(42)).blocks
+      expect(project).toMatchObject({ state: "settled", headline: "Done · 2 of 2 tickets done", children: [{ id: "ONE-1" }, { id: "ONE-2" }] })
+    })
   })
 })
