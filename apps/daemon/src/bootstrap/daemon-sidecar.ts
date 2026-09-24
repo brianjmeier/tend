@@ -72,6 +72,8 @@ import {
 import { createConversationPager } from "../conversations/conversation-pages"
 import { createConversationHost } from "../conversations/conversation-host"
 import { createMachineFileStore } from "../machines/machine-files"
+import { openMachineEndpointLedger } from "../machines/machine-endpoint-ledger"
+import { machinePhoneCatalog } from "../machines/machine-phone-catalog"
 import { createSessionHost } from "../sessions/session-host"
 import { startRemoteHostingController } from "../machines/remote-hosting"
 import {
@@ -523,6 +525,19 @@ const boot = bootDaemonWithRollback({
             ...(phoneHome === "off"
               ? {}
               : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
+            ...(machineId !== "local" ? {} : { machineLines: async () => {
+              const home = (await gatewayDocumentAt(stateDirectory).load()).home
+              if (home === undefined || remoteContexts === undefined) return []
+              const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id })
+              return machinePhoneCatalog({
+                installationId: home.id,
+                relayUrl: await relayUrlForStateDirectory(stateDirectory),
+                intents: ledger.entries(),
+                bindingFor: async intent => remoteContexts.clientForMachine(intent.machineId)?.readMachineSealBinding?.({
+                  version: 1, machineId: intent.machineId, installationId: intent.installationId, machineRouteId: intent.machineRouteId,
+                }),
+              })
+            } }),
           })
         : undefined
 
