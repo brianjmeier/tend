@@ -114,10 +114,11 @@ const directionInto = (route: readonly BoardPoint[]): BoardPoint | undefined => 
   return undefined
 }
 
-/** The route with its last `length` of arc removed — where a shaft stops
- *  so a closed head is not crossed. A route shorter than that keeps only
- *  its start, and a two-point route is left straight. */
-const cutBack = (route: readonly BoardPoint[], length: number): BoardPoint[] => {
+/** The route with its last `length` of arc removed. The head's base is a
+ *  straight offset from its tip, so on a short terminal bend the arc cut
+ *  and the base differ. Join the remaining shaft to the base rather than
+ *  leave a gap. A route shorter than the head keeps only its start. */
+const cutBack = (route: readonly BoardPoint[], length: number, base: BoardPoint): BoardPoint[] => {
   let remaining = length
   const kept = [...route]
   while (kept.length >= 2) {
@@ -125,8 +126,7 @@ const cutBack = (route: readonly BoardPoint[], length: number): BoardPoint[] => 
     const before = kept[kept.length - 2]!
     const leg = Math.hypot(tip.x - before.x, tip.y - before.y)
     if (leg > remaining) {
-      const t = (leg - remaining) / leg
-      kept[kept.length - 1] = { x: before.x + (tip.x - before.x) * t, y: before.y + (tip.y - before.y) * t }
+      kept[kept.length - 1] = base
       return kept
     }
     remaining -= leg
@@ -170,8 +170,8 @@ export const boardLineDrawing = (
   const to = heads.to === "none" || toward === undefined ? undefined : headOutline(heads.to, route.at(-1)!, toward, width)
   const from = heads.from === "none" || backward === undefined ? undefined : headOutline(heads.from, route[0]!, backward, width)
   let shaft = [...route]
-  if (to?.closed === true) shaft = cutBack(shaft, Math.hypot(to.base.x - route.at(-1)!.x, to.base.y - route.at(-1)!.y))
-  if (from?.closed === true) shaft = cutBack([...shaft].reverse(), Math.hypot(from.base.x - route[0]!.x, from.base.y - route[0]!.y)).reverse()
+  if (to?.closed === true) shaft = cutBack(shaft, Math.hypot(to.base.x - route.at(-1)!.x, to.base.y - route.at(-1)!.y), to.base)
+  if (from?.closed === true) shaft = cutBack([...shaft].reverse(), Math.hypot(from.base.x - route[0]!.x, from.base.y - route[0]!.y), from.base).reverse()
   return {
     shaft,
     ...(from === undefined ? {} : { from }),

@@ -95,14 +95,17 @@ describe("boardLineDrawing", () => {
     expect(filled.shaft).toEqual([{ x: 0, y: 0 }, { x: 84, y: 0 }])
   })
 
-  test("on a bent route the cut follows the polyline back from the tip, so a short last leg is taken whole and the corner before it shortened", () => {
+  test("a closed head on a short final leg meets the shaft at its base", () => {
     const bent = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 10 }]
     const drawing = boardLineDrawing(arrow({ toHead: "diamond" }), bent)
-    /* 16 back from the tip: the 10 px leg, then 6 px of the one before it. */
-    expect(drawing.shaft).toEqual([{ x: 0, y: 0 }, { x: 44, y: 0 }])
-    /* The head still follows the last leg, pointing down. */
+    /* The 10 px terminal leg cannot hold the 16 px head. The shaft takes a
+       direct final leg to its base instead of leaving a visible gap. */
+    expect(drawing.shaft).toEqual([{ x: 0, y: 0 }, { x: 50, y: -6 }])
     expect(drawing.to?.points[0]).toEqual({ x: 50, y: 10 })
     expect(drawing.to?.base).toEqual({ x: 50, y: -6 })
+    const from = boardLineDrawing(line({ fromHead: "diamond" }), [{ x: 0, y: 0 }, { x: 0, y: 10 }, { x: 50, y: 10 }])
+    expect(from.from?.base).toEqual({ x: 0, y: 16 })
+    expect(from.shaft).toEqual([{ x: 0, y: 16 }, { x: 50, y: 10 }])
     /* A route shorter than the head keeps its start alone. */
     expect(boardLineDrawing(line({ toHead: "diamond" }), [{ x: 0, y: 0 }, { x: 5, y: 0 }]).shaft).toEqual([{ x: 0, y: 0 }])
   })
