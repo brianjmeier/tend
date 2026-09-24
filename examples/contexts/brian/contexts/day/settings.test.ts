@@ -5,7 +5,7 @@ import { daySettingsOf } from "./settings"
 
 test("Day keeps its own zone, an IANA name, and its store under the state root", () => {
   const settings = daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/state" })
-  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, repository: "", statePath: join("/state", "tend", "day", "day.json") })
+  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00", repository: "", statePath: join("/state", "tend", "day", "day.json") })
 })
 
 test("Day without a zone does not stand: the zone is never guessed from the device", () => {
@@ -30,4 +30,14 @@ test("working hours that are not two times, or that end before they start, are r
 test("the repository a named block's worker starts in when what was published places it nowhere is Day's own setting, none by default", () => {
   expect(daySettingsOf({ zone: "Europe/Madrid" }, {}).repository).toBe("")
   expect(daySettingsOf({ zone: "Europe/Madrid", repository: "tend" }, {}).repository).toBe("tend")
+})
+
+test("the Wrap up time is Day's own setting, a local time, by default the end of the working hours", () => {
+  expect(daySettingsOf({ zone: "Europe/Madrid" }, {}).wrapUp).toBe("17:00")
+  expect(daySettingsOf({ zone: "Europe/Madrid", hours: "08:30–16:00" }, {}).wrapUp).toBe("16:00")
+  expect(daySettingsOf({ zone: "Europe/Madrid", wrapUp: "18:30" }, {}).wrapUp).toBe("18:30")
+})
+
+test("a Wrap up time that is not HH:MM is refused at load", () => {
+  expect(() => daySettingsOf({ zone: "Europe/Madrid", wrapUp: "6pm" }, {})).toThrow("Day's Wrap up time is HH:MM — got \"6pm\".")
 })

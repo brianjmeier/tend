@@ -1,4 +1,4 @@
-// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend, Day's own header ⋯), and what the shell reads of Day (the subtitle). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`), the words on it (the crumb, the lane headers, the legend, Day's own header ⋯ with Wrap up now as the band has it), and what the shell reads of Day (the subtitle). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
 
 import type { ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
@@ -56,6 +56,17 @@ export type DrawnCorner = { readonly key: string; readonly words: string; readon
 
 export const NO_CORNER: DrawnCorner = { key: "", words: "", reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" } }
 
+/** The Wrap up band across both lanes: the hour from the Wrap up time, whether it stands on the rail (else under it, covering no block), the time it runs at in Day's zone, its dot, its headline, its worded pill — disabled saying why once the day is wrapped up — and its ⋯. */
+export type DrawnWrapUp = {
+  readonly span: { readonly start: number; readonly end: number }
+  readonly isOnRail: boolean
+  readonly timeLabel: string
+  readonly state: LifeState
+  readonly headline: string
+  readonly press: DrawnPress
+  readonly menu: readonly DrawnMenuItem[]
+}
+
 /** A north under the title: its scope, its line, `agreed 09:05` in Day's zone, and the revision an edit builds on. */
 export type DrawnNorth = { readonly scope: Scope; readonly line: string; readonly agreedLabel: string; readonly revision: number }
 
@@ -81,6 +92,7 @@ export type DayDrawLike = {
   /** Later, in the order each row came. */
   readonly later: readonly DrawnLater[]
   readonly workers: readonly DrawnWorker[]
+  readonly wrapUp: DrawnWrapUp
   readonly corner: DrawnCorner
 }
 
@@ -115,11 +127,11 @@ export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly l
   }
 }
 
-/** Day's own header ⋯, station-level acts and none per row: Settings first, then the three that wait on their stories, each saying what is missing. The shell's ⋯ gets nothing of Day's: ↻ stands in the slot, so Refresh is in one place. */
-export const HEADER_MENU: readonly DrawnMenuItem[] = [
+/** Day's own header ⋯, station-level acts and none per row: Settings first, Re-cut and the report waiting on their stories, each saying what is missing, and Wrap up now — the band's own press, waiting when it waits. The shell's ⋯ gets nothing of Day's: ↻ stands in the slot, so Refresh is in one place. */
+export const headerMenuOf = (wrapUp: DrawnPress): readonly DrawnMenuItem[] => [
   { label: "Settings", action: "settings" },
   { label: "Re-cut the day", action: "recut", reason: "Re-cutting the day is not built yet (B8)." },
-  { label: "Wrap up now", action: "wrapUp", reason: "Wrap up is not built yet (A9)." },
+  { label: "Wrap up now", action: wrapUp.action, ...(wrapUp.reason === undefined ? {} : { reason: wrapUp.reason }) },
   { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." },
 ]
 

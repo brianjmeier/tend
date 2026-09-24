@@ -425,14 +425,15 @@ if (carryVerb in CARRIED_BY_UI) {
 /* `ui=more:<row>` presses the ⋯ on the Day page's block or row of Later
    or Workers-lane block by its id (A5, A8), so the menu behind it stands
    open for the camera;
-   `ui=more:header` presses Day's own ⋯ in the header (A6), and
+   `ui=more:header` presses Day's own ⋯ in the header (A6),
+   `ui=more:wrap-up` the Wrap up band's ⋯ (A9), and
    `ui=day-settings` presses Settings behind it, so the sheet stands open. */
-const DAY_HEADER_MORE = 'button[aria-label="More on Day"]'
+const DAY_MORES: Readonly<Record<string, string>> = { header: 'button[aria-label="More on Day"]', "wrap-up": '[data-wrap-up] button[aria-label="More"]' }
 const isDaySettings = ui === "day-settings"
 if (ui.startsWith("more:") || isDaySettings) {
   const row = isDaySettings ? "header" : ui.slice("more:".length)
   const open = (attempt: number) => {
-    const more = document.querySelector<HTMLButtonElement>(row === "header" ? DAY_HEADER_MORE : `[data-later-row="${row}"] button[aria-label="More"], [data-block="${row}"] button[aria-label="More"], [data-worker="${row}"] button[aria-label="More"]`)
+    const more = document.querySelector<HTMLButtonElement>(DAY_MORES[row] ?? `[data-later-row="${row}"] button[aria-label="More"], [data-block="${row}"] button[aria-label="More"], [data-worker="${row}"] button[aria-label="More"]`)
     if (more === null) {
       if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
       return

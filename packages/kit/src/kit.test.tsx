@@ -936,6 +936,10 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
   test("the kit's glyphs and the wire's names are the same list, both ways", () => {
     expect([...ICON_NAMES].map(String).sort()).toEqual(Object.keys(ICONS).sort())
   })
+
+  test("the moon is a glyph a station may draw: Day's Wrap up wears it", () => {
+    expect(ICON_NAMES).toContain("moon")
+  })
 })
 
 const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

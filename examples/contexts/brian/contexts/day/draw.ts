@@ -1,4 +1,4 @@
-// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane and the rail's state arrive with later slices. Imports block, focus, names, presentation, repository, start, undo; types from later, lib/published-items, memory, north, settings, time.
+// draw.ts — the store as the daemon draws it, and the rail a hand's move is held to: the norths with when each was agreed, the rail over now's planning day in the working hours, the hour labels and the now-stamp in Day's zone, today's blocks with their span and their name's words as the published items now stand — the one in progress leading with Park, one not begun with Start (one whose block resolves no repository says `Start needs a repository` on its second line instead, its Start disabled saying so), a block whose worker Workers is asked for, or accepted into a slot, reading `Starting…` with no Start, one Workers refused saying why — each with Later, Re-plan, Delegate to a worker (live while its workspace resolves and no worker is starting), Attach a repository (while it resolves none), Open the ticket (where the source gave a link), Open in Calendar and Drop behind its ⋯, the ones a later story owns disabled naming what is missing — Later's rows leading with Plan, each wearing its count, its key or when it was parked, with Park, Plan with a worker (waiting on a repository where the row places none), File as a ticket (an idea), Open the ticket (where the source gave a link) and Drop behind its ⋯, the source by the label it published (its age once it is older than half an hour), every published item ready for the name field, the Wrap up band at the Wrap up time — on the rail when its hour fits there, under the rail otherwise, its headline naming the closure list and what the press writes (or, once it ran, what it did), its worded pill with the moon, Skip tonight, Change the time and the report B9 owns behind its ⋯ — and the corner line naming the act or step just done with the press that walks back from it (a refused step's reason on the rows it touched). The workers' lane holds the blocks set on the back burner — never on the clock, each with its live dot, `back-burner`, how long since it left focus, Bring back to lead and Open the session and Open the ticket behind its ⋯ — and a block in progress whose worker runs keeps Park and Later waiting, since Later holds only work that is not running; the rest of that lane and the rail's state arrive with later slices. Imports block, focus, names, presentation, repository, start, undo, wrap-up; types from later, lib/published-items, memory, north, settings, time.
 
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import { focusOf, isBackBurner, type FocusStamp } from "./focus"
@@ -9,10 +9,11 @@ import { latestName, linkOf } from "./names"
 import type { North } from "./north"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
 import { isStarting, startOf, type WorkerStart } from "./start"
-import { NO_CORNER, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker } from "./presentation"
+import { NO_CORNER, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnLater, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnWorker, type DrawnWrapUp } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
 import { PAST, type Direction, type Last } from "./undo"
+import { isSkippedOn, isWrappedUpOn, WRAPPED_UP, wrappedUpReasonOf, wrapUpLineOf } from "./wrap-up"
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -245,7 +246,54 @@ const nameDrawn = (source: string) => (item: Item): DrawnName => ({
   lead: item.kind === "project" ? projectChipOf(source) : item.key,
 })
 
-export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories): DayDrawLike => {
+/** What the evening holds: the local time Wrap up runs at, and whether a report is wired to run with it (B9). */
+export type Evening = { time: LocalTime; isReportWired: boolean }
+
+const WRAP_UP_PRESS: DrawnPress = { action: "wrapUp", label: "Wrap up", icon: "moon" }
+const SKIP_TONIGHT: DrawnMenuItem = { label: "Skip tonight", action: "skipTonight" }
+const CHANGE_THE_TIME: DrawnMenuItem = { label: "Change the time", action: "settings" }
+const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." }
+const SKIPPED = "Tonight's Wrap up is already skipped."
+
+const daysWord = (days: number): string => `${days} ${days === 1 ? "day" : "days"}`
+
+/** How many are on the closure list, then each back-burner age on it — the oldest first — with how many share it. */
+const closureWordsOf = (state: State, now: Instant): string[] => {
+  if (state.closure.length === 0) return []
+  const ages = state.closure.map((entry) => Math.floor((now - entry.leftFocusAt) / DAY))
+  const byAge = [...new Set(ages)].sort((a, b) => b - a).map((days) => `${ages.filter((age) => age === days).length} on the back burner, ${daysWord(days)}`)
+  return [`${state.closure.length} to close`, ...byAge]
+}
+
+/** The band stands on the rail when the hour from its time fits there, as the design draws it; otherwise under the rail, covering no block. */
+const isHourOnRail = (at: Instant, rail: { start: Instant; end: Instant }): boolean => at >= rail.start && at + HOUR <= rail.end
+
+const wrapUpDrawn = (state: State, clock: PlanningClock, now: Instant, rail: { start: Instant; end: Instant }, evening: Evening): DrawnWrapUp => {
+  const day = clock.dayOf(now)
+  const at = clock.timerAt(day, evening.time)
+  const placed = { span: { start: at, end: at + HOUR }, isOnRail: isHourOnRail(at, rail), timeLabel: clock.timeOf(at) }
+  if (isWrappedUpOn(state, day)) {
+    const line = wrapUpLineOf(state, clock, day)
+    const reason = wrappedUpReasonOf(clock, line)
+    return {
+      ...placed,
+      state: "settled",
+      headline: `Wrapped up ${clock.timeOf(line.at)}${line.what.slice(WRAPPED_UP.length)}`,
+      press: { ...WRAP_UP_PRESS, reason },
+      menu: [{ ...SKIP_TONIGHT, reason }, CHANGE_THE_TIME, OPEN_REPORT],
+    }
+  }
+  const isSkipped = isSkippedOn(state, day)
+  return {
+    ...placed,
+    state: "resting",
+    headline: [...(isSkipped ? ["Skipped tonight"] : []), ...closureWordsOf(state, now), "writes the log", ...(evening.isReportWired ? ["writes tonight's report"] : [])].join(" · "),
+    press: WRAP_UP_PRESS,
+    menu: [isSkipped ? { ...SKIP_TONIGHT, reason: SKIPPED } : SKIP_TONIGHT, CHANGE_THE_TIME, OPEN_REPORT],
+  }
+}
+
+export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const { start, end } = railOf(clock, day, hours)
@@ -266,6 +314,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     blocks: state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id))).map(blockDrawn(clock, now, items, state, repositories)),
     later: state.later.map(laterDrawn(clock, now, items, repositories)),
     workers: state.focus.filter(isBackBurner).flatMap(backBurnerDrawn(now, items, state)),
+    wrapUp: wrapUpDrawn(state, clock, now, { start, end }, evening),
     corner: cornerOf(state.undo.last, now),
   }
 }

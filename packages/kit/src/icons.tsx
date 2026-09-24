@@ -32,6 +32,7 @@ import {
   Leaf,
   List,
   Map,
+  Moon,
   MousePointer2,
   Package,
   PanelLeft,
@@ -109,6 +110,7 @@ export const ICONS = {
   bell_off: BellOff,
   /* A forward between two machines: a wire with two ends. */
   cable: Cable,
+  moon: Moon,
 } as const
 
 /** The vocabulary a context declares from (ledger 177): the wire's list,

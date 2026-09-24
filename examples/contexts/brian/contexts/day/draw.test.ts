@@ -8,6 +8,7 @@ import { EMPTY_STATE, type State } from "./memory"
 import { repositoriesOf } from "./lib/managed-repositories"
 import type { DayRepositories } from "./repository"
 import { planningClockOf } from "./time"
+import { skipTonight, wrapUp } from "./wrap-up"
 
 const utc = (iso: string): number => Date.parse(iso)
 
@@ -363,5 +364,69 @@ describe("the rules every press and every ⋯ keep", () => {
       expect(row.menu.at(-1)!.danger).toBe(true)
       for (const item of row.menu.filter((item) => item.reason !== undefined)) expect(item.reason!.length).toBeGreaterThan(10)
     }
+  })
+})
+
+describe("the Wrap up band (A9)", () => {
+  const FIVE = utc("2026-09-21T20:00:00Z")
+  const accepted = { state: "accepted" as const, requestId: "start-b-loop-a", slot: "slot-7", block: "b-loop", at: utc("2026-09-18T12:30:00Z") }
+  const burned: State = { ...state, starts: [accepted], focus: [{ block: "b-loop", focusState: "back-burner", leftFocusAt: utc("2026-09-18T12:44:00Z") }], closure: [{ block: "b-loop", leftFocusAt: utc("2026-09-18T12:44:00Z"), listedAt: utc("2026-09-19T13:00:00Z") }] }
+  const bandOf = (drawn: State, at = NOW, evening = { time: "16:00", isReportWired: false }) => dayDrawOf(drawn, clock, HOURS, at, NO_ITEMS, REPOS, evening).wrapUp
+
+  test("it stands across the rail at the Wrap up time, an hour tall, the time in Day's zone", () => {
+    expect(bandOf(state)).toMatchObject({ span: { start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T20:00:00Z") }, isOnRail: true, timeLabel: "16:00", state: "resting" })
+  })
+
+  test("by default it is the end of the working hours: its hour does not fit on the rail, so the band stands under it and covers no block", () => {
+    expect(dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).wrapUp).toMatchObject({ span: { start: FIVE, end: utc("2026-09-21T21:00:00Z") }, isOnRail: false, timeLabel: "17:00" })
+    expect(bandOf(state, NOW, { time: "16:30", isReportWired: false }).isOnRail).toBe(false)
+    expect(bandOf(state, NOW, { time: "08:00", isReportWired: false })).toMatchObject({ isOnRail: false, timeLabel: "08:00" })
+  })
+
+  test("its headline names the closure list — how many to close, each back-burner block with its age — then what the press writes", () => {
+    expect(bandOf(burned).headline).toBe("1 to close · 1 on the back burner, 3 days · writes the log")
+    expect(bandOf(state).headline).toBe("writes the log")
+  })
+
+  test("tonight's report is named only once a report is wired to run (B9)", () => {
+    expect(bandOf(burned, NOW, { time: "16:00", isReportWired: true }).headline).toBe("1 to close · 1 on the back burner, 3 days · writes the log · writes tonight's report")
+  })
+
+  test("its lead press is Wrap up, a worded pill with the moon; its ⋯ holds Skip tonight, Change the time and the report B9 owns", () => {
+    const band = bandOf(state)
+    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon" })
+    expect(band.menu).toEqual([
+      { label: "Skip tonight", action: "skipTonight" },
+      { label: "Change the time", action: "settings" },
+      { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." },
+    ])
+  })
+
+  test("skipped tonight, it says so first and Skip tonight waits; the press still wraps up", () => {
+    const skipped = skipTonight(state, clock, NOW)
+    const band = bandOf(skipped)
+    expect(band.headline).toBe("Skipped tonight · writes the log")
+    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon" })
+    expect(band.menu[0]).toEqual({ label: "Skip tonight", action: "skipTonight", reason: "Tonight's Wrap up is already skipped." })
+  })
+
+  test("once the day is wrapped up it says what it did and when, settled; the press and Skip tonight wait on tomorrow", () => {
+    const wrapped = wrapUp({ ...state, blocks: state.blocks.slice(0, 2) }, clock, NO_ITEMS, FIVE).state
+    const band = bandOf(wrapped, FIVE + 60_000)
+    expect(band).toMatchObject({ state: "settled", headline: "Wrapped up 17:00 · 2 to Later · 0 to the log" })
+    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon", reason: "The day is already wrapped up: it ran at 17:00." })
+    expect(band.menu[0]).toEqual({ label: "Skip tonight", action: "skipTonight", reason: "The day is already wrapped up: it ran at 17:00." })
+  })
+
+  test("yesterday's Wrap up says nothing of today's", () => {
+    const wrapped = wrapUp({ ...state, blocks: state.blocks.slice(0, 2) }, clock, NO_ITEMS, FIVE).state
+    expect(bandOf(wrapped, utc("2026-09-22T13:12:00Z"))).toMatchObject({ state: "resting", headline: "writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" } })
+  })
+
+  test("a Wrap up time the clocks skip stands where the timer fires: shifted forward", () => {
+    const madrid = planningClockOf({ zone: "Europe/Madrid" })
+    const band = dayDrawOf(EMPTY_STATE, madrid, { from: "01:00", to: "09:00" }, utc("2026-03-29T03:00:00Z"), NO_ITEMS, REPOS, { time: "02:30", isReportWired: false }).wrapUp
+    expect(band).toMatchObject({ timeLabel: "03:30", isOnRail: true })
+    expect(band.span.start).toBe(utc("2026-03-29T01:30:00Z"))
   })
 })

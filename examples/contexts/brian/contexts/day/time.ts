@@ -1,4 +1,4 @@
-// time.ts — Day's clock: the planning day an instant falls on, the instant a local time is on a planning day, a planning day's bounds (23, 24 or 25 hours), the words the page prints an instant as, and the timestamp the store writes one as. Every time rule reads the zone through `planningClockOf`, the one door, so the zone can move to a daemon-wide value without a rule changing. No Tend import; nothing here reaches node.
+// time.ts — Day's clock: the planning day an instant falls on, the instant a local time is on a planning day, the instant a timer set for one fires (a skipped time shifts forward), a planning day's bounds (23, 24 or 25 hours), the words the page prints an instant as, and the timestamp the store writes one as. Every time rule reads the zone through `planningClockOf`, the one door, so the zone can move to a daemon-wide value without a rule changing. No Tend import; nothing here reaches node.
 
 /** Milliseconds since the epoch: the only shape a time has inside Day. */
 export type Instant = number
@@ -16,6 +16,8 @@ export type PlanningClock = {
   zone: string
   dayOf: (at: Instant) => PlanningDay
   instantAt: (day: PlanningDay, time: LocalTime) => LocalInstant
+  /** When a timer set for a local time fires: a skipped time shifts forward by the gap, a repeated one is its first occurrence. */
+  timerAt: (day: PlanningDay, time: LocalTime) => Instant
   boundsOf: (day: PlanningDay) => DayBounds
   /** The wall time the page prints, `10:12`. */
   timeOf: (at: Instant) => LocalTime
@@ -52,6 +54,8 @@ const wallKey = (wall: Wall): string => `${dayKey(wall)} ${pad(wall.hour)}:${pad
 const asUtc = (wall: Wall): Instant => Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second)
 
 export const isPlanningDay = (value: unknown): value is PlanningDay => typeof value === "string" && PLANNING_DAY.test(value)
+
+export const isLocalTime = (value: unknown): value is LocalTime => typeof value === "string" && LOCAL_TIME.test(value)
 
 /** An instant as the store writes it: an ISO-8601 UTC timestamp. */
 export const writtenOf = (at: Instant): string => new Date(at).toISOString()
@@ -105,6 +109,14 @@ const clockIn = (zone: string): PlanningClock => {
     return { kind: "gap", reason: `${time} does not happen on ${day} in ${zone}: the clocks go forward ${(after - before) / MINUTE} minutes.` }
   }
 
+  /** A skipped wall time read with the offset before the shift lands as far past it as the time was past the skip. */
+  const timerAt = (day: PlanningDay, time: LocalTime): Instant => {
+    const local = instantAt(day, time)
+    if (local.kind === "at") return local.at
+    const naive = asUtc({ ...dayWallOf(day), ...timeWallOf(time), second: 0 })
+    return naive - offsetAt(naive - DAY)
+  }
+
   /** When the clocks skip midnight the day starts at the shift, which the earlier offset names. */
   const startOf = (day: PlanningDay): Instant => {
     const midnight = instantAt(day, "00:00")
@@ -119,7 +131,7 @@ const clockIn = (zone: string): PlanningClock => {
     return { start, end, hours: (end - start) / HOUR }
   }
 
-  return { zone, dayOf, instantAt, boundsOf, timeOf, dateOf }
+  return { zone, dayOf, instantAt, timerAt, boundsOf, timeOf, dateOf }
 }
 
 /** The one door every time rule reads the zone through: today Day's own `zone` setting, one day the daemon-wide zone. */

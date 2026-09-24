@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { planningClockOf } from "./time"
+import { isLocalTime, planningClockOf } from "./time"
 
 const HOUR = 60 * 60 * 1000
 const utc = (iso: string): number => Date.parse(iso)
@@ -50,6 +50,33 @@ describe("a local time converts to the instant that is that time on that day", (
     const clock = planningClockOf({ zone: "Europe/Madrid" })
     expect(() => clock.instantAt("23/09/2026", "08:00")).toThrow("A planning day is YYYY-MM-DD — got \"23/09/2026\".")
     expect(() => clock.instantAt("2026-09-23", "8am")).toThrow("A local time is HH:MM — got \"8am\".")
+  })
+})
+
+describe("a timer set in local terms fires at the instant that time is on that day", () => {
+  const madrid = planningClockOf({ zone: "Europe/Madrid" })
+
+  test("17:00 on an ordinary day is the instant that is 17:00 there", () => {
+    expect(madrid.timerAt("2026-09-23", "17:00")).toBe(utc("2026-09-23T15:00:00Z"))
+  })
+
+  test("a timer in the hour the clocks skip shifts forward by the gap, as a calendar's compatible rule does: 02:30 fires at 03:30", () => {
+    expect(madrid.timerAt("2026-03-29", "02:30")).toBe(utc("2026-03-29T01:30:00Z"))
+    expect(madrid.timeOf(madrid.timerAt("2026-03-29", "02:30"))).toBe("03:30")
+  })
+
+  test("a timer in the hour the clocks repeat fires at its first occurrence", () => {
+    expect(madrid.timerAt("2026-10-25", "02:30")).toBe(utc("2026-10-25T00:30:00Z"))
+  })
+})
+
+describe("a local time is HH:MM", () => {
+  test("two digits, a colon, two digits, within the day", () => {
+    expect(isLocalTime("17:00")).toBe(true)
+    expect(isLocalTime("00:00")).toBe(true)
+    expect(isLocalTime("5pm")).toBe(false)
+    expect(isLocalTime("24:00")).toBe(false)
+    expect(isLocalTime(1700)).toBe(false)
   })
 })
 

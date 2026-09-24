@@ -33,7 +33,7 @@ import type {
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
-import { NO_CORNER as NO_DAY_CORNER, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnWorker as DayWorker } from "../../../examples/contexts/brian/contexts/day/presentation"
+import { NO_CORNER as NO_DAY_CORNER, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp } from "../../../examples/contexts/brian/contexts/day/presentation"
 import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/contexts/brian/contexts/workers/workflows/workflow-record"
 import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
 import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
@@ -2078,7 +2078,7 @@ const backlogContexts: readonly TendBoardStation[] = [
 ]
 
 
-/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks); layout=d1day
+/* state=day (+ day-norths · day-crowded · day-noon · day-back · day-cut · day-empty · day-group · day-late · day-gap · day-undo · day-undone · day-undo-refused · day-later · day-parked · day-planned · day-filing · day-repo · day-repo-attached · day-starting · day-start-refused · day-planned-worker · day-back-burner · day-back-burner-asks · day-wrap-up · day-wrapped · day-wrap-skipped · day-wrap-up-default); layout=d1day
    stands Brian's Day page up (the view built by fixture-views.ts from
    examples/contexts/brian/contexts/day/tend.view.tsx as `brian-day`). The
    draw is the one the context will publish once the projection lands: the
@@ -2120,7 +2120,10 @@ const backlogContexts: readonly TendBoardStation[] = [
    morning at 10:40 after Back-burner on Backlog intake at 10:12 (A8): off
    the clock, at the foot with the decoder, Bring back to lead;
    day-back-burner-asks is the morning with the decoder needing Brian,
-   lifted to the head of the foot and counted.
+   lifted to the head of the foot and counted. Every scene stands the Wrap
+   up band at 16:00 (A9); day-wrap-up is the afternoon at 15:40 naming the
+   closure list, day-wrapped just after the press, day-wrap-skipped after
+   Skip tonight, day-wrap-up-default the band under the rail at 17:00.
    `ui=carry:<block>:<px>` over any of them
    holds a block carried <px> down (negative: up), `ui=stretch:<block>:<px>`
    its end edge, and `ui=drop:<block>:<px>` lets it go there so what the
@@ -2195,6 +2198,12 @@ const DAY_LATER: readonly DayLater[] = [
   dayLater("l-4266", "Retire Planner", { chips: ["THE-4266"], menu: [PARK_ITEM, PLAN_WITH_WORKER, { label: "Open the ticket", action: "openTicket", href: "https://linear.app/the/issue/THE-4266" }, DROP_ITEM] }),
   dayLater("l-layout", "A richer station layout", { word: "parked 09:48", menu: [PARK_ITEM, NO_PLACE_FOR_WORKER, { label: "File as a ticket", action: "file" }, DROP_ITEM] }),
 ]
+/* A9: the Wrap up band at 16:00 as the design draws it, across both lanes, naming the closure list — the decoder, three days on the back burner. */
+const DAY_WRAP_MENU = [{ label: "Skip tonight", action: "skipTonight" }, { label: "Change the time", action: "settings" }, { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." }]
+const DAY_WRAP_UP: DayWrapUp = {
+  span: { start: dayAt("16:00"), end: dayAt("17:00") }, isOnRail: true, timeLabel: "16:00", state: "resting",
+  headline: "1 to close · 1 on the back burner, 3 days · writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" }, menu: DAY_WRAP_MENU,
+}
 const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly DayWorker[], norths: readonly DayNorth[] = [TEND_NORTH], later: readonly DayLater[] = DAY_LATER): DayDrawLike => ({
   day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, hours: DAY_HOURS },
   zone: DAY_ZONE,
@@ -2205,6 +2214,7 @@ const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly D
   blocks,
   later,
   workers,
+  wrapUp: DAY_WRAP_UP,
   corner: NO_DAY_CORNER,
 })
 const dayMorning = dayScene("10:12", [
@@ -2251,7 +2261,7 @@ const dayCut = dayScene("10:12", [
   dayBlock("b-4410", "Wire the cut into the day", "11:30", "12:00", { chips: ["THE-4410"], headline: "Not started", menu: [] }),
   dayBlock("b-loop", "Close the loop", "13:00", "15:00", { headline: "Not started", menu: [] }),
 ], dayMorning.workers)
-const dayEmpty = dayScene("10:12", [], [], [], [])
+const dayEmpty: DayDrawLike = { ...dayScene("10:12", [], [], [], []), wrapUp: { ...DAY_WRAP_UP, headline: "writes the log" } }
 const dayGroup = dayScene("10:12", [
   dayCut.blocks[0]!,
   dayCut.blocks[2]!,
@@ -2356,6 +2366,23 @@ const dayBackBurnerAsks: DayDrawLike = {
   ...dayMorning,
   workers: dayMorning.workers.map((row) => (row.id === "decoder" ? { ...row, needsYou: true, state: "needs" as const, word: "needs you" } : row)),
 }
+/* A9: the afternoon at 15:40 — Bring the Day station to life done, Close the loop ended unbegun — the band naming the closure list; day-wrapped just after the press at 16:00 (Close the loop to Later, the done block filed to the log, the corner naming it with Undo); day-wrap-skipped after Skip tonight; day-wrap-up-default with the time left at the end of the working hours, the band under the rail. */
+const dayWrapUp = dayScene("15:40", [
+  dayNoon.blocks[0]!,
+  { ...dayMorning.blocks[1]!, headline: "Ended · Answer what came back · get the first flow working · stop at useful", press: null },
+], dayMorning.workers)
+const DAY_WRAPPED = "wrapped up · 1 to Later · 1 to the log"
+const DAY_WRAPPED_REASON = "The day is already wrapped up: it ran at 16:00."
+const dayWrapped: DayDrawLike = {
+  ...dayScene("16:00", [dayNoon.blocks[0]!], dayMorning.workers, [TEND_NORTH], [...DAY_LATER, dayLater("b-loop", "Close the loop")]),
+  wrapUp: { ...DAY_WRAP_UP, state: "settled", headline: "Wrapped up 16:00 · 1 to Later · 1 to the log", press: { ...DAY_WRAP_UP.press, reason: DAY_WRAPPED_REASON }, menu: [{ ...DAY_WRAP_MENU[0]!, reason: DAY_WRAPPED_REASON }, DAY_WRAP_MENU[1]!, DAY_WRAP_MENU[2]!] },
+  corner: { key: `act:${dayAt("16:00")}`, words: DAY_WRAPPED, reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" } },
+}
+const dayWrapSkipped: DayDrawLike = {
+  ...dayWrapUp,
+  wrapUp: { ...DAY_WRAP_UP, headline: `Skipped tonight · ${DAY_WRAP_UP.headline}`, menu: [{ ...DAY_WRAP_MENU[0]!, reason: "Tonight's Wrap up is already skipped." }, DAY_WRAP_MENU[1]!, DAY_WRAP_MENU[2]!] },
+}
+const dayWrapUpDefault: DayDrawLike = { ...dayWrapUp, wrapUp: { ...DAY_WRAP_UP, span: { start: dayAt("17:00"), end: dayAt("18:00") }, isOnRail: false, timeLabel: "17:00" } }
 const dayNorths: DayDrawLike = { ...dayMorning, norths: [TEND_NORTH, SHARING_NORTH] }
 const dayStale: DayDrawLike = { ...dayMorning, sources: ["Google Calendar", `${DAY_SOURCE} 42m old`] }
 const dayContextsOf = (draw: DayDrawLike): readonly TendBoardStation[] => [
@@ -2904,6 +2931,13 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-back-burner-dark": ready(dayContextsOf(dayBackBurner), "dark", s2Pins),
   "day-back-burner-asks": ready(dayContextsOf(dayBackBurnerAsks), "light", s2Pins),
   "day-back-burner-asks-dark": ready(dayContextsOf(dayBackBurnerAsks), "dark", s2Pins),
+  "day-wrap-up": ready(dayContextsOf(dayWrapUp), "light", s2Pins),
+  "day-wrap-up-dark": ready(dayContextsOf(dayWrapUp), "dark", s2Pins),
+  "day-wrapped": ready(dayContextsOf(dayWrapped), "light", s2Pins),
+  "day-wrapped-dark": ready(dayContextsOf(dayWrapped), "dark", s2Pins),
+  "day-wrap-skipped": ready(dayContextsOf(dayWrapSkipped), "light", s2Pins),
+  "day-wrap-skipped-dark": ready(dayContextsOf(dayWrapSkipped), "dark", s2Pins),
+  "day-wrap-up-default": ready(dayContextsOf(dayWrapUpDefault), "light", s2Pins),
   /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
   "prs-lanes": ready(prsLanesContexts, "light", s2Pins),
   "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins),
@@ -3222,7 +3256,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-late": dayRefusing(DAY_LATE_REFUSAL),
   /* Day across the clocks' shift: its daemon refuses the move into the hour that does not happen. */

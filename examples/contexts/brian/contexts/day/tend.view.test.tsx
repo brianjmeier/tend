@@ -81,6 +81,19 @@ const draw: DayDrawLike = {
     laterRow("l-4266", "Retire Planner", { chips: ["ONE-4266"], menu: [{ label: "Park", action: "park" }, { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-4266" }, { label: "Drop", action: "drop", danger: true }] }),
     laterRow("l-layout", "A richer station layout", { word: "parked 09:48", headline: "The source is down.", headlineTone: "warn", menu: [{ label: "Park", action: "park" }, { label: "File as a ticket", action: "file" }, { label: "Drop", action: "drop", danger: true }] }),
   ],
+  wrapUp: {
+    span: { start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T20:00:00Z") },
+    isOnRail: true,
+    timeLabel: "16:00",
+    state: "resting",
+    headline: "1 to close · 1 on the back burner, 3 days · writes the log",
+    press: { action: "wrapUp", label: "Wrap up", icon: "moon" },
+    menu: [
+      { label: "Skip tonight", action: "skipTonight" },
+      { label: "Change the time", action: "settings" },
+      { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." },
+    ],
+  },
   corner: NO_CORNER,
 }
 
@@ -148,17 +161,28 @@ describe("the header", () => {
     expect(present({ draw, sessions: [] })).toEqual({ subtitle: "Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you" })
   })
 
-  test("Day's ⋯ stands in the slot after ↻ and holds Settings, then the three that wait on their stories, each disabled naming what is missing — no menu of one", () => {
+  test("Day's ⋯ stands in the slot after ↻ and holds Settings, the two that wait on their stories, each disabled naming what is missing, and Wrap up now — live, asking the daemon to wrap up", () => {
     const { view, slot, dispatched } = mount(draw)
     fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
     const items = view.getAllByRole("menuitem")
     expect(items.map((item) => item.textContent)).toEqual(["Settings", "Re-cut the day", "Wrap up now", "Open last night's report"])
-    expect(items.slice(1).map((item) => [item.getAttribute("aria-disabled"), item.getAttribute("title")])).toEqual([
+    expect(items.map((item) => [item.getAttribute("aria-disabled"), item.getAttribute("title")])).toEqual([
+      ["true", "This Tend lists no settings for Day."],
       ["true", "Re-cutting the day is not built yet (B8)."],
-      ["true", "Wrap up is not built yet (A9)."],
+      [null, null],
       ["true", "Reports are not built yet (B9)."],
     ])
     fireEvent.click(view.getByRole("menuitem", { name: "Wrap up now" }))
+    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
+  })
+
+  test("once the day is wrapped up, Wrap up now waits, saying why, and dispatches nothing", () => {
+    const reason = "The day is already wrapped up: it ran at 17:00."
+    const { view, slot, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, press: { ...draw.wrapUp.press, reason } } })
+    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
+    const item = view.getByRole("menuitem", { name: "Wrap up now" })
+    expect([item.getAttribute("aria-disabled"), item.getAttribute("title")]).toEqual(["true", reason])
+    fireEvent.click(item)
     expect(dispatched).toEqual([])
   })
 
@@ -1013,5 +1037,96 @@ describe("Back-burner and Bring back (A8)", () => {
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Speed up the board decoder"), expect.stringContaining("Review #3268")])
     expect(rows[0]!.querySelector('[data-state="needs"]')).not.toBeNull()
     expect(qa(view, "[data-lane-head]")[1]!.querySelector("[data-facts]")?.textContent).toBe("2 need you · 2 working · 1 outside")
+  })
+})
+
+describe("the Wrap up band (A9)", () => {
+  const bandOf = (view: ReturnType<typeof render>): HTMLElement => q(view, "[data-wrap-up]")
+
+  test("it stands across both lanes on the rail at its time, an hour tall: the time, Wrap up, and the headline naming the closure list", () => {
+    const { view } = mount(draw)
+    const band = bandOf(view)
+    expect(band.getAttribute("data-time-band")).toBe("")
+    expect(band.parentElement).toBe(q(view, "[data-rail-lanes]"))
+    expect(band.style.top).toBe(`${7 * 64}px`)
+    expect(band.style.height).toBe("64px")
+    expect(band.querySelector("[data-span]")?.textContent).toBe("16:00")
+    expect(band.querySelector('span[title="Wrap up"]')?.textContent).toBe("Wrap up")
+    expect(band.querySelector("[data-hand]")?.textContent).toBe("1 to close · 1 on the back burner, 3 days · writes the log")
+    expect(band.className).not.toMatch(/\bborder-l-/)
+  })
+
+  test("a band whose hour does not fit on the rail stands under it, across both lanes, covering no block", () => {
+    const { view } = mount({ ...draw, wrapUp: { ...draw.wrapUp, isOnRail: false, timeLabel: "17:00" } })
+    const band = bandOf(view)
+    expect(band.getAttribute("data-time-band")).toBeNull()
+    expect(q(view, "[data-hour-rail]").contains(band)).toBe(false)
+    expect(band.querySelector("[data-span]")?.textContent).toBe("17:00")
+    expect(within(band).getByRole("button", { name: "Wrap up" })).toBeDefined()
+  })
+
+  test("its lead is a worded pill with the moon — the one-off a band carries — and asks the daemon to wrap up", () => {
+    const { view, dispatched } = mount(draw)
+    const pill = within(bandOf(view)).getByRole("button", { name: "Wrap up" })
+    expect(pill.textContent).toBe("Wrap up")
+    expect(pill.querySelector("svg")).not.toBeNull()
+    fireEvent.click(pill)
+    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
+  })
+
+  test("once the day is wrapped up the pill waits, saying why, and a press on it dispatches nothing", () => {
+    const reason = "The day is already wrapped up: it ran at 17:00."
+    const { view, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, state: "settled", headline: "Wrapped up 17:00 · 2 to Later · 1 to the log", press: { ...draw.wrapUp.press, reason } } })
+    const pill = within(bandOf(view)).getByRole("button", { name: "Wrap up" }) as HTMLButtonElement
+    expect(pill.disabled).toBe(true)
+    fireEvent.click(pill)
+    expect(dispatched).toEqual([])
+    expect(bandOf(view).querySelector("[data-hand]")?.textContent).toBe("Wrapped up 17:00 · 2 to Later · 1 to the log")
+  })
+
+  test("its ⋯ holds Skip tonight, Change the time and last night's report; Skip tonight asks the daemon, and the report waits on its story", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(bandOf(view).querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Skip tonight", "Change the time", "Open last night's report"])
+    expect(view.getByRole("menuitem", { name: "Open last night's report" }).getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(view.getByRole("menuitem", { name: "Skip tonight" }))
+    expect(dispatched).toEqual([{ action: "skipTonight", input: {} }])
+  })
+
+  test("Change the time opens Day's settings sheet in place, where the Wrap up time is; without the settings on the stage it waits and says so", () => {
+    const settings: NonNullable<RegionStage["settings"]> = {
+      schema: { zone: { kind: "text", title: "Time zone" }, wrapUp: { kind: "text", title: "Wrap up", default: "" } },
+      values: { zone: "America/Argentina/Buenos_Aires", wrapUp: "" },
+      file: "/Users/sample/.config/tend/contexts/day/settings.json",
+      machines: [],
+      configure: async () => {},
+      fix: async () => {},
+    }
+    const staged = mount(draw, "", { ...stage, settings })
+    fireEvent.click(bandOf(staged.view).querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(staged.view.getByRole("menuitem", { name: "Change the time" }))
+    expect(staged.view.container.querySelector("[data-day-settings]")).not.toBeNull()
+    expect(staged.dispatched).toEqual([])
+    cleanup()
+    const bare = mount(draw)
+    fireEvent.click(bandOf(bare.view).querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(bare.view.getByRole("menuitem", { name: "Change the time" }).getAttribute("title")).toBe("This Tend lists no settings for Day.")
+  })
+
+  test("⌘⇧W asks the daemon to wrap up; not in a field, and not once the day is wrapped up", () => {
+    const live = mount(draw)
+    fireEvent.keyDown(document.body, { key: "w", metaKey: true, shiftKey: true })
+    expect(live.dispatched).toEqual([{ action: "wrapUp", input: {} }])
+    cleanup()
+    const wrapped = mount({ ...draw, wrapUp: { ...draw.wrapUp, press: { ...draw.wrapUp.press, reason: "The day is already wrapped up: it ran at 17:00." } } })
+    fireEvent.keyDown(document.body, { key: "W", metaKey: true, shiftKey: true })
+    expect(wrapped.dispatched).toEqual([])
+  })
+
+  test("what the daemon refused of Wrap up is said in place", async () => {
+    const { view, dispatched } = mount(draw, "The day is already wrapped up: it ran at 17:00.")
+    fireEvent.click(within(bandOf(view)).getByRole("button", { name: "Wrap up" }))
+    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The day is already wrapped up: it ran at 17:00."))
   })
 })

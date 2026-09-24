@@ -1,8 +1,8 @@
-// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, start, store, time, undo.
+// context.ts — the only file that knows Tend. Declares Day: its id, its title, the zone and working hours it draws by, the machine its workers run on, the half-minute loop that asks the publisher about words that matched nothing, reads back what it filed and what Workers answered for each block's worker, lists each block on the back burner past a day for closure, and draws the day from the store and the published items, Refresh, ✎ agreeing a north, cutting a block by hand, moving or resizing one, Later, Park, Plan, Drop, filing an idea as a ticket, attaching a repository to a block that resolves none, Start (and Delegate to a worker, and Plan with a worker) asking Workers for a block's worker, Back-burner and Bring back, Wrap up (the press, and a timer at the Wrap up time held through tend.manage, caught up on the tick after a Day that was down) and Skip tonight, and ⌘Z / ⌘⇧Z walking the edit history — each step telling the calendar first and landing here only once it has. Every write to the store takes its turn, so a step waiting on the calendar loses no act made meanwhile. Imports block, draw, focus, later, lib/caller, lib/delegate-requests, lib/errors, lib/managed-repositories, lib/published-items, lib/requests, names, north, repository, resolving, settings, start, store, time, undo, wrap-up.
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type InferActionInput, type Tend } from "tend"
+import { defineStation, type InferActionInput, type ManagedWork, type Tend } from "tend"
 
 import { arrangeBlock, cutBlock, readName, type Block } from "./block"
 import { dropBlock, dropRow, filedState, fileRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
@@ -24,8 +24,9 @@ import { resolvedState } from "./resolving"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
 import { askStart, delegationOf, heardStarts, type Asked } from "./start"
 import { createDayStore } from "./store"
-import { planningClockOf, type Instant } from "./time"
+import { planningClockOf, type Instant, type PlanningDay } from "./time"
 import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction, type Outbound } from "./undo"
+import { isWrapUpDue, skipTonight, wrapUp } from "./wrap-up"
 
 export type DayDraw = DayDrawLike
 
@@ -92,8 +93,21 @@ export type DayCalendar = { blockCut: (block: Block) => Promise<void>; blockMove
 
 const NO_CALENDAR: DayCalendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {} }
 
-/** The seams a test stands in for: the clock, a block's id, where names come from, Workers' inbox, the calendar. Production takes the machine's clock and ids, the items Backlog publishes and Backlog's inbox, Workers' inbox, and writes no calendar. */
-export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; workers?: Inbox; calendar?: DayCalendar }
+/** The evening report Wrap up triggers (B9). Until it is built none is wired, and the band does not promise one. */
+export type DayReport = { isWired: boolean; evening: (day: PlanningDay) => Promise<void> }
+
+const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
+
+const sleepFor = (ms: number): ManagedWork<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const result = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms)
+  })
+  return { result, teardown: () => clearTimeout(timer) }
+}
+
+/** The seams a test stands in for: the clock, a block's id, where names come from, Workers' inbox, the calendar, the evening report, the wait a timer is. Production takes the machine's clock and ids, the items Backlog publishes and Backlog's inbox, Workers' inbox, writes no calendar, wires no report, and waits on the machine's timer. */
+export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; workers?: Inbox; calendar?: DayCalendar; report?: DayReport; sleep?: (ms: number) => ManagedWork<void> }
 
 export const createDayContext = (profile: WorkflowProfile, settings: DaySettings, seams: DaySeams = {}) => {
   const clock = planningClockOf(settings)
@@ -104,6 +118,9 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)), inbox: requests(backlogId) }
   const calendar = seams.calendar ?? NO_CALENDAR
+  const report = seams.report ?? NO_REPORT
+  const sleep = seams.sleep ?? sleepFor
+  const evening = { time: settings.wrapUp, isReportWired: report.isWired }
   const workers = seams.workers ?? requests(profile.state.contextId("workers"))
   const asked = delegations(workers, dayId)
   const catalog = profile.repositories.catalog
@@ -115,7 +132,28 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     return next
   }
   const drawn = async (tend: Tend<DayDraw>): Promise<void> => {
-    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories))
+    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories, evening))
+  }
+  /** Wrap up in its turn: the day after it saved, what it took out of the day told to the calendar, the evening report triggered, the day drawn again. */
+  const wrappingUp = async (tend: Tend<DayDraw>, at: Instant): Promise<void> => {
+    const wrapped = wrapUp(await store.load(), clock, await names.read(), at)
+    await store.save(wrapped.state)
+    for (const block of wrapped.dropped) await calendar.blockDropped(block)
+    await quietly(report.evening(clock.dayOf(at)))
+    await drawn(tend)
+  }
+  const wrapUpIfDue = (tend: Tend<DayDraw>): Promise<void> => inTurn(async () => {
+    const at = now()
+    if (isWrapUpDue(await store.load(), clock, settings.wrapUp, at)) await wrappingUp(tend, at)
+  })
+  let armedFor: Instant = 0
+  /** Today's Wrap up time as an instant, waited on as managed work so the activation's end lets it go; armed once, and none once the time has passed. */
+  const armWrapUp = (tend: Tend<DayDraw>): void => {
+    const at = now()
+    const due = clock.timerAt(clock.dayOf(at), settings.wrapUp)
+    if (due <= at || due === armedFor) return
+    armedFor = due
+    void tend.manage(() => sleep(due - at)).then(() => quietly(wrapUpIfDue(tend)), () => undefined)
   }
   /** One tick's reading of the publisher's answers: the state they made saved, each answered request forgotten. */
   const answered = (read: (state: State) => { state: State; answered: string[] }): Promise<void> => inTurn(async () => {
@@ -190,6 +228,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         await fileAnswers()
         await quietly(hearStarts())
         await listClosures()
+        await wrapUpIfDue(tend)
+        armWrapUp(tend)
         await drawn(tend)
       },
     },
@@ -307,6 +347,19 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         description: "Bring a back-burner block back into today's plan, where it stood.",
         input: rowInput, title: "Bring back", access: "user",
         run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(bringBack(state, input.id, at))),
+      },
+      wrapUp: {
+        description: "Wrap up the day: what is left over — not done, not running — moves to Later, what finished is filed to the log, the evening report is triggered. Once per planning day.",
+        input: {}, title: "Wrap up", access: "user",
+        run: (tend) => inTurn(async () => {
+          await wrappingUp(tend, now())
+          return {}
+        }),
+      },
+      skipTonight: {
+        description: "Skip tonight's Wrap up run; the press still wraps up.",
+        input: {}, title: "Skip tonight", access: "user",
+        run: (tend) => acting(tend, (state, at) => withinDay(skipTonight(state, clock, at))),
       },
       undo: {
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",

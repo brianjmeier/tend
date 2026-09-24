@@ -463,6 +463,24 @@ describe("the Day scenes", () => {
     expect(getVisualClientOptions("day-back-burner-asks")?.fetchViewBundle).toBeDefined()
   })
 
+  test("A9: every scene stands the Wrap up band at 16:00; day-wrap-up is the afternoon at 15:40 naming the closure list, day-wrapped just after the press, day-wrap-skipped after Skip tonight", () => {
+    type Band = { span: { start: number; end: number }; timeLabel: string; state: string; headline: string; press: { action: string; label: string; icon: string; reason?: string }; menu: { label: string; action: string; reason?: string }[] }
+    type Scene = { day: { nowLabel: string }; blocks: { id: string }[]; later: { id: string; title: string }[]; wrapUp: Band; corner: { words: string } }
+    const scene = (name: string) => dayOf(name) as unknown as Scene
+    expect(scene("day").wrapUp).toMatchObject({ timeLabel: "16:00", state: "resting", headline: "1 to close · 1 on the back burner, 3 days · writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" } })
+    expect(scene("day").wrapUp.span.end - scene("day").wrapUp.span.start).toBe(60 * 60 * 1000)
+    expect(scene("day").wrapUp.menu.map((item) => item.label)).toEqual(["Skip tonight", "Change the time", "Open last night's report"])
+    expect(scene("day-wrap-up").day.nowLabel).toBe("15:40")
+    const wrapped = scene("day-wrapped")
+    expect(wrapped.wrapUp).toMatchObject({ state: "settled", headline: "Wrapped up 16:00 · 1 to Later · 1 to the log", press: { reason: "The day is already wrapped up: it ran at 16:00." } })
+    expect(wrapped.blocks.map((block) => block.id)).not.toContain("b-loop")
+    expect(wrapped.later.map((row) => row.title)).toContain("Close the loop")
+    expect(wrapped.corner.words).toBe("wrapped up · 1 to Later · 1 to the log")
+    expect(scene("day-wrap-skipped").wrapUp).toMatchObject({ headline: "Skipped tonight · 1 to close · 1 on the back burner, 3 days · writes the log", menu: [{ label: "Skip tonight", reason: "Tonight's Wrap up is already skipped." }, { label: "Change the time" }, { label: "Open last night's report" }] })
+    expect(getVisualState("day-wrapped-dark").settings?.appearance).toBe("dark")
+    expect(getVisualClientOptions("day-wrap-skipped")?.fetchViewBundle).toBeDefined()
+  })
+
   test("day-empty is the first run: no north, no block, no worker", () => {
     const draw = dayOf("day-empty")
     expect(draw.norths).toEqual([])

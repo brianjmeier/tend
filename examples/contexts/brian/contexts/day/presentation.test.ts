@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { crumbOf, dayDrawOf, HEADER_MENU, LEGEND, NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { crumbOf, dayDrawOf, headerMenuOf, LEGEND, NO_CORNER, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
 import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 
 const utc = (iso: string): number => Date.parse(iso)
@@ -36,6 +36,7 @@ const draw: DayDrawLike = {
   afk: "off",
   blocks: [],
   workers: [intake, decoder, review, readPath],
+  wrapUp: { span: { start: utc("2026-09-21T19:00:00Z"), end: utc("2026-09-21T20:00:00Z") }, isOnRail: true, timeLabel: "16:00", state: "resting", headline: "writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" }, menu: [] },
   corner: NO_CORNER,
 }
 
@@ -101,16 +102,21 @@ describe("what the shell reads", () => {
     expect(presentDay({ draw: { rows: [] }, sessions: [] })).toEqual({})
   })
 
-  test("Day's own header ⋯ holds the audit's four in its order: Settings, then Re-cut, Wrap up now and last night's report, each waiting on its story and saying so", () => {
-    expect(HEADER_MENU.map((item) => [item.label, item.action])).toEqual([
+  test("Day's own header ⋯ holds the audit's four in its order: Settings, Re-cut and last night's report waiting on their stories and saying so, and Wrap up now live", () => {
+    const menu = headerMenuOf({ action: "wrapUp", label: "Wrap up", icon: "moon" })
+    expect(menu.map((item) => [item.label, item.action])).toEqual([
       ["Settings", "settings"],
       ["Re-cut the day", "recut"],
       ["Wrap up now", "wrapUp"],
       ["Open last night's report", "openReport"],
     ])
-    expect(HEADER_MENU[0]!.reason).toBeUndefined()
-    expect(HEADER_MENU.slice(1).map((item) => item.reason)).toEqual(["Re-cutting the day is not built yet (B8).", "Wrap up is not built yet (A9).", "Reports are not built yet (B9)."])
-    expect(HEADER_MENU.some((item) => item.danger === true)).toBe(false)
+    expect(menu.map((item) => item.reason)).toEqual([undefined, "Re-cutting the day is not built yet (B8).", undefined, "Reports are not built yet (B9)."])
+    expect(menu.some((item) => item.danger === true)).toBe(false)
+  })
+
+  test("Wrap up now waits when the band's press waits, saying the same", () => {
+    const menu = headerMenuOf({ action: "wrapUp", label: "Wrap up", icon: "moon", reason: "The day is already wrapped up: it ran at 17:00." })
+    expect(menu[2]).toEqual({ label: "Wrap up now", action: "wrapUp", reason: "The day is already wrapped up: it ran at 17:00." })
   })
 
   test("the keyboard legend names every key the page answers to", () => {

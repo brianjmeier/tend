@@ -38,7 +38,7 @@ const rowIn = (state: State, id: string): LaterRow => {
   return row
 }
 
-const rowOf = (block: Block, at: Instant, isParked: boolean): LaterRow => ({ id: block.id, name: block.name, at, isParked, isFiling: false, reason: "" })
+export const laterRowOf = (block: Block, at: Instant, isParked: boolean): LaterRow => ({ id: block.id, name: block.name, at, isParked, isFiling: false, reason: "" })
 
 const logged = (state: State, at: Instant, what: string): State["log"] => [...state.log, { at, what }]
 
@@ -52,7 +52,7 @@ const intoLater = (state: State, block: Block, row: LaterRow, words: { what: str
 export const toLater = (state: State, id: string, at: Instant): Moved => {
   const block = blockIn(state, id)
   const title = titleOf(block.name)
-  return intoLater(state, block, rowOf(block, at, false), { what: `moved ${title} to Later`, log: `block to Later · ${title}` }, at)
+  return intoLater(state, block, laterRowOf(block, at, false), { what: `moved ${title} to Later`, log: `block to Later · ${title}` }, at)
 }
 
 export const parkBlock = (state: State, id: string, clock: PlanningClock, at: Instant): Moved => {
@@ -60,7 +60,7 @@ export const parkBlock = (state: State, id: string, clock: PlanningClock, at: In
   const title = titleOf(block.name)
   if (!isInProgress(block, at)) throw new Error(`${title} is not in progress: Park sets aside the block you are in; Later moves one out of today.`)
   const time = clock.timeOf(at)
-  return intoLater(state, block, rowOf(block, at, true), { what: `parked ${title} at ${time}`, log: `block parked · ${title} · ${time}` }, at)
+  return intoLater(state, block, laterRowOf(block, at, true), { what: `parked ${title} at ${time}`, log: `block parked · ${title} · ${time}` }, at)
 }
 
 const withRow = (state: State, row: LaterRow): LaterRow[] => state.later.map((each) => (each.id === row.id ? row : each))

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import type { Tend } from "tend"
+import type { ManagedWork, Tend } from "tend"
 
 import type { Block } from "./block"
 import { createDayContext, type DayDraw, type DayNames, type DaySeams } from "./context"
@@ -36,7 +36,7 @@ test("Day runs where the profile's workers run, and spawns no agent of its own",
 })
 
 const utc = (iso: string): number => Date.parse(iso)
-const tendOf = (draws: DayDraw[]) => ({ draw: async (draw: DayDraw) => { draws.push(draw) } }) as unknown as Tend<DayDraw>
+const tendOf = (draws: DayDraw[]) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: () => new Promise(() => {}) }) as unknown as Tend<DayDraw>
 const props = { machine: "m", id: "day", title: "Day", sessions: [] }
 
 test("every half minute the loop draws the day from the store: the rail in the zone, today's blocks on it", async () => {
@@ -784,5 +784,138 @@ describe("Back-burner and Bring back (A8)", () => {
     expect(drawn.workers[0]).toMatchObject({ id: "b-intake", age: "1d" })
     await tick()
     expect((await createDayStore(path).load()).log.filter((line) => line.what.startsWith("back-burner past a day"))).toHaveLength(1)
+  })
+})
+
+describe("Wrap up (A9)", () => {
+  const user = { ...props, caller: { kind: "user" as const } }
+  const LOOP: Block = { id: "b-loop", name: { kind: "text", line: "Close the loop", isResolving: false }, start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z"), reason: "", repository: "" }
+  const INTAKE: Block = { id: "b-intake", name: { kind: "text", line: "Backlog intake", isResolving: false }, start: utc("2026-09-21T14:00:00Z"), end: utc("2026-09-21T16:00:00Z"), reason: "", repository: "tend" }
+  const ACCEPTED = { state: "accepted" as const, requestId: "start-b-intake-a", slot: "slot-7", block: "b-intake", at: utc("2026-09-21T12:30:00Z") }
+  const TEN = utc("2026-09-21T13:12:00Z")
+  const FIVE = utc("2026-09-21T20:00:00Z")
+  /** A timer the test fires by hand: each one armed, with how long it was set for, and whether it was let go. */
+  type Armed = { ms: number; fire: () => void; isTornDown: boolean }
+  const stationWith = async (path?: string) => {
+    const at = path ?? join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
+    if (path === undefined) await createDayStore(at).save({ ...EMPTY_STATE, blocks: [LOOP, INTAKE], starts: [ACCEPTED] })
+    const clock = { at: TEN }
+    const calls: string[] = []
+    const reports: string[] = []
+    const timers: Armed[] = []
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: at }, {
+      now: () => clock.at,
+      names: await namesOf(),
+      calendar: { blockCut: async (block) => { calls.push(`cut ${block.id}`) }, blockMoved: async (block) => { calls.push(`moved ${block.id}`) }, blockDropped: async (block) => { calls.push(`dropped ${block.id}`) } },
+      report: { isWired: true, evening: async (day) => { reports.push(day) } },
+      sleep: (ms) => {
+        const fired = Promise.withResolvers<void>()
+        const armed: Armed = { ms, fire: () => fired.resolve(), isTornDown: false }
+        timers.push(armed)
+        return { result: fired.promise, teardown: () => { armed.isTornDown = true } }
+      },
+    })
+    const draws: DayDraw[] = []
+    const tend = { draw: async (draw: DayDraw) => { draws.push(draw) }, manage: <T>(start: () => ManagedWork<T>) => start().result } as unknown as Tend<DayDraw>
+    const run = async (verb: string) => {
+      await station.actions![verb]!.run(tend, {} as never, user)
+      return draws.at(-1)!
+    }
+    const tick = async () => {
+      await station.loop!.run(tend, props)
+      return draws.at(-1)!
+    }
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+    return { station, path: at, clock, calls, reports, timers, draws, run, tick, settle }
+  }
+
+  test("Wrap up and Skip tonight are Brian's presses and ask for nothing", async () => {
+    const { station } = await stationWith()
+    for (const [verb, title] of [["wrapUp", "Wrap up"], ["skipTonight", "Skip tonight"]] as const) {
+      expect(station.actions?.[verb]).toMatchObject({ access: "user", title })
+      expect(Object.keys(station.actions![verb]!.input)).toEqual([])
+    }
+  })
+
+  test("the press moves what is left over to Later — the calendar told to drop it — leaves running work, writes the log, triggers the evening report and draws the band wrapped up", async () => {
+    const { path, clock, calls, reports, run } = await stationWith()
+    clock.at = FIVE
+    const drawn = await run("wrapUp")
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks.map((block) => block.id)).toEqual(["b-intake"])
+    expect(stored.later.map((row) => row.id)).toEqual(["b-loop"])
+    expect(stored.log[0]).toEqual({ at: FIVE, what: "wrapped up · 1 to Later · 0 to the log" })
+    expect(calls).toEqual(["dropped b-loop"])
+    expect(reports).toEqual(["2026-09-21"])
+    expect(drawn.wrapUp).toMatchObject({ state: "settled", headline: "Wrapped up 17:00 · 1 to Later · 0 to the log" })
+    expect(drawn.corner.words).toBe("wrapped up · 1 to Later · 0 to the log")
+  })
+
+  test("pressed again, or on a Day restarted from the same store, it is refused with the reason and nothing is written or told", async () => {
+    const first = await stationWith()
+    first.clock.at = FIVE
+    await first.run("wrapUp")
+    const written = await createDayStore(first.path).load()
+    await expect(first.run("wrapUp")).rejects.toThrow("The day is already wrapped up: it ran at 17:00.")
+    const restarted = await stationWith(first.path)
+    restarted.clock.at = utc("2026-09-21T21:00:00Z")
+    await expect(restarted.run("wrapUp")).rejects.toThrow("The day is already wrapped up: it ran at 17:00.")
+    await restarted.tick()
+    expect(await createDayStore(first.path).load()).toEqual(written)
+    expect([...restarted.calls, ...restarted.reports]).toEqual([])
+  })
+
+  test("a tick arms one timer for the Wrap up time through tend.manage, converted from local time; when it fires, Wrap up runs", async () => {
+    const { path, clock, timers, reports, draws, tick, settle } = await stationWith()
+    await tick()
+    await tick()
+    expect(timers.map((timer) => timer.ms)).toEqual([FIVE - TEN])
+    clock.at = FIVE
+    timers[0]!.fire()
+    await settle()
+    expect((await createDayStore(path).load()).later.map((row) => row.id)).toEqual(["b-loop"])
+    expect(reports).toEqual(["2026-09-21"])
+    expect(draws.at(-1)!.wrapUp.state).toBe("settled")
+  })
+
+  test("a Day that was down at the Wrap up time wraps up on its first tick after it; a restart after that writes no second", async () => {
+    const down = await stationWith()
+    down.clock.at = utc("2026-09-21T22:30:00Z")
+    await down.tick()
+    const stored = await createDayStore(down.path).load()
+    expect(stored.log.filter((line) => line.what.startsWith("wrapped up"))).toEqual([{ at: utc("2026-09-21T22:30:00Z"), what: "wrapped up · 1 to Later · 0 to the log" }])
+    expect(down.timers).toEqual([])
+    const restarted = await stationWith(down.path)
+    restarted.clock.at = utc("2026-09-21T23:00:00Z")
+    await restarted.tick()
+    expect((await createDayStore(down.path).load()).log.filter((line) => line.what.startsWith("wrapped up"))).toHaveLength(1)
+  })
+
+  test("Skip tonight skips the evening's run: the timer fires and nothing moves; the band says so", async () => {
+    const { path, clock, timers, reports, run, tick, settle } = await stationWith()
+    await tick()
+    const drawn = await run("skipTonight")
+    expect(drawn.wrapUp.headline.startsWith("Skipped tonight")).toBe(true)
+    clock.at = FIVE
+    timers[0]!.fire()
+    await settle()
+    await tick()
+    const stored = await createDayStore(path).load()
+    expect(stored.blocks.map((block) => block.id)).toEqual(["b-loop", "b-intake"])
+    expect(stored.later).toEqual([])
+    expect(reports).toEqual([])
+  })
+
+  test("Wrap up is one entry in the edit history: one ⌘Z puts the block back in the day — the calendar told first — and the evening does not run again", async () => {
+    const { path, clock, calls, run, tick } = await stationWith()
+    clock.at = FIVE
+    await run("wrapUp")
+    const undone = await run("undo")
+    expect(undone.blocks.map((block) => block.id).sort()).toEqual(["b-intake", "b-loop"])
+    expect(undone.later).toEqual([])
+    expect(calls).toEqual(["dropped b-loop", "cut b-loop"])
+    clock.at = utc("2026-09-21T20:30:00Z")
+    await tick()
+    expect((await createDayStore(path).load()).later).toEqual([])
   })
 })
