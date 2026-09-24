@@ -83,8 +83,10 @@ export type BoardReader = {
   readonly label: (id: string) => Promise<string | null>
   /** The shape editor's value while one is open; null otherwise. */
   readonly editor: () => Promise<string | null>
-  /** The on-screen box of a selection's corner handle, or null when none is drawn. */
+  /** The on-screen box of a selection's corner handle — the square drawn — or null when none is drawn. */
   readonly handleBox: (corner: "nw" | "ne" | "sw" | "se") => Promise<Box | null>
+  /** The on-screen box of the invisible zone a corner handle is grabbed by (BD-10), or null when it wears none. */
+  readonly handleZone: (corner: "nw" | "ne" | "sw" | "se") => Promise<Box | null>
   readonly currentTool: () => Promise<string | null>
   /** The harness's mount counter (BD-01): how many times visual.tsx evaluated. */
   readonly mounts: () => Promise<number>
@@ -356,7 +358,11 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
       const field = page.locator('textarea[aria-label="Shape text"]').first()
       return (await field.count()) === 0 ? null : field.inputValue()
     },
-    handleBox: (corner) => page.locator(`[data-handle="${corner}"]`).first().boundingBox(),
+    handleBox: (corner) => page.locator(`[data-handle="${corner}"]:not([data-hit])`).first().boundingBox(),
+    handleZone: async (corner) => {
+      const zone = page.locator(`[data-handle="${corner}"][data-hit]`).first()
+      return (await zone.count()) === 0 ? null : zone.boundingBox()
+    },
     currentTool: () => page.locator("[data-sheet]").first().getAttribute("data-tool"),
     mounts: () => page.evaluate(() => Number(document.documentElement.dataset.visualMounts ?? "0")),
   }

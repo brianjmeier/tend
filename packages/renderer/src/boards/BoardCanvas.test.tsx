@@ -6,7 +6,7 @@
  */
 
 import "../../test-support/test-dom"
-import { setScreenWidth } from "../../test-support/test-dom"
+import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, jest, test } from "bun:test"
 import { act, cleanup, createEvent, fireEvent, render, within } from "@testing-library/react"
@@ -1230,7 +1230,7 @@ describe("the Board", () => {
     view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"], selectedBy: "user" } })} resolveSession={it.resolveSession} />)
     expect(view.container.querySelector('[data-shape="intake"]')?.getAttribute("class")).toContain("stroke-accent")
     expect(view.container.querySelector("[data-presence]")).toBeNull()
-    expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
+    expect(view.container.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
   })
 
   test("every selected kind wears the accent: boxes their stroke, the rest a ring; a multi-selection a dashed box with handles", () => {
@@ -1242,7 +1242,7 @@ describe("the Board", () => {
       expect(view.container.querySelector(`[data-shape="${id}"] [data-ring]`)).not.toBeNull()
     }
     expect(view.container.querySelector("[data-group-box]")).not.toBeNull()
-    expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
+    expect(view.container.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
   })
 
   test("the boards island carried to the window's edge shows the 'new window' zone and leaves for a window under the cursor", () => {
@@ -1347,7 +1347,7 @@ describe("the Board", () => {
         drawn.map((point) => `${point.x},${point.y}`).join(" "),
       )
 
-      const handles = Array.from(svg.querySelectorAll("[data-waypoint]"))
+      const handles = Array.from(svg.querySelectorAll("[data-waypoint]:not([data-hit])"))
       expect(handles.map((handle) => handle.getAttribute("data-waypoint"))).toEqual(["0", "1"])
       const half = Number(handles[0]!.getAttribute("width")) / 2
       expect(Number(handles[0]!.getAttribute("x")) + half).toBeCloseTo(waypoints[0]!.x, 6)
@@ -1393,7 +1393,7 @@ describe("the Board", () => {
       )
       expect(view.container.querySelector("[data-waypoint]")).toBeNull()
       /* The group's own four corners still stand. */
-      expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
+      expect(view.container.querySelectorAll("[data-handle]:not([data-hit])")).toHaveLength(4)
     })
   })
   /* WB-04-1b: the card on the canvas. Its store arrived with WB-04-1a; here
@@ -1993,5 +1993,156 @@ describe("the Pencil probe (BD-42)", () => {
     /* This DOM has no visual viewport; the line says so rather than printing a fall of 0. */
     expect(probeLine(it.view, "viewport")).toBe("no visualViewport")
     /* That the probe hears nothing once unmounted is PenProbe.test.tsx's, through its sample seam. */
+  })
+})
+
+/* BD-10: hit areas and handles are measured on the screen, whatever the
+   zoom, and sized for what last pressed the sheet. */
+describe("hit areas in screen pixels", () => {
+  afterEach(() => setCoarsePointer(false))
+
+  /** The visible squares a selection wears, and the invisible zones over
+   *  them, each read back in screen pixels at the fitted camera. */
+  const handlesOf = (root: Element) => ({
+    squares: [...root.querySelectorAll("[data-handle]:not([data-hit]), [data-waypoint]:not([data-hit])")],
+    hits: [...root.querySelectorAll("[data-hit]")],
+  })
+  const sideOf = (element: Element, scale: number) => Number(element.getAttribute("width")) * scale
+  const centreOf = (element: Element) => ({
+    x: Number(element.getAttribute("x")) + Number(element.getAttribute("width")) / 2,
+    y: Number(element.getAttribute("y")) + Number(element.getAttribute("height")) / 2,
+  })
+
+  const picked: BoardRecord = { ...board, selection: ["intake"] }
+  const camera = fitCamera(picked.shapes, { width: 800, height: 600 })
+  /* Intake's centre on screen: a press there keeps the one selection. */
+  const intake = { x: 50 * camera.scale + camera.x, y: 20 * camera.scale + camera.y }
+  const pressWith = (svg: Element, pointerType: string, pointerId: number) => {
+    fireEvent.pointerDown(svg, { clientX: intake.x, clientY: intake.y, button: 0, buttons: 1, pointerId, pointerType })
+    fireEvent.pointerUp(svg, { clientX: intake.x, clientY: intake.y, button: 0, pointerId, pointerType })
+  }
+
+  test("a mouse's handles are 7 px squares; after a finger or a pen presses they are 12, and a mouse brings them back", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: picked })} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    const sides = () => handlesOf(svg).squares.map((square) => Math.round(sideOf(square, camera.scale) * 100) / 100)
+    expect(sides()).toEqual([7, 7, 7, 7])
+    pressWith(svg, "touch", 2)
+    expect(sides()).toEqual([12, 12, 12, 12])
+    pressWith(svg, "mouse", 3)
+    expect(sides()).toEqual([7, 7, 7, 7])
+    pressWith(svg, "pen", 4)
+    expect(sides()).toEqual([12, 12, 12, 12])
+    /* Nothing was picked, moved or drawn by the presses themselves. */
+    expect(it.patches).toEqual([])
+  })
+
+  test("the first render follows (pointer: coarse)", () => {
+    setCoarsePointer(true)
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: picked })} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    expect(handlesOf(svg).squares.map((square) => Math.round(sideOf(square, camera.scale)))).toEqual([12, 12, 12, 12])
+    pressWith(svg, "mouse", 1)
+    expect(handlesOf(svg).squares.map((square) => Math.round(sideOf(square, camera.scale)))).toEqual([7, 7, 7, 7])
+  })
+
+  test("every resize handle carries a transparent hit zone of its own name: 24 px for a mouse, 44 after a touch", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: picked })} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    const check = (least: number) => {
+      const { squares, hits } = handlesOf(svg)
+      expect(hits.map((hit) => hit.getAttribute("data-handle"))).toEqual(squares.map((square) => square.getAttribute("data-handle")))
+      hits.forEach((hit, index) => {
+        expect(hit.getAttribute("class")).toContain("fill-transparent")
+        expect(sideOf(hit, camera.scale)).toBeGreaterThanOrEqual(least - 1e-9)
+        expect(Number(hit.getAttribute("height")) * camera.scale).toBeGreaterThanOrEqual(least - 1e-9)
+        /* Centred on its square. */
+        const at = centreOf(hit)
+        const square = centreOf(squares[index]!)
+        expect(at.x).toBeCloseTo(square.x, 6)
+        expect(at.y).toBeCloseTo(square.y, 6)
+      })
+    }
+    check(24)
+    pressWith(svg, "touch", 2)
+    check(44)
+  })
+
+  test("every waypoint handle carries one too", () => {
+    const routed: BoardRecord = {
+      name: "routed",
+      revision: 2,
+      shapes: [
+        { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 60 },
+        { id: "b", kind: "rect", x: 400, y: 0, w: 100, h: 60 },
+        { id: "a1", kind: "arrow", from: "a", to: "b", points: [{ x: 150, y: -60 }, { x: 350, y: -60 }], route: "auto" },
+      ],
+      selection: ["a1"],
+    }
+    const routedCamera = fitCamera(routed.shapes, { width: 800, height: 600 })
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: routed })} />)
+    const svg = view.getByRole("img", { name: "routed" })
+    const { squares, hits } = handlesOf(svg)
+    expect(squares.map((square) => square.getAttribute("data-waypoint"))).toEqual(["0", "1"])
+    expect(hits.map((hit) => hit.getAttribute("data-waypoint"))).toEqual(["0", "1"])
+    for (const square of squares) expect(sideOf(square, routedCamera.scale)).toBeCloseTo(7, 6)
+    for (const hit of hits) {
+      expect(hit.getAttribute("class")).toContain("fill-transparent")
+      expect(sideOf(hit, routedCamera.scale)).toBeCloseTo(24, 6)
+    }
+  })
+
+  test("zoomed out to 44 %, a click 5 screen px off an arrow's line picks the arrow", () => {
+    /* A long arrow fits the 800 px fallback viewport at 44 %. */
+    const wide: BoardRecord = {
+      name: "wide",
+      revision: 2,
+      shapes: [
+        { id: "far", kind: "rect", x: 0, y: 100, w: 100, h: 40 },
+        { id: "long", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 720 / 0.44, y: 0 } },
+      ],
+      selection: [],
+    }
+    const wideCamera = fitCamera(wide.shapes, { width: 800, height: 600 })
+    expect(wideCamera.scale).toBeCloseTo(0.44, 2)
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: wide })} />)
+    const svg = view.getByRole("img", { name: "wide" })
+    const onLine = { x: 400 * wideCamera.scale + wideCamera.x, y: wideCamera.y }
+    /* 7 px off, nothing is under the mouse; 5 px off, the arrow is. */
+    press(svg, { x: onLine.x, y: onLine.y + 7 })
+    expect(it.patches).toEqual([])
+    press(svg, { x: onLine.x, y: onLine.y + 5 })
+    expect(it.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["long"] }])
+  })
+
+  test("the island stands clear of the handles' zones: 16 px above the selection under a mouse, 22 under a finger", () => {
+    /* One box mid-sheet, with room above it for the island. */
+    const tall: BoardRecord = {
+      name: "tall",
+      revision: 2,
+      shapes: [
+        { id: "top", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
+        { id: "mid", kind: "rect", x: 0, y: 300, w: 100, h: 40 },
+        { id: "foot", kind: "rect", x: 0, y: 600, w: 100, h: 40 },
+      ],
+      selection: ["mid"],
+    }
+    const tallCamera = fitCamera(tall.shapes, { width: 800, height: 600 })
+    const midTop = 300 * tallCamera.scale + tallCamera.y
+    const at = { x: 50 * tallCamera.scale + tallCamera.x, y: 320 * tallCamera.scale + tallCamera.y }
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: tall })} />)
+    const svg = view.getByRole("img", { name: "tall" })
+    /* The island's foot, by its placed top and its (unmeasured) guessed height of 32. */
+    const foot = () => Number.parseFloat((view.container.querySelector("[data-island]") as HTMLElement).style.top) + 32
+    expect(midTop - foot()).toBeCloseTo(16, 6)
+    fireEvent.pointerDown(svg, { clientX: at.x, clientY: at.y, button: 0, buttons: 1, pointerId: 2, pointerType: "touch" })
+    fireEvent.pointerUp(svg, { clientX: at.x, clientY: at.y, button: 0, pointerId: 2, pointerType: "touch" })
+    expect(midTop - foot()).toBeCloseTo(22, 6)
   })
 })

@@ -6,14 +6,14 @@
  * mark where the pencil would land.
  */
 
-import "../../test-support/test-dom"
+import { setCoarsePointer } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
-import { BoardCanvas, pathWidthOf } from "./BoardCanvas"
+import { BoardCanvas, fitCamera, pathWidthOf } from "./BoardCanvas"
 
 const TEST_HAND = { kind: "tablet", name: "iPad" } as const
 
@@ -257,3 +257,84 @@ describe("the board pills under a finger", () => {
     expect(row.className).toContain("h-6")
   })
 })
+
+/* BD-10: a fingertip is wider than the square it aims at. On a coarse
+   screen the handles are drawn at 12 px and each wears a 44 px zone the
+   browser hits, so a finger that lands just outside the square still
+   grabs it. */
+describe("a finger on a handle", () => {
+  afterEach(() => setCoarsePointer(false))
+
+  const picked = (): TendBoardSession => {
+    const it = session()
+    const plan = it.conversation!.boards!.plan!
+    return { ...it, conversation: { ...it.conversation!, boards: { plan: { ...plan, selection: ["intake"], selectedBy: "user" } } } }
+  }
+  const camera = fitCamera(session().conversation!.boards!.plan!.shapes, { width: 800, height: 600 })
+  const toScreen = (x: number, y: number) => ({ x: x * camera.scale + camera.x, y: y * camera.scale + camera.y })
+  /** What the browser would hit under a screen point: the topmost handle
+   *  zone that holds it, else the sheet. */
+  const underFinger = (svg: Element, at: { x: number; y: number }): Element => {
+    const zones = [...svg.querySelectorAll("[data-hit]")].reverse()
+    const holds = (zone: Element) => {
+      const from = toScreen(Number(zone.getAttribute("x")), Number(zone.getAttribute("y")))
+      const side = Number(zone.getAttribute("width")) * camera.scale
+      const tall = Number(zone.getAttribute("height")) * camera.scale
+      return at.x >= from.x && at.x <= from.x + side && at.y >= from.y && at.y <= from.y + tall
+    }
+    return zones.find(holds) ?? svg
+  }
+  /** Intake's SE square, on screen. */
+  const seSquare = (svg: Element) => {
+    const square = svg.querySelector('[data-handle="se"]:not([data-hit])')!
+    const from = toScreen(Number(square.getAttribute("x")), Number(square.getAttribute("y")))
+    return { right: from.x + Number(square.getAttribute("width")) * camera.scale, bottom: from.y + Number(square.getAttribute("height")) * camera.scale }
+  }
+  const drag = (svg: Element, id: number, from: { x: number; y: number }, by: { x: number; y: number }) => {
+    const to = { x: from.x + by.x, y: from.y + by.y }
+    fireEvent.pointerDown(underFinger(svg, from), { ...finger(id), clientX: from.x, clientY: from.y })
+    fireEvent.pointerMove(svg, { ...finger(id), clientX: from.x + by.x / 2, clientY: from.y + by.y / 2 })
+    fireEvent.pointerMove(svg, { ...finger(id), clientX: to.x, clientY: to.y })
+    fireEvent.pointerUp(svg, { ...finger(id), clientX: to.x, clientY: to.y, buttons: 0 })
+  }
+
+  test("a touch 10 px outside the SE square resizes intake", () => {
+    setCoarsePointer(true)
+    const it = world()
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    const square = seSquare(svg)
+    drag(svg, 1, { x: square.right + 10, y: square.bottom + 10 }, { x: 40, y: 20 })
+    expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "intake", fields: { x: 40, y: 60, w: 200, h: 76 } }]])
+  })
+
+  test("so does one once a pen has been seen, when fingers pick and pan", () => {
+    setCoarsePointer(true)
+    const it = world()
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={picked()} companion="tablet" />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    /* A pen hovering the sheet is a pen seen; it presses nothing. */
+    fireEvent.pointerMove(svg, { pointerId: 7, pointerType: "pen", buttons: 0, clientX: 600, clientY: 500 })
+    const square = seSquare(svg)
+    drag(svg, 2, { x: square.right + 10, y: square.bottom + 10 }, { x: 40, y: 20 })
+    expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "set", id: "intake", fields: { x: 40, y: 60, w: 200, h: 76 } }]])
+  })
+
+  test("a finger reaches a line 11 screen px away, where a mouse's reach stops at 6", () => {
+    const it = world()
+    const lined = session()
+    const plan = lined.conversation!.boards!.plan!
+    const withLine = { ...lined, conversation: { ...lined.conversation!, boards: { plan: { ...plan, shapes: [...plan.shapes, { id: "rule", kind: "line", from: { x: 40, y: 20 }, to: { x: 200, y: 20 } }] } } } } as TendBoardSession
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={withLine} companion="tablet" />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    const lineCamera = fitCamera(withLine.conversation!.boards!.plan!.shapes, { width: 800, height: 600 })
+    const at = { x: 120 * lineCamera.scale + lineCamera.x, y: 20 * lineCamera.scale + lineCamera.y + 11 }
+    fireEvent.pointerDown(svg, { pointerId: 1, pointerType: "mouse", button: 0, buttons: 1, clientX: at.x, clientY: at.y })
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: "mouse", button: 0, clientX: at.x, clientY: at.y })
+    expect(it.patches).toEqual([])
+    fireEvent.pointerDown(svg, { ...finger(3), clientX: at.x, clientY: at.y })
+    fireEvent.pointerUp(svg, { ...finger(3), clientX: at.x, clientY: at.y, buttons: 0 })
+    expect(it.patches.map((patch) => patch.ops)).toEqual([[{ op: "select", ids: ["rule"] }]])
+  })
+})
+

@@ -16,6 +16,7 @@ import { installPointerMarkerInPage, installPointerWitnessInPage, summarizePoint
 import { fingerOf, type TouchEventType, type TouchPoint } from "./board-proof/proof"
 import { describeTiming, installTimingInPage, summarizeTiming, takeTimingFromPage, type FrameSource } from "./board-proof/timing"
 import dragCost from "./board-scenarios/drag-cost"
+import hitAreas from "./board-scenarios/hit-areas"
 import letterKey from "./board-scenarios/letter-key"
 import opensInSelect from "./board-scenarios/opens-in-select"
 import penProbe from "./board-scenarios/pen-probe"
@@ -397,5 +398,6 @@ describe("a scenario file", () => {
     expect(scenarioOf("opens-in-select", { default: opensInSelect })).toMatchObject({ name: "opens-in-select", profiles: ["desk", "ipad-land", "ipad-port"] })
     expect(scenarioOf("drag-cost", { default: dragCost })).toMatchObject({ name: "drag-cost", profiles: ["desk"] })
     expect(scenarioOf("pen-probe", { default: penProbe })).toMatchObject({ name: "pen-probe", profiles: ["desk", "ipad-land"] })
+    expect(scenarioOf("hit-areas", { default: hitAreas })).toMatchObject({ name: "hit-areas", profiles: ["desk", "ipad-land", "ipad-port"] })
   })
 })

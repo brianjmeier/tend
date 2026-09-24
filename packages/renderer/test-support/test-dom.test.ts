@@ -8,7 +8,7 @@
  */
 
 import "./test-dom"
-import { setScreenWidth } from "./test-dom"
+import { setCoarsePointer, setScreenWidth } from "./test-dom"
 
 import { describe, expect, test } from "bun:test"
 
@@ -64,4 +64,18 @@ test("setScreenWidth acts on the global window the kit reads", () => {
   setScreenWidth(1440)
   expect(globalThis.window.matchMedia("(max-width: 500px)").matches).toBe(false)
   expect(Reflect.get(globalThis, "window")).toBe(window)
+})
+
+test("a coarse pointer is off until a test turns it on, whatever the screen's width", () => {
+  expect(window.matchMedia("(pointer: coarse)").matches).toBe(false)
+  setCoarsePointer(true)
+  try {
+    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
+    setScreenWidth(820)
+    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
+  } finally {
+    setCoarsePointer(false)
+    setScreenWidth(1440)
+  }
+  expect(window.matchMedia("(pointer: coarse)").matches).toBe(false)
 })

@@ -61,7 +61,8 @@ export default example
   `toScreen(point)`, `shapeBox(id)`, `geometry(id)`, `strokeWidth(id)`,
   `shapeIds()`, `selectedIds()`, `label(id)` (the painted lines joined by
   `\n`), `editor()` (the open shape editor's value, or null),
-  `handleBox(corner)`, `currentTool()`, `mounts()`.
+  `handleBox(corner)` (the square drawn), `handleZone(corner)` (the
+  invisible zone it is grabbed by, BD-10), `currentTool()`, `mounts()`.
 - **Printed facts** are every `fact(name, value)`, every `timing.take(label)`
   and every `pointers.take(label)`, on the console as the run goes and in
   `<profile>.facts.json`, whose `video` and `shots` are file names beside it.
@@ -124,3 +125,10 @@ scenario to one finding, and name what it measures in `about`.
   be seen) at the profile's size and at 1194×760 (the 11-inch iPad in
   Safari's landscape chrome), and shot under the dark appearance. The
   numbers are the emulation's; Brian's device runs are BD-52.
+- `hit-areas` — BD-10's audit finding: reach and handles are measured on
+  the screen. On the desk, zoomed out to 44 %, a click 9 px off "a2" picks
+  nothing and one 5 px off picks it; "intake"'s handles are 7 px squares
+  in 24 px zones, and a mouse 6 px outside the SE square resizes it by the
+  drag. On the iPads a finger tap 10 px off "a2" picks it; the handles are
+  12 px squares in 44 px zones; a finger landing 10 px outside intake's SE
+  square and a pen 10 px outside rank's NE square resize them by the drag.

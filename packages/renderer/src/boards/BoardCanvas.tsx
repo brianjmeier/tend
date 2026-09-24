@@ -58,7 +58,7 @@ import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf,
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import {
@@ -163,13 +163,17 @@ import {
   penDown,
   penMove,
   penUp,
+  pointerOf,
   previewOf,
+  reachFor,
+  screenToBoard,
   stillPressedShape,
   waypointArrowOf,
   type Corner,
   type Ends,
   type Gesture,
   type PenWorld,
+  type Press,
   type Tool,
 } from "./pen"
 
@@ -186,8 +190,20 @@ const FIT_ZOOM_MAX = 1
 /** What a fit assumes when the canvas has no measured size yet (a test, a
  *  first paint before layout). */
 const FALLBACK_VIEWPORT = { width: 800, height: 600 }
-/** A resize handle's half-size on screen, whatever the zoom. */
-const HANDLE_PX = 3.5
+/** How the handles are sized: for a mouse's precise tip, or for a
+ *  fingertip's and a pencil's (BD-10). */
+type HandleHand = "fine" | "coarse"
+/** A handle's visible square, in screen pixels whatever the zoom: small
+ *  under a mouse, larger under a finger or a pen so the person can see
+ *  what they can grab (Freeform and tldraw draw larger handles on touch). */
+const HANDLE_PX: Readonly<Record<HandleHand, number>> = { fine: 7, coarse: 12 }
+/** The invisible zone each handle is grabbed by, in screen pixels: 24 for
+ *  a mouse, 44 — Apple's minimum target — for a finger or a pen. */
+const HANDLE_HIT_PX: Readonly<Record<HandleHand, number>> = { fine: 24, coarse: 44 }
+/** The hand the first paint sizes handles for, before anything presses:
+ *  the screen's own primary pointer. */
+const firstHandleHand = (): HandleHand =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches ? "coarse" : "fine"
 /** A press that travels less than this on screen is a click, not a pan. */
 const CLICK_SLOP_PX = 3
 /** The room the island keeps from the sheet's edge, and from the selection. */
@@ -1346,6 +1362,34 @@ const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "p
 /** The first word of a name, the way a hand signs: "pi", "rank". */
 const shortName = (name: string): string => name.split(/[\s—·]+/)[0] ?? name
 
+/** A handle's invisible zone (BD-10): a transparent square over the
+ *  visible one, wider than it, carrying the same name, so the browser's
+ *  hit test gives a press near the handle to the handle. Drawn after the
+ *  square, so it is the zone a press lands on. */
+function HandleZone({
+  at,
+  half,
+  className,
+  attributes,
+}: {
+  readonly at: BoardPoint
+  readonly half: number
+  readonly className: string
+  readonly attributes: Readonly<Record<string, string | number>>
+}) {
+  return (
+    <rect
+      {...attributes}
+      data-hit=""
+      className={`fill-transparent stroke-none ${className}`}
+      x={at.x - half}
+      y={at.y - half}
+      width={half * 2}
+      height={half * 2}
+    />
+  )
+}
+
 export function BoardCanvas({
   client,
   session,
@@ -1641,6 +1685,8 @@ export function BoardCanvas({
   /* What last pressed the sheet: a dblclick the browser makes from two pen
      taps in an ink tool is ink's, never an editor (BD-04). */
   const lastPressType = useRef<string>("mouse")
+  /* Handles follow what last pressed the sheet (BD-10). */
+  const [handleHand, setHandleHand] = useState<HandleHand>(firstHandleHand)
   const pressures = useRef<PressureSum>(NO_PRESSURE)
   const fingerTool = useRef<"hand" | "select" | null>(null)
   /* The pen in the air: a faint mark where the pencil would land. It moves
@@ -1689,7 +1735,10 @@ export function BoardCanvas({
   const paintedShapes = painted.shapes
   const paintedById = painted.byId
   const selection = new Set(board?.selection ?? [])
-  const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId) }
+  const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId), reach: reachFor("mouse", camera.scale) }
+  /** The world as far as a pointer reaches: reach is on screen, so it is
+   *  the pointer's at the camera's scale (BD-10). */
+  const worldFor = (pointerType: string): PenWorld => ({ ...world, reach: reachFor(pointerOf(pointerType), camera.scale) })
   /* Whose selection this is: the agent's wears its own outline and hand. */
   const selectedBy = board?.selectedBy
   const agentSelection =
@@ -2226,6 +2275,23 @@ export function BoardCanvas({
     setPanning(false)
     holdGesture(IDLE)
   }
+  /** The handle a press landed on, read from the element the browser hit
+   *  (a handle's square or its wider zone, BD-10): a corner of the one
+   *  resizable shape or of the multi-selection's box, or a waypoint of
+   *  the one selected arrow. */
+  const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): Pick<Press, "handle" | "group" | "waypoint"> => {
+    const target = event.target as Element | null
+    /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
+    const handleTarget = target?.closest?.("[data-handle]") ?? null
+    const corner = (handleTarget?.getAttribute("data-handle") ?? null) as Corner | null
+    const waypointTarget = target?.closest?.("[data-waypoint]") ?? null
+    const waypointIndex = Number(waypointTarget?.getAttribute("data-waypoint") ?? Number.NaN)
+    return {
+      ...(corner === null || handled === undefined ? {} : { handle: { id: handled.id, corner } }),
+      ...(corner === null || groupBox === undefined ? {} : { group: corner }),
+      ...(waypointArrow === undefined || !Number.isInteger(waypointIndex) ? {} : { waypoint: { id: waypointArrow.id, index: waypointIndex } }),
+    }
+  }
   const touchDown = (event: React.PointerEvent<SVGSVGElement>): boolean => {
     if (event.pointerType !== "touch") return false
     touches.current.set(event.pointerId, toSheet(event))
@@ -2233,16 +2299,20 @@ export function BoardCanvas({
       /* The Comment tool reads every pointer the same way: a finger's
          press is the sheet's to open a composer with. */
       if (!penSeen.current || tool === "comment") return false
-      /* Pen-first: one finger is a hand on empty sheet, a pick on a shape. */
+      /* Pen-first: one finger is a hand on empty sheet, a pick on a shape,
+         and a handle's grab on a handle. */
       const at = toBoard(event)
-      const under = hitShape(world.shapes, at, world.ends)
-      if (under === undefined) {
+      const fingerWorld = worldFor(event.pointerType)
+      const handles = handlesPressed(event)
+      const onHandle = handles.handle !== undefined || handles.group !== undefined || handles.waypoint !== undefined
+      const under = hitShape(fingerWorld.shapes, at, fingerWorld.ends, fingerWorld.reach)
+      if (under === undefined && !onHandle) {
         fingerTool.current = "hand"
         startPan(event)
         return true
       }
       fingerTool.current = "select"
-      holdGesture(penDown("select", world, { at, shift: false }))
+      holdGesture(penDown("select", fingerWorld, { at, shift: false, pointerType: "touch", ...handles }))
       capture(event)
       return true
     }
@@ -2286,6 +2356,7 @@ export function BoardCanvas({
        press, so the dblclick the pen's two taps make stays the pen's. */
     if (event.pointerType === "touch" && penDownId.current !== null) return
     lastPressType.current = event.pointerType
+    setHandleHand(pointerOf(event.pointerType) === "mouse" ? "fine" : "coarse")
     if (event.pointerType === "pen") {
       penSeen.current = true
       hidePenDot()
@@ -2306,7 +2377,7 @@ export function BoardCanvas({
        pans, so the drawing can still be moved under the hand. */
     if (tool === "comment") {
       const at = toBoard(event)
-      const under = hitShape(world.shapes, at, world.ends)
+      const under = hitShape(world.shapes, at, world.ends, worldFor(event.pointerType).reach)
       if (under === undefined) {
         startPan(event)
         return
@@ -2323,25 +2394,11 @@ export function BoardCanvas({
     const card = target?.closest?.("[data-glance]") ?? null
     if (card !== null && card.getAttribute("data-gone") === null) return
     const at = toBoard(event)
-    /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
-    const handleTarget = target?.closest?.("[data-handle]") ?? null
-    const corner = handleTarget?.getAttribute("data-handle") as Corner | null
-    const handle =
-      handleTarget !== null && corner !== null && handled !== undefined ? { id: handled.id, corner } : undefined
-    const group = handleTarget !== null && corner !== null && groupBox !== undefined ? corner : undefined
-    const waypointTarget = target?.closest?.("[data-waypoint]") ?? null
-    const waypointIndex = Number(waypointTarget?.getAttribute("data-waypoint") ?? Number.NaN)
-    const waypoint =
-      waypointArrow !== undefined && Number.isInteger(waypointIndex)
-        ? { id: waypointArrow.id, index: waypointIndex }
-        : undefined
-    const next = penDown(tool, world, {
+    const next = penDown(tool, worldFor(event.pointerType), {
       at,
       shift: event.shiftKey,
-      pointerType: event.pointerType === "pen" ? "pen" : event.pointerType === "touch" ? "touch" : "mouse",
-      ...(handle === undefined ? {} : { handle }),
-      ...(group === undefined ? {} : { group }),
-      ...(waypoint === undefined ? {} : { waypoint }),
+      pointerType: pointerOf(event.pointerType),
+      ...handlesPressed(event),
     })
     if (next.kind === "pan") {
       startPan(event)
@@ -2387,7 +2444,7 @@ export function BoardCanvas({
       return
     }
     if (gestureRef.current.kind === "idle") return
-    paintGesture(penMove(gestureRef.current, world, toBoard(event), event.shiftKey))
+    paintGesture(penMove(gestureRef.current, worldFor(event.pointerType), toBoard(event), event.shiftKey))
   }
   const onPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
     const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
@@ -2416,7 +2473,8 @@ export function BoardCanvas({
        on any shape; the drawing tools' presses stay their own. "Still" is
        the pen's own reading, so a finger's tap opens the card here exactly
        when the pen would have picked it. */
-    const pressed = stillPressedShape(standing, world, at)
+    const reached = worldFor(event.pointerType)
+    const pressed = stillPressedShape(standing, reached, at)
     if (pressed?.kind === "file" && onOpenCard !== undefined) {
       onOpenCard({
         ...pressed.source,
@@ -2424,7 +2482,7 @@ export function BoardCanvas({
       })
       return
     }
-    const effect = penUp(held, standing, world, at)
+    const effect = penUp(held, standing, reached, at)
     switch (effect.kind) {
       case "patch": {
         const width = pen ? pathWidthOfSum(pressures.current) : undefined
@@ -2461,7 +2519,8 @@ export function BoardCanvas({
        the svg itself in a real browser, so the shape is found by the
        point, never by the event's target. */
     const targeted = (event.target as Element | null)?.closest?.("[data-shape]")?.getAttribute("data-shape")
-    const shape = targeted === null || targeted === undefined ? hitShape(world.shapes, toBoard(event), world.ends) : byId.get(targeted)
+    const reached = worldFor(lastPressType.current)
+    const shape = targeted === null || targeted === undefined ? hitShape(reached.shapes, toBoard(event), reached.ends, reached.reach) : byId.get(targeted)
     if (shape !== undefined) openEditorOn(shape)
   }
 
@@ -2478,7 +2537,9 @@ export function BoardCanvas({
         ? [gesture.id]
         : [],
   )
-  const handleSize = HANDLE_PX / camera.scale
+  /* Half a handle's square, and half its zone, in board units. */
+  const handleSize = screenToBoard(HANDLE_PX[handleHand] / 2, camera.scale)
+  const handleReach = screenToBoard(HANDLE_HIT_PX[handleHand] / 2, camera.scale)
   const marquee = gesture.kind === "marquee" ? normalizeBox(gesture.from, gesture.to) : undefined
 
   /* The selection's island (h4): 8px above the selection's box, in screen
@@ -2508,11 +2569,13 @@ export function BoardCanvas({
     const top = toScreen({ x: island.x, y: island.y })
     const bottom = toScreen({ x: island.x + island.w, y: island.y + island.h })
     /* Drawn: the island's left edge on the selection's handle (4px out),
-       its foot 16px above the box. */
-    let left = top.left - HANDLE_PX
+       its foot 16px above the box — and never over the handles' zones
+       (BD-10), which reach 22px out under a finger or a pen. */
+    let left = top.left - HANDLE_PX.fine / 2
     left = Math.max(ISLAND_MARGIN_PX, Math.min(room.width - islandSize.width - ISLAND_MARGIN_PX, left))
-    let y = top.top - ISLAND_GAP_PX - islandSize.height
-    if (y < ISLAND_MARGIN_PX) y = bottom.top + ISLAND_GAP_PX
+    const gap = Math.max(ISLAND_GAP_PX, HANDLE_HIT_PX[handleHand] / 2)
+    let y = top.top - gap - islandSize.height
+    if (y < ISLAND_MARGIN_PX) y = bottom.top + gap
     /* The tool strip keeps the sheet's foot; the island stops above it. */
     const floor = room.height - islandSize.height - ISLAND_MARGIN_PX - ISLAND_PALETTE_RESERVE_PX
     y = Math.max(ISLAND_MARGIN_PX, Math.min(floor, y))
@@ -2925,33 +2988,40 @@ export function BoardCanvas({
             )}
             {(handleBox ?? groupBox) === undefined || gesture.kind !== "idle" || agentSelection !== undefined
               ? null
-              : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => (
-                  <rect
-                    key={corner}
-                    data-handle={corner}
-                    className={`fill-surface stroke-accent stroke-[1.5] ${corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
-                    x={point.x - handleSize}
-                    y={point.y - handleSize}
-                    width={handleSize * 2}
-                    height={handleSize * 2}
-                    rx={2 / camera.scale}
-                  />
-                ))}
+              : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => {
+                  const cursor = corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize"
+                  return (
+                    <Fragment key={corner}>
+                      <rect
+                        data-handle={corner}
+                        className={`fill-surface stroke-accent stroke-[1.5] ${cursor}`}
+                        x={point.x - handleSize}
+                        y={point.y - handleSize}
+                        width={handleSize * 2}
+                        height={handleSize * 2}
+                        rx={2 / camera.scale}
+                      />
+                      <HandleZone at={point} half={handleReach} className={cursor} attributes={{ "data-handle": corner }} />
+                    </Fragment>
+                  )
+                })}
             {/* A routed arrow's waypoints: grab one and the route is the
                 person's own from then on. */}
             {waypointArrow === undefined || gesture.kind !== "idle" || agentSelection !== undefined
               ? null
               : (waypointArrow.points ?? []).map((point, index) => (
-                  <rect
-                    key={index}
-                    data-waypoint={index}
-                    className="cursor-move fill-surface stroke-accent stroke-[1.5]"
-                    x={point.x - handleSize}
-                    y={point.y - handleSize}
-                    width={handleSize * 2}
-                    height={handleSize * 2}
-                    rx={2 / camera.scale}
-                  />
+                  <Fragment key={index}>
+                    <rect
+                      data-waypoint={index}
+                      className="cursor-move fill-surface stroke-accent stroke-[1.5]"
+                      x={point.x - handleSize}
+                      y={point.y - handleSize}
+                      width={handleSize * 2}
+                      height={handleSize * 2}
+                      rx={2 / camera.scale}
+                    />
+                    <HandleZone at={point} half={handleReach} className="cursor-move" attributes={{ "data-waypoint": index }} />
+                  </Fragment>
                 ))}
           </svg>
           <span

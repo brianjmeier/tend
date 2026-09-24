@@ -36,16 +36,24 @@ const list = (query: string, matches: boolean): MediaQueryList =>
     dispatchEvent: () => false,
   }) as unknown as MediaQueryList
 
+/* A coarse pointer (a finger's screen) is off unless a test turns it on
+   with `setCoarsePointer(true)`, and back off after. */
+let coarsePointer = false
+export const setCoarsePointer = (coarse: boolean): void => {
+  coarsePointer = coarse
+}
+
 export const setScreenWidth = (width: number, height = 900): void => {
   const matchMedia = (query: string): MediaQueryList => {
+    if (/\(pointer:\s*coarse\)/.test(query)) return list(query, coarsePointer)
     const max = /\(max-width:\s*(\d+)px\)/.exec(query)
     const min = /\(min-width:\s*(\d+)px\)/.exec(query)
     /* The frame's turn: the two iPads are one width rule apart and one
        orientation apart, so a test that asks for 834×1194 gets a portrait
        answer here (DK-06). */
     if (query.includes("orientation")) return list(query, query.includes("portrait") ? height > width : height <= width)
-    /* Width queries answer for the screen; anything else (reduced motion,
-       a coarse pointer) stays off. */
+    /* Width queries answer for the screen; anything else (reduced motion)
+       stays off. */
     return list(query, (max !== null || min !== null) && (max === null || width <= Number(max[1])) && (min === null || width >= Number(min[1])))
   }
   Reflect.set(testWindow, "matchMedia", matchMedia)

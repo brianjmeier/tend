@@ -21,7 +21,10 @@ import {
   penMove,
   penUp,
   previewOf,
+  REACH_PX,
+  reachFor,
   resizeBox,
+  screenToBoard,
   scaleOps,
   simplifyPath,
   snapAngle,
@@ -825,4 +828,96 @@ describe("the pen", () => {
     })
     expect(previewOf(held, w).map((shape) => shape.id)).toEqual(["preview-a", "preview-b"])
   })
+
+  describe("reach is measured on screen (BD-10)", () => {
+    /* "free" runs from (0, 200) to (50, 200); a point `px` screen pixels
+       below its middle, at a zoom of `scale`. */
+    const below = (px: number, scale: number) => ({ x: 25, y: 200 + screenToBoard(px, scale) })
+
+    test("one helper turns screen pixels into board units at the camera's scale", () => {
+      expect(screenToBoard(6, 0.5)).toBe(12)
+      expect(screenToBoard(6, 1)).toBe(6)
+      expect(screenToBoard(12, 2)).toBe(6)
+    })
+
+    test("a mouse reaches 6 screen px and a finger or a pen 12, at every zoom", () => {
+      expect(REACH_PX).toEqual({ mouse: 6, touch: 12, pen: 12 })
+      expect(reachFor("mouse", 0.5)).toBe(12)
+      expect(reachFor("touch", 0.5)).toBe(24)
+      expect(reachFor("pen", 2)).toBe(6)
+    })
+
+    test("zoomed out to 44 %, a mouse hits an arrow 5 screen px off its line; zoomed in to 200 %, it misses at 7", () => {
+      const ends = world().ends
+      expect(hitShape(shapes, below(5, 0.44), ends, reachFor("mouse", 0.44))?.id).toBe("free")
+      expect(hitShape(shapes, below(7, 0.44), ends, reachFor("mouse", 0.44))).toBeUndefined()
+      expect(hitShape(shapes, below(5, 2), ends, reachFor("mouse", 2))?.id).toBe("free")
+      expect(hitShape(shapes, below(7, 2), ends, reachFor("mouse", 2))).toBeUndefined()
+      /* A finger's 12 px reaches the arrow at 11 px, and not at 13. */
+      expect(hitShape(shapes, below(11, 2), ends, reachFor("touch", 2))?.id).toBe("free")
+      expect(hitShape(shapes, below(13, 2), ends, reachFor("touch", 2))).toBeUndefined()
+    })
+
+    test("a stroke is reached the same way", () => {
+      /* "p" runs from (0, 300) to (40, 300). */
+      const off = (px: number, scale: number) => ({ x: 20, y: 300 + screenToBoard(px, scale) })
+      expect(hitShape(shapes, off(5, 0.44), world().ends, reachFor("mouse", 0.44))?.id).toBe("p")
+      expect(hitShape(shapes, off(7, 2), world().ends, reachFor("mouse", 2))).toBeUndefined()
+    })
+
+    test("text is reached half as far as a line, on screen", () => {
+      const held: PenWorld = { shapes: [shapes[2]!], selection: new Set(), ends: () => undefined }
+      const bounds = boardShapeBounds(shapes[2]!)!
+      const left = (px: number, scale: number) => ({ x: bounds.x0 - screenToBoard(px, scale), y: (bounds.y0 + bounds.y1) / 2 })
+      expect(hitShape(held.shapes, left(2.5, 0.44), held.ends, reachFor("mouse", 0.44))?.id).toBe("t")
+      expect(hitShape(held.shapes, left(3.5, 0.44), held.ends, reachFor("mouse", 0.44))).toBeUndefined()
+      expect(hitShape(held.shapes, left(5.5, 0.44), held.ends, reachFor("touch", 0.44))?.id).toBe("t")
+    })
+
+    test("the pen's gestures reach as far as the world says", () => {
+      /* The canvas hands the pen a world whose reach is the pointer's at the
+         camera's scale: a mouse press 5 screen px off "free" at 44 % picks
+         it, and at 200 % a press 7 px off starts the rubber band. */
+      const zoomedOut: PenWorld = { ...world(), reach: reachFor("mouse", 0.44) }
+      expect(gesture("select", zoomedOut, [below(5, 0.44)])).toEqual({ kind: "select", ids: ["free"] })
+      const zoomedIn: PenWorld = { ...world(), reach: reachFor("mouse", 2) }
+      expect(penDown("select", zoomedIn, { at: below(7, 2), shift: false }).kind).toBe("marquee")
+      /* The eraser and an arrow's ends read the same reach. */
+      expect(gesture("eraser", zoomedOut, [below(5, 0.44)])).toEqual({ kind: "patch", ops: [{ op: "remove", id: "free" }] })
+    })
+  })
+
+  test("a handle grabbed through its wider zone moves by the pointer's travel, never jumping to the pointer (BD-10)", () => {
+    /* "a" is 0..100 × 0..40; its SE handle is grabbed 16 units out on both
+       axes, then dragged +40, +20. */
+    const w = world(["a"])
+    let held = penDown("select", w, { at: { x: 116, y: 56 }, shift: false, handle: { id: "a", corner: "se" } })
+    expect(previewOf(held, w)[0]).toMatchObject({ x: 0, y: 0, w: 100, h: 40 })
+    held = penMove(held, w, { x: 156, y: 76 })
+    expect(previewOf(held, w)[0]).toMatchObject({ x: 0, y: 0, w: 140, h: 60 })
+    expect(penUp("select", held, w, { x: 156, y: 76 })).toEqual({ kind: "patch", ops: [{ op: "set", id: "a", fields: { x: 0, y: 0, w: 140, h: 60 } }] })
+    /* A group's corner: bounds 0..280 × 0..40, grabbed 10 out and held
+       still, leaves both boxes where they are; dragged +28, +4 it scales
+       by 1.1. */
+    const g = world(["a", "b"])
+    const group = penDown("select", g, { at: { x: 290, y: 50 }, shift: false, group: "se" })
+    expect(penUp("select", penMove(group, g, { x: 290, y: 50 }), g, { x: 290, y: 50 })).toEqual({
+      kind: "patch",
+      ops: [
+        { op: "set", id: "a", fields: { x: 0, y: 0, w: 100, h: 40 } },
+        { op: "set", id: "b", fields: { x: 200, y: 0, w: 80, h: 40 } },
+      ],
+    })
+    const scaled = penUp("select", penMove(group, g, { x: 318, y: 54 }), g, { x: 318, y: 54 })
+    expect(scaled.kind === "patch" ? scaled.ops.map((op) => (op.op === "set" ? Math.round((op.fields.w as number) * 10) / 10 : 0)) : []).toEqual([110, 88])
+    /* A waypoint grabbed 5 out keeps that offset. */
+    const routed: BoardShape = { id: "r", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, points: [{ x: 50, y: 50 }] }
+    const rw: PenWorld = { shapes: [routed], selection: new Set(["r"]), ends: () => ({ from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }) }
+    const point = penDown("select", rw, { at: { x: 55, y: 55 }, shift: false, waypoint: { id: "r", index: 0 } })
+    expect(penUp("select", penMove(point, rw, { x: 65, y: 55 }), rw, { x: 65, y: 55 })).toEqual({
+      kind: "patch",
+      ops: [{ op: "set", id: "r", fields: { points: [{ x: 60, y: 50 }], route: "hand" } }],
+    })
+  })
 })
+
