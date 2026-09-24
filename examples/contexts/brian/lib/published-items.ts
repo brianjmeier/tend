@@ -1,4 +1,4 @@
-// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title and done or not, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through lib/requests, whether some words name one of its items. Imports decode, durable-file, private-state, text.
+// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not and the link the source opens it at, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through lib/requests, whether some words name one of its items, and `file-ticket` asks it to file some words as a ticket. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -8,7 +8,8 @@ import { stateRoot } from "./private-state";
 import { clip } from "./text";
 
 export type ItemTicket = { id: string; key: string; title: string; isDone: boolean };
-export type Item = ({ kind: "ticket" } & ItemTicket) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket);
+/** `url` is where the source opens the item, a web address; empty when it gave none. */
+export type Item = ({ kind: "ticket" } & ItemTicket & { url: string }) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket & { url: string });
 /** `publishedAt` is when the publisher last read its source: 0 when nothing was ever published. */
 export type Items = { source: string; publishedAt: number; items: Item[] };
 
@@ -18,12 +19,17 @@ export const TICKETS_AT_MOST = 100;
 export const TITLE_AT_MOST = 200;
 const ID_AT_MOST = 200;
 const KEY_AT_MOST = 64;
+const URL_AT_MOST = 2048;
+const NO_URL = "";
 export const ITEMS_FILE = "items.json";
 
 /** The request a reader opens in the publisher's inbox: do these words name one of your items? */
 export const RESOLVE_NAME = "resolve-name";
 export type ResolveName = { words: string };
 export type Resolved = { item: Item | null; source: string };
+/** The request a reader opens in the publisher's inbox once Brian pressed for it: file these words as a ticket of yours. The answer is a `Resolved` naming the ticket filed. */
+export const FILE_TICKET = "file-ticket";
+export type FileTicket = { title: string };
 const NOT_RESOLVED: Resolved = { item: null, source: "" };
 
 export const itemsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), ITEMS_FILE);
@@ -34,8 +40,8 @@ const boundedTicket = (ticket: ItemTicket): ItemTicket => ({ id: ticket.id, key:
 
 const boundedItem = (item: Item): Item =>
 	item.kind === "project"
-		? { ...boundedTicket(item), kind: "project", tickets: item.tickets.slice(0, TICKETS_AT_MOST).map(boundedTicket) }
-		: { ...boundedTicket(item), kind: "ticket" };
+		? { ...boundedTicket(item), kind: "project", url: item.url, tickets: item.tickets.slice(0, TICKETS_AT_MOST).map(boundedTicket) }
+		: { ...boundedTicket(item), kind: "ticket", url: item.url };
 
 export const boundedItems = (items: Items): Items => ({ source: lineOf(items.source), publishedAt: items.publishedAt, items: items.items.slice(0, ITEMS_AT_MOST).map(boundedItem) });
 
@@ -52,12 +58,21 @@ const isTicket = (value: unknown): value is ItemTicket =>
 const isProjectShape = (value: Record<string, unknown>): boolean =>
 	value.kind === "project" && Array.isArray(value.tickets) && value.tickets.length <= TICKETS_AT_MOST && value.tickets.every(isTicket);
 
-const isItem = (value: unknown): value is Item => isRecord(value) && (value.kind === "ticket" || isProjectShape(value)) && isTicket(value);
+const isUrl = (value: unknown): value is string => isString(value) && value.length <= URL_AT_MOST && (value === NO_URL || /^https?:\/\//.test(value));
+
+/** A link of its own, or none when it was written before items had links. */
+const hasLinkOrNone = (value: Record<string, unknown>): boolean => value.url === undefined || isUrl(value.url);
+
+type WrittenItem = Record<string, unknown> & ItemTicket;
+
+const isItem = (value: unknown): value is WrittenItem => isRecord(value) && hasLinkOrNone(value) && (value.kind === "ticket" || isProjectShape(value)) && isTicket(value);
+
+const itemOf = (value: WrittenItem): Item => boundedItem({ ...value, url: isUrl(value.url) ? value.url : NO_URL } as Item);
 
 const decodeItems = (value: unknown): Items => {
 	if (!isRecord(value) || !isTitle(value.source) || !isTimestamp(value.publishedAt) || !Array.isArray(value.items)) throw new Error("Not published items.");
 	if (value.items.length > ITEMS_AT_MOST || !value.items.every(isItem)) throw new Error("Not published items.");
-	return { source: value.source, publishedAt: Date.parse(value.publishedAt), items: value.items.map(boundedItem) };
+	return { source: value.source, publishedAt: Date.parse(value.publishedAt), items: value.items.map(itemOf) };
 };
 
 /** What the publisher last wrote; nothing written, or a file that does not read as one, is none. */
@@ -70,5 +85,5 @@ export const readItems = async (path: string): Promise<Items> => {
 export const decodeResolved = (value: unknown): Resolved => {
 	if (!isRecord(value) || !isTitle(value.source)) return NOT_RESOLVED;
 	if (value.item === null) return { item: null, source: value.source };
-	return isItem(value.item) ? { item: boundedItem(value.item), source: value.source } : NOT_RESOLVED;
+	return isItem(value.item) ? { item: itemOf(value.item), source: value.source } : NOT_RESOLVED;
 };

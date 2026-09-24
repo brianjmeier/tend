@@ -1,16 +1,17 @@
-// published.ts — what Backlog publishes for other stations to name things by, in lib/published-items' shape: every ticket its read holds and every project the source lists, each project with the listed tickets inside it, done or not; and how Backlog answers a `resolve-name` request with its own source — words that name exactly one project or ticket, by name, id or title in any case, are that item; anything else is none. Every mapping from the source into that shape lives here. Imports lib/errors, lib/published-items, sources/contract.
+// published.ts — what Backlog publishes for other stations to name things by, in lib/published-items' shape: every ticket its read holds and every project the source lists, each project with the listed tickets inside it, done or not; how Backlog answers a `resolve-name` request with its own source — words that name exactly one project or ticket, by name, id or title in any case, are that item; anything else is none — and how it files a `file-ticket` request's words as a ticket of its source. Every mapping from the source into that shape lives here. Imports lib/errors, lib/published-items, sources/contract.
 
 import { quietly } from "./lib/errors"
 import type { Item, Items, ItemTicket, Resolved } from "./lib/published-items"
-import type { Facets, Ticket, TicketSource } from "./sources/contract"
+import type { Draft, Facets, Ticket, TicketSource } from "./sources/contract"
 
 type Project = Facets["projects"][number]
 
 const NO_KEY = ""
+const NO_URL = ""
 
 const ticketOf = (ticket: Ticket): ItemTicket => ({ id: ticket.id, key: ticket.id, title: ticket.title, isDone: ticket.status === "done" })
 
-const ticketItem = (ticket: Ticket): Item => ({ kind: "ticket", ...ticketOf(ticket) })
+const ticketItem = (ticket: Ticket): Item => ({ kind: "ticket", ...ticketOf(ticket), url: ticket.url ?? NO_URL })
 
 const projectItem = (listed: readonly Ticket[]) => (project: Project): Item => ({
   kind: "project",
@@ -18,6 +19,7 @@ const projectItem = (listed: readonly Ticket[]) => (project: Project): Item => (
   key: NO_KEY,
   title: project.name,
   isDone: false,
+  url: NO_URL,
   tickets: listed.filter((ticket) => ticket.project === project.name).map(ticketOf),
 })
 
@@ -55,4 +57,14 @@ export const resolveName = async (typed: string, world: ResolveWorld): Promise<R
   if (project !== null) return { item: projectItem(world.listed.filter(isListed))(project), source: world.label }
   const ticket = await ticketNamed(words, world)
   return { item: ticket === null ? null : ticketItem(ticket), source: world.label }
+}
+
+export type FileWorld = { create: (draft: Draft) => Promise<string>; label: string }
+
+/** Words another station asked Backlog to file, on Brian's press there: a ticket of Backlog's own source, the words its title, answered by the id the source gave it. */
+export const fileTicket = async (typed: string, world: FileWorld): Promise<Resolved> => {
+  const title = typed.trim()
+  if (title === "") throw new Error("A ticket's title needs some words.")
+  const id = await world.create({ title, body: "" })
+  return { item: { kind: "ticket", id, key: id, title, isDone: false, url: NO_URL }, source: world.label }
 }

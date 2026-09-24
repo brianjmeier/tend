@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { itemsOf, resolveName } from "./published"
+import { fileTicket, itemsOf, resolveName } from "./published"
 import type { Ticket, TicketSource } from "./sources/contract"
 
 const ticket = (id: string, over: Partial<Ticket> = {}): Ticket => ({
@@ -18,7 +18,7 @@ const ticket = (id: string, over: Partial<Ticket> = {}): Ticket => ({
 })
 
 const LISTED = [
-  ticket("THE-1", { title: "Agree the scope", project: "Day", status: "done" }),
+  ticket("THE-1", { title: "Agree the scope", project: "Day", status: "done", url: "https://tracker.example/THE-1" }),
   ticket("THE-2", { title: "Prototype the view", project: "Day" }),
   ticket("THE-3", { title: "Untangle intake" }),
 ]
@@ -26,16 +26,16 @@ const PROJECTS = [{ id: "p-day", name: "Day" }, { id: "p-quiet", name: "Quiet" }
 const AT = Date.parse("2026-09-21T13:10:00Z")
 
 describe("the items Backlog publishes", () => {
-  test("every listed ticket, its id as its key, done when the source says done; every project with its listed tickets inside it; the source's name as the label", () => {
+  test("every listed ticket, its id as its key, done when the source says done, the link the source opens it at; every project with its listed tickets inside it; the source's name as the label", () => {
     expect(itemsOf(LISTED, PROJECTS, "Linear · THE", AT)).toEqual({
       source: "Linear · THE",
       publishedAt: AT,
       items: [
-        { kind: "project", id: "p-day", key: "", title: "Day", isDone: false, tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }, { id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false }] },
-        { kind: "project", id: "p-quiet", key: "", title: "Quiet", isDone: false, tickets: [] },
-        { kind: "ticket", id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true },
-        { kind: "ticket", id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false },
-        { kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false },
+        { kind: "project", id: "p-day", key: "", title: "Day", isDone: false, url: "", tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }, { id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false }] },
+        { kind: "project", id: "p-quiet", key: "", title: "Quiet", isDone: false, url: "", tickets: [] },
+        { kind: "ticket", id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true, url: "https://tracker.example/THE-1" },
+        { kind: "ticket", id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false, url: "" },
+        { kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false, url: "" },
       ],
     })
   })
@@ -57,11 +57,11 @@ describe("resolve-name", () => {
   const world = (found: Ticket[] = []) => ({ listed: LISTED, projects: PROJECTS, source: sourceOf(found), label: "Linear · THE" })
 
   test("a project's name, in any case, is that project", async () => {
-    expect(await resolveName("day", world())).toEqual({ item: { kind: "project", id: "p-day", key: "", title: "Day", isDone: false, tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }, { id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false }] }, source: "Linear · THE" })
+    expect(await resolveName("day", world())).toEqual({ item: { kind: "project", id: "p-day", key: "", title: "Day", isDone: false, url: "", tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }, { id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false }] }, source: "Linear · THE" })
   })
 
   test("a listed ticket's id or title is that ticket", async () => {
-    expect((await resolveName("the-3", world())).item).toEqual({ kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false })
+    expect((await resolveName("the-3", world())).item).toEqual({ kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false, url: "" })
     expect((await resolveName("Prototype the view", world())).item).toMatchObject({ id: "THE-2" })
   })
 
@@ -73,5 +73,24 @@ describe("resolve-name", () => {
   test("words that name nothing, or more than one thing, are none", async () => {
     expect(await resolveName("Close the loop", world())).toEqual({ item: null, source: "Linear · THE" })
     expect((await resolveName("Twice", world([ticket("THE-80", { title: "Twice" }), ticket("THE-81", { title: "Twice" })]))).item).toBeNull()
+  })
+})
+
+describe("file-ticket", () => {
+  test("Backlog files the words as a ticket of its own source — its title, no body — and answers with the ticket it filed, by the id the source gave it", async () => {
+    const drafts: unknown[] = []
+    const create = async (draft: unknown) => {
+      drafts.push(draft)
+      return "THE-100"
+    }
+    expect(await fileTicket("  A richer station layout ", { create, label: "Linear · THE" })).toEqual({ item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "" }, source: "Linear · THE" })
+    expect(drafts).toEqual([{ title: "A richer station layout", body: "" }])
+  })
+
+  test("no words are refused before anything is filed", async () => {
+    const create = async () => {
+      throw new Error("filed")
+    }
+    await expect(fileTicket("  ", { create, label: "Linear · THE" })).rejects.toThrow("A ticket's title needs some words.")
   })
 })

@@ -16,6 +16,7 @@ import { join } from "node:path";
 import {
 	boundedItems,
 	decodeResolved,
+	FILE_TICKET,
 	ITEMS_AT_MOST,
 	itemsPath,
 	NO_ITEMS,
@@ -38,13 +39,14 @@ const directory = (): string => {
 };
 
 const AT = Date.parse("2026-09-21T13:10:00Z");
-const ticket = (id: string, isDone = false): Item => ({ kind: "ticket", id, key: id, title: `Ticket ${id}`, isDone });
+const ticket = (id: string, isDone = false): Item => ({ kind: "ticket", id, key: id, title: `Ticket ${id}`, isDone, url: `https://tracker.example/${id}` });
 const PROJECT: Item = {
 	kind: "project",
 	id: "p-day",
 	key: "",
 	title: "Bring the Day station to life",
 	isDone: false,
+	url: "",
 	tickets: [{ id: "ONE-1", key: "ONE-1", title: "Agree the scope", isDone: true }],
 };
 const ITEMS: Items = { source: "Tracker · ONE", publishedAt: AT, items: [ticket("ONE-1", true), ticket("ONE-2"), PROJECT] };
@@ -85,10 +87,30 @@ describe("the published items", () => {
 		expect(boundedItems({ ...ITEMS, items: [{ ...ticket("ONE-9"), title: "Two\nlines" }] }).items[0]!.title).toBe("Two lines");
 	});
 
+	test("an item carries the link its source opens it at, or none; a file written before items had links reads each as none", async () => {
+		const path = join(directory(), "items.json");
+		const { url: _, ...unlinked } = ticket("ONE-3") as Item & { url: string };
+		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [unlinked] }));
+		expect((await readItems(path)).items).toEqual([{ ...ticket("ONE-3"), url: "" }]);
+	});
+
+	test("a link that is not a web address is refused on the way in", async () => {
+		const path = join(directory(), "items.json");
+		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [{ ...ticket("ONE-3"), url: "javascript:alert(1)" }] }));
+		expect(await readItems(path)).toEqual(NO_ITEMS);
+	});
+
 	test("a file holding more than the bound is refused on the way in", async () => {
 		const path = join(directory(), "items.json");
 		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: Array.from({ length: ITEMS_AT_MOST + 1 }, (_, index) => ticket(`ONE-${index}`)) }));
 		expect(await readItems(path)).toEqual(NO_ITEMS);
+	});
+});
+
+describe("file-ticket", () => {
+	test("asks the publisher to file some words as a ticket of its own; its answer rides the same shape as resolve-name's", () => {
+		expect(FILE_TICKET).toBe("file-ticket");
+		expect(decodeResolved({ item: ticket("ONE-7"), source: "Tracker · ONE" })).toEqual({ item: ticket("ONE-7"), source: "Tracker · ONE" });
 	});
 });
 

@@ -22,7 +22,7 @@ import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
-import { NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
+import { FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
 import { requests } from "./lib/requests"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
@@ -316,9 +316,9 @@ test("each tick publishes what Backlog holds for another station to name things 
     source: "Linear · THE",
     publishedAt: NOW,
     items: [
-      { kind: "project", id: "p1", key: "", title: "Deadlines", isDone: false, tickets: [{ id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false }, { id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true }] },
-      { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false },
-      { kind: "ticket", id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true },
+      { kind: "project", id: "p1", key: "", title: "Deadlines", isDone: false, url: "", tickets: [{ id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false }, { id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true }] },
+      { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1" },
+      { kind: "ticket", id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true, url: "https://linear.app/the/issue/THE-2" },
     ],
   })
 })
@@ -329,6 +329,16 @@ test("a resolve-name request in Backlog's inbox is settled on its tick with Back
   inbox.open(RESOLVE_NAME, { words: "emit deadline events" }, { id: "resolve-b-1", from: "day" })
   inbox.open(RESOLVE_NAME, { words: "Close the loop" }, { id: "resolve-b-2", from: "day" })
   await f.loop()
-  expect(inbox.status("resolve-b-1")?.outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false }, source: "Linear · THE" } })
+  expect(inbox.status("resolve-b-1")?.outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1" }, source: "Linear · THE" } })
   expect(inbox.status("resolve-b-2")?.outcome).toMatchObject({ state: "settled", result: { item: null, source: "Linear · THE" } })
+})
+
+test("a file-ticket request Brian pressed for in another station is settled on Backlog's tick by filing the ticket with its own source; words that are no title are refused with the reason", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  const inbox = requests("backlog")
+  inbox.open(FILE_TICKET, { title: "A richer station layout" }, { id: "file-l-1", from: "day" })
+  inbox.open(FILE_TICKET, { title: " " }, { id: "file-l-2", from: "day" })
+  await f.loop()
+  expect(inbox.status("file-l-1")?.outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "" }, source: "Linear · THE" } })
+  expect(inbox.status("file-l-2")?.outcome).toMatchObject({ state: "refused", refusal: "A ticket's title needs some words." })
 })

@@ -18,11 +18,11 @@ import { askActions, responseIn } from "./lib/asks-actions"
 import { asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
-import { quietly } from "./lib/errors"
+import { messageOf, quietly } from "./lib/errors"
 import { activationOf } from "./lib/lane-session"
 import { mailboxOf } from "./lib/lanes/mailbox"
 import { createManagedCommandRunner } from "./lib/managed-command"
-import { ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
+import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { requests, type Inbox } from "./lib/requests"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -30,7 +30,7 @@ import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/w
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import type { Mode, Report, SwitchName } from "./memory"
 import type { BacklogDrawLike, FilterClause } from "./presentation"
-import { itemsOf, resolveName } from "./published"
+import { fileTicket, itemsOf, resolveName } from "./published"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
 import type { Facets, TicketSource } from "./sources/contract"
@@ -55,6 +55,7 @@ const FILTERS_FILE = "backlog.filters.json"
 const RESOLVES_PER_TICK = 10
 
 const wordsOf = (input: unknown): string | null => (isRecord(input) && isString(input.words) ? input.words : null)
+const titleOf = (input: unknown): string => (isRecord(input) && isString(input.title) ? input.title : "")
 
 export const createBacklogContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: BacklogSeams = {}) => {
   const contextId = profile.state.contextId("backlog")
@@ -114,6 +115,17 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     }
   }
 
+  /** A ticket another station asked Backlog to file on Brian's press there, filed with Backlog's own source. */
+  const settleFiles = async (standing: Store) => {
+    for (const request of resolves.pending(FILE_TICKET).slice(0, RESOLVES_PER_TICK)) {
+      try {
+        resolves.settle(request.id, { result: await fileTicket(titleOf(request.input), { create: standing.actions.create, label: standing.io.tickets.name }) })
+      } catch (error) {
+        resolves.settle(request.id, { refusal: messageOf(error) })
+      }
+    }
+  }
+
   const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
@@ -164,6 +176,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         await standing.tick()
         await publish(standing)
         await settleResolves(standing)
+        await settleFiles(standing)
         await tend.draw(drawOf(standing))
       },
     },
