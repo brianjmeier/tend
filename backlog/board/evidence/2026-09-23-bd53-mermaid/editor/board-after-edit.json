@@ -1,0 +1,85 @@
+{
+  "boards": {
+    "b-7h00qj": {
+      "name": "Board 1",
+      "revision": 5,
+      "shapes": [
+        {
+          "id": "route:0:node:write",
+          "kind": "rect",
+          "x": 60,
+          "y": 106,
+          "w": 156,
+          "h": 44,
+          "text": "Agent writes Mermaid"
+        },
+        {
+          "id": "route:0:node:kind",
+          "kind": "diamond",
+          "x": 272,
+          "y": 106,
+          "w": 142,
+          "h": 44,
+          "text": "A flowchart?"
+        },
+        {
+          "id": "route:0:node:native",
+          "kind": "rect",
+          "x": 470,
+          "y": 60,
+          "w": 177,
+          "h": 44,
+          "text": "Native boxes and arrows"
+        },
+        {
+          "id": "route:0:node:diagram",
+          "kind": "rect",
+          "x": 491,
+          "y": 152,
+          "w": 135,
+          "h": 44,
+          "text": "One diagram shape"
+        },
+        {
+          "id": "route:0:edge:0",
+          "kind": "arrow",
+          "from": "route:0:node:write",
+          "to": "route:0:node:kind",
+          "route": "auto"
+        },
+        {
+          "id": "route:0:edge:1",
+          "kind": "arrow",
+          "from": "route:0:node:kind",
+          "to": "route:0:node:native",
+          "route": "auto",
+          "text": "yes"
+        },
+        {
+          "id": "route:0:edge:2",
+          "kind": "arrow",
+          "from": "route:0:node:kind",
+          "to": "route:0:node:diagram",
+          "route": "auto",
+          "text": "no"
+        },
+        {
+          "id": "orders",
+          "kind": "mermaid",
+          "x": 60,
+          "y": 276,
+          "w": 480,
+          "h": 320,
+          "source": "---\ntitle: Order example\n---\nerDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER ||--|{ LINE-ITEM : contains\n    CUSTOMER }|..|{ DELIVERY-ADDRESS : uses\n\n    CUSTOMER ||--o{ INVOICE : receives"
+        }
+      ],
+      "selection": [
+        "orders"
+      ],
+      "selectedBy": "user"
+    }
+  },
+  "owner": {
+    "session": "sess-4fabd6c1-54cb"
+  }
+}

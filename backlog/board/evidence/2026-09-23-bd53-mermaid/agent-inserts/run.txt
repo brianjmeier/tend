@@ -1,0 +1,10 @@
+spawn: {"id":"sess-4fabd6c1-54cb"}
+session: sess-4fabd6c1-54cb
+boards before: {"boards":{"b-7h00qj":{"name":"Board 1","revision":1,"shapes":[]}},"owner":{"session":"sess-4fabd6c1-54cb"}}
+shot <scratch>/bd53ev/live/insert/01-board-open.png
+agent boardMermaid -> {"kept":"native","basedOnRevision":1,"origin":{"x":60,"y":60},"result":{},"note":"Tend cannot check Mermaid syntax. It draws on the person's screen, where an error shows on the shape."}
+shot <scratch>/bd53ev/live/insert/02-flowchart-native.png
+anchor: route:0:node:write
+agent boardMermaid -> {"kept":"diagram","basedOnRevision":2,"id":"orders","x":60,"y":276,"w":480,"h":320,"side":"below","result":{},"note":"Tend cannot check Mermaid syntax. It draws on the person's screen, where an error shows on the shape."}
+shot <scratch>/bd53ev/live/insert/03-erdiagram-diagram-shape.png
+shot <scratch>/bd53ev/live/insert/04-fit.png

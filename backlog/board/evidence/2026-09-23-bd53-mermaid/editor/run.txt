@@ -1,0 +1,5 @@
+shot <scratch>/bd53ev/live/edit/01-before-edit.png
+shot <scratch>/bd53ev/live/edit/02-editor-open.png
+shot <scratch>/bd53ev/live/edit/03-draft-redrawn.png
+shot <scratch>/bd53ev/live/edit/04-committed.png
+committed source ends: "IVERY-ADDRESS : uses\n\n    CUSTOMER ||--o{ INVOICE : receives" revision 5
