@@ -105,8 +105,10 @@ const PROGRAM_OWN = [
   /^codex\/sessions(\/\d{4}(\/\d{2}(\/\d{2}(\/rollout-[^/]+\.jsonl)?)?)?)?$/,
   /^data\/tend-fake-opencode(\/[^/]+)?$/,
   /* The stand-ins are Bun scripts, and Bun keeps its transpile cache in the
-     HOME it runs under — the stand-in's runtime, not Tend and not a program. */
+     HOME it runs under — the stand-in's runtime, not Tend and not a program.
+     macOS Bun stores that same cache under Library/Caches/bun. */
   /^home\/\.bun(\/.*)?$/,
+  /^home\/Library(\/Caches(\/bun(\/.*)?)?)?$/,
 ]
 
 /** The person's homes, seeded with their own setup: settings,
