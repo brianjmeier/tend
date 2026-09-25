@@ -68,3 +68,18 @@ test("an ambiguous client fence restores prior admission before reporting failur
   expect(calls.slice(-2)).toEqual(["fence managed client", "restore prior state and service"])
   expect(calls).not.toContain("stop persistent")
 })
+
+for (const boundary of [
+  "stop persistent", "publish public grants", "publish relay",
+  "publish machine credential", "start persistent", "prove sealed phone route",
+  "save verified pin",
+]) {
+  test(`a failure at ${boundary} restores the prior local service before reporting failure`, async () => {
+    const { calls, fail, port } = harness()
+    fail.add(boundary)
+    await expect(runManagedPhoneActivation(port)).rejects.toThrow(`${boundary} refused`)
+    expect(calls.at(-1)).toBe("restore prior state and service")
+    expect(calls.indexOf("restore prior state and service")).toBeGreaterThan(calls.indexOf(boundary))
+    if (boundary !== "save verified pin") expect(calls).not.toContain("save verified pin")
+  })
+}
