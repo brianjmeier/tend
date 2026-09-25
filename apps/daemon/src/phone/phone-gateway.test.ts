@@ -1144,6 +1144,147 @@ test("pair and rekey publish their committed public-grant revision to active mac
   await gateway.stop()
 })
 
+test("a home grant lease holds pairing and revocation through credential and pin publication", async () => {
+  const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+  const publicKey = await crypto.subtle.exportKey("jwk", key.publicKey)
+  const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
+    credential: { kind: "publicKey" as const, jwk: publicKey } }
+  let saved: GatewayDocument = { enabled: true, port: 7420, devices: [old], grantRevision: 1,
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+  let held = false
+  const order: string[] = []
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only", random: fixedRandom(3),
+    document: { load: async () => saved, save: async next => {
+      if (held) throw new Error("a grant save crossed the publication lease")
+      order.push(`save ${next.grantRevision}`)
+      saved = next
+    } },
+  })
+  await gateway.open(fakeRoutes())
+  await gateway.setEnabled(true)
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const publication = gateway.withHomeGrantLease(saved, async () => {
+    held = true
+    entered.resolve()
+    await release.promise
+    order.push("pin committed")
+    held = false
+  })
+  await entered.promise
+  const pairing = gateway.pair("DDDD-DDDD", "New phone", publicKey)
+  const revoking = gateway.revoke(old.id)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  expect(saved.grantRevision).toBe(1)
+  release.resolve()
+  await publication
+  expect((await pairing).kind).toBe("paired")
+  await revoking
+  expect(order).toEqual(["pin committed", "save 2", "save 3"])
+  expect(saved.devices.map(device => device.name)).toEqual(["New phone"])
+  await gateway.stop()
+})
+
+test("a grant lease waits for an admitted pair and refuses the now-stale snapshot", async () => {
+  let saved: GatewayDocument = { enabled: true, port: 7420, devices: [], grantRevision: 0,
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+  const saveStarted = Promise.withResolvers<void>()
+  const finishSave = Promise.withResolvers<void>()
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only", random: fixedRandom(3),
+    document: { load: async () => saved, save: async next => {
+      saveStarted.resolve()
+      await finishSave.promise
+      saved = next
+    } },
+  })
+  await gateway.open(fakeRoutes())
+  await gateway.setEnabled(true)
+  const expected = saved
+  const pairing = gateway.pair("DDDD-DDDD", "New phone")
+  await saveStarted.promise
+  let published = false
+  const publication = gateway.withHomeGrantLease(expected, async () => { published = true })
+  finishSave.resolve()
+  expect((await pairing).kind).toBe("paired")
+  await expect(publication).rejects.toThrow(/phone grants changed/i)
+  expect(published).toBe(false)
+  /* A file changed outside this gateway is also refused by the fresh read
+   * inside the lease, even while the gateway still holds its old document. */
+  const committed = saved
+  saved = { ...saved, grantRevision: (saved.grantRevision ?? 0) + 1 }
+  await expect(gateway.withHomeGrantLease(committed, async () => { published = true })).rejects.toThrow(/phone grants changed/i)
+  expect(published).toBe(false)
+  await gateway.stop()
+})
+
+test("rekey, disable and last-seen writes wait for the grant lease, and a rejected publication releases it", async () => {
+  const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
+    credential: { kind: "secret" as const, digest: "a".repeat(64) } }
+  let saved: GatewayDocument = { enabled: true, port: 7420, devices: [old], grantRevision: 1,
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+  let held = false
+  const saves: GatewayDocument[] = []
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only",
+    document: { load: async () => saved, save: async next => {
+      if (held) throw new Error("a gateway save crossed the publication lease")
+      saves.push(next)
+      saved = next
+    } },
+  })
+  await gateway.open(fakeRoutes())
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const publication = gateway.withHomeGrantLease(saved, async () => {
+    held = true
+    entered.resolve()
+    await release.promise
+    held = false
+    throw new Error("pin publication failed")
+  })
+  await entered.promise
+  const touching = gateway.touch(old.id, "away")
+  const rekeying = gateway.rekey()
+  const disabling = gateway.setEnabled(false)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  expect(saves).toEqual([])
+  release.resolve()
+  await expect(publication).rejects.toThrow("pin publication failed")
+  await Promise.all([touching, rekeying, disabling])
+  expect(saves.map(next => next.grantRevision)).toEqual([1, 2, 2])
+  expect(saved).toMatchObject({ enabled: false, devices: [], grantRevision: 2 })
+  await gateway.stop()
+})
+
+test("only an enabled home can lease grants, and shutdown joins an admitted publication", async () => {
+  let saved: GatewayDocument = { enabled: false, port: 7420, devices: [], grantRevision: 0,
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only",
+    document: { load: async () => saved, save: async next => { saved = next } },
+  })
+  await expect(gateway.withHomeGrantLease(saved, async () => {})).rejects.toThrow(/phone grants changed/i)
+  await gateway.setEnabled(true)
+  const entered = Promise.withResolvers<void>()
+  let cancelled = false
+  const publication = gateway.withHomeGrantLease(saved, async signal => {
+    entered.resolve()
+    await new Promise<void>(resolve => {
+      if (signal.aborted) { cancelled = true; resolve(); return }
+      signal.addEventListener("abort", () => { cancelled = true; resolve() }, { once: true })
+    })
+  })
+  await entered.promise
+  await gateway.stop()
+  await expect(publication).rejects.toThrow(/stopped/)
+  expect(cancelled).toBe(true)
+  await expect(gateway.withHomeGrantLease(saved, async () => {})).rejects.toThrow(/stopped/)
+
+  const machine = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only", machineRoute: "a".repeat(26),
+    document: { load: async () => saved, save: async () => {} },
+  })
+  await expect(machine.withHomeGrantLease(saved, async () => {})).rejects.toThrow(/not home phone grant authority/)
+  await machine.stop()
+})
+
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })
