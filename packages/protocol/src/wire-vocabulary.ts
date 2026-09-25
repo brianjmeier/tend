@@ -288,6 +288,14 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "ask",
 ] as const)
 
+/** A daemon's durable observation that an agent turn was active when its
+ * process stopped. It never authorizes replay of that turn or its tools. */
+export type ConversationInterruption = {
+  readonly kind: "shutdown" | "lost-host"
+  readonly epoch: number
+  readonly observedAt: string
+}
+
 /** A context's requests as the snapshot carries them: two counts, never a
  *  body (SDK-08) — how many wait for it, and how many it asked that it has
  *  not forgotten. Absent when both are zero. */

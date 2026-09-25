@@ -564,6 +564,31 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(off)).toThrow(/restedByDaemon must be true/)
   })
 
+  test("an interrupted turn record survives decoding and idle sessions have no interruption", () => {
+    const document = populatedDocument()
+    const marked: StateDocument = {
+      ...document,
+      contexts: document.contexts.map(context => ({
+        ...context,
+        sessions: context.sessions.map(session => ({
+          ...rawSession(session),
+          run: {
+            kind: "conversation" as const,
+            program: "pi",
+            sessionFile: "/state/conversations/sess-a1.jsonl",
+            summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+            interruptedTurn: { kind: "shutdown" as const, epoch: 1, observedAt: "2026-09-25T12:00:00.000Z" },
+          },
+        })),
+      })),
+    }
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(marked)))).toEqual(marked)
+    expect(projectSnapshot(marked).contexts[0]!.sessions[0]!.conversation?.interruptedTurn).toEqual({ kind: "shutdown", epoch: 1, observedAt: "2026-09-25T12:00:00.000Z" })
+    const invalid = JSON.parse(JSON.stringify(marked))
+    invalid.contexts[0].sessions[0].run.interruptedTurn.epoch = -1
+    expect(() => decodeStateDocument(invalid)).toThrow(/interruptedTurn\.epoch/)
+  })
+
   test("a conversation's boards round-trip inside its run; the wire carries a copy; a stray key refuses", () => {
     const board = {
       name: "plan",

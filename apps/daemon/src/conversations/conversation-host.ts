@@ -1291,7 +1291,16 @@ export const createConversationHost = (options: {
   const remember = (program: AgentProgram | undefined): void => {
     if (program?.transport !== undefined) transportsById.set(program.id, program.transport)
   }
-  const scope = options.scope.child(() => { running.clear() })
+  /* Capture the incarnations this daemon is taking down before the child
+   * scopes close. Their exit handlers cannot erase this shutdown intent. */
+  const takenAtShutdown = new Map<string, { epoch: number; activeTurn: boolean }>()
+  const scope = options.scope.child(() => {
+    for (const [id, entry] of running) {
+      const status = summarizeConversation(entry.state).status
+      takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: status === "running" || status === "waiting" })
+    }
+    running.clear()
+  })
   const operations = scope.child()
   const incarnations = scope.child()
   const subscriptions = scope.child()
@@ -3901,11 +3910,13 @@ export const createConversationHost = (options: {
           ...context,
           sessions: context.sessions.map((session) => {
             if (session.run?.kind !== "conversation") return session
+            if (session.machine !== machineId) return session
             if (!session.alive && session.run.summary.status === "exited") {
               return session
             }
             if (running.has(session.id)) return session
             changed = true
+            const interrupted = session.run.summary.status === "running" || session.run.summary.status === "waiting"
             /* The asker died with the child — pending requests go too. The
                record remembers that the DAEMON rested it, not a person: the
                next boot revives exactly these. */
@@ -3913,6 +3924,7 @@ export const createConversationHost = (options: {
               ...run,
               summary: restingSummary(run.summary),
               restedByDaemon: true as const,
+              ...(interrupted ? { interruptedTurn: { kind: "lost-host" as const, epoch: run.summary.epoch, observedAt: new Date(now()).toISOString() } } : {}),
             }))
           }),
         })),
@@ -3952,6 +3964,28 @@ export const createConversationHost = (options: {
     const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
     // Unproved process custody must not be published as a successful rest.
     if (failures.length) return // The failed child scopes retain and report these outcomes.
+    await writer.writeIfChanged(document => {
+      let changed = false
+      const next = {
+        ...document,
+        contexts: document.contexts.map(context => ({
+          ...context,
+          sessions: context.sessions.map(session => {
+            const taken = takenAtShutdown.get(session.id)
+            if (taken === undefined || session.machine !== machineId || session.run?.kind !== "conversation" || session.run.summary.epoch !== taken.epoch) return session
+            if (!session.alive && session.run.summary.status === "exited" && session.run.restedByDaemon === true) return session
+            changed = true
+            return mapConversationRun({ ...session, alive: false }, run => ({
+              ...run,
+              summary: restingSummary(run.summary),
+              restedByDaemon: true as const,
+              ...(taken.activeTurn ? { interruptedTurn: { kind: "shutdown" as const, epoch: taken.epoch, observedAt: new Date(now()).toISOString() } } : {}),
+            }))
+          }),
+        })),
+      }
+      return changed ? next : undefined
+    })
     await bootReconcile()
   })
   const stop = (): Promise<void> => scope.close()

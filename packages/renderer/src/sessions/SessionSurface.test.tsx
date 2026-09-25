@@ -174,10 +174,10 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
   const root = session("s1", options.alive, options.machine)
-  const home: TendBoardSession = options.boards === undefined ? root : { ...root, conversation: { ...root.conversation!, boards: options.boards } }
+  const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }) } }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
@@ -1242,6 +1242,14 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
 })
 
 describe("a resting session (h8, ledger 255)", () => {
+  test("a revived interrupted turn names the safe next step without sending another prompt", async () => {
+    const { view, spoken } = mount({ status: "idle", items: [user("sleep")] }, {
+      interruptedTurn: { kind: "shutdown", epoch: 1, observedAt: "2026-09-25T12:00:00.000Z" },
+    })
+    await waitFor(() => expect(view.getByText(/interrupted work did not restart automatically/)).toBeDefined())
+    expect(spoken.prompts).toEqual([])
+  })
+
   test("an empty durable record resolves the skeleton to the empty transcript with Revive; the composer stands under it (B4.b)", async () => {
     const { view } = mount({ status: "idle", items: [] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: "Revive" })).toBeDefined())

@@ -122,7 +122,7 @@ const decodeConversation = (
   expectKeys(
     record,
     ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
-    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers"],
+    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers", "interruptedTurn"],
     where,
   )
   const status = expectString(record.status, `${where}.status`)
@@ -144,6 +144,17 @@ const decodeConversation = (
   }
   if (Object.hasOwn(record, "model")) {
     summary.model = expectString(record.model, `${where}.model`)
+  }
+  if (Object.hasOwn(record, "interruptedTurn")) {
+    if (!isRecord(record.interruptedTurn)) refuse(`${where}.interruptedTurn must be an object`)
+    const interruption = record.interruptedTurn
+    expectKeys(interruption, ["kind", "epoch", "observedAt"], [], `${where}.interruptedTurn`)
+    if (interruption.kind !== "shutdown" && interruption.kind !== "lost-host") refuse(`${where}.interruptedTurn.kind is invalid`)
+    summary.interruptedTurn = {
+      kind: interruption.kind,
+      epoch: expectRevision(interruption.epoch, `${where}.interruptedTurn.epoch`),
+      observedAt: expectStamp(interruption.observedAt, `${where}.interruptedTurn.observedAt`),
+    }
   }
   if (Object.hasOwn(record, "thinkingLevel")) {
     summary.thinkingLevel = expectString(

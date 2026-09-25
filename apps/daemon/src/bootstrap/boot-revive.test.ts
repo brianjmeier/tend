@@ -5,12 +5,12 @@ import type { SessionRecord, StateDocument } from "../state/state-document"
 
 const conversation = (
   id: string,
-  extra: { restedByDaemon?: true } = {},
+  extra: { restedByDaemon?: true; machine?: string } = {},
 ): SessionRecord => ({
   id,
   displayName: id,
   alive: false,
-  machine: "local",
+  machine: extra.machine ?? "local",
   terminal: "conversation",
   terminalSessionId: null,
   token: "t",
@@ -21,7 +21,7 @@ const conversation = (
     program: "pi",
     sessionFile: `/state/conversations/${id}.jsonl`,
     summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },
-    ...extra,
+    ...(extra.restedByDaemon === true ? { restedByDaemon: true } : {}),
   },
 })
 
@@ -53,12 +53,13 @@ describe("the boot revive sweep", () => {
       conversation("c", { restedByDaemon: true }),
       conversation("d", { restedByDaemon: true }),
     ])
-    expect(restedByDaemonIds(document)).toEqual(["a", "c", "d"])
+    expect(restedByDaemonIds(document, "local")).toEqual(["a", "c", "d"])
 
     const revived: string[] = []
     const sleeps: number[] = []
     const result = await reviveRestedByDaemon({
       document,
+      machineId: "local",
       revive: async (id) => {
         revived.push(id)
       },
@@ -85,6 +86,7 @@ describe("the boot revive sweep", () => {
     const lines: string[] = []
     const result = await reviveRestedByDaemon({
       document,
+      machineId: "local",
       revive: async (id) => {
         if (id === "a") throw new Error("pi is gone")
       },
@@ -106,6 +108,7 @@ describe("the boot revive sweep", () => {
     const revived: string[] = []
     const result = await reviveRestedByDaemon({
       document,
+      machineId: "local",
       revive: async (id) => {
         revived.push(id)
         stopping = true
@@ -123,6 +126,7 @@ describe("the boot revive sweep", () => {
     let calls = 0
     const result = await reviveRestedByDaemon({
       document,
+      machineId: "local",
       revive: async () => {
         calls += 1
       },
@@ -131,6 +135,27 @@ describe("the boot revive sweep", () => {
     })
     expect(calls).toBe(0)
     expect(result).toEqual({ attempted: [], failed: [] })
+  })
+
+  test("each daemon revives only its own sessions across contexts", async () => {
+    const document = documentWith([
+      conversation("local-a", { restedByDaemon: true }),
+      conversation("remote-a", { restedByDaemon: true, machine: "devbox" }),
+    ])
+    document.contexts.push({
+      ...document.contexts[0]!,
+      id: "prs",
+      title: "PRs",
+      sessions: [
+        conversation("remote-b", { restedByDaemon: true, machine: "devbox" }),
+        conversation("local-b", { restedByDaemon: true }),
+      ],
+    })
+    expect(restedByDaemonIds(document, "local")).toEqual(["local-a", "local-b"])
+    expect(restedByDaemonIds(document, "devbox")).toEqual(["remote-a", "remote-b"])
+    const local: string[] = []
+    await reviveRestedByDaemon({ document, machineId: "local", revive: async id => { local.push(id) }, stopped: () => false, gapMs: 0 })
+    expect(local).toEqual(["local-a", "local-b"])
   })
 })
 
@@ -143,6 +168,7 @@ test("runtime shutdown joins an admitted revive and refuses the remaining sweep"
   const seen: string[] = []
   const sweep = startBootRevive(runtime, {
     document: documentWith([conversation("a", { restedByDaemon: true }), conversation("b", { restedByDaemon: true })]),
+    machineId: "local",
     concurrency: 1, gapMs: 0,
     revive: async (id) => { seen.push(id); entered.resolve(); await released.promise },
   })

@@ -35,7 +35,7 @@ import type {
   SettingField,
 } from "../../tend/src/index"
 import type { ConversationProgressEvent } from "./conversation-wire"
-import type { ConversationAsk, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
+import type { ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
 
 // ---------------------------------------------------------------------------
 // Settings — the shell's, decoded as served.
@@ -90,6 +90,7 @@ export interface TendBoardConversation {
   readonly revision: number
   readonly epoch: number
   readonly pendingRequests: number
+  readonly interruptedTurn?: ConversationInterruption
   readonly model?: string
   /** The effort the child is thinking at, as pi names it ("xhigh") — the
    *  card's chip beside the model (ledger 223). Absent from an older

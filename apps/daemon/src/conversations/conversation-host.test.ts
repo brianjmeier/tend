@@ -1480,6 +1480,83 @@ describe("the conversation host", () => {
     expect(recordOf(rebooted.writer, sleeper)).toBeUndefined()
   })
 
+  test("a graceful restart revives standing agents in every local context and leaves a person's rest alone", async () => {
+    const { host, writer, directory } = await world()
+    await writer.write(document => ({
+      ...document,
+      contexts: [...document.contexts, {
+        id: "prs", title: "PRs", updatedRevision: 0, draw: null, view: null,
+        pendingVersion: null, conditions: [], sessions: [],
+      }],
+    }))
+    const { id: worker } = await host.spawnInto("workers", { displayName: "Worker", program: fakeProgram })
+    const { id: reviewer } = await host.spawnInto("prs", { displayName: "Reviewer", program: fakeProgram })
+    const { id: resting } = await host.spawnInto("prs", { displayName: "Resting", program: fakeProgram })
+    await host.rest(resting)
+    await host.stop()
+    expect(runOf(writer, worker).restedByDaemon).toBe(true)
+    expect(runOf(writer, reviewer).restedByDaemon).toBe(true)
+    expect(runOf(writer, resting).restedByDaemon).toBeUndefined()
+    expect(runOf(writer, worker).interruptedTurn).toBeUndefined()
+    expect(runOf(writer, reviewer).interruptedTurn).toBeUndefined()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    const swept = await reviveRestedByDaemon({
+      document: rebooted.writer.current(), machineId: "local",
+      revive: id => rebooted.host.revive(id, { program: fakeProgram }),
+      stopped: () => false, concurrency: 1, gapMs: 0,
+    })
+    expect(swept).toEqual({ attempted: [worker, reviewer], failed: [] })
+    expect(recordOf(rebooted.writer, worker)?.alive).toBe(true)
+    expect(recordOf(rebooted.writer, reviewer)?.alive).toBe(true)
+    expect(recordOf(rebooted.writer, resting)?.alive).toBe(false)
+  })
+
+  test("an active turn is recorded as interrupted while an idle revived agent receives no prompt", async () => {
+    const { host, writer, directory } = await world()
+    const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    await until(() => runOf(writer, active).summary.status === "running" ? true : undefined, "active turn")
+    await host.stop()
+    expect(runOf(writer, idle).interruptedTurn).toBeUndefined()
+    expect(runOf(writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await reviveRestedByDaemon({
+      document: rebooted.writer.current(), machineId: "local",
+      revive: id => rebooted.host.revive(id, { program: fakeProgram }),
+      stopped: () => false, concurrency: 1, gapMs: 0,
+    })
+    expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
+    expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
+    expect(runOf(rebooted.writer, idle).summary.status).toBe("idle")
+    expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
+    expect((await rebooted.host.readRestingTranscript(runOf(rebooted.writer, active), piTransport())).filter(row => row.item.role === "user")).toHaveLength(1)
+  })
+
+  test("local boot reconciliation leaves a remote machine's live record for its own daemon", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Local", program: fakeProgram })
+    const local = recordOf(writer, id)!
+    await writer.write(document => ({
+      ...document,
+      contexts: document.contexts.map(context => ({
+        ...context,
+        sessions: [...context.sessions, { ...local, id: "remote-session", machine: "devbox" }],
+      })),
+    }))
+    await host.bootReconcile()
+    const remote = recordOf(writer, "remote-session")!
+    expect(remote.alive).toBe(true)
+    expect(remote.run?.kind === "conversation" ? remote.run.restedByDaemon : undefined).toBeUndefined()
+  })
+
   test("configuring a resting conversation dresses the next revive", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {
@@ -6635,6 +6712,7 @@ describe("a program switch", () => {
     await rebooted.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(),
+      machineId: "local",
       revive: (session) => rebooted.host.revive(session, { program: b }),
       stopped: () => false,
       sleep: async () => {},

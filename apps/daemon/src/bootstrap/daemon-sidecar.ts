@@ -673,6 +673,7 @@ const boot = bootDaemonWithRollback({
        stop mid-sweep ends the sweep between items. */
     void startBootRevive(runtime, {
       document: writer.current(),
+      machineId,
       revive: (id) => sessions.userVerbs().revive(id),
     }).catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))
 

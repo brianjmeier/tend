@@ -38,6 +38,7 @@ import {
   isRecord,
   PROGRAM_LABEL_MAX,
   type ConversationAsk,
+  type ConversationInterruption,
   type ConversationStatus,
   type FrameKind,
   type WireRequestCounts,
@@ -307,6 +308,11 @@ export type ConversationRunRecord = {
    *  Absent = not the daemon's doing; documents written before the key
    *  restore unchanged. */
   restedByDaemon?: true
+  /** The previous incarnation had an active turn when its hosting daemon
+   *  stopped, or still read active when a crashed daemon was reconciled.
+   *  This is a durable observation, not permission to replay a prompt or a
+   *  tool call: providers must prove safe continuation separately. */
+  interruptedTurn?: ConversationInterruption
 }
 
 export type RunRecord = TerminalRunRecord | ConversationRunRecord
@@ -599,6 +605,8 @@ export const frameOf = (
  *  Absent from the wire session = a terminal session. */
 export type WireConversationSummary = ConversationSummary & {
   program: string
+  /** A stopped turn still needs a person's or provider's safe next step. */
+  interruptedTurn?: ConversationInterruption
   /** The program's name, for the mark's tooltip and accessible name — on
    *  every conversation this daemon glances at (`programLabelOf`). */
   programLabel?: string
@@ -807,6 +815,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
             programLabel: programLabelOf(session.run),
             ...(session.run.programIcon === undefined ? {} : { programIcon: session.run.programIcon }),
             ...session.run.summary,
+            ...(session.run.interruptedTurn === undefined ? {} : { interruptedTurn: { ...session.run.interruptedTurn } }),
             ...(session.run.boards === undefined
               ? {}
               : { boards: cloneBoards(session.run.boards) }),
@@ -1291,6 +1300,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "archivedBoards",
         "boardViewers",
         "restedByDaemon",
+        "interruptedTurn",
         "transcriptAccess",
         "handoff",
         "retired",
@@ -1315,6 +1325,20 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       record.restedByDaemon !== true
     ) {
       refuse(`${where}.restedByDaemon must be true when present`)
+    }
+    let interruptedTurn: ConversationRunRecord["interruptedTurn"]
+    if (Object.hasOwn(record, "interruptedTurn")) {
+      if (!isRecord(record.interruptedTurn)) refuse(`${where}.interruptedTurn must be an object`)
+      const interruption = record.interruptedTurn
+      expectExactKeys(interruption, ["kind", "epoch", "observedAt"], `${where}.interruptedTurn`)
+      if (interruption.kind !== "shutdown" && interruption.kind !== "lost-host") {
+        refuse(`${where}.interruptedTurn.kind is invalid`)
+      }
+      interruptedTurn = {
+        kind: interruption.kind,
+        epoch: expectRevision(interruption.epoch, `${where}.interruptedTurn.epoch`),
+        observedAt: expectStamp(interruption.observedAt, `${where}.interruptedTurn.observedAt`),
+      }
     }
     const draft = Object.hasOwn(record, "draft")
       ? expectString(record.draft, `${where}.draft`)
@@ -1350,6 +1374,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
       ...(draft === undefined ? {} : { draft }),
       ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
+      ...(interruptedTurn === undefined ? {} : { interruptedTurn }),
       ...(Object.hasOwn(record, "transcriptAccess")
         ? { transcriptAccess: decodeTranscriptAccess(record.transcriptAccess, `${where}.transcriptAccess`) }
         : {}),

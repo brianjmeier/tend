@@ -1,11 +1,9 @@
 /**
- * Connected as it was: the boot sweep that revives every conversation the
- * previous daemon left alive.
+ * Connected as it was: the boot sweep that revives conversations hosted by
+ * this daemon when it last stopped.
  *
- * `bootReconcile` marks a dead daemon's children resting and stamps each
- * record `restedByDaemon` — a fact written down, never inferred, because a
- * graceful stop reconciles too and by the next boot every record already
- * reads `alive: false`. This sweep reads those stamps once, after the wire
+ * `bootReconcile` stamps a dead daemon's children; a graceful stop stamps
+ * those it took down. The sweep reads those facts once, after the wire
  * is open, and revives them through the same verb a person's Revive uses —
  * so the lane re-wears its model and thinking, and every owner hears it.
  *
@@ -23,13 +21,14 @@ import { report as defaultReport } from "../runtime/report"
 export const BOOT_REVIVE_CONCURRENCY = 2
 export const BOOT_REVIVE_GAP_MS = 400
 
-/** The records the previous daemon left alive, in document order. */
-export const restedByDaemonIds = (document: StateDocument): string[] =>
+/** This machine's daemon-rested records, in document order. */
+export const restedByDaemonIds = (document: StateDocument, machineId: string): string[] =>
   document.contexts.flatMap((context) =>
     context.sessions
       .filter(
         (session) =>
           session.run?.kind === "conversation" &&
+          session.machine === machineId &&
           session.run.restedByDaemon === true,
       )
       .map((session) => session.id),
@@ -37,6 +36,7 @@ export const restedByDaemonIds = (document: StateDocument): string[] =>
 
 export const reviveRestedByDaemon = async ({
   document,
+  machineId,
   revive,
   stopped,
   concurrency = BOOT_REVIVE_CONCURRENCY,
@@ -45,6 +45,7 @@ export const reviveRestedByDaemon = async ({
   report = defaultReport,
 }: {
   readonly document: StateDocument
+  readonly machineId: string
   /** A person's Revive — session-host `revive(id)`. */
   readonly revive: (id: string) => Promise<void>
   /** Read between items: true once the daemon is stopping. */
@@ -54,7 +55,7 @@ export const reviveRestedByDaemon = async ({
   readonly sleep?: (ms: number) => Promise<void>
   readonly report?: (line: string) => void
 }): Promise<{ readonly attempted: string[]; readonly failed: string[] }> => {
-  const queue = restedByDaemonIds(document)
+  const queue = restedByDaemonIds(document, machineId)
   const attempted: string[] = []
   const failed: string[] = []
   let nextStartAt = 0
