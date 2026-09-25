@@ -92,3 +92,17 @@ The `.svg` files next to them are `boardToSvg`. [`agent-image-board.json`](https
 
 - **Copy and paste.** BD-16's clipboard does not exist on this branch (BD-16 is still `ready-for-agent`). `apply-ops.test.ts` proves that the island's Duplicate keeps the ends with the shape. The clipboard's own proof belongs to BD-16's PR.
 - **Only the iPad in landscape was driven.** Portrait (1024×1366) is covered by `BoardTouch.test.tsx`, where the compiled sheet gives every key 44 px in landscape, portrait and phone, and none on the desk.
+
+## 2026-09-25 current-main replay
+
+BD-58 was peeled ahead of BD-53 and rebased onto merged BD-27/28 at
+`main@2ffec96d4`. All eight commits are patch-equivalent by `git range-diff`.
+The existing desk, iPad-sized touch, phone, agent-image and real-daemon
+captures above remain the visual proof for the same product code.
+
+On the rebased head, eleven focused board, renderer, kit and daemon files
+passed **331 / 0 failures**. Full TypeScript types and dependency/runtime
+boundaries passed. The socket-enabled local integration gate passed **62 / 8
+expected skips / 0 failures**. GitHub Actions cannot start runners for this
+repository, so local CI is the merge gate. BD-16 clipboard proof remains a
+separate open ticket.
