@@ -42,7 +42,7 @@ export const runCutoverSsh = async (
 ): Promise<SshResult> => {
   const child = spawn("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
     "--", host, argv.map(shellQuote).join(" ")], { stdio: ["pipe", "pipe", "pipe"],
-      timeout: options?.timeoutMs ?? 180_000 })
+      timeout: options?.timeoutMs ?? 10 * 60_000 })
   const collect = (stream: NodeJS.ReadableStream, report: boolean): Promise<string> => new Promise((done, reject) => {
     const chunks: Buffer[] = []; let size = 0
     stream.on("data", (chunk: Buffer) => {
