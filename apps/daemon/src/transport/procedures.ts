@@ -268,11 +268,7 @@ export const buildProcedures = (options: {
   /** Every redial this daemon keeps — machines and the home link — started
    *  over on the shell's word (a wake from sleep, a network-path change). */
   connections?: { rearm(reason: RearmReason): void }
-  /** Shell-only planned installation fence, outside the authored SDK. */
-  updates?: {
-    prepare(lease: string): Promise<void>
-    release(lease: string): Promise<void>
-  }
+  updates?: { commit(lease: string): void }
   /** The reading daemon's phone gateway; absent on hosting daemons. */
   gateway?: PhoneGateway
   /** The composer's recents (ledger 59): the reading daemon's own. */
@@ -598,22 +594,14 @@ export const buildProcedures = (options: {
     options.connections?.rearm(reason as RearmReason)
     return { reason }
   }
-  procedures["updates.prepare"] = async (input, execution) => {
+  procedures["updates.commit"] = async (input, execution) => {
     requireDesktop(execution, "Updates")
-    const body = expectOnly(input, "updates.prepare", ["lease"])
-    const lease = expectString(body.lease, "updates.prepare lease")
-    if (!/^[0-9a-f]{32}$/.test(lease)) speakably("The update lease is invalid.")
+    const body = expectOnly(input, "updates.commit", ["lease"])
+    const lease = expectString(body.lease, "updates.commit lease")
+    if (!/^[0-9a-f-]{36}$/.test(lease)) speakably("The update lease is invalid.")
     if (options.updates === undefined) speakably("Updates are unavailable on this daemon.")
-    await options.updates.prepare(lease)
-    return { ready: true }
-  }
-  procedures["updates.release"] = async (input, execution) => {
-    requireDesktop(execution, "Updates")
-    const body = expectOnly(input, "updates.release", ["lease"])
-    const lease = expectString(body.lease, "updates.release lease")
-    if (!/^[0-9a-f]{32}$/.test(lease)) speakably("The update lease is invalid.")
-    await options.updates?.release(lease)
-    return { released: true }
+    options.updates.commit(lease)
+    return { committed: true }
   }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")

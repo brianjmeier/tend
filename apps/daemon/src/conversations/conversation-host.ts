@@ -1062,8 +1062,8 @@ export type ProgramAtHand = { program?: AgentProgram }
 export type ConversationHost = {
   /** Private planned-update fence. It bars new provider work before observing
    *  active turns; an idle but alive session does not delay the update. */
-  prepareUpdate(lease: string, waitMs: number): Promise<void>
-  releaseUpdate(lease: string): void
+  prepareUpdate(signal: AbortSignal, waitMs: number): Promise<{ lease: string; close(): boolean }>
+  commitUpdate(lease: string): void
   spawnInto(
     contextId: string,
     input: ConversationSpawnInput,
@@ -1288,12 +1288,17 @@ export const createConversationHost = (options: {
   const inheritedPath = options.inheritedPath
 
   const running = new Map<string, Running>()
-  let updateLease: { id: string; expires: ReturnType<typeof setTimeout> } | undefined
+  let updateLease: { id: string; committed: boolean } | undefined
   let admittedStarts = 0
-  const releaseUpdate = (lease: string): void => {
-    if (updateLease?.id !== lease) return
-    clearTimeout(updateLease.expires)
+  const closeUpdate = (lease: string): boolean => {
+    if (updateLease?.id !== lease) return false
+    if (updateLease.committed) return true
     updateLease = undefined
+    return false
+  }
+  const commitUpdate = (lease: string): void => {
+    if (updateLease?.id !== lease) speakably("The update hold is no longer active.")
+    updateLease.committed = true
   }
   const assertUpdateOpen = (): void => {
     if (updateLease !== undefined) speakably("Tend is waiting to install an update; send the next message after it finishes.")
@@ -1302,21 +1307,24 @@ export const createConversationHost = (options: {
     const state = entry.state
     return state.status === "starting" || state.status === "running" || state.pendingRequests.length !== 0 || state.busy !== null || state.queue.length !== 0
   })
-  const prepareUpdate = async (lease: string, waitMs: number): Promise<void> => {
+  const prepareUpdate = async (signal: AbortSignal, waitMs: number): Promise<{ lease: string; close(): boolean }> => {
     assertOpen()
-    if (updateLease !== undefined && updateLease.id !== lease) speakably("Another update is already waiting for conversations.")
-    if (updateLease === undefined) {
-      updateLease = { id: lease, expires: setTimeout(() => releaseUpdate(lease), 10 * 60_000) }
-    }
+    if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
+    if (signal.aborted) speakably("The update request ended before conversations settled.")
+    const lease = crypto.randomUUID()
+    updateLease = { id: lease, committed: false }
     const deadline = Date.now() + waitMs
     try {
       while (activeForUpdate()) {
+        if (signal.aborted) speakably("The update request ended before conversations settled.")
         if (Date.now() >= deadline) speakably("An active conversation has not settled; the update was postponed.")
         await new Promise<void>(resolve => setTimeout(resolve, Math.min(100, deadline - Date.now())))
         assertOpen()
       }
+      if (signal.aborted) speakably("The update request ended before conversations settled.")
+      return { lease, close: () => closeUpdate(lease) }
     } catch (error) {
-      releaseUpdate(lease)
+      closeUpdate(lease)
       throw error
     }
   }
@@ -1331,10 +1339,7 @@ export const createConversationHost = (options: {
    * scopes close. Their exit handlers cannot erase this shutdown intent. */
   const takenAtShutdown = new Map<string, { epoch: number; activeTurn: boolean }>()
   const scope = options.scope.child(() => {
-    if (updateLease !== undefined) {
-      clearTimeout(updateLease.expires)
-      updateLease = undefined
-    }
+    updateLease = undefined
     for (const [id, entry] of running) {
       const status = summarizeConversation(entry.state).status
       takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: status === "running" || status === "waiting" })
@@ -4064,7 +4069,7 @@ export const createConversationHost = (options: {
 
   return {
     prepareUpdate,
-    releaseUpdate,
+    commitUpdate,
     spawnInto: admittedStart(spawnInto),
     kill: admitted(kill),
     revive: admittedStart(revive),

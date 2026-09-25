@@ -3,10 +3,12 @@
 //! the verified bytes; the renderer only ever sees snapshots.
 
 use super::updater::{Backend, Checked, Progress, Snapshot, Updater, Work};
+use super::http_head::{header_end, parse_response_head};
 use super::uds::{DaemonMethod, DaemonRequest, round_trip_classified};
 use super::NativeState;
-use rand_core::{OsRng, RngCore};
 use std::path::{Path, PathBuf};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -31,34 +33,77 @@ pub struct PluginBackend<R: Runtime = tauri::Wry> {
 }
 
 pub struct DaemonUpdatePermit {
+    // The daemon owns the admission fence for exactly this socket lifetime.
+    // Kernel closure on shell crash releases it without a timeout racing an
+    // installer that may be blocked inside the platform package manager.
+    _stream: UnixStream,
     socket_path: PathBuf,
     lease: String,
-    armed: bool,
 }
 
-impl Drop for DaemonUpdatePermit {
-    fn drop(&mut self) {
-        if self.armed {
-            if let Err(error) = update_rpc(&self.socket_path, "updates.release", &self.lease, Duration::from_secs(2)) {
-                eprintln!("[tend shell] the update fence could not be released: {error}");
-            }
-        }
+fn open_update_hold(socket_path: &Path) -> Result<DaemonUpdatePermit, String> {
+    const UNAVAILABLE: &str = "The hosting daemon could not be reached for the update safety check.";
+    let mut stream = UnixStream::connect(socket_path).map_err(|_| UNAVAILABLE.to_string())?;
+    stream.set_read_timeout(Some(Duration::from_secs(35))).map_err(|_| UNAVAILABLE.to_string())?;
+    stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|_| UNAVAILABLE.to_string())?;
+    stream.write_all(b"GET /v1/update/hold HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
+        .map_err(|_| UNAVAILABLE.to_string())?;
+    let mut header = Vec::new();
+    let mut byte = [0u8; 1];
+    while header_end(&header).is_none() {
+        if header.len() >= 8 * 1024 || stream.read_exact(&mut byte).is_err() { return Err(UNAVAILABLE.into()) }
+        header.push(byte[0]);
     }
+    let head = parse_response_head(&header).map_err(|_| UNAVAILABLE.to_string())?;
+    if head.status != 200 {
+        let mut body = vec![0u8; head.content_length.unwrap_or(0).min(4096) as usize];
+        let _read = stream.read_exact(&mut body);
+        let message = serde_json::from_slice::<serde_json::Value>(&body).ok()
+            .and_then(|value| value.get("error")?.get("message")?.as_str().map(str::to_owned));
+        return Err(message.unwrap_or_else(|| "The hosting daemon postponed the update.".into()));
+    }
+    if head.content_type.as_deref() != Some("application/x-tend-update-hold") || head.content_length.is_some() {
+        return Err(UNAVAILABLE.into());
+    }
+    if head.transfer_encoding.as_deref().is_some_and(|value| value.eq_ignore_ascii_case("chunked")) {
+        let mut length = Vec::new();
+        loop {
+            if length.len() >= 16 || stream.read_exact(&mut byte).is_err() { return Err(UNAVAILABLE.into()) }
+            length.push(byte[0]);
+            if length.ends_with(b"\r\n") { break }
+        }
+        let size = std::str::from_utf8(&length[..length.len() - 2]).ok()
+            .and_then(|line| usize::from_str_radix(line, 16).ok());
+        if size != Some(43) { return Err(UNAVAILABLE.into()) }
+    } else if head.transfer_encoding.is_some() {
+        return Err(UNAVAILABLE.into());
+    }
+    let mut ready = [0u8; 43];
+    stream.read_exact(&mut ready).map_err(|_| UNAVAILABLE.to_string())?;
+    let line = std::str::from_utf8(&ready).map_err(|_| UNAVAILABLE.to_string())?;
+    let lease = line.strip_prefix("ready ").and_then(|value| value.strip_suffix('\n'))
+        .filter(|value| value.len() == 36 && value.bytes().enumerate().all(|(at, byte)|
+            if matches!(at, 8 | 13 | 18 | 23) { byte == b'-' } else { byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase() }
+        )).ok_or_else(|| UNAVAILABLE.to_string())?.to_owned();
+    if head.transfer_encoding.is_some() {
+        let mut ending = [0u8; 2];
+        stream.read_exact(&mut ending).map_err(|_| UNAVAILABLE.to_string())?;
+        if &ending != b"\r\n" { return Err(UNAVAILABLE.into()) }
+    }
+    stream.set_read_timeout(None).map_err(|_| UNAVAILABLE.to_string())?;
+    Ok(DaemonUpdatePermit { _stream: stream, socket_path: socket_path.to_path_buf(), lease })
 }
 
-fn update_rpc(socket_path: &Path, name: &str, lease: &str, timeout: Duration) -> Result<(), String> {
+fn commit_update_hold(socket_path: &Path, lease: &str) -> Result<(), String> {
     let request = DaemonRequest {
         method: DaemonMethod::Post,
-        path: format!("/v1/rpc/{name}"),
+        path: "/v1/rpc/updates.commit".into(),
         body: Some(format!("{{\"lease\":\"{lease}\"}}").into_bytes()),
         diagnostics: Default::default(),
     };
-    let response = round_trip_classified(socket_path, &request, timeout)
-        .map_err(|_| "The hosting daemon could not be reached for the update safety check.".to_string())?;
-    if response.status == 200 { return Ok(()) }
-    let refusal = serde_json::from_slice::<serde_json::Value>(&response.body).ok()
-        .and_then(|body| body.get("error")?.get("message")?.as_str().map(str::to_owned));
-    Err(refusal.unwrap_or_else(|| "The hosting daemon refused the update safety check.".into()))
+    let answer = round_trip_classified(socket_path, &request, Duration::from_secs(3))
+        .map_err(|_| "The daemon did not answer the committed update.".to_string())?;
+    if answer.status == 200 { Ok(()) } else { Err("The daemon refused the committed update.".into()) }
 }
 
 fn words(error: tauri_plugin_updater::Error) -> String {
@@ -152,27 +197,28 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     fn prepare_install(&self) -> Work<DaemonUpdatePermit> {
         let socket_path = self.app.state::<NativeState>().socket_path.clone();
         Box::pin(async move {
-            let mut nonce = [0u8; 16];
-            OsRng.fill_bytes(&mut nonce);
-            let lease: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
-            tauri::async_runtime::spawn_blocking(move || {
-                let permit = DaemonUpdatePermit { socket_path, lease, armed: true };
-                update_rpc(&permit.socket_path, "updates.prepare", &permit.lease, Duration::from_secs(35))?;
-                Ok(permit)
-            }).await.map_err(|error| format!("The update safety check stopped: {error}"))?
+            tauri::async_runtime::spawn_blocking(move || open_update_hold(&socket_path))
+                .await.map_err(|error| format!("The update safety check stopped: {error}"))?
         })
     }
 
-    fn install(&self, artifact: Arc<Update>, bytes: Vec<u8>, permit: DaemonUpdatePermit) -> Work<()> {
+    fn install(&self, artifact: Arc<Update>, bytes: Vec<u8>, permit: DaemonUpdatePermit) -> Work<DaemonUpdatePermit> {
         Box::pin(async move {
             tauri::async_runtime::spawn_blocking(move || {
                 artifact.install(&bytes).map_err(words)?;
-                let mut permit = permit;
-                permit.armed = false;
-                Ok(())
+                Ok(permit)
             })
                 .await
                 .map_err(|error| format!("The installer task stopped: {error}"))?
+        })
+    }
+
+    fn commit_install(&self, permit: &DaemonUpdatePermit) -> Work<()> {
+        let socket_path = permit.socket_path.clone();
+        let lease = permit.lease.clone();
+        Box::pin(async move {
+            tauri::async_runtime::spawn_blocking(move || commit_update_hold(&socket_path, &lease))
+                .await.map_err(|error| format!("The update handoff stopped: {error}"))?
         })
     }
 }
@@ -248,11 +294,36 @@ pub async fn native_update_cancel(app: AppHandle) -> Result<Snapshot, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::net::UnixListener;
     use std::path::Path;
     use super::super::updater::Phase;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn update_hold_keeps_the_socket_open_until_the_permit_is_dropped() {
+        let directory = std::env::temp_dir().join(format!("tend-update-hold-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let socket = directory.join("daemon.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let served = std::thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                client.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            assert!(request.starts_with(b"GET /v1/update/hold HTTP/1.1\r\n"));
+            client.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-tend-update-hold\r\nTransfer-Encoding: chunked\r\n\r\n2b\r\nready 00000000-0000-4000-8000-000000000000\n\r\n").unwrap();
+            client.read(&mut byte).unwrap()
+        });
+        let permit = open_update_hold(&socket).unwrap();
+        drop(permit);
+        assert_eq!(served.join().unwrap(), 0);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     /// The eight-key manifest a release publishes, served from a loopback
     /// socket the way GitHub would serve it. `artifact` decides what the

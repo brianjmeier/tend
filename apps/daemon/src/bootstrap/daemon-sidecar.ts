@@ -575,10 +575,7 @@ const boot = bootDaemonWithRollback({
           publicationRelay?.rearm()
         },
       },
-      updates: {
-        prepare: lease => conversations.prepareUpdate(lease, 30_000),
-        release: async lease => conversations.releaseUpdate(lease),
-      },
+      updates: { commit: lease => conversations.commitUpdate(lease) },
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,
@@ -623,6 +620,11 @@ const boot = bootDaemonWithRollback({
         },
       },
       conversations,
+      prepareUpdate: signal => conversations.prepareUpdate(signal, 30_000),
+      onCommittedUpdateClose: () => {
+        daemonLog.info("Installed update hold closed; draining the old daemon.")
+        queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })
+      },
       /* The reading daemon's relay (chat-surface S10): a remote session's
          stream is the hosting daemon's, piped whole. */
       ...(mergedSnapshots !== undefined && remoteContexts !== undefined

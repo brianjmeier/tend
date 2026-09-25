@@ -523,11 +523,10 @@ describe("the conversation host", () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
     expect(host.transcript(id)?.status).toBe("idle")
-    const lease = "a".repeat(32)
-    await host.prepareUpdate(lease, 0)
+    const release = await host.prepareUpdate(new AbortController().signal, 0)
     await expect(host.prompt(id, { message: "new turn" })).rejects.toThrow(/waiting to install an update/)
     await expect(host.spawnInto("workers", { displayName: "New", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
-    host.releaseUpdate(lease)
+    expect(release.close()).toBe(false)
     await host.prompt(id, { message: "new turn" })
   })
 
@@ -535,15 +534,36 @@ describe("the conversation host", () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
-    const lease = "b".repeat(32)
-    await expect(host.prepareUpdate(lease, 0)).rejects.toThrow(/active conversation has not settled/)
+    await expect(host.prepareUpdate(new AbortController().signal, 0)).rejects.toThrow(/active conversation has not settled/)
     await host.prompt(id, { message: "queued after refusal", mode: "followUp" })
-    const waiting = host.prepareUpdate(lease, 5_000)
+    const waiting = host.prepareUpdate(new AbortController().signal, 5_000)
     await expect(host.prompt(id, { message: "new turn" })).rejects.toThrow(/waiting to install an update/)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
-    await waiting
+    const release = await waiting
     expect(host.transcript(id)?.status).toBe("idle")
-    host.releaseUpdate(lease)
+    expect(release.close()).toBe(false)
+  })
+
+  test("a committed update keeps admission closed until daemon shutdown", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const hold = await host.prepareUpdate(new AbortController().signal, 0)
+    host.commitUpdate(hold.lease)
+    expect(hold.close()).toBe(true)
+    await expect(host.prompt(id, { message: "after package replacement" })).rejects.toThrow(/waiting to install an update/)
+    await host.stop()
+  })
+
+  test("a caller that leaves during the wait releases prompt admission", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
+    await until(() => host.transcript(id)?.pendingRequests[0], "active request")
+    const caller = new AbortController()
+    const waiting = host.prepareUpdate(caller.signal, 5_000)
+    await expect(host.prompt(id, { message: "fenced" })).rejects.toThrow(/waiting to install an update/)
+    caller.abort()
+    await expect(waiting).rejects.toThrow(/request ended/)
+    await host.prompt(id, { message: "accepted", mode: "followUp" })
   })
 
   test("spawn records an optional subtitle and leaves omission absent", async () => {

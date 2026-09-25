@@ -321,6 +321,10 @@ export const startDaemonServer = async (options: {
     ): () => void
     transcript(id: string): ConversationState | undefined
   }
+  /** A socket-only installation hold: its release is owned by the response
+   *  stream, so a dead shell closes the fence without any time-based expiry. */
+  prepareUpdate?: (signal: AbortSignal) => Promise<{ lease: string; close(): boolean }>
+  onCommittedUpdateClose?: () => void
   /** The reading daemon's relay (chat-surface S10): a session another
    *  machine hosts answers with THAT daemon's stream, bytes piped whole.
    *  Undefined answers fall through to 404. */
@@ -1383,6 +1387,50 @@ export const startDaemonServer = async (options: {
     arm: WireArm,
     phone?: PairedPhone,
   ): Promise<Response> => {
+    if (pathname === "/v1/update/hold") {
+      if (arm !== "socket" || request.method !== "GET" || request.headers.has("authorization") || new URL(request.url).search !== "") {
+        return errorResponse("The update hold belongs to the desktop socket.", { status: 403, code: "update-hold-private" })
+      }
+      return admitStream(async lifetime => {
+        let hold: { lease: string; close(): boolean }
+        try {
+          if (options.prepareUpdate === undefined) throw new Error("Updates are unavailable on this daemon.")
+          hold = await options.prepareUpdate(request.signal)
+        } catch (error) {
+          return errorResponse(speakable(error), { status: 409, code: "update-postponed" })
+        }
+        if (request.signal.aborted) {
+          if (hold.close()) options.onCommittedUpdateClose?.()
+          return errorResponse("The update request ended.", { status: 409, code: "update-postponed" })
+        }
+        let controller: ReadableStreamDefaultController<Uint8Array> | undefined
+        let ended = false
+        const finish = () => {
+          if (ended) return
+          ended = true
+          const committed = hold.close()
+          request.signal.removeEventListener("abort", finish)
+          try { controller?.close() } catch { /* the client may have cancelled */ }
+          lifetime.complete()
+          if (committed) options.onCommittedUpdateClose?.()
+        }
+        request.signal.addEventListener("abort", finish, { once: true })
+        if (request.signal.aborted) finish()
+        lifetime.stop = async () => finish()
+        const body = new ReadableStream<Uint8Array>({
+          start(opened) {
+            controller = opened
+            if (ended) { opened.close(); return }
+            opened.enqueue(new TextEncoder().encode(`ready ${hold.lease}\n`))
+          },
+          cancel: finish,
+        }, { highWaterMark: 0 })
+        return new Response(body, { headers: {
+          "cache-control": "no-store",
+          "content-type": "application/x-tend-update-hold",
+        } })
+      })
+    }
     if (request.method === "POST" && pathname === "/v1/source-publications/register-owner") {
       if (arm !== "socket") return errorResponse("Source publication registration is unavailable.")
       return admitRpc(request, "", phone, handleRegisterPublicationOwner)

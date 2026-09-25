@@ -31,7 +31,8 @@ pub trait Backend: Send + Sync + 'static {
     /** Must finish before any installed file can change. Dropping the permit
      *  releases its admission fence if installation fails or is interrupted. */
     fn prepare_install(&self) -> Work<Self::InstallPermit>;
-    fn install(&self, artifact: Arc<Self::Artifact>, bytes: Self::Bytes, permit: Self::InstallPermit) -> Work<()>;
+    fn install(&self, artifact: Arc<Self::Artifact>, bytes: Self::Bytes, permit: Self::InstallPermit) -> Work<Self::InstallPermit>;
+    fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -75,6 +76,7 @@ struct State<B: Backend> {
     bytes: Option<B::Bytes>,
     closed: bool,
     install_entered: bool,
+    installed_permit: Option<B::InstallPermit>,
 }
 
 impl<B: Backend> State<B> {
@@ -145,6 +147,7 @@ impl<B: Backend> Updater<B> {
                 bytes: None,
                 closed: false,
                 install_entered: false,
+                installed_permit: None,
             }),
         })
     }
@@ -383,7 +386,19 @@ impl<B: Backend> Updater<B> {
                 let result = backend.install(artifact, bytes, permit).await;
                 if let Some(owner) = owner.upgrade() {
                     match result {
-                        Ok(()) => (owner.installed)(),
+                        Ok(permit) => {
+                            let committed = backend.commit_install(&permit).await;
+                            let Ok(mut state) = owner.lock() else { return };
+                            state.installed_permit = Some(permit);
+                            drop(state);
+                            match committed {
+                                Ok(()) => (owner.installed)(),
+                                Err(message) => owner.finish(generation, |state| {
+                                    state.view.phase = Phase::Incomplete;
+                                    state.view.message = Some(format!("The files were installed, but the old daemon could not complete its update handoff. Keep Tend open and check its daemon log. {message}"));
+                                }),
+                            }
+                        }
                         Err(message) => owner.finish(generation, |state| {
                             state.view.phase = Phase::Incomplete;
                             state.view.message = Some(format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, reinstall it from the release page. {message}"));
@@ -474,6 +489,10 @@ mod tests {
             self.1.fetch_add(1, Ordering::SeqCst);
         }
     }
+    struct Permit(Arc<AtomicUsize>);
+    impl Drop for Permit {
+        fn drop(&mut self) { self.0.fetch_add(1, Ordering::SeqCst); }
+    }
     struct Fake {
         check_gate: Arc<Notify>,
         download_gate: Arc<Notify>,
@@ -482,12 +501,14 @@ mod tests {
         drops: Arc<AtomicUsize>,
         installs: AtomicUsize,
         refuse_preflight: AtomicBool,
+        refuse_commit: AtomicBool,
+        permit_drops: Arc<AtomicUsize>,
         fail_install: bool,
     }
     impl Backend for Fake {
         type Artifact = ();
         type Bytes = Bytes;
-        type InstallPermit = ();
+        type InstallPermit = Permit;
         fn check(&self) -> Work<Option<Checked<()>>> {
             let gate = self.check_gate.clone();
             Box::pin(async move {
@@ -509,13 +530,14 @@ mod tests {
                 Ok(bytes)
             })
         }
-        fn prepare_install(&self) -> Work<()> {
+        fn prepare_install(&self) -> Work<Permit> {
             let refused = self.refuse_preflight.load(Ordering::SeqCst);
+            let drops = self.permit_drops.clone();
             Box::pin(async move {
-                if refused { Err("An active conversation has not settled.".into()) } else { Ok(()) }
+                if refused { Err("An active conversation has not settled.".into()) } else { Ok(Permit(drops)) }
             })
         }
-        fn install(&self, _: Arc<()>, bytes: Bytes, _: ()) -> Work<()> {
+        fn install(&self, _: Arc<()>, bytes: Bytes, permit: Permit) -> Work<Permit> {
             self.installs.fetch_add(1, Ordering::SeqCst);
             let gate = self.install_gate.clone();
             let fail = self.fail_install;
@@ -525,9 +547,13 @@ mod tests {
                 if fail {
                     Err("package lock".into())
                 } else {
-                    Ok(())
+                    Ok(permit)
                 }
             })
+        }
+        fn commit_install(&self, _: &Permit) -> Work<()> {
+            let refused = self.refuse_commit.load(Ordering::SeqCst);
+            Box::pin(async move { if refused { Err("handoff refused".into()) } else { Ok(()) } })
         }
     }
     fn world(fail_install: bool) -> (Arc<Updater<Fake>>, Arc<Fake>, Arc<AtomicUsize>) {
@@ -539,6 +565,8 @@ mod tests {
             drops: Arc::new(AtomicUsize::new(0)),
             installs: AtomicUsize::new(0),
             refuse_preflight: AtomicBool::new(false),
+            refuse_commit: AtomicBool::new(false),
+            permit_drops: Arc::new(AtomicUsize::new(0)),
             fail_install,
         });
         let restarts = Arc::new(AtomicUsize::new(0));
@@ -650,6 +678,9 @@ mod tests {
         assert_eq!(backend.installs.load(Ordering::SeqCst), 1);
         assert_eq!(restarts.load(Ordering::SeqCst), 1);
         assert_eq!(backend.drops.load(Ordering::SeqCst), 1);
+        assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 0);
+        drop(owner);
+        assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 1);
     }
     #[tokio::test]
     async fn failed_install_is_terminal_and_cannot_reacquire_a_retry_token() {
@@ -659,12 +690,27 @@ mod tests {
         backend.install_gate.notify_one();
         let failed = phase(&owner, Phase::Incomplete).await;
         assert!(failed.message.unwrap().contains("may be incomplete"));
+        assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 1);
         assert!(failed.token.is_none());
         assert!(owner.install(&token).await.is_err());
         assert!(owner.check().await.unwrap_err().contains("did not finish"));
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
         assert_eq!(backend.drops.load(Ordering::SeqCst), 1);
         owner.shutdown().await.unwrap();
+    }
+    #[tokio::test]
+    async fn a_failed_handoff_retains_the_socket_permit_and_does_not_restart() {
+        let (owner, backend, restarts) = world(false);
+        let token = ready(&owner, &backend).await;
+        backend.refuse_commit.store(true, Ordering::SeqCst);
+        owner.install(&token).await.unwrap();
+        backend.install_gate.notify_one();
+        let failed = phase(&owner, Phase::Incomplete).await;
+        assert!(failed.message.unwrap().contains("handoff refused"));
+        assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 0);
+        drop(owner);
+        assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 1);
     }
     #[tokio::test]
     async fn replacing_ready_artifact_drops_verified_bytes() {

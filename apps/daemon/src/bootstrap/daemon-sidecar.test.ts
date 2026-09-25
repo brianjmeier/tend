@@ -16,6 +16,7 @@ import { join } from "node:path"
 
 import { EventEmitter } from "node:events"
 import { openSync, closeSync } from "node:fs"
+import { createConnection } from "node:net"
 
 import {
   bootDaemonWithRollback,
@@ -88,19 +89,58 @@ test("a directly launched daemon creates its missing state root privately", asyn
     expect(await health?.json()).not.toHaveProperty("artifactGeneration")
     expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
     expect((await lstat(join(stateDirectory, "source-publication-authority.json"))).mode & 0o777).toBe(0o600)
-    const update = (name: string, lease: string) => unixFetch(`http://tend.local/v1/rpc/updates.${name}`, {
+    const held = await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })
+    expect(held.status).toBe(200)
+    const reader = held.body!.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(/^ready [0-9a-f-]{36}\n$/)
+    expect((await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })).status).toBe(409)
+    await reader.cancel()
+    reader.releaseLock()
+    const next = await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })
+    expect(next.status).toBe(200)
+    await next.body?.cancel()
+    const shellSocket = createConnection(socketPath)
+    let shellAnswer = ""
+    await new Promise<void>((resolve, reject) => {
+      shellSocket.on("error", reject)
+      shellSocket.on("data", chunk => {
+        shellAnswer += chunk.toString()
+        if (/ready [0-9a-f-]{36}\n/.test(shellAnswer)) resolve()
+      })
+      shellSocket.on("connect", () => shellSocket.write("GET /v1/update/hold HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"))
+    })
+    expect((await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })).status).toBe(409)
+    shellSocket.destroy()
+    for (;;) {
+      const recovered = await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })
+      if (recovered.status === 200) {
+        await recovered.body?.cancel()
+        break
+      }
+      await Bun.sleep(10)
+    }
+    const finalSocket = createConnection(socketPath)
+    let finalAnswer = ""
+    await new Promise<void>((resolve, reject) => {
+      finalSocket.on("error", reject)
+      finalSocket.on("data", chunk => {
+        finalAnswer += chunk.toString()
+        if (/ready [0-9a-f-]{36}\n/.test(finalAnswer)) resolve()
+      })
+      finalSocket.on("connect", () => finalSocket.write("GET /v1/update/hold HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"))
+    })
+    const lease = /ready ([0-9a-f-]{36})\n/.exec(finalAnswer)?.[1]
+    expect(lease).toBeDefined()
+    const committed = await unixFetch("http://tend.local/v1/rpc/updates.commit", {
       unix: socketPath,
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ lease }),
     })
-    const first = "a".repeat(32)
-    const second = "b".repeat(32)
-    expect((await update("prepare", first)).status).toBe(200)
-    expect((await update("prepare", second)).status).toBe(400)
-    expect((await update("release", first)).status).toBe(200)
-    expect((await update("prepare", second)).status).toBe(200)
-    expect((await update("release", second)).status).toBe(200)
+    expect(committed.status).toBe(200)
+    finalSocket.destroy()
+    await child.exited
+    expect(child.exitCode).toBe(0)
   } finally {
     child.kill("SIGTERM")
     await child.exited

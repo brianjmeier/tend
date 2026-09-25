@@ -131,6 +131,13 @@ const agentRpc = (
     body: JSON.stringify(body),
   })
 
+test("the update hold is private to the desktop socket", async () => {
+  const { server, socketPath } = await startTestDaemon()
+  const path = "/v1/update/hold"
+  expect((await server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "phone", name: "Phone" })).status).toBe(403)
+  expect((await call(socketPath, path, { headers: { authorization: "Bearer agent" } })).status).toBe(403)
+})
+
 test("a daemon-forwarded agent is admitted only to actions", async () => {
   const calls: unknown[] = []
   const { socketPath } = await startTestDaemon({
