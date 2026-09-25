@@ -122,7 +122,7 @@ test("a gate file is a test, not shared source: a kit gate may reach a daemon mo
     "packages/kit/src/token.gate.ts": `import { candidates } from "../../../apps/daemon/src/contexts/styles"\nexport const gate = candidates()\n`,
     "packages/kit/src/token.test.ts": `import { candidates } from "../../../apps/daemon/src/contexts/styles"\nexport const suite = candidates()\n`,
   })
-  const result = await check(root)
+  const result = await cli(root)
   expect(result.exit).toBe(0)
   expect(result.violations).toEqual([])
   expect(result.stdout).toBe("Architecture boundaries checked across 3 source modules.")
