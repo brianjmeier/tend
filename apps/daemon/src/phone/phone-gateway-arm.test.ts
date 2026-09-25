@@ -746,7 +746,9 @@ describe("the gateway arm", () => {
     })
     expect(keyed.status).toBe(200)
     expect(await keyed.json()).toEqual({ deviceId: expect.any(String) })
+    const peerClosed = new Promise<void>((resolve) => (socket as unknown as WebSocket).addEventListener("close", () => resolve(), { once: true }))
     line.close()
+    await peerClosed
   })
 
   test("the arm's own /pipe: a sealed line to the fingerprint the status names, the same door behind it", async () => {
