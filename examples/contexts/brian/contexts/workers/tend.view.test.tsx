@@ -702,6 +702,7 @@ describe("an authored Worker ask on its row and in its chat", () => {
   })
 
   test("a refused answer keeps the question and its controls available, with the refusal in chat", async () => {
+	const refusedAsk = { ...pending, id: "ask:refused-1" }
     const calls: object[] = []
     const dispatch = async (action: string, input: object) => {
       if (action !== "answer") throw new Error(`No such action: ${action}`)
@@ -709,15 +710,43 @@ describe("an authored Worker ask on its row and in its chat", () => {
       if (calls.length === 1) throw new Error("The request is still pending on the machine.")
       return {}
     }
-    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={draw({ asks: [pending] })} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
+    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={draw({ asks: [refusedAsk] })} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
     const question = view.getByRole("group", { name: "Question from Fix the wheel focus ring" })
     fireEvent.click(within(question).getByRole("button", { name: "Board only" }))
     await waitFor(() => expect(within(question).getByRole("alert").textContent).toBe("The request is still pending on the machine."))
     fireEvent.click(within(question).getByRole("button", { name: "Board and phone" }))
     await waitFor(() => expect(calls).toEqual([
-      { sessionId: fix.id, requestId: pending.id, answer: { kind: "choice", value: "Board only" } },
-      { sessionId: fix.id, requestId: pending.id, answer: { kind: "choice", value: "Board and phone" } },
+      { sessionId: fix.id, requestId: refusedAsk.id, answer: { kind: "choice", value: "Board only" } },
+      { sessionId: fix.id, requestId: refusedAsk.id, answer: { kind: "choice", value: "Board and phone" } },
     ]))
+  })
+
+  test("an accepted answer stays settled after navigation and a late reply, until the draw clears it", async () => {
+	const navigatedAsk = { ...pending, id: "ask:navigation-1" }
+    const calls: object[] = []
+    let release!: () => void
+    const dispatch = async (action: string, input: object) => {
+      if (action !== "answer") throw new Error(`No such action: ${action}`)
+      calls.push(input)
+      await new Promise<void>((resolve) => { release = resolve })
+      return {}
+    }
+    const mount = (region: WorkerRegion) => <TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
+    const withAsk = draw({ asks: [navigatedAsk] })
+    const first = render(mount(withAsk))
+    fireEvent.click(within(first.getByRole("group", { name: "Question from Fix the wheel focus ring" })).getByRole("button", { name: "Board only" }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    first.unmount()
+    await act(async () => release())
+    const returned = render(mount(withAsk))
+    const answer = within(returned.getByRole("group", { name: "Question from Fix the wheel focus ring" })).getByRole("button", { name: "Board and phone" }) as HTMLButtonElement
+    expect(answer.disabled).toBe(true)
+    fireEvent.click(answer)
+    expect(calls).toHaveLength(1)
+    returned.rerender(mount(draw({ asks: [] })))
+    expect(returned.container.querySelector("[data-worker-chat-ask]")).toBeNull()
+    returned.rerender(mount(withAsk))
+    expect((within(returned.getByRole("group", { name: "Question from Fix the wheel focus ring" })).getByRole("button", { name: "Board and phone" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   test("a text ask takes words in chat; another session's and a ticket's asks do not appear there", async () => {
@@ -1308,9 +1337,12 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     view.unmount()
 
     const b = answering()
+    /* A second dialog is a new request. Reusing r40 after remount would
+       correctly preserve the accepted answer until the draw clears it. */
+    const next = asking("w-multi", "Multi lane", "Which lanes?", { requestId: "r40-next", kind: "select", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], allowFreeform: true, multiple: true })
     const second = render(
       <TendViewProvider runtime={runtime}>
-        <WorkersView draw={regionOf([multi])} sessions={[multi]} frame={null} dispatch={b.dispatch} stage={stageOf([], [])} />
+        <WorkersView draw={regionOf([next])} sessions={[next]} frame={null} dispatch={b.dispatch} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
     const lead2 = rowOf(second, "Multi lane").querySelector("[data-hand-lead]") as HTMLElement
@@ -1319,7 +1351,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect((within(lead2).getByLabelText("Your own words") as HTMLInputElement).value).toBe("")
     fireEvent.click(within(lead2).getByRole("checkbox", { name: "B" }))
     fireEvent.click(within(lead2).getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(b.calls).toEqual([{ sessionId: multi.id, requestId: "r40", answer: { kind: "choices", values: ["a", "b"] } }]))
+    await waitFor(() => expect(b.calls).toEqual([{ sessionId: next.id, requestId: "r40-next", answer: { kind: "choices", values: ["a", "b"] } }]))
     await act(async () => b.release())
   })
 

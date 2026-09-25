@@ -6,7 +6,7 @@ import { PiConversationToolBody } from "./conversation-pi";
 import { FileCueBody } from "./desk/desk-cue-renderer";
 import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
-import { AskAnswer } from "./lib/ask-answer";
+import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
 import { planOfKey, recordOf, WorkflowDesk, workflowOfKey, WorkflowPlan } from "./workflows/workflow-panel";
 import type { WorkerDone } from "./view-model-rows";
@@ -22,6 +22,7 @@ import type { WorkerDone } from "./view-model-rows";
  */
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = props;
+	useAskSettlementDraw(draw, sessions);
 	const files = draw?.files ?? {};
 	/* A session's name for the workflow's rows: the board's, else the roster's goal, else the id. */
 	const nameOf = (id: string): string => {

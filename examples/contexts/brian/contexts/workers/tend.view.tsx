@@ -28,7 +28,7 @@ import {
 import { CleanupOffers } from "./cleanup-offers";
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { NewWorker, StartingRow } from "./intake";
-import { AskAnswer } from "./lib/ask-answer";
+import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
 import { clip } from "./lib/text";
@@ -125,6 +125,7 @@ const ROW_THAT_LEFT: Pick<WorkerRow, "life" | "name"> = { life: "working", name:
 
 
 export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
+	useAskSettlementDraw(draw, sessions);
 	const affordances = useSessionAffordances();
 	/* The station's own settings, when Tend knows them: Workers cannot
 	   delegate without a repository and a GitHub login, so the page draws

@@ -53,19 +53,64 @@ const keepRowKeys = (event: KeyboardEvent<HTMLElement>): void => {
 /** The row and chat can be mounted together. Their controls share one local
  * settlement; the daemon remains the authority for the answer. */
 type Settlement = "open" | "sending" | "answered";
-const settlements = new Map<string, { state: Settlement; listeners: Set<() => void> }>();
+type SettlementEntry = { state: Settlement; listeners: Set<() => void>; answeredAt: number | null; forgotten: boolean };
+const settlements = new Map<string, SettlementEntry>();
+/** This is renderer memory only. The server enforces one answer; these bounds
+ * keep a navigated-away tab from retaining answered UI state forever. */
+const ANSWER_MEMORY_MS = 5 * 60_000;
+const MAX_REMEMBERED_ANSWERS = 256;
+const settlementKeyOf = (sessionId: string, epoch: number | undefined, requestId: string): string =>
+	`${sessionId}\u0000${epoch === undefined ? "" : String(epoch)}\u0000${requestId}`;
+const fresh = (): SettlementEntry => ({ state: "open", listeners: new Set(), answeredAt: null, forgotten: false });
+const pruneDormant = (): void => {
+	const now = Date.now();
+	for (const [key, held] of settlements) {
+		if (held.state === "answered" && held.listeners.size === 0 && held.answeredAt !== null && now - held.answeredAt > ANSWER_MEMORY_MS) settlements.delete(key);
+	}
+	const dormant = [...settlements].filter(([, held]) => held.state === "answered" && held.listeners.size === 0)
+		.sort((left, right) => (left[1].answeredAt ?? 0) - (right[1].answeredAt ?? 0));
+	for (const [key] of dormant.slice(0, Math.max(0, dormant.length - MAX_REMEMBERED_ANSWERS))) settlements.delete(key);
+};
+/** A mounted Workers view has seen the authoritative draw. Its removed or
+ * replaced requests can now leave the local answer memory; navigation alone
+ * never calls this cleanup. */
+export function useAskSettlementDraw(
+	draw: { readonly asks?: readonly { readonly id: string; readonly from: { readonly kind: string; readonly id?: string }; readonly answer: unknown }[] } | null,
+	sessions: readonly { readonly id: string; readonly conversation?: { readonly epoch?: number; readonly ask?: { readonly requestId: string } } }[],
+): void {
+	useEffect(() => {
+		if (draw === null) return;
+		const byId = new Map(sessions.map((session) => [session.id, session]));
+		const active = new Set<string>();
+		for (const ask of draw.asks ?? []) {
+			if (ask.answer !== null || ask.from.kind !== "session" || ask.from.id === undefined) continue;
+			active.add(settlementKeyOf(ask.from.id, byId.get(ask.from.id)?.conversation?.epoch, ask.id));
+		}
+		for (const session of sessions) {
+			const requestId = session.conversation?.ask?.requestId;
+			if (requestId !== undefined) active.add(settlementKeyOf(session.id, session.conversation?.epoch, requestId));
+		}
+		for (const [key, held] of settlements) {
+			held.forgotten = !active.has(key);
+			if (held.forgotten && held.state === "answered" && held.listeners.size === 0) settlements.delete(key);
+		}
+		pruneDormant();
+	}, [draw, sessions]);
+}
 const stateOf = (key: string): Settlement => settlements.get(key)?.state ?? "open";
 const subscribe = (key: string, listener: () => void): (() => void) => {
-	const held = settlements.get(key) ?? { state: "open" as Settlement, listeners: new Set<() => void>() };
+	pruneDormant();
+	const held = settlements.get(key) ?? fresh();
 	settlements.set(key, held);
 	held.listeners.add(listener);
 	return () => {
 		held.listeners.delete(listener);
-		if (held.listeners.size === 0 && held.state !== "sending") settlements.delete(key);
+		if (held.listeners.size === 0 && (held.state === "open" || held.forgotten)) settlements.delete(key);
 	};
 };
 const begin = (key: string): boolean => {
-	const held = settlements.get(key) ?? { state: "open" as Settlement, listeners: new Set<() => void>() };
+	pruneDormant();
+	const held = settlements.get(key) ?? fresh();
 	if (held.state !== "open") return false;
 	settlements.set(key, held);
 	held.state = "sending";
@@ -76,8 +121,10 @@ const finish = (key: string, state: Settlement): void => {
 	const held = settlements.get(key);
 	if (held === undefined) return;
 	held.state = state;
+	held.answeredAt = state === "answered" ? Date.now() : null;
 	for (const listener of held.listeners) listener();
-	if (held.listeners.size === 0) settlements.delete(key);
+	if (held.listeners.size === 0 && (state === "open" || held.forgotten)) settlements.delete(key);
+	pruneDormant();
 };
 
 export function AskAnswer({
@@ -105,7 +152,7 @@ export function AskAnswer({
 	   request together. A different request remounts the body, so nothing
 	   the old ask held survives it; the same request keeps its drafts,
 	   which is what a refusal's retry needs. */
-	const key = `${sessionId}\u0000${epoch === undefined ? "" : String(epoch)}\u0000${ask.requestId}`;
+	const key = settlementKeyOf(sessionId, epoch, ask.requestId);
 	return <AskAnswerBody key={key} settlementKey={key} ask={ask} sessionId={sessionId} dispatch={dispatch} onOpen={onOpen} onRefusal={onRefusal} full={full} />;
 }
 
@@ -152,6 +199,9 @@ function AskAnswerBody({
 		try {
 			await dispatch("answer", { sessionId, requestId: ask.requestId, answer: response });
 			accepted = true;
+			/* A superseded or unmounted request cannot authorize this device to
+			   follow a later sign-in address. Its settled UI state still survives
+			   navigation through the request-keyed store above. */
 			if (!isLive.current) return false;
 			askFollowThrough.noteAnswered(sessionId);
 			return true;
