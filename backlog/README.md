@@ -51,7 +51,7 @@ for Brian to re-rank.
 | [ST-08 — Board authoring is Tend's: boardPlace, boardFlowchart and readDestination leave the examples](stations/issues/08-board-authoring-is-tends.md) | task | ready-for-agent |
 | [ST-09 — Is a drawing better than typing: a benchmark for agent diagrams](stations/issues/09-drawing-benchmark.md) | research | ready-for-agent |
 | [ST-10 — A context that holds no agent](stations/issues/10-no-agent-context.md) | research | ready-for-agent |
-| [ST-11 — defineContext reads in one screen](stations/issues/11-define-context-one-screen.md) | task | ready-for-agent |
+| [ST-11 — defineContext reads in one screen](stations/issues/11-define-context-one-screen.md) | task | done |
 | [ST-12 — The determinism line: an ADR for models in stations](stations/issues/12-determinism-line-adr.md) | decision | ready-for-human |
 | [ST-13 — A context without a view: the default decided face](stations/issues/13-words-only-improver.md) | task | ready-for-agent |
 | [ST-14 — An honest eval set: labels from the ledger and from Brian's presses](stations/issues/14-honest-eval-set.md) | task | ready-for-agent |
@@ -59,6 +59,7 @@ for Brian to re-rank.
 | [ST-16 — A first-party inference endpoint for the daemon](stations/issues/16-inference-endpoint.md) | task | needs-info |
 | [ST-17 — Jev spike: replay the prs ledger's landings through the six hold criteria](stations/issues/17-jev-ledger-spike.md) | research | ready-for-agent |
 | [ST-18 — Rules proposed, not written: the Retrospective opens a PR with a situation, its rule and its fixture](stations/issues/18-rules-proposed-not-written.md) | task | ready-for-agent |
+| [ST-19 — Fix with an agent: a station that cannot run still gets one](stations/issues/19-fix-with-an-agent.md) | task | done |
 | [ST-21 — ST-16's inference key is a credential, entered in Settings › Credentials](stations/issues/21-inference-key-as-credential.md) | task | needs-triage |
 
 ## Core stability

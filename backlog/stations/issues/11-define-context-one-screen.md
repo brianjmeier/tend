@@ -1,7 +1,7 @@
 # ST-11 — defineContext reads in one screen
 
 ID: ST-11
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
@@ -24,16 +24,23 @@ DSL key there; `index.ts` re-exports and nothing else changes.
 
 ## Acceptance criteria
 
-- [ ] `packages/tend/src/context-config.ts` (the chosen name) holds the
+- [x] `packages/tend/src/context-config.ts` (the chosen name) holds the
   `StationConfig` type and `defineStation` (the primary name since the station
   rename; `defineContext` is its deprecated alias) with every key documented in
   one comment each; no key is documented anywhere else.
-- [ ] Validation and normalisation move to a sibling module; `defineStation`
+- [x] Validation and normalisation move to a sibling module; `defineStation`
   calls it once.
-- [ ] `index.ts` re-exports; no caller changes; `check-types:core`,
+- [x] `index.ts` re-exports; no caller changes; `check-types:core`,
   `check-deps` and the SDK tests pass unchanged.
-- [ ] Frame 4:00 of the demo (ST-01) is a screenshot of that file.
+- [x] Frame 4:00 of the demo (ST-01) is a screenshot of that file.
 
 ## Comments
 
 2026-09-18 — Filed from the canvas (SDK-08) into the Stations project. XS.
+
+2026-09-25 — [#296](https://github.com/brianjmeier/tend/pull/296) was
+replayed on current main for review. `context-config.ts` is 123 lines;
+`station-admission.ts` holds validation; `index.ts` re-exports the API.
+The SDK types and dependency checks passed, and the 4:00 frame is in
+[station evidence](../evidence/2026-09-23-close-gaps-stations/README.md).
+ST-01's broader demo and pitch decision remains its own human ticket.

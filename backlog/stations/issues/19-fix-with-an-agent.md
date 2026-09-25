@@ -1,7 +1,7 @@
 # ST-19 — Fix with an agent: a station that cannot run still gets one
 
 ID: ST-19
-Status: in-progress
+Status: done
 Type: task
 Created: 2026-09-21
 Spec: [Stations](../spec.md)
@@ -52,15 +52,22 @@ not depend on any station running.
 
 ## Acceptance criteria
 
-- [ ] A directory with a syntax error, one with a missing setting, and a shipped station with
+- [x] A directory with a syntax error, one with a missing setting, and a shipped station with
   no settings each spawn a repair session from the press; the brief names the sentence and the
   file; the session's cwd is the directory (the person's overlay for the shipped one).
-- [ ] The station's sessions under `dir:<name>` move to the declared id on first evaluation and
+- [x] The station's sessions under `dir:<name>` move to the declared id on first evaluation and
   the gravestone leaves; a test pins it.
-- [ ] A running station's refusal banner (a settings refusal after Reload) offers the same
+- [x] A running station's refusal banner (a settings refusal after Reload) offers the same
   press and spawns into the station itself.
-- [ ] No station code runs to make any of this work; `stations.repair` refuses an agent caller.
+- [x] No station code runs to make any of this work; `stations.repair` refuses an agent caller.
 
 ## Comments
 
 - 2026-09-21 — Filed and started inside #270 (slices F1 daemon, F2 renderer).
+- 2026-09-25 — The current-main [#296](https://github.com/brianjmeier/tend/pull/296)
+  replay passes repair spawn and brief cases for syntax, missing settings,
+  shipped overlay and running station; the gravestone rehome test, user-only
+  procedure test, and Settings/page Fix tests also pass. The review fix
+  opens an interim station page until the repair session reaches the board,
+  then opens its actual desk. ST-24's missing-program fallback remains a
+  separate open follow-up on the backlog branch.
