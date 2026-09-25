@@ -1,12 +1,12 @@
 # Local review of #313's BD-24–26 replay
 
-This is local review evidence for `codex/board-layered-313-on-016@3560196e8`, based on `main@016a51adf65d5a80a9a70a81601cb4f83e7fcc38`, plus the focused repair in this checkout. It is not a publication gate or a current-main replay.
+The focused repair was first reviewed on `codex/board-layered-313-on-016`, based on `main@016a51adf65d5a80a9a70a81601cb4f83e7fcc38`. The sixteen commits have since been replayed linearly without conflicts onto `main@3f3ad6ae5bf2eae497b0971ea80bff1d78c4c16e` in local branch `codex/board313-after-384`. No PR has been published.
 
 ## BD-25 fixture 10
 
 The prior helper's fixture 10 covered 160×570 = 91,200 px². #313's first one-line long label made its drawing 275×344 = 94,600 px², failing the ticket's shrink claim against the helpers it actually replaced. A flowchart rectangle now wraps at 200 px; `fitBoxToText` still grows width for an unbreakable word and height for the wrapped lines. Curved and diamond nodes retain their extra horizontal room. The regenerated fixture and scorecard now give **200×344 = 68,800 px²**, with 21.2% text fill (was 18.4%). Regeneration changed only `10-one-long-label.json`; `scorecard.txt` is the current stored-board table. `10-one-long-label.agent-image.after.png` is a new daemon `boardToImage` rendering, visually inspected for legible two-line text and connected arrows.
 
-The historical before/after image and desk/iPad screenshots under `../2026-09-23-layered-layout/` still show #313 before this repair. Replace the fixture-10 after screenshots on the final integration head before using them as visual acceptance evidence.
+The historical before/after images under `../2026-09-23-layered-layout/` still show #313 before this repair. This folder's `10-one-long-label.after.desk.png` and `10-one-long-label.after.ipad-land.png` are new screenshots from the current-main replay's production visual harness, after **Fit the drawing**. The `fixture10-review` scenario checks the two painted lines and all fixture shapes, and passed on both profiles. I inspected the screenshots for legible text and connected arrows. The production capture is `/private/tmp/tend-board313-current-fixture10-prod-visual.log`.
 
 ## User-authored automatic arrows
 
@@ -16,4 +16,4 @@ The daemon `board.patch` regression adds two user boxes, a blocking box, a user'
 
 BD-24's generator reproduces only five of the fourteen audit-frozen fixtures when run against the immediate pre-#313 helpers; those helpers had drifted from the version that froze the fixtures. The mismatch is documented in [the earlier review](../2026-09-23-layered-layout/README.md). The current generator deterministically reproduces all fourteen *regenerated* fixtures, but the literal pre-change frozen-fixture acceptance criterion remains unmet. Do not substitute a refreshed baseline for that historical claim.
 
-Focused scorecard, route, flowchart, revision, layered-layout and daemon board-patch tests passed at the final code head: **298 pass, 27 future todos, 0 fail** across seven files. `bun run check-types`, `bun run check-deps`, and `git diff --check` passed. Captures: `/private/tmp/tend-board-313-repair-exact-head-focused.log`, `/private/tmp/tend-board-313-repair-exact-head-types.log`, `/private/tmp/tend-board-313-repair-exact-head-deps.log`. Current-main integration, full local gates, and replacement fixture-10 desk/iPad screenshots remain open.
+The original focused repair passed **298 pass, 27 future todos, 0 fail** across seven files. `bun run check-types`, `bun run check-deps`, and `git diff --check` passed. Captures: `/private/tmp/tend-board-313-repair-exact-head-focused.log`, `/private/tmp/tend-board-313-repair-exact-head-types.log`, `/private/tmp/tend-board-313-repair-exact-head-deps.log`. Current-main test and build gates are recorded in the replay follow-up evidence; the literal BD-24 frozen-fixture criterion remains open pending Brian's decision.
