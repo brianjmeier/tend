@@ -134,13 +134,18 @@ With the store entry back, the same **Revive** loads the kept session:
 `after-desktop-light-08-opencode-retry-revived.webm`. The revived conversation
 answers from OpenCode's own record.
 
-## What the frames show, and one thing they do not
+## What the historical frames show
+
+These captures predate the UX-19 toast wrap merged in #382. They prove the
+refusal wording and retained Revive action in the original proof world. The
+current-main replay was checked with local tests and gate, but these pictures
+were not reshot from its final head.
 
 - **Desktop:** before, the toast is 1493 px wide and runs off both edges of the
   1440 px window, starting with the transport-mismatch clause. After, it is
   972 px wide and fits: the whole sentence is OpenCode's.
-- **Phone: the screenshots do not show the change.** The toast is one line
-  and does not wrap (UX-19, which is on main and is not changed here): it is
+- **Phone: the historical screenshots do not show the wording change.** The
+  toast was one line and did not wrap in that capture: it was
   972 px wide in a 390 px viewport, from x = −291. So the before and after
   phone frames show the same middle slice of the sentence (*…rnal error:
   OpenCode service failure); the conversation was not r…*). The phone half of
