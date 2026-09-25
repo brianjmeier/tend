@@ -585,8 +585,8 @@ describe("baseline", () => {
     }
   })
 
-  /* BD-27 and BD-28 are measured from the baseline they started on
-     (2ef42816, frozen beside this file as drawing-scorecard-before-ports.json).
+  /* BD-27 and BD-28 are measured from the repaired #313 baseline they started
+     on, frozen beside this file as drawing-scorecard-before-ports.json.
      Every label now stays on its own shaft (leaders 5 → 0, strays 5 → 0),
      and no two arrows share a run or land where another leaves (shared
      2 → 0, clashes 5 → 0). Three diagonal shares rise with no new diagonal
