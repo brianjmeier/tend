@@ -22,13 +22,14 @@ import { standKit } from "../../../../../packages/kit/test-support/render-on-clo
 import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
+import { cloneDeletion } from "./clone-deletion"
 import { NO_FILES } from "./desk/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
 import type { WorkflowRecord } from "./workflows/workflow-record"
 import { planKey, workflowKey } from "./workflows/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); cloneDeletion.dismiss(); })
 
 const machine = "brian@dev.internal"
 
