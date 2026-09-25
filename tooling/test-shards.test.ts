@@ -114,6 +114,30 @@ test("discovery does not enter the ignored agent worktrees, and an ordinary uncl
   }
 })
 
+test("discovery omits only packaged context-source copies while retaining nearby and original tests", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-shards-packaged-sources-"))
+  try {
+    await mkdir(join(root, "native/tend-shell/binaries/tend-context-sources"), { recursive: true })
+    await mkdir(join(root, "apps/daemon/src/contexts"), { recursive: true })
+    await mkdir(join(root, "tooling/build"), { recursive: true })
+    await writeFile(join(root, "native/tend-shell/binaries/tend-context-sources/copied.test.ts"), "")
+    await writeFile(join(root, "native/tend-shell/binaries/tend-context-sources/copied.gate.ts"), "")
+    await writeFile(join(root, "native/tend-shell/binaries/neighbor.test.ts"), "")
+    await writeFile(join(root, "apps/daemon/src/contexts/original.test.ts"), "")
+    await writeFile(join(root, "tooling/build/context-source-bundle.test.ts"), "")
+    const files = await discoverTestFiles(root)
+    expect(files).toEqual([
+      "apps/daemon/src/contexts/original.test.ts",
+      "native/tend-shell/binaries/neighbor.test.ts",
+      "tooling/build/context-source-bundle.test.ts",
+    ])
+    const assignment = assign(files)
+    expect(assignment.targets.contexts).toEqual(["apps/daemon/src/contexts/original.test.ts"])
+    expect(assignment.targets.core).toEqual(["tooling/build/context-source-bundle.test.ts"])
+    expect(assignment.unclaimed).toEqual(["native/tend-shell/binaries/neighbor.test.ts"])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 const bunOutput = `
 b.test.ts:
 (fail) bad [0.17ms]

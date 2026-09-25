@@ -68,6 +68,9 @@ export const SHARD_TARGETS: readonly Exclude<TargetName, "gate">[] = ["core", "c
 const TARGETS: readonly TargetName[] = [...SHARD_TARGETS, "gate"]
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".cache", "dist", "target"])
 const IGNORED_WORKTREES = new Set([".claude/worktrees", ".codex/worktrees"])
+/** The sidecar build copies authored context sources here as packaging input.
+ * Their copied `*.test.ts` files are not a second source suite. */
+const GENERATED_CONTEXT_SOURCES = "native/tend-shell/binaries/tend-context-sources"
 
 /** Bun's own test-file patterns, plus the gate's `.gate.ts`. */
 export const isTestFile = (path: string): boolean =>
@@ -83,7 +86,8 @@ export const discoverTestFiles = async (root: string): Promise<string[]> => {
       const path = join(directory, entry.name)
       const relativePath = relative(root, path).split(sep).join("/")
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name) && !IGNORED_WORKTREES.has(relativePath)) await walk(path)
+        if (!SKIPPED_DIRECTORIES.has(entry.name) && !IGNORED_WORKTREES.has(relativePath) &&
+            relativePath !== GENERATED_CONTEXT_SOURCES) await walk(path)
       } else if (entry.isFile() && isTestFile(entry.name)) {
         found.push(relativePath)
       }
