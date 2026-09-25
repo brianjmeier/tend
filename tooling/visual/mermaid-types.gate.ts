@@ -34,6 +34,7 @@ import { chromium, type Browser, type Page } from "playwright"
 import { PHONE_PAGE_CSP } from "../../apps/daemon/src/phone/phone-app"
 import { ZENUML_REFUSAL } from "../../packages/renderer/src/boards/mermaid-render"
 import { DIAGRAM_BROKEN_TITLE } from "../../packages/renderer/src/boards/MermaidShape"
+import { AA_CONTRAST, compositeOver, contrastRatio, parseCssColor } from "../../packages/kit/src/board-diagram-theme"
 import { HARNESS_OUT } from "./mermaid-harness.vite"
 
 const root = join(import.meta.dir, "../..")
@@ -147,6 +148,39 @@ const boxes = (page: Page) =>
     const b = shape.getBoundingClientRect()
     return { drawing: { x: a.x, y: a.y, w: a.width, h: a.height }, shape: { x: b.x, y: b.y, w: b.width, h: b.height } }
   })
+
+/** Measure actual Mermaid text over the painted SVG shapes beneath it. The
+ *  browser resolves the source's CSS first, so a theme-variable unit test
+ *  cannot mistake white words on Mermaid's own white lane for readable. */
+const renderedTextPaint = (page: Page, labels: readonly string[]) =>
+  page.evaluate((wanted) => {
+    const mount = document.querySelector("[data-diagram-mount]")
+    if (mount === null) throw new Error("The diagram has no drawing.")
+    const shapes = [...mount.querySelectorAll<SVGGeometryElement>("rect,path,circle,ellipse,polygon")]
+    return wanted.map((label) => {
+      const text = [...mount.querySelectorAll<SVGTextElement>("text")].find((candidate) => candidate.textContent?.trim() === label)
+      if (text === undefined) throw new Error(`The diagram has no ${label} label.`)
+      const rect = text.getBoundingClientRect()
+      const point = new DOMPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      const fills = shapes.filter((shape) => {
+        const matrix = shape.getScreenCTM()
+        return matrix !== null && shape.isPointInFill(point.matrixTransform(matrix.inverse()))
+      }).map((shape) => getComputedStyle(shape).fill)
+      const board = document.querySelector<SVGRectElement>("rect[data-diagram]")
+      if (board === null) throw new Error("The diagram has no paper.")
+      return { label, ink: getComputedStyle(text).fill, paper: getComputedStyle(board).fill, fills }
+    })
+  }, labels)
+
+const contrastOnRenderedShape = (paint: Awaited<ReturnType<typeof renderedTextPaint>>[number]): number => {
+  let backing = paint.paper
+  for (const fill of paint.fills) {
+    const color = parseCssColor(fill)
+    const below = parseCssColor(backing)
+    if (color !== undefined && below !== undefined && color.a > 0) backing = compositeOver(color, below)
+  }
+  return contrastRatio(paint.ink, backing)
+}
 
 /** Mermaid's chunks by name: `mermaid-<hash>.js` and `mermaid-parser-<hash>.js`
  *  (the harness's own entry is `mermaid-types-<hash>.js`). */
@@ -270,6 +304,29 @@ describe("the chunks", () => {
     /* The one difference: the phone connects to the daemon that served it, the desktop to Tauri's IPC. */
     expect(phone.get("connect-src")).toBe("'self'")
   })
+})
+
+describe("real diagram text on its rendered backing", () => {
+  const cases = [
+    { fixture: "26-eventmodeling.mmd", labels: ["UI/Automation", "CartUI", "AddItem"] },
+    { fixture: "23-kanban.mmd", labels: ["Column Title", "Task Description"] },
+    { fixture: "28-venn.mmd", labels: ["Desirable", "Feasible", "Viable", "Buildable"] },
+    /* Sankey uses d3's own scale; its labels must still read on the paper. */
+    { fixture: "19-sankey.mmd", labels: ["Agricultural 'waste'", "Bio-conversion"] },
+  ] as const
+  for (const { fixture, labels } of cases) {
+    for (const appearance of ["light", "dark"] as const) {
+      test(`${fixture} in ${appearance} gives each named label AA contrast against its actual SVG backing`, async () => {
+        const it = await open(`fixture=${fixture}&appearance=${appearance}`)
+        try {
+          expect(await settled(it.page)).toBe("drawn")
+          for (const paint of await renderedTextPaint(it.page, labels)) {
+            expect(contrastOnRenderedShape(paint), `${fixture} ${appearance}: ${paint.label}`).toBeGreaterThanOrEqual(AA_CONTRAST)
+          }
+        } finally { await it.close() }
+      }, 60_000)
+    }
+  }
 })
 
 describe("what Mermaid registered", () => {

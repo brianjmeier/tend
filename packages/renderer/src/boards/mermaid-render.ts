@@ -36,6 +36,7 @@
 import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry"
 import { cleanMermaidSvg, mermaidHeader } from "../../../boards/src/board-mermaid"
 import type { DiagramTheme } from "../../../kit/src/board-diagram-theme"
+import { keepMermaidTextReadable } from "./mermaid-text-contrast"
 
 export type DiagramError = {
   /** The 1-based source line the error names, when Mermaid names one. */
@@ -212,7 +213,15 @@ export const mermaidRenderer: DiagramRenderer = {
       try {
         configure(mermaid, id, theme)
         const { svg } = await mermaid.render(id, source, room.element)
-        return { svg: cleanMermaidSvg(svg, id) }
+        /* Mermaid removes its temporary DOM before returning. Only the
+           already-cleaned drawing is mounted again for paint measurement. */
+        const safe = cleanMermaidSvg(svg, id)
+        if (room.element === undefined) return { svg: safe }
+        room.element.innerHTML = safe
+        const drawing = room.element.querySelector<SVGSVGElement>("svg")
+        if (drawing === null) return { svg: safe }
+        keepMermaidTextReadable(drawing, theme)
+        return { svg: cleanMermaidSvg(drawing.outerHTML, id) }
       } catch (error) {
         return { error: diagramErrorOf(error) }
       } finally {
