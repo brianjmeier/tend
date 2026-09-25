@@ -42,6 +42,6 @@ $ bun test packages/boards/src/drawing-scorecard.test.ts tooling/board-scorecard
  27 todo
  0 fail
  623 expect() calls
-Ran 252 tests across 4 files. 
+Ran 252 tests across 4 files.
 bun test v1.4.2 (744846f84)
 [exit 0]
