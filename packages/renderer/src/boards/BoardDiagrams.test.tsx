@@ -579,4 +579,60 @@ describe("the source editor", () => {
     await settle()
     expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "flow", fields: { source: "pie\n" } }] }])
   })
+
+  test("the open phone editor follows visual viewport resize and scroll without a parent render, then releases its listeners", async () => {
+    const prior = Object.getOwnPropertyDescriptor(window, "visualViewport")
+    const listeners = new Map<string, Set<EventListenerOrEventListenerObject>>()
+    const visual = {
+      height: 700,
+      offsetTop: 0,
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        const handlers = listeners.get(type) ?? new Set<EventListenerOrEventListenerObject>()
+        handlers.add(listener)
+        listeners.set(type, handlers)
+      },
+      removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        listeners.get(type)?.delete(listener)
+      },
+      dispatch(type: string) {
+        const event = new Event(type)
+        for (const listener of listeners.get(type) ?? []) {
+          if (typeof listener === "function") listener(event)
+          else listener.handleEvent(event)
+        }
+      },
+    }
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: visual })
+    try {
+      const it = world()
+      const draws = recording()
+      const view = render(<BoardCanvas client={it.client} session={session({ revision: 2, shapes: [diagram] })} initialCamera={flat} diagrams={draws.renderer} companion="phone" viewer={{ kind: "phone", name: "iPhone" }} />)
+      const sheet = view.container.querySelector('[data-sheet] > div')!
+      Object.defineProperty(sheet, "getBoundingClientRect", { value: () => ({ x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 600, width: 800, height: 600 }) })
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      await settle()
+      fireEvent.dblClick(view.container.querySelector('[data-shape="flow"] rect')!)
+      const editor = view.container.querySelector<HTMLElement>("[data-diagram-editor]")!
+      expect(editor.style.height).toBe("270px")
+      expect(editor.style.bottom).toBe("0px")
+      expect(listeners.get("resize")?.size).toBe(1)
+      expect(listeners.get("scroll")?.size).toBe(1)
+
+      visual.height = 300
+      act(() => visual.dispatch("resize"))
+      expect(editor.style.height).toBe("135px")
+      expect(editor.style.bottom).toBe("300px")
+
+      visual.offsetTop = 100
+      act(() => visual.dispatch("scroll"))
+      expect(editor.style.bottom).toBe("200px")
+
+      fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+      expect(listeners.get("resize")?.size).toBe(0)
+      expect(listeners.get("scroll")?.size).toBe(0)
+    } finally {
+      if (prior === undefined) Reflect.deleteProperty(window, "visualViewport")
+      else Object.defineProperty(window, "visualViewport", prior)
+    }
+  })
 })

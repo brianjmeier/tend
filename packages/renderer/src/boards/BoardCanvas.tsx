@@ -1904,6 +1904,21 @@ export function BoardCanvas({
   const lastTap = useRef<Tap | undefined>(undefined)
   const draftTimer = useRef<(() => void) | undefined>(undefined)
   const [editor, setEditorState] = useState<Editor>()
+  /* The phone source sheet is measured against the visible viewport. The
+     keyboard can resize or scroll it without changing any board props. */
+  const [, redrawForVisualViewport] = useState(0)
+  useEffect(() => {
+    if (companion !== "phone" || editor?.kind !== "diagram" || typeof window === "undefined") return
+    const visual = window.visualViewport
+    if (visual === undefined || visual === null) return
+    const redraw = () => redrawForVisualViewport((revision) => revision + 1)
+    visual.addEventListener("resize", redraw)
+    visual.addEventListener("scroll", redraw)
+    return () => {
+      visual.removeEventListener("resize", redraw)
+      visual.removeEventListener("scroll", redraw)
+    }
+  }, [companion, editor?.kind])
   /* The editor as the commit sees it: an Escape empties this before the
      textarea unmounts, so the blur that follows commits nothing. */
   const editorRef = useRef<Editor | undefined>(undefined)
