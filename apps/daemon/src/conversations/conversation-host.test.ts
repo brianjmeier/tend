@@ -1492,6 +1492,34 @@ describe("the conversation host", () => {
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("You said: after the move")
   })
 
+  test("a cache-migrated raw Pi launch refuses without its context but revives saved history through authored Pi without a prompt", async () => {
+    const { host, writer, directory } = await world()
+    const conversations = join(directory, "conversations")
+    mkdirSync(conversations, { recursive: true })
+    const id = "sess-cache-migrated"
+    const sessionFile = join(conversations, `${id}.jsonl`)
+    await Bun.write(sessionFile, `${JSON.stringify({ type: "message", id: "a1", parentId: null, message: { role: "user", content: "saved earlier turn" } })}\n`)
+    const old: SessionRecord = {
+      id, displayName: "Saved Pi worker", alive: false, machine: "local", terminal: "pi", terminalSessionId: null, token: "old-token",
+      launch: { executable: "/dev/null/tend-pi-context-required", args: [] }, card: { context: null, agent: null },
+      run: { kind: "conversation", program: "pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 7, pendingRequests: 0 } },
+    }
+    await writer.write((document) => ({ ...document, contexts: document.contexts.map((context) => context.id === "workers" ? { ...context, sessions: [old] } : context) }))
+    const program = piProgram("pi")
+    await host.spawnInto("workers", { displayName: "Transport primer", program })
+    await expect(host.revive(id)).rejects.toThrow(/not installed|not found|requires/)
+    expect(runOf(writer, id).summary.epoch).toBe(7)
+    expect(recordOf(writer, id)?.alive).toBe(false)
+    await host.revive(id, { program })
+    expect(runOf(writer, id).summary.epoch).toBe(8)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    expect(said(host, id)).toContain("saved earlier turn")
+    expect((host.transcript(id)?.items ?? []).filter((row) => row.item.role === "user" && row.cursor === "a1" &&
+      row.item.parts.some((part) => part.kind === "text" && part.text === "saved earlier turn"))).toHaveLength(1)
+    expect((host.transcript(id)?.items ?? []).filter((row) => row.item.role === "user")).toHaveLength(1)
+    await host.rest(id)
+  })
+
   test("a spawn wears its model and thinking level, and every revive re-wears them", async () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", {
