@@ -25,3 +25,4 @@ host and Settings › Connections swaps it with one URL.
 | [LD-05 — Generalize the Mac/devbox roles the backlog assumes](issues/05-machine-roles.md) | research | ready-for-agent |
 | [LD-06 — Bring the chat-surface arc into the backlog](issues/06-chat-surface-tickets.md) | task | done |
 | [LD-07 — Drop the relay's browser page door](issues/07-drop-page-door.md) | task | ready-for-agent |
+| [LD-09 — A fresh install's Workers draws instead of failing on unset facts](issues/09-fresh-workers-draws.md) | bug | done |

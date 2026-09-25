@@ -43,3 +43,5 @@ cleanup, so these remain questions rather than verified defects.
 - [WC-04 — Clarify agent mail and human conversation](issues/04-agent-mail-and-human-chat.md)
 - [WC-05 — A Worker's PR is self-reviewed before it is undrafted](issues/05-self-review-before-undraft.md)
 - [WC-12 — A background Worker that reported by queue mail still triggers "came to rest without reporting"](issues/12-reported-by-mail-still-alarms.md)
+- [WC-13 — A replayed delegate request starts a second Worker](issues/13-delegate-request-replay-starts-a-second-worker.md)
+- [WC-18 — Captured source resolves a code module beside settings.json](issues/18-captured-source-settings-ambiguous.md)

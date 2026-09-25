@@ -103,6 +103,7 @@ assumes, and the chat-surface arc as rankable tickets.
 | [LD-06 — Bring the chat-surface arc into the backlog](launch-decoupling/issues/06-chat-surface-tickets.md) | task | done |
 | [LD-07 — Drop the relay's browser page door](launch-decoupling/issues/07-drop-page-door.md) | task | needs-info |
 | [LD-08 — A daemon run from source writes a `tend` launcher that runs](launch-decoupling/issues/08-source-daemon-launcher.md) | bug | needs-triage |
+| [LD-09 — A fresh install's Workers draws instead of failing on unset facts](launch-decoupling/issues/09-fresh-workers-draws.md) | bug | done |
 
 ## SDK generality
 
@@ -323,8 +324,11 @@ artboard.
 | [WC-09 — A Worker standing in a workflow node is away, not departed: sub-workers keep their supervisor and their node](workers-collaboration/issues/09-workflows-on-sub-workers.md) | bug | ready-for-agent |
 | [WC-10 — A Worker gone between the glance and the read is a departure, not a naming failure on Workers' frame](workers-collaboration/issues/10-departed-worker-naming-frame.md) | bug | ready-for-agent |
 | [WC-11 — A Worker's tool call in flight across a daemon restart wedges the session](workers-collaboration/issues/11-tool-call-lost-across-restart.md) | bug | ready-for-agent |
+| [WC-12 — Queue mail still alarms after a Worker reported](workers-collaboration/issues/12-reported-by-mail-still-alarms.md) | bug | in-progress |
+| [WC-13 — A replayed delegate request starts a second Worker](workers-collaboration/issues/13-delegate-request-replay-starts-a-second-worker.md) | bug | done |
 | [WC-14 — PRs reads nothing from its process environment: `PRS_*` onto the station's declarations](workers-collaboration/issues/14-prs-variables-off-the-environment.md) | task | needs-triage |
 | [WC-15 — The Workers gcloud sign-in and CFG-05 credentials: move it, or say why not](workers-collaboration/issues/15-gcloud-sign-in-and-credentials.md) | task | needs-triage |
+| [WC-18 — Captured source resolves a code module beside settings.json](workers-collaboration/issues/18-captured-source-settings-ambiguous.md) | bug | ready-for-human |
 
 ## Inbox: human requests and replies
 
