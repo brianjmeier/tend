@@ -1,10 +1,10 @@
 # alpha.47 -> alpha.48 offline devbox upgrade: implementation boundary
 
-This is an implementation handoff, **not an executable upgrade command**. Do
-not run `bootstrap:remote` or `upgrade:remote-unit` for this cutover. The former
-cannot replace a different persistent active generation; the latter changes
-only the user unit. `remote-offline-upgrade.ts` records the allowed identities
-and tested safety order, but no SSH adapter currently implements its port.
+This is the original implementation review. The narrow manual command and its
+current runbook are in [cutover-alpha47-alpha48.md](cutover-alpha47-alpha48.md).
+Do not run `bootstrap:remote` or `upgrade:remote-unit` for this cutover. The
+former cannot replace a different persistent active generation; the latter
+changes only the user unit.
 
 ## Exact admission
 
