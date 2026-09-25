@@ -74,13 +74,18 @@ missing or ambiguous isolation marker in the trusted bundle now returns 503
 instead of serving a page that would default to home-view loading. The
 `native/tend-shell/tests/home.ts --browser-acceptance` fixture now runs a
 malicious machine view through the real native Held/proxy, bundled shell,
-Chromium and isolated frame/bridge. It cannot read the phone vault, call the
+Chromium and production React RegionView's isolated frame/bridge. It cannot
+read the phone vault, call the
 parent signer for home or peer machine, reach the nonce, or send a forged
 sign message through the bridge. The same exact view bytes sign for both
 audiences when deliberately imported into a separate trusted-origin page,
 so the attack is live. Machine HTML/JS/SVG answers are refused by the proxy.
-The fixture opens the frame/bridge manually rather than mounting React
-RegionView, and it is not a signed mobile package run.
+The test-only trusted entry mounts production `RegionView` and the page client;
+the malicious bundle crosses the sealed API as text, exactly one bounded
+same-context action succeeds, and a forged sign port message is ignored. The
+same-raw-route foreign installation still has a separate origin with no key.
+This is Chromium over production native Held/proxy, not a signed mobile
+package run.
 
 ## Refusal tests required before opening the automatic door
 
@@ -95,10 +100,10 @@ RegionView, and it is not a signed mobile package run.
    home B bearer cannot enroll, rotate, or authenticate a machine under A;
    A's phone cannot receive B's forwarded bytes, nonce, cookie, or grant. A
    reused code must not select a different tenant. Public lookup stays 404.
-4. Peer-machine signer: the native/browser fixture now proves a malicious
-   machine A view cannot invoke the key for home or machine B through the
-   trusted-asset route, active-content refusal, and opaque action-only frame.
-   Mount the production React RegionView and repeat on a signed phone package
+4. Peer-machine signer: the native/browser fixture now mounts production
+   React RegionView and proves a malicious machine A view cannot invoke the
+   key for home or machine B through the trusted-asset route, active-content
+   refusal, and opaque action-only frame. Repeat on a signed phone package
    before treating automatic failover as released.
 5. Grant authority: a B installation token, machine route, and projection
    cannot mutate A's durable grant owner; offline revoke stays pending for A
@@ -113,9 +118,9 @@ home now persists exact revision+digest ACKs and reports pending per machine,
 including previously enrolled endpoints with no managed capability. A stale
 or uncertain ACK cannot clear pending. The tests cover cross-home enrollment,
 foreign same-route origin separation, two raw sealed phone sessions with
-per-home grants/nonces/cookies/context streams, and the native/bridge
-malicious-view attack. They do not yet cover the production React RegionView
-mount or a signed mobile package run.
+per-home grants/nonces/cookies/context streams, and the production
+RegionView/native-bridge malicious-view attack. A signed mobile package run
+remains open.
 The sealed home pairing route now requires a P-256 public key before it tests
 the code; direct HTTP LAN pairing retains legacy bearer compatibility. The
 QR code itself remains a short-lived bearer secret: possession of it can
@@ -126,5 +131,6 @@ React app; native catalog admission still checks the selected home. This
 defense does not replace the integrated malicious-machine proof.
 The QR-only code path has focused coverage, and the native/browser malicious
 machine seam passes with a positive adversarial control. Keep the automatic
-gate closed until the full tenant, grant, React RegionView, and signed mobile
-package proofs pass.
+gate closed until the grant lease and activation/recovery are operational,
+the real Linux user service proves its transient lifecycle, and a signed
+mobile package completes Mac-off pairing, revocation and failover checks.
