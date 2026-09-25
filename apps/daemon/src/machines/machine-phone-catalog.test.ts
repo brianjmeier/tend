@@ -39,6 +39,17 @@ test("an enrolled machine keeps its previously verified pin while temporarily of
   expect(catalog).toEqual([{ machineId: devbox.machineId, routeId: devbox.machineRouteId, fingerprint: devbox.fingerprint, line: `wss://relay.example/i/${installationId}/m/${devbox.machineRouteId}/pipe` }])
 })
 
+test("a pending activation is omitted even with a saved pin or a currently readable binding", async () => {
+  const pending = { ...intent("brian@pending", "b".repeat(26)), fingerprint: "e".repeat(32),
+    phoneActivationPending: true as const }
+  let reads = 0
+  expect(await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.example/hosts", intents: [pending],
+    bindingFor: async () => { reads++; return { version: 1, machineId: pending.machineId, installationId,
+      machineRouteId: pending.machineRouteId, fingerprint: pending.fingerprint, daemonInstanceId: "d-2" } },
+  })).toEqual([])
+  expect(reads).toBe(0)
+})
+
 test("a conflicting live binding cannot fall back to a saved pin", async () => {
   const devbox = { ...intent("brian@devbox", "b".repeat(26)), fingerprint: "e".repeat(32) }
   expect(await machinePhoneCatalog({

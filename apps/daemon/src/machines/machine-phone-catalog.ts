@@ -17,7 +17,8 @@ export const machinePhoneCatalog = async (input: {
   }
   const catalog: MachineLine[] = []
   for (const intent of input.intents) {
-    if (!intent.enrolled || intent.installationId !== input.installationId || catalog.length >= 32) continue
+    if (!intent.enrolled || intent.phoneActivationPending === true ||
+        intent.installationId !== input.installationId || catalog.length >= 32) continue
     let binding: MachineSealBinding | undefined
     try { binding = await input.bindingFor(intent) } catch { /* A verified saved pin still names this route. */ }
     if (binding !== undefined && (binding.version !== 1 || binding.machineId !== intent.machineId || binding.installationId !== input.installationId ||

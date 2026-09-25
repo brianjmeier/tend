@@ -206,6 +206,52 @@ test("a verified machine seal pin survives restart and refuses another route", a
   } finally { await rm(stateDirectory, { recursive: true, force: true }) }
 })
 
+test("a pending phone activation hides a saved pin across restart until the exact normal binding is confirmed", async () => {
+  const stateDirectory = await temporaryState()
+  try {
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID,
+      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }) })
+    const staged = await ledger.ensure(MACHINE_A)
+    await expect(ledger.markPhoneActivationPending(MACHINE_A)).rejects.toThrow("machine endpoint ledger")
+    await ledger.confirmEnrollment(staged)
+    const old = { version: 1 as const, machineId: MACHINE_A, installationId: INSTALLATION_ID,
+      machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" }
+    await ledger.confirmBinding(old)
+    expect(await ledger.markPhoneActivationPending(MACHINE_A)).toMatchObject({ phoneActivationPending: true,
+      fingerprint: old.fingerprint })
+    const restarted = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    expect(restarted.entries()[0]?.phoneActivationPending).toBe(true)
+    const next = { ...old, fingerprint: "b".repeat(32), daemonInstanceId: "d-2" }
+    await restarted.confirmBinding(next)
+    expect(restarted.entries()[0]).toMatchObject({ phoneActivationPending: true, fingerprint: next.fingerprint })
+    await expect(restarted.confirmPhoneActivationReady(old)).rejects.toThrow("machine endpoint ledger")
+    await expect(restarted.confirmPhoneActivationReady({ ...next, machineRouteId: ROUTE_B })).rejects.toThrow("machine endpoint ledger")
+    expect(await restarted.confirmPhoneActivationReady(next)).not.toHaveProperty("phoneActivationPending")
+    const final = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    expect(final.entries()[0]).toMatchObject({ fingerprint: next.fingerprint, enrolled: true })
+    expect(final.entries()[0]).not.toHaveProperty("phoneActivationPending")
+  } finally { await rm(stateDirectory, { recursive: true, force: true }) }
+})
+
+test("first phone activation durably fences an enrolled route before it has a pin", async () => {
+  const stateDirectory = await temporaryState()
+  try {
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID,
+      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }) })
+    const staged = await ledger.ensure(MACHINE_A)
+    await ledger.confirmEnrollment(staged)
+    const pending = await ledger.markPhoneActivationPending(MACHINE_A)
+    expect(pending).toMatchObject({ enrolled: true, phoneActivationPending: true })
+    expect(pending.fingerprint).toBeUndefined()
+    expect(await ledger.markPhoneActivationPending(MACHINE_A)).toEqual(pending)
+    const reopened = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    expect(reopened.entries()).toEqual([pending])
+    await expect(reopened.confirmPhoneActivationReady({ version: 1, machineId: MACHINE_A,
+      installationId: INSTALLATION_ID, machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" }))
+      .rejects.toThrow("machine endpoint ledger")
+  } finally { await rm(stateDirectory, { recursive: true, force: true }) }
+})
+
 test("an unenrolled machine cannot carry a saved phone pin", async () => {
   const stateDirectory = await temporaryState()
   try {
