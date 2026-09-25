@@ -18,6 +18,25 @@ test("the packaged Linux launcher dispatches only named managed-phone maintenanc
     expect(await new Response(unknown.stderr).text()).toContain("unknown managed phone maintenance operation")
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test("a near-bound marker read emits every byte before the launcher exits naturally", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-large-marker-")
+  const marker = join(root, "managed-phone-activation-v1.intent")
+  const source = Buffer.alloc(1_099_900, 0x61)
+  source[source.length - 1] = 0x0a
+  try {
+    await writeFile(marker, source, { mode: 0o600 })
+    const launched = Bun.spawn([process.execPath,
+      new URL("./linux-runtime-launcher.ts", import.meta.url).pathname,
+      "--managed-phone-maintenance-v1", "activation-intent", "read", root, marker,
+      String(process.getuid!()), "0".repeat(64), "0"],
+    { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const [exitCode, output] = await Promise.all([launched.exited, new Response(launched.stdout).arrayBuffer()])
+    expect(exitCode).toBe(0)
+    expect(output.byteLength).toBe(source.byteLength)
+    expect(Buffer.compare(Buffer.from(output), source)).toBe(0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
 test("all managed phone SSH commands use the packaged allowlist instead of a runtime eval", async () => {
   const directory = new URL("../../apps/daemon/src/machines/", import.meta.url).pathname
   const files = [...new Bun.Glob("**/*.ts").scanSync(directory)]

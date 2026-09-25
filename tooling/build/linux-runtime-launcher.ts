@@ -6,15 +6,15 @@ import { runManagedPhoneMaintenance } from "../../apps/daemon/src/machines/manag
 const bundlePath = Bun.argv[2]
 if (bundlePath === "--managed-phone-maintenance-v1") {
   await runManagedPhoneMaintenance(Bun.argv[3], Bun.argv.slice(4))
-  process.exit(0)
-}
-if (bundlePath === undefined || !isAbsolute(bundlePath)) {
-  throw new Error("The Tend Linux runtime needs an absolute daemon bundle path.")
-}
+} else {
+  if (bundlePath === undefined || !isAbsolute(bundlePath)) {
+    throw new Error("The Tend Linux runtime needs an absolute daemon bundle path.")
+  }
 
-Reflect.set(
-  globalThis,
-  Symbol.for(SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY),
-  bundlePath,
-)
-await import(bundlePath)
+  Reflect.set(
+    globalThis,
+    Symbol.for(SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY),
+    bundlePath,
+  )
+  await import(bundlePath)
+}

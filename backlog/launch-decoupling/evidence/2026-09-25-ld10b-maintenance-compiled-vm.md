@@ -12,21 +12,21 @@ Built with `bun run build:mobile` then `bun run build:sidecar`.
 
 | Artifact | SHA-256 | Bytes |
 | --- | --- | ---: |
-| Linux runtime | `6a132e934a4fd31ef36b9eda58e9dffc066db19c56787a996ecfbc2a3a9041e9` | 81,327,584 |
+| Linux runtime | `091ca0bd3608eb585b0748b27d4db8e44685ecdb23ea838ef115a391a5b99d1b` | 81,327,584 |
 | Phone-only bundle | `97fec9fbc9419fc5d83380495612cade9730094a7254ce2e133d1c271f5cde0e` | 454,217 |
 
 The runtime was decompressed, transferred by stdin, and hash-verified inside
 the VM before execution:
 
 ```sh
-gzip -dc native/tend-shell/binaries/tend-bun-linux-x64.gz > /private/tmp/tend-bun-maint-v1-6a132e93
-shasum -a 256 /private/tmp/tend-bun-maint-v1-6a132e93
-orb -m tend-ld10b-proof sh -c 'cat > /home/brianmeier/tend-bun-maint-v1-6a132e93' < /private/tmp/tend-bun-maint-v1-6a132e93
-orb -m tend-ld10b-proof sha256sum /home/brianmeier/tend-bun-maint-v1-6a132e93
-orb -m tend-ld10b-proof chmod 700 /home/brianmeier/tend-bun-maint-v1-6a132e93
+gzip -dc native/tend-shell/binaries/tend-bun-linux-x64.gz > /private/tmp/tend-bun-maint-v1-091ca0bd
+shasum -a 256 /private/tmp/tend-bun-maint-v1-091ca0bd
+orb -m tend-ld10b-proof sh -c 'cat > /home/brianmeier/tend-bun-maint-v1-091ca0bd' < /private/tmp/tend-bun-maint-v1-091ca0bd
+orb -m tend-ld10b-proof sha256sum /home/brianmeier/tend-bun-maint-v1-091ca0bd
+orb -m tend-ld10b-proof chmod 700 /home/brianmeier/tend-bun-maint-v1-091ca0bd
 ```
 
-Both hashes were `6a132e934a4fd31ef36b9eda58e9dffc066db19c56787a996ecfbc2a3a9041e9`.
+Both hashes were `091ca0bd3608eb585b0748b27d4db8e44685ecdb23ea838ef115a391a5b99d1b`.
 With owner-private test files, this exact runtime returned:
 
 ```text
@@ -39,9 +39,22 @@ phone-files-prove (different pin): exit 1, maintenance refused
 The read-only proof used:
 
 ```sh
-orb -m tend-ld10b-proof /home/brianmeier/tend-bun-maint-v1-6a132e93 --managed-phone-maintenance-v1 activation-intent read /home/brianmeier/tend-maint-v1-264d60eb /home/brianmeier/tend-maint-v1-264d60eb/managed-phone-activation-v1.intent 501 0000000000000000000000000000000000000000000000000000000000000000 0
-orb -m tend-ld10b-proof /home/brianmeier/tend-bun-maint-v1-6a132e93 --managed-phone-maintenance-v1 probe-artifact /home/brianmeier/tend-maint-v1-264d60eb/active 501 97fec9fbc9419fc5d83380495612cade9730094a7254ce2e133d1c271f5cde0e 454217
-orb -m tend-ld10b-proof /home/brianmeier/tend-bun-maint-v1-6a132e93 --managed-phone-maintenance-v1 phone-files-prove /home/brianmeier/tend-maint-files-v1-af52db36/state 501 44tal743eigeumlb6rerfh3jdsh47k2u < /private/tmp/tend-maint-vm-fixtures-af52/expected.json
+orb -m tend-ld10b-proof /home/brianmeier/tend-bun-maint-v1-091ca0bd --managed-phone-maintenance-v1 activation-intent read /home/brianmeier/tend-maint-v1-264d60eb /home/brianmeier/tend-maint-v1-264d60eb/managed-phone-activation-v1.intent 501 0000000000000000000000000000000000000000000000000000000000000000 0
+orb -m tend-ld10b-proof /home/brianmeier/tend-bun-maint-v1-091ca0bd --managed-phone-maintenance-v1 probe-artifact /home/brianmeier/tend-maint-v1-264d60eb/active 501 97fec9fbc9419fc5d83380495612cade9730094a7254ce2e133d1c271f5cde0e 454217
+orb -m tend-ld10b-proof /home/brianmeier/tend-bun-maint-v1-091ca0bd --managed-phone-maintenance-v1 phone-files-prove /home/brianmeier/tend-maint-files-v1-af52db36/state 501 44tal743eigeumlb6rerfh3jdsh47k2u < /private/tmp/tend-maint-vm-fixtures-af52/expected.json
+```
+
+The final launcher exits naturally after maintenance output. A synthetic
+owner-private marker of **1,099,900 bytes** was transferred into the VM under
+`/home/brianmeier/tend-maint-large-v1-091ca0bd/`. Its original SHA-256 was
+`549878571bff34c3ee057640baeb9376b023130d185c16334eec2fe507cf5c88`.
+The compiled `activation-intent read` stdout had exactly 1,099,900 bytes and
+the same SHA-256:
+
+```sh
+orb -m tend-ld10b-proof /home/brianmeier/tend-bun-maint-v1-091ca0bd --managed-phone-maintenance-v1 activation-intent read /home/brianmeier/tend-maint-large-v1-091ca0bd /home/brianmeier/tend-maint-large-v1-091ca0bd/managed-phone-activation-v1.intent 501 0000000000000000000000000000000000000000000000000000000000000000 0 > /private/tmp/tend-maint-large-output-v1-091ca0bd
+shasum -a 256 /private/tmp/tend-maint-large-output-v1-091ca0bd /private/tmp/tend-maint-large-marker-v1-091ca0bd
+wc -c /private/tmp/tend-maint-large-output-v1-091ca0bd /private/tmp/tend-maint-large-marker-v1-091ca0bd
 ```
 
 ## Real user-manager command shape
@@ -88,7 +101,7 @@ handlers; its source tests and type gate pass.
 ## Local gates and limit
 
 The focused launcher, intent, file, gateway publisher, recovery SSH, and
-maintenance tests passed **31/31**. `bun run check-types`, `bun run
+maintenance tests passed **33/33**. `bun run check-types`, `bun run
 check-deps`, and the static test rejecting `--eval` in every audited active
 runtime constructor passed. The allowlist rejects unknown operations; it
 does not execute caller-supplied code. The post-clear pinned-file retirement

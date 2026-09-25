@@ -29,6 +29,16 @@ test("the compiled-operation contract proves only exact owner-private probe arti
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test("phone-off setup can prove three phone files absent without an enabled-home projection", async () => {
+  const state = await mkdtemp("/tmp/tend-maintenance-phone-off-")
+  await chmod(state, 0o700)
+  try {
+    const answer = await command("phone-files", [state, String(process.getuid!()), "prepare"],
+      JSON.stringify({ gateway: "", relay: "", credential: "" }))
+    expect(answer).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+  } finally { await rm(state, { recursive: true, force: true }) }
+})
+
 test("pending retry proves exact standing phone files and saved seal only when the marker is absent", async () => {
   const root = await mkdtemp("/tmp/tend-maintenance-prove-")
   const state = join(root, "state")
