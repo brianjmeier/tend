@@ -213,12 +213,12 @@ The mobile app is a window onto a home daemon, which serves its matching page.
 A shared native connection reaches that daemon directly or through a relay.
 The daemon can also own sessions on remote Linux machines.
 
-Open **Settings › Connections** on the Mac and generate a pairing code. On the
-mobile device, enter the code directly or choose **Scan** beside the input.
-A complete code connects automatically; Enter retries a refused code. The
-iPad/tablet camera opens below the same form, while phones use a full-screen
-preview. Cancel restores the original form and its draft, with the same palette
-and typography throughout.
+Open **Settings › Connections** on the trusted Mac or Linux computer running
+Tend and show its pairing QR. Scan it in the installed mobile app. Only that
+computer mints the one-use, short-lived invitation; the QR carries its sealed
+home address and key fingerprint. The phone pins that native home door before
+creating its device key. A relay page or another machine cannot mint the QR,
+and there is no typed-code lookup through the relay.
 
 Mobile Shells use the session's recorded terminal and machine. An SSH-backed
 Shells context opens a terminal on that remote machine, with its ordinary
@@ -226,7 +226,7 @@ filesystem and programs available. The phone or tablet renders the terminal
 and sends input and resize events; it does not run a local shell.
 
 ```
-        PHONE                                              HOME MAC
+        PHONE                                           HOME COMPUTER
 ┌──────────────────────────┐                     ┌─────────────────────────────┐
 │ Tend page (webview)      │                     │ daemon                      │
 │    │ plain http          │                     │   phone gateway :7420       │
@@ -245,16 +245,17 @@ and sends input and resize events; it does not run a local shell.
                                                    or the same code on any box (Bun)
 ```
 
-- **Phone gateway** — the daemon's network arm. Pairing is a short code the
-  desktop shows; the phone trades it for a credential and proves itself per
-  session from then on. Direct LAN access uses the gateway listener; remote
-  relay access uses an outbound connection.
+- **Phone gateway** — the daemon's network arm. The trusted installation
+  shows a QR with a one-use pairing secret; the phone exchanges it for a
+  device grant on that pinned home door and proves itself per session from
+  then on. Direct LAN access uses the gateway listener; remote relay access
+  uses an outbound connection.
 - **Lines** — the ways to reach the gateway. On the same network the phone
   goes straight to it. Away, it goes through a relay the daemon dialled out
   to. The phone tries the nearest line first and redials a dropped one on the
   next request, the way autossh keeps a tunnel.
 - **Seal** — end-to-end encryption between the phone and the daemon. The
-  pairing QR carries the Mac's key fingerprint; the phone pins it, and a relay
+  pairing QR carries the home's key fingerprint; the phone pins it, and a relay
   sees only that a line exists. Implemented once in TypeScript for the Mac
   and once in Rust for the phone, with interop tests holding them to one
   wire.

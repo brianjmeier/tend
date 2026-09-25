@@ -6,11 +6,12 @@ does not prove the others.
 | Fact | Owner | Meaning |
 | --- | --- | --- |
 | Selected destination | Bundled launcher | The exact daemon page or sealed connection to reopen. |
-| Pairing authority | Installation gateway | The endpoint that accepts a pairing code and enrols a device. |
+| Pairing authority | Trusted installation gateway | The endpoint that mints the QR and accepts its short-lived, one-use secret to enrol a device. |
 | Device grant | Authenticating daemon | The public key this daemon accepts when the phone proves possession of its private key. |
 
-`/h/<home>/pipe` is the sealed route to the installation gateway. A code lookup
-names this pairing authority. `/i/<installation>/m/<machine>/pipe` addresses one
+`/h/<home>/pipe` is the sealed route to the installation gateway. The QR from
+the installed Mac or Linux computer names and pins this authority; the relay
+does not look up typed codes. `/i/<installation>/m/<machine>/pipe` addresses one
 machine route; it is
 not an obsolete spelling of `/h/`. Changing between them changes which daemon
 serves the phone and therefore which contexts it sees. Relay page URLs return
@@ -65,13 +66,13 @@ path polls or starts a timed retry loop.
   authority, direct gateway and sealed destinations. Its store is the sole
   owner of the existing `tend.address` and `tend.line` keys. Remembering one
   replaces the other; pairing fragments are transient.
-- `apps/mobile/bootstrap/launcher.js` owns the form, lookup, opening, retry and
+- `apps/mobile/bootstrap/launcher.js` owns QR scanning, opening, retry and
   camera lifecycle. Ordinary startup reopens the exact saved destination.
-  Explicit code entry selects the authority returned by lookup. An incoming
-  machine URL selects that exact machine without performing pairing.
-- `apps/mobile/web/src/native-pairing.ts` adapts code entry and scanning to the
-  bundled launcher. The served React form does not send a code to its current
-  machine route when running in the native shell.
+  Scanning selects the pinned home named by that full QR. An incoming machine
+  URL selects that exact machine without performing pairing.
+- `apps/mobile/web/src/native-pairing.ts` adapts QR scanning to the bundled
+  launcher. The served React form does not ask a relay page or machine route
+  to look up a typed code.
 - `native/tend-shell/src/mobile.rs` owns the temporary `PairingHandoff`:
   the return URL and `PairingDraft`. The launcher alone can grant a selected
   origin permission to request this handoff. That native IPC permission is

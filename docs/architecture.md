@@ -1643,9 +1643,10 @@ and ciphertext overhead allowances. The relay retains authority fences and sees
 routing/authentication and connection metadata; it is not a stateless privacy
 boundary. It cannot decrypt the sealed application payload.
 
-**The mobile bootstrap (`apps/mobile/bootstrap/`).** Its packaged page asks for a
-pairing code, looks up which home shows it, and hands the Rust side the
-lines and fingerprint (`open_line`). `LineKeeper` dials the nearest line and
+**The mobile bootstrap (`apps/mobile/bootstrap/`).** Its packaged page scans
+the full QR minted by the trusted Mac or Linux installation and hands the
+Rust side that pinned home's lines and fingerprint (`open_line`). There is no
+typed-code relay lookup. `LineKeeper` dials the nearest line and
 keeps it the way autossh keeps a tunnel: the door on `127.0.0.1` never
 moves, a dead line is redialled behind it on the next request, and while
 the home is away the page sees a `502` with a sentence ("Tend at home is

@@ -7,10 +7,12 @@ uses a sealed connection through that relay or directly over the LAN.
 ## Pair with the mobile app
 
 1. Install the Tend mobile launcher for your platform.
-2. On the computer, enable Settings › Connections and wait for the relay connection.
-3. In the mobile app, scan the pairing QR or enter its pairing code. Codes expire
-   after ten minutes and can be used once. The invitation includes the daemon's
-   seal-key fingerprint; the app pins it before opening the sealed connection.
+2. On a trusted Mac or Linux computer with Tend installed, enable Settings › Connections
+   and wait for the relay connection. Only that installation can show a pairing QR.
+3. In the installed mobile app, scan that QR. Its secret expires after ten minutes
+   and can be used once. The QR includes the home's sealed address and key
+   fingerprint; the native app pins that home before creating its device key.
+   A typed code or relay page cannot start pairing.
 4. Keep the computer awake. A dropped line reconnects; an unavailable computer
    produces a connection error until it returns.
 
@@ -22,6 +24,9 @@ Direct LAN page access remains available separately from the sealed launcher.
 Settings › Connections can revoke a paired device. **New key** replaces the seal key,
 drops existing phone connections and requires pairing again. The native launcher
 keeps its selected destination; machine routes and pairing authority are distinct.
+For an enrolled machine that is offline, a revoke remains pending for that
+machine until it durably acknowledges the new grant revision; the home does
+not report it as revoked there early.
 See [Mobile connections](mobile-connections.md) before changing a machine route.
 A machine endpoint without a seal key refuses a pipe; there is no plaintext fallback.
 
