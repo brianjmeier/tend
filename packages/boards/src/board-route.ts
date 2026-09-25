@@ -29,7 +29,8 @@ import {
   type BoardRecord,
   type BoardShape,
 } from "./board-geometry"
-import { boardShapeBounds as obstacleRect } from "./board-layout"
+import { BOARD_LABEL_OWN_MARGIN_PX, boardShapeBounds as obstacleRect } from "./board-layout"
+import { BOARD_LABEL_CHAR_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, wrapBoardText } from "./board-text"
 
 /** How far a route stands off the shapes it passes — and how far a port sits
  *  outside the side it leaves, so the shaft meets the stroke square on. */
@@ -854,7 +855,7 @@ const moveRun = (run: Run, to: number, boxes: readonly Rect[]): boolean => {
 /** Parallel runs of different arrows closer than a channel apart, side by
  *  side or end to end within two channels, are set a channel apart, in the
  *  order that keeps them from crossing. */
-const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: readonly (Rect & { id: string })[]): void => {
+const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: readonly (Rect & { id: string })[], channel = BOARD_ROUTE_CHANNEL_PX): void => {
   for (let round = 0; round < 3; round += 1) {
     const runs = [
       ...working.flatMap((item, order) => runsOfWorking(item, order)),
@@ -872,10 +873,10 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
         const s = runs[j]!
         if (r.vertical !== s.vertical || (r.working === s.working && r.working !== undefined)) continue
         if (r.working === undefined && s.working === undefined) continue
-        if (Math.abs(r.lateral - s.lateral) >= BOARD_ROUTE_CHANNEL_PX - EPS) continue
+        if (Math.abs(r.lateral - s.lateral) >= channel - EPS) continue
         // Runs that overlap, or meet end to end on one line: two legs a
         // few pixels apart on one line read as one trunk.
-        if (Math.min(r.high, s.high) - Math.max(r.low, s.low) <= -2 * BOARD_ROUTE_CHANNEL_PX) continue
+        if (Math.min(r.high, s.high) - Math.max(r.low, s.low) <= -2 * channel) continue
         parent[find(i)] = find(j)
         any = true
       }
@@ -906,15 +907,19 @@ const nudge = (working: readonly Working[], fixed: readonly Segment[], boxes: re
           : [{ order, index: (order.length - 1) / 2, at: Math.round(mean) }, ...order.map((run, index) => ({ order, index, at: run.lateral }))]
       }
       const attempts = orders.map(anchorsOf)
-      const anchors = attempts.flatMap((_, rank) => attempts.map((list) => list[rank]).filter((anchor) => anchor !== undefined))
+      // Keep ordinary channel choices stable. A labelled return needs to
+      // try anchoring either rail: its inner one may be pinned by a source.
+      const anchors = channel === BOARD_ROUTE_CHANNEL_PX
+        ? attempts.flatMap((_, rank) => attempts.map((list) => list[rank]).filter((anchor) => anchor !== undefined))
+        : attempts.flatMap((list) => list)
       for (const { order, ...anchor } of anchors) {
-        const targets = order.map((_, index) => anchor.at + (index - anchor.index) * BOARD_ROUTE_CHANNEL_PX)
+        const targets = order.map((_, index) => anchor.at + (index - anchor.index) * channel)
         const saved = order.map((run) => (run.working === undefined ? undefined : run.working.found))
         let ok = true
         order.forEach((run, index) => {
           if (!ok || run.working === undefined || Math.abs(run.lateral - targets[index]!) <= EPS) return
           const own = new Set([run.working.setting.start.box?.id, run.working.setting.end.box?.id])
-          const others = boxes.filter((box) => !own.has(box.id)).map((box) => inflate(box, BOARD_ROUTE_CHANNEL_PX / 2))
+          const others = boxes.filter((box) => !own.has(box.id)).map((box) => inflate(box, channel / 2))
           if (!moveRun(run, targets[index]!, others)) ok = false
         })
         if (ok) { changed = true; break }
@@ -1079,6 +1084,22 @@ export const routeBoard = (board: BoardRecord, stats?: BoardRouteStats): BoardRe
     return rect === undefined ? [] : [{ ...rect, id: shape.id }]
   })
   nudge(working, fixed, boxes)
+  // Branches returning from decisions to the same target can climb side by
+  // side. Leave one label's width plus the ownership margin between their
+  // corridors so its text reads as belonging to its own arrow.
+  const labelledReturns = new Map<string, Working[]>()
+  for (const item of working) {
+    const target = item.setting.end.box?.id
+    if (!item.arrow.text || item.setting.start.box?.outline !== "diamond" || target === undefined) continue
+    labelledReturns.set(target, [...(labelledReturns.get(target) ?? []), item])
+  }
+  for (const returns of labelledReturns.values()) {
+    if (returns.length < 2) continue
+    const labelWidth = Math.max(...returns.flatMap((item) => wrapBoardText(item.arrow.text!, TEXT_SHAPE_MAX_WIDTH_PX)
+      .map((line) => boardTextColumns(line) * BOARD_LABEL_CHAR_PX)))
+    const neighbours = [...fixed, ...working.filter((item) => !returns.includes(item)).flatMap((item) => segmentsOf(item.found.full))]
+    nudge(returns, neighbours, boxes, BOARD_LABEL_OWN_MARGIN_PX + labelWidth)
+  }
 
   for (const item of working) result.set(item.index, waypointsOf(item.arrow, item.found))
   for (const [index, points] of pairs) result.set(index, points)

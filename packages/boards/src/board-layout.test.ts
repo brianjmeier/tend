@@ -151,6 +151,14 @@ test("a branch's label sits at its own diamond, nearer it than any other decisio
   }
 })
 
+test("a labelled return beside another loop reads as its own branch in the lifecycle", () => {
+  const board = CORPUS["13-worker-lifecycle"]!
+  const green = labelOf(board, "no", "life:0:node:green")
+  const approved = labelOf(board, "no", "life:0:node:ok")
+  expect(toRoute(green.label, approved.route)).toBeGreaterThan(toRoute(green.label, green.route) + 20)
+  expect(toRoute(approved.label, green.route)).toBeGreaterThan(toRoute(approved.label, approved.route) + 20)
+})
+
 test("no two labels in any fixture sit closer than an em, so none reads as one phrase with its neighbour", () => {
   /* 12's "yes", "unsure" and "no" sat in one row 9 and 6 px apart and read
      as "yes unsure no". */

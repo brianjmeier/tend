@@ -149,7 +149,7 @@ const LABEL_APART_PX = 12
 /** A label is plainly its own arrow's when every other arrow runs at least
  *  this much further from its centre than its own does (the scorecard's
  *  stray margin). */
-const LABEL_OWN_MARGIN_PX = 20
+export const BOARD_LABEL_OWN_MARGIN_PX = 20
 /** The fractions along its own route a label tries first, in order. */
 const LABEL_ALONG = [0.5, 0.35, 0.65] as const
 /** Further places along the shaft are tried this far apart. */
@@ -301,7 +301,7 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
     if (placed.some((other) => labelsMeet(bounds, other))) return false
     if (others.some((s) => boxGap(s, bounds) < LABEL_CLEAR_PX && segmentToBounds(s.a, s.b, bounds) < LABEL_CLEAR_PX)) return false
     if (!strict) return true
-    const reach = nearest(c, own) + LABEL_OWN_MARGIN_PX
+    const reach = nearest(c, own) + BOARD_LABEL_OWN_MARGIN_PX
     const at = { x0: c.x, y0: c.y, x1: c.x, y1: c.y }
     return !others.some((s) => boxGap(s, at) <= reach && segmentDistance(c, s.a, s.b) <= reach)
   }

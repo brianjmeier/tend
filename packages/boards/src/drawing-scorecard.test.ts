@@ -420,15 +420,7 @@ const TARGETS: Record<string, Target> = {
   },
   strays: {
     says: "keeps every edge label plainly its own arrow's", meets: (s) => s.strays === 0, reads: wholeBoard,
-    /* 13's two loops back into "run agent" climb 8 px apart all the way
-       from green? to "run agent": every place on green?'s "no" shaft, or
-       beside it, is within 20 px of approved?'s loop. BD-27 now sets that
-       "no" beside its own shaft at green?, on the side away from the other
-       loop, so the drawing pairs it with its diamond; the metric still
-       counts it. Meeting it takes the loops parted by a label's width,
-       which no ticket covers yet, so BD-27 stays open on this cell until
-       Brian files that ticket or accepts it. */
-    todo: helperIn(["13-worker-lifecycle"], "BD-27"),
+    todo: {},
   },
   labelOverlaps: {
     says: "prints no label over another", meets: (s) => s.labelOverlaps === 0, reads: wholeBoard,
@@ -595,7 +587,7 @@ describe("baseline", () => {
 
   /* BD-27 and BD-28 are measured from the baseline they started on
      (2ef42816, frozen beside this file as drawing-scorecard-before-ports.json).
-     Every label now stays on its own shaft (leaders 5 → 0, strays 5 → 1),
+     Every label now stays on its own shaft (leaders 5 → 0, strays 5 → 0),
      and no two arrows share a run or land where another leaves (shared
      2 → 0, clashes 5 → 0). Three diagonal shares rise with no new diagonal
      segment: each fixture draws exactly the diagonals it drew before (03
@@ -623,7 +615,7 @@ describe("baseline", () => {
       "12-revised-flowchart strays: 1 → 0",
       "13-worker-lifecycle shared: 1 → 0",
       "13-worker-lifecycle leaders: 2 → 0",
-      "13-worker-lifecycle strays: 2 → 1",
+      "13-worker-lifecycle strays: 2 → 0",
     ])
     expect(worse).toEqual(Object.keys(WORSE_THAN_BEFORE_PORTS))
     for (const [cell, ticket] of Object.entries(WORSE_THAN_BEFORE_PORTS)) {

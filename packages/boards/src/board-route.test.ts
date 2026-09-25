@@ -11,6 +11,7 @@ import {
   routeBoard,
   type BoardRouteStats,
 } from "./board-route"
+import { scoreDrawing } from "./drawing-scorecard"
 
 /**
  * Where an auto-routed arrow actually runs: around the shapes between its
@@ -222,6 +223,13 @@ describe("routeArrow", () => {
 })
 
 describe("routeBoard", () => {
+  test("parallel labelled return loops leave a readable branch label on the routed lifecycle", () => {
+    const stored = JSON.parse(readFileSync(join(import.meta.dir, "drawing-scorecard-fixtures/13-worker-lifecycle.json"), "utf8")) as BoardRecord
+    const routed = routeBoard(stored)
+    expect(scoreDrawing(routed).strays).toBe(0)
+    expect(scoreDrawing(routed).crossings).toBe(0)
+    expect(scoreDrawing(routed).through).toBe(0)
+  })
   const middle = rect("c", 200, -20, 100, 100)
 
   test("only auto arrows are routed, and an unmoved board comes back itself", () => {

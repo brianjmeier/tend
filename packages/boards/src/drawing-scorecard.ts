@@ -39,7 +39,7 @@
  */
 import { renderedArrowRoute, routeMidpoint, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { boardArrowEnds, boardDrawingBounds, boardFitCamera, type BoardArrowEnds, type BoardLineShape, type BoardSheet } from "./board-fit"
-import { boardArrowLabel, boardShapeBounds, layoutBoardText, type BoardBounds } from "./board-layout"
+import { BOARD_LABEL_OWN_MARGIN_PX, boardArrowLabel, boardShapeBounds, layoutBoardText, type BoardBounds } from "./board-layout"
 import { routeBoard } from "./board-route"
 import { BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, boardTextColumns, boxTextLines } from "./board-text"
 
@@ -89,9 +89,6 @@ const PAINTED: DrawingMeasure = { ends: boardArrowEnds, paintedCorners: false }
 const SHARED_WITHIN_PX = 3
 /** …and must overlap by more than this to be a shared run. */
 const SHARED_OVERLAP_PX = 20
-/** A label is plainly its own arrow's when every other arrow runs more than
- *  this much further from it: over a line of 12 px text and its gap. */
-const STRAY_MARGIN_PX = 20
 /** A segment that moves less than this on an axis is aligned to it. */
 const ALIGNED_PX = 1
 /** A segment through a box must enter this far inside its edge. */
@@ -344,7 +341,7 @@ export const scoreDrawing = (board: BoardRecord, measure: DrawingMeasure = PAINT
       const label = boardArrowLabel(shape, routeMidpoint(painted), board.shapes)
       if (label.leader !== undefined) leaders += 1
       const onOwn = nearest(label, own)
-      if (drawn.some((other, at) => at !== index && nearest(label, other.segments) <= onOwn + STRAY_MARGIN_PX)) strays += 1
+      if (drawn.some((other, at) => at !== index && nearest(label, other.segments) <= onOwn + BOARD_LABEL_OWN_MARGIN_PX)) strays += 1
       const bounds = { x0: label.x - label.width / 2, x1: label.x + label.width / 2, y0: label.y - label.height / 2, y1: label.y + label.height / 2 }
       if (labels.some((other) => bounds.x0 < other.x1 && other.x0 < bounds.x1 && bounds.y0 < other.y1 && other.y0 < bounds.y1)) labelOverlaps += 1
       labels.push(bounds)

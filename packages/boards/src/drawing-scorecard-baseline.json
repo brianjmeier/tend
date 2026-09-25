@@ -307,7 +307,7 @@
     "through": 0,
     "diagonalPct": 9,
     "leaders": 0,
-    "strays": 1,
+    "strays": 0,
     "labelOverlaps": 0,
     "extent": {
       "w": 266,
