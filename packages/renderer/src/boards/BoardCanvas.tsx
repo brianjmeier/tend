@@ -493,8 +493,8 @@ export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardSha
 }
 
 /** Where the selection's island stands on the sheet (h4), in screen px:
- *  its left edge on the selection's handle (4px out) and its foot 16px
- *  above the selection's box — flipped beneath when the top has no room —
+ *  its left edge on the selection's handle (4px out) and its foot clear
+ *  of the mouse or touch handle zone — flipped beneath when the top has no room —
  *  kept inside the sheet and above the tool strip. `size` is the island as
  *  it last stood; `natural` its one row's width, measured while unwrapped
  *  (the island's box is `w-max`, so an island placed near the sheet's
@@ -506,14 +506,16 @@ export const islandPlaceOf = (
   room: { readonly width: number; readonly height: number },
   size: { readonly width: number; readonly height: number },
   natural: number,
+  hand: HandleHand = "fine",
 ): { left: number; top: number; narrow: boolean; maxWidth: number } => {
   const maxWidth = Math.max(0, room.width - 2 * ISLAND_MARGIN_PX)
   const narrow = natural > maxWidth
   const width = Math.min(size.width, maxWidth)
-  let left = selection.top.left - HANDLE_PX
+  let left = selection.top.left - HANDLE_PX.fine / 2
   left = Math.max(ISLAND_MARGIN_PX, Math.min(room.width - width - ISLAND_MARGIN_PX, left))
-  let y = selection.top.top - ISLAND_GAP_PX - size.height
-  if (y < ISLAND_MARGIN_PX) y = selection.bottom.top + ISLAND_GAP_PX
+  const gap = Math.max(ISLAND_GAP_PX, HANDLE_HIT_PX[hand] / 2)
+  let y = selection.top.top - gap - size.height
+  if (y < ISLAND_MARGIN_PX) y = selection.bottom.top + gap
   /* The tool strip keeps the sheet's foot; the island stops above it. */
   const floor = room.height - size.height - ISLAND_MARGIN_PX - ISLAND_PALETTE_RESERVE_PX
   y = Math.max(ISLAND_MARGIN_PX, Math.min(floor, y))
@@ -2904,6 +2906,7 @@ export function BoardCanvas({
         sheetRoom(),
         islandSize,
         islandNatural.current,
+        handleHand,
       )
   const islandRaw = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
   /* Delegate… only where an intake can answer it (never in a window of its own). */

@@ -1,7 +1,8 @@
 /** A bind target's stroke outline, separated from the board's ink by a
  * screen-sized gap. Both sides of a line or ink path wear the halo; its
  * cutout follows the same route and rounded joins as the painted shape. */
-import { arrowHeadPoints, type BoardPoint, type BoardShape } from "../../../boards/src/board-geometry"
+import { type BoardPoint, type BoardShape } from "../../../boards/src/board-geometry"
+import { boardLineDrawing } from "../../../boards/src/board-line-ends"
 
 type StrokeShape = Extract<BoardShape, { kind: "arrow" | "line" | "path" }>
 type MaskBox = { x: number; y: number; w: number; h: number }
@@ -14,11 +15,14 @@ const pointList = (points: readonly BoardPoint[]) => points.map((point) => `${po
 
 export const strokeHaloOf = (shape: StrokeShape, route: readonly BoardPoint[] | undefined, scale: number): StrokeHalo | undefined => {
   if (!(scale > 0) || !Number.isFinite(scale)) return undefined
+  const drawing = shape.kind === "path" || route === undefined || route.length === 0 ? undefined : boardLineDrawing(shape, route)
+  const outline = (head: NonNullable<typeof drawing>["from"]): BoardPoint[] =>
+    head === undefined ? [] : head.closed ? [...head.points, head.points[0]!] : head.points
   const paths = shape.kind === "path"
     ? [shape.points]
-    : route === undefined || route.length === 0
+    : drawing === undefined
       ? []
-      : [route, ...(shape.kind === "arrow" ? [arrowHeadPoints(route)] : [])]
+      : [drawing.shaft, outline(drawing.from), outline(drawing.to)]
   const drawn = paths.filter((points) => points.length > 0)
   const points = drawn.flat()
   if (points.length === 0 || points.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return undefined

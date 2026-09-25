@@ -26,3 +26,15 @@ test("an arrow's halo follows its shaft and open head, rather than a bounding re
   expect(halo.parts).toEqual(["0,0 100,0", "91,4 100,0 91,-4"])
   expect(halo.mask.y).toBeLessThan(-4)
 })
+
+test("a bind halo follows both closed heads and the shortened shaft they actually draw", () => {
+  const arrow = { id: "closed", kind: "arrow" as const, from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, fromHead: "triangle" as const, toHead: "diamond" as const }
+  const halo = strokeHaloOf(arrow, [arrow.from, arrow.to], 1)!
+  expect(halo.parts).toEqual([
+    "12,0 84,0",
+    "0,0 12,5 12,-5 0,0",
+    "100,0 92,-5 84,0 92,5 100,0",
+  ])
+  expect(halo.mask.x).toBeLessThan(0)
+  expect(halo.mask.x + halo.mask.w).toBeGreaterThan(100)
+})
