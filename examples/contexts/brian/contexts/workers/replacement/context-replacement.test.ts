@@ -136,7 +136,7 @@ test("contextSource answers what last changed the context beside the digest, so 
 		},
 	}) as unknown as Tend<unknown, unknown>;
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json") }), asks: asksRecord({ path: join(state, "asks.json") }), environment });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], caller: { kind: "agent", sessionId: "sess-1" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], caller: { kind: "agent", sessionId: "sess-1" } };
 
 	expect(await actions.contextSource.run(tendWith(latestChange), { contextId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });
 	expect(await actions.contextSource.run(tendWith(undefined), { contextId: "workers" } as never, worker)).not.toHaveProperty("latestChange");
