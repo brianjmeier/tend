@@ -1,7 +1,7 @@
 # DK-04 — Drag a selection, or a whole file, onto the board
 
 ID: DK-04
-Status: built — evidence below
+Status: ready-for-human
 Type: task
 Priority: unprioritized
 Blocked by: [DK-03](03-file-surface.md) — the selection bubble
@@ -341,3 +341,7 @@ file on another branch is a reasonable thing to do — and the fix is that every
 agent at write time, the person on the card itself. That is
 [DK-12](12-a-card-can-name-what-is-not-there.md), which owns it. Nothing about the machine is
 changed here.
+
+2026-09-24 — #295's code proof is replayed on current main. Brian's design
+check on whether the drag is legible midway through the gesture remains open;
+the rendered frames and tests do not answer that human judgment.

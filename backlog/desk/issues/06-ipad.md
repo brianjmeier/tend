@@ -1,7 +1,7 @@
 # DK-06 — The desk on iPad, both orientations
 
 ID: DK-06
-Status: built — evidence below
+Status: ready-for-human
 Type: task
 Priority: unprioritized
 Blocked by: [DK-01](01-peer-regions.md), [DK-03](03-file-surface.md)
@@ -284,3 +284,7 @@ own box's.
 ticket's comments: it is [DK-11](11-the-row-measures-itself.md), which owns replacing `axis`,
 `Screen.portrait` and `minBlock` with one rule the row measures for itself, and folds in the `AXIS`
 table this ticket left (the eight `down ?` branches), since that code is rewritten either way.
+
+2026-09-24 — #295's code proof is replayed on current main. Brian's
+acknowledgement of the declined simplification remains open. The real iPad
+menu run is still the separately recorded waived criterion, not a passing test.

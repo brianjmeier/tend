@@ -97,41 +97,40 @@ export function useDeskStanding({
 
   const rawRegions = desk.layout
   const regions = useMemo(() => capped(rawRegions, rawRegions), [capped, rawRegions])
+  /* A tucked conversation's last seen revision belongs to the desk's own
+     opaque memory. A v1 desk has no such fact; it starts at this mount's
+     revision and gains a durable baseline on its next settled change. An
+     arrangement lent from outside still has an in-memory baseline until
+     this desk settles it. */
+  const chatOnRail = regions.tucked.includes("chat")
+  const [rail, setRail] = useState<{ readonly tucked: boolean; readonly at: number | null }>(() => ({
+    tucked: chatOnRail,
+    at: chatOnRail ? (desk.chatTuckedAt ?? revision) : null,
+  }))
+  if (rail.tucked !== chatOnRail) setRail({ tucked: chatOnRail, at: chatOnRail ? revision : null })
+  const tuckedAt = chatOnRail ? (desk.chatTuckedAt ?? (rail.tucked === chatOnRail ? rail.at : revision)) : null
   /* The last bytes the daemon has. The restored file arrives at the editor
      and comes back through `onOpened`; without this the desk would write
      its own memory back at the daemon on every mount. */
   const written = useRef<string | undefined>(remembered)
   const settle = useCallback(
     (next: DeskArrangement) => {
-      if (givenArrangement === undefined) setHeldArrangement(next)
-      onArrangement?.(next)
+      const { chatTuckedAt: _seen, ...withoutBaseline } = next
+      const settled = next.layout.tucked.includes("chat")
+        ? { ...next, chatTuckedAt: chatOnRail ? (next.chatTuckedAt ?? tuckedAt ?? revision) : revision }
+        : withoutBaseline
+      if (givenArrangement === undefined) setHeldArrangement(settled)
+      onArrangement?.(settled)
       /* Every one of these is settled — the row commits on release, a door
          on a press, a file on the open the editor answered — so it goes
          straight to the daemon with nothing to debounce. */
-      const bytes = writeArrangement(next)
+      const bytes = writeArrangement(settled)
       if (bytes === written.current) return
       written.current = bytes
       rememberDesk?.(bytes)
     },
-    [givenArrangement, onArrangement, rememberDesk],
+    [chatOnRail, givenArrangement, onArrangement, rememberDesk, revision, tuckedAt],
   )
-  /* A tucked conversation that has moved since it was tucked. The wire has
-     no per-conversation unread count, so the desk derives one: the revision
-     the conversation stood at when it went to the rail, stamped at the
-     moment the desk first draws it there.
-
-     That moment is read off the regions as drawn, not off the gesture:
-     the conversation reaches the rail by a tuck this desk makes, by an
-     arrangement lent from outside (`given`) that changes under it, by the
-     iPad's own reading of a layout — and, for one ALREADY on the rail when
-     the desk opens (a remembered desk, DK-08), by the open itself. Whichever
-     way, what the person has not seen is whatever comes after that draw,
-     and a way onto the rail that stamped nothing would wear no dot however
-     much followed. */
-  const chatOnRail = regions.tucked.includes("chat")
-  const [rail, setRail] = useState<{ readonly tucked: boolean; readonly at: number | null }>(() => ({ tucked: chatOnRail, at: chatOnRail ? revision : null }))
-  if (rail.tucked !== chatOnRail) setRail({ tucked: chatOnRail, at: chatOnRail ? revision : null })
-  const tuckedAt = rail.tucked === chatOnRail ? rail.at : chatOnRail ? revision : null
   const arrangeOn = (base: DeskArrangement, given: RegionLayout) => settle(settleLayout(base, capped(regions, given, base.opened)))
   const arrange = (next: RegionLayout) => arrangeOn(desk, next)
   const chatActivity = chatOnRail && tuckedAt !== null && revision > tuckedAt

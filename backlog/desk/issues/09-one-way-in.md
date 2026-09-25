@@ -197,3 +197,7 @@ with `fetchViewBundle` rejecting and proves the session's own surface stands.
 
 The other two findings above are unchanged and still belong to DK-05 and to whoever next reconciles
 `RegionView`'s `stage.open` with the desk key.
+
+2026-09-24 — #295's code proof is replayed on current main, including the
+shell's Open board delivery and a no-Desk view's session key. Brian's final
+acceptance of the one-way-in behavior remains open.

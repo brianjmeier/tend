@@ -79,11 +79,26 @@ describe("one value, not two", () => {
       tucked: ["board"],
     })
     const written: unknown = JSON.parse(writeArrangement(desk))
-    expect(written).toEqual({ v: 1, opened: ["files", "chat"], sizes: { chat: 3, files: 6 }, tucked: [] })
+    expect(written).toEqual({ v: 2, opened: ["files", "chat"], sizes: { chat: 3, files: 6 }, tucked: [] })
   })
 })
 
 describe("closing the tab and coming back", () => {
+  test("a v1 desk still opens and a v2 desk keeps only a valid tucked-chat baseline", () => {
+    const old = JSON.stringify({ v: 1, opened: ["files", "chat"], sizes: { files: 6, chat: 3 }, tucked: ["chat"] })
+    expect(restoreArrangement(old, whole).arrangement).toEqual({
+      opened: ["files", "chat"], layout: { sizes: { files: 6, chat: 3 }, tucked: ["chat"] },
+    })
+    const saved: DeskArrangement = {
+      opened: ["files", "chat"],
+      layout: { sizes: { files: 6, chat: 3 }, tucked: ["chat"] },
+      chatTuckedAt: 3,
+    }
+    expect(roundTrip(saved).arrangement).toEqual(saved)
+    expect(roundTrip({ ...saved, chatTuckedAt: -1 }).arrangement.chatTuckedAt).toBeUndefined()
+    expect(roundTrip({ ...FIRST_DESK, chatTuckedAt: 3 }).arrangement.chatTuckedAt).toBeUndefined()
+  })
+
   test("the regions, their order, their sizes, what is tucked and the open file all come back", () => {
     const left: DeskArrangement = {
       opened: ["files", "board", "chat"],
@@ -206,7 +221,7 @@ describe("the file the file region held", () => {
     expect(Object.hasOwn(settleFile(withFile, null), "file")).toBe(false)
   })
 
-  test("nothing about the conversation itself is written down", () => {
+  test("the conversation's transcript and content stay out of desk memory", () => {
     const desk = settleFile(openInArrangement(FIRST_DESK, "files"), "apps/focus.ts")
     const written = JSON.parse(writeArrangement(desk)) as Record<string, unknown>
     expect(Object.keys(written).sort()).toEqual(["file", "opened", "sizes", "tucked", "v"])

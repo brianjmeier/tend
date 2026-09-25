@@ -1,7 +1,7 @@
 # DK-01 — Size and tuck the desk's regions; retire the layout presets
 
 ID: DK-01
-Status: built — evidence below
+Status: ready-for-human
 Type: task
 Priority: unprioritized
 Blocked by: none
@@ -178,3 +178,11 @@ would sit below a whole conversation — with its stubs upright rather than turn
 
 All three regressions were checked against the unfixed source before being trusted: 3 fail there,
 17 pass here.
+
+2026-09-24 — Current-main replay of #295: the opaque desk memory now keeps the
+conversation revision at the moment chat is tucked. A reopened desk compares
+new activity against that saved revision; restoring chat clears it. Version 1
+desk bytes still open with their layout, starting a baseline at that mount
+because their earlier tuck revision was never recorded. The remount test was
+red before this change and passes with version 2 memory. The design check on
+⌘J following the last focused desk remains open for Brian.

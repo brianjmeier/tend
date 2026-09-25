@@ -8,7 +8,7 @@
  * itself.
  */
 
-import "../lib/test-dom"
+import "../../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, renderHook } from "@testing-library/react"
@@ -29,7 +29,7 @@ const chatOnTheRail: DeskArrangement = settleLayout(even, { sizes: even.layout.s
 
 /** The desk as `worker-desk.tsx` mounts it, with the two facts these tests
  *  turn: the conversation's revision, and what the daemon remembered. */
-const stand = ({ revision, remembered, given }: { readonly revision: number; readonly remembered?: string; readonly given?: DeskArrangement }) =>
+const stand = ({ revision, remembered, given, rememberDesk }: { readonly revision: number; readonly remembered?: string; readonly given?: DeskArrangement; readonly rememberDesk?: (bytes: string) => void }) =>
   renderHook(
     (props: { readonly revision: number }) =>
       useDeskStanding({
@@ -39,13 +39,32 @@ const stand = ({ revision, remembered, given }: { readonly revision: number; rea
         openOn: undefined,
         given,
         onArrangement: undefined,
-        rememberDesk: undefined,
+        rememberDesk,
         tablet: false,
       }),
     { initialProps: { revision } },
   )
 
 describe("the tucked conversation's activity dot", () => {
+  test("a chat tucked at revision 3 keeps that baseline while its desk is closed, then clears it when restored", () => {
+    const writes: string[] = []
+    const desk = stand({ revision: 3, remembered: writeArrangement(even), rememberDesk: (bytes) => writes.push(bytes) })
+    act(() => desk.result.current.arrange(tuckRegion(desk.result.current.regions, "chat")))
+    expect(JSON.parse(writes.at(-1)!)?.chatTuckedAt).toBe(3)
+    desk.unmount()
+
+    const reopened = stand({ revision: 5, remembered: writes.at(-1), rememberDesk: (bytes) => writes.push(bytes) })
+    expect(reopened.result.current.standingOf("chat")).toBe("tucked")
+    expect(reopened.result.current.chatActivity).toBe(true)
+    act(() => reopened.result.current.open("chat"))
+    expect(reopened.result.current.chatActivity).toBe(false)
+    expect(JSON.parse(writes.at(-1)!)?.chatTuckedAt).toBeUndefined()
+    reopened.unmount()
+
+    const seen = stand({ revision: 6, remembered: writes.at(-1) })
+    expect(seen.result.current.chatActivity).toBe(false)
+  })
+
   test("it wears the dot only once the revision has moved past the one it was tucked at, and loses it when it comes back", () => {
     const desk = stand({ revision: 3, remembered: writeArrangement(even) })
     expect(desk.result.current.chatActivity).toBe(false)

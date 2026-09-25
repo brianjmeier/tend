@@ -2514,7 +2514,7 @@ describe("a Worker nobody has opened anything in", () => {
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(remembered).toHaveLength(1)
-    expect(JSON.parse(remembered.at(-1)!)).toEqual({ v: 1, opened: ["board", "chat"], sizes: { chat: 3, board: 4 }, tucked: [] })
+    expect(JSON.parse(remembered.at(-1)!)).toEqual({ v: 2, opened: ["board", "chat"], sizes: { chat: 3, board: 4 }, tucked: [] })
 
     /* ⌘P's door opens the file region and the file in one press, and both
        land in the same value: the region and the path it holds. Until then
@@ -2531,7 +2531,7 @@ describe("a Worker nobody has opened anything in", () => {
     await waitFor(() => expect(view.getByRole("region", { name: "Files" })).toBeDefined())
     await waitFor(() =>
       expect(JSON.parse(remembered.at(-1)!)).toEqual({
-        v: 1,
+        v: 2,
         opened: ["files", "board", "chat"],
         sizes: { chat: 3, board: 4, files: 6 },
         tucked: [],
@@ -2554,7 +2554,7 @@ describe("a Worker nobody has opened anything in", () => {
     await waitFor(() => expect(view.getByRole("region", { name: "Files" })).toBeDefined())
     await waitFor(() =>
       expect(JSON.parse(remembered.at(-1)!)).toEqual({
-        v: 1,
+        v: 2,
         opened: ["files", "chat"],
         sizes: { chat: 3, files: 6 },
         tucked: [],

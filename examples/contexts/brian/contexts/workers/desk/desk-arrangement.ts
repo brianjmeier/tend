@@ -26,13 +26,16 @@ import { isRecord } from "../lib/decode"
 
 /** How a desk stands: which regions are on it and in what order, at what
  *  shares, which of them are on the rail, and the file the file region
- *  held. Nothing about the *conversation* is here — the transcript, the
- *  draft and the model are the session's own and stay the session's. */
+ *  held. The one conversation fact kept here is the revision last seen
+ *  when chat was tucked, so its activity dot survives closing the desk.
+ *  The transcript, draft and model stay the session's own. */
 export type DeskArrangement = {
   /** The regions on this desk, in the order they stand in the row. */
   readonly opened: readonly string[]
   /** The row's own value (DK-01). Its keys never leave `opened`. */
   readonly layout: RegionLayout
+  /** Last seen conversation revision while chat is on the rail (DK-01). */
+  readonly chatTuckedAt?: number
   /** The file the file region held, root-relative. The machine and the root
    *  are facts of the session as it stands *now* and are deliberately not
    *  remembered: a Worker whose clone moved should reopen the same path
@@ -80,7 +83,8 @@ export type DeskRestoration = {
  *  region key or a new field must still be able to read what an older build
  *  wrote — and an older build reading a newer blob opens fresh and says so
  *  rather than standing up half a desk it does not understand. */
-const VERSION = 1
+const VERSION = 2
+const isRevision = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
 export const writeArrangement = (arrangement: DeskArrangement): string =>
   JSON.stringify({
@@ -88,6 +92,9 @@ export const writeArrangement = (arrangement: DeskArrangement): string =>
     opened: [...arrangement.opened],
     sizes: { ...arrangement.layout.sizes },
     tucked: [...arrangement.layout.tucked],
+    ...(arrangement.layout.tucked.includes("chat") && isRevision(arrangement.chatTuckedAt)
+      ? { chatTuckedAt: arrangement.chatTuckedAt }
+      : {}),
     ...(arrangement.file === undefined ? {} : { file: arrangement.file }),
   })
 
@@ -166,7 +173,12 @@ export const openInArrangement = (
 export const settleLayout = (
   arrangement: DeskArrangement,
   layout: RegionLayout,
-): DeskArrangement => ({ ...arrangement, layout: pruneLayout(layout, arrangement.opened) })
+): DeskArrangement => {
+  const kept = pruneLayout(layout, arrangement.opened)
+  if (kept.tucked.includes("chat")) return { ...arrangement, layout: kept }
+  const { chatTuckedAt: _seen, ...rest } = arrangement
+  return { ...rest, layout: kept }
+}
 
 /** The file region's file, remembered or forgotten. */
 export const settleFile = (
@@ -200,7 +212,7 @@ export const restoreArrangement = (
   if (remembered === undefined) return { arrangement: FIRST_DESK, dropped: [] }
 
   const parsed = parsedDesk(remembered)
-  if (parsed === null || parsed.v !== VERSION) {
+  if (parsed === null || (parsed.v !== 1 && parsed.v !== VERSION)) {
     return {
       arrangement: FIRST_DESK,
       dropped: ["The desk you left could not be read, so this one opened fresh."],
@@ -247,6 +259,9 @@ export const restoreArrangement = (
     arrangement: {
       opened: standing,
       layout: { sizes, tucked: layout.tucked },
+      ...(layout.tucked.includes("chat") && parsed.v === VERSION && isRevision(parsed.chatTuckedAt)
+        ? { chatTuckedAt: parsed.chatTuckedAt }
+        : {}),
       ...(file === undefined ? {} : { file }),
     },
     dropped,
