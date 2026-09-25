@@ -829,7 +829,7 @@ mod tests {
 
     #[test]
     fn bridge_view_path_mirrors_the_typescript_route_source() {
-        let route_pattern = typescript_string_constant("CONTEXT_VIEW_ROUTE_PATTERN");
+        let route_pattern = typescript_string_constant("STATION_VIEW_ROUTE_PATTERN");
         assert_eq!(
             route_pattern, "^/v1/views/([A-Za-z0-9][A-Za-z0-9_-]{0,79})/([A-Za-z0-9]+)$",
             "is_view_path and packages/protocol/src/context-view-surface.ts disagree about the view route",
