@@ -131,12 +131,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     work and checks that its clone is clean — the PRs action refuses a dirty
     checkout and serves only PRs-owned isolated reviewers, not an authoring
     Worker handed over from Workers — then invokes `actions.prs.claudeCode`
-    for one `/simplify` pass over the PR's changed files. Claude Code edits but
-    cannot commit or push; the reviewer inspects the diff, keeps or discards
-    changes, tests, commits what remains and pushes without force. If the Team
-    subscription's usage limit refuses the CLI call, it skips simplification
-    and continues reviewing — usage credits must be disabled in Team Admin
-    settings so the CLI cannot charge them instead. The review summary tells
+    for one `/simplify` pass over the PR's changed files. The action currently
+    returns `skipped` before starting Claude because Team usage has not been
+    explicitly enabled for this station. When enabled after the active billing
+    route is verified, Claude Code receives file editing tools only, with
+    `.git` writes denied; the reviewer inspects the diff, keeps or discards
+    changes, tests, commits what remains and pushes without force. A Team
+    usage-limit refusal also skips simplification. The review summary tells
     the author which simplifications stayed, were discarded, or were skipped.
     A held review's draft at
     an older head rides back in as `rereviewBrief`. Only its `land: true` at

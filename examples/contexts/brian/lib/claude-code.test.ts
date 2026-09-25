@@ -30,9 +30,11 @@ test("runs Claude Code in write mode in the caller's checkout without the inheri
   expect(argv).toContain("acceptEdits");
   expect(argv[argv.indexOf("--append-system-prompt") + 1]).toContain("calling worker inspects and tests");
   expect(argv[argv.indexOf("--setting-sources") + 1]).toBe("");
-  expect(JSON.parse(argv[argv.indexOf("--settings") + 1]!)).toMatchObject({ permissions: { blockReadsOutsideWorkingDirectories: true }, sandbox: { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem: { denyWrite: ["~/.config/tend"] } } });
+  expect(JSON.parse(argv[argv.indexOf("--settings") + 1]!)).toMatchObject({ permissions: { blockReadsOutsideWorkingDirectories: true }, sandbox: { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem: { denyWrite: ["~/.config/tend", "/workspace/review/.git"] } } });
   expect(argv).toContain("json");
-  expect(argv).toContain("Bash(git push *)");
+  expect(argv[argv.indexOf("--tools") + 1]).toBe("Read,Edit,Write,Glob,Grep");
+  expect(argv).not.toContain("--allowedTools");
+  expect(argv).not.toContain("--disallowedTools");
   expect(argv[argv.indexOf("--mcp-config") + 1]).toBe('{"mcpServers":{}}');
   expect(argv).toContain("--strict-mcp-config");
   expect(options).toMatchObject({ cwd: "/workspace/review", source: "claude-code" });

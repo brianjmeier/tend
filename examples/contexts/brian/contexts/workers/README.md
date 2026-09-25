@@ -201,11 +201,14 @@ Workers is configured through **Customize** first: the copy is the user's
 configuration, and its settings file lives in it.
 
 `claudeCode { prompt }` is an agent-only action over the calling Worker's
-recorded checkout. It runs the locally signed-in Team account (`claude /login`,
+recorded checkout. It currently answers `skipped` before starting Claude;
+Team usage must be explicitly enabled in this station's source after its
+active billing route is verified. When enabled, it runs the locally signed-in
+Team account (`claude /login`,
 not an inherited token) with a small environment, removing Vertex and API
 credential overrides. The child requires Claude Code's filesystem sandbox; if the host
 cannot provide it, the action fails instead of running unsandboxed. It runs in
-write mode but cannot commit or push; the Worker inspects
+write mode with file editing tools only and `.git` writes denied; the Worker inspects
 and owns the resulting changes. A usage-limit refusal answers `skipped` rather
 than failing the Worker's whole task. Disable Team usage credits in Admin settings
 before using this action: the CLI cannot itself prevent overage billing if

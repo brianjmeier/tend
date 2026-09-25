@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { resolve } from "node:path";
 
 import type { ManagedCommandRunner } from "./managed-command";
 
@@ -9,14 +10,6 @@ const WITHOUT_PROVIDER = [
   "ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID",
   "CLAUDECODE",
 ];
-const ALLOWED_COMMANDS = [
-  "Bash(git diff *)", "Bash(git status *)", "Bash(git show *)",
-];
-const DENIED_COMMANDS = [
-  "Bash(git push)", "Bash(git push *)", "Bash(git commit)", "Bash(git commit *)",
-  "Bash(git reset *)", "Bash(git restore *)", "Bash(git clean *)",
-];
-
 export type ClaudeCodeOutcome =
   | { status: "completed"; output: string }
   | { status: "skipped"; reason: string };
@@ -39,13 +32,11 @@ export const runClaudeCode = async (
     "--permission-mode", "acceptEdits", "--setting-sources", "",
     "--settings", JSON.stringify({
       permissions: { blockReadsOutsideWorkingDirectories: true },
-      sandbox: { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem: { denyWrite: ["~/.config/tend"] } },
+      sandbox: { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem: { denyWrite: ["~/.config/tend", resolve(input.cwd, ".git")] } },
     }),
-    "--tools", "Read,Edit,Write,Glob,Grep,Bash,Skill,Agent",
+    "--tools", "Read,Edit,Write,Glob,Grep",
     "--append-system-prompt", "Work only in this checkout. Edit files, but do not run tests, commit, push, or change repository configuration; the calling worker inspects and tests your edits.",
     "--mcp-config", '{"mcpServers":{}}', "--strict-mcp-config",
-    "--allowedTools", ...ALLOWED_COMMANDS,
-    "--disallowedTools", ...DENIED_COMMANDS,
     "--output-format", "json",
   ];
   const result = await runner.run(argv, { cwd: input.cwd, source: "claude-code", timeoutMs: 30 * 60_000, ...(input.signal === undefined ? {} : { signal: input.signal }), ...(input.onReaped === undefined ? {} : { onReaped: input.onReaped }) });

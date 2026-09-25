@@ -14,7 +14,7 @@ export const SELF_REVIEW_LANDING = "Landing here is the pull request marked read
 export const SELF_REVIEW_PREPARATION = [
   "First finish your review work and commit it on this PR's branch; check `git status` and do not proceed until every intended change is committed and the checkout is clean. Do not commit unrelated work.",
   "Before invoking, combine the remote PR files from `gh pr diff <PR number> --name-only --repo <owner/repo>` with the locally committed files from `git diff --name-only origin/<PR head branch> HEAD`; a fresh reviewer clone is shallow, but its own origin/head ref exists. Pass a prompt to `actions.prs.claudeCode` that starts `/simplify` and names the union: one write-mode pass over the PR, not the now-clean working tree.",
-  "Inspect the resulting diff. Decide what to keep and what to discard; test what you keep, commit it, and push the branch without force. If Claude Code reports a usage limit, make no further Claude Code call: inspect any partial edits, discard incomplete ones, and continue the review only after the checkout is clean; hold if you cannot verify what remains.",
+  "Inspect the resulting diff. Decide what to keep and what to discard; test what you keep, commit it, and push the branch without force. If the action reports Team use disabled, make no further Claude Code call and continue the review. If Claude Code reports a usage limit, make no further Claude Code call: inspect any partial edits, discard incomplete ones, and continue the review only after the checkout is clean; hold if you cannot verify what remains.",
   "Review the final pushed head, not the head in the original brief. In the `simplification` field of your `reviewed` report tell the author what changed, what you kept or discarded, or that the pass was skipped for a usage limit. The PRs context delivers that review to the authoring worker.",
 ].join("\n")
 
@@ -99,4 +99,3 @@ export const reviewForAuthor = (pr: PullRequest, report: Review): string => line
   ...report.findings.map((finding) => `- ${finding}`),
   !report.land && "Fix what holds and push a new head; the self-review runs again at it. The review stands on the PR's desk for a person meanwhile.",
 ])
-

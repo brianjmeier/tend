@@ -32,12 +32,12 @@ const wasRevivedSince = (fence: Fence, session: Session): boolean => {
 
 export const createClaudeCodeAction = <Region, Card>(
   roster: Pick<WorkerRoster, "entries">,
-  options: { runnerFor?: (tend: Tend<Region, Card>) => ManagedCommandRunner; requiresClean?: boolean; onlyIsolated?: boolean } = {},
+  options: { runnerFor?: (tend: Tend<Region, Card>) => ManagedCommandRunner; requiresClean?: boolean; onlyIsolated?: boolean; allowTeamUsage?: boolean } = {},
 ) => {
   const state = registry();
   const advance = (sessionId: string): void => { state.generation.set(sessionId, (state.generation.get(sessionId) ?? 0) + 1); };
   const action: ActionSection<Region, Card> = {
-    description: "Run Claude Code in write mode in your recorded checkout. Requires a locally signed-in Team account with usage credits disabled and no higher-priority active provider/profile; a usage-limit response skips the pass but may leave partial edits to inspect. The child cannot commit or push; decide what to keep yourself. No other session's checkout can be named.",
+    description: "Run Claude Code in write mode in your recorded checkout when Team usage has been explicitly enabled. Until the operator verifies the active billing route, this action skips without launching Claude. A usage-limit response also skips but may leave partial edits to inspect. The child has file editing tools only; decide what to keep yourself. No other session's checkout can be named.",
     access: "context",
     input,
     run: async (tend, request: InferActionInput<typeof input>, ctx) => {
@@ -58,6 +58,7 @@ export const createClaudeCodeAction = <Region, Card>(
       }
       if (!session.alive) throw new Error("Revive the calling session before running Claude Code.");
       if (state.active.has(sessionId)) throw new Error("Claude Code is already running for this session.");
+      if (options.allowTeamUsage !== true) return { status: "skipped", reason: "Team Claude use is disabled until its billing route is verified." };
       const cwd = entry.workspace.cwd;
       const controller = new AbortController();
       const reaped: Promise<void>[] = [];

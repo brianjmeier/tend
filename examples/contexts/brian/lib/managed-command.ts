@@ -75,7 +75,7 @@ export const runJson = async (
 	return parsed;
 };
 
-type Defaults = { timeoutMs?: number; githubRequests?: { to: string } };
+type Defaults = { timeoutMs?: number; githubRequests?: { to: string }; spawn?: typeof Bun.spawn };
 
 /** The patience one command gets by default; the budgeted runner escalates
  *  from it on a read that timed out. */
@@ -152,7 +152,7 @@ export const createManagedCommandRunner = (
 			DEFAULT_TIMEOUT_MS,
 		);
 		return tend.manage(() => {
-			const child = Bun.spawn([...argv], {
+			const child = (defaults.spawn ?? Bun.spawn)([...argv], {
 				...(options.cwd === undefined ? {} : { cwd: options.cwd }),
 				...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
 				detached: true,
@@ -161,14 +161,20 @@ export const createManagedCommandRunner = (
 				stderr: "pipe",
 			});
 			const exited = child.exited;
+			const stdout = drain(child.stdout, DEFAULT_MAX_OUTPUT_BYTES);
+			const stderr = drain(child.stderr, DEFAULT_MAX_OUTPUT_BYTES);
 			const completed = Promise.all([
 				exited,
-				drain(child.stdout, DEFAULT_MAX_OUTPUT_BYTES),
-				drain(child.stderr, DEFAULT_MAX_OUTPUT_BYTES),
+				stdout,
+				stderr,
 			]);
-			options.onReaped?.(completed.then(() => undefined));
+			// A failed pipe rejects `completed` early. Joining each member still
+			// matters: teardown must stop and reap the child before its owner
+			// discards the checkout.
+			const reaped = Promise.allSettled([exited, stdout, stderr]).then(() => undefined);
+			options.onReaped?.(reaped);
 			let completionSettled = false;
-			void completed.then(
+			void reaped.then(
 				() => {
 					completionSettled = true;
 				},
@@ -215,9 +221,9 @@ export const createManagedCommandRunner = (
 					options.signal?.removeEventListener("abort", onAbort);
 					if (!completionSettled) {
 						signalGroup("SIGTERM");
-						if (!(await waitsFor(completed, DEFAULT_TERM_GRACE_MS))) signalGroup("SIGKILL");
+						if (!(await waitsFor(reaped, DEFAULT_TERM_GRACE_MS))) signalGroup("SIGKILL");
 					}
-					await completed.catch(() => {});
+					await reaped;
 				},
 			};
 		});

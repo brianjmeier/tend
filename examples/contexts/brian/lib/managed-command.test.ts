@@ -35,3 +35,30 @@ test("the actual child exit remains joinable when managed work settles before te
   } finally { await retire(); }
   await reaped;
 });
+
+test("a failed output pipe still stops and joins the child before its owner settles", async () => {
+  const exited = Promise.withResolvers<number>();
+  let stderr!: ReadableStreamDefaultController<Uint8Array>;
+  let kills = 0;
+  const child = {
+    pid: 99_999_999,
+    exited: exited.promise,
+    stdout: new ReadableStream<Uint8Array>({ start: (controller) => controller.error(new Error("output pipe broke")) }),
+    stderr: new ReadableStream<Uint8Array>({ start: (controller) => { stderr = controller; } }),
+    kill: () => { kills += 1; stderr.close(); exited.resolve(0); return true; },
+  };
+  const host: ManagedCommandHost = {
+    manage: async (start) => {
+      const work = start();
+      try { return await work.result; }
+      finally { await work.teardown(); }
+    },
+  };
+  let reaped: Promise<void> | undefined;
+  const running = createManagedCommandRunner(host, { spawn: (() => child) as unknown as typeof Bun.spawn }).run(["pretend"], {
+    onReaped: (completion) => { void completion.catch(() => undefined); reaped = completion; },
+  });
+  await expect(running).rejects.toThrow("output pipe broke");
+  expect(kills).toBe(1);
+  await expect(reaped).resolves.toBeUndefined();
+});
