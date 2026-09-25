@@ -63,6 +63,7 @@ import type { WireContext, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodePublicationProvision } from "./remote-source-publication-protocol"
 import { gatewayDocumentAt } from "../phone/phone-gateway"
+import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
 
 test("publication deployment binds each active generation and returns the actual retained host receipt", async () => {
   const provisions: unknown[] = [], requests: Record<string, unknown>[] = []
@@ -853,6 +854,50 @@ test("a managed machine gateway releases only its own current client-fence gener
     expect(() => gateway.releaseManagedClient(machine.id, token)).toThrow(/generation/)
     gateway.releaseManagedClient(machine.id, next)
   } finally { await gateway.stop(); await rm(directory, { recursive: true, force: true }) }
+})
+
+test("a home restart refuses managed client deployment while a durable phone activation is pending", async () => {
+  const directory = await mkdtemp("/tmp/tend-pending-phone-admission-")
+  const stateDirectory = join(directory, "state")
+  await mkdir(stateDirectory, { mode: 0o700 })
+  const home = { id: "a".repeat(26), secret: "e".repeat(64) }
+  const machineId = "brian@dev.internal"
+  const calls: string[] = []
+  const runner: SshProcessRunner = { run: async argv => {
+    if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+    calls.push(argv.join(" "))
+    throw new Error("A pending machine must not run a remote command")
+  }, spawn: () => { throw new Error("A pending machine must not spawn SSH") } }
+  try {
+    await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [], home })
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id,
+      mintIdentity: () => ({ id: "b".repeat(26), secret: "f".repeat(64) }) })
+    await ledger.confirmEnrollment(await ledger.ensure(machineId))
+    await ledger.markPhoneActivationPending(machineId)
+    for (let boot = 0; boot < 2; boot += 1) {
+      const gateway = createSshMachineGateway({ runtime, stateDirectory,
+        linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+        linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, `ssh-${boot}`) })
+      try {
+        const machine = await gateway.resolve("dev")
+        await expect(machine.deployDaemon()).rejects.toThrow(/pending phone activation/)
+        await expect(machine.deployDaemon()).rejects.toThrow(/fenced|pending phone activation/)
+        expect(calls).toEqual([])
+      } finally { await gateway.stop() }
+    }
+    /* If the home identity is absent, the standing endpoint directory is
+       still a phone custody obligation; a fresh client cannot assume it is
+       unrelated just because it cannot decode the installation id. */
+    await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [] })
+    const withoutHome = createSshMachineGateway({ runtime, stateDirectory,
+      linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+      linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh-no-home") })
+    try {
+      const machine = await withoutHome.resolve("dev")
+      await expect(machine.deployDaemon()).rejects.toThrow(/pending phone activation/)
+      expect(calls).toEqual([])
+    } finally { await withoutHome.stop() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
 const transferredFiles = [

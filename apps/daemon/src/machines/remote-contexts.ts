@@ -2,6 +2,7 @@
 
 import { Effect } from "effect"
 import { createHash } from "node:crypto"
+import { lstat } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
@@ -69,7 +70,7 @@ import { createHomeGrantCapabilities } from "./home-grant-capabilities"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
 import { machineGrantProjectionOf } from "./machine-device-grants"
 import type { MachineGrantAuthority } from "./machine-grant-authority"
-import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
+import { machineEndpointLedgerPath, openMachineEndpointLedger } from "./machine-endpoint-ledger"
 import { createManagedClientAdmission, type ManagedClientFence } from "./managed-client-admission"
 
 type ShutdownOutcome =
@@ -291,6 +292,26 @@ export const createSshMachineGateway = (options: {
     const token = await owner.getOrCreate(machineId)
     return { token, authority: { version: 1, machineId, installationId: home.id, capabilityDigest: owner.digest(token) } }
   }
+  /** The home can restart after the durable pending mark and lose its
+   * in-memory client fence. Check the standing owner ledger before every
+   * deployment, while the activation-side fence joins a concurrent deploy
+   * before it can publish its marker. */
+  const phoneActivationPending = async (machineId: string): Promise<boolean> => {
+    if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return false
+    const home = (await gatewayDocumentAt(options.stateDirectory).load()).home
+    if (home === undefined) {
+      /* A missing home identity cannot identify which installation owns a
+       * standing endpoint directory. Treat any such directory as pending
+       * custody until a trusted recovery restores the authority. */
+      try { await lstat(dirname(machineEndpointLedgerPath(options.stateDirectory))); return true }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+        throw error
+      }
+    }
+    const ledger = await openMachineEndpointLedger({ stateDirectory: options.stateDirectory, installationId: home.id })
+    return ledger.entries().some(entry => entry.machineId === machineId && entry.phoneActivationPending === true)
+  }
   function stopProvisioners() {
     if (provisionerStops !== undefined) return provisionerStops
     const completion = Promise.withResolvers<ShutdownOutcome[]>()
@@ -385,6 +406,20 @@ export const createSshMachineGateway = (options: {
       label: host,
       skew: () => skew,
       deployDaemon: async () => {
+        let pending: boolean
+        try { pending = await phoneActivationPending(connection.id) }
+        catch (error) {
+          client = undefined
+          grantSync = undefined
+          await admission.fence()
+          throw error
+        }
+        if (pending) {
+          client = undefined
+          grantSync = undefined
+          await admission.fence()
+          throw new Error("The managed machine has a pending phone activation.")
+        }
         let channel: Awaited<ReturnType<typeof provisioner.deploy>>
         try {
           channel = await admission.runForward(() => provisioner.deploy())
