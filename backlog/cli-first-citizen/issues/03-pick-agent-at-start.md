@@ -1,10 +1,10 @@
 # AG-03 — Pick the agent program when a session starts
 
 ID: AG-03
-Status: in-review (current-main replay after AG-04)
+Status: done
 Type: feature
 Created: 2026-09-23
-Blocked by: AG-01 (lands through #307, the linear copy of #282)
+Blocked by: none
 Spec: [Feature context](../spec.md)
 Difficulty: M
 Effort: high
@@ -94,3 +94,9 @@ on the chosen program. Brian decided this on 2026-09-23 (decisions.md).
   every desktop frame now shows the reviewed picker. The local CI record
   there (`local-ci.txt`) is at the same head: every job run alone, every
   failure a known sandbox one, shown on the base or passing alone.
+- 2026-09-25 — [#384](https://github.com/brianjmeier/tend/pull/384) merged
+  the current-main replay after AG-04. Review added a queue for overlapping
+  New-session submissions so each carries its own chosen program; queued
+  work retires on unmount and stale settlement cannot reopen the intake.
+  The separate phone gateway port question above is not a requirement of
+  this picker ticket.

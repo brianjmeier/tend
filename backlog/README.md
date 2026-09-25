@@ -86,6 +86,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-09 — A refused stream object says why, instead of reading as a dead socket](core-stability/issues/09-stream-refusal-carries-its-reason.md) | bug | ready-for-agent |
 | [CS-10 — Every Worker that was running is working again after a reset](core-stability/issues/10-work-resumes-after-reset.md) | feature | needs-triage |
 | [CS-16 — A hosted context's first transfer after a source change is refused without a reason](core-stability/issues/16-hosted-transfer-refused-once-per-change.md) | bug | needs-triage |
+| [CS-22 — No test races its result against a short real sleep](core-stability/issues/22-tests-race-short-real-sleeps.md) | bug | done |
 
 ## Launch decoupling
 
@@ -122,7 +123,7 @@ as code, from the 2026-09-10 SDK audit.
 | [SDK-05 — Names are authored text: delete the join-key parser and the personal examples](sdk-generality/issues/05-names-are-text.md) | task | ready-for-agent |
 | [SDK-06 — A durable per-context store](sdk-generality/issues/06-context-store.md) | task | ready-for-agent |
 | [SDK-07 — A validate read for context source](sdk-generality/issues/07-validate-read.md) | task | ready-for-agent |
-| [SDK-08 — A durable request from one context to another](sdk-generality/issues/08-inter-context-requests.md) | task | needs-triage |
+| [SDK-08 — A durable request from one context to another](sdk-generality/issues/08-inter-context-requests.md) | task | done |
 | [SDK-09 — Board-authoring verbs in the kit](sdk-generality/issues/09-board-authoring-verbs.md) | task | needs-triage |
 | [SDK-14 — Clean up the records a provider keeps after Tend is done with them](sdk-generality/issues/14-provider-record-cleanup.md) | task | needs-triage (deferred; PR #282) |
 
@@ -249,6 +250,8 @@ tools and author guidance for humans and the Context Builder agent.
 | --- | --- | --- |
 | [AG-01 — Support a first agent program beyond Pi](cli-first-citizen/issues/01-first-non-pi-agent.md) | task | in-progress — PR #282 |
 | [AG-02 — Run the Workers station on any program the menu offers](cli-first-citizen/issues/02-workers-on-any-program.md) | task | done |
+| [AG-03 — Pick the agent program when a session starts](cli-first-citizen/issues/03-pick-agent-at-start.md) | feature | done |
+| [AG-04 — A revive refusal names the real cause](cli-first-citizen/issues/04-revive-refusal-names-the-real-cause.md) | bug | done |
 
 ## Session sheets
 
@@ -360,6 +363,7 @@ Inbox holds human attention and replies; Mail is agent-to-agent coordination.
 | [UX-09 — Recover visibly from a failed context view](ui-ux-audit-2026-09-04/issues/09-context-view-recovery.md) | task | ready-for-agent |
 | [UX-10 — Make the wind-blown leaf Tend's shared loader](ui-ux-audit-2026-09-04/issues/10-leaf-loader.md) | task | ready-for-agent (paused by Brian 2026-09-14) |
 | [UX-11 — Capture reusable Blender workflow learnings](ui-ux-audit-2026-09-04/issues/11-blender-workflow-learnings.md) | task | ready-for-agent (later) |
+| [UX-19 — A refusal toast wraps to the screen](ui-ux-audit-2026-09-04/issues/19-refusal-toast-wraps.md) | bug | done |
 
 ## Performance
 

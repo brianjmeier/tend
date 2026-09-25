@@ -46,6 +46,7 @@ visual fidelity; Codex reviews code, integration and behavior. The artifacts own
 visual detail, subject to Brian's confirmed product decisions.
 
 - [UX-09 — Recover visibly from a failed context view](issues/09-context-view-recovery.md)
+- [UX-19 — A refusal toast wraps to the screen](issues/19-refusal-toast-wraps.md)
 
 ## Shared loader and motion
 
