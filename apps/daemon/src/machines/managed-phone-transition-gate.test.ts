@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { createManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
+import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionTurn } from "./managed-phone-transition-gate"
 
 test("activation and recovery on one machine take turns while another machine progresses", async () => {
   const runtime = createDaemonRuntime()
@@ -34,5 +34,20 @@ test("a refused activation releases the same-machine recovery turn", async () =>
     const recovery = gate.run("brian@dev.internal", async () => "recovered")
     await expect(activation).rejects.toThrow("activation refused")
     expect(await recovery).toBe("recovered")
+  } finally { await runtime.dispose() }
+})
+
+test("only the live turn can authorize same-machine recovery; forged, foreign and reused turns refuse", async () => {
+  const runtime = createDaemonRuntime()
+  const gate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
+  let retired: unknown
+  try {
+    await gate.run("brian@dev.internal", async turn => {
+      gate.assertHeld(turn, "brian@dev.internal")
+      retired = turn
+      expect(() => gate.assertHeld(turn, "brian@other.internal")).toThrow(/transition turn/)
+      expect(() => gate.assertHeld({ machineId: "brian@dev.internal" } as ManagedPhoneTransitionTurn, "brian@dev.internal")).toThrow(/transition turn/)
+    })
+    expect(() => gate.assertHeld(retired as ManagedPhoneTransitionTurn, "brian@dev.internal")).toThrow(/transition turn/)
   } finally { await runtime.dispose() }
 })
