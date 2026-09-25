@@ -325,7 +325,7 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
     const grants = value.grantConvergence
     if (!isRecord(grants)) refuse("grantConvergence must be an object")
     expectKeys(grants, ["revision", "machines"], "grantConvergence")
-    if (!Number.isSafeInteger(grants.revision) || (grants.revision as number) < 0 || !Array.isArray(grants.machines) || grants.machines.length > 32) refuse("grantConvergence is invalid")
+    if (!Number.isSafeInteger(grants.revision) || (grants.revision as number) < 0 || !Array.isArray(grants.machines) || grants.machines.length > 1024) refuse("grantConvergence is invalid")
     const machines = grants.machines.map((item: unknown, index: number): { machineId: string; state: "pending" | "confirmed" } => {
       if (!isRecord(item)) return refuse(`grantConvergence.machines[${index}] must be an object`)
       expectKeys(item, ["machineId", "state"], `grantConvergence.machines[${index}]`)

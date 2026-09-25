@@ -66,6 +66,7 @@ import { createHomeGrantCapabilities } from "./home-grant-capabilities"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
 import { machineGrantProjectionOf } from "./machine-device-grants"
 import type { MachineGrantAuthority } from "./machine-grant-authority"
+import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -209,19 +210,28 @@ export const createSshMachineGateway = (options: {
   let grantCapabilities: Promise<Awaited<ReturnType<typeof createHomeGrantCapabilities>>> | undefined
   let grantStore: Awaited<ReturnType<typeof createHomeGrantCapabilities>> | undefined
   let grantInstallationId: string | undefined
+  let enrolledAtBoot: readonly string[] = []
+  let enrolledRead: Promise<readonly string[]> | undefined
   const prepare = async (installationId: string): Promise<void> => {
     if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return
     if (grantInstallationId !== undefined && grantInstallationId !== installationId) throw new Error("The home grant installation changed.")
     grantInstallationId = installationId
     grantCapabilities ??= createHomeGrantCapabilities({ scope, stateDirectory: options.stateDirectory, installationId })
     grantStore = await grantCapabilities
+    /* A previously enrolled endpoint may predate this grant capability
+     * ledger. Its old verifier is still a revoke obligation, even when no
+     * managed channel can currently contact it. */
+    enrolledRead ??= openMachineEndpointLedger({ stateDirectory: options.stateDirectory, installationId })
+      .then(endpoints => endpoints.entries().filter(entry => entry.enrolled).map(entry => entry.machineId))
+    enrolledAtBoot = await enrolledRead
   }
   const grantStatus = (home: GatewayDocument): NonNullable<ReturnType<PhoneGrantConvergence["status"]>> => {
     if (home.home === undefined || grantInstallationId !== home.home.id || grantStore === undefined) {
       throw new Error("The home grant ledger is not ready.")
     }
+    const machineIds = [...new Set([...grantStore.machineIds(), ...enrolledAtBoot])].sort()
     return { revision: home.grantRevision ?? 0,
-      machines: grantStore.machineIds().map(machineId => ({ machineId,
+      machines: machineIds.map(machineId => ({ machineId,
         state: grantStore!.pendingFor(machineGrantProjectionOf(home, machineId, grantInstallationId!)) ? "pending" as const : "confirmed" as const,
       })),
     }
