@@ -6338,8 +6338,12 @@ export default defineContext({
     expect(world.contextOf("wf-build")?.pendingVersion).toBeNull()
     expect(world.contextOf("wf-build")?.conditions).toEqual([])
     expect(contextsOf(world.writer).filter(context => context.id === "wf-build")).toHaveLength(1)
+  })
 
-    /* A broken edit keeps the running version behind reload-failing. */
+  test("a broken edit keeps the running owned version behind reload-failing", async () => {
+    const world = await openOwnerWorld()
+    const directory = await writeTree("wf-build", "two")
+    await world.activate(directory, "wf-build")
     await writeFile(join(directory, "tend.context.ts"), nodeSource("wf-build", "three", loopSource))
     await expect(world.activate(directory, "wf-build")).rejects.toThrow("a session-owned context declares no loop")
     expect(await world.host.invokeAction("wf-build", "ping", {})).toEqual({ mark: "two" })
