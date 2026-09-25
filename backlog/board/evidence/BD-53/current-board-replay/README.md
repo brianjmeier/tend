@@ -35,5 +35,10 @@ daemon artifact. This replay changes no packaging.
 The dark Venn set labels pass the measured AA text gate. A follow-up
 Chromium test measures its actual outline stroke against the rendered dark
 paper and requires the 3:1 nontext contrast ratio; the generic SVG paint
-pass now brings the outlines above that threshold. The daemon size ruling
-and fresh real-adapter try-it remain open.
+pass now brings the outlines above that threshold. Brian accepted the measured
+1.652% Linux daemon growth on 2026-09-25 as a documented exception to the
+original 1% criterion, retaining the embedded phone assets for same-origin,
+Mac-off use. The daemon source bundle remains below its separate 8 MiB cap.
+The [local real-agent try-it](../local-gemma-try-it/README.md) is complete:
+Pi with an installed Ollama model called `boardMermaid`, read the source back,
+and the production Chromium canvas drew that source.

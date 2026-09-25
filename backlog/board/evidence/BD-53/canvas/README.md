@@ -73,3 +73,9 @@ The desktop and phone builds cut Mermaid (and its parser) into a chunk of its ow
 The whole growth is the phone app embedded in the daemon: its `dist/` goes from 3.21 MB to 8.38 MB, brotli-compressed and base64-encoded into the bundle (about 1.4 MB). Nothing else in the daemon changed: `mermaid-types.gate.ts` proves the daemon's own code holds none of Mermaid, and `check-deps` refuses an import of `mermaid` or `@mermaid-js/*` anywhere but the renderer's door.
 
 **The ticket's Lazy-loading criterion — "the daemon bundle's size is unchanged, within 1 %" — is not met, and this branch does not change it.** The ticket's own outcome has the daemon serve the phone's Mermaid chunks ("the daemon serves them like the rest of the page"), and the phone page the daemon serves is the `dist/` embedded in its bundle, so the criterion and the outcome cannot both hold while a phone draws diagrams from the daemon. The bound that stands in code, 8 MiB on the Linux daemon bundle, holds with 1,065,189 B to spare, and no limit was loosened. Meeting the 1 % line is a ruling, not a build change: either the criterion is amended to the 8 MiB bound plus "the daemon's own code holds none of Mermaid" (which the gate proves), or the phone fetches Mermaid from somewhere other than the daemon, a design the ticket does not have. **Open for Brian.**
+
+2026-09-25 follow-up: Brian accepted the measured size exception and retained
+the embedded phone assets. The final combined board replay measures 1.652%
+growth (87,537,120 → 88,983,008 B); see
+[current-board-replay](../current-board-replay/README.md). The figures above
+remain the historical measurement for this earlier branch.
