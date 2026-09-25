@@ -6,7 +6,7 @@ import { local, ssh, type ActionProps, type StationConfig, type Tend } from "ten
 import { zellij } from "tend/terminals";
 
 import { readDraft } from "../replacement/context-replacement";
-import { agentInShell } from "../lib/shell-agent";
+import { agentInShell, LITELLM_MODEL_DISCOVERY_SHA256 } from "../lib/shell-agent";
 import { requestTestKit } from "tend/testing";
 import { NODE_STEER_REFUSAL, nodeMachineSource, nodeTreeFiles, type NodeFile } from "./workflow-node";
 import { nodeContextId, workflowRecords, type WorkflowRecord } from "./workflow-record";
@@ -23,6 +23,7 @@ const resolvable = (text: string): string => text.replace(/from "tend"/g, `from 
 
 const owner = "sess-owner";
 const machine = local({ terminal: zellij(), agent: agentInShell("nix develop --command") });
+const prepared = { "litellm-models.js": `/prepared/${LITELLM_MODEL_DISCOVERY_SHA256}-litellm-models.js` };
 const nodeFile = (id: string, over: Partial<NodeFile>, root: string): NodeFile => ({
 	id,
 	contextId: nodeContextId(owner, id),
@@ -86,6 +87,8 @@ test("a node tree passes the draft fence, declares the Worker's machine and agen
 	const machineSource = readFileSync(join(directory, "lib/node-machine.ts"), "utf8");
 	expect(machineSource).toContain('id: "pi"');
 	expect(machineSource).toContain("transport: piTransport()");
+	expect(machineSource).toContain(LITELLM_MODEL_DISCOVERY_SHA256);
+	expect(machineSource).toContain("files: FILES");
 	expect(machineSource).toContain("local({ terminal: TERMINAL, agent: agent() })");
 	expect(nodeMachineSource(ssh({ host: "dev-example", terminal: zellij(), agent: agentInShell("nix develop --command") }))).toContain('ssh({ host: "dev-example", terminal: TERMINAL, agent: agent() })');
 	expect(() => nodeMachineSource(local({ terminal: zellij() }))).toThrow("declares none");
@@ -115,10 +118,12 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	expect(config.title).toBe("Research");
 	expect(config.machine.transport).toBe("local");
 	expect(config.machine.agent?.id).toBe("pi");
-	const launch = { stateDir: "/tmp/state" };
+	expect(config.machine.agent?.files).toEqual(machine.agent?.files);
+	const launch = { stateDir: "/tmp/state", files: prepared };
 	expect(config.machine.agent?.command(launch).args).toEqual(agentInShell("nix develop --command").command(launch).args);
-	const resumed = { stateDir: "/tmp/state", resume: { sessionFile: "/elsewhere/session-fork-7.jsonl" } };
+	const resumed = { stateDir: "/tmp/state", files: prepared, resume: { sessionFile: "/elsewhere/session-fork-7.jsonl" } };
 	expect(config.machine.agent?.command(resumed).args).toEqual(agentInShell("nix develop --command").command(resumed).args);
+	expect(() => config.machine.agent?.command({ stateDir: "/tmp/state", files: { "litellm-models.js": "/prepared/old-litellm-models.js" } })).toThrow(/outdated|prepared/);
 	expect(Object.keys(config.actions ?? {}).sort()).toEqual(["hand", "leave", "next", "report"]);
 	expect(config.loop).toBeUndefined();
 

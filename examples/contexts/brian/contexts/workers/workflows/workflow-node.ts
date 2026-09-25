@@ -6,6 +6,7 @@
 // bundler has no text loader, so the copies live here as source strings, the
 // way GCLOUD_AUTH_EXTENSION_SOURCE does. No backticks or dollar-braces inside
 // the strings: they are template literals.
+import { createHash } from "node:crypto";
 import type { MachineDeclaration } from "tend";
 
 import { DELIVERIES, DELIVERY_DESCRIPTION, DELIVERY_REFUSAL, type Delivery } from "../messaging/message-delivery";
@@ -451,7 +452,13 @@ export const nodeMachineSource = (machine: MachineDeclaration): string => {
 	if (terminal === undefined) throw new Error(`The node kit declares zellij or tmux terminals; this machine's is "${machine.terminal.id}".`);
 	const agent = machine.agent;
 	if (agent === undefined) throw new Error("A node needs the Worker's agent program; this machine declares none.");
-	const command = agent.command({ stateDir: STATE_DIR, resume: { sessionFile: SESSION_FILE } });
+	/* A node is another context, so Tend prepares its own immutable copy of
+	   each authored program file. Capture the command with hash-shaped stand-ins
+	   and substitute only the node's verified prepared paths at launch. */
+	const files = agent.files ?? {};
+	const prepared = Object.fromEntries(Object.entries(files).map(([name, source]) =>
+		[name, `/__tend_node_prepared__/${createHash("sha256").update(source).digest("hex")}-${name}`]));
+	const command = agent.command({ stateDir: STATE_DIR, resume: { sessionFile: SESSION_FILE }, files: prepared });
 	const declaration = machine.transport === "local" ? "local({ terminal: TERMINAL, agent: agent() })" : `ssh({ host: ${JSON.stringify(machine.host)}, terminal: TERMINAL, agent: agent() })`;
 	return [
 		`import { basename } from "node:path";`,
@@ -461,18 +468,30 @@ export const nodeMachineSource = (machine: MachineDeclaration): string => {
 		"",
 		`const STATE_DIR = ${JSON.stringify(STATE_DIR)};`,
 		`const SESSION_FILE = ${JSON.stringify(SESSION_FILE)};`,
+		`const FILES = ${JSON.stringify(files)};`,
+		`const PREPARED = ${JSON.stringify(prepared)};`,
 		`const COMMAND = ${JSON.stringify({ executable: command.executable, args: command.args, ...(command.env === undefined ? {} : { env: command.env }) })};`,
-		"const fill = (value: string, stateDir: string, name: string): string => value.split(STATE_DIR).join(stateDir).split(SESSION_FILE).join(name);",
+		"const fill = (value: string, stateDir: string, name: string, paths: Readonly<Record<string, string>>): string => {",
+		"	let filled = value.split(STATE_DIR).join(stateDir).split(SESSION_FILE).join(name);",
+		"	for (const [placeholder, path] of Object.entries(paths)) filled = filled.split(placeholder).join(path);",
+		"	return filled;",
+		"};",
 		"",
 		"const agent = (): AgentProgram => ({",
 		`	id: ${JSON.stringify(agent.id)},`,
 		"	transport: piTransport(),",
-		"	command: ({ stateDir, resume }: AgentLaunchInput) => {",
+		"	files: FILES,",
+		"	command: ({ stateDir, resume, files }: AgentLaunchInput) => {",
 		"		const name = basename(piSessionFileOf(stateDir, resume));",
+		"		const paths = Object.fromEntries(Object.entries(PREPARED).map(([file, placeholder]) => {",
+		"			const path = files?.[file];",
+		"			if (path === undefined || basename(path) !== basename(placeholder)) throw new Error(`The node's prepared program file \"${file}\" is outdated.`);",
+		"			return [placeholder, path];",
+		"		}));",
 		"		return {",
-		"			executable: fill(COMMAND.executable, stateDir, name),",
-		"			args: COMMAND.args.map((arg) => fill(arg, stateDir, name)),",
-		'			...("env" in COMMAND && COMMAND.env !== undefined ? { env: Object.fromEntries(Object.entries(COMMAND.env).map(([key, value]) => [key, fill(value, stateDir, name)])) } : {}),',
+		"			executable: fill(COMMAND.executable, stateDir, name, paths),",
+		"			args: COMMAND.args.map((arg) => fill(arg, stateDir, name, paths)),",
+		'			...("env" in COMMAND && COMMAND.env !== undefined ? { env: Object.fromEntries(Object.entries(COMMAND.env).map(([key, value]) => [key, fill(value, stateDir, name, paths)])) } : {}),',
 		"		};",
 		"	},",
 		"});",
