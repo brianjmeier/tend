@@ -64,3 +64,19 @@ test("a mismatched ACK or status never claims a revoke converged", async () => {
   })
   expect(await sync.synchronize()).toEqual({ state: "pending", revision: 2 })
 })
+
+test("convergence waits for the home to durably record the exact ACK", async () => {
+  const recorded: number[] = []
+  const sync = createHomeMachineGrantSync({
+    projection: async () => projection(5),
+    send: async value => ack(value),
+    status: async () => ack(projection(0)),
+    onConverged: async (value, receipt) => {
+      expect(receipt.digest).toBe(machineGrantDigest(value))
+      recorded.push(value.revision)
+      throw new Error("home ACK ledger write uncertain")
+    },
+  })
+  expect(await sync.synchronize()).toEqual({ state: "pending", revision: 5 })
+  expect(recorded).toEqual([5])
+})

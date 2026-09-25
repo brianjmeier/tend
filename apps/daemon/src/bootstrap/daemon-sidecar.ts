@@ -379,29 +379,32 @@ const boot = bootDaemonWithRollback({
     const publicationStateDirectory = await realpath(stateDirectory)
     const publicationAuthority = await openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId })
     const publicationOrigin = machineId === "local" ? undefined : await openSourcePublicationOrigin({ runtime, stateDirectory: publicationStateDirectory, machineId, authority: publicationAuthority })
-    const remoteContexts =
+    const machineGateway =
       machineId === "local" &&
       linuxRuntimePath !== undefined &&
       linuxDaemonBundlePath !== undefined &&
       linuxArtifactDescriptorPath !== undefined &&
       mergedSnapshots !== undefined
-        ? createRemoteContextCoordinator({
-            runtime,
-            gateway: createSshMachineGateway({
+        ? createSshMachineGateway({
               runtime,
               linuxRuntimePath,
               linuxDaemonBundlePath,
               linuxArtifactDescriptorPath,
               stateDirectory,
               heartbeat,
-            }),
+            })
+        : undefined
+    const remoteContexts = machineGateway === undefined || mergedSnapshots === undefined
+        ? undefined
+        : createRemoteContextCoordinator({
+            runtime,
+            gateway: machineGateway,
             merger: mergedSnapshots,
             stateDirectory,
             issuePublication: publicationAuthority.issue,
             collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
             onLinkUp: () => publicationRelay?.rearm(),
           })
-        : undefined
     if (remoteContexts !== undefined) {
       runtime.own(() => remoteContexts.stop())
     }
@@ -540,6 +543,7 @@ const boot = bootDaemonWithRollback({
                 }),
               })
             } }),
+            ...(machineId !== "local" || machineGateway === undefined ? {} : { grantConvergence: machineGateway }),
           })
         : undefined
 

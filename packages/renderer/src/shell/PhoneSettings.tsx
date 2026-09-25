@@ -235,6 +235,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
   /* While the gateway is on, the same read every few seconds: the link
      comes up, a phone that just paired appears, a spent code leaves. */
   const enabled = status?.enabled === true
+  const pendingGrants = status?.grantConvergence?.machines.filter(machine => machine.state === "pending") ?? []
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
@@ -366,6 +367,18 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           ))}
         </ul>
       ) : null}
+      {status?.grantConvergence !== undefined && status.grantConvergence.machines.length > 0 && status.grantConvergence.revision > 0 ? (
+        <div className="grid gap-1 font-mono text-fact text-muted" data-grant-convergence={pendingGrants.length > 0 ? "pending" : "confirmed"}>
+          <p className="m-0">{pendingGrants.length > 0
+            ? "Phone grants are pending on some machines. An offline machine may still accept an earlier phone grant until it confirms this change."
+            : "Phone grants are confirmed on all enrolled machines."}</p>
+          <ul className="m-0 list-none p-0" aria-label="Machine phone grants">
+            {status.grantConvergence.machines.map(machine => (
+              <li key={machine.machineId}>{machine.machineId} · {machine.state}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {status === null || status.away === null ? null : (
         <label className="grid gap-1">
           <span className="font-mono text-fact text-muted">Relay</span>
@@ -415,7 +428,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           }}
           onCancel={() => setRevoking(null)}
         >
-          The device loses its credential; pair it again with a new code.
+          The device is removed here first. An offline machine may retain its old grant until it reconnects and confirms the removal. Pair it again by scanning a new QR.
         </Confirm>
       )}
     </section>

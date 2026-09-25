@@ -135,6 +135,15 @@ export type GatewayDocument = {
   readonly relayUrl?: string
 }
 
+/** The home owns the grant revision; managed machines own their durable
+ * receipt. This port lets the gateway report the latter without making a
+ * network operation part of its synchronous status read. */
+export type PhoneGrantConvergence = {
+  prepare(installationId: string): Promise<void>
+  status(document: GatewayDocument): NonNullable<GatewayStatus["grantConvergence"]>
+  changed(): void
+}
+
 /** A relay URL a person may set: a WebSocket URL, nothing else. */
 export const decodeRelayUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined
@@ -644,6 +653,8 @@ export const createPhoneGateway = async (options: {
   /** The home-authored routes and seals of enrolled machines. A machine door
    *  and a secret-holding device receive none of this catalog. */
   machineLines?: () => Promise<readonly MachineLine[]>
+  /** Home-only grant convergence over the private managed machine channel. */
+  grantConvergence?: PhoneGrantConvergence
   listen?: ArmListen
   now?: () => number
   random?: RandomSource
@@ -723,6 +734,9 @@ export const createPhoneGateway = async (options: {
     // The relay credential authenticates its carrier and never supplies this key.
     document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
     await bootAwait(options.document.save(document))
+  }
+  if (document.home !== undefined && options.grantConvergence !== undefined) {
+    await bootAwait(options.grantConvergence.prepare(document.home.id))
   }
   let sealKey = document.seal
   let fingerprint =
@@ -828,6 +842,8 @@ export const createPhoneGateway = async (options: {
         ...device,
         connected: sessions.connected(device.id),
       })),
+      ...(document.home === undefined || options.grantConvergence === undefined ? {} :
+        { grantConvergence: options.grantConvergence.status(document) }),
       code:
         live === null || !reachableCode ? null : { ...live, url: codeUrl },
       fingerprint,
@@ -979,6 +995,7 @@ export const createPhoneGateway = async (options: {
       pairedAt: new Date(now()).toISOString(),
     }
     await persist((current) => ({ ...current, devices: [...current.devices, device], grantRevision: nextGrantRevision(current) }))
+    options.grantConvergence?.changed()
     return { kind: "paired", deviceId: device.id, ...(token === undefined ? {} : { token }) }
   }
 
@@ -1497,13 +1514,14 @@ export const createPhoneGateway = async (options: {
       if (!document.devices.some((device) => device.id === deviceId)) {
         throw new Error("No paired phone carries that id.")
       }
+      /* The home grant is the authority. A failed or uncertain save cannot
+       *  return a successful revoke or invite a machine to claim the new set. */
+      await persist((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId), grantRevision: nextGrantRevision(current) }))
       lastSeenWritten.delete(deviceId)
       sessions.endAllOf(deviceId)
       const retiring = [...deviceAnswers.values()].filter(answer => answer.deviceId === deviceId).map(answer => answer.close())
-      const outcomes = await Promise.allSettled([
-        ...retiring,
-        persist((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId), grantRevision: nextGrantRevision(current) })),
-      ])
+      options.grantConvergence?.changed()
+      const outcomes = await Promise.allSettled(retiring)
       const errors = outcomes.flatMap(outcome => outcome.status === "rejected" ? [outcome.reason] : [])
       if (errors.length > 0) throw new AggregateError(errors, "Phone revocation did not finish cleanly.")
       return status()
@@ -1544,6 +1562,7 @@ export const createPhoneGateway = async (options: {
           lastSeenWritten.delete(device.id)
         }
         await persist((current) => ({ ...current, seal: fresh, devices: [], grantRevision: nextGrantRevision(current) }))
+        options.grantConvergence?.changed()
         sealKey = fresh
         fingerprint = await sealFingerprint(crypto.subtle, fresh.publicJwk)
         await closeCarriedDoors()

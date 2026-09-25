@@ -59,6 +59,15 @@ describe("the gateway's wire shapes", () => {
     expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, connection: { kind: "asleep" } } })).toThrow("connection.kind")
   })
 
+  test("grant convergence preserves each enrolled machine's pending or confirmed state", () => {
+    const withGrants: GatewayStatus = { ...status, grantConvergence: { revision: 8, machines: [
+      { machineId: "a@dev.internal", state: "pending" }, { machineId: "b@dev.internal", state: "confirmed" },
+    ] } }
+    expect(decodeGatewayStatus(withGrants)).toEqual(withGrants)
+    expect(() => decodeGatewayStatus({ ...withGrants, grantConvergence: { revision: 8, machines: [{ machineId: "a", state: "done" }] } })).toThrow("grantConvergence.machines[0]")
+    expect(() => decodeGatewayStatus({ ...withGrants, grantConvergence: { revision: 8, machines: [{ machineId: "a", state: "pending" }, { machineId: "a", state: "confirmed" }] } })).toThrow("repeats a machine")
+  })
+
   test("a drifted status refuses by name", () => {
     expect(() => decodeGatewayStatus({ ...status, extra: 1 })).toThrow('unknown key "extra"')
     expect(() => decodeGatewayStatus({ ...status, lines: [{ kind: "carrier-pigeon", url: "x" }] })).toThrow("lines[0].kind")

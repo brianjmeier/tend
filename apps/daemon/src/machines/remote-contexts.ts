@@ -61,7 +61,7 @@ export type {
 import { report as defaultReport } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
-import { gatewayDocumentAt } from "../phone/phone-gateway"
+import { gatewayDocumentAt, type GatewayDocument, type PhoneGrantConvergence } from "../phone/phone-gateway"
 import { createHomeGrantCapabilities } from "./home-grant-capabilities"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
 import { machineGrantProjectionOf } from "./machine-device-grants"
@@ -177,7 +177,7 @@ export const createSshMachineGateway = (options: {
    *  machine's downgrade choice (CS-04). Without it no downgrade can be
    *  chosen and the skew sentence says so. */
   readonly stateDirectory?: string
-}): RemoteMachineGateway => {
+}): RemoteMachineGateway & PhoneGrantConvergence => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
   )
@@ -198,6 +198,7 @@ export const createSshMachineGateway = (options: {
     {
       readonly handle: RemoteMachineHandle
       readonly provisioner: RemoteDaemonProvisioner
+      readonly grantSync: () => ReturnType<typeof createHomeMachineGrantSync> | undefined
     }
   >()
   let stopped = false
@@ -206,12 +207,40 @@ export const createSshMachineGateway = (options: {
   const resolutions = scope.child()
   let provisionerStops: Promise<ShutdownOutcome[]> | undefined
   let grantCapabilities: Promise<Awaited<ReturnType<typeof createHomeGrantCapabilities>>> | undefined
+  let grantStore: Awaited<ReturnType<typeof createHomeGrantCapabilities>> | undefined
+  let grantInstallationId: string | undefined
+  const prepare = async (installationId: string): Promise<void> => {
+    if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return
+    if (grantInstallationId !== undefined && grantInstallationId !== installationId) throw new Error("The home grant installation changed.")
+    grantInstallationId = installationId
+    grantCapabilities ??= createHomeGrantCapabilities({ scope, stateDirectory: options.stateDirectory, installationId })
+    grantStore = await grantCapabilities
+  }
+  const grantStatus = (home: GatewayDocument): NonNullable<ReturnType<PhoneGrantConvergence["status"]>> => {
+    if (home.home === undefined || grantInstallationId !== home.home.id || grantStore === undefined) {
+      throw new Error("The home grant ledger is not ready.")
+    }
+    return { revision: home.grantRevision ?? 0,
+      machines: grantStore.machineIds().map(machineId => ({ machineId,
+        state: grantStore!.pendingFor(machineGrantProjectionOf(home, machineId, grantInstallationId!)) ? "pending" as const : "confirmed" as const,
+      })),
+    }
+  }
+  const changed = (): void => {
+    for (const { grantSync } of machines.values()) {
+      const sync = grantSync()
+      if (sync === undefined) continue
+      void sync.synchronize().then(outcome => {
+        if (outcome.state === "pending") defaultReport(`[tend] device grants remain pending at revision ${outcome.revision}.`)
+      }).catch(error => defaultReport("[tend] device grants could not be reconciled:", error))
+    }
+  }
   const grantAuthorityFor = async (machineId: string): Promise<{ authority: MachineGrantAuthority; token: string } | undefined> => {
     if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return undefined
     const home = (await gatewayDocumentAt(options.stateDirectory).load()).home
     if (home === undefined) return undefined
-    grantCapabilities ??= createHomeGrantCapabilities({ scope, stateDirectory: options.stateDirectory, installationId: home.id })
-    const owner = await grantCapabilities
+    await prepare(home.id)
+    const owner = grantStore!
     const token = await owner.getOrCreate(machineId)
     return { token, authority: { version: 1, machineId, installationId: home.id, capabilityDigest: owner.digest(token) } }
   }
@@ -359,6 +388,9 @@ export const createSshMachineGateway = (options: {
                 await gatewayDocumentAt(stateDirectory).load(), connection.id, grant.authority.installationId),
               send: projection => connectedClient.replaceMachineGrants!(projection, grant.token),
               status: () => connectedClient.readMachineGrantStatus!(grant.token),
+              onConverged: async (projection, receipt) => {
+                if (!await grantStore!.acknowledge(projection, receipt)) throw new Error("The machine grant acknowledgment was refused.")
+              },
             })
           }
         }
@@ -369,11 +401,14 @@ export const createSshMachineGateway = (options: {
       },
       wrapAttach: (command) => connection.wrapAttach(command),
     }
-    machines.set(connection.id, { handle: machine, provisioner })
+    machines.set(connection.id, { handle: machine, provisioner, grantSync: () => grantSync })
     return machine
   }
 
   return {
+    prepare,
+    status: grantStatus,
+    changed,
     resolve: (host) => {
       if (!scope.accepting) return Promise.reject(unavailable(host))
       const reply = Promise.withResolvers<RemoteMachineHandle>()

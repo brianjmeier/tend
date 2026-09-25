@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createHomeGrantCapabilities } from "./home-grant-capabilities"
+import { machineGrantDigest, type MachineGrantProjection } from "./machine-device-grants"
 
 let runtime: ReturnType<typeof createDaemonRuntime>
 let directory: string
@@ -40,4 +41,35 @@ test("mixed-case machine IDs persist in decoder order and survive reload", async
   const reopened = await createHomeGrantCapabilities({ scope: runtime.scope("services"), stateDirectory: directory, installationId: "a".repeat(26) })
   expect(await reopened.getOrCreate("Z@dev.internal")).toBe(upper)
   expect(await reopened.getOrCreate("a@dev.internal")).toBe(lower)
+})
+
+test("an enrolled machine stays pending until an exact durable revision and digest ACK, across restart", async () => {
+  const installationId = "a".repeat(26), machineId = "brian@dev.internal"
+  const store = await createHomeGrantCapabilities({ scope: runtime.scope("services"), stateDirectory: directory, installationId })
+  await store.getOrCreate(machineId)
+  const projection: MachineGrantProjection = { version: 1, installationId, machineId, revision: 3, grants: [] }
+  expect(store.pendingFor(projection)).toBe(true)
+  expect(await store.acknowledge(projection, { version: 1, revision: 2, digest: machineGrantDigest({ ...projection, revision: 2 }) })).toBe(false)
+  expect(await store.acknowledge(projection, { version: 1, revision: 3, digest: "0".repeat(64) })).toBe(false)
+  expect(store.pendingFor(projection)).toBe(true)
+  expect(await store.acknowledge(projection, { version: 1, revision: 3, digest: machineGrantDigest(projection) })).toBe(true)
+  expect(store.pendingFor(projection)).toBe(false)
+  const reopened = await createHomeGrantCapabilities({ scope: runtime.scope("services"), stateDirectory: directory, installationId })
+  expect(reopened.pendingFor(projection)).toBe(false)
+  expect(reopened.pendingFor({ ...projection, revision: 4 })).toBe(true)
+  expect(reopened.machineIds()).toEqual([machineId])
+})
+
+test("an uncertain home ACK-ledger write never clears pending after restart", async () => {
+  const installationId = "a".repeat(26), machineId = "brian@dev.internal"
+  const seeded = await createHomeGrantCapabilities({ scope: runtime.scope("services"), stateDirectory: directory, installationId })
+  await seeded.getOrCreate(machineId)
+  const projection: MachineGrantProjection = { version: 1, installationId, machineId, revision: 4, grants: [] }
+  const uncertain = await createHomeGrantCapabilities({ scope: runtime.scope("services"), stateDirectory: directory, installationId,
+    save: async () => { throw new Error("ACK save uncertain") },
+  })
+  await expect(uncertain.acknowledge(projection, { version: 1, revision: 4, digest: machineGrantDigest(projection) })).rejects.toThrow("ACK save uncertain")
+  expect(uncertain.pendingFor(projection)).toBe(true)
+  const restarted = await createHomeGrantCapabilities({ scope: runtime.scope("services"), stateDirectory: directory, installationId })
+  expect(restarted.pendingFor(projection)).toBe(true)
 })

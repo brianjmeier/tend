@@ -89,6 +89,12 @@ export type GatewayStatus = {
   /** The home link; null on a daemon without one. */
   readonly away: HomeLinkStatus | null
   readonly devices: readonly PairedPhoneView[]
+  /** Exact durable public-grant ACKs from enrolled machines. A pending
+   *  machine may still hold the previous grant while it is offline. */
+  readonly grantConvergence?: {
+    readonly revision: number
+    readonly machines: readonly { readonly machineId: string; readonly state: "pending" | "confirmed" }[]
+  }
   /** `url` is what the QR carries: the away link while it is connected —
    *  a phone is never handed a private address — else null. The fragment
    *  carries the code and the seal's fingerprint (`#pair=…&key=…`). */
@@ -307,13 +313,29 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
   if (!isRecord(value)) refuse("it must be an object")
   expectKeys(
     value,
-    ["enabled", "listening", "port", "address", "url", "addresses", "away", "devices", "code", "fingerprint", "lines", "relayUrl"],
+    ["enabled", "listening", "port", "address", "url", "addresses", "away", "devices", "code", "fingerprint", "lines", "relayUrl", "grantConvergence"],
     "status",
   )
   if (typeof value.port !== "number" || !Number.isInteger(value.port)) refuse("port must be an integer")
   if (!Array.isArray(value.addresses)) refuse("addresses must be a list")
   if (!Array.isArray(value.devices)) refuse("devices must be a list")
   if (!Array.isArray(value.lines)) refuse("lines must be a list")
+  let grantConvergence: GatewayStatus["grantConvergence"]
+  if (value.grantConvergence !== undefined) {
+    const grants = value.grantConvergence
+    if (!isRecord(grants)) refuse("grantConvergence must be an object")
+    expectKeys(grants, ["revision", "machines"], "grantConvergence")
+    if (!Number.isSafeInteger(grants.revision) || (grants.revision as number) < 0 || !Array.isArray(grants.machines) || grants.machines.length > 32) refuse("grantConvergence is invalid")
+    const machines = grants.machines.map((item: unknown, index: number): { machineId: string; state: "pending" | "confirmed" } => {
+      if (!isRecord(item)) return refuse(`grantConvergence.machines[${index}] must be an object`)
+      expectKeys(item, ["machineId", "state"], `grantConvergence.machines[${index}]`)
+      if (typeof item.machineId !== "string" || item.machineId.length === 0 || item.machineId.length > 512 ||
+          (item.state !== "pending" && item.state !== "confirmed")) return refuse(`grantConvergence.machines[${index}] is invalid`)
+      return { machineId: item.machineId, state: item.state }
+    })
+    if (new Set(machines.map(item => item.machineId)).size !== machines.length) refuse("grantConvergence repeats a machine")
+    grantConvergence = { revision: grants.revision as number, machines }
+  }
   let code: GatewayStatus["code"] = null
   if (value.code !== null) {
     if (!isRecord(value.code)) refuse("code must be an object or null")
@@ -333,6 +355,7 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
     addresses: value.addresses.map((entry, index) => decodeAddress(entry, `addresses[${index}]`)),
     away: value.away === null ? null : decodeHomeLinkStatus(value.away),
     devices: value.devices.map((entry, index) => decodePhoneView(entry, `devices[${index}]`)),
+    ...(grantConvergence === undefined ? {} : { grantConvergence }),
     code,
     fingerprint: expectNullableText(value.fingerprint, "fingerprint"),
     lines: value.lines.map((entry, index) => decodeLine(entry, `lines[${index}]`)),

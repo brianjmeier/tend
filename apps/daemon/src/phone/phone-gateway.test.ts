@@ -28,6 +28,7 @@ import {
   discoverGatewayAddresses,
   encodeGatewayDocument,
   explicitBindAddress,
+  type GatewayDocument,
   type ArmListen,
   type ArmRoutes,
   LAST_SEEN_WRITE_INTERVAL_MS,
@@ -1076,6 +1077,70 @@ test("a throwing carrier close cannot leave the old key published after durable 
   expect(gateway.status().fingerprint).toBe(await sealFingerprint(crypto.subtle, saved!.seal!.publicJwk))
   expect(gateway.status().fingerprint).not.toBe(before)
   await door.close()
+  await gateway.stop()
+})
+
+test("home revoke commits before machine convergence is requested and reports pending until ACK", async () => {
+  const device = { id: "device-a", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
+    credential: { kind: "secret" as const, digest: "a".repeat(64) } }
+  let saved: GatewayDocument = { enabled: false, port: 7420, devices: [device], grantRevision: 1,
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+  let refuseSave = false, confirmed = false
+  const changes: number[] = []
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only",
+    document: { load: async () => saved, save: async next => { if (refuseSave) throw new Error("save uncertain"); saved = next } },
+    grantConvergence: {
+      prepare: async id => { expect(id).toBe(saved.home!.id) },
+      status: doc => ({ revision: doc.grantRevision ?? 0, machines: [{ machineId: "dev@linux", state: confirmed ? "confirmed" : "pending" }] }),
+      changed: () => { expect(saved.devices).toEqual([]); changes.push(saved.grantRevision ?? 0) },
+    },
+  })
+  refuseSave = true
+  await expect(gateway.revoke(device.id)).rejects.toThrow("save uncertain")
+  expect(changes).toEqual([])
+  expect(gateway.status().devices.map(item => item.id)).toEqual([device.id])
+  // An uncertain document fences further writes; restart with its durable state.
+  await gateway.stop()
+  refuseSave = false
+  const reopened = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only",
+    document: { load: async () => saved, save: async next => { saved = next } },
+    grantConvergence: {
+      prepare: async () => {},
+      status: doc => ({ revision: doc.grantRevision ?? 0, machines: [{ machineId: "dev@linux", state: confirmed ? "confirmed" : "pending" }] }),
+      changed: () => { expect(saved.devices).toEqual([]); changes.push(saved.grantRevision ?? 0) },
+    },
+  })
+  const revoked = await reopened.revoke(device.id)
+  expect(changes).toEqual([2])
+  expect(revoked.grantConvergence).toEqual({ revision: 2, machines: [{ machineId: "dev@linux", state: "pending" }] })
+  confirmed = true
+  expect(reopened.status().grantConvergence?.machines[0]?.state).toBe("confirmed")
+  await reopened.stop()
+})
+
+test("pair and rekey publish their committed public-grant revision to active machines", async () => {
+  let saved: GatewayDocument = { enabled: true, port: 7420, devices: [], grantRevision: 0,
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+  const changes: number[] = []
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only",
+    random: fixedRandom(3),
+    document: { load: async () => saved, save: async next => { saved = next } },
+    grantConvergence: { prepare: async () => {},
+      status: doc => ({ revision: doc.grantRevision ?? 0, machines: [{ machineId: "dev@linux", state: "pending" }] }),
+      changed: () => { changes.push(saved.grantRevision ?? 0) },
+    },
+  })
+  await gateway.open(fakeRoutes())
+  await gateway.setEnabled(true)
+  const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+  const publicKey = await crypto.subtle.exportKey("jwk", key.publicKey)
+  const result = await gateway.pair("DDDD-DDDD", "Phone", publicKey)
+  expect(result.kind).toBe("paired")
+  expect(saved.devices).toHaveLength(1)
+  expect(changes).toEqual([1])
+  await gateway.rekey()
+  expect(saved.devices).toEqual([])
+  expect(changes).toEqual([1, 2])
   await gateway.stop()
 })
 

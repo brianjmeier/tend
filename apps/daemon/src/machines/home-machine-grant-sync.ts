@@ -13,6 +13,8 @@ export const createHomeMachineGrantSync = (options: {
   readonly projection: () => Promise<MachineGrantProjection>
   readonly send: (projection: MachineGrantProjection) => Promise<MachineGrantReceipt>
   readonly status: () => Promise<MachineGrantReceipt>
+  /** Home's durable acknowledgment ledger. A lost write leaves pending. */
+  readonly onConverged?: (projection: MachineGrantProjection, receipt: MachineGrantReceipt) => Promise<void>
 }) => {
   let inFlight: Promise<MachineGrantSyncOutcome> | undefined
   const synchronize = (): Promise<MachineGrantSyncOutcome> => {
@@ -33,6 +35,8 @@ export const createHomeMachineGrantSync = (options: {
         }
         const latest = await options.projection()
         if (latest.revision === wanted.revision && machineGrantDigest(latest) === observed.digest) {
+          try { await options.onConverged?.(wanted, observed) }
+          catch { return { state: "pending", revision: wanted.revision } }
           return { state: "converged", revision: latest.revision }
         }
       }

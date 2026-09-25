@@ -332,6 +332,32 @@ describe("Settings → Phone", () => {
     )
   })
 
+  test("revoke reports each pending machine until an exact grant confirmation arrives", async () => {
+    const pending: TendGatewayStatus = { ...on, grantConvergence: { revision: 2, machines: [
+      { machineId: "dev@linux", state: "pending" }, { machineId: "desk@linux", state: "confirmed" },
+    ] } }
+    let current = on
+    const gateway: TendGatewayPort = {
+      ...fakeGateway(on),
+      status: async () => current,
+      revoke: async () => { current = { ...pending, devices: [] }; return current },
+    }
+    const view = render(<PhoneSettings gateway={gateway} />)
+    fireEvent.click(await view.findByRole("button", { name: "Revoke Android phone" }))
+    expect(view.getByText(/An offline machine may retain its old grant/)).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Revoke" }))
+    await waitFor(() => expect(view.container.querySelector("[data-grant-convergence=pending]")).not.toBeNull())
+    expect(view.getByText("dev@linux · pending")).toBeDefined()
+    expect(view.getByText("desk@linux · confirmed")).toBeDefined()
+    current = { ...current, grantConvergence: { revision: 2, machines: [
+      { machineId: "dev@linux", state: "confirmed" }, { machineId: "desk@linux", state: "confirmed" },
+    ] } }
+    // A fresh server status (including after restart) clears the visible pending result.
+    view.unmount()
+    const reopened = render(<PhoneSettings gateway={gateway} />)
+    await reopened.findByText("Phone grants are confirmed on all enrolled machines.")
+  })
+
   test("a daemon that refuses the read leaves the switch inert and says why", async () => {
     const gateway: TendGatewayPort = {
       status: () => Promise.reject(new Error("There is no daemon behind this board.")),
