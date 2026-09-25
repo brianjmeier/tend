@@ -22,6 +22,21 @@ validate_gate() {
   [ "$(stat -c %h "$gate")" = 1 ]
 }
 validate_gate
+intent="$root/active.start-intent"
+if [ -e "$intent" ] || [ -L "$intent" ]; then
+  [ -f "$intent" ]
+  [ ! -L "$intent" ]
+  [ "$(stat -c %u "$intent")" = "$expected_uid" ]
+  [ "$(stat -c %a "$intent")" = 600 ]
+  [ "$(stat -c %s "$intent")" -gt 0 ]
+  [ "$(stat -c %s "$intent")" -le 512 ]
+  [ "$(stat -c %h "$intent")" = 1 ]
+  [ "$(wc -l < "$intent")" = 1 ]
+  # A start may have written a newer state document. Recovery must never
+  # promote the predecessor merely because active is temporarily absent.
+  [ -d "$active" ]
+  [ ! -L "$active" ]
+fi
 safe_generation() {
   dir=$1
   [ -d "$dir" ] || return 1
@@ -132,6 +147,18 @@ generations() {
     fi
   done
 }
+if [ -e "$intent" ]; then
+  # A started candidate may have changed the state schema. Preserve both
+  # generations even if one is now damaged; refuse before cleanup instead of
+  # deleting custody that only a human can safely reconcile.
+  generation_is_recoverable "$active"
+  previous_count=0
+  for generation_name in $(generations | sed -n '/^active\.previous-/p'); do
+    previous_count=$((previous_count + 1))
+    generation_is_recoverable "$root/$generation_name"
+  done
+  [ "$previous_count" -le 1 ]
+fi
 for name in $(generations); do
   safe_generation "$root/$name"
 done

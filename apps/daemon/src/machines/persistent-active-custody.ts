@@ -1,20 +1,50 @@
 /** Exact post-recovery custody for a persistent active-generation cutover. */
 
-import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
+import { deriveArtifactGeneration, LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
 import type { SshCommandResult } from "./machine-ssh"
 import type { RemoteDaemonPlan } from "./remote-daemon-plan"
 import {
   EXACT_GENERATION_IDENTITY,
+  sameActiveGenerationIdentity,
   type ActiveGenerationIdentity,
 } from "./provision-activation-filesystem"
 
 export type PersistentActiveCustody = Readonly<{
   activeIdentity: ActiveGenerationIdentity
+  startIntent?: PersistentStartIntent
   previous?: Readonly<{
     path: string
     identity: ActiveGenerationIdentity
   }>
 }>
+
+export type PersistentStartIntent = Readonly<{
+  buildId: string
+  generation: string
+  candidateIdentity: ActiveGenerationIdentity
+  previous: Readonly<{ path: string; identity: ActiveGenerationIdentity }>
+  line: string
+}>
+
+export const persistentStartIntentLine = (intent: Omit<PersistentStartIntent, "line">): string => {
+  const candidate = intent.candidateIdentity
+  const previous = intent.previous.identity
+  const previousName = intent.previous.path.slice(intent.previous.path.lastIndexOf("/") + 1)
+  return [
+    "v1",
+    intent.buildId,
+    intent.generation,
+    candidate.runtimeDigest,
+    candidate.runtimeBytes,
+    candidate.bundleDigest,
+    candidate.bundleBytes,
+    previousName,
+    previous.runtimeDigest,
+    previous.runtimeBytes,
+    previous.bundleDigest,
+    previous.bundleBytes,
+  ].join(" ")
+}
 
 export const INSPECT_PERSISTENT_ACTIVE_CUSTODY = `
 set -eu
@@ -36,9 +66,23 @@ incoming_count=$(find "$root" -mindepth 1 -maxdepth 1 -name 'active.incoming-*' 
 previous_names=$(find "$root" -mindepth 1 -maxdepth 1 -name 'active.previous-*' -printf '%f\n' | sort)
 previous_count=$(printf '%s\n' "$previous_names" | sed '/^$/d' | wc -l)
 [ "$previous_count" -le 1 ]
+intent="$root/active.start-intent"
+if [ -e "$intent" ] || [ -L "$intent" ]; then
+  [ -f "$intent" ]
+  [ ! -L "$intent" ]
+  [ "$(stat -c %u "$intent")" = "$expected_uid" ]
+  [ "$(stat -c %a "$intent")" = 600 ]
+  [ "$(stat -c %s "$intent")" -gt 0 ]
+  [ "$(stat -c %s "$intent")" -le 512 ]
+  [ "$(stat -c %h "$intent")" = 1 ]
+  [ "$(wc -l < "$intent")" = 1 ]
+  start_intent=$(cat "$intent")
+else
+  start_intent=none
+fi
 
 set -- $active_identity
-printf 'persistent-active-custody-v1\nactive-runtime %s %s\nactive-daemon %s %s\n' "$1" "$2" "$3" "$4"
+printf 'persistent-active-custody-v1\nactive-runtime %s %s\nactive-daemon %s %s\nstart-intent %s\n' "$1" "$2" "$3" "$4" "$start_intent"
 if [ "$previous_count" = 0 ]; then
   printf 'previous none\n'
   exit 0
@@ -53,10 +97,10 @@ printf 'previous %s\nprevious-runtime %s %s\nprevious-daemon %s %s\n' "$previous
 const IDENTITY = "([0-9a-f]{64}) ([1-9][0-9]{0,8})"
 const BUNDLE_IDENTITY = "([0-9a-f]{64}) ([1-9][0-9]{0,6})"
 const CLEAN = new RegExp(
-  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nprevious none\\n$`,
+  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nstart-intent ([^\\n]{1,512})\\nprevious none\\n$`,
 )
 const PREVIOUS = new RegExp(
-  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nprevious (active\\.previous-[0-9a-f]{16})\\nprevious-runtime ${IDENTITY}\\nprevious-daemon ${BUNDLE_IDENTITY}\\n$`,
+  `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nstart-intent ([^\\n]{1,512})\\nprevious (active\\.previous-[0-9a-f]{16})\\nprevious-runtime ${IDENTITY}\\nprevious-daemon ${BUNDLE_IDENTITY}\\n$`,
 )
 
 const identity = (match: RegExpExecArray, offset: number): ActiveGenerationIdentity | undefined => {
@@ -73,6 +117,43 @@ const identity = (match: RegExpExecArray, offset: number): ActiveGenerationIdent
   return { runtimeDigest, runtimeBytes, bundleDigest, bundleBytes }
 }
 
+const START_INTENT = new RegExp(
+  `^v1 ([A-Za-z0-9][A-Za-z0-9._+-]{0,63}) ([0-9a-f]{64}) ${IDENTITY} ${BUNDLE_IDENTITY} (active\\.previous-[0-9a-f]{16}) ${IDENTITY} ${BUNDLE_IDENTITY}$`,
+)
+
+const decodeStartIntent = (
+  root: string,
+  line: string | undefined,
+): PersistentStartIntent | undefined | false => {
+  if (line === "none") return undefined
+  if (line === undefined) return false
+  const match = START_INTENT.exec(line)
+  if (match === null) return false
+  const candidateIdentity = identity(match, 3)
+  const previousIdentity = identity(match, 8)
+  const buildId = match[1]
+  const generation = match[2]
+  const previousName = match[7]
+  if (
+    candidateIdentity === undefined ||
+    previousIdentity === undefined ||
+    buildId === undefined ||
+    generation === undefined ||
+    previousName === undefined ||
+    deriveArtifactGeneration(
+      candidateIdentity.runtimeDigest,
+      candidateIdentity.bundleDigest,
+    ) !== generation
+  ) return false
+  return {
+    buildId,
+    generation,
+    candidateIdentity,
+    previous: { path: `${root}/${previousName}`, identity: previousIdentity },
+    line,
+  }
+}
+
 export const decodePersistentActiveCustody = (
   root: string,
   result: Readonly<{ exitCode: number; stdout: string }>,
@@ -81,20 +162,34 @@ export const decodePersistentActiveCustody = (
   const clean = CLEAN.exec(result.stdout)
   if (clean !== null) {
     const activeIdentity = identity(clean, 1)
-    return activeIdentity === undefined ? undefined : { activeIdentity }
+    const startIntent = decodeStartIntent(root, clean[5])
+    if (
+      activeIdentity === undefined ||
+      startIntent === false ||
+      (startIntent !== undefined &&
+        !sameActiveGenerationIdentity(activeIdentity, startIntent.candidateIdentity))
+    ) return undefined
+    return startIntent === undefined ? { activeIdentity } : { activeIdentity, startIntent }
   }
   const previous = PREVIOUS.exec(result.stdout)
   if (previous === null) return undefined
   const activeIdentity = identity(previous, 1)
-  const previousIdentity = identity(previous, 6)
-  const previousName = previous[5]
+  const previousIdentity = identity(previous, 7)
+  const previousName = previous[6]
+  const startIntent = decodeStartIntent(root, previous[5])
   if (
     activeIdentity === undefined ||
     previousIdentity === undefined ||
-    previousName === undefined
+    previousName === undefined ||
+    startIntent === false ||
+    (startIntent !== undefined &&
+      (!sameActiveGenerationIdentity(activeIdentity, startIntent.candidateIdentity) ||
+        startIntent.previous.path !== `${root}/${previousName}` ||
+        !sameActiveGenerationIdentity(startIntent.previous.identity, previousIdentity)))
   ) return undefined
   return {
     activeIdentity,
+    ...(startIntent === undefined ? {} : { startIntent }),
     previous: { path: `${root}/${previousName}`, identity: previousIdentity },
   }
 }
@@ -118,3 +213,71 @@ export const observePersistentActiveCustody = async (
   }
   return custody
 }
+
+/** Publish before systemd may execute the candidate against shared state. */
+export const MARK_PERSISTENT_CANDIDATE_START = `
+set -eu
+[ "$#" = 4 ]
+root=$1
+expected_uid=$2
+previous=$3
+line=$4
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+case "$previous" in "$root"/active.previous-*) ;; *) exit 1 ;; esac
+printf '%s\\n' "\${previous##*/}" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
+set -f
+set -- $line
+[ "$#" = 12 ]
+[ "$1" = v1 ]
+printf '%s\\n' "$2" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
+printf '%s\\n' "$3" | grep -Eq '^[0-9a-f]{64}$'
+[ "$8" = "\${previous##*/}" ]
+${EXACT_GENERATION_IDENTITY}
+[ "$(generation_identity "$root/active")" = "$4 $5 $6 $7" ]
+[ "$(generation_identity "$previous")" = "$9 \${10} \${11} \${12}" ]
+intent="$root/active.start-intent"
+[ ! -e "$intent" ]
+[ ! -L "$intent" ]
+umask 077
+set -C
+printf '%s\\n' "$line" > "$intent"
+sync -f "$intent"
+sync -f "$root"
+printf 'start-intent-v1\\n'
+`
+
+/** Clear only after exact candidate health and predecessor cleanup. */
+export const CLEAR_PERSISTENT_CANDIDATE_START = `
+set -eu
+[ "$#" = 3 ]
+root=$1
+expected_uid=$2
+line=$3
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+intent="$root/active.start-intent"
+[ -f "$intent" ]
+[ ! -L "$intent" ]
+[ "$(stat -c %u "$intent")" = "$expected_uid" ]
+[ "$(stat -c %a "$intent")" = 600 ]
+[ "$(stat -c %s "$intent")" -gt 0 ]
+[ "$(stat -c %s "$intent")" -le 512 ]
+[ "$(stat -c %h "$intent")" = 1 ]
+[ "$(wc -l < "$intent")" = 1 ]
+[ "$(cat "$intent")" = "$line" ]
+set -f
+set -- $line
+[ "$#" = 12 ]
+[ "$1" = v1 ]
+${EXACT_GENERATION_IDENTITY}
+[ "$(generation_identity "$root/active")" = "$4 $5 $6 $7" ]
+if find "$root" -mindepth 1 -maxdepth 1 -name 'active.previous-*' -print | grep -q .; then exit 1; fi
+rm -- "$intent"
+sync -f "$root"
+printf 'start-intent-cleared-v1\\n'
+`

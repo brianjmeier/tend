@@ -23,18 +23,17 @@ export type ActivePairTransaction = ActivePairCandidateTransaction & {
   cleanPrevious(): Promise<void>
 }
 
-export type ActivePairActivationFailure<StartReceipt> =
-  /** Activation and ambiguous start failures have no trusted process receipt;
-   * rollback must re-observe exact service and filesystem state. */
-  | Readonly<{ phase: "activation" | "start"; cause: unknown }>
-  | Readonly<{ phase: "health"; cause: unknown; receipt: StartReceipt }>
+/** Only a pre-start activation failure permits predecessor restoration. */
+export type ActivePairActivationFailure =
+  Readonly<{ phase: "activation"; cause: unknown }>
 
 export type HealthCheckedActivePairActivation<StartReceipt> =
   ActivePairCandidateActivation & {
+    markStartIntent(): Promise<void>
     startCandidate(): Promise<StartReceipt>
     proveCandidate(receipt: StartReceipt): Promise<void>
     rollbackCandidate(
-      failure: ActivePairActivationFailure<StartReceipt>,
+      failure: ActivePairActivationFailure,
     ): Promise<void>
     cleanPrevious(): Promise<void>
   }
@@ -80,21 +79,11 @@ export const runActivePairTransaction = async (
 export const runHealthCheckedActivePairActivation = async <StartReceipt>(
   transaction: HealthCheckedActivePairActivation<StartReceipt>,
 ): Promise<HealthCheckedActivePairResult> => {
-  let phase: "activation" | "start" | "health" = "activation"
-  let receipt!: StartReceipt
   try {
     await activateActivePairCandidate(transaction)
-    phase = "start"
-    receipt = await transaction.startCandidate()
-    phase = "health"
-    await transaction.proveCandidate(receipt)
   } catch (primaryFailure) {
     try {
-      await transaction.rollbackCandidate(
-        phase === "health"
-          ? { phase, cause: primaryFailure, receipt }
-          : { phase, cause: primaryFailure },
-      )
+      await transaction.rollbackCandidate({ phase: "activation", cause: primaryFailure })
     } catch (rollbackFailure) {
       throw new AggregateError(
         [primaryFailure, rollbackFailure],
@@ -103,6 +92,12 @@ export const runHealthCheckedActivePairActivation = async <StartReceipt>(
     }
     throw primaryFailure
   }
+  /* An unacknowledged marker may already be durable. Once its write is
+     attempted, neither start ambiguity nor failed health permits old bytes
+     to run against the candidate's potentially newer state document. */
+  await transaction.markStartIntent()
+  const receipt = await transaction.startCandidate()
+  await transaction.proveCandidate(receipt)
   try {
     await transaction.cleanPrevious()
     return {}

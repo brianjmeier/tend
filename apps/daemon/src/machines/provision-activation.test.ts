@@ -180,6 +180,7 @@ describe("remote active-pair transaction recovery", () => {
     await expect(
       runHealthCheckedActivePairActivation({
         ...operations,
+        markStartIntent: async () => { events.push("mark start") },
         startCandidate: async () => {
           events.push("start candidate")
           return "candidate-4242"
@@ -198,15 +199,15 @@ describe("remote active-pair transaction recovery", () => {
       }),
     ).resolves.toEqual({})
     expect(events).toEqual([
+      "mark start",
       "start candidate",
       "prove candidate",
       "clean previous",
     ])
   })
 
-  test("candidate failure rolls back and retains the primary failure first", async () => {
+  test("candidate health failure retains the candidate and predecessor", async () => {
     const primary = new Error("candidate health failed")
-    const rollback = new Error("rollback failed")
     const events: string[] = []
     const operations = transaction({
       active: { id: "old", manifest: "durable", bytesValid: true },
@@ -217,6 +218,7 @@ describe("remote active-pair transaction recovery", () => {
 
     const failure = await runHealthCheckedActivePairActivation({
       ...operations,
+      markStartIntent: async () => { events.push("mark start") },
       startCandidate: async () => {
         events.push("start candidate")
         return "candidate-4242"
@@ -226,31 +228,24 @@ describe("remote active-pair transaction recovery", () => {
         events.push("prove candidate")
         throw primary
       },
-      rollbackCandidate: async (failure) => {
-        expect(failure).toEqual({
-          phase: "health",
-          cause: primary,
-          receipt: "candidate-4242",
-        })
+      rollbackCandidate: async () => {
         events.push("rollback candidate")
-        throw rollback
       },
       cleanPrevious: async () => {
         events.push("clean previous")
       },
     }).catch((error) => error)
 
-    expect(failure).toBeInstanceOf(AggregateError)
-    expect((failure as AggregateError).errors).toEqual([primary, rollback])
+    expect(failure).toBe(primary)
     expect(events).toEqual([
+      "mark start",
       "start candidate",
       "prove candidate",
-      "rollback candidate",
     ])
   })
 
   test.each(["start", "prove"] as const)(
-    "%s failure reports the original failure after successful rollback",
+    "%s failure keeps the start fence and reports the primary failure",
     async (failureAt) => {
       const primary = new Error(`${failureAt} failed`)
       const events: string[] = []
@@ -263,6 +258,7 @@ describe("remote active-pair transaction recovery", () => {
 
       const failure = await runHealthCheckedActivePairActivation({
         ...operations,
+        markStartIntent: async () => { events.push("mark start") },
         startCandidate: async () => {
           events.push("start candidate")
           if (failureAt === "start") throw primary
@@ -273,16 +269,7 @@ describe("remote active-pair transaction recovery", () => {
           events.push("prove candidate")
           if (failureAt === "prove") throw primary
         },
-        rollbackCandidate: async (failure) => {
-          expect(failure).toEqual(
-            failureAt === "start"
-              ? { phase: "start", cause: primary }
-              : {
-                  phase: "health",
-                  cause: primary,
-                  receipt: "candidate-4242",
-                },
-          )
+        rollbackCandidate: async () => {
           events.push("rollback candidate")
         },
         cleanPrevious: async () => {
@@ -292,12 +279,39 @@ describe("remote active-pair transaction recovery", () => {
 
       expect(failure).toBe(primary)
       expect(events).toEqual([
+        "mark start",
         "start candidate",
         ...(failureAt === "prove" ? ["prove candidate"] : []),
-        "rollback candidate",
       ])
     },
   )
+
+  test("an ambiguous start-intent response cannot start or roll back", async () => {
+    const primary = new Error("lost after intent publication")
+    const events: string[] = []
+    const operations = transaction({
+      active: { id: "old", manifest: "durable", bytesValid: true },
+      artifactStages: [],
+      unreferencedArtifacts: [],
+    })
+    await stageActivePairCandidate(operations)
+    await expect(runHealthCheckedActivePairActivation({
+      ...operations,
+      markStartIntent: async () => {
+        events.push("mark start")
+        throw primary
+      },
+      startCandidate: async () => {
+        events.push("start candidate")
+      },
+      proveCandidate: async () => {},
+      rollbackCandidate: async () => {
+        events.push("rollback candidate")
+      },
+      cleanPrevious: async () => {},
+    })).rejects.toBe(primary)
+    expect(events).toEqual(["mark start"])
+  })
 
   test.each([
     ["move", "moveActiveToPrevious"],
@@ -316,6 +330,7 @@ describe("remote active-pair transaction recovery", () => {
 
       const failure = await runHealthCheckedActivePairActivation({
         ...operations,
+        markStartIntent: async () => { events.push("mark start") },
         startCandidate: async () => {
           events.push("start candidate")
           return "candidate-4242"
@@ -361,6 +376,7 @@ describe("remote active-pair transaction recovery", () => {
     await expect(
       runHealthCheckedActivePairActivation({
         ...operations,
+        markStartIntent: async () => { events.push("mark start") },
         startCandidate: async () => {
           events.push("start candidate")
           return "candidate-4242"
@@ -379,6 +395,7 @@ describe("remote active-pair transaction recovery", () => {
       }),
     ).resolves.toEqual({ maintenanceFailure })
     expect(events).toEqual([
+      "mark start",
       "start candidate",
       "prove candidate",
       "clean previous",

@@ -453,6 +453,7 @@ const persistentUpgradeFixture = (
     runtimeArchive: defaultRuntimeArchive,
     daemonBundle: veryOldDaemonBundle,
   })
+  let previousDescriptor = veryOldDescriptor
   const activeIdentity = (current: typeof oldDescriptor) =>
     `active-generation-v1\n` +
     `runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
@@ -473,6 +474,10 @@ const persistentUpgradeFixture = (
   let active: "old" | "candidate" = "old"
   let service: "old" | "candidate" | "stopped" = "old"
   let rolledBack = false
+  let startIntent: string | undefined
+  let previousPath = "/tmp/tend-daemon-1000/active.previous-0123456789abcdef"
+  let candidateWroteState = false
+  let clearIntentFails = false
   const lifecycle: string[] = []
   const fake = fakeConnection(
     (argv) => {
@@ -517,10 +522,11 @@ const persistentUpgradeFixture = (
           `persistent-active-custody-v1\n` +
             `active-runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
             `active-daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n` +
+            `start-intent ${startIntent ?? "none"}\n` +
             (retainedPrevious
-              ? `previous active.previous-0123456789abcdef\n` +
-                `previous-runtime ${veryOldDescriptor.runtime.sha256} ${veryOldDescriptor.runtime.bytes}\n` +
-                `previous-daemon ${veryOldDescriptor.daemonBundle.sha256} ${veryOldDescriptor.daemonBundle.bytes}\n`
+              ? `previous ${previousPath.slice(previousPath.lastIndexOf("/") + 1)}\n` +
+                `previous-runtime ${previousDescriptor.runtime.sha256} ${previousDescriptor.runtime.bytes}\n` +
+                `previous-daemon ${previousDescriptor.daemonBundle.sha256} ${previousDescriptor.daemonBundle.bytes}\n`
               : `previous none\n`),
         )
       }
@@ -539,10 +545,31 @@ const persistentUpgradeFixture = (
         )
       }
       if (argv[3] === "tend-artifact-state") return result(2)
+      if (argv[3] === "tend-active-move-previous") {
+        retainedPrevious = true
+        previousDescriptor = oldDescriptor
+        previousPath = argv[5]!
+        return result(0)
+      }
       if (argv[3] === "tend-active-promote") {
         active = "candidate"
         lifecycle.push("publish")
         return result(0)
+      }
+      if (argv[3] === "tend-active-start-intent-mark") {
+        startIntent = argv[7]!
+        lifecycle.push("intent")
+        return result(0, "start-intent-v1\n")
+      }
+      if (argv[3] === "tend-active-start-intent-clear") {
+        if (clearIntentFails) {
+          clearIntentFails = false
+          lifecycle.push("clear-intent-failed")
+          return result(1)
+        }
+        startIntent = undefined
+        lifecycle.push("clear-intent")
+        return result(0, "start-intent-cleared-v1\n")
       }
       if (
         argv.includes("systemctl") &&
@@ -573,6 +600,7 @@ const persistentUpgradeFixture = (
         argv.includes("dev.michiadas.tend.daemon.service")
       ) {
         service = active
+        if (active === "candidate") candidateWroteState = true
         if (active === "old") rolledBack = true
         lifecycle.push("start")
         return result(0)
@@ -593,6 +621,8 @@ const persistentUpgradeFixture = (
       lifecycle.push("forward")
     },
     "persistent",
+    () => result(0, "valid\n"),
+    () => result(startIntent !== undefined || retainedPrevious ? 2 : 0),
   )
   const provisioner = createRemoteDaemonProvisioner({
     ...options(fake.connection, async () => defaultRuntime),
@@ -607,7 +637,15 @@ const persistentUpgradeFixture = (
     }),
     ...extra,
   })
-  return { fake, lifecycle, provisioner }
+  return {
+    fake,
+    lifecycle,
+    provisioner,
+    candidateWroteState: () => candidateWroteState,
+    predecessorRetained: () => retainedPrevious,
+    failNextIntentClear: () => { clearIntentFails = true },
+    hasStartIntent: () => startIntent !== undefined,
+  }
 }
 
 test("persistent authority upgrades an older exact service before forwarding its socket", async () => {
@@ -621,9 +659,11 @@ test("persistent authority upgrades an older exact service before forwarding its
     "forward",
     "stop",
     "publish",
+    "intent",
     "start",
     "prove",
     "clean",
+    "clear-intent",
     "forward",
   ])
   expect(
@@ -717,9 +757,9 @@ test("a refused persistent stop releases the force hold and leaves the exact old
   expect(lifecycle).not.toContain("publish")
 })
 
-test("persistent candidate health failure restores and proves the predecessor without forwarding", async () => {
+test("persistent health timeout after candidate state write keeps candidate and predecessor", async () => {
   const log = recordingLog()
-  const { fake, lifecycle, provisioner } = persistentUpgradeFixture("failed", false, undefined, { log })
+  const { fake, lifecycle, provisioner, candidateWroteState, predecessorRetained } = persistentUpgradeFixture("failed", false, undefined, { log })
 
   const failure = await provisioner.deploy().then(
     () => { throw new Error("deploy must fail") },
@@ -739,16 +779,45 @@ test("persistent candidate health failure restores and proves the predecessor wi
     "forward",
     "stop",
     "publish",
+    "intent",
     "start",
-    "stop",
-    "restore",
-    "start",
-    "rollback-proof",
   ])
+  expect(candidateWroteState()).toBe(true)
+  expect(predecessorRetained()).toBe(true)
   expect(
     fake.calls.some((call) => call.argv[3] === "tend-active-clean-previous"),
   ).toBe(false)
   expect(fake.forwards).toHaveLength(1)
+
+  const retryAt = fake.calls.length
+  await expect(provisioner.deploy()).rejects.toThrow()
+  expect(
+    fake.calls.slice(retryAt).some((call) =>
+      ["tend-active-restore", "tend-active-clean-previous", "tend-active-start-intent-clear"].includes(call.argv[3] ?? "") ||
+      (call.argv.includes("systemctl") && call.argv.includes("stop")),
+    ),
+  ).toBe(false)
+  expect(predecessorRetained()).toBe(true)
+})
+
+test("exact candidate health clears an intent left after predecessor cleanup", async () => {
+  const { fake, provisioner, failNextIntentClear, hasStartIntent, predecessorRetained } =
+    persistentUpgradeFixture("ready", false, undefined, { log: silentLog })
+  failNextIntentClear()
+
+  await expect(provisioner.deploy()).resolves.toBeDefined()
+  expect(predecessorRetained()).toBe(false)
+  expect(hasStartIntent()).toBe(true)
+
+  const retryAt = fake.calls.length
+  await expect(provisioner.deploy()).resolves.toBeDefined()
+  expect(hasStartIntent()).toBe(false)
+  expect(
+    fake.calls.slice(retryAt).some((call) => call.argv[3] === "tend-active-start-intent-clear"),
+  ).toBe(true)
+  expect(
+    fake.calls.slice(retryAt).some((call) => call.argv[3] === "tend-active-restore"),
+  ).toBe(false)
 })
 
 test("a higher standing version is adopted, not replaced, until the downgrade is chosen", async () => {
@@ -844,7 +913,7 @@ test.each(["ready", "failed"] as const)(
   async (candidateHealth) => {
     const log = recordingLog()
     /* The choice is spent before the first remote mutation, whether the
-       candidate then proves healthy or rolls back. */
+       candidate then proves healthy or retains fail-forward custody. */
     const consumedBefore: string[] = []
     const { fake, lifecycle, provisioner } = persistentUpgradeFixture(
       candidateHealth,
@@ -866,7 +935,7 @@ test.each(["ready", "failed"] as const)(
         socketPath: "/tmp/tend-ssh-501/remote.sock",
       })
       expect(lifecycle).toEqual([
-        "forward", "stop", "publish", "start", "prove", "clean", "forward",
+        "forward", "stop", "publish", "intent", "start", "prove", "clean", "clear-intent", "forward",
       ])
       expect(fake.forwards).toHaveLength(2)
     } else {
@@ -874,7 +943,7 @@ test.each(["ready", "failed"] as const)(
         RemoteDaemonNotReady,
       )
       expect(lifecycle).toEqual([
-        "forward", "stop", "publish", "start", "stop", "restore", "start", "rollback-proof",
+        "forward", "stop", "publish", "intent", "start",
       ])
       expect(fake.forwards).toHaveLength(1)
     }
@@ -905,9 +974,11 @@ test("a healthy older active commits retained custody before upgrading to the de
     "forward",
     "stop",
     "publish",
+    "intent",
     "start",
     "prove",
     "clean",
+    "clear-intent",
     "forward",
   ])
 })
@@ -916,6 +987,7 @@ const interruptedPersistentUpgradeFixture = (
   boundary:
     | "move"
     | "promote"
+    | "intent"
     | "start"
     | "start-backoff"
     | "start-failed",
@@ -930,16 +1002,30 @@ const interruptedPersistentUpgradeFixture = (
     oldDescriptor.runtime.sha256,
     oldDescriptor.daemonBundle.sha256,
   )
-  let active: "old" | "candidate" | "missing" = "old"
+  const newerDaemonBundle = new TextEncoder().encode("newer daemon bundle")
+  const newerDescriptor = describeLinuxArtifact({
+    runtime: defaultRuntime,
+    runtimeArchive: defaultRuntimeArchive,
+    daemonBundle: newerDaemonBundle,
+  })
+  const newerGeneration = deriveArtifactGeneration(
+    newerDescriptor.runtime.sha256,
+    newerDescriptor.daemonBundle.sha256,
+  )
+  let active: "old" | "candidate" | "newer" | "missing" = "old"
+  let staged: "candidate" | "newer" = "candidate"
+  let previousDescriptor = oldDescriptor
   let previous = false
   let incoming = false
-  let service: "old" | "candidate" | "stopped" | "backoff" | "failed" = "old"
+  let startIntent: string | undefined
+  let previousPath = "/tmp/tend-daemon-1000/active.previous-0123456789abcdef"
+  let service: "old" | "candidate" | "newer" | "stopped" | "backoff" | "failed" = "old"
   let crashArmed = true
   let offline = false
   let exactUnit = true
   const events: string[] = []
   const descriptor = () =>
-    active === "candidate" ? defaultDescriptor : oldDescriptor
+    active === "newer" ? newerDescriptor : active === "candidate" ? defaultDescriptor : oldDescriptor
   const activeIdentity = (current: typeof oldDescriptor) =>
     `active-generation-v1\n` +
     `runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
@@ -964,7 +1050,7 @@ const interruptedPersistentUpgradeFixture = (
         : [
             "ActiveState=active",
             "SubState=running",
-            `MainPID=${service === "candidate" ? "4343" : "4242"}`,
+            `MainPID=${service === "newer" ? "4444" : service === "candidate" ? "4343" : "4242"}`,
           ]),
     ]
       .map((line) => `${line}\n`)
@@ -976,10 +1062,11 @@ const interruptedPersistentUpgradeFixture = (
       `persistent-active-custody-v1\n` +
       `active-runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
       `active-daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n` +
+      `start-intent ${startIntent ?? "none"}\n` +
       (previous
-        ? `previous active.previous-0123456789abcdef\n` +
-          `previous-runtime ${oldDescriptor.runtime.sha256} ${oldDescriptor.runtime.bytes}\n` +
-          `previous-daemon ${oldDescriptor.daemonBundle.sha256} ${oldDescriptor.daemonBundle.bytes}\n`
+        ? `previous ${previousPath.slice(previousPath.lastIndexOf("/") + 1)}\n` +
+          `previous-runtime ${previousDescriptor.runtime.sha256} ${previousDescriptor.runtime.bytes}\n` +
+          `previous-daemon ${previousDescriptor.daemonBundle.sha256} ${previousDescriptor.daemonBundle.bytes}\n`
         : "previous none\n")
     )
   }
@@ -1026,29 +1113,43 @@ const interruptedPersistentUpgradeFixture = (
         return result(
           0,
           health(
-            service === "candidate" ? "0.1.8" : "0.1.7",
-            service === "candidate" ? defaultGeneration : oldGeneration,
+            service === "newer" ? "0.1.9" : service === "candidate" ? "0.1.8" : "0.1.7",
+            service === "newer" ? newerGeneration : service === "candidate" ? defaultGeneration : oldGeneration,
           ),
         )
       }
       if (argv[3] === "tend-artifact-state") return result(2)
       if (argv[3] === "tend-active-prepare") {
         incoming = true
+        staged = argv[5]?.includes("/daemon-0.1.9-") ? "newer" : "candidate"
         return result(0)
       }
       if (argv[3] === "tend-active-move-previous") {
+        previousDescriptor = descriptor()
         active = "missing"
         previous = true
+        previousPath = argv[5]!
         events.push("move")
         crashAfter("move")
         return result(0)
       }
       if (argv[3] === "tend-active-promote") {
-        active = "candidate"
+        active = staged
         incoming = false
         events.push("promote")
         crashAfter("promote")
         return result(0)
+      }
+      if (argv[3] === "tend-active-start-intent-mark") {
+        startIntent = argv[7]!
+        events.push("intent")
+        crashAfter("intent")
+        return result(0, "start-intent-v1\n")
+      }
+      if (argv[3] === "tend-active-start-intent-clear") {
+        startIntent = undefined
+        events.push("clear-intent")
+        return result(0, "start-intent-cleared-v1\n")
       }
       if (argv[3] === "tend-active-clean-previous") {
         previous = false
@@ -1104,12 +1205,13 @@ const interruptedPersistentUpgradeFixture = (
     },
     () => result(previous || incoming ? 2 : 0),
   )
-  const createProvisioner = () =>
+  const createProvisioner = (buildId: "0.1.8" | "0.1.9" = "0.1.8") =>
     createRemoteDaemonProvisioner({
       ...options(fake.connection, async () => defaultRuntime),
-      readArtifactDescriptor: async () => defaultDescriptor,
+      buildId,
+      readArtifactDescriptor: async () => buildId === "0.1.9" ? newerDescriptor : defaultDescriptor,
       readRuntimeArchive: async () => defaultRuntimeArchive,
-      readDaemonBundle: async () => defaultDaemonBundle,
+      readDaemonBundle: async () => buildId === "0.1.9" ? newerDaemonBundle : defaultDaemonBundle,
       openUpdateHold: async () => ({
         alive: () => true,
         commit: async () => {},
@@ -1125,7 +1227,10 @@ const interruptedPersistentUpgradeFixture = (
     replaceUnit: () => {
       exactUnit = false
     },
-    state: () => ({ active, previous, incoming, service }),
+    replaceActive: () => {
+      active = "old"
+    },
+    state: () => ({ active, previous, incoming, service, startIntent: startIntent !== undefined }),
     fake,
   }
 }
@@ -1133,9 +1238,8 @@ const interruptedPersistentUpgradeFixture = (
 test.each([
   "move",
   "promote",
+  "intent",
   "start",
-  "start-backoff",
-  "start-failed",
 ] as const)(
   "a fresh deploy resumes persistent upgrade after losing the client following %s",
   async (boundary) => {
@@ -1145,11 +1249,7 @@ test.each([
     expect(interrupted.service).toBe(
       boundary === "start"
         ? "candidate"
-        : boundary === "start-backoff"
-          ? "backoff"
-          : boundary === "start-failed"
-            ? "failed"
-          : "stopped",
+        : "stopped",
     )
     expect(interrupted.previous).toBe(true)
 
@@ -1165,6 +1265,7 @@ test.each([
       previous: false,
       incoming: false,
       service: "candidate",
+      startIntent: false,
     })
     expect(fixture.events.slice(secondRunAt).at(-1)).toBe("forward")
     expect(
@@ -1175,17 +1276,61 @@ test.each([
   },
 )
 
-test("failed restart transition is stopped before predecessor restore", async () => {
+test.each(["start-backoff", "start-failed"] as const)(
+  "a retry after ambiguous %s restarts only the exact candidate",
+  async (boundary) => {
+    const fixture = interruptedPersistentUpgradeFixture(boundary)
+    await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+    fixture.resumeConnection()
+    const secondRunAt = fixture.events.length
+
+    await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+
+    expect(fixture.state()).toMatchObject({
+      active: "candidate",
+      previous: false,
+      startIntent: false,
+    })
+    expect(fixture.events.slice(secondRunAt)).not.toContain("restore")
+    expect(fixture.events.slice(secondRunAt)).toContain("start:candidate")
+    expect(fixture.events.slice(secondRunAt)).toContain("clear-intent")
+  },
+)
+
+test("a newer host proves the interrupted candidate before upgrading again", async () => {
   const fixture = interruptedPersistentUpgradeFixture("start-failed")
   await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
   fixture.resumeConnection()
+  const retryAt = fixture.events.length
+
+  await expect(fixture.createProvisioner("0.1.9").deploy()).resolves.toBeDefined()
+
+  expect(fixture.state()).toMatchObject({
+    active: "newer",
+    previous: false,
+    service: "newer",
+    startIntent: false,
+  })
+  const retry = fixture.events.slice(retryAt)
+  expect(retry).toContain("start:candidate")
+  expect(retry).toContain("start:newer")
+  expect(retry.indexOf("prove:candidate")).toBeLessThan(retry.indexOf("start:newer"))
+  expect(retry.indexOf("clear-intent")).toBeLessThan(retry.indexOf("start:newer"))
+  expect(retry).not.toContain("restore")
+})
+
+test("a fenced retry refuses active bytes changed by another writer", async () => {
+  const fixture = interruptedPersistentUpgradeFixture("start-failed")
+  await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+  fixture.resumeConnection()
+  fixture.replaceActive()
   const secondRunAt = fixture.events.length
 
-  await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+  await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
 
-  const resumed = fixture.events.slice(secondRunAt)
-  expect(resumed.indexOf("stop")).toBeGreaterThanOrEqual(0)
-  expect(resumed.indexOf("stop")).toBeLessThan(resumed.indexOf("restore"))
+  expect(fixture.events.slice(secondRunAt)).not.toContain("restore")
+  expect(fixture.events.slice(secondRunAt)).not.toContain("start:old")
+  expect(fixture.state()).toMatchObject({ startIntent: true, previous: true })
 })
 
 test("restart-backoff recovery stays inert when the persistent unit bytes changed", async () => {

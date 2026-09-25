@@ -15,6 +15,14 @@ import { join } from "node:path"
 import { expect, test } from "bun:test"
 
 import { RECOVER_TRANSACTION_STATE } from "./provision-transaction-recovery"
+import {
+  CLEAR_PERSISTENT_CANDIDATE_START,
+  decodePersistentActiveCustody,
+  INSPECT_PERSISTENT_ACTIVE_CUSTODY,
+  MARK_PERSISTENT_CANDIDATE_START,
+  persistentStartIntentLine,
+} from "./persistent-active-custody"
+import { deriveArtifactGeneration } from "./artifact-generation"
 
 const writeGeneration = async (
   directory: string,
@@ -43,6 +51,19 @@ const generationBytes = (directory: string): Promise<readonly Buffer[]> =>
     ),
   )
 
+const generationIdentity = async (directory: string) => {
+  const [runtime, bundle] = await Promise.all([
+    readFile(join(directory, "runtime")),
+    readFile(join(directory, "daemon.mjs")),
+  ])
+  return {
+    runtimeDigest: createHash("sha256").update(runtime).digest("hex"),
+    runtimeBytes: runtime.byteLength,
+    bundleDigest: createHash("sha256").update(bundle).digest("hex"),
+    bundleBytes: bundle.byteLength,
+  }
+}
+
 const directorySnapshot = async (
   directory: string,
 ): Promise<readonly (readonly [string, Buffer])[]> =>
@@ -60,6 +81,64 @@ const exists = (path: string): Promise<boolean> =>
       throw error
     },
   )
+
+test.skipIf(process.platform !== "linux")(
+  "start intent binds exact candidate and source, then clears after health custody",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-live-start-intent-"))
+    const uid = String(process.getuid?.() ?? 0)
+    const active = join(root, "active")
+    const previous = join(root, `active.previous-${"a".repeat(16)}`)
+    const marker = join(root, "active.start-intent")
+    try {
+      await chmod(root, 0o700)
+      await Promise.all([
+        writeGeneration(active, "candidate"),
+        writeGeneration(previous, "predecessor"),
+      ])
+      const candidateIdentity = await generationIdentity(active)
+      const previousIdentity = await generationIdentity(previous)
+      const line = persistentStartIntentLine({
+        buildId: "0.1.8",
+        generation: deriveArtifactGeneration(
+          candidateIdentity.runtimeDigest,
+          candidateIdentity.bundleDigest,
+        ),
+        candidateIdentity,
+        previous: { path: previous, identity: previousIdentity },
+      })
+      const marked = Bun.spawnSync([
+        "/bin/sh", "-c", MARK_PERSISTENT_CANDIDATE_START,
+        "tend-test-start-intent", root, uid, previous, line,
+      ], { stdout: "pipe", stderr: "pipe" })
+      expect({ exitCode: marked.exitCode, stdout: marked.stdout.toString() })
+        .toEqual({ exitCode: 0, stdout: "start-intent-v1\n" })
+      expect(await readFile(marker, "utf8")).toBe(`${line}\n`)
+      const inspected = Bun.spawnSync([
+        "/bin/sh", "-c", INSPECT_PERSISTENT_ACTIVE_CUSTODY,
+        "tend-test-start-intent-inspect", root, uid,
+      ], { stdout: "pipe", stderr: "pipe" })
+      expect(decodePersistentActiveCustody(root, {
+        exitCode: inspected.exitCode,
+        stdout: inspected.stdout.toString(),
+      })).toMatchObject({
+        activeIdentity: candidateIdentity,
+        startIntent: { line, previous: { identity: previousIdentity } },
+      })
+
+      await rm(previous, { recursive: true })
+      const cleared = Bun.spawnSync([
+        "/bin/sh", "-c", CLEAR_PERSISTENT_CANDIDATE_START,
+        "tend-test-start-intent-clear", root, uid, line,
+      ], { stdout: "pipe", stderr: "pipe" })
+      expect({ exitCode: cleared.exitCode, stdout: cleared.stdout.toString() })
+        .toEqual({ exitCode: 0, stdout: "start-intent-cleared-v1\n" })
+      expect(await exists(marker)).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
 
 test.skipIf(process.platform !== "linux")(
   "recovery retains a valid predecessor until active health commits it",
@@ -158,6 +237,46 @@ test.skipIf(process.platform !== "linux")(
         stderr: executed.stderr.toString(),
       }).toEqual({ exitCode: 0, stdout: "valid\n", stderr: "" })
       expect(await directorySnapshot(previous)).toEqual(previousBefore)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "start intent refuses predecessor promotion when active is missing",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-live-recovery-intent-"))
+    const uid = String(process.getuid?.() ?? 0)
+    const gate = join(root, "provision.gate")
+    const previous = join(root, `active.previous-${"d".repeat(16)}`)
+    const intent = join(root, "active.start-intent")
+
+    try {
+      await chmod(root, 0o700)
+      await writeFile(gate, "", { mode: 0o600 })
+      await writeFile(intent, "intent-v1\n", { mode: 0o600 })
+      await writeGeneration(previous, "predecessor")
+      const before = await generationBytes(previous)
+
+      const executed = Bun.spawnSync(
+        [
+          "/bin/sh",
+          "-c",
+          RECOVER_TRANSACTION_STATE,
+          "tend-live-recovery-intent",
+          root,
+          uid,
+          "unused-holder-script",
+          gate,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+
+      expect(executed.exitCode).not.toBe(0)
+      expect(await exists(join(root, "active"))).toBe(false)
+      expect(await generationBytes(previous)).toEqual(before)
+      expect(await exists(intent)).toBe(true)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
