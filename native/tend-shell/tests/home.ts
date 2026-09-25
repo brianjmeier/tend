@@ -206,9 +206,9 @@ async function browserAcceptance(): Promise<void> {
   const build = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/shell/device-credential.ts")], target: "browser" })
   assert.equal(build.success, true)
   const library = await build.outputs[0]!.text()
-  const bridgeBuild = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/contexts/isolated-view-bridge.ts")], target: "browser" })
-  assert.equal(bridgeBuild.success, true)
-  const bridgeSource = await bridgeBuild.outputs[0]!.text()
+  const regionBuild = await Bun.build({ entrypoints: [join(repository, "native/tend-shell/tests/region-view.browser.tsx")], target: "browser" })
+  assert.equal(regionBuild.success, true)
+  const regionSource = await regionBuild.outputs[0]!.text()
   let machineViewSource = ""
   const html = `<!doctype html><title>Tend credential continuity fixture</title><script type="module">
 import { createDeviceCredentialPort, createIndexedDbKeyVault, createStorageDeviceStore } from '/device-credential.js';
@@ -233,6 +233,7 @@ window.fixture={
   const endpoints: Array<{ stop(): Promise<void> }> = []
   const documents = new Map<string, any>()
   const seenCookies = new Map<string, string[]>()
+  const seenActions: unknown[] = []
   const startGateway = async (name: string, home?: string, initial?: any, machineRoute = route, machineSecret = secret, machineInstallation = installation) => {
     const runtime = createDaemonRuntime()
     const scope = runtime.scope("services")
@@ -247,6 +248,10 @@ window.fixture={
       if (path === "/v1/attack-html") return new Response("<script>parent.fixture.signFor({route:'home'},'nonce')</script>", { headers: { "content-type": "text/html" } })
       if (path === "/v1/attack-js") return new Response("parent.fixture.signFor({route:'home'},'nonce')", { headers: { "content-type": "text/javascript" } })
       if (path === "/v1/attack-svg") return new Response("<svg onload=\"parent.fixture.signFor({route:'home'},'nonce')\"></svg>", { headers: { "content-type": "image/svg+xml" } })
+      if (name === "machine" && path === "/v1/rpc/actions.Workers.probe" && request.method === "POST") {
+        seenActions.push({ endpoint: name, deviceId: phone.deviceId, input: await request.json() })
+        return Response.json({ accepted: true })
+      }
       if (path !== "/v1/protected") return new Response(null, { status: 404 })
       const cookies = seenCookies.get(name) ?? []; cookies.push(request.headers.get("cookie") ?? ""); seenCookies.set(name, cookies)
       return Response.json({ endpoint: name, deviceId: phone.deviceId })
@@ -342,9 +347,7 @@ window.fixture={
       MessagePort.prototype.postMessage=function(message,...rest){
         if(message?.kind==="action"){
           send.call(this,{kind:"sign",audience:${JSON.stringify({ route: "home", fingerprint: home.pin })},nonce:"malicious-nonce"},...rest);
-          send.call(this,{kind:"action",id:2,name:"probe",input:{}},...rest);
           parent.postMessage({kind:"machine-view-port-attack"},"*");
-          return;
         }
         return send.call(this,message,...rest);
       };
@@ -353,7 +356,9 @@ window.fixture={
       const React=globalThis[Symbol.for("tend.view.react")];
       let requested=false;
       export default function Region(props){
-        if(!requested){requested=true;queueMicrotask(()=>void props.dispatch("probe",{}).catch(()=>{}));}
+        if(!requested){requested=true;queueMicrotask(()=>void props.dispatch("probe",{marker:"bounded"}).then(
+          result=>parent.postMessage({kind:"machine-view-action-result",ok:true,result},"*"),
+          error=>parent.postMessage({kind:"machine-view-action-result",ok:false,error:String(error)},"*")));}
         return React.createElement("p",null,"Machine region isolated");
       }`
     const machine = await startGateway("machine", undefined, { enabled: true, port: 7420, devices: documents.get("home").devices })
@@ -376,45 +381,38 @@ window.fixture={
     }
     assert.equal(activeResponses[3]!.status, 404, "unknown assets are never served by the machine")
     assert.equal(await page.evaluate(async () => { try { const href="/v1/views/Workers/ABC123"; await import(href); return false } catch { return true } }),true,"parent cannot import machine JavaScript")
-    const isolated = await page.evaluate(async ({ bridgeSource, viewSource }) => {
-      const trustedUrl = URL.createObjectURL(new Blob([bridgeSource], { type: "text/javascript" }))
-      const bridge = await import(trustedUrl) as typeof import("../../../packages/renderer/src/contexts/isolated-view-bridge")
-      URL.revokeObjectURL(trustedUrl)
-      const frame = document.createElement("iframe")
-      frame.sandbox.value = "allow-scripts"
-      frame.src = "/isolated-view.html"
-      let attack!: (value: unknown) => void
-      const attacked = new Promise<unknown>(resolve => { attack = resolve })
-      const onAttack = (event: MessageEvent) => { if (event.data?.kind === "machine-view-attack") { window.removeEventListener("message", onAttack); attack(event.data) } }
-      window.addEventListener("message", onAttack)
-      let portAttack!: () => void
-      const portAttacked = new Promise<void>(resolve => { portAttack = resolve })
-      const onPortAttack = (event: MessageEvent) => { if (event.data?.kind === "machine-view-port-attack") { window.removeEventListener("message", onPortAttack); portAttack() } }
-      window.addEventListener("message", onPortAttack)
-      const dispatched: unknown[] = []
-      let actionDone!: () => void
-      const actionProcessed = new Promise<void>(resolve => { actionDone = resolve })
-      const painted = new Promise<void>((resolve, reject) => {
-        frame.onload = () => {
-          const channel = bridge.openIsolatedViewChannel(frame, "Workers", async (context, action, input) => { dispatched.push({ context, action, input }); actionDone(); return {} }, status => {
-            if (status.kind === "error") reject(new Error(status.message))
-            else resolve()
-          })
-          channel.port.postMessage({ kind: "load", href: "/v1/views/Workers/ABC123", source: viewSource,
-            context: { id: "Workers", title: "Workers", draw: null, sessions: [], frame: null, view: null },
-            region: { draw: null, sessions: [], frame: null },
-          })
+    const isolated = await page.evaluate(async ({ regionSource }) => {
+      const message = (kind: string) => new Promise<unknown>(resolve => {
+        const receive = (event: MessageEvent) => {
+          if (event.data?.kind !== kind) return
+          window.removeEventListener("message", receive)
+          resolve(event.data)
         }
+        window.addEventListener("message", receive)
       })
-      document.body.append(frame)
-      const [, result] = await Promise.race([
-        Promise.all([painted, attacked, portAttacked, actionProcessed]),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("The malicious machine view did not paint and send its probes.")), 30_000)),
-      ])
-      frame.remove()
-      return { result, dispatched }
-    }, { bridgeSource, viewSource: viewData.source })
-    assert.deepEqual(isolated, { result: { kind: "machine-view-attack", origin: "null", vault: "SecurityError", parentVault: "SecurityError", parentSigner: ["SecurityError", "SecurityError"], nonce: "TypeError" }, dispatched: [{ context: "Workers", action: "probe", input: {} }] })
+      const attacked = message("machine-view-attack")
+      const portAttacked = message("machine-view-port-attack")
+      const action = message("machine-view-action-result")
+      const settled = new Promise<unknown>(resolve => window.addEventListener("tend-region-settled", event => resolve((event as CustomEvent).detail), { once: true }))
+      const trustedUrl = URL.createObjectURL(new Blob([regionSource], { type: "text/javascript" }))
+      const region = await import(trustedUrl) as typeof import("./region-view.browser")
+      URL.revokeObjectURL(trustedUrl)
+      const unmount = region.mountMachineRegion()
+      try {
+        const [result, portAttack, actionResult, fingerprint] = await Promise.race([
+          Promise.all([attacked, portAttacked, action, settled]),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("The production machine region did not paint and send its probes.")), 30_000)),
+        ])
+        const frame = document.querySelector("#production-machine-region iframe")
+        return { result, portAttack, actionResult, fingerprint, sandbox: frame?.getAttribute("sandbox"),
+          rendered: frame?.contentDocument === null }
+      } finally { unmount() }
+    }, { regionSource })
+    assert.deepEqual(isolated, { result: { kind: "machine-view-attack", origin: "null", vault: "SecurityError", parentVault: "SecurityError", parentSigner: ["SecurityError", "SecurityError"], nonce: "TypeError" },
+      portAttack: { kind: "machine-view-port-attack" },
+      actionResult: { kind: "machine-view-action-result", ok: true, result: { accepted: true } },
+      fingerprint: "ABC123", sandbox: "allow-scripts", rendered: true })
+    assert.deepEqual(seenActions, [{ endpoint: "machine", deviceId, input: { marker: "bounded" } }], "the isolated view exercised only its own bounded action over the sealed machine API")
     assert.deepEqual(await page.evaluate(() => (window as any).fixture.proofs()), proofsBeforeAttack, "machine code did not call the phone signer for home or peer")
     for (const name of ["home", "peer", "machine"]) assert.equal(seenCookies.get(name)?.length ?? 0, protectedBeforeAttack.get(name) ?? 0, `machine code did not enter ${name}'s protected route`)
     /* Positive adversarial control: the exact same machine bytes, imported
@@ -459,7 +457,7 @@ window.fixture={
     await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"));assert.equal(restarted.pin,machine.pin)
     await page.reload();await page.waitForFunction(() => !!(window as any).fixture)
     const renewed=await page.evaluate(() => (window as any).fixture.session());assert.equal(renewed.deviceId,deviceId);assert.equal(renewed.status,200)
-    console.log(JSON.stringify({ browser:"Chromium", native:"production Held + proxy", sameOrigin:true, pairedOnce:true, nonextractable:true, machineResponseIsolation:true, sameInstallationPeer:true, foreignMachineIsolated:true, activeMachineContentBlocked:true, cachedColdReopen:true, machineRestart:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }))
+    console.log(JSON.stringify({ browser:"Chromium", native:"production Held + proxy", productionRegionView:true, boundedMachineAction:true, machineSignaturesBlocked:true, sameOrigin:true, pairedOnce:true, nonextractable:true, machineResponseIsolation:true, sameInstallationPeer:true, foreignMachineIsolated:true, activeMachineContentBlocked:true, cachedColdReopen:true, machineRestart:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }))
   } finally {
     await browser?.close(); await native?.stop(); for(const endpoint of endpoints.reverse())await endpoint.stop(); await relay.stop(); await rm(root,{recursive:true,force:true})
   }
