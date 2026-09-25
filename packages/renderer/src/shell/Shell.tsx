@@ -575,6 +575,11 @@ export function Shell({
   /* The stations the daemon lists: one read for Settings and every page's
      stage, refreshed on demand and after a verb — never polled. */
   const [stations, setStations] = useState<readonly TendStation[]>([])
+  /* Why the last read failed (ST-27): kept for Settings to say, never
+     dropped — a list that will not decode is otherwise an empty Shipped
+     with the shipped station standing under Yours. Cleared by a read that
+     lands. */
+  const [stationsRefusal, setStationsRefusal] = useState<string | null>(null)
   const [stationsRevision, setStationsRevision] = useState(0)
   const refreshStations = useCallback(() => setStationsRevision((revision) => revision + 1), [])
   /* Read once the board has arrived: a verb sent before the phone's session
@@ -586,9 +591,13 @@ export function Shell({
     let reading = true
     client.listStations().then(
       (rows) => {
-        if (reading) setStations(rows)
+        if (!reading) return
+        setStations(rows)
+        setStationsRefusal(null)
       },
-      () => {},
+      (error: unknown) => {
+        if (reading) setStationsRefusal(speakable(error))
+      },
     )
     return () => {
       reading = false
@@ -1663,6 +1672,7 @@ export function Shell({
             {...(state.initialSources === undefined ? {} : { initialSources: state.initialSources })}
             contexts={contexts}
             stations={stations}
+            {...(stationsRefusal === null ? {} : { stationsRefusal })}
             pins={snapshot?.machinePins ?? []}
             reloading={reloading}
             releasing={releasing}

@@ -191,8 +191,8 @@ export const stationStanding = (
   byId: ReadonlyMap<string, TendBoardStation>,
   reloading: ReadonlySet<string>,
 ): ReturnType<typeof contextStanding> => {
-  /* Before a directory evaluates, its station has no declared id yet;
-     discovery still gives the repair session the deterministic dir: row. */
+  /* A failed directory has no declared id yet; its repair session belongs
+     to the deterministic dir: row until it evaluates. */
   const context = byId.get(station.contextId ?? `dir:${station.name}`)
   if (context === undefined) return station.needsSetup === undefined ? NOT_ON_BOARD : NEEDS_SETUP
   return contextStanding(context, reloading.has(context.id), station)
@@ -309,6 +309,7 @@ export function SettingsPage({
   initialSources,
   contexts,
   stations,
+  stationsRefusal,
   pins,
   reloading,
   releasing,
@@ -333,6 +334,9 @@ export function SettingsPage({
   readonly contexts: readonly TendBoardStation[]
   /** The stations the shell lists; this page reads them, never fetches them. */
   readonly stations: readonly TendStation[]
+  /** Why the shell's last stations read failed (ST-27): said in the Shipped
+   *  section in place of a list that would be wrongly empty. */
+  readonly stationsRefusal?: string
   readonly pins: readonly TendBoardMachinePin[]
   /** Contexts whose reload is in flight. */
   readonly reloading: ReadonlySet<string>
@@ -606,109 +610,122 @@ export function SettingsPage({
               </form>
             )}
             <section aria-label="Shipped stations" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-shipped-stations="">
-              <Plate label="Shipped" count={natives.length} className={phone ? "" : "mt-0 px-0"} />
-              <p className={cx("m-0 text-meta text-muted", phone ? "px-4" : "")}>
-                Shipped stations run from the app and update with it. Configure keeps one shipped — your settings live beside it in the stations directory above; Customize copies its code there, where it becomes yours and stops updating.
-              </p>
-              {natives.map((station) => {
-                const title = stationTitle(station)
-                const standing = stationStanding(station, stationContexts, reloading)
-                const contextId = station.contextId
-                const refusal = stationsFailures.get(station.name)
-                const sheet = configuring === station.name
-                const facts = (
-                  <>
-                    <Chip>shipped</Chip>
-                    <span className="font-mono text-fact text-muted">{standing.word}</span>
-                  </>
-                )
-                const presses = (
-                  <>
-                    <Press
-                      kind="quiet"
-                      size={pressSize}
-                      icon="package"
-                      label={`Customize ${title}`}
-                      disabled={stationsBusy.has(station.name)}
-                      onClick={() => runStationVerb(station.name, () => client.customizeStation(station.name))}
-                    >
-                      Customize
-                    </Press>
-                    {station.settings === undefined ? null : (
+              {stationsRefusal !== undefined ? (
+                /* The list did not arrive (ST-27): say so where it would
+                   stand, rather than an empty Shipped and the shipped
+                   station under Yours. */
+                <Banner tone="lost" onRetry={onRefreshStations}>{`Tend could not list the stations: ${stationsRefusal}`}</Banner>
+              ) : (
+                <>
+                <Plate label="Shipped" count={natives.length} className={phone ? "" : "mt-0 px-0"} />
+                <p className={cx("m-0 text-meta text-muted", phone ? "px-4" : "")}>
+                  Shipped stations run from the app and update with it. Configure keeps one shipped — your settings live beside it in the stations directory above; Customize copies its code there, where it becomes yours and stops updating.
+                </p>
+                {natives.map((station) => {
+                  const title = stationTitle(station)
+                  const standing = stationStanding(station, stationContexts, reloading)
+                  const contextId = station.contextId
+                  const refusal = stationsFailures.get(station.name)
+                  const sheet = configuring === station.name
+                  const facts = (
+                    <>
+                      <Chip>shipped</Chip>
+                      <span className="font-mono text-fact text-muted">{standing.word}</span>
+                    </>
+                  )
+                  const presses = (
+                    <>
                       <Press
                         kind="quiet"
                         size={pressSize}
-                        icon="settings"
-                        label={`Configure ${title}`}
+                        icon="package"
+                        label={`Customize ${title}`}
                         disabled={stationsBusy.has(station.name)}
-                        onClick={() => openConfigure(station.name)}
+                        onClick={() => runStationVerb(station.name, () => client.customizeStation(station.name))}
                       >
-                        Configure
+                        Customize
                       </Press>
-                    )}
-                    {contextId === undefined ? null : (
-                      <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
-                        Open
-                      </Press>
-                    )}
-                  </>
-                )
-                return (
-                  <div key={station.name} data-station-row={station.name} data-station-standing={standing.word}>
-                    {phone ? (
-                      <div className={cx(row, "flex-wrap")}>
-                        <StateDot state={standing.dot} size={6} />
-                        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-                        <span data-station-facts="" className="flex w-full flex-wrap items-center gap-3 pl-[18px]">
+                      {station.settings === undefined ? null : (
+                        <Press
+                          kind="quiet"
+                          size={pressSize}
+                          icon="settings"
+                          label={`Configure ${title}`}
+                          disabled={stationsBusy.has(station.name)}
+                          onClick={() => openConfigure(station.name)}
+                        >
+                          Configure
+                        </Press>
+                      )}
+                      {contextId === undefined ? null : (
+                        <Press kind="quiet" size={pressSize} label={`Open ${title}`} onClick={() => onOpenContext(contextId)}>
+                          Open
+                        </Press>
+                      )}
+                    </>
+                  )
+                  return (
+                    <div key={station.name} data-station-row={station.name} data-station-standing={standing.word}>
+                      {phone ? (
+                        <div className={cx(row, "flex-wrap")}>
+                          <StateDot state={standing.dot} size={6} />
+                          <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+                          <span data-station-facts="" className="flex w-full flex-wrap items-center gap-3 pl-[18px]">
+                            {facts}
+                            {presses}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className={row}>
+                          <StateDot state={standing.dot} size={6} />
+                          <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
                           {facts}
                           {presses}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className={row}>
-                        <StateDot state={standing.dot} size={6} />
-                        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-                        {facts}
-                        {presses}
-                      </div>
-                    )}
-                    {sheet || refusal === undefined ? null : (
-                      <StationRefusal
-                        sentence={stationRefusal(refusal)}
-                        onFix={() => fixStation(station.name, station.contextId)}
-                        {...(refusal instanceof StationHeldElsewhere ? { onMachines: () => setSection("machines") } : {})}
-                      />
-                    )}
-                    {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name, station.contextId)} />}
-                    {sheet || refusal !== undefined || station.needsSetup !== undefined || standing.failure === undefined ? null : (
-                      <StationRefusal sentence={`${standing.word}: ${standing.failure}`} onFix={() => fixStation(station.name, station.contextId)} />
-                    )}
-                    {sheet && station.settings !== undefined ? (
-                      <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
-                        <StationSettings
-                          key={station.name}
-                          title={title}
-                          schema={station.settings.schema}
-                          values={station.settings.values}
-                          file={station.settings.file}
-                          machines={machineNames}
-                          saving={stationsBusy.has(station.name)}
-                          {...(refusal === undefined ? {} : { refusal: stationRefusal(refusal) })}
-                          onSave={(values) => saveConfigure(station, values)}
-                          onCancel={() => setConfiguring(null)}
+                        </div>
+                      )}
+                      {sheet || refusal === undefined ? null : (
+                        <StationRefusal
+                          sentence={stationRefusal(refusal)}
                           onFix={() => fixStation(station.name, station.contextId)}
+                          {...(refusal instanceof StationHeldElsewhere ? { onMachines: () => setSection("machines") } : {})}
                         />
-                      </div>
-                    ) : null}
-                    {saved.has(station.name) ? <Banner>{`Saved. Reload ${title} to apply.`}</Banner> : null}
-                  </div>
-                )
-              })}
+                      )}
+                      {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name, station.contextId)} />}
+                      {sheet || refusal !== undefined || station.needsSetup !== undefined || standing.failure === undefined ? null : (
+                        <StationRefusal sentence={`${standing.word}: ${standing.failure}`} onFix={() => fixStation(station.name, station.contextId)} />
+                      )}
+                      {sheet && station.settings !== undefined ? (
+                        <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
+                          <StationSettings
+                            key={station.name}
+                            title={title}
+                            schema={station.settings.schema}
+                            values={station.settings.values}
+                            file={station.settings.file}
+                            machines={machineNames}
+                            saving={stationsBusy.has(station.name)}
+                            {...(refusal === undefined ? {} : { refusal: stationRefusal(refusal) })}
+                            onSave={(values) => saveConfigure(station, values)}
+                            onCancel={() => setConfiguring(null)}
+                            onFix={() => fixStation(station.name, station.contextId)}
+                          />
+                        </div>
+                      ) : null}
+                      {saved.has(station.name) ? <Banner>{`Saved. Reload ${title} to apply.`}</Banner> : null}
+                    </div>
+                  )
+                })}
+                </>
+              )}
             </section>
-            {/* Every discovered context (TDA-18): dot · name · machine ·
+            {/* Classification needs the station list: when that read fails,
+                the snapshot alone cannot say which contexts are Shipped or
+                Yours. Keep their ordinary navigation elsewhere in the app. */}
+            {stationsRefusal === undefined ? (
+            /* Every discovered context (TDA-18): dot · name · machine ·
                 state · the verbs that exist — Open always, Reload while a
                 version waits. Rebuild-on-demand, Reveal and Remove have no
-                verb behind them and are not drawn. */}
+                verb behind them and are not drawn. */
             <section aria-label="Discovered contexts" className={cx("min-w-0", phone ? "" : "px-[10px]")} data-discovered-contexts="">
               <Plate label="Yours" count={yours.length} className={phone ? "" : "mt-0 px-0"} />
               {yours.length === 0 ? (
@@ -794,6 +811,7 @@ export function SettingsPage({
                 })
               )}
             </section>
+            ) : null}
             {initialSources?.outcome.status === "incomplete" ? (
               <section aria-label="Initial source setup" className={phone ? "px-4" : "px-[10px]"}>
                 <Banner tone="lost">

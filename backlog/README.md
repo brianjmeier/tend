@@ -61,6 +61,7 @@ for Brian to re-rank.
 | [ST-18 — Rules proposed, not written: the Retrospective opens a PR with a situation, its rule and its fixture](stations/issues/18-rules-proposed-not-written.md) | task | ready-for-agent |
 | [ST-19 — Fix with an agent: a station that cannot run still gets one](stations/issues/19-fix-with-an-agent.md) | task | done |
 | [ST-21 — ST-16's inference key is a credential, entered in Settings › Credentials](stations/issues/21-inference-key-as-credential.md) | task | needs-triage |
+| [ST-27 — Settings says when the station list cannot be read](stations/issues/27-stations-list-refusal.md) | task | done |
 
 ## Core stability
 

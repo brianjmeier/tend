@@ -1452,6 +1452,34 @@ describe("the resting stage", () => {
     await waitFor(() => expect(tabIds(view)).toContain("d:dir:beta/session:w-fix-beta"))
   })
 
+  test("a stations.list refusal leaves ownership unclassified until Retry succeeds (ST-27)", async () => {
+    const workers = context("workers", "Workers", [])
+    let available = false
+    const client = createFakeTendClient(withContexts([workers]), {
+      listStations: () => available
+        ? Promise.resolve([{ name: "workers", origin: "native" as const, contextId: "workers", title: "Workers" }])
+        : Promise.reject(new Error("The daemon answered stations.list with an unknown shape.")),
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "add a station" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull())
+    const shipped = await waitFor(() => {
+      const section = view.container.querySelector("[data-shipped-stations]") as HTMLElement
+      expect(section.textContent).toContain("Tend could not list the stations: The daemon answered stations.list with an unknown shape.")
+      return section
+    })
+    expect(within(shipped).queryByText("Shipped")).toBeNull()
+    expect(view.container.querySelector("[data-discovered-contexts]")).toBeNull()
+    available = true
+    fireEvent.click(within(shipped).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(shipped.textContent).toContain("Workers"))
+    expect(shipped.textContent).toContain("Shipped")
+    expect(view.container.querySelector("[data-discovered-contexts] [data-context-row='workers']")).toBeNull()
+  })
+
   test("with the shipped builder discovered, ⌘K's Add a station… opens the builder's page itself (CB-01)", async () => {
     const builder = context("context-builder", "Context builder", [], {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],

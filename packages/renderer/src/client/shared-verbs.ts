@@ -9,6 +9,7 @@
 
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import type { BoardPatchInput, ConversationProgramsAnswer } from "../../../tend/src/index"
+import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeConversationProgramsAnswer } from "../../../protocol/src/conversation-wire"
@@ -319,43 +320,20 @@ const decodeUploadedFile = (value: unknown): TendUploadedFile => {
 const stationOrigins = ["native", "written"] as const
 const isStationOrigin = (value: unknown): value is TendStation["origin"] =>
   stationOrigins.some((origin) => origin === value)
-type TendSettingField = NonNullable<TendStation["settings"]>["schema"][string]
-/* Every kind the SDK declares, checked against its union: a kind added to
-   `setting` without its admission here fails to compile, rather than
-   failing the whole station list at runtime (Workers declares switches). */
-const settingKinds = Object.keys({
-  text: true,
-  list: true,
-  machine: true,
-  switch: true,
-} satisfies Record<TendSettingField["kind"], true>)
 type TendStationSettings = NonNullable<TendStation["settings"]>
-const decodeSettingField = (value: unknown): TendSettingField => {
-  if (
-    !isObject(value) ||
-    !settingKinds.some((kind) => kind === value.kind) ||
-    typeof value.title !== "string"
-  ) {
-    throw new Error("The daemon answered stations.list with an unknown shape.")
-  }
-  return value as TendSettingField
-}
 const decodeStationSettings = (
   value: unknown,
 ): TendStationSettings | undefined => {
   if (value === undefined) return undefined
   if (
     !isObject(value) ||
-    !isObject(value.schema) ||
+    !isSettingsSchema(value.schema) ||
     !isObject(value.values) ||
     typeof value.file !== "string"
   ) {
     throw new Error("The daemon answered stations.list with an unknown shape.")
   }
-  const schema = Object.fromEntries(
-    Object.entries(value.schema).map(([key, field]) => [key, decodeSettingField(field)]),
-  )
-  return { schema, values: value.values, file: value.file }
+  return { schema: value.schema, values: value.values, file: value.file }
 }
 const decodeStation = (value: unknown): TendStation => {
   if (

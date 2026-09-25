@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { wireVerbs } from "./shared-verbs"
 import type { TendStation } from "../../../protocol/src/client"
+import { WORKERS_SETTINGS } from "../../../../examples/contexts/brian/contexts/workers/settings"
 
 describe("the closed-board archive port", () => {
   test("reads summaries and restores through the ordinary board patch", async () => {
@@ -285,6 +286,25 @@ describe("the user's hand on stations", () => {
     ])
   })
 
+  test("decodes the shipped Workers schema itself, whose two switches carry no default, and a switch that carries one (ST-27)", async () => {
+    /* The schema as Workers declares it: gcloudAuth and tunnels are switches
+       without a default. Beside it, one with a default set. */
+    const settings = {
+      schema: { ...WORKERS_SETTINGS, telemetry: { kind: "switch" as const, title: "Telemetry", default: true } },
+      values: { machine: "local", repositories: [] },
+      file: "/contexts/workers/settings.json",
+    }
+    expect(settings.schema.gcloudAuth).toEqual({ kind: "switch", title: "Google Cloud sign-in for workers" })
+    expect("default" in settings.schema.tunnels).toBe(false)
+    const ports = wireVerbs(async () => ({
+      stations: [{ name: "workers", origin: "native", contextId: "workers", title: "Workers", settings }],
+    }))
+
+    expect(await ports.listStations()).toEqual([
+      { name: "workers", origin: "native", contextId: "workers", title: "Workers", settings },
+    ])
+  })
+
   test("refuses a station whose settings field has no known kind", async () => {
     const ports = wireVerbs(async () => ({
       stations: [
@@ -310,6 +330,15 @@ describe("the user's hand on stations", () => {
     await expect(wireVerbs(async () => station("secret")).listStations()).rejects.toThrow(
       "The daemon answered stations.list with an unknown shape.",
     )
+  })
+
+  test("refuses a malformed declared setting before Settings renders it", async () => {
+    const ports = wireVerbs(async () => ({
+      stations: [{ name: "alpha", origin: "written", settings: {
+        schema: { files: { kind: "list", title: "Files", default: 7 } }, values: {}, file: "x",
+      } }],
+    }))
+    await expect(ports.listStations()).rejects.toThrow("The daemon answered stations.list with an unknown shape.")
   })
 
   test("refuses an unknown station shape", async () => {
