@@ -125,6 +125,23 @@ export const STAGE_FINISH = "set -eu; stage=$1; uid=$2; rd=$3; rb=$4; bd=$5; bb=
   "[ ! -e \"$stage/manifest\" ] && [ ! -L \"$stage/manifest\" ] || exit 1; umask 077; printf 'runtime %s\\ndaemon %s\\n' \"$rd\" \"$bd\" > \"$stage/manifest\"; " +
   "sync -f \"$stage/manifest\"; sync -f \"$stage\"; sync -f \"$(dirname \"$stage\")\""
 
+/** The shipped Linux runtime is a fixed daemon launcher, not a general Bun
+ * interpreter. Use the devbox's already-proven Python parser for state proof. */
+export const cutoverContinuityCommand = (currentPath: string, oldPath: string): readonly string[] => [
+  "python3", "-c", `import json, sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    current = json.load(source)
+with open(sys.argv[2], encoding="utf-8") as source:
+    old = json.load(source)
+def identities(document):
+    return sorted((context["id"], tuple(sorted(session["id"] for session in context.get("sessions", [])))) for context in document["contexts"])
+def archived(document):
+    return sorted(entry["session"]["id"] for entry in document.get("archived", []))
+if old["schemaVersion"] != 2 or current["schemaVersion"] != 8 or current["buildId"] != "0.0.1-alpha.48" or identities(old) != identities(current) or archived(old) != archived(current) or current["revision"] < old["revision"]:
+    sys.exit(1)
+print("continuity-v1")`, currentPath, oldPath,
+]
+
 export const main = async (argv: readonly string[]) => {
   const args = parseCutoverArguments(argv)
   const artifact = await loadCutoverArtifact(args.artifacts)
@@ -198,9 +215,10 @@ export const main = async (argv: readonly string[]) => {
       "; do not restart alpha.47 without a state-aware recovery. " + String(error))
   }
   try {
-    const continuity = await requireSsh(args.host, [service.daemon.active.runtimePath, "--eval",
-      'const fs=require("node:fs"); const [currentPath,oldPath]=process.argv.slice(-2); const a=JSON.parse(fs.readFileSync(oldPath,"utf8")); const b=JSON.parse(fs.readFileSync(currentPath,"utf8")); const ids=x=>JSON.stringify((x.contexts||[]).map(c=>[c.id,(c.sessions||[]).map(s=>s.id)]).sort((l,r)=>l[0].localeCompare(r[0]))); const archived=x=>JSON.stringify((x.archived||[]).map(v=>v.session.id).sort()); if(a.schemaVersion!==2||b.schemaVersion!==8||b.buildId!=="0.0.1-alpha.48"||ids(a)!==ids(b)||archived(a)!==archived(b)||b.revision<a.revision)process.exit(1); console.log("continuity-v1")',
-      service.service.stateDocumentPath, backup + "/state/state-document.json"])
+    const continuity = await requireSsh(args.host, cutoverContinuityCommand(
+      service.service.stateDocumentPath,
+      backup + "/state/state-document.json",
+    ))
     if (continuity.stdout !== "continuity-v1\n") throw new Error("Unexpected continuity proof.")
   } catch (error) {
     refuse("State context/session continuity was refused. Preserve " + backup + " and " +

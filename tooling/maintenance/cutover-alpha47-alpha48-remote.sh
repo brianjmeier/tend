@@ -67,7 +67,7 @@ printf '%s\n' "$standing" | grep -qx "MainPID=$source_pid" || refuse standing-pi
   [ "$(stat -c %u "$state")" = "$uid" ] &&
   [ "$(stat -c %a "$state")" = 600 ] &&
   [ "$(stat -c %h "$state")" = 1 ] || refuse state-file
-schema=$("$active/runtime" --eval 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); console.log(d.schemaVersion)' "$state")
+schema=$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")); print(value.get("schemaVersion") if isinstance(value, dict) else "invalid")' "$state")
 [ "$schema" = 2 ] || refuse state-schema
 state_digest=$(file_digest "$state")
 

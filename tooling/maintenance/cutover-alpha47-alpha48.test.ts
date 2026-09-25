@@ -5,7 +5,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { gatedRemote, parseCutoverArguments, STAGE_FILE, STAGE_FINISH, STAGE_INIT } from "./cutover-alpha47-alpha48"
+import { cutoverContinuityCommand, gatedRemote, parseCutoverArguments, STAGE_FILE, STAGE_FINISH, STAGE_INIT } from "./cutover-alpha47-alpha48"
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex")
 const linuxTest = process.platform === "linux" ? test : test.skip
@@ -43,7 +43,9 @@ const fixture = async () => {
   await writeFile(join(root, "state/state-document.json"),
     JSON.stringify({ schemaVersion: 2, buildId: "0.0.1-alpha.47", contexts: [{ id: "worker", sessions: [{ id: "session-1" }] }] }) + "\n",
     { mode: 0o600 })
-  const source = { runtime: "#!/bin/sh\nprintf '2\\n'\n", bundle: "source bundle\n" }
+  /* The packaged Linux launcher requires a bundle path and cannot act as a
+   * standalone JSON parser. Cutover must read schema without invoking it. */
+  const source = { runtime: "#!/bin/sh\nprintf 'launcher must not parse state\\n' >&2\nexit 77\n", bundle: "source bundle\n" }
   const target = { runtime: "#!/bin/sh\nprintf '8\\n'\n", bundle: "target bundle\n" }
   for (const [directory, pair] of [[join(root, "active"), source], [stage, target]] as const) {
     await writeFile(join(directory, "runtime"), pair.runtime, { mode: 0o700 })
@@ -53,6 +55,11 @@ const fixture = async () => {
   }
   await writeFile(status, "active\n")
   await writeFile(events, "")
+  await writeFile(join(bin, "python3"), `#!/bin/sh
+[ "$1" = -c ] || exit 1
+shift 2
+exec bun -e 'const value=JSON.parse(await Bun.file(Bun.argv[1]).text()); console.log(value.schemaVersion)' "$1"
+`, { mode: 0o700 })
   await writeFile(join(bin, "systemctl"), `#!/bin/sh
 set -eu
 case "$2" in
@@ -99,6 +106,27 @@ esac
   })
   return { home, root, stage, previous, backup, status, events, unit, uid, run }
 }
+
+const pythonTest = spawnSync("python3", ["--version"]).status === 0 ? test : test.skip
+pythonTest("post-start continuity parses both state documents without invoking a packaged launcher", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-cutover-continuity-"))
+  const old = join(directory, "old.json")
+  const current = join(directory, "current.json")
+  const previous = { schemaVersion: 2, buildId: "0.0.1-alpha.47", revision: 9,
+    contexts: [{ id: "workers", sessions: [{ id: "session-1" }] }], archived: [] }
+  const next = { ...previous, schemaVersion: 8, buildId: "0.0.1-alpha.48", revision: 10 }
+  try {
+    await writeFile(old, JSON.stringify(previous))
+    await writeFile(current, JSON.stringify(next))
+    const argv = cutoverContinuityCommand(current, old)
+    expect(argv[0]).toBe("python3")
+    const accepted = spawnSync(argv[0]!, argv.slice(1), { encoding: "utf8" })
+    expect(accepted.status).toBe(0)
+    expect(accepted.stdout).toBe("continuity-v1\n")
+    await writeFile(current, JSON.stringify({ ...next, contexts: [{ id: "workers", sessions: [{ id: "other" }] }] }))
+    expect(spawnSync(argv[0]!, argv.slice(1)).status).not.toBe(0)
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
 
 linuxTest("Linux staging holds the persistent gate and publishes only a validated inert pair", async () => {
   const f = await fixture()
