@@ -13,18 +13,28 @@ export type RemoteUpdateHold = {
 const unavailable = () => new Error("The remote Tend daemon could not hold active conversations for an update; its service was left running.")
 const leaseLine = /^ready ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\n$/
 const unixFetch = fetch as typeof fetch & ((url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>)
+const defaultReadyDeadline = (expire: () => void): (() => void) => {
+  const timer = setTimeout(expire, 35_000)
+  return () => clearTimeout(timer)
+}
 
-export const openRemoteUpdateHold = async (socketPath: string, signal: AbortSignal): Promise<RemoteUpdateHold> => {
+export const openRemoteUpdateHold = async (
+  socketPath: string,
+  signal: AbortSignal,
+  readyDeadline: (expire: () => void) => () => void = defaultReadyDeadline,
+): Promise<RemoteUpdateHold> => {
   const controller = new AbortController()
   const abort = () => controller.abort()
   signal.addEventListener("abort", abort, { once: true })
   if (signal.aborted) abort()
+  const clearReadyDeadline = readyDeadline(abort)
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   let closed = false
   let lost = false
   const close = async (): Promise<void> => {
     if (closed) return
     closed = true
+    clearReadyDeadline()
     signal.removeEventListener("abort", abort)
     controller.abort()
     await reader?.cancel().catch(() => undefined)
@@ -33,7 +43,7 @@ export const openRemoteUpdateHold = async (socketPath: string, signal: AbortSign
   try {
     const response = await unixFetch("http://tend.local/v1/update/hold", {
       unix: socketPath,
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+      signal: controller.signal,
     })
     if (response.status !== 200 || response.headers.get("content-type") !== "application/x-tend-update-hold") {
       await response.body?.cancel().catch(() => undefined)
@@ -49,6 +59,7 @@ export const openRemoteUpdateHold = async (socketPath: string, signal: AbortSign
     }
     const match = leaseLine.exec(new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes)))
     if (match === null) throw unavailable()
+    clearReadyDeadline()
     const lease = match[1]!
     void reader.read().then(
       () => { lost = true },

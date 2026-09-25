@@ -11,6 +11,8 @@ test("a remote hold remains socket-owned through commit and releases on close", 
   const socket = join(directory, "daemon.sock")
   let committed = false
   let released = false
+  let expireReady!: () => void
+  let readyDeadlineCleared = false
   const server = Bun.serve({
     unix: socket,
     fetch(request) {
@@ -31,7 +33,16 @@ test("a remote hold remains socket-owned through commit and releases on close", 
     },
   })
   try {
-    const hold = await openRemoteUpdateHold(socket, new AbortController().signal)
+    const hold = await openRemoteUpdateHold(socket, new AbortController().signal, expire => {
+      let active = true
+      expireReady = () => { if (active) expire() }
+      return () => { active = false; readyDeadlineCleared = true }
+    })
+    expect(hold.alive()).toBe(true)
+    expect(readyDeadlineCleared).toBe(true)
+    /* The readiness deadline has passed, but the held body must still own the
+       fence. No wall-clock delay or numeric race is involved. */
+    expireReady()
     expect(hold.alive()).toBe(true)
     expect(released).toBe(false)
     await hold.commit()

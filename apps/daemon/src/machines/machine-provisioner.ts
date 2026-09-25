@@ -2156,6 +2156,28 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     const lockToken = crypto.randomUUID().replaceAll("-", "")
     const runLockedTransaction = async (lockSignal: AbortSignal, checkpoint: () => void): Promise<void> => {
+      const retireHeldDaemon = async (stop: () => Promise<void>): Promise<void> => {
+        let updateHold: RemoteUpdateHold | undefined
+        try {
+          /* This connection's forward names only the selected machine. A
+             daemon without the hold route is refused before any retirement. */
+          checkpoint()
+          await raceLifetime(() => options.connection.forward(options.localSocketPath, socketPath))
+          checkpoint()
+          updateHold = await (options.openUpdateHold ?? openRemoteUpdateHold)(
+            options.localSocketPath,
+            AbortSignal.any([lockSignal, lifetimeAbort.signal]),
+          )
+          checkpoint()
+          if (!updateHold.alive()) throw unavailable(options.connection.id)
+          await updateHold.commit()
+          checkpoint()
+          if (!updateHold.alive()) throw unavailable(options.connection.id)
+          await stop()
+        } finally {
+          await updateHold?.close()
+        }
+      }
       if (await recoveryWouldMutate(daemonPlan, remoteUid)) {
         await validateLocalArtifacts()
       }
@@ -2432,7 +2454,7 @@ export const createRemoteDaemonProvisioner = (options: {
           throw unavailable(options.connection.id)
         }
         await validateLocalArtifacts()
-        await requireSuccess([
+        await retireHeldDaemon(() => requireSuccess([
           "sh",
           "-c",
           RETIRE_DAEMON_FOR_RECOVERY,
@@ -2442,7 +2464,7 @@ export const createRemoteDaemonProvisioner = (options: {
           "/proc",
           "kill",
           ...daemonPlan.process.argv,
-        ])
+        ]))
         initial = "missing"
       }
       if (activeState === "invalid") {
@@ -2680,28 +2702,6 @@ export const createRemoteDaemonProvisioner = (options: {
               previousActive,
               remoteUid,
             ]),
-        }
-        const retireHeldDaemon = async (stop: () => Promise<void>): Promise<void> => {
-          let updateHold: RemoteUpdateHold | undefined
-          try {
-            /* This connection's forward names only the selected machine. A
-               legacy daemon without the hold route is refused before stop. */
-            checkpoint()
-            await raceLifetime(() => options.connection.forward(options.localSocketPath, socketPath))
-            checkpoint()
-            updateHold = await (options.openUpdateHold ?? openRemoteUpdateHold)(
-              options.localSocketPath,
-              AbortSignal.any([lockSignal, lifetimeAbort.signal]),
-            )
-            checkpoint()
-            if (!updateHold.alive()) throw unavailable(options.connection.id)
-            await updateHold.commit()
-            checkpoint()
-            if (!updateHold.alive()) throw unavailable(options.connection.id)
-            await stop()
-          } finally {
-            await updateHold?.close()
-          }
         }
         if (
           persistentService !== undefined &&

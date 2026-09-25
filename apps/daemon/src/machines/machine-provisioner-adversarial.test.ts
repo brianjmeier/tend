@@ -214,6 +214,7 @@ const silentLog = { info: () => {}, warn: () => {}, error: () => {} }
 const provisionerFor = (
   connection: SshConnection,
   sleep: (milliseconds: number) => Promise<void> = async () => {},
+  openUpdateHold?: Parameters<typeof createRemoteDaemonProvisioner>[0]["openUpdateHold"],
 ) => {
   const artifacts = testArtifacts()
   return createRemoteDaemonProvisioner({
@@ -225,6 +226,7 @@ const provisionerFor = (
     readArtifactDescriptor: async () => artifacts.descriptor,
     readRuntimeArchive: async () => artifacts.runtimeArchive,
     readDaemonBundle: async () => artifacts.daemonBundle,
+    ...(openUpdateHold === undefined ? {} : { openUpdateHold }),
     ...fakeClock(sleep),
     log: silentLog,
   })
@@ -1260,6 +1262,7 @@ ${signalBehavior}
       let running = true
       let started = false
       let recoveries = 0
+      const updateEvents: string[] = []
       const fake = connectionWith((argv) => {
         if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
         if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
@@ -1288,6 +1291,7 @@ ${signalBehavior}
         if (argv[0] === "test") return answer(1)
         if (argv[3] === "tend-artifact-state") return answer(0)
         if (argv[3] === "tend-retire" || argv[3] === "tend-retire-recovery") {
+          updateEvents.push("retire")
           running = false
         }
         if (argv[3] === "tend-start") {
@@ -1297,7 +1301,23 @@ ${signalBehavior}
         return answer(0)
       })
 
-      await provisionerFor(fake.connection).deploy()
+      await provisionerFor(fake.connection, undefined, async socket => {
+        expect(socket).toBe("/tmp/tend-ssh-501/remote.sock")
+        expect(running).toBe(true)
+        updateEvents.push("prepare")
+        return {
+          alive: () => running,
+          commit: async () => {
+            expect(updateEvents).toEqual(["prepare"])
+            updateEvents.push("commit")
+          },
+          close: async () => {
+            expect(running).toBe(false)
+            updateEvents.push("release")
+          },
+        }
+      }).deploy()
+      expect(updateEvents).toEqual(["prepare", "commit", "retire", "release"])
 
       const label = kind === "normal" ? "tend-retire" : "tend-retire-recovery"
       const call = fake.calls.find((argv) => argv[3] === label)
@@ -1435,6 +1455,29 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
+  })
+
+  test("damaged active custody without an update hold refuses before recovery retirement", async () => {
+    let recoveries = 0
+    let retired = false
+    const fake = connectionWith(argv => {
+      if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+      if (argv[3] === "tend-recovery-mutation-check") return answer(2)
+      if (argv[3] === "tend-recover") {
+        recoveries += 1
+        return answer(0, recoveries === 1 ? "invalid\n" : "missing\n")
+      }
+      if (argv[0] === "curl") return answer(0, artifactHealth())
+      if (argv[3] === "tend-retire-recovery") retired = true
+      return answer(0)
+    })
+    await expect(provisionerFor(fake.connection, undefined, async () => {
+      throw new Error("The remote daemon has no update hold route.")
+    }).deploy()).rejects.toThrow(/no update hold route/)
+    expect(retired).toBe(false)
+    expect(fake.calls.some(argv => argv[3] === "tend-discard-invalid-active")).toBe(false)
   })
 
   test("a lock holder that never publishes ownership is stopped without a same-token replacement", async () => {
@@ -3238,6 +3281,7 @@ done
     test(`a matching daemon is safely restarted when its durable active pair is ${recoveredState}`, async () => {
       let running = true
       let recoveries = 0
+      const updateEvents: string[] = []
       const fake = connectionWith((argv) => {
         if (argv[0] === "uname" && argv[1] === "-s") {
           return answer(0, "Linux\n")
@@ -3263,6 +3307,7 @@ done
         }
         if (argv[0] === "test") return answer(1)
         if (argv[3] === "tend-retire-recovery") {
+          updateEvents.push("retire")
           running = false
           return answer(0)
         }
@@ -3271,7 +3316,22 @@ done
         return answer(0)
       })
 
-      await provisionerFor(fake.connection).deploy()
+      await provisionerFor(fake.connection, undefined, async () => {
+        expect(running).toBe(true)
+        updateEvents.push("prepare")
+        return {
+          alive: () => running,
+          commit: async () => {
+            expect(updateEvents).toEqual(["prepare"])
+            updateEvents.push("commit")
+          },
+          close: async () => {
+            expect(running).toBe(false)
+            updateEvents.push("release")
+          },
+        }
+      }).deploy()
+      expect(updateEvents).toEqual(["prepare", "commit", "retire", "release"])
 
       const labels = fake.calls.map((argv) =>
         argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!,
@@ -3415,6 +3475,7 @@ done
     })
     let heldFirstMutation = false
     const starts: string[] = []
+    const updateEvents: string[] = []
 
     const remote = async (
       argv: readonly string[],
@@ -3457,6 +3518,11 @@ done
         starts.push(activeBuild!)
         return answer(0)
       }
+      if (argv[3] === "tend-retire") {
+        expect(activeBuild).toBe("0.1.7-a")
+        updateEvents.push("retire")
+        return answer(0)
+      }
       if (
         argv[3]?.startsWith("tend-") ||
         (argv[0] === "sh" && argv[1] === "-c")
@@ -3480,6 +3546,23 @@ done
         readArtifactDescriptor: async () => artifacts.descriptor,
         readRuntimeArchive: async () => artifacts.runtimeArchive,
         readDaemonBundle: async () => artifacts.daemonBundle,
+        openUpdateHold: async socket => {
+          expect(socket).toBe(`/tmp/${buildId}.sock`)
+          expect(activeBuild).toBe("0.1.7-a")
+          expect(sharedLock.token).toBeDefined()
+          updateEvents.push("prepare")
+          return {
+            alive: () => sharedLock.token !== undefined,
+            commit: async () => {
+              expect(updateEvents).toEqual(["prepare"])
+              updateEvents.push("commit")
+            },
+            close: async () => {
+              expect(updateEvents).toEqual(["prepare", "commit", "retire"])
+              updateEvents.push("release")
+            },
+          }
+        },
         sleep: async () => Bun.sleep(1),
       })
     }
@@ -3492,6 +3575,7 @@ done
     await Promise.all([firstDeployment, secondDeployment])
 
     expect(starts).toEqual(["0.1.7-a", "0.1.7-b"])
+    expect(updateEvents).toEqual(["prepare", "commit", "retire", "release"])
     const secondLabels = second.calls.map((argv) =>
       argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!,
     )
