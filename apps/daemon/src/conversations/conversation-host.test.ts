@@ -519,6 +519,33 @@ afterEach(async () => {
 })
 
 describe("the conversation host", () => {
+  test("planned update admits an alive idle conversation and fences new provider work until released", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    expect(host.transcript(id)?.status).toBe("idle")
+    const lease = "a".repeat(32)
+    await host.prepareUpdate(lease, 0)
+    await expect(host.prompt(id, { message: "new turn" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.spawnInto("workers", { displayName: "New", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
+    host.releaseUpdate(lease)
+    await host.prompt(id, { message: "new turn" })
+  })
+
+  test("planned update waits for an active turn and releases the fence on refusal", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
+    const lease = "b".repeat(32)
+    await expect(host.prepareUpdate(lease, 0)).rejects.toThrow(/active conversation has not settled/)
+    await host.prompt(id, { message: "queued after refusal", mode: "followUp" })
+    const waiting = host.prepareUpdate(lease, 5_000)
+    await expect(host.prompt(id, { message: "new turn" })).rejects.toThrow(/waiting to install an update/)
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await waiting
+    expect(host.transcript(id)?.status).toBe("idle")
+    host.releaseUpdate(lease)
+  })
+
   test("spawn records an optional subtitle and leaves omission absent", async () => {
     const { host, writer } = await world()
     const named = await host.spawnInto("workers", { displayName: "Named", subtitle: "Quieter line", program: fakeProgram })

@@ -1060,6 +1060,10 @@ export const answerOf = (ask: ConversationAskRequest, given: ConversationAnswer)
 export type ProgramAtHand = { program?: AgentProgram }
 
 export type ConversationHost = {
+  /** Private planned-update fence. It bars new provider work before observing
+   *  active turns; an idle but alive session does not delay the update. */
+  prepareUpdate(lease: string, waitMs: number): Promise<void>
+  releaseUpdate(lease: string): void
   spawnInto(
     contextId: string,
     input: ConversationSpawnInput,
@@ -1284,6 +1288,38 @@ export const createConversationHost = (options: {
   const inheritedPath = options.inheritedPath
 
   const running = new Map<string, Running>()
+  let updateLease: { id: string; expires: ReturnType<typeof setTimeout> } | undefined
+  let admittedStarts = 0
+  const releaseUpdate = (lease: string): void => {
+    if (updateLease?.id !== lease) return
+    clearTimeout(updateLease.expires)
+    updateLease = undefined
+  }
+  const assertUpdateOpen = (): void => {
+    if (updateLease !== undefined) speakably("Tend is waiting to install an update; send the next message after it finishes.")
+  }
+  const activeForUpdate = (): boolean => admittedStarts !== 0 || [...running.values()].some(entry => {
+    const state = entry.state
+    return state.status === "starting" || state.status === "running" || state.pendingRequests.length !== 0 || state.busy !== null || state.queue.length !== 0
+  })
+  const prepareUpdate = async (lease: string, waitMs: number): Promise<void> => {
+    assertOpen()
+    if (updateLease !== undefined && updateLease.id !== lease) speakably("Another update is already waiting for conversations.")
+    if (updateLease === undefined) {
+      updateLease = { id: lease, expires: setTimeout(() => releaseUpdate(lease), 10 * 60_000) }
+    }
+    const deadline = Date.now() + waitMs
+    try {
+      while (activeForUpdate()) {
+        if (Date.now() >= deadline) speakably("An active conversation has not settled; the update was postponed.")
+        await new Promise<void>(resolve => setTimeout(resolve, Math.min(100, deadline - Date.now())))
+        assertOpen()
+      }
+    } catch (error) {
+      releaseUpdate(lease)
+      throw error
+    }
+  }
   /** The transports this daemon has seen, by program id — so a resting
    *  read can shape a record whose context has since reloaded, and a
    *  revive without its program at hand can still speak to the child. */
@@ -1295,6 +1331,10 @@ export const createConversationHost = (options: {
    * scopes close. Their exit handlers cannot erase this shutdown intent. */
   const takenAtShutdown = new Map<string, { epoch: number; activeTurn: boolean }>()
   const scope = options.scope.child(() => {
+    if (updateLease !== undefined) {
+      clearTimeout(updateLease.expires)
+      updateLease = undefined
+    }
     for (const [id, entry] of running) {
       const status = summarizeConversation(entry.state).status
       takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: status === "running" || status === "waiting" })
@@ -1319,6 +1359,12 @@ export const createConversationHost = (options: {
   }
   const admitted = <Args extends unknown[], Value>(work: (...args: Args) => Promise<Value>) =>
     (...args: Args): Promise<Value> => admit(() => work(...args))
+  const admittedStart = <Args extends unknown[], Value>(work: (...args: Args) => Promise<Value>) =>
+    (...args: Args): Promise<Value> => {
+      try { assertUpdateOpen() } catch (error) { return Promise.reject(error) }
+      admittedStarts += 1
+      return admit(() => work(...args)).finally(() => { admittedStarts -= 1 })
+    }
   const reportClose = (what: string) => (error: unknown) => {
     diagnose(`[tend] ${what} did not close cleanly:`, messageOf(error))
   }
@@ -4017,16 +4063,18 @@ export const createConversationHost = (options: {
   const stop = (): Promise<void> => scope.close()
 
   return {
-    spawnInto: admitted(spawnInto),
+    prepareUpdate,
+    releaseUpdate,
+    spawnInto: admittedStart(spawnInto),
     kill: admitted(kill),
-    revive: admitted(revive),
+    revive: admittedStart(revive),
     rest: admitted(rest),
     deleteArchived: admitted(deleteArchived),
-    prompt: admitted(prompt),
-    deliverMail: admitted(deliverMail),
+    prompt: admittedStart(prompt),
+    deliverMail: admittedStart(deliverMail),
     draft: admitted(draft),
-    fork: admitted(fork),
-    switchProgram: admitted(switchProgram),
+    fork: admittedStart(fork),
+    switchProgram: admittedStart(switchProgram),
     readRestingTranscript: admitted(async (source: TranscriptSource, transport: ConversationTransport | undefined) => {
       const shaping = transport ?? (source.program === undefined ? undefined : transportsById.get(source.program))
       const native = shaping === undefined ? [] : await readRestingTranscript(source, shaping)
@@ -4040,7 +4088,7 @@ export const createConversationHost = (options: {
     }),
     abort: admitted(abort),
     respond: admitted(respond),
-    configure: admitted(configure),
+    configure: admittedStart(configure),
     agentInfo: admitted(agentInfo),
     programs: admitted(programs),
     contextPrograms: admitted(contextPrograms),

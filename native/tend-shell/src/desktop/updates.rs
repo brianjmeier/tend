@@ -3,6 +3,10 @@
 //! the verified bytes; the renderer only ever sees snapshots.
 
 use super::updater::{Backend, Checked, Progress, Snapshot, Updater, Work};
+use super::uds::{DaemonMethod, DaemonRequest, round_trip_classified};
+use super::NativeState;
+use rand_core::{OsRng, RngCore};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -24,6 +28,37 @@ pub struct UpdatesState<R: Runtime = tauri::Wry> {
 pub struct PluginBackend<R: Runtime = tauri::Wry> {
     app: AppHandle<R>,
     executable: Option<std::path::PathBuf>,
+}
+
+pub struct DaemonUpdatePermit {
+    socket_path: PathBuf,
+    lease: String,
+    armed: bool,
+}
+
+impl Drop for DaemonUpdatePermit {
+    fn drop(&mut self) {
+        if self.armed {
+            if let Err(error) = update_rpc(&self.socket_path, "updates.release", &self.lease, Duration::from_secs(2)) {
+                eprintln!("[tend shell] the update fence could not be released: {error}");
+            }
+        }
+    }
+}
+
+fn update_rpc(socket_path: &Path, name: &str, lease: &str, timeout: Duration) -> Result<(), String> {
+    let request = DaemonRequest {
+        method: DaemonMethod::Post,
+        path: format!("/v1/rpc/{name}"),
+        body: Some(format!("{{\"lease\":\"{lease}\"}}").into_bytes()),
+        diagnostics: Default::default(),
+    };
+    let response = round_trip_classified(socket_path, &request, timeout)
+        .map_err(|_| "The hosting daemon could not be reached for the update safety check.".to_string())?;
+    if response.status == 200 { return Ok(()) }
+    let refusal = serde_json::from_slice::<serde_json::Value>(&response.body).ok()
+        .and_then(|body| body.get("error")?.get("message")?.as_str().map(str::to_owned));
+    Err(refusal.unwrap_or_else(|| "The hosting daemon refused the update safety check.".into()))
 }
 
 fn words(error: tauri_plugin_updater::Error) -> String {
@@ -49,6 +84,7 @@ fn words(error: tauri_plugin_updater::Error) -> String {
 impl<R: Runtime> Backend for PluginBackend<R> {
     type Artifact = Update;
     type Bytes = Vec<u8>;
+    type InstallPermit = DaemonUpdatePermit;
 
     fn check(&self) -> Work<Option<Checked<Update>>> {
         let app = self.app.clone();
@@ -113,9 +149,28 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn install(&self, artifact: Arc<Update>, bytes: Vec<u8>) -> Work<()> {
+    fn prepare_install(&self) -> Work<DaemonUpdatePermit> {
+        let socket_path = self.app.state::<NativeState>().socket_path.clone();
         Box::pin(async move {
-            tauri::async_runtime::spawn_blocking(move || artifact.install(&bytes).map_err(words))
+            let mut nonce = [0u8; 16];
+            OsRng.fill_bytes(&mut nonce);
+            let lease: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
+            tauri::async_runtime::spawn_blocking(move || {
+                let permit = DaemonUpdatePermit { socket_path, lease, armed: true };
+                update_rpc(&permit.socket_path, "updates.prepare", &permit.lease, Duration::from_secs(35))?;
+                Ok(permit)
+            }).await.map_err(|error| format!("The update safety check stopped: {error}"))?
+        })
+    }
+
+    fn install(&self, artifact: Arc<Update>, bytes: Vec<u8>, permit: DaemonUpdatePermit) -> Work<()> {
+        Box::pin(async move {
+            tauri::async_runtime::spawn_blocking(move || {
+                artifact.install(&bytes).map_err(words)?;
+                let mut permit = permit;
+                permit.armed = false;
+                Ok(())
+            })
                 .await
                 .map_err(|error| format!("The installer task stopped: {error}"))?
         })

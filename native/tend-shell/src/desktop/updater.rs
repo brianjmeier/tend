@@ -25,9 +25,13 @@ pub struct Checked<A> {
 pub trait Backend: Send + Sync + 'static {
     type Artifact: Send + Sync + 'static;
     type Bytes: AsRef<[u8]> + Send + 'static;
+    type InstallPermit: Send + 'static;
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, progress: Progress) -> Work<Self::Bytes>;
-    fn install(&self, artifact: Arc<Self::Artifact>, bytes: Self::Bytes) -> Work<()>;
+    /** Must finish before any installed file can change. Dropping the permit
+     *  releases its admission fence if installation fails or is interrupted. */
+    fn prepare_install(&self) -> Work<Self::InstallPermit>;
+    fn install(&self, artifact: Arc<Self::Artifact>, bytes: Self::Bytes, permit: Self::InstallPermit) -> Work<()>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -337,6 +341,28 @@ impl<B: Backend> Updater<B> {
 
     pub async fn install(self: &Arc<Self>, token: &str) -> Result<Snapshot, String> {
         let mut task = self.prepare().await?;
+        {
+            let state = self.lock()?;
+            if state.view.phase != Phase::Ready || state.view.token.as_deref() != Some(token) {
+                return Err("This verified update is no longer ready.".into());
+            }
+            if state.checked.is_none() || state.bytes.is_none() {
+                return Err("The verified update is missing.".into());
+            }
+        }
+        let permit = match self.backend.prepare_install().await {
+            Ok(permit) => permit,
+            Err(message) => {
+                let view = {
+                    let mut state = self.lock()?;
+                    state.advance()?;
+                    state.view.message = Some(message.clone());
+                    state.view.clone()
+                };
+                (self.emit)(view);
+                return Err(message);
+            }
+        };
         let view = {
             let mut state = self.lock()?;
             if state.view.phase != Phase::Ready || state.view.token.as_deref() != Some(token) {
@@ -354,7 +380,7 @@ impl<B: Backend> Updater<B> {
             let owner = Arc::downgrade(self);
             let backend = self.backend.clone();
             *task = Some(tokio::spawn(async move {
-                let result = backend.install(artifact, bytes).await;
+                let result = backend.install(artifact, bytes, permit).await;
                 if let Some(owner) = owner.upgrade() {
                     match result {
                         Ok(()) => (owner.installed)(),
@@ -434,7 +460,7 @@ impl<B: Backend> Drop for Updater<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use tokio::sync::Notify;
 
     struct Bytes(Vec<u8>, Arc<AtomicUsize>);
@@ -455,11 +481,13 @@ mod tests {
         progress: Mutex<Option<Progress>>,
         drops: Arc<AtomicUsize>,
         installs: AtomicUsize,
+        refuse_preflight: AtomicBool,
         fail_install: bool,
     }
     impl Backend for Fake {
         type Artifact = ();
         type Bytes = Bytes;
+        type InstallPermit = ();
         fn check(&self) -> Work<Option<Checked<()>>> {
             let gate = self.check_gate.clone();
             Box::pin(async move {
@@ -481,7 +509,13 @@ mod tests {
                 Ok(bytes)
             })
         }
-        fn install(&self, _: Arc<()>, bytes: Bytes) -> Work<()> {
+        fn prepare_install(&self) -> Work<()> {
+            let refused = self.refuse_preflight.load(Ordering::SeqCst);
+            Box::pin(async move {
+                if refused { Err("An active conversation has not settled.".into()) } else { Ok(()) }
+            })
+        }
+        fn install(&self, _: Arc<()>, bytes: Bytes, _: ()) -> Work<()> {
             self.installs.fetch_add(1, Ordering::SeqCst);
             let gate = self.install_gate.clone();
             let fail = self.fail_install;
@@ -504,6 +538,7 @@ mod tests {
             progress: Mutex::new(None),
             drops: Arc::new(AtomicUsize::new(0)),
             installs: AtomicUsize::new(0),
+            refuse_preflight: AtomicBool::new(false),
             fail_install,
         });
         let restarts = Arc::new(AtomicUsize::new(0));
@@ -583,6 +618,24 @@ mod tests {
                 .is_err()
         );
         owner.shutdown().await.unwrap();
+    }
+    #[tokio::test]
+    async fn active_turn_preflight_refuses_before_installer_and_retains_ready_bytes_for_retry() {
+        let (owner, backend, restarts) = world(false);
+        let token = ready(&owner, &backend).await;
+        backend.refuse_preflight.store(true, Ordering::SeqCst);
+        assert!(owner.install(&token).await.unwrap_err().contains("active conversation"));
+        let refused = owner.read().unwrap();
+        assert_eq!(refused.token.as_deref(), Some(token.as_str()));
+        assert!(refused.message.unwrap().contains("active conversation"));
+        assert_eq!(backend.installs.load(Ordering::SeqCst), 0);
+        assert_eq!(backend.drops.load(Ordering::SeqCst), 0);
+        assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        backend.refuse_preflight.store(false, Ordering::SeqCst);
+        owner.install(&token).await.unwrap();
+        backend.install_gate.notify_one();
+        while restarts.load(Ordering::SeqCst) == 0 { tokio::task::yield_now().await; }
+        assert_eq!(backend.installs.load(Ordering::SeqCst), 1);
     }
     #[tokio::test]
     async fn install_consumes_verified_token_once_and_success_requests_one_restart() {

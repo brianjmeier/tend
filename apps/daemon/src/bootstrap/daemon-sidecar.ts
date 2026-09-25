@@ -575,6 +575,10 @@ const boot = bootDaemonWithRollback({
           publicationRelay?.rearm()
         },
       },
+      updates: {
+        prepare: lease => conversations.prepareUpdate(lease, 30_000),
+        release: async lease => conversations.releaseUpdate(lease),
+      },
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,

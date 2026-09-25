@@ -88,6 +88,19 @@ test("a directly launched daemon creates its missing state root privately", asyn
     expect(await health?.json()).not.toHaveProperty("artifactGeneration")
     expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
     expect((await lstat(join(stateDirectory, "source-publication-authority.json"))).mode & 0o777).toBe(0o600)
+    const update = (name: string, lease: string) => unixFetch(`http://tend.local/v1/rpc/updates.${name}`, {
+      unix: socketPath,
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lease }),
+    })
+    const first = "a".repeat(32)
+    const second = "b".repeat(32)
+    expect((await update("prepare", first)).status).toBe(200)
+    expect((await update("prepare", second)).status).toBe(400)
+    expect((await update("release", first)).status).toBe(200)
+    expect((await update("prepare", second)).status).toBe(200)
+    expect((await update("release", second)).status).toBe(200)
   } finally {
     child.kill("SIGTERM")
     await child.exited
