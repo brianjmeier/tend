@@ -39,6 +39,7 @@ import {
 import { isDaemonMachineId, isRemoteMachineId } from "../machines/machine-id"
 import { openMachineEndpoint } from "../machines/machine-endpoint"
 import { loadMachineEndpointCredential } from "../machines/machine-endpoint-credential"
+import { machinePhoneCredentialAdmission } from "../machines/managed-phone-activation-intent"
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
@@ -500,22 +501,34 @@ const boot = bootDaemonWithRollback({
     /* The phone gateway (mobile-app-plan.md §3): default placement remains
        the reading daemon's network arm. Remote placement is an explicit,
        separately selected capability; daemon identity does not imply it. */
+    /* A persistent machine service may auto-restart after activation has
+       published its credential but before the activation intent commits. An
+       intent of any shape keeps this ordinary boot inert. The separately
+       owned activation probe must prove the new route before that marker can
+       be cleared. An arbitrary remote state layout has no managed marker
+       custody, so it can still host contexts but cannot open a phone door. */
+    const machinePhoneAdmission = machineId === "local"
+      ? "allowed"
+      : stateDirectory !== join(dirname(stateDirectory), "state")
+        ? "inert"
+        : await machinePhoneCredentialAdmission({ stateDirectory })
+    const admittedPhoneHome = machinePhoneAdmission === "inert" ? "off" : phoneHome
     const machineCredential =
-      machineId === "local"
+      machineId === "local" || machinePhoneAdmission === "inert"
         ? undefined
         : await loadMachineEndpointCredential({
             stateDirectory,
             expectedMachineId: machineId,
           })
     const gatewayBind =
-      phoneHome === "local-and-relay"
+      admittedPhoneHome === "local-and-relay"
         ? explicitBindAddress(process.env.TEND_GATEWAY_BIND)
         : undefined
     const gateway =
-      phoneHome !== "off" || machineCredential !== undefined
+      admittedPhoneHome !== "off" || machineCredential !== undefined
         ? await createPhoneGateway({
             scope: runtime.scope("services"),
-            placement: phoneHome === "off" ? "relay-only" : phoneHome,
+            placement: admittedPhoneHome === "off" ? "relay-only" : admittedPhoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
             phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
@@ -527,7 +540,7 @@ const boot = bootDaemonWithRollback({
                reaches this daemon from anywhere. The relay is the app's own; a
                developer points a daemon elsewhere with TEND_RELAY_URL or
                <state>/relay.url. */
-            ...(phoneHome === "off"
+            ...(admittedPhoneHome === "off"
               ? {}
               : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
             ...(machineId !== "local" ? {} : { machineLines: async () => {
@@ -599,7 +612,7 @@ const boot = bootDaemonWithRollback({
         enter: (input) => hosting.enterCredential(input),
       },
       remoteHosting,
-      ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
+      ...(gateway === undefined || admittedPhoneHome === "off" ? {} : { gateway }),
       connections: {
         rearm: (reason) => {
           remoteContexts?.rearm(reason)

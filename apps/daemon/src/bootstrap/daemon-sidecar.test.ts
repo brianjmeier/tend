@@ -29,6 +29,7 @@ import { daemonLogPathFor } from "../runtime/daemon-log"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
+import { managedPhoneActivationIntentPath } from "../machines/managed-phone-activation-intent"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -175,7 +176,7 @@ test("a normal machine daemon restart with an unfinished phone activation never 
   const installationId = "abcdefghijklmnopqrstuvwxyz"
   const machineRouteId = "bcdefghijklmnopqrstuvwxyza"
   const binding = { version: 1, machineId, installationId, machineRouteId }
-  const marker = join(root, "managed-phone-activation-v1.intent")
+  const marker = managedPhoneActivationIntentPath(stateDirectory)
   await Promise.all([
     mkdir(stateDirectory, { mode: 0o700 }),
     mkdir(contextsDirectory, { mode: 0o700 }),
