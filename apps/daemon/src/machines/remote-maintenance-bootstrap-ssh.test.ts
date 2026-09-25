@@ -41,6 +41,87 @@ test("plain HTML or a different daemon behind the pin cannot report ready", asyn
   }
 })
 
+test("lease abort joins an in-flight sealed fetch and line close before the probe returns", async () => {
+  const lease = new AbortController()
+  const fetching = Promise.withResolvers<void>()
+  const releaseFetch = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<{ code: number; reason: string }>()
+  let fetchAborted = false, settled = false, opens = 0, closes = 0, sleeps = 0
+  const probing = probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding, signal: lease.signal,
+    sleep: async () => { sleeps++ },
+    openLine: async () => {
+      if (opens++ > 0) throw new Error("machine offline")
+      return { close: () => { closes++ }, closed: closed.promise, fetch: async (_path, init) => {
+        fetching.resolve()
+        return new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => { fetchAborted = true; reject(new Error("sealed fetch aborted")) }, { once: true })
+          void releaseFetch.promise.then(() => resolve(new Response("<html>not ready</html>")))
+        })
+      } }
+    },
+  }).finally(() => { settled = true })
+  await fetching.promise
+  lease.abort()
+  await Promise.resolve()
+  const abortedBeforeRelease = fetchAborted
+  releaseFetch.resolve()
+  await Promise.resolve()
+  const settledBeforeClose = settled
+  closed.resolve({ code: 1000, reason: "" })
+  await expect(probing).rejects.toThrow(/cancelled/)
+  expect(abortedBeforeRelease).toBe(true)
+  expect(settledBeforeClose).toBe(false)
+  expect({ opens, closes, sleeps }).toEqual({ opens: 1, closes: 1, sleeps: 0 })
+})
+
+test("lease abort during sealed opening prevents a retry after joined cleanup", async () => {
+  const lease = new AbortController()
+  const opening = Promise.withResolvers<void>()
+  const stopped = Promise.withResolvers<void>()
+  const cleanup = Promise.withResolvers<void>()
+  let sawSignal = false, opens = 0, sleeps = 0
+  const probing = probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding, signal: lease.signal,
+    sleep: async () => { sleeps++ },
+    openLine: async (_url, _fingerprint, signal) => {
+      opens++
+      sawSignal = signal === lease.signal
+      opening.resolve()
+      if (!sawSignal) throw new Error("the sealed opener had no lease signal")
+      return new Promise((_, reject) => {
+        const retire = () => { stopped.resolve(); void cleanup.promise.then(() => reject(new Error("sealed opening cancelled"))) }
+        if (signal.aborted) retire()
+        else signal.addEventListener("abort", retire, { once: true })
+      })
+    },
+  })
+  await opening.promise
+  lease.abort()
+  if (sawSignal) await stopped.promise
+  cleanup.resolve()
+  await expect(probing).rejects.toThrow(/cancelled/)
+  expect(sawSignal).toBe(true)
+  expect({ opens, sleeps }).toEqual({ opens: 1, sleeps: 0 })
+})
+
+test("a successful sealed proof cannot return after the lease aborts during line cleanup", async () => {
+  const lease = new AbortController()
+  const closing = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<{ code: number; reason: string }>()
+  const probing = probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding, signal: lease.signal,
+    sleep: async () => { throw new Error("a valid proof must not retry") },
+    openLine: async () => ({
+      close: () => closing.resolve(), closed: closed.promise,
+      fetch: async path => path === "/v1/health"
+        ? Response.json({ status: "ready", gateway: true, buildId: TEND_BUILD_ID, artifactGeneration: generation, daemonInstanceId: binding.daemonInstanceId })
+        : Response.json({ error: { code: "device-unpaired" } }, { status: 401 }),
+    }),
+  })
+  await closing.promise
+  lease.abort()
+  closed.resolve({ code: 1000, reason: "" })
+  await expect(probing).rejects.toThrow(/cancelled/)
+})
+
 const publish = async (root: string, contents: object) => {
   const command = publishMachineGatewayCommand({ runtimePath: process.execPath, path: join(root, "gateway.json"), ownerUid: String(process.getuid!()), contents: JSON.stringify(contents) })
   const child = Bun.spawn([...command.argv], { stdin: new Blob([command.stdin]), stdout: "pipe", stderr: "pipe" })

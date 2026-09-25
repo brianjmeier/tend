@@ -21,14 +21,40 @@ import type { RemoteUserServicePlan } from "./remote-user-service"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const token = (): string => crypto.randomUUID().replaceAll("-", "")
+const cancelled = (): Error => new Error("The managed machine phone activation was cancelled.")
+const assertActive = (signal: AbortSignal | undefined): void => { if (signal?.aborted) throw cancelled() }
+
+/** `SshConnection.runRemote` joins its runner after a caller-signal abort.
+ * Never race it with the signal: the lease must cover the actual SSH exit. */
+const joinedRemote = async (
+  connection: SshConnection,
+  argv: readonly string[],
+  signal: AbortSignal | undefined,
+  stdin?: string,
+): ReturnType<SshConnection["runRemote"]> => {
+  assertActive(signal)
+  let answer: Awaited<ReturnType<SshConnection["runRemote"]>>
+  try {
+    answer = await connection.runRemote(argv, {
+      ...(stdin === undefined ? {} : { stdin }),
+      ...(signal === undefined ? {} : { signal }),
+    })
+  } catch (error) {
+    assertActive(signal)
+    throw error
+  }
+  assertActive(signal)
+  return answer
+}
 
 const requireRemote = async (
   connection: SshConnection,
   argv: readonly string[],
+  signal: AbortSignal | undefined,
   stdin?: string,
   expected?: string,
 ): Promise<void> => {
-  const answer = await connection.runRemote(argv, stdin === undefined ? undefined : { stdin })
+  const answer = await joinedRemote(connection, argv, signal, stdin)
   if (answer.exitCode !== 0 || (expected !== undefined && answer.stdout !== expected)) {
     throw new Error("The managed machine phone activation command was refused.")
   }
@@ -40,6 +66,9 @@ export const activateManagedPhoneOverSsh = async (input: {
   readonly stateDirectory: string
   readonly localSocketPath: string
   readonly activeIdentity: ActiveGenerationIdentity
+  /** Supplied by the home-grant lease. Forward work stops and joins on abort;
+   * rollback still runs to retire any published route before returning. */
+  readonly signal?: AbortSignal
   /** Takes admission away from every already-issued managed client. */
   readonly fenceManagedClient: () => Promise<void>
   /** Idempotently reopens admission after a verified pin or safe rollback. */
@@ -64,7 +93,9 @@ export const activateManagedPhoneOverSsh = async (input: {
   const home = gateway.home
   const projection = encodeGatewayDocument(machinePhoneProjection(gateway))
   const proveHomeProjection = async (): Promise<void> => {
+    assertActive(input.signal)
     const latest = await gatewayDocumentAt(input.stateDirectory).load()
+    assertActive(input.signal)
     if (latest.enabled !== true || latest.home?.id !== home.id ||
         latest.home.secret !== home.secret ||
         encodeGatewayDocument(machinePhoneProjection(latest)) !== projection) {
@@ -103,8 +134,10 @@ export const activateManagedPhoneOverSsh = async (input: {
       generation: deriveArtifactGeneration(input.activeIdentity.runtimeDigest, input.activeIdentity.bundleDigest),
     },
   }
-  const proveLocal = async () => {
-    await (input.operations?.provePersistent ?? provePersistentRemoteDaemonAdoption)(expectedHealth, argv => connection.runRemote(argv))
+  const proveLocal = async (signal: AbortSignal | undefined) => {
+    assertActive(signal)
+    await (input.operations?.provePersistent ?? provePersistentRemoteDaemonAdoption)(expectedHealth, argv => joinedRemote(connection, argv, signal))
+    assertActive(signal)
   }
   await runManagedPhoneActivation({
     proveHomeEnabled: async () => {
@@ -113,24 +146,30 @@ export const activateManagedPhoneOverSsh = async (input: {
       await proveHomeProjection()
     },
     ensureEnrollment: async () => {
+      assertActive(input.signal)
       intent = await ledger.ensure(connection.id)
+      assertActive(input.signal)
       if (!intent.enrolled) {
         await (input.operations?.enroll ?? enrollMachineEndpoint)({ relayUrl, home: { ...home, generation: 0 }, intent, fetch: input.fetch })
+        assertActive(input.signal)
         intent = await ledger.confirmEnrollment(intent)
+        assertActive(input.signal)
       }
     },
     stageProjection: async () => {
-      await proveLocal()
+      await proveLocal(input.signal)
       const command = fileCommand("prepare")
-      await requireRemote(connection, command.argv, command.stdin, "managed-phone-inert-v1\n")
+      await requireRemote(connection, command.argv, input.signal, command.stdin, "managed-phone-inert-v1\n")
     },
     fenceManagedClient: async () => {
+      assertActive(input.signal)
       fenceAttempted = true
       await input.fenceManagedClient()
+      assertActive(input.signal)
     },
     stopPersistent: async () => {
       stopAttempted = true
-      await requireRemote(connection, service.lifecycle.stop)
+      await requireRemote(connection, service.lifecycle.stop, input.signal)
     },
     publishProjection: async () => {
       await proveHomeProjection()
@@ -140,14 +179,14 @@ export const activateManagedPhoneOverSsh = async (input: {
         ownerUid: service.owner.uid,
         contents: projection,
       })
-      await requireRemote(connection, command.argv, command.stdin, "tend-machine-gateway-published\n")
+      await requireRemote(connection, command.argv, input.signal, command.stdin, "tend-machine-gateway-published\n")
     },
     publishRelay: async () => {
       const command = publishPrivateRemoteFileCommand({
         path: `${service.daemon.stateDirectory}/relay.url`, ownerUid: service.owner.uid,
         contents: `${relayUrl}\n`, token: token(),
       })
-      await requireRemote(connection, command.argv, command.stdin)
+      await requireRemote(connection, command.argv, input.signal, command.stdin)
     },
     publishCredential: async () => {
       await proveHomeProjection()
@@ -155,19 +194,21 @@ export const activateManagedPhoneOverSsh = async (input: {
         path: service.daemon.machineEndpoint.credentialPath, ownerUid: service.owner.uid,
         contents: credential(), token: token(),
       })
-      await requireRemote(connection, command.argv, command.stdin)
+      await requireRemote(connection, command.argv, input.signal, command.stdin)
     },
     startPersistent: async () => {
       // The credential is standing but the service is stopped. A changed
       // grant set still has a chance to retreat without opening the route.
       await proveHomeProjection()
-      await requireRemote(connection, service.lifecycle.start)
+      await requireRemote(connection, service.lifecycle.start, input.signal)
     },
     provePhoneRoute: async () => {
-      await proveLocal()
+      await proveLocal(input.signal)
       await proveHomeProjection()
       if (intent === undefined) throw new Error("The machine endpoint was not enrolled.")
+      assertActive(input.signal)
       await connection.forward(input.localSocketPath, service.daemon.socket.path)
+      assertActive(input.signal)
       const request: MachineSealBindingRequest = {
         version: 1, machineId: connection.id,
         installationId: intent.installationId,
@@ -180,30 +221,40 @@ export const activateManagedPhoneOverSsh = async (input: {
         if (client.readMachineSealBinding === undefined) throw new Error("The machine binding read is unavailable.")
         binding = await client.readMachineSealBinding(request)
       }
+      assertActive(input.signal)
       const url = new URL(enrollmentUrl)
       url.pathname = `/i/${intent.installationId}/m/${intent.machineRouteId}/`
       await (input.operations?.probeEndpoint ?? probePhoneEndpoint)({
         baseUrl: url.toString(), binding,
         expectedGeneration: expectedHealth.expectedHealth.generation,
-        sleep: input.sleep ?? Bun.sleep,
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+        ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
       })
+      assertActive(input.signal)
       await proveHomeProjection()
     },
     confirmBinding: async () => {
       if (binding === undefined) throw new Error("The machine seal was not observed.")
+      assertActive(input.signal)
       await ledger.confirmBinding(binding)
+      assertActive(input.signal)
     },
-    releaseManagedClient: input.restoreManagedClient,
+    releaseManagedClient: async () => {
+      assertActive(input.signal)
+      await input.restoreManagedClient()
+    },
     restorePriorState: async () => {
       /* Failures after a stop can be ambiguous. Keep admission fenced until
        * the service is stopped, all exact published files are retired, and
-       * the prior local service has passed the same identity proof. */
+       * the prior local service has passed the same identity proof. Rollback
+       * uses bounded SSH commands even after the lease signal aborted; the
+       * callback does not settle until they finish or refuse. */
       if (stopAttempted) {
-        await requireRemote(connection, service.lifecycle.stop)
+        await requireRemote(connection, service.lifecycle.stop, undefined)
         const command = fileCommand("restore")
-        await requireRemote(connection, command.argv, command.stdin, "managed-phone-inert-v1\n")
-        await requireRemote(connection, service.lifecycle.start)
-        await proveLocal()
+        await requireRemote(connection, command.argv, undefined, command.stdin, "managed-phone-inert-v1\n")
+        await requireRemote(connection, service.lifecycle.start, undefined)
+        await proveLocal(undefined)
       }
       if (fenceAttempted) await input.restoreManagedClient()
     },

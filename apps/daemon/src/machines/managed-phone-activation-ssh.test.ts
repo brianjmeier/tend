@@ -5,6 +5,7 @@ import { gatewayDocumentAt } from "../phone/phone-gateway"
 import type { MachineSealBinding } from "./machine-endpoint"
 import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
 import { activateManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
+import type { ProbePhoneEndpointInput } from "./remote-maintenance-bootstrap-ssh"
 import type { SshConnection } from "./machine-ssh"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 
@@ -112,4 +113,108 @@ test("a revoke during credential publication retreats before service start", asy
     expect(calls.indexOf("restore files")).toBeLessThan(calls.indexOf("start"))
     expect(calls.at(-1)).toBe("release")
   } finally { await cleanup() }
+})
+
+test("lease abort during gateway publication joins the SSH command before rollback", async () => {
+  const { input, calls, cleanup } = await harness(null)
+  const lease = new AbortController()
+  const entered = Promise.withResolvers<void>()
+  const aborted = Promise.withResolvers<void>()
+  const commandCleanup = Promise.withResolvers<void>()
+  const original = input.connection.runRemote.bind(input.connection)
+  let sawSignal = false, settled = false
+  const connection: SshConnection = { ...input.connection, runRemote: async (argv, options) => {
+    if (!argv[2]?.includes("tend-machine-gateway-published")) return original(argv, options)
+    const observedSignal = options?.signal
+    sawSignal = observedSignal === lease.signal
+    entered.resolve()
+    if (!sawSignal || observedSignal === undefined) throw new Error("the publication had no lease signal")
+    return new Promise((_, reject) => {
+      const retire = () => { aborted.resolve(); void commandCleanup.promise.then(() => reject(new Error("SSH publication cancelled"))) }
+      if (observedSignal.aborted) retire()
+      else observedSignal.addEventListener("abort", retire, { once: true })
+    })
+  } }
+  try {
+    const activation = activateManagedPhoneOverSsh({ ...input, connection, signal: lease.signal,
+      restoreManagedClient: async () => { calls.push("release") } }).finally(() => { settled = true })
+    await entered.promise
+    lease.abort()
+    if (sawSignal) await aborted.promise
+    const settledBeforeCleanup = settled
+    commandCleanup.resolve()
+    await expect(activation).rejects.toThrow(/cancelled|lease signal/)
+    expect(sawSignal).toBe(true)
+    expect(settledBeforeCleanup).toBe(false)
+    expect(calls).not.toContain("publish relay")
+    expect(calls).not.toContain("publish credential")
+    expect(calls.slice(-5)).toEqual(["stop", "restore files", "start", "prove local", "release"])
+  } finally { commandCleanup.resolve(); await cleanup() }
+})
+
+test("lease abort during the sealed route probe joins it before rollback or pin", async () => {
+  const { input, calls, cleanup } = await harness(null)
+  const lease = new AbortController()
+  const entered = Promise.withResolvers<void>()
+  const aborted = Promise.withResolvers<void>()
+  const probeCleanup = Promise.withResolvers<void>()
+  let sawSignal = false, settled = false
+  const operations = { ...input.operations, probeEndpoint: async (request: ProbePhoneEndpointInput) => {
+    sawSignal = request.signal === lease.signal
+    calls.push("prove route")
+    entered.resolve()
+    if (!sawSignal) throw new Error("the probe had no lease signal")
+    await new Promise<void>((_, reject) => {
+      const retire = () => { aborted.resolve(); void probeCleanup.promise.then(() => reject(new Error("sealed probe cancelled"))) }
+      if (request.signal!.aborted) retire()
+      else request.signal!.addEventListener("abort", retire, { once: true })
+    })
+  } }
+  try {
+    const activation = activateManagedPhoneOverSsh({ ...input, operations, signal: lease.signal,
+      restoreManagedClient: async () => { calls.push("release") } }).finally(() => { settled = true })
+    await entered.promise
+    lease.abort()
+    if (sawSignal) await aborted.promise
+    const settledBeforeCleanup = settled
+    probeCleanup.resolve()
+    await expect(activation).rejects.toThrow(/cancelled|lease signal/)
+    expect(sawSignal).toBe(true)
+    expect(settledBeforeCleanup).toBe(false)
+    expect(calls.slice(-5)).toEqual(["stop", "restore files", "start", "prove local", "release"])
+    const ledger = await openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId })
+    expect(ledger.entries()[0]?.fingerprint).toBeUndefined()
+  } finally { probeCleanup.resolve(); await cleanup() }
+})
+
+test("abort during rollback waits for the restore command and keeps its original refusal", async () => {
+  const { input, calls, cleanup } = await harness(null)
+  const lease = new AbortController()
+  const restoring = Promise.withResolvers<void>()
+  const finishRestore = Promise.withResolvers<void>()
+  const original = input.connection.runRemote.bind(input.connection)
+  let publishedWithSignal = false, settled = false
+  const connection: SshConnection = { ...input.connection, runRemote: async (argv, options) => {
+    if (argv[2]?.includes("tend-machine-gateway-published")) publishedWithSignal = options?.signal === lease.signal
+    if (argv.at(-1) === "restore") {
+      restoring.resolve()
+      await finishRestore.promise
+    } else if (argv[4] === `${input.service.daemon.stateDirectory}/relay.url`) {
+      throw new Error("relay publication refused")
+    }
+    return original(argv, options)
+  } }
+  try {
+    const activation = activateManagedPhoneOverSsh({ ...input, connection, signal: lease.signal,
+      restoreManagedClient: async () => { calls.push("release") } }).finally(() => { settled = true })
+    await restoring.promise
+    lease.abort()
+    await Promise.resolve()
+    const settledDuringRestore = settled
+    finishRestore.resolve()
+    await expect(activation).rejects.toThrow("relay publication refused")
+    expect(publishedWithSignal).toBe(true)
+    expect(settledDuringRestore).toBe(false)
+    expect(calls.slice(-4)).toEqual(["restore files", "start", "prove local", "release"])
+  } finally { finishRestore.resolve(); await cleanup() }
 })

@@ -230,38 +230,74 @@ const readControlJson = async (response: Response): Promise<unknown> => {
   } finally { try { await reader.cancel() } finally { reader.releaseLock() } }
 }
 
-export const probePhoneEndpoint = async (input: {
+export type ProbePhoneEndpointInput = {
   readonly baseUrl: string
   readonly expectedGeneration: string
   readonly binding: MachineSealBinding
-  readonly sleep: (milliseconds: number) => Promise<void>
-  readonly openLine?: (url: string, fingerprint: string) => Promise<SealedLine>
-}): Promise<void> => {
+  /** The home grant lease cancels opening, fetch and retry sleep together. */
+  readonly signal?: AbortSignal
+  readonly sleep?: (milliseconds: number, signal: AbortSignal) => Promise<void>
+  /** An injected opener must close and join its attempted line on abort. */
+  readonly openLine?: (url: string, fingerprint: string, signal: AbortSignal) => Promise<SealedLine>
+}
+
+const probeCancelled = (): Error => new Error("The remote machine sealed phone probe was cancelled.")
+
+const sleepForProbe = (milliseconds: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(probeCancelled()); return }
+    const timer = setTimeout(() => { signal.removeEventListener("abort", cancel); resolve() }, milliseconds)
+    const cancel = () => { clearTimeout(timer); signal.removeEventListener("abort", cancel); reject(probeCancelled()) }
+    signal.addEventListener("abort", cancel, { once: true })
+  })
+
+export const probePhoneEndpoint = async (input: ProbePhoneEndpointInput): Promise<void> => {
   const base = new URL(input.baseUrl)
   if (base.pathname !== `/i/${input.binding.installationId}/m/${input.binding.machineRouteId}/` || base.search !== "" || base.hash !== "") {
     throw new Error("The machine phone route does not match its trusted binding.")
   }
   base.protocol = base.protocol === "https:" ? "wss:" : "ws:"
   base.pathname += "pipe"
-  const openLine = input.openLine ?? ((url, fingerprint) => openSealedLine({ socket: new WebSocket(url) as unknown as SealSocket, fingerprint, handshakeTimeoutMs: 5_000 }))
+  const signal = input.signal ?? new AbortController().signal
+  const checkLease = () => { if (signal.aborted) throw probeCancelled() }
+  const openLine = input.openLine ?? (async (url: string, fingerprint: string, opening: AbortSignal) => {
+    const socket = new WebSocket(url) as unknown as SealSocket
+    const closeOnAbort = () => { try { socket.close(1001, "activation cancelled") } catch { /* already closed */ } }
+    opening.addEventListener("abort", closeOnAbort, { once: true })
+    try {
+      if (opening.aborted) closeOnAbort()
+      return await openSealedLine({ socket, fingerprint, handshakeTimeoutMs: 5_000 })
+    } finally { opening.removeEventListener("abort", closeOnAbort) }
+  })
   const deadline = Date.now() + 180_000
   for (let attempt = 0; attempt < 720 && Date.now() < deadline; attempt += 1) {
+    checkLease()
     let line: SealedLine | undefined
     try {
-      line = await openLine(base.toString(), input.binding.fingerprint)
-      const signal = AbortSignal.timeout(5_000)
-      const health = await line.fetch("/v1/health", { signal })
+      line = await openLine(base.toString(), input.binding.fingerprint, signal)
+      checkLease()
+      const fetchSignal = AbortSignal.any([signal, AbortSignal.timeout(5_000)])
+      const health = await line.fetch("/v1/health", { signal: fetchSignal })
       const value = await readControlJson(health)
-      const board = await line.fetch("/v1/board/stream", { signal })
+      checkLease()
+      const board = await line.fetch("/v1/board/stream", { signal: fetchSignal })
       const refused = await readControlJson(board)
+      checkLease()
       if (health.status === 200 && isRecord(value) && value.status === "ready" && value.gateway === true &&
           value.daemonInstanceId === input.binding.daemonInstanceId && value.buildId === TEND_BUILD_ID &&
           value.artifactGeneration === input.expectedGeneration && board.status === 401 && isRecord(refused) &&
           isRecord(refused.error) && refused.error.code === "device-unpaired") return
     } catch { /* Reconnect only with the same SSH-observed pin; the relay cannot replace it. */ }
-    finally { if (line !== undefined) { line.close(); await line.closed } }
-    await input.sleep(250)
+    finally {
+      if (line !== undefined) { line.close(); await line.closed }
+      /* Even a valid proof cannot win a lease abort while its line drains. */
+      checkLease()
+    }
+    checkLease()
+    await (input.sleep ?? sleepForProbe)(250, signal)
+    checkLease()
   }
+  checkLease()
   throw new Error("The remote machine sealed phone endpoint did not become ready.")
 }
 
