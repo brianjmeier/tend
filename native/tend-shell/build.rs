@@ -5,7 +5,7 @@ fn main() {
         "pairing",
         tauri_build::InlinedPlugin::new().commands(&[
             "open_scanner",
-            "open_code",
+            "take_pairing_invitation",
             "pairing_draft",
             "return_to_connection",
             "allow_connection",
