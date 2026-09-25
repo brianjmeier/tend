@@ -24,3 +24,24 @@ crossing cost remains a policy change for all automatic arrows; the daemon
 user-arrow regression tests the intended detour, but does not establish that
 every existing user drawing improves. The full five-shard suite was not run;
 the affected core and UI shards and the real gate are recorded above.
+
+## 2026-09-25 rebase on current main
+
+The 20 local commits, including the accepted immediate pre-#313 baseline
+test, were rebased onto `main@2d17d784`; `git range-diff` reports 20/20
+patch-equivalent commits. The corrected scorecard records ten regressions
+against that causal baseline and assigns each to BD-28, BD-29 or BD-38.
+
+- Seven focused scorecard, routing, flowchart, layout and daemon board-patch
+  files: **299 pass / 27 future todos / 0 fail**.
+- Full TypeScript types and dependency/runtime boundaries: pass.
+- Local integration gate with loopback socket access: **62 pass / 8 expected
+  skips / 0 fail**. Its first sandboxed attempt could not bind port 0 for the
+  relay tests; the socket-enabled run passed. Main's merged #396 scanner fix
+  allowed the gate to discover tests after the sidecar build without moving
+  generated files.
+
+The production visual captures and desktop, mobile and sidecar builds above
+were made against the same product code. The rebase changed only the merged
+test scanner beneath this slice, and the final BD-24 commit changed the
+regression test and evidence.
