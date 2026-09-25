@@ -5823,7 +5823,7 @@ export default defineContext({
         spawned.push({
           contextId,
           displayName: input.displayName,
-          executable: input.program.command({ sessionFile: "/s.jsonl" }).executable,
+          executable: input.program.command({ stateDir: "/state" }).executable,
           ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
           ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
         })
@@ -6202,7 +6202,7 @@ export default defineContext({
     await writeContextDirectory(contextsRoot, "alpha", agentSettingsSource("station-pi"))
     await host.tick()
 
-    const commandOf = (contextId: string) => host.agentProgram(contextId)?.command({ sessionFile: "/s.jsonl" })
+    const commandOf = (contextId: string) => host.agentProgram(contextId)?.command({ stateDir: "/state" })
     expect(host.agentProgram("dir:typo")?.id).toBe("pi")
     expect(commandOf("dir:typo")?.executable).toBe("pi")
     expect(commandOf("alpha")?.executable).toBe("station-pi")

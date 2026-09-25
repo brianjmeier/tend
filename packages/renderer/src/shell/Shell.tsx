@@ -1600,7 +1600,6 @@ export function Shell({
             verbs={contextVerbs(context)}
             onRefuse={refuse}
             onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
-            stage={stage}
             names={requestNames}
             {...(fix === undefined ? {} : { onFix: () => void fix() })}
             renderBody={(host) => renderPage(context.id, host, stage)}

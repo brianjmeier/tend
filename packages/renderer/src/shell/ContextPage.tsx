@@ -11,7 +11,7 @@ import { usePresentationMenu } from "./presentation-menu"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
-import { cx, FOCUS_RING, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav, type RegionStage } from "../../../kit/src/index"
+import { cx, FOCUS_RING, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendContextRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 import { ContextHistoryMenu } from "./context-history-menu"
@@ -109,7 +109,6 @@ export function ContextPage({
   nav,
   phone,
   inset,
-  stage,
   now = Date.now,
   names = UNNAMED,
   onFix,
