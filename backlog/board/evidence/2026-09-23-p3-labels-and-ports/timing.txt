@@ -19,7 +19,7 @@ drag frame over 15 rounds of 20: median 4.9 ms, min 4.4 ms, max 8.5 ms
 
 # Router work on the same board, routed from its boxes (points stripped):
 base { searches: 14, expansions: 266, }
-after { searches: 14, expansions: 252, } arrows 73 routed 14 
+after { searches: 14, expansions: 252, } arrows 73 routed 14
 
 # BD-27's placer on a drag frame: every label of the fixture placed on a fresh array of new shapes
 # (nothing reused), 200 frames:
