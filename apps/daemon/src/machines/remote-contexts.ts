@@ -1,6 +1,8 @@
 /** Local discovery delegated to the machine daemon that will actually host it. */
 
 import { Effect } from "effect"
+import { createHash } from "node:crypto"
+import { basename, dirname, join } from "node:path"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
@@ -9,6 +11,7 @@ import {
   decodeLinuxArtifactDescriptor,
   LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES,
   LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES,
   LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
   type LinuxArtifactDescriptor,
 } from "./artifact-generation"
@@ -157,6 +160,26 @@ const sharedPackagedBytesReader = (
     }))
 }
 
+/** The separate phone-only artifact rides beside the packaged daemon bundle.
+ * Its descriptor fact controls whether it exists and which exact bytes may be
+ * carried; older two-artifact packages continue without a phone probe. */
+export const createPackagedPhoneProbeBundleReader = (
+  readDescriptor: () => Promise<LinuxArtifactDescriptor>,
+  linuxDaemonBundlePath: string,
+): (() => Promise<Uint8Array<ArrayBuffer> | undefined>) => {
+  const path = join(dirname(linuxDaemonBundlePath), "tend-phone-probe-linux-x64.mjs")
+  const read = sharedPackagedBytesReader(path, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES)
+  let reading: Promise<Uint8Array<ArrayBuffer> | undefined> | undefined
+  return () => (reading ??= readDescriptor().then(async descriptor => {
+    const expected = descriptor.phoneProbeBundle
+    if (expected === undefined) return undefined
+    if (basename(linuxDaemonBundlePath) !== "tend-daemon-linux-x64.mjs") throw packagedArtifactRefused()
+    const bytes = await read()
+    if (bytes.byteLength !== expected.bytes || createHash("sha256").update(bytes).digest("hex") !== expected.sha256) throw packagedArtifactRefused()
+    return bytes
+  }).catch(() => { throw packagedArtifactRefused() }))
+}
+
 /** Production gateway: identity, ControlMaster, carried daemon and tunneled
  * client collapse behind the public Machine-shaped boundary. */
 export const createSshMachineGateway = (options: {
@@ -192,6 +215,9 @@ export const createSshMachineGateway = (options: {
   const readDaemonBundle = sharedPackagedBytesReader(
     options.linuxDaemonBundlePath,
     LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  )
+  const readOptionalPhoneProbeBundle = createPackagedPhoneProbeBundleReader(
+    readArtifactDescriptor, options.linuxDaemonBundlePath,
   )
 
   const machines = new Map<
@@ -326,6 +352,11 @@ export const createSshMachineGateway = (options: {
       readArtifactDescriptor,
       readRuntimeArchive,
       readDaemonBundle,
+      readPhoneProbeBundle: async () => {
+        const bytes = await readOptionalPhoneProbeBundle()
+        if (bytes === undefined) throw packagedArtifactRefused()
+        return bytes
+      },
       managedFresh: options.remoteRoot === undefined,
       readHomeGrantAuthority: async () => (await grantAuthorityFor(connection.id))?.authority,
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),

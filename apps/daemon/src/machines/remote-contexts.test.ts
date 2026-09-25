@@ -37,6 +37,7 @@ import { collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinte
 import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-contexts"
 import {
   createPackagedLinuxArtifactDescriptorReader,
+  createPackagedPhoneProbeBundleReader,
   createRemoteContextCoordinator,
   createSshMachineGateway,
   readPackagedArtifact,
@@ -783,6 +784,27 @@ test("a refused packaged descriptor read is cached with its safe copy", async ()
   expect((second as Error).message).toBe(
     "A packaged Tend artifact could not be read safely.",
   )
+})
+
+test("the managed phone probe is read only from the descriptor-bound sibling artifact", async () => {
+  const directory = await mkdtemp("/tmp/tend-carried-phone-probe-")
+  const daemonPath = join(directory, "tend-daemon-linux-x64.mjs")
+  const probePath = join(directory, "tend-phone-probe-linux-x64.mjs")
+  const probe = new TextEncoder().encode("the separate phone-only bundle")
+  const descriptor = describeLinuxArtifact({ runtimeArchive: new Uint8Array([1]),
+    runtime: new Uint8Array([2]), daemonBundle: new Uint8Array([3]), phoneProbeBundle: probe })
+  try {
+    await writeFile(probePath, probe, { mode: 0o600 })
+    const readProbe = createPackagedPhoneProbeBundleReader(async () => descriptor, daemonPath)
+    expect(await readProbe()).toEqual(probe)
+    await rm(probePath)
+    expect(await readProbe()).toEqual(probe)
+    await writeFile(probePath, "other bundle", { mode: 0o600 })
+    await expect(createPackagedPhoneProbeBundleReader(async () => descriptor, daemonPath)()).rejects.toThrow(/artifact/)
+    await expect(createPackagedPhoneProbeBundleReader(async () => descriptor, join(directory, "foreign-daemon.mjs"))()).rejects.toThrow(/artifact/)
+    await rm(probePath)
+    expect(await createPackagedPhoneProbeBundleReader(async () => ({ ...descriptor, phoneProbeBundle: undefined }), daemonPath)()).toBeUndefined()
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
 const transferredFiles = [
