@@ -1,6 +1,6 @@
 # #297 current-main review, WC-05/07/08 closing gaps
 
-The five commits of open #297 (`claude/close-gaps-workers-linear@755d82c9b`) were cherry-picked without conflicts onto exact `main@204a529c898bcf2dff55fcd30fc79b7f0d472edf` after #388. The local, unpublished branch is `codex/wc297-after-388`. `git range-diff` shows the first three patches equivalent; the last two differ only in context around main's intervening PR desk and visual fixture changes. One follow-up fixes the new WC-08 test fixture for current `ActionProps` by supplying its required empty `requests` and `asked` fields. No product behavior was changed in that follow-up.
+The five commits of open #297 (`claude/close-gaps-workers-linear@755d82c9b`) were cherry-picked without conflicts onto `main@204a529c8` after #388, then all seven local commits rebased without conflict onto `main@791c31ec6` after #390. `git range-diff` marks every patch equivalent. The local branch is `codex/wc297-after-388`. One follow-up fixes the WC-08 test fixture for current `ActionProps` by supplying its required empty `requests` and `asked` fields; no product behavior changed in that follow-up.
 
 ## Review
 
@@ -8,7 +8,7 @@ The five commits of open #297 (`claude/close-gaps-workers-linear@755d82c9b`) wer
 - WC-07 adds a relay test: a completed receipt carries a small change entry whole; an oversized entry is dropped so the bounded settlement can still complete. Publication behavior is unchanged by #297. The literal live Workers landing and the real-ledger question remain human checkpoints in the ticket.
 - WC-08 passes the daemon's optional `latestChange` through the authored `contextSource` action with its source digest. The guidance explains absence and hosting-sync lag; the digest remains the replacement authority. The external ai-sharing commit procedure remains WC-15's human decision.
 
-The rebuild contract keeps workflow-specific PR and Worker state in authored context code, with core carrying generic source, mail and history facts. This diff follows that boundary. #296 shares only `tooling/visual/src/visual.tsx` and had no cherry-pick conflict. #299 shares no changed path; its WC-13 source-layout fix is a prerequisite for rerunning the *literal* hosted Workers case in WC-07, not for this closing-gap code to compile.
+The rebuild contract keeps workflow-specific PR and Worker state in authored context code, with core carrying generic source, mail and history facts. This diff follows that boundary. #296 shares only `tooling/visual/src/visual.tsx` and had no cherry-pick conflict. Merged #390 shares no changed path; its WC-18 source-layout fix is a prerequisite for rerunning the *literal* hosted Workers case in WC-07, not for this closing-gap code to compile.
 
 ## Current-head local proof
 
