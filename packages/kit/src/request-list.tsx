@@ -1,7 +1,9 @@
 /**
- * The requests a station holds, printed as they are (SDK-08): who asked,
- * the kind in the sender's own word, how long ago, where it stands, and the
- * input and the answer as the raw JSON they are. Presentational — the
+ * The requests a station holds (SDK-08): who asked, the kind in the sender's
+ * own word, how long ago, where it stands, and a short generic reading of
+ * the input and answer. Their exact JSON is available on disclosure. The
+ * preview reads literal keys and JSON types; it assigns no meaning to them.
+ * Presentational — the
  * renderer resolves names and ages, reads the list and holds the hand;
  * nothing here decodes a kind.
  *
@@ -71,13 +73,57 @@ export const prettyJson = (value: unknown): string => {
   return text === undefined ? String(value) : text
 }
 
-function Json({ label, value }: { readonly label: string; readonly value: unknown }) {
+const PREVIEW_FIELDS = 4
+const PREVIEW_CHARS = 120
+
+const previewValue = (value: unknown): string => {
+  if (Array.isArray(value)) return `Array · ${value.length} ${value.length === 1 ? "item" : "items"}`
+  if (value !== null && typeof value === "object") {
+    const count = Object.keys(value).length
+    return `Object · ${count} ${count === 1 ? "field" : "fields"}`
+  }
+  const text = typeof value === "string" ? value || '""' : prettyJson(value)
+  return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS)}…` : text
+}
+
+const previewEntries = (value: unknown): readonly (readonly [string, unknown])[] | null =>
+  Array.isArray(value)
+    ? value.slice(0, PREVIEW_FIELDS).map((entry, index) => [String(index), entry] as const)
+    : value !== null && typeof value === "object"
+      ? Object.entries(value).slice(0, PREVIEW_FIELDS)
+      : null
+
+function Json({ label, value, requestName }: { readonly label: "Input" | "Result"; readonly value: unknown; readonly requestName: string }) {
+  const entries = previewEntries(value)
+  const total = Array.isArray(value) ? value.length : value !== null && typeof value === "object" ? Object.keys(value).length : 0
+  const more = total - (entries?.length ?? 0)
+  const lower = label.toLowerCase() as "input" | "result"
   return (
-    <div className="mt-1">
-      <div className="text-eyebrow uppercase text-faint">{label}</div>
-      <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-row bg-hover px-2 py-1 type-mono-body text-ink">
-        {prettyJson(value)}
-      </pre>
+    <div className="mt-3 min-w-0">
+      <div className="text-eyebrow font-semibold uppercase tracking-[0.06em] text-faint">{label}</div>
+      <div data-request-summary={lower} className="mt-1 overflow-hidden rounded-[10px] border border-line bg-card">
+        {entries === null ? (
+          <p className="m-0 truncate px-3 py-2 text-ui text-ink">{previewValue(value)}</p>
+        ) : entries.length === 0 ? (
+          <p className="m-0 px-3 py-2 text-meta text-muted">{Array.isArray(value) ? "Empty array" : "Empty object"}</p>
+        ) : (
+          <dl className="m-0 divide-y divide-line">
+            {entries.map(([key, entry]) => (
+              <div key={key} className="flex min-w-0 items-baseline gap-3 px-3 py-[7px]">
+                <dt className="w-[112px] min-w-0 flex-none truncate font-mono text-fact text-muted" title={key}>{key}</dt>
+                <dd className="m-0 min-w-0 flex-1 truncate text-ui text-ink">{previewValue(entry)}</dd>
+              </div>
+            ))}
+            {more > 0 ? <div className="px-3 py-[7px] text-meta text-muted">{more} more {Array.isArray(value) ? more === 1 ? "item" : "items" : more === 1 ? "field" : "fields"}</div> : null}
+          </dl>
+        )}
+      </div>
+      <details data-request-full={lower} className="mt-2 min-w-0">
+        <summary aria-label={`Full ${lower} for ${requestName}`} className={cx("w-fit cursor-pointer rounded-row text-meta font-medium text-muted hover:text-ink", FOCUS_RING)}>Full {lower}</summary>
+        <pre className="m-0 mt-2 max-h-64 overflow-auto rounded-row border border-line bg-paper-deep p-3 font-mono text-fact leading-[1.55] text-ink">
+          {prettyJson(value)}
+        </pre>
+      </details>
     </div>
   )
 }
@@ -183,23 +229,27 @@ export function RequestList({
           data-request={row.id}
           data-request-state={row.state}
           tabIndex={-1}
-          className={cx("min-w-0 rounded-row px-[10px] py-2", FOCUS_RING)}
+          className={cx("min-w-0 rounded-row border-b border-line px-3 py-3 last:border-b-0", FOCUS_RING)}
         >
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate text-ui text-ink">{row.party}</span>
-            <span data-request-kind className="flex-none type-mono-fact text-muted">{row.kind}</span>
-            <span className="ml-auto flex-none type-mono-fact text-faint">{row.age}</span>
-            <span className="flex-none text-meta text-muted">
-              {row.answeredBy === undefined ? STATE_WORD[row.state] : `${STATE_WORD[row.state]} by ${row.answeredBy}`}
-            </span>
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h3 data-request-kind className="m-0 truncate text-[15px] font-semibold leading-[1.35] text-ink" title={row.kind}>{row.kind}</h3>
+              <div className="mt-0.5 truncate text-meta text-muted" title={row.party}>{row.party}</div>
+            </div>
+            <div className="flex max-w-[45%] flex-none flex-col items-end gap-1 text-right">
+              <span className="rounded-full bg-paper-deep px-2 py-0.5 text-meta text-muted">
+                {row.answeredBy === undefined ? STATE_WORD[row.state] : `${STATE_WORD[row.state]} by ${row.answeredBy}`}
+              </span>
+              <span className="font-mono text-fact text-faint">{row.age}</span>
+            </div>
           </div>
-          <Json label="Input" value={row.input} />
+          <Json label="Input" value={row.input} requestName={`${row.kind} ${row.party}`} />
           {row.answer === undefined ? null : "refusal" in row.answer ? (
             <p className="m-0 mt-1 text-meta text-muted">
               <span className="text-eyebrow uppercase text-faint">Refusal</span> {row.answer.refusal}
             </p>
           ) : (
-            <Json label="Result" value={row.answer.result} />
+            <Json label="Result" value={row.answer.result} requestName={`${row.kind} ${row.party}`} />
           )}
           {onRefuse === undefined || row.state !== "pending" ? null : asking === row.id ? (
             <RefuseIntake id={row.id} onRefuse={onRefuse} onDone={() => putAway(row.id)} onKeep={() => putAway(row.id)} />

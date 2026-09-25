@@ -242,7 +242,7 @@ describe("the requests a station holds (SDK-08)", () => {
     { id: "req-2", from: { kind: "user" as const }, to: "prs", kind: "x-unheard-of", input: ["raw", 1], openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" as const } },
   ]
 
-  test("the header shows a neutral count; opening it lists the rows through requests.list, kind and JSON verbatim", async () => {
+  test("the header shows a neutral count; its bounded wider popover lists literal kinds and discloses exact JSON", async () => {
     const asked: string[] = []
     const client = createFakeTendClient({ status: "connecting" }, { listRequests: async (contextId) => { asked.push(contextId); return requests } })
     const view = render(
@@ -262,6 +262,9 @@ describe("the requests a station holds (SDK-08)", () => {
     fireEvent.click(count)
     expect(asked).toEqual(["prs"])
     await view.findByText("from Backlog")
+    const popover = view.getByRole("region", { name: "Requests" })
+    expect(popover.className).toContain("w-[560px]")
+    expect(popover.className).toContain("max-h-[70vh]")
     const rows = [...document.querySelectorAll("[data-request-list] [data-request]")]
     expect(rows.map((row) => row.querySelector("[data-request-kind]")!.textContent)).toEqual(["babysit", "x-unheard-of"])
     expect([...document.querySelectorAll("[data-request-list] pre")].map((block) => block.textContent)).toEqual([
@@ -269,6 +272,7 @@ describe("the requests a station holds (SDK-08)", () => {
       JSON.stringify(["raw", 1], null, 2),
     ])
     expect(rows[0]!.textContent).toContain("14m")
+    expect(rows[0]!.querySelector("[data-request-full='input']")?.hasAttribute("open")).toBe(false)
     expect(rows[1]!.textContent).toContain("from you")
     /* Nothing is decoded; the one verb on a row is the person's Refuse. */
     expect([...document.querySelector("[data-request-list]")!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Refuse", "Refuse"])

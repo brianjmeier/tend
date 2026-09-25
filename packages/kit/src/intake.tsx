@@ -279,11 +279,15 @@ export function IntakeChoice({
   icon,
   options,
   onChoose,
+  size = "sm",
+  describedBy,
 }: {
   readonly value: string
   readonly icon?: IconName
   readonly options: readonly { readonly label: string; readonly value: string }[]
   readonly onChoose: (value: string) => void
+  readonly size?: "sm" | "comfortable"
+  readonly describedBy?: string
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement | null>(null)
@@ -305,6 +309,7 @@ export function IntakeChoice({
         <button
           ref={pressRef}
           type="button"
+          aria-describedby={describedBy}
           className={cx("flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 text-left text-[15px] text-ink", FOCUS_RING)}
           onClick={() => setOpen((held) => !held)}
         >
@@ -338,16 +343,17 @@ export function IntakeChoice({
       <Press
         ref={pressRef}
         kind="quiet"
-        size="sm"
+        size={size}
+        describedBy={describedBy}
         {...(icon === undefined ? {} : { icon })}
         /* Full column width, no chevron, as drawn (ledger 131). */
-        className={cx("w-full max-w-full", FOCUS_RING)}
+        className={cx("w-full max-w-full", size === "comfortable" && "min-h-10 justify-start", FOCUS_RING)}
         onClick={() => setOpen((held) => !held)}
       >
         <span className="truncate">{value}</span>
       </Press>
       {open ? (
-        <div className="absolute left-0 top-[28px] z-[30]">
+        <div className={cx("absolute left-0 z-[30]", size === "comfortable" ? "top-[44px]" : "top-[28px]")}>
           <Menu items={items} width={220} />
         </div>
       ) : null}

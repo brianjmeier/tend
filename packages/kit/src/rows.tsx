@@ -398,6 +398,9 @@ export function Row({
 }: RowProps) {
   const depth = depthProp ?? (childProp === true ? 1 : 0)
   const child = depth > 0
+  /* A quiet child has no visible dot. Its elbow points straight to the
+     name, while live children keep the dot as the elbow's endpoint. */
+  const dotlessChild = child && isQuiet(state)
   const hovered = hoveredProp === true || menuOpen === true
   /* The phone's row (h7, TDA-07, ledger 268 a) is four items in four
      tracks: dot · name · 'word · age' · chevron — no ⋯ in the line; the
@@ -495,7 +498,7 @@ export function Row({
         title={handTitle}
         className={cx(
           "min-w-0 truncate text-ui leading-4",
-          handLead === undefined ? "col-[2/-1]" : "flex-1",
+          handLead === undefined ? dotlessChild && grip === undefined ? "col-[1/-1]" : "col-[2/-1]" : "flex-1",
           handTone === "ink" ? "text-ink" : "text-muted",
         )}
       >
@@ -504,7 +507,7 @@ export function Row({
     )
     if (handLead === undefined) return line
     return (
-      <span className="col-[2/-1] flex min-w-0 items-center gap-3">
+      <span className={cx(dotlessChild && grip === undefined ? "col-[1/-1]" : "col-[2/-1]", "flex min-w-0 items-center gap-3")}>
         {line}
         <span data-hand-lead="" className="flex max-w-[40%] shrink-0 items-center" onClick={keep}>
           {handLead}
@@ -549,7 +552,13 @@ export function Row({
           lifted === true && "z-[var(--z-drag)] bg-surface shadow-pop",
           visibleActions && "@container/row",
           phone
-            ? cx(subtitle === undefined && "h-11", "gap-x-2 rounded-none pr-3", grip === undefined ? visibleActions ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[14px_minmax(0,1fr)_auto_14px]" : visibleActions ? "grid-cols-[12px_14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
+            ? cx(subtitle === undefined && "h-11", "gap-x-2 rounded-none pr-3", grip === undefined
+              ? dotlessChild
+                ? visibleActions ? "grid-cols-[minmax(0,1fr)_auto_28px]" : "grid-cols-[minmax(0,1fr)_auto_14px]"
+                : visibleActions ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[14px_minmax(0,1fr)_auto_14px]"
+              : dotlessChild
+                ? visibleActions ? "grid-cols-[12px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_minmax(0,1fr)_auto_14px]"
+                : visibleActions ? "grid-cols-[12px_14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
             : /* Three tracks on every row (visual review 2.1 / 2.3): dot ·
                  the line · age. The line is a flex run — name · word · fold
                  · chips, then the hover verbs at its right end — so the name
@@ -562,7 +571,9 @@ export function Row({
               /* A row that can be carried keeps a 12px gutter ahead of its
                  dot for the handle — empty until the pointer or the
                  keyboard is on the row. */
-              grip === undefined ? "grid-cols-[14px_minmax(0,1fr)_40px]" : "grid-cols-[12px_14px_minmax(0,1fr)_40px]",
+              grip === undefined
+                ? dotlessChild ? "grid-cols-[minmax(0,1fr)_40px]" : "grid-cols-[14px_minmax(0,1fr)_40px]"
+                : dotlessChild ? "grid-cols-[12px_minmax(0,1fr)_40px]" : "grid-cols-[12px_14px_minmax(0,1fr)_40px]",
           /* One line: 38px. Two: the hand under the line in its own grid
              row, the row still compact (46px). */
           subtitle !== undefined ? "grid-rows-[minmax(28px,auto)] auto-rows-auto py-[6px]" : twoLines ? visibleActions ? "grid-rows-[minmax(28px,auto)_auto] py-[6px]" : "grid-rows-[22px_auto] py-1" : visibleActions ? "min-h-10 py-[6px]" : "h-[38px]",
@@ -623,7 +634,7 @@ export function Row({
           />
         ) : null}
         {grip === undefined ? null : grip}
-        <StateDot state={state} />
+        {dotlessChild ? null : <StateDot state={state} />}
         {phone ? (
           <>
             {nameCell}
@@ -673,7 +684,7 @@ export function Row({
             <span className={cx("text-right", ageClass(ageTone))}>{age}</span>
           </>
         )}
-        {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className={cx("min-w-0 truncate text-meta leading-4 text-muted", grip === undefined ? "col-[2/-1]" : "col-[3/-1]")}>{subtitle}</span>}
+        {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className={cx("min-w-0 truncate text-meta leading-4 text-muted", grip === undefined ? dotlessChild ? "col-[1/-1]" : "col-[2/-1]" : dotlessChild ? "col-[2/-1]" : "col-[3/-1]")}>{subtitle}</span>}
         {twoLines ? handCell() : null}
       </div>
       {open ? inside?.map((row) => <Row key={row.name} {...row} depth={depth + 1} />) : null}
@@ -1183,6 +1194,7 @@ export function SidebarRow({
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }) {
   const press = useLongPress(onLongPress, onPointerDown)
+  const dotlessChild = child === true && isQuiet(state)
   return (
     <div
       role="button"
@@ -1218,7 +1230,7 @@ export function SidebarRow({
           )}
         />
       ) : null}
-      <StateDot state={state} size={phone ? 8 : 6} />
+      {dotlessChild ? null : <StateDot state={state} size={phone ? 8 : 6} />}
       <span className="min-w-0 flex-1">
         <span className="block truncate">{name}</span>
         {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className="block truncate text-meta font-normal text-muted">{subtitle}</span>}

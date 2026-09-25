@@ -3526,9 +3526,14 @@ const workersStation = (repositories: readonly string[], login: string): TendSta
     schema: {
       machine: { kind: "machine", title: "Where workers run" },
       login: { kind: "text", title: "GitHub login" },
-      repositories: { kind: "list", title: "Repositories" },
+      repositories: { kind: "list", title: "Repositories — owner/name, the first is the default" },
+      namingModel: { kind: "text", title: "Model that names conversations" },
+      agentShell: { kind: "text", title: "Command entering the dev shell before pi (empty for none)" },
+      program: { kind: "text", title: "Program workers start on: pi, claude-code, codex, opencode" },
+      gcloudAuth: { kind: "switch", title: "Google Cloud sign-in for workers" },
+      tunnels: { kind: "switch", title: "Port forwarding through this Mac's tunnels station" },
     },
-    values: { machine: "local", login, repositories },
+    values: { machine: "dev-brian", login, repositories, namingModel: "openai/gpt-5.6-luna", agentShell: "nix develop --command", program: "", gcloudAuth: true, tunnels: true },
     file: "/Users/brian/.config/tend/contexts/workers/settings.json",
   },
 })

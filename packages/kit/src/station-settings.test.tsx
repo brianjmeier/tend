@@ -78,6 +78,25 @@ describe("StationSettings", () => {
     expect(fixes).toEqual(["fix"])
     expect(within(sheet).queryByRole("button", { name: "Cancel" })).toBeNull()
   })
+
+  test("the wider form keeps the keyboard save and cancel gestures, and a busy save cannot submit again", () => {
+    const saved: Readonly<Record<string, unknown>>[] = []
+    const cancelled: string[] = []
+    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/alpha/settings.json" machines={machines} onSave={(next) => saved.push(next)} onCancel={() => cancelled.push("cancel")} />)
+    const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
+    expect(sheet.className).toContain("max-w-[820px]")
+    const machine = within(sheet).getByRole("button", { name: "dev-brian" })
+    expect(machine.getAttribute("aria-describedby")).toBeTruthy()
+    fireEvent.keyDown(sheet, { key: "Enter", metaKey: true })
+    expect(saved).toEqual([values])
+    fireEvent.keyDown(sheet, { key: "Escape" })
+    expect(cancelled).toEqual(["cancel"])
+
+    view.rerender(<StationSettings title="Alpha" schema={schema} values={values} file="/alpha/settings.json" machines={machines} saving onSave={(next) => saved.push(next)} onCancel={() => cancelled.push("cancel")} />)
+    expect(within(sheet).getByRole("button", { name: "Save…" }).hasAttribute("disabled")).toBe(true)
+    fireEvent.keyDown(sheet, { key: "Enter", metaKey: true })
+    expect(saved).toHaveLength(1)
+  })
 })
 
 describe("StationRefusal", () => {

@@ -454,6 +454,16 @@ if (carryVerb in CARRIED_BY_UI) {
    `ui=day-settings` presses Settings behind it, so the sheet stands open. */
 const DAY_MORES: Readonly<Record<string, string>> = { header: 'button[aria-label="More on Day"]', "wrap-up": '[data-wrap-up] button[aria-label="More"]', doubled: '[data-doubled] button[aria-label="More"]' }
 const isDaySettings = ui === "day-settings"
+/* The shared StationSettings sheet on the authored Workers page. */
+if (ui === "workers-settings") {
+  const open = (attempt: number) => {
+    const configure = [...document.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.trim() === "Configure")
+    if (configure !== undefined) configure.click()
+    else if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
+  }
+  window.setTimeout(() => open(0), 200)
+}
 const isProposalEdit = ui.startsWith("edit-proposal:")
 if (ui.startsWith("more:") || isDaySettings || isProposalEdit) {
   const row = isDaySettings ? "header" : ui.slice(ui.indexOf(":") + 1)
@@ -496,7 +506,7 @@ if (logVerb === "log" || logVerb === "log-more" || logVerb === "log-filter") {
 }
 /* `ui=requests` presses the page header's request count, so its list opens
    (SDK-08) — a person's press once the page has painted. */
-if (ui === "requests" || ui === "requests-refuse" || ui === "requests-refused") {
+if (ui === "requests" || ui === "requests-full" || ui === "requests-refuse" || ui === "requests-refused") {
   const press = (attempt: number) => {
     const count = document.querySelector<HTMLButtonElement>("[data-request-count]")
     /* Pressed once: a second run of this script must not close it again. */
@@ -504,6 +514,15 @@ if (ui === "requests" || ui === "requests-refuse" || ui === "requests-refused") 
     else if (attempt < 60) window.setTimeout(() => press(attempt + 1), 50)
   }
   window.setTimeout(() => press(0), 150)
+}
+/* Open the first request's native disclosure for the full-fidelity proof. */
+if (ui === "requests-full") {
+  const expand = (attempt: number) => {
+    const summary = document.querySelector<HTMLElement>('[data-request-full="input"] summary')
+    if (summary !== null) summary.click()
+    else if (attempt < 60) window.setTimeout(() => expand(attempt + 1), 50)
+  }
+  window.setTimeout(() => expand(0), 350)
 }
 /* `ui=requests-refuse` then presses the first pending row's Refuse and
    types `typed=` into the reason field it opens; `ui=requests-refused`

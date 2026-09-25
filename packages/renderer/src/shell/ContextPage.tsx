@@ -353,10 +353,10 @@ export function ContextPage({
                 role="region"
                 aria-label="Requests"
                 className={cx(
-                  "z-[3] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop",
+                  "z-[3] overscroll-contain overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-pop",
                   /* On the phone the list spans the screen inside its 16px
                      gutters; on the desk it hangs under the count. */
-                  phone ? "fixed inset-x-4 top-14 max-h-[70vh]" : "absolute right-0 top-9 max-h-[60vh] w-[420px] max-w-[calc(100vw-32px)]",
+                  phone ? "fixed inset-x-4 top-14 max-h-[70vh]" : "absolute right-0 top-9 max-h-[70vh] w-[560px] max-w-[calc(100vw-32px)]",
                 )}
               >
                 <RequestList

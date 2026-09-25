@@ -100,6 +100,16 @@ describe("the state dot", () => {
   })
 })
 
+test("a resting sidebar child lets its connector meet the name; working keeps its dot", () => {
+  const view = render(<SidebarRow name="Resting child" state="resting" child />)
+  const quiet = view.getByRole("button", { name: /Resting child/ })
+  expect(quiet.querySelector("[data-state]")).toBeNull()
+  expect(quiet.querySelector("[aria-hidden='true']")?.nextElementSibling?.textContent).toContain("Resting child")
+
+  view.rerender(<SidebarRow name="Working child" state="working" child />)
+  expect(view.getByRole("button", { name: /Working child/ }).querySelector("[data-state='working']")).not.toBeNull()
+})
+
 describe("presses", () => {
   test("a press fires once per click and not at all while disabled", () => {
     let presses = 0
@@ -778,6 +788,20 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(view.getByText("Extract Sprint Grooming Action Items").parentElement?.className).toContain("shrink")
     expect(within(line!).getByText("working").className).toContain("shrink-0")
     expect(view.getByText("monorepo").parentElement?.className).toContain("shrink-0")
+  })
+
+  test("a resting child joins its connector to the name without an empty dot track", () => {
+    const view = render(<Row name="Resting child" state="resting" word="resting" age="2h" child hand="Saved work" />)
+    const child = view.getByText("Resting child").closest("[data-depth='1']") as HTMLElement
+    expect(child.querySelector("[data-state]")).toBeNull()
+    expect(child.className).toContain("grid-cols-[minmax(0,1fr)_40px]")
+    expect(child.querySelector("[aria-hidden='true']")?.className).toContain("w-[10px]")
+    expect(child.querySelector("[data-hand]")?.className).toContain("col-[1/-1]")
+
+    view.rerender(<Row name="Working child" state="working" word="working" age="2h" child />)
+    const working = view.getByText("Working child").closest("[data-depth='1']") as HTMLElement
+    expect(working.querySelector("[data-state='working']")).not.toBeNull()
+    expect(working.className).toContain("grid-cols-[14px_minmax(0,1fr)_40px]")
   })
 
   test("a row without a hand stays one compact 38px line, and the age column is there whether or not the row carries verbs", () => {

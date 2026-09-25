@@ -37,6 +37,7 @@ describe("the request list", () => {
     const rows = [...view.container.querySelectorAll("[data-request]")]
     expect(rows.map((row) => row.getAttribute("data-request-state"))).toEqual(["pending", "settled", "refused"])
     expect(rows.map((row) => row.querySelector("[data-request-kind]")!.textContent)).toEqual(["delegate", "github", "x-custom-9"])
+    expect(view.getByRole("heading", { name: "delegate" })).toBeDefined()
     expect(rows[0]!.textContent).toContain("from Backlog")
     expect(rows[0]!.textContent).toContain("14m")
     expect(rows[0]!.textContent).toContain("waiting")
@@ -46,15 +47,48 @@ describe("the request list", () => {
     expect(rows[2]!.textContent).not.toContain(" by ")
   })
 
-  test("input and result are the raw JSON, pretty-printed, never decoded", () => {
+  test("arbitrary input and result lead with a bounded key summary; exact JSON opens on disclosure", () => {
     const view = render(<RequestList rows={ROWS} />)
-    const blocks = [...view.container.querySelectorAll("pre")].map((block) => block.textContent)
-    expect(blocks).toEqual([
-      JSON.stringify(ROWS[0]!.input, null, 2),
-      JSON.stringify(ROWS[1]!.input, null, 2),
-      JSON.stringify({ number: 41, state: "OPEN" }, null, 2),
-      "null",
-    ])
+    const first = view.container.querySelector('[data-request="req-1"]')!
+    expect(first.querySelector("[data-request-summary='input']")?.textContent).toContain("goal")
+    expect(first.querySelector("[data-request-summary='input']")?.textContent).toContain("Ship the parser")
+    expect(first.querySelector("[data-request-summary='input']")?.textContent).toContain("refs")
+    expect(first.querySelector("[data-request-summary='input']")?.textContent).not.toContain('"kind": "ticket"')
+    const full = first.querySelector<HTMLDetailsElement>("[data-request-full='input']")!
+    expect(full.open).toBe(false)
+    expect(full.querySelector("summary")?.getAttribute("aria-label")).toBe("Full input for delegate from Backlog")
+    fireEvent.click(full.querySelector("summary")!)
+    expect(full.open).toBe(true)
+    expect(full.querySelector("pre")?.textContent).toBe(JSON.stringify(ROWS[0]!.input, null, 2))
+    expect(full.querySelector("pre")?.className).toContain("max-h-64")
+
+    const settled = view.container.querySelector('[data-request="req-2"]')!
+    expect(settled.querySelector("[data-request-summary='input']")?.textContent).toContain("0")
+    expect(settled.querySelector("[data-request-summary='result']")?.textContent).toContain("number")
+    expect(settled.querySelector("[data-request-full='result'] pre")?.textContent).toBe(JSON.stringify(ROWS[1]!.answer && "result" in ROWS[1]!.answer ? ROWS[1]!.answer.result : null, null, 2))
+    expect(view.container.querySelector('[data-request="req-3"] [data-request-summary="input"]')?.textContent).toContain("null")
+  })
+
+  test("a large object previews only its first four literal keys and keeps every field in the disclosed JSON", () => {
+    const input = { a: "first", b: true, c: [1, 2], d: { nested: "value" }, e: "fifth", f: "sixth" }
+    const view = render(<RequestList rows={[{ ...ROWS[0]!, input }]} />)
+    const summary = view.container.querySelector("[data-request-summary='input']")!
+    expect(summary.textContent).toContain("a")
+    expect(summary.textContent).toContain("d")
+    expect(summary.textContent).toContain("2 more fields")
+    expect(summary.textContent).not.toContain("fifth")
+    const full = view.container.querySelector<HTMLDetailsElement>("[data-request-full='input']")!
+    fireEvent.click(full.querySelector("summary")!)
+    expect(full.querySelector("pre")?.textContent).toBe(JSON.stringify(input, null, 2))
+  })
+
+  test("a long primitive is shortened in the preview while its disclosure keeps every character", () => {
+    const input = "x".repeat(300)
+    const view = render(<RequestList rows={[{ ...ROWS[0]!, input }]} />)
+    const summary = view.container.querySelector("[data-request-summary='input']")!
+    expect(summary.textContent!.length).toBeLessThan(130)
+    const full = view.container.querySelector("[data-request-full='input'] pre")!
+    expect(full.textContent).toBe(JSON.stringify(input, null, 2))
   })
 
   test("an empty list says so in the caller's words, and no text calls it an inbox", () => {
