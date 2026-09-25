@@ -76,7 +76,8 @@ exec pi "$@" --workflow-profile tend --mode rpc --session "$session"
 
 /** The agent program for a machine whose pi runs through a dev shell command. */
 export const agentInShell = (command: string): AgentProgram => ({
-	id: "shell-pi",
+	id: "pi",
+	label: "Pi",
 	/* The shell runs pi in RPC mode: pi's transport speaks to it. */
 	transport: piTransport(),
 	files: { [MODEL_DISCOVERY_FILE]: LITELLM_MODEL_DISCOVERY_SOURCE },

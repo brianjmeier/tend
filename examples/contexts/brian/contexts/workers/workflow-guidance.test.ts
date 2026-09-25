@@ -8,9 +8,9 @@ import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings";
 
 describe("the workflows skill", () => {
 	test("rides the Worker's program as a skill file named to pi by --skill, and keeps the agent's id", () => {
-		const base = { id: "shell-pi", transport: piTransport(), command: () => ({ executable: "pi", args: ["--mode", "rpc"] }) };
+		const base = { id: "pi", transport: piTransport(), command: () => ({ executable: "pi", args: ["--mode", "rpc"] }) };
 		const program = withWorkflowGuidance(base);
-		expect(program.id).toBe("shell-pi");
+		expect(program.id).toBe("pi");
 		expect(Object.keys(program.files ?? {})).toEqual(["worker-workflows.md"]);
 		expect(program.command({ stateDir: "/tmp/state", files: { "worker-workflows.md": "/launch/abc-worker-workflows.md" } }).args).toEqual(["--mode", "rpc", "--skill", "/launch/abc-worker-workflows.md"]);
 	});

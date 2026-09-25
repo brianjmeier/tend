@@ -68,7 +68,7 @@ const fakeTend = (shapes: BoardShape[], requests: unknown) => {
 	return { tend, calls, patches, loads, activations, releases, shapes, receipt };
 };
 
-const session = (id: string, revision = 5) => ({ id, machine: "local", displayName: id, alive: true, conversation: { program: "shell-pi", status: "running" as const, revision, epoch: 1, pendingRequests: 0 } });
+const session = (id: string, revision = 5) => ({ id, machine: "local", displayName: id, alive: true, conversation: { program: "pi", status: "running" as const, revision, epoch: 1, pendingRequests: 0 } });
 const home = (...ids: string[]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: ids.map((id) => session(id)), requests: [], asked: [], caller: { kind: "agent", sessionId: OWNER } });
 const you: ActionProps = { ...home(OWNER), caller: { kind: "user" } };
 

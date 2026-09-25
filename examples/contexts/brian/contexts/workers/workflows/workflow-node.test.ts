@@ -69,7 +69,7 @@ const fakeTend = () => {
 
 const inNode = (contextId: string, session: string): ActionProps => ({
 	machine: "local", id: contextId, title: "Research", caller: { kind: "agent", sessionId: session },
-	sessions: [{ id: session, machine: "local", displayName: "worker:1 · thing", alive: true, conversation: { program: "shell-pi", status: "running", revision: 7, epoch: 1, pendingRequests: 0 } }], requests: [], asked: [],
+	sessions: [{ id: session, machine: "local", displayName: "worker:1 · thing", alive: true, conversation: { program: "pi", status: "running", revision: 7, epoch: 1, pendingRequests: 0 } }], requests: [], asked: [],
 });
 
 test("a node tree passes the draft fence, declares the Worker's machine and agent id, and its kit is the tree's own", async () => {
@@ -84,7 +84,7 @@ test("a node tree passes the draft fence, declares the Worker's machine and agen
 	expect(draft.manifest.files.map((file) => file.path)).toEqual(["lib/node-machine.ts", "lib/workflow-node.ts", "node.json", "tend.context.ts", "tend.view.tsx"]);
 	expect(readFileSync(join(directory, "tend.context.ts"), "utf8")).not.toContain("actions");
 	const machineSource = readFileSync(join(directory, "lib/node-machine.ts"), "utf8");
-	expect(machineSource).toContain('id: "shell-pi"');
+	expect(machineSource).toContain('id: "pi"');
 	expect(machineSource).toContain("transport: piTransport()");
 	expect(machineSource).toContain("local({ terminal: TERMINAL, agent: agent() })");
 	expect(nodeMachineSource(ssh({ host: "dev-example", terminal: zellij(), agent: agentInShell("nix develop --command") }))).toContain('ssh({ host: "dev-example", terminal: TERMINAL, agent: agent() })');
@@ -114,7 +114,7 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	expect(config.id).toBe(research.contextId);
 	expect(config.title).toBe("Research");
 	expect(config.machine.transport).toBe("local");
-	expect(config.machine.agent?.id).toBe("shell-pi");
+	expect(config.machine.agent?.id).toBe("pi");
 	const launch = { stateDir: "/tmp/state" };
 	expect(config.machine.agent?.command(launch).args).toEqual(agentInShell("nix develop --command").command(launch).args);
 	const resumed = { stateDir: "/tmp/state", resume: { sessionFile: "/elsewhere/session-fork-7.jsonl" } };

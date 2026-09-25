@@ -21,3 +21,16 @@ test("the Retrospective context collects a self-contained source snapshot: its v
     expect(files.has(own)).toBe(true)
   }
 })
+
+test("every copied-lib context carries the same dev-shell Pi adapter under its flattened lib", async () => {
+  const sources = await Promise.all(["workers", "prs", "retrospective", "backlog", "shells", "tunnels", "day"].map((name) =>
+    collectContextTransferSnapshotInProcess(join(import.meta.dir, "contexts", name))))
+  const adapters = sources.map((snapshot) => {
+    const encoded = snapshot.files.find((file) => file.path === "lib/shell-agent.ts")?.contents
+    return encoded === undefined ? undefined : Buffer.from(encoded, "base64").toString("utf8")
+  })
+  expect(adapters.every((contents) => contents !== undefined)).toBe(true)
+  for (const contents of adapters) expect(contents).toBe(adapters[0])
+  expect(adapters[0]).toContain('id: "pi"')
+  expect(adapters[0]).toContain("exec ${command}")
+})

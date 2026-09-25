@@ -70,6 +70,22 @@ test("a station names the program new Workers start on; pi when it names none; a
     .toThrow('Workers runs on pi, claude-code, codex, opencode; "gpt-cli" is none of them.')
 })
 
+test("remote Pi in the dev shell replaces the shipped Pi in one provider slot", () => {
+  const machine = machineOn(undefined, { machine: "dev-brian", agentShell: "nix develop --command" })
+  const catalog = agentProgramsFor(machine)
+  if (machine.agent === undefined) throw new Error("The remote Workers machine has no Pi program.")
+  expect(machine.agent?.id).toBe("pi")
+  expect(catalog.map((program) => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])
+  expect(catalog[0]).toBe(machine.agent)
+  expect(catalog[0]?.label).toBe("Pi")
+  const launch = launchOf(catalog[0]!)
+  expect(launch.executable).toBe("/bin/sh")
+  expect(launch.args[1]).toContain("nix develop --command")
+  expect(launch.args).toContain("--skill")
+  const taught = taughtTo(catalog[0]!)
+  for (const skill of SKILLS) expect(taught).toContain(skill)
+})
+
 test.each([undefined, "claude-code", "codex", "opencode"])("on %s, every catalog program is taught Workers' skills through its own launch", (named) => {
   const catalog = agentProgramsFor(machineOn(named))
   expect(catalog.map((program) => program.id).sort()).toEqual(["claude-code", "codex", "opencode", "pi"])
