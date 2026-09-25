@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 
 import { preparePersistentServiceCandidate } from "./persistent-service-candidate"
 import { createRemoteDaemonPlan } from "./remote-daemon-plan"
@@ -42,4 +43,37 @@ test("a refused inert candidate step does not enable the service", async () => {
     },
   })).rejects.toThrow("refused")
   expect(calls).toHaveLength(2)
+})
+
+test("a descriptor-bound phone-only bundle is published privately before the persistent service is enabled", async () => {
+  const source = new TextEncoder().encode("// distinct phone-only probe\n")
+  const probe = { sha256: createHash("sha256").update(source).digest("hex"), bytes: source.byteLength }
+  const calls: Array<{ argv: readonly string[]; stdin?: string }> = []
+  await preparePersistentServiceCandidate({
+    source: legacy, service, ownerUid: "1000", descriptor: { ...descriptor, phoneProbeBundle: probe },
+    phoneProbeBundle: source, token: () => "f".repeat(32),
+    runRemote: async (argv, options) => {
+      calls.push({ argv, ...(options?.stdin === undefined ? {} : { stdin: options.stdin }) })
+      return { exitCode: 0, stdout: argv === service.preflight.linger ? "yes\n" : "", stderr: "" }
+    },
+  })
+  expect(calls[2]?.argv[3]).toBe("tend-maintenance-publish-private")
+  expect(calls[2]?.argv).toContain(`${service.daemon.active.directory}/phone-probe.mjs`)
+  expect(calls[2]?.argv).toContain(probe.sha256)
+  expect(calls[2]?.stdin).toBe(new TextDecoder().decode(source))
+  expect(calls[3]?.argv[3]).toBe("tend-user-service-install")
+})
+
+test("a missing or mismatched phone-only bundle refuses before any remote publication", async () => {
+  const source = new TextEncoder().encode("// phone-only\n")
+  const descriptorWithProbe = { ...descriptor, phoneProbeBundle: { sha256: createHash("sha256").update(source).digest("hex"), bytes: source.byteLength } }
+  for (const phoneProbeBundle of [undefined, new TextEncoder().encode("different\n")]) {
+    let calls = 0
+    await expect(preparePersistentServiceCandidate({
+      source: legacy, service, ownerUid: "1000", descriptor: descriptorWithProbe,
+      ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle }), token: () => "f".repeat(32),
+      runRemote: async () => { calls++; return { exitCode: 0, stdout: "", stderr: "" } },
+    })).rejects.toThrow(/phone-only probe/)
+    expect(calls).toBe(0)
+  }
 })

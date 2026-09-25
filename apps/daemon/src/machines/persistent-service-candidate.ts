@@ -2,11 +2,14 @@
  * active pair. Shared by maintenance and ordinary managed setup; it neither
  * stops the transient daemon nor publishes a phone endpoint credential. */
 
-import type { LinuxArtifactDescriptor } from "./artifact-generation"
+import { createHash } from "node:crypto"
+
+import { LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES, type LinuxArtifactDescriptor } from "./artifact-generation"
 import type { SshCommandResult } from "./machine-ssh"
 import type { RemoteDaemonPlan } from "./remote-daemon-plan"
 import {
   preparePersistentRemoteRootCommand,
+  publishPrivateRemoteFileCommand,
   publishPersistentActiveCommand,
 } from "./remote-maintenance-commands"
 import {
@@ -20,9 +23,27 @@ export const preparePersistentServiceCandidate = async (input: {
   readonly service: RemoteUserServicePlan
   readonly ownerUid: string
   readonly descriptor: LinuxArtifactDescriptor
+  /** Separately built phone-only entry. Required exactly when the validated
+   * descriptor names it; never substitute the full daemon bundle. */
+  readonly phoneProbeBundle?: Uint8Array<ArrayBuffer>
   readonly token: () => string
   readonly runRemote: (argv: readonly string[], options?: { readonly stdin: string }) => Promise<SshCommandResult>
 }): Promise<void> => {
+  const probeFact = input.descriptor.phoneProbeBundle
+  const probeBytes = input.phoneProbeBundle
+  if ((probeFact === undefined) !== (probeBytes === undefined)) {
+    throw new Error("The phone-only probe bundle does not match its Linux descriptor.")
+  }
+  let probeSource: string | undefined
+  if (probeFact !== undefined && probeBytes !== undefined) {
+    if (probeBytes.byteLength !== probeFact.bytes ||
+        probeBytes.byteLength === 0 || probeBytes.byteLength > LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES ||
+        createHash("sha256").update(probeBytes).digest("hex") !== probeFact.sha256) {
+      throw new Error("The phone-only probe bundle does not match its Linux descriptor.")
+    }
+    try { probeSource = new TextDecoder("utf-8", { fatal: true }).decode(probeBytes) }
+    catch { throw new Error("The phone-only probe bundle is not UTF-8 source.") }
+  }
   const requireSuccess = async (argv: readonly string[], stdin?: string) => {
     const result = await input.runRemote(argv, stdin === undefined ? undefined : { stdin })
     if (result.exitCode !== 0) throw new Error(result.stderr.trim() || "The persistent candidate was refused.")
@@ -35,6 +56,15 @@ export const preparePersistentServiceCandidate = async (input: {
     descriptor: input.descriptor,
     token: input.token(),
   }))
+  if (probeSource !== undefined) {
+    const publication = publishPrivateRemoteFileCommand({
+      path: `${input.service.daemon.active.directory}/phone-probe.mjs`,
+      ownerUid: input.ownerUid,
+      contents: probeSource,
+      token: input.token(),
+    })
+    await requireSuccess(publication.argv, publication.stdin)
+  }
   await requireSuccess(remoteUserServiceInstallCommand(input.service, input.token()), input.service.service.unitText)
   await requireSuccess(input.service.lifecycle.daemonReload)
   await requireSuccess(input.service.lifecycle.enable)

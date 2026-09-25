@@ -4,6 +4,7 @@ import { MACHINE_SEAL_BINDING_MAX_BYTES, type MachineSealBinding } from "./machi
 /** Production SSH adapter for the explicit D037 maintenance bootstrap. */
 
 import { readFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 import {
@@ -64,6 +65,7 @@ export type RemoteMaintenanceArtifactPaths = Readonly<{
   descriptor: string
   runtimeArchive: string
   daemonBundle: string
+  phoneProbeBundle?: string
 }>
 
 type RemoteAccount = Readonly<{
@@ -135,20 +137,32 @@ const loadArtifacts = async (
   descriptor: LinuxArtifactDescriptor
   runtimeArchive: Uint8Array<ArrayBuffer>
   daemonBundle: Uint8Array<ArrayBuffer>
+  phoneProbeBundle?: Uint8Array<ArrayBuffer>
 }>> => {
-  const [descriptorBytes, runtimeArchive, daemonBundle] = await Promise.all([
-    readFile(paths.descriptor),
-    readFile(paths.runtimeArchive),
-    readFile(paths.daemonBundle),
-  ])
+  const descriptorBytes = await readFile(paths.descriptor)
   const descriptor = decodeLinuxArtifactDescriptor(descriptorBytes)
   if (descriptor === undefined) {
     throw new Error("Build Tend's Linux sidecar artifacts before bootstrapping.")
+  }
+  if (descriptor.phoneProbeBundle !== undefined && paths.phoneProbeBundle === undefined) {
+    throw new Error("Build Tend's Linux phone-only probe artifact before bootstrapping.")
+  }
+  const [runtimeArchive, daemonBundle, phoneProbeBundle] = await Promise.all([
+    readFile(paths.runtimeArchive),
+    readFile(paths.daemonBundle),
+    descriptor.phoneProbeBundle === undefined ? Promise.resolve(undefined) : readFile(paths.phoneProbeBundle!),
+  ])
+  if (descriptor.phoneProbeBundle !== undefined &&
+      (phoneProbeBundle === undefined ||
+        phoneProbeBundle.byteLength !== descriptor.phoneProbeBundle.bytes ||
+        createHash("sha256").update(phoneProbeBundle).digest("hex") !== descriptor.phoneProbeBundle.sha256)) {
+    throw new Error("The Linux phone-only probe artifact does not match its descriptor.")
   }
   return {
     descriptor,
     runtimeArchive: new Uint8Array(runtimeArchive),
     daemonBundle: new Uint8Array(daemonBundle),
+    ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle: new Uint8Array(phoneProbeBundle) }),
   }
 }
 
@@ -519,6 +533,7 @@ export const bootstrapRemoteOverSsh = async (options: {
         await preparePersistentServiceCandidate({
           source: legacy, service, ownerUid: account.uid,
           descriptor: artifacts.descriptor, token,
+          ...(artifacts.phoneProbeBundle === undefined ? {} : { phoneProbeBundle: artifacts.phoneProbeBundle }),
           runRemote: (argv, options) => connection.runRemote(argv, options),
         })
         report("persistent candidate: artifacts and inert service prepared")

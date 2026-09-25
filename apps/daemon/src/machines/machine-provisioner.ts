@@ -1091,6 +1091,9 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly readArtifactDescriptor: () => Promise<LinuxArtifactDescriptor>
   readonly readRuntimeArchive: () => Promise<Uint8Array<ArrayBuffer>>
   readonly readDaemonBundle: () => Promise<Uint8Array<ArrayBuffer>>
+  /** Separately pinned phone-only entry for an ordinary persistent machine;
+   * read only if the Linux descriptor declares it. */
+  readonly readPhoneProbeBundle?: () => Promise<Uint8Array<ArrayBuffer>>
   /** Normal managed SSH installs alone: a fresh transient first becomes a
    *  persistent user service before a client is returned. Maintenance and
    *  bounded smoke callers leave this absent. */
@@ -2974,11 +2977,15 @@ export const createRemoteDaemonProvisioner = (options: {
           }
         },
         prepareCandidate: async () => {
+          const phoneProbeBundle = desired.descriptor.phoneProbeBundle === undefined
+            ? undefined
+            : await options.readPhoneProbeBundle?.()
           await preparePersistentServiceCandidate({
             source: daemonPlan,
             service,
             ownerUid: remoteUid,
             descriptor: desired.descriptor,
+            ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle }),
             token: freshToken,
             runRemote: (argv, runOptions) => directRunRemote(argv, runOptions),
           })

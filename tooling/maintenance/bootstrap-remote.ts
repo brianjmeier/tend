@@ -102,6 +102,7 @@ const main = async (argv: readonly string[]): Promise<void> => {
       descriptor: resolve(import.meta.dir, "../../native/tend-shell/binaries/tend-linux-x64.artifact.json"),
       runtimeArchive: resolve(import.meta.dir, "../../native/tend-shell/binaries/tend-bun-linux-x64.gz"),
       daemonBundle: resolve(import.meta.dir, "../../native/tend-shell/binaries/tend-daemon-linux-x64.mjs"),
+      phoneProbeBundle: resolve(import.meta.dir, "../../native/tend-shell/binaries/tend-phone-probe-linux-x64.mjs"),
     },
     proveMacClientClosed,
     ...(relayUrl === undefined ? {} : { relayUrl }),
