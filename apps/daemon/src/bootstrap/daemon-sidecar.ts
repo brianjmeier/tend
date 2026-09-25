@@ -559,6 +559,9 @@ const boot = bootDaemonWithRollback({
             ...(machineId !== "local" || machineGateway === undefined ? {} : { grantConvergence: machineGateway }),
           })
         : undefined
+    if (machineGateway !== undefined && gateway !== undefined) {
+      machineGateway.setHomeGrantLease(gateway.withHomeGrantLease)
+    }
 
     const grantAuthority = machineId !== "local" && stateDirectory === join(dirname(stateDirectory), "state")
       ? await loadMachineGrantAuthority({ installationRoot: dirname(stateDirectory), expectedMachineId: machineId })
