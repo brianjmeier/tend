@@ -508,7 +508,7 @@ describe("the person's drafts, from a session's shell", () => {
     }
     const call = async (name: string, input: object) =>
       shell(["call", name, "--input", JSON.stringify(input)])
-    await call("board.patch", { session: "sess-plan", board: "review", ops: [{ op: "add", shape: { id: "note", kind: "rect", x: 0, y: 0, w: 100, h: 40 } }] })
+    await call("board.patch", { session: "sess-plan", board: "review", create: true, ops: [{ op: "add", shape: { id: "note", kind: "rect", x: 0, y: 0, w: 100, h: 40 } }] })
     await call("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "note", at: { x: 5, y: 5 } }, body: "sent words" })
     await call("board.comments.send", { session: "sess-plan", board: "review", to: "sess-plan" })
     const drafted = await call("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "note", at: { x: 9, y: 9 } }, body: "UNSENT WORDS" })
