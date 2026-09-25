@@ -42,3 +42,26 @@ Mac-off use. The daemon source bundle remains below its separate 8 MiB cap.
 The [local real-agent try-it](../local-gemma-try-it/README.md) is complete:
 Pi with an installed Ollama model called `boardMermaid`, read the source back,
 and the production Chromium canvas drew that source.
+
+## 2026-09-25 merged-base gate
+
+BD-53 was replayed after merged BD-58 on `main@11ce20b34`; all 31 commits
+are patch-equivalent by `git range-diff`. Two Mermaid documentation fixtures
+had surplus blank lines at EOF; this replay removes those lines so the full
+PR diff passes `git diff --check` without changing their diagrams.
+
+- Renderer board tests: **536 pass / 0 fail**. Focused board, kit and daemon
+  Mermaid/board tests: **148 pass / 0 fail**.
+- Full TypeScript types and dependency/runtime boundaries: pass.
+- Socket-enabled local integration gate's ordinary cases: **62 pass / 8
+  expected skips / 0 fail**. With `TEND_CHROMIUM` pointing at the installed
+  Playwright Chromium, the Mermaid visual/security gate separately passed
+  **107 / 0**, including every type, hostile sources, CSP, chunk boundaries,
+  lazy loading and the phone editor. The first integrated run reached the
+  visual gate without `TEND_CHROMIUM` and stopped solely on its missing
+  browser-path prerequisite.
+- Desktop, mobile and sidecar builds: pass. The current sidecar's Linux daemon
+  source bundle is 7,653,088 B, below the separate 8 MiB cap.
+
+GitHub Actions cannot start runners for this repository; these local checks
+are the merge gate.
