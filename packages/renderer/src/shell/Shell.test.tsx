@@ -1420,6 +1420,38 @@ describe("the resting stage", () => {
     expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No stations yet")).toBeDefined()
   })
 
+  test("Settings opens a shipped syntax repair before its new session reaches the board", async () => {
+    const sentence = 'The station could not be built: Expected "}" but found ")"'
+    const failed = context("dir:beta", "beta", [], { frame: { kind: "reload-failing", detail: sentence } })
+    const state = withContexts([failed])
+    const client = createFakeTendClient(state, {
+      listStations: async () => [{ name: "beta", origin: "native", title: "Beta" }],
+      repairStation: async () => ({ sessionId: "w-fix-beta" }),
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "add a station" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull())
+    const row = await waitFor(() => {
+      const found = view.container.querySelector("[data-station-row='beta']")
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    expect(within(row).getByRole("alert").textContent).toContain(sentence)
+    fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
+    /* The station page stands while the daemon's new session is still
+       absent from this snapshot; a guessed session tab would be pruned. */
+    await waitFor(() => expect(tabIds(view)).toContain("dir:beta"))
+    expect(tabIds(view)).not.toContain("d:dir:beta/session:w-fix-beta")
+    act(() => client.publish({
+      ...client.getState(),
+      snapshot: { ...state.snapshot!, revision: 2, contexts: [{ ...failed, sessions: [session("w-fix-beta", "Fix Beta")] }] },
+    }))
+    await waitFor(() => expect(tabIds(view)).toContain("d:dir:beta/session:w-fix-beta"))
+  })
+
   test("with the shipped builder discovered, ⌘K's Add a station… opens the builder's page itself (CB-01)", async () => {
     const builder = context("context-builder", "Context builder", [], {
       actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],

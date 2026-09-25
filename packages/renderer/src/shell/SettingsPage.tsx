@@ -191,7 +191,9 @@ export const stationStanding = (
   byId: ReadonlyMap<string, TendBoardStation>,
   reloading: ReadonlySet<string>,
 ): ReturnType<typeof contextStanding> => {
-  const context = station.contextId === undefined ? undefined : byId.get(station.contextId)
+  /* Before a directory evaluates, its station has no declared id yet;
+     discovery still gives the repair session the deterministic dir: row. */
+  const context = byId.get(station.contextId ?? `dir:${station.name}`)
   if (context === undefined) return station.needsSetup === undefined ? NOT_ON_BOARD : NEEDS_SETUP
   return contextStanding(context, reloading.has(context.id), station)
 }
@@ -342,7 +344,7 @@ export function SettingsPage({
   /** Open the repair conversation the daemon spawned for a station. The
    *  session may not be on the board yet when the daemon answers, so the
    *  row's context — where the repair was spawned — rides with it. */
-  readonly onOpenSession?: (sessionId: string, contextId: string | undefined) => void
+  readonly onOpenSession?: (sessionId: string, contextId: string) => void
   /** Ask the shell to read the stations again (a verb landed, or the
    *  section opened on a list that may have moved since). */
   readonly onRefreshStations: () => void
@@ -429,7 +431,7 @@ export function SettingsPage({
   const fixStation = (name: string, contextId: string | undefined) =>
     runStationVerb(name, () =>
       client.repairStation(name).then(({ sessionId }) => {
-        openSession(sessionId, contextId)
+        openSession(sessionId, contextId ?? `dir:${name}`)
       }),
     )
   /** Opening the sheet clears the row's last refusal: what prints inside is
@@ -678,6 +680,9 @@ export function SettingsPage({
                       />
                     )}
                     {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name, station.contextId)} />}
+                    {sheet || refusal !== undefined || station.needsSetup !== undefined || standing.failure === undefined ? null : (
+                      <StationRefusal sentence={`${standing.word}: ${standing.failure}`} onFix={() => fixStation(station.name, station.contextId)} />
+                    )}
                     {sheet && station.settings !== undefined ? (
                       <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
                         <StationSettings

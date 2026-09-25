@@ -814,6 +814,13 @@ export function Shell({
     },
     [openTab],
   )
+  /** A repair answer can precede the board stream's new session. Show the
+   *  station's page now, then open the session's actual desk once the board
+   *  names its owner; a guessed session tab is pruned while it is absent. */
+  const openRepairSession = (sessionId: string, contextId: string, at?: readonly number[]) => {
+    if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(contextId), "replace", at)
+    openSessionNow(sessionId, "replace", at)
+  }
   const closeTab = useCallback(
     (tabId: string) => {
       const standing = treeRef.current
@@ -1030,7 +1037,7 @@ export function Shell({
       client
         .repairStation(station.name)
         .then(({ sessionId }) => {
-          openTab(sessionDeskTab(contextId, sessionId), "replace")
+          openRepairSession(sessionId, contextId)
         })
         .catch(refuse)
   }
@@ -1663,10 +1670,7 @@ export function Shell({
             onRelease={(contextId) => void onRelease(contextId).catch(refuse)}
             onOpenContext={(contextId) => openTab(pageTab(contextId), "replace", path)}
             onOpenSession={(sessionId, contextId) => {
-              /* A repair just spawned is not on the board yet: name its tab
-                 from the station's context, as the page's own press does. */
-              const place = sessionPlace(sessionId) ?? (contextId === undefined ? null : sessionDeskTab(contextId, sessionId))
-              if (place !== null) openTab(place, "replace")
+              openRepairSession(sessionId, contextId, path)
             }}
             onRefreshStations={refreshStations}
             {...(directorySuggestions === undefined ? {} : { directorySuggestions })}

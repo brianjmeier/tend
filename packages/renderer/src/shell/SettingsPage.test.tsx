@@ -1023,6 +1023,26 @@ describe("Configure (S3)", () => {
     await waitFor(() => expect(calls.repaired).toEqual(["beta"]))
     await waitFor(() => expect(opened).toEqual(["dir:beta/w-fix-beta"]))
   })
+
+  test("a shipped station that never evaluated shows its syntax refusal and opens the new repair under its dir record", async () => {
+    const sentence = 'The station could not be built: Expected "}" but found ")"'
+    const opened: string[] = []
+    const { view, calls } = mount("stations", {
+      contexts: [context("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
+      stations: [{ name: "beta", origin: "native", title: "Beta" }],
+      repairStation: async () => ({ sessionId: "w-fix-beta" }),
+      onOpenSession: (sessionId, contextId) => opened.push(`${contextId}/${sessionId}`),
+    })
+    const row = await waitFor(() => {
+      const found = view.container.querySelector("[data-station-row='beta']")
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    expect(within(row).getByRole("alert").textContent).toContain(sentence)
+    fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
+    await waitFor(() => expect(calls.repaired).toEqual(["beta"]))
+    await waitFor(() => expect(opened).toEqual(["dir:beta/w-fix-beta"]))
+  })
 })
 
 test("Settings › Credentials lists every host's declared credentials, on the pane and a section deep on the phone", async () => {
