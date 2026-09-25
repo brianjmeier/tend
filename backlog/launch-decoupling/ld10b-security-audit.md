@@ -52,8 +52,14 @@ machine enrollment, then accepts each exact owner. The native/Chromium fixture
 also selects a foreign machine with the same raw route id as the first
 installation's machine: it keeps the foreign home's separate origin, finds
 no first-installation phone key, and receives 401 on its protected API. These
-are still not the full two-installation phone session, grant, and cookie
-refusal proof.
+now include a real-process Bun relay test with two machine gateways using
+the same raw route id under different installations. Each accepts only its
+own P-256 phone grant and nonce, rejects the other's session cookie, and
+streams only its own hosted context id. The test uses raw sealed clients;
+native phone and signed-package proof remain separate. Its relay fixture
+supplies both durable home and machine fence ports, as the shipped machine
+door requires; the previous Mac-off test's missing home fence made that
+test time out even when the endpoint code was correct.
 
 Within one installation, the native proxy keeps home and machines in the same
 local browser origin. The LD-10b branch already implements D038 option 1:
@@ -104,9 +110,10 @@ installation id, or machine id is refused by the machine grant owner. The
 home now persists exact revision+digest ACKs and reports pending per machine,
 including previously enrolled endpoints with no managed capability. A stale
 or uncertain ACK cannot clear pending. The tests cover cross-home enrollment,
-foreign same-route origin separation, and the native/bridge malicious-view
-attack; they do not yet cover a full two-installation phone session/cookie
-exchange or the production React RegionView mount.
+foreign same-route origin separation, two raw sealed phone sessions with
+per-home grants/nonces/cookies/context streams, and the native/bridge
+malicious-view attack. They do not yet cover the production React RegionView
+mount or a signed mobile package run.
 The sealed home pairing route now requires a P-256 public key before it tests
 the code; direct HTTP LAN pairing retains legacy bearer compatibility. The
 QR code itself remains a short-lived bearer secret: possession of it can
