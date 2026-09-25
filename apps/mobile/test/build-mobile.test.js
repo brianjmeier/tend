@@ -11,17 +11,25 @@ const executable = async (path, body) => {
   await chmod(path, 0o755);
 };
 
-const pairedWorld = async ({ failIos = false } = {}) => {
+const pairedWorld = async ({ failIos = false, failWeb = false } = {}) => {
   const root = await mkdtemp(join(tmpdir(), "tend-mobile-pair-test-"));
+  const mobile = join(root, "apps/mobile");
+  const bin = join(root, "bin");
   const log = join(root, "calls");
-  await copyFile(source, join(root, "build-mobile.sh"));
-  await chmod(join(root, "build-mobile.sh"), 0o755);
+  await mkdir(mobile, { recursive: true });
+  await mkdir(bin);
+  await copyFile(source, join(mobile, "build-mobile.sh"));
+  await chmod(join(mobile, "build-mobile.sh"), 0o755);
   await executable(
-    join(root, "build-apk.sh"),
+    join(bin, "bun"),
+    '[[ "$PWD" == "$TEST_PROJECT_ROOT" ]]\n[[ "$#" -eq 2 && "$1" == "run" && "$2" == "build:mobile" ]]\nprintf "web\\n" >> "$TEST_LOG"\n[[ "$TEST_WEB_FAIL" == "0" ]] || exit 31',
+  );
+  await executable(
+    join(mobile, "build-apk.sh"),
     '[[ "$TEND_MOBILE_PAIRED_BUILD" == "1" ]]\nprintf "apk\\n" >> "$TEST_LOG"\nprintf "apk" > "$TEND_MOBILE_OUTPUT"',
   );
   await executable(
-    join(root, "build-ipa.sh"),
+    join(mobile, "build-ipa.sh"),
     failIos
       ? 'printf "ipa\\n" >> "$TEST_LOG"\nexit 23'
       : '[[ "$TEND_MOBILE_PAIRED_BUILD" == "1" ]]\nprintf "ipa\\n" >> "$TEST_LOG"\nprintf "ipa" > "$TEND_MOBILE_OUTPUT"',
@@ -33,11 +41,17 @@ const pairedWorld = async ({ failIos = false } = {}) => {
     "-c",
     'exec bash "$1" >"$2" 2>"$3"',
     "build-mobile-test",
-    join(root, "build-mobile.sh"),
+    join(mobile, "build-mobile.sh"),
     stdoutPath,
     stderrPath,
   ], {
-    env: { ...Bun.env, TEST_LOG: log },
+    env: {
+      ...Bun.env,
+      PATH: `${bin}:${Bun.env.PATH}`,
+      TEST_LOG: log,
+      TEST_PROJECT_ROOT: root,
+      TEST_WEB_FAIL: failWeb ? "1" : "0",
+    },
     stdout: "ignore",
     stderr: "ignore",
   });
@@ -46,19 +60,19 @@ const pairedWorld = async ({ failIos = false } = {}) => {
     readFile(stdoutPath, "utf8"),
     readFile(stderrPath, "utf8"),
   ]);
-  return { root, log, exitCode, stdout, stderr };
+  return { root, mobile, log, exitCode, stdout, stderr };
 };
 
 test("publishes one release directory only after both mobile artifacts succeed", async () => {
   const world = await pairedWorld();
   expect(world.exitCode).toBe(0);
-  expect(await readFile(world.log, "utf8")).toBe("apk\nipa\n");
+  expect(await readFile(world.log, "utf8")).toBe("web\napk\nipa\n");
 
-  const releases = (await readdir(join(world.root, "dist"))).filter((name) =>
+  const releases = (await readdir(join(world.mobile, "dist"))).filter((name) =>
     name.startsWith("Tend-mobile-"),
   );
   expect(releases).toHaveLength(1);
-  const release = join(world.root, "dist", releases[0]);
+  const release = join(world.mobile, "dist", releases[0]);
   expect(await readFile(join(release, "Tend-mobile.apk"), "utf8")).toBe("apk");
   expect(await readFile(join(release, "Tend-mobile.ipa"), "utf8")).toBe("ipa");
   expect(await readFile(join(release, "SHA256SUMS"), "utf8")).toContain(
@@ -72,9 +86,18 @@ test("publishes one release directory only after both mobile artifacts succeed",
 test("does not publish an APK when the matching IPA fails", async () => {
   const world = await pairedWorld({ failIos: true });
   expect(world.exitCode).toBe(23);
-  expect(await readFile(world.log, "utf8")).toBe("apk\nipa\n");
-  const entries = await readdir(join(world.root, "dist"));
+  expect(await readFile(world.log, "utf8")).toBe("web\napk\nipa\n");
+  const entries = await readdir(join(world.mobile, "dist"));
   expect(entries.some((name) => name.startsWith("Tend-mobile-"))).toBe(false);
+});
+
+test("does not start native builds or publish artifacts when the web build fails", async () => {
+  const world = await pairedWorld({ failWeb: true });
+  expect(world.exitCode).toBe(31);
+  expect(await readFile(world.log, "utf8")).toBe("web\n");
+  expect(await readdir(world.mobile)).not.toContain("dist");
+  expect(world.stdout).toBe("");
+  expect(world.stderr).toBe("");
 });
 
 for (const entrypoint of ["build-apk.sh", "build-ipa.sh"]) {
