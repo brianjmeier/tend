@@ -87,7 +87,7 @@ test("cache migration refuses old digest/count drift, unknown raw launch and Day
   expect(() => planPiCacheFileMigration(before, intent)).toThrow(/reviewed bytes/)
 })
 
-test("stopped-service proof refuses a same-user Tend child or Pi RPC process without printing its environment", async () => {
+test("stopped-service proof distinguishes Pi writers from surviving shells without reading protected environments", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-pi-proc-test-"))
   const identity = await lstat(root)
   await writeFile(join(root, ".test-owner"), "pi-proc-fixture", { mode: 0o600 })
@@ -96,13 +96,29 @@ test("stopped-service proof refuses a same-user Tend child or Pi RPC process wit
     await mkdir(home, { mode: 0o700 })
     const environment = join(home, "environ"), command = join(home, "cmdline")
     await writeFile(environment, "PATH=/bin\0")
-    await writeFile(command, "sleep\0ten\0")
-    await expect(proveNoOrphanPiChildren(root, "/tmp/tend-test.sock")).resolves.toBeUndefined()
+    await writeFile(command, "opencode\0--continue\0")
+    await expect(proveNoOrphanPiChildren(root)).resolves.toBeUndefined()
     await writeFile(environment, "PATH=/bin\0TEND_SOCKET=/tmp/tend-test.sock\0TEND_SESSION_TOKEN=private\0")
-    await expect(proveNoOrphanPiChildren(root, "/tmp/tend-test.sock")).rejects.toThrow(/Tend child/)
-    await writeFile(environment, "PATH=/bin\0")
+    await chmod(environment, 0o000) // Yama-denied environ is irrelevant to the command-line proof.
+    await expect(proveNoOrphanPiChildren(root)).resolves.toBeUndefined()
+    await writeFile(command, "/usr/lib/systemd/systemd\0--user\0")
+    await expect(proveNoOrphanPiChildren(root)).resolves.toBeUndefined()
     await writeFile(command, "pi\0--mode\0rpc\0--session\0saved.jsonl\0")
-    await expect(proveNoOrphanPiChildren(root, "/tmp/tend-test.sock")).rejects.toThrow(/Pi RPC/)
+    await expect(proveNoOrphanPiChildren(root)).rejects.toThrow(/Pi writer/)
+    await writeFile(command, "/bin/sh\0-c\0exec pi --mode rpc --session saved.jsonl\0tend-shell-pi\0")
+    await expect(proveNoOrphanPiChildren(root)).rejects.toThrow(/Pi writer/)
+    await writeFile(command, `node\0${hash("old model discovery with fetch")}-litellm-models.js\0`)
+    await expect(proveNoOrphanPiChildren(root)).rejects.toThrow(/retired extension/)
+    await writeFile(command, "")
+    await writeFile(join(home, "status"), "State:\tS (sleeping)\n")
+    await expect(proveNoOrphanPiChildren(root)).rejects.toThrow(/no readable command line/)
+    await writeFile(join(home, "status"), "State:\tZ (zombie)\n")
+    await expect(proveNoOrphanPiChildren(root)).resolves.toBeUndefined()
+    await writeFile(command, "bash\0--login\0")
+    if (process.getuid?.() !== 0) {
+      await chmod(command, 0o000)
+      await expect(proveNoOrphanPiChildren(root)).rejects.toThrow(/EACCES|permission denied/)
+    }
   } finally {
     const after = await lstat(root)
     if (after.dev !== identity.dev || after.ino !== identity.ino || await readFile(join(root, ".test-owner"), "utf8") !== "pi-proc-fixture" ||

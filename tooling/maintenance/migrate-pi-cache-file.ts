@@ -12,7 +12,7 @@ import { isRemoteMachineId } from "../../apps/daemon/src/machines/machine-id"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { proveStoppedPiService } from "./migrate-pi-programs"
 import { applyOfflinePiCacheMigration, inspectOfflinePiCacheMigration, type CacheActiveSourceProof } from "./pi-cache-file-migration-offline"
-import type { PiCacheFileMigrationIntent } from "./pi-cache-file-migration"
+import { PINNED_OLD_SOURCE_SHA256, type PiCacheFileMigrationIntent } from "./pi-cache-file-migration"
 
 type OperatorPlan = { version: 1; buildId: string; machineId: string; stateSha256: string; intent: PiCacheFileMigrationIntent; activeSources: Record<string, CacheActiveSourceProof> }
 const ROOT = join(homedir(), ".local", "share", "dev.michiadas.tend")
@@ -22,8 +22,11 @@ const BUN_SHA = "a0db30fcf491c85f41ddd82286e3c3e20caed5f36b2d356a4c5f25a5012022d
 const hex = /^[0-9a-f]{64}$/
 const sha = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex")
 
-/** A stopped unit and absent socket do not exclude an orphaned Pi child. */
-export const proveNoOrphanPiChildren = async (procRoot = "/proc", socket = `/tmp/tend-daemon-${process.getuid?.()}/tend.sock`): Promise<void> => {
+/** A stopped unit and absent socket do not exclude an orphaned Pi writer.
+ * Inspect every same-user command line. Linux may deny environ for unrelated
+ * user-manager processes, while Tend's Pi launch leaves its RPC and wrapper
+ * identity in cmdline. Other agents may legitimately retain TEND_SOCKET. */
+export const proveNoOrphanPiChildren = async (procRoot = "/proc"): Promise<void> => {
   const uid = process.getuid?.()
   if (uid === undefined) throw new Error("The Pi child scan requires a Unix user.")
   for (const name of await readdir(procRoot)) {
@@ -32,13 +35,24 @@ export const proveNoOrphanPiChildren = async (procRoot = "/proc", socket = `/tmp
     try {
       const processEntry = await lstat(home)
       if (!processEntry.isDirectory() || processEntry.uid !== uid) continue
-      const [environment, command] = await Promise.all([readFile(join(home, "environ")), readFile(join(home, "cmdline"))])
-      if (environment.byteLength > 1024 * 1024 || command.byteLength > 1024 * 1024) throw new Error("A same-user process exceeds the Pi child-scan bound.")
-      const env = environment.toString("utf8").split("\0")
-      const argv = command.toString("utf8").split("\0")
-      const tendChild = env.includes(`TEND_SOCKET=${socket}`)
-      const piRpc = argv.some((arg, index) => arg === "--mode" && argv[index + 1] === "rpc") && argv.includes("--session")
-      if (tendChild || piRpc) throw new Error("A same-user Tend child or Pi RPC process survived daemon stop.")
+      const command = await readFile(join(home, "cmdline"))
+      if (command.byteLength > 1024 * 1024) throw new Error("A same-user command line exceeds the Pi child-scan bound.")
+      if (command.byteLength === 0) {
+        const status = await readFile(join(home, "status"), "utf8")
+        if (!/^State:\s+Z\b/m.test(status)) throw new Error("A same-user process has no readable command line.")
+        continue // A zombie cannot write a transcript.
+      }
+      const argv = new TextDecoder("utf-8", { fatal: true }).decode(command).split("\0").filter(Boolean)
+      const rpcMode = argv.some((arg, index) => (arg === "--mode" && argv[index + 1] === "rpc") || arg === "--mode=rpc")
+      const session = argv.some((arg) => arg === "--session" || arg.startsWith("--session="))
+      const wrapper = argv.some((arg) => arg === "tend-shell-pi" || arg === "tend-devbox-pi" ||
+        (arg.includes("--mode rpc") && arg.includes("--session") && arg.includes("tend-shell-pi")))
+      const retiredSource = argv.some((arg) => arg.includes("litellm-models.js") || arg.includes(PINNED_OLD_SOURCE_SHA256))
+      if ((rpcMode && session) || wrapper || retiredSource) throw new Error("A same-user Pi writer or retired extension process survived daemon stop.")
+      const after = await lstat(home)
+      if (after.dev !== processEntry.dev || after.ino !== processEntry.ino || after.uid !== uid) {
+        throw new Error("A same-user process changed identity during the Pi child scan.")
+      }
     } catch (error) {
       if (["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) continue
       throw error
