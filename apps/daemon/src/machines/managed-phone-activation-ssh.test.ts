@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 
 import { gatewayDocumentAt } from "../phone/phone-gateway"
-import type { MachineSealBinding } from "./machine-endpoint"
+import type { MachineSealBinding, MachineSealBindingRequest } from "./machine-endpoint"
 import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
 import { activateManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
 import type { ProbePhoneEndpointInput } from "./remote-maintenance-bootstrap-ssh"
@@ -185,6 +185,71 @@ test("lease abort during the sealed route probe joins it before rollback or pin"
     const ledger = await openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId })
     expect(ledger.entries()[0]?.fingerprint).toBeUndefined()
   } finally { probeCleanup.resolve(); await cleanup() }
+})
+
+test("lease abort during the machine binding read joins it before probing or pinning", async () => {
+  const { input, calls, cleanup } = await harness(null)
+  const lease = new AbortController()
+  const reading = Promise.withResolvers<void>()
+  const aborted = Promise.withResolvers<void>()
+  const readCleanup = Promise.withResolvers<void>()
+  let sawSignal = false
+  const operations = { ...input.operations, readBinding: async (_request: MachineSealBindingRequest, signal?: AbortSignal): Promise<MachineSealBinding> => {
+    sawSignal = signal === lease.signal
+    calls.push("read binding")
+    reading.resolve()
+    if (!sawSignal || signal === undefined) throw new Error("the binding read had no lease signal")
+    return new Promise((_, reject) => {
+      const retire = () => { aborted.resolve(); void readCleanup.promise.then(() => reject(new Error("binding read cancelled"))) }
+      if (signal.aborted) retire()
+      else signal.addEventListener("abort", retire, { once: true })
+    })
+  } }
+  try {
+    const activation = activateManagedPhoneOverSsh({ ...input, operations, signal: lease.signal,
+      restoreManagedClient: async () => { calls.push("release") } })
+    await reading.promise
+    lease.abort()
+    if (sawSignal) await aborted.promise
+    readCleanup.resolve()
+    await expect(activation).rejects.toThrow(/cancelled|lease signal/)
+    expect(sawSignal).toBe(true)
+    expect(calls).not.toContain("prove route")
+    const ledger = await openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId })
+    expect(ledger.entries()[0]?.fingerprint).toBeUndefined()
+  } finally { readCleanup.resolve(); await cleanup() }
+})
+
+test("lease abort during SSH forwarding joins it before the binding read", async () => {
+  const { input, calls, cleanup } = await harness(null)
+  const lease = new AbortController()
+  const entered = Promise.withResolvers<void>()
+  const aborted = Promise.withResolvers<void>()
+  const forwardCleanup = Promise.withResolvers<void>()
+  let sawSignal = false
+  const connection: SshConnection = { ...input.connection, forward: async (_local, _remote, options) => {
+    sawSignal = options?.signal === lease.signal
+    calls.push("forward")
+    entered.resolve()
+    if (!sawSignal || options?.signal === undefined) throw new Error("the forward had no lease signal")
+    await new Promise<void>((_, reject) => {
+      const retire = () => { aborted.resolve(); void forwardCleanup.promise.then(() => reject(new Error("forward cancelled"))) }
+      if (options.signal!.aborted) retire()
+      else options.signal!.addEventListener("abort", retire, { once: true })
+    })
+  } }
+  try {
+    const activation = activateManagedPhoneOverSsh({ ...input, connection, signal: lease.signal,
+      restoreManagedClient: async () => { calls.push("release") } })
+    await entered.promise
+    lease.abort()
+    if (sawSignal) await aborted.promise
+    forwardCleanup.resolve()
+    await expect(activation).rejects.toThrow(/cancelled|lease signal/)
+    expect(sawSignal).toBe(true)
+    expect(calls).not.toContain("read binding")
+    expect(calls).not.toContain("prove route")
+  } finally { forwardCleanup.resolve(); await cleanup() }
 })
 
 test("abort during rollback waits for the restore command and keeps its original refusal", async () => {

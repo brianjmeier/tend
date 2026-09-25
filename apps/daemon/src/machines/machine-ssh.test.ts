@@ -2543,6 +2543,147 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     }
   })
 
+  test("an aborted remote command joins master startup and never dispatches afterward", async () => {
+    const checkStarted = Promise.withResolvers<void>()
+    const releaseCheck = Promise.withResolvers<void>()
+    const masterExit = Promise.withResolvers<number>()
+    const dispatched: string[][] = []
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        if (argv.includes("check")) { checkStarted.resolve(); await releaseCheck.promise }
+        if (argv.join(" ").includes("late-publication")) dispatched.push([...argv])
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: () => ({ exited: masterExit.promise, kill: () => masterExit.resolve(0) }),
+    }
+    const { pool } = await fixturePool({ scope: poolScope, runner: transport })
+    const connection = await pool.connection("dev-brian")
+    const lease = new AbortController()
+    try {
+      const command = connection.runRemote(["/bin/true", "late-publication"], { signal: lease.signal })
+      await checkStarted.promise
+      lease.abort()
+      releaseCheck.resolve()
+      await expect(command).rejects.toThrow(/unreachable/)
+      expect(dispatched).toEqual([])
+      await connection.ensureMaster()
+      expect(dispatched).toEqual([])
+    } finally { releaseCheck.resolve(); await pool.stop() }
+  })
+
+  test("an aborted forward during master startup leaves no delayed endpoint command", async () => {
+    const checkStarted = Promise.withResolvers<void>()
+    const releaseCheck = Promise.withResolvers<void>()
+    const masterExit = Promise.withResolvers<number>()
+    const forwards: string[][] = []
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        if (argv.includes("check")) { checkStarted.resolve(); await releaseCheck.promise }
+        if (argv.includes("forward")) forwards.push([...argv])
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: () => ({ exited: masterExit.promise, kill: () => masterExit.resolve(0) }),
+    }
+    const { pool, runtimeDirectory } = await fixturePool({ scope: poolScope, runner: transport })
+    const connection = await pool.connection("dev-brian")
+    const lease = new AbortController()
+    try {
+      const forwarding = connection.forward(join(runtimeDirectory, "late-phone.sock"), "/tmp/tend-daemon-501/tend.sock", { signal: lease.signal })
+      await checkStarted.promise
+      lease.abort()
+      releaseCheck.resolve()
+      await expect(forwarding).rejects.toThrow(/unreachable/)
+      expect(forwards).toEqual([])
+      await connection.ensureMaster()
+      expect(forwards).toEqual([])
+    } finally { releaseCheck.resolve(); await pool.stop() }
+  })
+
+  test("an aborted forward command joins SSH cleanup and cannot be reinstalled on reconnect", async () => {
+    const forwardStarted = Promise.withResolvers<void>()
+    const forwardAborted = Promise.withResolvers<void>()
+    const finishForward = Promise.withResolvers<void>()
+    let forwardCalls = 0
+    const transport: SshProcessRunner = {
+      run: async (argv, options) => {
+        if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        if (argv.includes("forward")) {
+          forwardCalls++
+          forwardStarted.resolve()
+          if (options?.signal === undefined) throw new Error("forward signal missing")
+          await new Promise<void>((_, reject) => {
+            const retire = () => { forwardAborted.resolve(); void finishForward.promise.then(() => reject(new Error("forward retired"))) }
+            if (options.signal!.aborted) retire()
+            else options.signal!.addEventListener("abort", retire, { once: true })
+          })
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: () => {
+        const exit = Promise.withResolvers<number>()
+        return { exited: exit.promise, kill: () => exit.resolve(0) }
+      },
+    }
+    const { pool, runtimeDirectory } = await fixturePool({ scope: poolScope, runner: transport })
+    const connection = await pool.connection("dev-brian")
+    const lease = new AbortController()
+    try {
+      await connection.ensureMaster()
+      let settled = false
+      const forwarding = connection.forward(join(runtimeDirectory, "cancelled-phone.sock"), "/tmp/tend-daemon-501/tend.sock", { signal: lease.signal })
+        .finally(() => { settled = true })
+      await forwardStarted.promise
+      lease.abort()
+      await forwardAborted.promise
+      const settledBeforeCleanup = settled
+      finishForward.resolve()
+      await expect(forwarding).rejects.toThrow(/unreachable/)
+      expect(settledBeforeCleanup).toBe(false)
+      await connection.ensureMaster()
+      expect(forwardCalls).toBe(1)
+    } finally { finishForward.resolve(); await pool.stop() }
+  })
+
+  test("abort after SSH installed a forward retires its live listener before answering", async () => {
+    let listener: ReturnType<typeof Bun.serve> | undefined
+    let forwards = 0, retired = false
+    const lease = new AbortController()
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        if (argv.includes("forward")) {
+          forwards++
+          listener = Bun.serve({ unix: forwardedLocalPath(argv), fetch: () => new Response("active") })
+          lease.abort()
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: () => {
+        const exit = Promise.withResolvers<number>()
+        return { exited: exit.promise, kill: () => {
+          void Promise.resolve(listener?.stop(true)).then(() => {
+            listener = undefined
+            retired = true
+            exit.resolve(0)
+          })
+        } }
+      },
+    }
+    const { pool, runtimeDirectory } = await fixturePool({ scope: poolScope, runner: transport })
+    const connection = await pool.connection("dev-brian")
+    const local = join(runtimeDirectory, "late-abort.sock")
+    try {
+      await connection.ensureMaster()
+      await expect(connection.forward(local, "/tmp/tend-daemon-501/tend.sock", { signal: lease.signal })).rejects.toThrow(/unreachable/)
+      expect({ forwards, retired, listener: listener === undefined }).toEqual({ forwards: 1, retired: true, listener: true })
+      await expect(fetch("http://tend.local/", { unix: local })).rejects.toBeDefined()
+      await connection.ensureMaster()
+      expect(forwards).toBe(1)
+    } finally { await listener?.stop(true); await pool.stop() }
+  })
+
   test("a later forward grant repairs its captured endpoint when the listener is gone", async () => {
     const runtimeDirectory = await mkdtemp("/tmp/tend-forward-repair-")
     const local = join(runtimeDirectory, "channel.sock")

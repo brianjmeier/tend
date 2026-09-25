@@ -81,7 +81,7 @@ export const activateManagedPhoneOverSsh = async (input: {
   readonly operations?: Readonly<{
     provePersistent?: typeof provePersistentRemoteDaemonAdoption
     enroll?: typeof enrollMachineEndpoint
-    readBinding?: (request: MachineSealBindingRequest) => Promise<MachineSealBinding>
+    readBinding?: (request: MachineSealBindingRequest, signal?: AbortSignal) => Promise<MachineSealBinding>
     probeEndpoint?: typeof probePhoneEndpoint
   }>
 }): Promise<MachineSealBinding> => {
@@ -207,7 +207,8 @@ export const activateManagedPhoneOverSsh = async (input: {
       await proveHomeProjection()
       if (intent === undefined) throw new Error("The machine endpoint was not enrolled.")
       assertActive(input.signal)
-      await connection.forward(input.localSocketPath, service.daemon.socket.path)
+      await connection.forward(input.localSocketPath, service.daemon.socket.path,
+        input.signal === undefined ? undefined : { signal: input.signal })
       assertActive(input.signal)
       const request: MachineSealBindingRequest = {
         version: 1, machineId: connection.id,
@@ -215,11 +216,11 @@ export const activateManagedPhoneOverSsh = async (input: {
         machineRouteId: intent.machineRouteId,
       }
       if (input.operations?.readBinding !== undefined) {
-        binding = await input.operations.readBinding(request)
+        binding = await input.operations.readBinding(request, input.signal)
       } else {
         const client = createDaemonChannelClient({ socketPath: input.localSocketPath, machineId: connection.id })
         if (client.readMachineSealBinding === undefined) throw new Error("The machine binding read is unavailable.")
-        binding = await client.readMachineSealBinding(request)
+        binding = await client.readMachineSealBinding(request, input.signal === undefined ? undefined : { signal: input.signal })
       }
       assertActive(input.signal)
       const url = new URL(enrollmentUrl)
