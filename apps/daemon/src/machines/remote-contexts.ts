@@ -64,12 +64,13 @@ export type {
 import { report as defaultReport } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
-import { gatewayDocumentAt, type GatewayDocument, type PhoneGrantConvergence } from "../phone/phone-gateway"
+import { gatewayDocumentAt, type GatewayDocument, type HomeGrantLease, type PhoneGrantConvergence } from "../phone/phone-gateway"
 import { createHomeGrantCapabilities } from "./home-grant-capabilities"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
 import { machineGrantProjectionOf } from "./machine-device-grants"
 import type { MachineGrantAuthority } from "./machine-grant-authority"
 import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
+import { createManagedClientAdmission, type ManagedClientFence } from "./managed-client-admission"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -182,6 +183,13 @@ export const createPackagedPhoneProbeBundleReader = (
 
 /** Production gateway: identity, ControlMaster, carried daemon and tunneled
  * client collapse behind the public Machine-shaped boundary. */
+export type ManagedSshMachinePhonePorts = Readonly<{
+  fenceManagedClient(machineId: string): Promise<ManagedClientFence>
+  releaseManagedClient(machineId: string, token: ManagedClientFence): void
+  setHomeGrantLease(lease: HomeGrantLease | undefined): void
+  withHomeGrantLease: HomeGrantLease
+}>
+
 export const createSshMachineGateway = (options: {
   readonly runtime: DaemonRuntime
   readonly linuxRuntimePath: string
@@ -201,7 +209,7 @@ export const createSshMachineGateway = (options: {
    *  machine's downgrade choice (CS-04). Without it no downgrade can be
    *  chosen and the skew sentence says so. */
   readonly stateDirectory?: string
-}): RemoteMachineGateway & PhoneGrantConvergence => {
+}): RemoteMachineGateway & PhoneGrantConvergence & ManagedSshMachinePhonePorts => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
   )
@@ -226,6 +234,8 @@ export const createSshMachineGateway = (options: {
       readonly handle: RemoteMachineHandle
       readonly provisioner: RemoteDaemonProvisioner
       readonly grantSync: () => ReturnType<typeof createHomeMachineGrantSync> | undefined
+      readonly admission: ReturnType<typeof createManagedClientAdmission>
+      readonly retireClient: () => void
     }
   >()
   let stopped = false
@@ -237,6 +247,7 @@ export const createSshMachineGateway = (options: {
   let grantStore: Awaited<ReturnType<typeof createHomeGrantCapabilities>> | undefined
   let grantInstallationId: string | undefined
   let enrolledAtBoot: readonly string[] = []
+  let homeGrantLease: HomeGrantLease | undefined
   let enrolledRead: Promise<readonly string[]> | undefined
   const prepare = async (installationId: string): Promise<void> => {
     if (options.stateDirectory === undefined || options.remoteRoot !== undefined) return
@@ -339,6 +350,7 @@ export const createSshMachineGateway = (options: {
     if (stopped) throw unavailable(connection.id)
     const existing = machines.get(connection.id)
     if (existing !== undefined) return existing.handle
+    const admission = createManagedClientAdmission({ scope, machineId: connection.id })
     const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
     const provisioner = createRemoteDaemonProvisioner({
       scope,
@@ -375,7 +387,7 @@ export const createSshMachineGateway = (options: {
       deployDaemon: async () => {
         let channel: Awaited<ReturnType<typeof provisioner.deploy>>
         try {
-          channel = await provisioner.deploy()
+          channel = await admission.runForward(() => provisioner.deploy())
           skew = channel.skew
         } catch (error) {
           /* The frame prints one sentence; the reason lives here, on
@@ -402,7 +414,7 @@ export const createSshMachineGateway = (options: {
           )
           throw error
         }
-        client ??= createDaemonChannelClient({
+        client ??= admission.issue(createDaemonChannelClient({
           socketPath: channel.socketPath,
           machineId: connection.id,
           ...(connection.transportRecovery === undefined
@@ -418,7 +430,7 @@ export const createSshMachineGateway = (options: {
                   },
                 },
               }),
-        })
+        }))
         if (grantSync === undefined && options.stateDirectory !== undefined) {
           const grant = await grantAuthorityFor(connection.id)
           if (grant !== undefined) {
@@ -442,7 +454,8 @@ export const createSshMachineGateway = (options: {
       },
       wrapAttach: (command) => connection.wrapAttach(command),
     }
-    machines.set(connection.id, { handle: machine, provisioner, grantSync: () => grantSync })
+    machines.set(connection.id, { handle: machine, provisioner, grantSync: () => grantSync, admission,
+      retireClient: () => { client = undefined; grantSync = undefined } })
     return machine
   }
 
@@ -450,6 +463,40 @@ export const createSshMachineGateway = (options: {
     prepare,
     status: grantStatus,
     changed,
+    fenceManagedClient: async machineId => {
+      const managed = machines.get(machineId)
+      if (managed === undefined) throw new Error("The managed machine client is unavailable for fencing.")
+      managed.retireClient()
+      return managed.admission.fence()
+    },
+    releaseManagedClient: (machineId, token) => {
+      const managed = machines.get(machineId)
+      if (managed === undefined) throw new Error("The managed machine client is unavailable for release.")
+      managed.admission.release(token)
+    },
+    setHomeGrantLease: lease => {
+      if (stopped || !scope.accepting) throw new Error("The home grant lease is unavailable after shutdown.")
+      if (lease !== undefined && (options.stateDirectory === undefined || options.remoteRoot !== undefined)) {
+        throw new Error("The home grant lease is unavailable for this machine gateway.")
+      }
+      if (lease !== undefined && homeGrantLease !== undefined && homeGrantLease !== lease) {
+        throw new Error("A different home grant lease is already installed.")
+      }
+      homeGrantLease = lease
+    },
+    withHomeGrantLease: async (expected, publish) => {
+      if (stopped || !scope.accepting) throw new Error("The home grant lease is unavailable after shutdown.")
+      const lease = homeGrantLease
+      if (lease === undefined || options.stateDirectory === undefined || options.remoteRoot !== undefined) {
+        throw new Error("The home grant lease is unavailable while phone access is off.")
+      }
+      const standing = await gatewayDocumentAt(options.stateDirectory).load()
+      if (!standing.enabled || expected.enabled !== true || standing.home?.id !== expected.home?.id ||
+          standing.home?.secret !== expected.home?.secret) {
+        throw new Error("The home grant lease is unavailable while phone access is off.")
+      }
+      return lease(expected, publish)
+    },
     resolve: (host) => {
       if (!scope.accepting) return Promise.reject(unavailable(host))
       const reply = Promise.withResolvers<RemoteMachineHandle>()

@@ -12,6 +12,8 @@ import { createRemoteUserServicePlan } from "./remote-user-service"
 import { deriveArtifactGeneration } from "./artifact-generation"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionTurn } from "./managed-phone-transition-gate"
+import { createManagedClientAdmission, type ManagedClientFence } from "./managed-client-admission"
+import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 
 const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
@@ -33,6 +35,7 @@ const world = async (failure?: "drain" | "inert") => {
   const calls: string[] = []
   const runtime = createDaemonRuntime()
   const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId })
   const connection = { id: machineId, runRemote: async (argv: readonly string[], options?: { stdin?: string }) => {
     if (argv === service.lifecycle.stop) calls.push("stop persistent")
     else if (argv === service.lifecycle.start) calls.push("start inert")
@@ -47,8 +50,8 @@ const world = async (failure?: "drain" | "inert") => {
   } } as unknown as SshConnection
   const input = { connection, service, stateDirectory: localStateDirectory,
     transitionGate,
-    fenceManagedClient: async () => { calls.push("fence") },
-    restoreManagedClient: async () => { calls.push("release") },
+    fenceManagedClient: async () => { calls.push("fence"); return admission.fence() },
+    restoreManagedClient: async (token: ManagedClientFence) => { admission.release(token); calls.push("release") },
     operations: {
       readPending: async () => { calls.push("read marker"); return intent.text as string | null },
       readActiveIdentity: async () => { calls.push("read active"); return activeIdentity },
@@ -57,7 +60,7 @@ const world = async (failure?: "drain" | "inert") => {
       proveInert: async () => { calls.push("prove inert"); if (failure === "inert") throw new Error("persistent route not inert") },
     },
   }
-  return { input, intent, gateway, calls, cleanup: async () => { await runtime.dispose(); await rm(localStateDirectory, { recursive: true, force: true }) } }
+  return { input, intent, gateway, calls, admission, cleanup: async () => { await runtime.dispose(); await rm(localStateDirectory, { recursive: true, force: true }) } }
 }
 
 test("restart recovery fences on a pending marker, retires only its files, and releases after inert proof and exact clear", async () => {
@@ -98,6 +101,29 @@ test("ordinary setup with no activation marker makes no phone or client mutation
     } })).toBe(false)
     expect(calls).toEqual(["read marker"])
   } finally { await cleanup() }
+})
+
+test("an uncertain pre-marker write leaves admission fenced; absent-marker recovery never releases that epoch", async () => {
+  const { input, calls, admission, cleanup } = await world()
+  const write = Promise.withResolvers<object>()
+  const old = admission.issue({ rpc: () => write.promise,
+    view: async () => "", readSnapshots: async () => {}, openConversationStream: async () => new ReadableStream(),
+  } as DaemonChannelClient)
+  try {
+    const pending = old.rpc("host.sync", {})
+    let markerPublished = false
+    const activation = admission.fence().then(() => { markerPublished = true })
+    expect(() => old.rpc("host.activate", {})).toThrow(/fenced/)
+    write.resolve({ committed: true })
+    await pending.catch(() => undefined)
+    await expect(activation).rejects.toThrow(/uncertain write/)
+    expect(markerPublished).toBe(false)
+    expect(await recoverManagedPhoneOverSsh({ ...input, operations: {
+      ...input.operations, readPending: async () => { calls.push("read marker"); return null },
+    } })).toBe(false)
+    expect(calls).toEqual(["read marker"])
+    expect(() => old.view("workers", "a".repeat(64))).toThrow(/fenced/)
+  } finally { write.resolve({ committed: true }); await cleanup() }
 })
 
 test("an activation catch can recover inside its already-held machine transition without taking the gate twice", async () => {

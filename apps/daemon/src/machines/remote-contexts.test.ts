@@ -62,6 +62,7 @@ import { createSnapshotMerger, type SnapshotSource } from "../state/snapshot-mer
 import type { WireContext, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodePublicationProvision } from "./remote-source-publication-protocol"
+import { gatewayDocumentAt } from "../phone/phone-gateway"
 
 test("publication deployment binds each active generation and returns the actual retained host receipt", async () => {
   const provisions: unknown[] = [], requests: Record<string, unknown>[] = []
@@ -805,6 +806,53 @@ test("the managed phone probe is read only from the descriptor-bound sibling art
     await rm(probePath)
     expect(await createPackagedPhoneProbeBundleReader(async () => ({ ...descriptor, phoneProbeBundle: undefined }), daemonPath)()).toBeUndefined()
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test("the late-bound home grant lease refuses while phone access is off and detaches explicitly", async () => {
+  const directory = await mkdtemp("/tmp/tend-late-home-grant-")
+  const home = { id: "a".repeat(26), secret: "e".repeat(64) }
+  const disabled = { enabled: false, port: 7420, devices: [], grantRevision: 0, home }
+  const gateway = createSshMachineGateway({ runtime, stateDirectory: directory,
+    linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json" })
+  try {
+    await gatewayDocumentAt(directory).save(disabled)
+    const publish = async () => "published"
+    await expect(gateway.withHomeGrantLease(disabled, publish)).rejects.toThrow(/phone access is off/)
+    let delegated = 0
+    gateway.setHomeGrantLease(async (_expected, run) => { delegated++; return run(new AbortController().signal) })
+    await expect(gateway.withHomeGrantLease(disabled, publish)).rejects.toThrow(/phone access is off/)
+    expect(delegated).toBe(0)
+    const enabled = { ...disabled, enabled: true }
+    await gatewayDocumentAt(directory).save(enabled)
+    await expect(gateway.withHomeGrantLease(disabled, publish)).rejects.toThrow(/phone access is off/)
+    await expect(gateway.withHomeGrantLease({ ...enabled, home: { ...home, id: "b".repeat(26) } }, publish)).rejects.toThrow(/phone access is off/)
+    expect(await gateway.withHomeGrantLease(enabled, publish)).toBe("published")
+    expect(delegated).toBe(1)
+    gateway.setHomeGrantLease(undefined)
+    await expect(gateway.withHomeGrantLease(enabled, publish)).rejects.toThrow(/phone access is off/)
+    gateway.setHomeGrantLease(async (_expected, run) => run(new AbortController().signal))
+    await gateway.stop()
+    await expect(gateway.withHomeGrantLease(enabled, publish)).rejects.toThrow(/after shutdown/)
+  } finally { await gateway.stop(); await rm(directory, { recursive: true, force: true }) }
+})
+
+test("a managed machine gateway releases only its own current client-fence generation", async () => {
+  const directory = await mkdtemp("/tmp/tend-gateway-admission-")
+  const runner: SshProcessRunner = { run: async argv => {
+    if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+    throw new Error("Unexpected SSH command")
+  }, spawn: () => { throw new Error("A lookup must not start a process") } }
+  const gateway = carriedGateway({ runner, runtimeDirectory: directory })
+  try {
+    const machine = await gateway.resolve("dev")
+    const token = await gateway.fenceManagedClient(machine.id)
+    gateway.releaseManagedClient(machine.id, token)
+    expect(() => gateway.releaseManagedClient(machine.id, token)).toThrow(/generation/)
+    const next = await gateway.fenceManagedClient(machine.id)
+    expect(() => gateway.releaseManagedClient(machine.id, token)).toThrow(/generation/)
+    gateway.releaseManagedClient(machine.id, next)
+  } finally { await gateway.stop(); await rm(directory, { recursive: true, force: true }) }
 })
 
 const transferredFiles = [

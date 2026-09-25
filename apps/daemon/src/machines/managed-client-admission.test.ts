@@ -1,0 +1,151 @@
+import { expect, test } from "bun:test"
+
+import type { DaemonChannelClient } from "../transport/daemon-channel-client"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { createManagedClientAdmission } from "./managed-client-admission"
+
+const client = (overrides: Partial<DaemonChannelClient> = {}): DaemonChannelClient => ({
+  rpc: async () => ({ ok: true }),
+  view: async () => "view",
+  readSnapshots: async () => {},
+  openConversationStream: async () => new ReadableStream<Uint8Array>(),
+  ...overrides,
+})
+
+test("a retained client rejects new RPC, view, binding and streams immediately after fence, while a fresh epoch works", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  try {
+    const old = admission.issue(client({ readMachineSealBinding: async request => ({ ...request, fingerprint: "a".repeat(32), daemonInstanceId: "old" }),
+      readMachineGrantStatus: async () => ({ version: 1, revision: 0, digest: "a".repeat(64) }),
+      replaceMachineGrants: async () => ({ version: 1, revision: 0, digest: "a".repeat(64) }),
+      registerPublicationOwner: async request => ({ version: 1, ownerId: request.ownerId, machineId: request.machineId }) }))
+    expect(await old.view("workers", "a".repeat(64))).toBe("view")
+    const token = await admission.fence()
+    expect(() => old.rpc("host.sync", {})).toThrow(/fenced/)
+    expect(() => old.view("workers", "a".repeat(64))).toThrow(/fenced/)
+    expect(() => old.readMachineSealBinding?.({ version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26) })).toThrow(/fenced/)
+    expect(() => old.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} })).toThrow(/fenced/)
+    expect(() => old.openConversationStream("session", runtime.scope("services"))).toThrow(/fenced/)
+    expect(() => old.readMachineGrantStatus?.("token")).toThrow(/fenced/)
+    expect(() => old.replaceMachineGrants?.({} as never, "token")).toThrow(/fenced/)
+    expect(() => old.registerPublicationOwner?.({ version: 1, ownerId: "owner", machineId: "brian@dev.internal", credential: "secret" })).toThrow(/fenced/)
+    expect(() => admission.release(token)).not.toThrow()
+    expect(() => old.rpc("host.sync", {})).toThrow(/fenced/)
+    const fresh = admission.issue(client())
+    expect(await fresh.rpc("host.sync", {})).toEqual({ ok: true })
+    const second = await admission.fence()
+    expect(() => admission.release(token)).toThrow(/generation/)
+    admission.release(second)
+  } finally { await runtime.dispose() }
+})
+
+test("a forwarded deployment is admission-checked and an in-flight forward is an uncertain fenced mutation", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const release = Promise.withResolvers<void>()
+  try {
+    const forwarding = admission.runForward(async () => { await release.promise; return "forwarded" })
+    const fencing = admission.fence()
+    expect(() => admission.runForward(async () => "later")).toThrow(/fenced/)
+    release.resolve()
+    await forwarding.catch(() => undefined)
+    await expect(fencing).rejects.toThrow(/uncertain write/)
+  } finally { release.resolve(); await runtime.dispose() }
+})
+
+test("fence aborts and joins a retained read before it succeeds; an in-flight write reports uncertainty and stays fenced", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const started = Promise.withResolvers<void>()
+  const finished = Promise.withResolvers<void>()
+  const raw = client({ view: async (_id, _fingerprint, options) => {
+    started.resolve()
+    await finished.promise
+    expect(options?.signal?.aborted).toBe(true)
+    return "late view"
+  } })
+  try {
+    const issued = admission.issue(raw)
+    const read = issued.view("workers", "a".repeat(64))
+    await started.promise
+    let settled = false
+    const fencing = admission.fence().then(token => { settled = true; return token })
+    expect(() => issued.rpc("host.sync", {})).toThrow(/fenced/)
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    finished.resolve()
+    await read.catch(() => undefined)
+    const token = await fencing
+    admission.release(token)
+
+    const writing = Promise.withResolvers<object>()
+    const next = admission.issue(client({ rpc: () => writing.promise }))
+    const call = next.rpc("host.sync", {})
+    const blocked = admission.fence()
+    expect(() => next.rpc("host.activate", {})).toThrow(/fenced/)
+    writing.resolve({ committed: true })
+    await call.catch(() => undefined)
+    await expect(blocked).rejects.toThrow(/uncertain write/)
+    expect(() => next.view("workers", "a".repeat(64))).toThrow(/fenced/)
+  } finally { finished.resolve(); await runtime.dispose() }
+})
+
+test("fence closes and joins an admitted conversation stream owner", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const closing = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const raw = client({ openConversationStream: async (_session, scope) => {
+    scope.own(async () => { closing.resolve(); await release.promise })
+    return new ReadableStream<Uint8Array>()
+  } })
+  try {
+    const issued = admission.issue(raw)
+    await issued.openConversationStream("session", runtime.scope("services"))
+    const fencing = admission.fence()
+    await closing.promise
+    expect(() => issued.openConversationStream("session", runtime.scope("services"))).toThrow(/fenced/)
+    release.resolve()
+    admission.release(await fencing)
+  } finally { release.resolve(); await runtime.dispose() }
+})
+
+test("fence joins a queued snapshot reader and a conversation header acquisition before returning", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const snapshotStarted = Promise.withResolvers<void>()
+  const streamStarted = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let snapshotAborted = false, streamOwnerClosed = false
+  const raw = client({
+    readSnapshots: async handlers => {
+      snapshotStarted.resolve()
+      await release.promise
+      snapshotAborted = handlers.signal?.aborted === true
+    },
+    openConversationStream: async (_session, scope) => {
+      scope.own(() => { streamOwnerClosed = true })
+      streamStarted.resolve()
+      await release.promise
+      return new ReadableStream<Uint8Array>()
+    },
+  })
+  try {
+    const issued = admission.issue(raw)
+    const snapshots = issued.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} })
+    const stream = issued.openConversationStream("session", runtime.scope("services"))
+    await Promise.all([snapshotStarted.promise, streamStarted.promise])
+    let fenced = false
+    const fencing = admission.fence().then(token => { fenced = true; return token })
+    expect(() => issued.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} })).toThrow(/fenced/)
+    await Promise.resolve()
+    expect(fenced).toBe(false)
+    release.resolve()
+    await Promise.all([snapshots.catch(() => undefined), stream.catch(() => undefined)])
+    const token = await fencing
+    expect(snapshotAborted).toBe(true)
+    expect(streamOwnerClosed).toBe(true)
+    admission.release(token)
+  } finally { release.resolve(); await runtime.dispose() }
+})

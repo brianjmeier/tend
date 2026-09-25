@@ -18,6 +18,7 @@ import { decodeActiveGenerationIdentity, READ_ACTIVE_GENERATION_IDENTITY,
 import { proveRemoteUserServiceQuiescent, type RemoteUserServicePlan } from "./remote-user-service"
 import { gatewayDocumentAt } from "../phone/phone-gateway"
 import type { ManagedPhoneTransitionGate, ManagedPhoneTransitionTurn } from "./managed-phone-transition-gate"
+import type { ManagedClientFence } from "./managed-client-admission"
 
 const refused = (): Error => new Error("The managed machine phone activation recovery was refused.")
 const digest = (text: string): string => createHash("sha256").update(text).digest("hex")
@@ -178,8 +179,8 @@ export type ManagedPhoneRecoveryInput = Readonly<{
   /** The Mac's durable installation state, even if phone access is now off. */
   readonly stateDirectory: string
   readonly transitionGate: ManagedPhoneTransitionGate
-  readonly fenceManagedClient: () => Promise<void>
-  readonly restoreManagedClient: () => Promise<void>
+  readonly fenceManagedClient: () => Promise<ManagedClientFence>
+  readonly restoreManagedClient: (token: ManagedClientFence) => Promise<void>
   readonly operations?: Readonly<{
     readPending?: () => Promise<string | null>
     readActiveIdentity?: () => Promise<ActiveGenerationIdentity>
@@ -198,6 +199,8 @@ export const recoverManagedPhoneInsideTransition = async (
 ): Promise<boolean> => {
   const { connection, service } = input
   input.transitionGate.assertHeld(turn, connection.id)
+  let fenceToken: ManagedClientFence | undefined
+  const holdClient = async () => { fenceToken ??= await input.fenceManagedClient() }
   let source: string | null
   try {
     if (input.operations?.readPending !== undefined) source = await input.operations.readPending()
@@ -208,11 +211,11 @@ export const recoverManagedPhoneInsideTransition = async (
       else throw refused()
     }
   } catch (error) {
-    await input.fenceManagedClient()
+    await holdClient()
     throw error
   }
   if (source === null) return false
-  await input.fenceManagedClient()
+  await holdClient()
   const document = decodeManagedPhoneActivationIntent(source)
   if (document.machineId !== connection.id || document.ownerUid !== service.owner.uid) throw refused()
   const home = await gatewayDocumentAt(input.stateDirectory).load()
@@ -269,7 +272,10 @@ export const recoverManagedPhoneInsideTransition = async (
       action: "clear", runtimePath: service.daemon.active.runtimePath,
       stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid, intent,
     }), undefined, "cleared-v1\n") },
-    releaseManagedClient: input.restoreManagedClient,
+    releaseManagedClient: async () => {
+      if (fenceToken === undefined) throw refused()
+      await input.restoreManagedClient(fenceToken)
+    },
   } })
 }
 
