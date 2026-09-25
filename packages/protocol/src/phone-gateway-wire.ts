@@ -325,7 +325,9 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
     const grants = value.grantConvergence
     if (!isRecord(grants)) refuse("grantConvergence must be an object")
     expectKeys(grants, ["revision", "machines"], "grantConvergence")
-    if (!Number.isSafeInteger(grants.revision) || (grants.revision as number) < 0 || !Array.isArray(grants.machines) || grants.machines.length > 1024) refuse("grantConvergence is invalid")
+    /* The endpoint ledger admits 1,024 legacy entries and the managed
+     * capability owner admits 32, which need not be the same machines. */
+    if (!Number.isSafeInteger(grants.revision) || (grants.revision as number) < 0 || !Array.isArray(grants.machines) || grants.machines.length > 1056) refuse("grantConvergence is invalid")
     const machines = grants.machines.map((item: unknown, index: number): { machineId: string; state: "pending" | "confirmed" } => {
       if (!isRecord(item)) return refuse(`grantConvergence.machines[${index}] must be an object`)
       expectKeys(item, ["machineId", "state"], `grantConvergence.machines[${index}]`)
