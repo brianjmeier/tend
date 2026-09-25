@@ -74,11 +74,11 @@ test("the ordinary daemon bundle, unpinned artifact, indefinite runtime and fore
 
 const harness = (failure?: "launch" | "route" | "stop" | "binding") => {
   const calls: string[] = []
-  let marker = true, pin = false, persistent = false
+  let marker = true, pin = false, persistent: "stopped" | "inert" = "inert"
   const binding = { version: 1 as const, machineId, installationId, machineRouteId,
     fingerprint: "f".repeat(32), daemonInstanceId: "probe-daemon" }
   const port = {
-    provePersistentStopped: async () => { calls.push("persistent stopped"); expect(persistent).toBe(false) },
+    provePersistentInert: async () => { calls.push("persistent inert"); expect(persistent).toBe("inert") },
     proveProbeArtifact: async () => { calls.push("artifact exact") },
     observeExactIntent: async () => { calls.push("marker exact"); expect(marker).toBe(true) },
     launchTransient: async () => { calls.push("launch"); if (failure === "launch") throw new Error("launch refused") },
@@ -87,15 +87,22 @@ const harness = (failure?: "launch" | "route" | "stop" | "binding") => {
     stopAndJoinTransient: async () => { calls.push("stop and join"); if (failure === "stop") throw new Error("stop refused") },
     proveTransientStopped: async () => { calls.push("transient stopped") },
   }
-  return { calls, port, state: () => ({ marker, pin, persistent }) }
+  return { calls, port, state: () => ({ marker, pin, persistent }), setPersistent: (state: "stopped" | "inert") => { persistent = state } }
 }
 
-test("one foreground probe returns only an exact sealed binding after the transient unit has stopped; it never commits a pin or starts the persistent unit", async () => {
+test("one foreground probe requires an inert persistent daemon for health and returns an exact binding after transient stop; it commits no pin", async () => {
   const { calls, port, state } = harness()
   const binding = await runManagedPhoneTransientProbe({ plan: plan(), port })
   expect(binding.machineRouteId).toBe(machineRouteId)
-  expect(calls).toEqual(["persistent stopped", "artifact exact", "marker exact", "launch", "active", "route", "stop and join", "transient stopped"])
-  expect(state()).toEqual({ marker: true, pin: false, persistent: false })
+  expect(calls).toEqual(["persistent inert", "artifact exact", "marker exact", "launch", "active", "route", "stop and join", "transient stopped"])
+  expect(state()).toEqual({ marker: true, pin: false, persistent: "inert" })
+})
+
+test("a stopped persistent daemon cannot supply the phone-only probe's pinned health", async () => {
+  const { calls, port, setPersistent } = harness()
+  setPersistent("stopped")
+  await expect(runManagedPhoneTransientProbe({ plan: plan(), port })).rejects.toThrow()
+  expect(calls).toEqual(["persistent inert"])
 })
 
 test("a crash, bad binding or route refusal leaves the marker for inert systemd restarts and joins an attempted transient unit", async () => {
@@ -103,6 +110,6 @@ test("a crash, bad binding or route refusal leaves the marker for inert systemd 
     const { calls, port, state } = harness(failure)
     await expect(runManagedPhoneTransientProbe({ plan: plan(), port })).rejects.toThrow()
     expect(calls).toContain("stop and join")
-    expect(state()).toEqual({ marker: true, pin: false, persistent: false })
+    expect(state()).toEqual({ marker: true, pin: false, persistent: "inert" })
   }
 })

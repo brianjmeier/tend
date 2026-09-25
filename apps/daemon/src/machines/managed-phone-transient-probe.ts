@@ -213,8 +213,10 @@ export const planManagedPhoneTransientProbe = (input: {
 }
 
 export type ManagedPhoneTransientProbePort = Readonly<{
-  /** Exact persistent stop before a different process may hold its state. */
-  provePersistentStopped(): Promise<void>
+  /** The persistent service was restarted under the durable marker and is
+   *  ready without a phone gateway. The phone-only entry reads its exact
+   *  health, while ordinary startup still denies its saved credential. */
+  provePersistentInert(): Promise<void>
   /** Digest and phone-only entry identity, from the active artifact manifest. */
   proveProbeArtifact(plan: ManagedPhoneTransientProbePlan): Promise<void>
   observeExactIntent(plan: ManagedPhoneTransientProbePlan): Promise<void>
@@ -237,7 +239,7 @@ export const runManagedPhoneTransientProbe = async (input: {
   readonly port: ManagedPhoneTransientProbePort
 }): Promise<MachineSealBinding> => {
   const { plan, port } = input
-  await port.provePersistentStopped()
+  await port.provePersistentInert()
   await port.proveProbeArtifact(plan)
   await port.observeExactIntent(plan)
   let attempted = false
