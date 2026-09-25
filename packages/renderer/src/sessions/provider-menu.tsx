@@ -141,15 +141,15 @@ export function ProviderMenu({
       {open ? (
         <ProgramMenu rows={availability.rows} currentId={currentId} blocked={busy || submitting} onChoose={(row) => void choose(row)}>
           {resting ? (
-            <p className="px-[10px] pb-1 pt-1.5 text-meta text-muted">Switching wakes this conversation on the program you choose.</p>
+            <p className="m-0 px-2 py-1.5 text-meta text-muted">Switching wakes this conversation on the program you choose.</p>
           ) : null}
           {failure === null ? null : (
-            <p role="status" className="px-[10px] py-1 text-meta text-red">
+            <p role="status" className="m-0 px-2 py-1 text-meta text-red">
               {failure}
             </p>
           )}
           {availability.error === null ? null : (
-            <p role="status" className="px-[10px] py-1 text-meta text-red">
+            <p role="status" className="m-0 px-2 py-1 text-meta text-red">
               {availability.error}
             </p>
           )}

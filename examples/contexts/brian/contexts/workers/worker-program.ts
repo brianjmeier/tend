@@ -57,10 +57,10 @@ export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.machine();
 	if (!base.agent) return base;
 	const gcloudAuth = profile.providers.gcloudAuth;
-	const peers = taughtPeers();
+	const peers = taughtPeers().map(profile.execution.wrapProgram);
 	const agent = peers.find((peer) => peer.id === base.agent?.id) ?? teachPi(base.agent, gcloudAuth);
 	const agents = [
-		...(agent.id === "pi" ? [] : [teachPi(pi(), gcloudAuth)]),
+		...(agent.id === "pi" ? [] : [teachPi(profile.execution.wrapProgram(pi()), gcloudAuth)]),
 		...peers.filter((peer) => peer.id !== agent.id),
 	];
 	if (base.transport === "local") return local({ terminal: base.terminal, agent, agents });

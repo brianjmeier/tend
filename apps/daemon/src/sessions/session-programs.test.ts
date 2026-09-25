@@ -112,6 +112,68 @@ test("an unavailable context offers an empty catalog, never a fake peer", async 
   expect(calls[0]?.programs).toEqual([])
 })
 
+test("a resting conversation reads its authored program catalog without waking a child", async () => {
+  const { host } = await world({ resting: true })
+  let reads = 0
+  host.wireHosting(hostingPort({ agentPrograms: () => [{
+    ...program("pi"),
+    modelCatalog: async () => {
+      reads++
+      return { rows: [{ provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 }, baseUrl: "must-not-leak", apiKey: "must-not-leak" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+    },
+  }] }))
+  const answer = await host.userVerbs().agentInfo({ id: "sess-conversation" })
+  expect(answer).toEqual({ commands: { commands: [] }, models: { models: [{ provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } }, thinkingLevels: { levels: [] }, stats: null })
+  expect(reads).toBe(1)
+  await expect(host.verbsFor("another").agentInfo({ id: "sess-conversation" })).rejects.toThrow(/own sessions/)
+  expect(reads).toBe(1)
+})
+
+test("a standing conversation keeps its own description authoritative", async () => {
+  const { host } = await world()
+  let authoredReads = 0
+  let liveReads = 0
+  host.wireHosting(hostingPort({ agentPrograms: () => [{
+    ...program("pi"),
+    modelCatalog: async () => { authoredReads++; return { rows: [{ provider: "litellm", id: "old", name: "Old", cost: { input: 1, output: 2 } }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } },
+  }] }))
+  host.wireConversations({
+    agentInfo: async () => {
+      liveReads++
+      return { commands: { commands: [] }, models: { models: [{ provider: "litellm", id: "new", name: "New" }] }, thinkingLevels: { levels: [] }, stats: null }
+    },
+  } as unknown as ConversationCustody)
+  expect((await host.userVerbs().agentInfo({ id: "sess-conversation" })).models).toEqual({ models: [{ provider: "litellm", id: "new", name: "New" }] })
+  expect([liveReads, authoredReads]).toEqual([1, 0])
+})
+
+test("a resting catalog read takes the current complete inventory each time", async () => {
+  const { host } = await world({ resting: true })
+  let count = 33
+  host.wireHosting(hostingPort({ agentPrograms: () => [{
+    ...program("pi"),
+    modelCatalog: async () => ({ rows: Array.from({ length: count }, (_, index) => ({
+      provider: "litellm", id: `upstream/us/model-${index}`, name: `Model ${index}`,
+      cost: { input: index / 10, output: index / 5 },
+    })), updatedAt: "2026-09-25T18:00:00.000Z", stale: count === 32, selectable: true }),
+  }] }))
+  const first = await host.userVerbs().agentInfo({ id: "sess-conversation" })
+  expect((first.models as { models: unknown[] }).models).toHaveLength(33)
+  count = 32
+  const next = await host.userVerbs().agentInfo({ id: "sess-conversation" })
+  expect((next.models as { models: unknown[] }).models).toHaveLength(32)
+  expect((next.models as { catalog: unknown }).catalog).toEqual({ updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: true })
+})
+
+test("a resting catalog failure never sends a credential-bearing error to the caller", async () => {
+  const { host } = await world({ resting: true })
+  host.wireHosting(hostingPort({ agentPrograms: () => [{
+    ...program("pi"),
+    modelCatalog: async () => { throw new Error("credential and private endpoint") },
+  }] }))
+  await expect(host.userVerbs().agentInfo({ id: "sess-conversation" })).rejects.toThrow("The model catalog is unavailable; retry shortly.")
+})
+
 test("a program switch on a resting session reaches the conversation host with the record's own program as its source", async () => {
   const { host } = await world({ resting: true })
   const switched: Array<{ id: string; program: string; source: string | undefined }> = []

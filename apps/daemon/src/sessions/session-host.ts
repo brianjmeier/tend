@@ -100,6 +100,7 @@ import {
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
+import { readRestingModelCatalog } from "../conversations/resting-model-catalog"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -1177,11 +1178,16 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     input: { id: string },
     withinContextId?: string,
   ): Promise<ConversationAgentInfoAnswer> => {
-    requireOwnedConversation(
+    const found = requireOwnedConversation(
       input.id,
       withinContextId,
       "a context reads only its own sessions",
     )
+    const run = found.session.run
+    if (!found.session.alive && run?.kind === "conversation") {
+      const program = hostingPort?.agentPrograms(found.contextId)?.find((candidate) => candidate.id === run.program)
+      if (program?.modelCatalog !== undefined) return readRestingModelCatalog(program.modelCatalog)
+    }
     return conversationsOr().agentInfo(input.id)
   }
 

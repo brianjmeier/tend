@@ -1,8 +1,13 @@
+import { createHash } from "node:crypto";
+import { basename, join } from "node:path";
 import type { AgentProgram } from "tend";
 import { piSessionFileOf, piTransport } from "tend/agents";
 import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
+import { stateRoot } from "./private-state";
 
 const MODEL_DISCOVERY_FILE = "litellm-models.js";
+export const LITELLM_MODEL_DISCOVERY_SHA256 = createHash("sha256").update(LITELLM_MODEL_DISCOVERY_SOURCE).digest("hex");
+export const DEV_SHELL_AVAILABILITY_NOTE = "Dev shell · executable unverified";
 
 /**
  * The machine's one agent program: pi in RPC mode, inside the checkout's dev
@@ -78,11 +83,72 @@ exec pi "$@" --workflow-profile tend --mode rpc --session "$session"
 export const agentInShell = (command: string): AgentProgram => ({
 	id: "pi",
 	label: "Pi",
+	availabilityNote: DEV_SHELL_AVAILABILITY_NOTE,
 	/* The shell runs pi in RPC mode: pi's transport speaks to it. */
 	transport: piTransport(),
 	files: { [MODEL_DISCOVERY_FILE]: LITELLM_MODEL_DISCOVERY_SOURCE },
-	command: ({ stateDir, resume, files }) => ({
-		executable: "/bin/sh",
-		args: ["-c", shellPiAgentScript(command), "tend-shell-pi", piSessionFileOf(stateDir, resume), files?.[MODEL_DISCOVERY_FILE] ?? ""],
-	}),
+	command: ({ stateDir, resume, files, environment }) => {
+		const extension = files?.[MODEL_DISCOVERY_FILE];
+		/* A recorded session pins immutable source bytes. Never launch its old
+		   key-fetching extension even when the authored program has been updated. */
+		if (extension === undefined || basename(extension) !== `${LITELLM_MODEL_DISCOVERY_SHA256}-${MODEL_DISCOVERY_FILE}`) {
+			throw new Error("The session's Pi model extension is outdated; migrate its pinned launch file before reviving.");
+		}
+		return {
+			executable: "/bin/sh",
+			args: ["-c", shellPiAgentScript(command), "tend-shell-pi", piSessionFileOf(stateDir, resume), extension],
+			env: { TEND_LITELLM_CATALOG_CACHE: join(stateRoot(environment ?? process.env, "workers", "model-catalog"), "catalog.json") },
+		};
+	},
+});
+
+/** Run a shipped peer through the same authored dev shell as Pi. The peer
+ * keeps its own transport, launch files, transcript roots and environment;
+ * only the executable is reached through the shell. Inside it, restore
+ * Tend's adapter bin ahead of the shell PATH so its CLI remains available. */
+export const peerInShell = (agent: AgentProgram, command: string): AgentProgram => ({
+	...agent,
+	availabilityNote: DEV_SHELL_AVAILABILITY_NOTE,
+	command: (input) => {
+		const launch = agent.command(input);
+		return {
+			executable: "/bin/sh",
+			args: ["-c", `set -u
+parent=\${TEND_PI_PARENT_PATH-}
+tend_bin=
+if [ -n "$parent" ]; then
+  suffix=:$parent
+  case "$PATH" in
+    *"$suffix") tend_bin=\${PATH%"$suffix"} ;;
+  esac
+  case "$tend_bin" in
+    /*) case "$tend_bin" in *:*) tend_bin= ;; esac ;;
+    *) tend_bin= ;;
+  esac
+fi
+if [ -z "$tend_bin" ]; then
+  exec ${command} "$@"
+fi
+export TEND_BIN="$tend_bin"
+exec ${command} /bin/bash -c '
+runtime_path=
+IFS=: read -r -a entries <<< "$PATH"
+for entry in "\${entries[@]}"; do
+  [ "$entry" = "$TEND_BIN" ] && continue
+  case "$entry" in
+    /*) runtime_path="\${runtime_path:+$runtime_path:}$entry" ;;
+  esac
+done
+if [ -z "$runtime_path" ]; then
+  printf "%s\\n" "The dev shell left no usable PATH for the agent." >&2
+  exit 126
+fi
+export TEND_PI_PARENT_PATH="$runtime_path"
+export PATH="$TEND_BIN:$runtime_path"
+exec "$@"
+' tend-shell-peer "$@"
+`, "tend-shell-peer", launch.executable, ...launch.args],
+			...(launch.env === undefined ? {} : { env: launch.env }),
+		};
+	},
 });

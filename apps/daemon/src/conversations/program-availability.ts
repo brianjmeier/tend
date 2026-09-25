@@ -72,7 +72,7 @@ export type ProgramAvailabilityInput = {
   readonly status?: ProgramStatusReader
 }
 
-/** The sentence a missing program's row and a refused spawn both say. */
+/** The actionable sentence a refused spawn says; menu rows use shorter copy. */
 export const missingProgramSentence = (program: Pick<AgentProgram, "id" | "label" | "install">, executable: string): string =>
   boundReason(`${program.label ?? program.id} is not installed: "${executable}" is not on the launch PATH${program.install === undefined ? "" : ` — ${program.install}`}.`)
 
@@ -178,10 +178,11 @@ const candidateState = async (
     input.environmentFor(derived.env)
     const found = await resolveExecutable(derived.executable, input.pathFor(derived.env), input.cwd)
     if (found === undefined) {
-      return { id: program.id, label, state: "missing", available: false, reason: missingProgramSentence(program, derived.executable) }
+      return { id: program.id, label, state: "missing", available: false, reason: `${label} is not on the launch PATH.` }
     }
     if (program.status === undefined || input.status === undefined || input.statusEnvironmentFor === undefined) {
-      return { id: program.id, label, state: "installed", available: true }
+      return { id: program.id, label, state: "installed", available: true,
+        ...(program.availabilityNote === undefined ? {} : { reason: program.availabilityNote }) }
     }
     const outcome = await input.status.read(program, found, input.statusEnvironmentFor(derived.env), input.cwd)
     switch (outcome.kind) {
@@ -196,7 +197,7 @@ const candidateState = async (
           reason: boundReason(`${label} is not signed in${program.status.signIn === undefined ? "." : `: ${program.status.signIn}.`}`),
         }
       case "unknown":
-        return { id: program.id, label, state: "installed", available: true, reason: boundReason(`Installed; its sign-in could not be checked: ${outcome.why}`) }
+        return { id: program.id, label, state: "installed", available: true, reason: "Sign-in status unavailable." }
     }
   } catch (failure) {
     return { id: program.id, label, state: "unavailable", available: false, reason: boundReason(reasonOf(failure)) }

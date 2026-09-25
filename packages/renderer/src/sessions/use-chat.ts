@@ -26,6 +26,8 @@ export type ModelChoice = {
   readonly images?: boolean
 }
 
+export type ModelCatalogAge = { readonly updatedAt: string; readonly stale: boolean; readonly selectable: boolean }
+
 export type PaletteCommand = { readonly id: string; readonly label: string; readonly description?: string }
 
 export type AgentPalette = {
@@ -126,6 +128,13 @@ export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
       ...(Array.isArray(model.input) ? { images: model.input.includes("image") } : {}),
     }]
   })
+}
+
+/** A resting author's freshness fact. Live program descriptions omit it. */
+export const catalogAgeFromInfo = (answer: unknown): ModelCatalogAge | null => {
+  const catalog = recordOf(recordOf(recordOf(answer)?.models)?.catalog)
+  if (catalog === undefined || typeof catalog.updatedAt !== "string" || !Number.isFinite(Date.parse(catalog.updatedAt)) || typeof catalog.stale !== "boolean" || typeof catalog.selectable !== "boolean") return null
+  return { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable }
 }
 
 /** The palette, from the program's description: the reserved `model` and

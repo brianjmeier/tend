@@ -327,6 +327,7 @@ export const createWorkersContext = (
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
+				profile.models.watchCatalog(tend);
 				/* A retired or timed-out read leaves its pending request with PRs.
 				 * Once PRs answers, this sender drops that answer without taking it
 				 * from a waiter still running in this activation. */

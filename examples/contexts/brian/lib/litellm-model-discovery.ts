@@ -1,38 +1,20 @@
-/** Brian's Pi-side catalog discovery, supplied as an authored program file.
- * Pi runs this in its own process; Tend neither reads credentials nor names a
- * provider in its generic model transport. */
+/** Brian's cache-only Pi model extension. The Workers context alone resolves
+ * credentials and fetches LiteLLM metadata; this source reads only its
+ * private, sanitized local cache. It runs harmlessly on alpha.48 too: that
+ * launcher supplies no cache-path environment variable, so it does nothing. */
 export const LITELLM_MODEL_DISCOVERY_SOURCE = String.raw`const MAX_BYTES = 512 * 1024
 const MAX_MODELS = 512
-const REFRESH_MS = 5 * 60 * 1000
-const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)+$/
+const REFRESH_MS = 60 * 60 * 1000
+const MAX_AGE_MS = 2 * REFRESH_MS
+const CACHE_VERSION = 2
+const BASE_ORIGIN = "https://litellm-proxy-veovcvckyq-uw.a.run.app"
+const ROUTE = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)+$/
 
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value) ? value : {}
-const positive = value => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined
-const rate = value => typeof value === "number" && Number.isFinite(value) && value >= 0 ? Number((value * 1000000).toFixed(6)) : undefined
-
-async function readCatalog(url, key, signal) {
-  const response = await fetch(url, { headers: { Authorization: "Bearer " + key }, redirect: "error", signal })
-  if (!response.ok || Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error("Model catalog unavailable")
-  const reader = response.body?.getReader()
-  if (!reader) throw new Error("Model catalog unavailable")
-  const chunks = []
-  let size = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > MAX_BYTES) throw new Error("Model catalog too large")
-      chunks.push(value)
-    }
-  } finally { reader.releaseLock() }
-  const bytes = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
-  return JSON.parse(new TextDecoder().decode(bytes))
-}
-
-const route = value => typeof value === "string" && value.length <= 200 && ID.test(value)
+const route = value => typeof value === "string" && value.length <= 200 && ROUTE.test(value)
+const rate = value => typeof value === "number" && Number.isFinite(value) && value >= 0
+const positive = value => typeof value === "number" && Number.isSafeInteger(value) && value > 0
+const oneLine = value => typeof value === "string" && value.length > 0 && value.length <= 200 && !/[\x00-\x1f\x7f]/.test(value)
 const suffix = id => id.slice(id.lastIndexOf("/") + 1)
 const upstream = id => id.slice(0, id.indexOf("/"))
 const prefixScore = (a, b) => {
@@ -40,119 +22,119 @@ const prefixScore = (a, b) => {
   while (score < a.length && score < b.length && a[score] === b[score]) score++
   return score + (a.slice(a.lastIndexOf("-")) === b.slice(b.lastIndexOf("-")) ? 100 : 0)
 }
-const templateFor = (id, existing) => (existing.some(model => upstream(model.id) === upstream(id))
-  ? existing.filter(model => upstream(model.id) === upstream(id)) : existing)
+const templateFor = (id, baseline) => (baseline.some(model => upstream(model.id) === upstream(id))
+  ? baseline.filter(model => upstream(model.id) === upstream(id)) : baseline)
   .sort((a, b) => prefixScore(suffix(id), suffix(b.id)) - prefixScore(suffix(id), suffix(a.id)))[0]
 
-function discoveredModels(existing, baseline, inventory, details) {
-  const ids = record(inventory).data
-  const rows = record(details).data
-  if (!Array.isArray(ids) || !Array.isArray(rows) || ids.length === 0 || ids.length > MAX_MODELS || rows.length > MAX_MODELS) throw new Error("Invalid model catalog")
-  const available = new Set()
-  for (const row of ids) {
-    const entry = record(row)
-    const id = entry.id
-    if (!route(id) || available.has(id)) throw new Error("Invalid model route")
-    if (entry.mode !== undefined && entry.mode !== "chat") continue
-    available.add(id)
-  }
-  if (available.size === 0) throw new Error("No chat models")
-  const info = new Map()
-  for (const row of rows) {
-    const item = record(row)
-    if (route(item.model_name)) info.set(item.model_name, record(item.model_info))
-  }
-  if ([...available].some(id => !info.has(id))) throw new Error("Incomplete model metadata")
-  const known = new Map([...baseline, ...existing].map(model => [model.id, model]))
+const trustedBaseline = existing => existing.length > 0 && existing.length <= MAX_MODELS && existing.every(model => {
+  if (model.provider !== "litellm" || !route(model.id) || typeof model.baseUrl !== "string") return false
+  try {
+    const base = new URL(model.baseUrl)
+    return base.origin === BASE_ORIGIN && (base.pathname === "/v1" || base.pathname === "/v1/") &&
+      base.search === "" && base.hash === "" && base.username === "" && base.password === ""
+  } catch { return false }
+})
+
+async function readPublicCache(path) {
+  if (typeof path !== "string" || !path.startsWith("/") || path.includes("\0")) return null
+  const fs = await import("node:fs/promises")
+  const { constants } = await import("node:fs")
+  const { basename, dirname, join, resolve } = await import("node:path")
+  if (basename(path) !== "catalog.json") return null
+  const requestedParent = resolve(dirname(path))
+  const expected = process.getuid?.()
+  const own = info => (expected === undefined || info.uid === expected) && (info.mode & 0o077) === 0
+  const namedParent = await fs.lstat(requestedParent)
+  if (!namedParent.isDirectory() || namedParent.isSymbolicLink() || !own(namedParent)) return null
+  const parent = await fs.realpath(requestedParent)
+  const directory = await fs.lstat(parent)
+  if (!directory.isDirectory() || directory.isSymbolicLink() || !own(directory) || directory.dev !== namedParent.dev || directory.ino !== namedParent.ino) return null
+  const file = join(parent, "catalog.json")
+  const named = await fs.lstat(file)
+  if (!named.isFile() || named.isSymbolicLink() || named.nlink !== 1 || named.size > MAX_BYTES || !own(named)) return null
+  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW)
+  let parsed
+  try {
+    const opened = await handle.stat()
+    if (!opened.isFile() || opened.nlink !== 1 || !own(opened) || opened.dev !== named.dev || opened.ino !== named.ino || opened.size > MAX_BYTES) return null
+    const bytes = await handle.readFile()
+    const after = await handle.stat()
+    if (bytes.byteLength > MAX_BYTES || after.dev !== opened.dev || after.ino !== opened.ino || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs) return null
+    const stillNamed = await fs.lstat(requestedParent)
+    const stillCanonical = await fs.lstat(parent)
+    if (!stillNamed.isDirectory() || stillNamed.isSymbolicLink() || !own(stillNamed) || stillNamed.dev !== namedParent.dev || stillNamed.ino !== namedParent.ino ||
+        !stillCanonical.isDirectory() || stillCanonical.isSymbolicLink() || !own(stillCanonical) || stillCanonical.dev !== directory.dev || stillCanonical.ino !== directory.ino ||
+        await fs.realpath(requestedParent) !== parent) return null
+    parsed = JSON.parse(bytes.toString("utf8"))
+  } finally { await handle.close() }
+  const cache = record(parsed)
+  if (Object.keys(cache).sort().join(",") !== "models,updatedAt,version" || cache.version !== CACHE_VERSION ||
+      typeof cache.updatedAt !== "string" || !Array.isArray(cache.models) || cache.models.length === 0 || cache.models.length > MAX_MODELS) return null
+  const observed = Date.parse(cache.updatedAt)
+  if (!Number.isFinite(observed) || new Date(observed).toISOString() !== cache.updatedAt || observed > Date.now() + 5 * 60 * 1000 || Date.now() - observed > MAX_AGE_MS) return null
+  const seen = new Set()
   const models = []
-  for (const id of available) {
-    const configured = known.get(id)
-    const own = info.get(id)
-    if (configured) {
-      const cost = {
-        input: rate(own.input_cost_per_token) ?? configured.cost.input,
-        output: rate(own.output_cost_per_token) ?? configured.cost.output,
-        cacheRead: rate(own.cache_read_input_token_cost) ?? configured.cost.cacheRead,
-        cacheWrite: rate(own.cache_creation_input_token_cost) ?? configured.cost.cacheWrite,
-      }
-      models.push({ ...configured, cost })
-      continue
-    }
-    const template = templateFor(id, baseline)
-    if (!template) continue
-    if (own.mode !== undefined && own.mode !== "chat") continue
-    const counterpart = [...info].find(([other]) => other !== id && suffix(other) === suffix(id))?.[1] ?? {}
-    const input = rate(own.input_cost_per_token)
-    const output = rate(own.output_cost_per_token)
-    if (input === undefined || output === undefined) continue
-    const donor = { ...counterpart, ...Object.fromEntries(Object.entries(own).filter(([, value]) => value !== null && value !== undefined)) }
-    models.push({
-      ...template,
-      id,
-      name: id,
-      reasoning: typeof donor.supports_reasoning === "boolean" ? donor.supports_reasoning : template.reasoning,
-      input: typeof donor.supports_vision === "boolean" ? donor.supports_vision ? ["text", "image"] : ["text"] : template.input,
-      contextWindow: positive(donor.max_input_tokens) ?? positive(donor.max_tokens) ?? template.contextWindow,
-      maxTokens: positive(donor.max_output_tokens) ?? positive(donor.max_tokens) ?? template.maxTokens,
-      cost: {
-        input,
-        output,
-        cacheRead: rate(own.cache_read_input_token_cost) ?? template.cost.cacheRead,
-        cacheWrite: rate(own.cache_creation_input_token_cost) ?? template.cost.cacheWrite,
-      },
-    })
+  for (const raw of cache.models) {
+    const model = record(raw)
+    const cost = record(model.cost)
+    if (Object.keys(model).sort().join(",") !== "contextWindow,cost,id,input,maxTokens,name,reasoning" ||
+        !route(model.id) || seen.has(model.id) || !oneLine(model.name) || typeof model.reasoning !== "boolean" ||
+        !positive(model.contextWindow) || !positive(model.maxTokens) || !Array.isArray(model.input) ||
+        !model.input.includes("text") || model.input.some(kind => kind !== "text" && kind !== "image") ||
+        Object.keys(cost).sort().join(",") !== "cacheRead,cacheWrite,input,output" || Object.values(cost).some(value => !rate(value))) return null
+    seen.add(model.id)
+    models.push({ id: model.id, name: model.name, reasoning: model.reasoning, input: [...model.input],
+      contextWindow: model.contextWindow, maxTokens: model.maxTokens,
+      cost: { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite } })
   }
-  models.sort((a, b) => a.id.localeCompare(b.id))
-  const sortedExisting = [...existing].sort((a, b) => a.id.localeCompare(b.id))
-  return models.length === sortedExisting.length && models.every((model, index) => {
-    const previous = sortedExisting[index]
-    return model.id === previous.id && model.cost.input === previous.cost.input && model.cost.output === previous.cost.output &&
-      model.cost.cacheRead === previous.cost.cacheRead && model.cost.cacheWrite === previous.cost.cacheWrite
-  }) ? null : models
+  return models
+}
+
+const register = (pi, baseline, cached) => {
+  const known = new Map(baseline.map(model => [model.id, model]))
+  const models = []
+  for (const publicModel of cached) {
+    const template = known.get(publicModel.id) ?? templateFor(publicModel.id, baseline)
+    if (!template) return false
+    models.push({ ...template, ...publicModel, provider: "litellm", baseUrl: template.baseUrl,
+      api: template.api, cost: { ...template.cost, ...publicModel.cost } })
+  }
+  pi.registerProvider("litellm", { models })
+  return true
 }
 
 export default function (pi) {
   let timer
   let active = false
-  let refreshingGeneration
-  let baseline
   let activation = 0
-  let requestController
+  let baseline
+  let applied = false
   const refresh = async (ctx, generation) => {
-    if (!active || generation !== activation || refreshingGeneration === generation) return
-    if (["1", "true", "yes"].includes(String(process.env.PI_OFFLINE).toLowerCase())) return
-    refreshingGeneration = generation
+    if (!active || generation !== activation) return
+    const path = process.env.TEND_LITELLM_CATALOG_CACHE
+    if (!path) return // alpha.48: no new environment or daemon contract required.
     try {
-      const registry = ctx.modelRegistry
-      const existing = registry.getAvailable().filter(model => model.provider === "litellm")
-      if (existing.length === 0 || existing.length > MAX_MODELS) return
+      const existing = ctx.modelRegistry.getAvailable().filter(model => model.provider === "litellm")
       baseline ??= [...existing]
-      const key = await registry.getApiKeyForProvider("litellm")
-      if (!key || !active || generation !== activation) return
-      const base = new URL(existing[0].baseUrl)
-      if (base.protocol !== "https:" && !(base.protocol === "http:" && ["127.0.0.1", "localhost"].includes(base.hostname))) return
-      const signal = AbortSignal.any([requestController.signal, AbortSignal.timeout(10000)])
-      const [inventory, details] = await Promise.all([
-        readCatalog(new URL(base.pathname.replace(/\/$/, "") + "/models", base), key, signal),
-        readCatalog(new URL(base.pathname.replace(/\/$/, "") + "/model/info", base), key, signal),
-      ])
+      if (!trustedBaseline(baseline)) return
+      const cached = await readPublicCache(path).catch(() => null)
       if (!active || generation !== activation) return
-      const models = discoveredModels(existing, baseline, inventory, details)
-      if (models) pi.registerProvider("litellm", { models })
-    } catch { /* Keep Pi's existing models; neither URLs nor credentials enter diagnostics. */ }
-    finally { if (refreshingGeneration === generation) refreshingGeneration = undefined }
+      if (cached === null) {
+        if (applied) { pi.registerProvider("litellm", { models: baseline }); applied = false }
+        return
+      }
+      applied = register(pi, baseline, cached)
+    } catch { /* Preserve Pi's baseline; never log a path or private setup. */ }
   }
   pi.on("session_start", async (_event, ctx) => {
     clearInterval(timer)
-    requestController?.abort()
     active = true
     const generation = ++activation
-    requestController = new AbortController()
     await refresh(ctx, generation)
-    if (!active || generation !== activation) return
+    if (!active || generation !== activation || !process.env.TEND_LITELLM_CATALOG_CACHE) return
     timer = setInterval(() => { void refresh(ctx, generation) }, REFRESH_MS)
     timer.unref?.()
   })
-  pi.on("session_shutdown", () => { active = false; activation++; requestController?.abort(); clearInterval(timer) })
+  pi.on("session_shutdown", () => { active = false; activation++; clearInterval(timer) })
 }
 `

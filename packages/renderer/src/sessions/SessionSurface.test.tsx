@@ -2141,6 +2141,54 @@ describe("a program's settings wear its own labels (A21)", () => {
     await waitFor(() => expect(reads).toBe(2))
   })
 
+  test("a resting conversation asks its owning program catalog and can choose a route for revive", async () => {
+    const configured: unknown[] = []
+    const { view } = mount({ status: "exited", items: [], program: {
+      settings: [{ id: "model", label: "Model", kind: "text", value: "Kimi K3" }], commands: [], chips: [],
+    } }, {
+      alive: false,
+      chat: {
+        agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3", cost: { input: 0.6, output: 2.4 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: true } } }),
+        configure: async (_id, change) => { configured.push(change) },
+      },
+    })
+    fireEvent.click(await view.findByRole("button", { name: "Kimi K3" }))
+    const menu = await view.findByRole("menu", { name: "Model" })
+    const row = await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })
+    expect(row.textContent).toContain("litellm/moonshot/us")
+    expect(row.textContent).toContain("$0.6 in · $2.4 out / 1M")
+    expect(within(menu).getByRole("status").textContent).toBe("Catalog updated 2026-09-25 18:00 UTC · may be stale")
+    fireEvent.click(row)
+    await waitFor(() => expect(configured).toEqual([{ setting: "model", value: "litellm/moonshot/us/kimi-k3" }]))
+  })
+
+  test("a resting catalog failure is stated instead of an empty-inventory claim", async () => {
+    const { view } = mount({ status: "exited", items: [], program: {
+      settings: [{ id: "model", label: "Model", kind: "choice", value: "litellm/moonshot/us/kimi-k3", options: [{ value: "litellm/moonshot/us/kimi-k3", label: "Kimi K3" }] }], commands: [], chips: [],
+    } }, { alive: false, chat: { agentInfo: async () => { throw new Error("private credential") } } })
+    fireEvent.click(await view.findByRole("button", { name: "Kimi K3" }))
+    const menu = await view.findByRole("menu", { name: "Model" })
+    await waitFor(() => expect(menu.textContent).toContain("Model catalog unavailable; retry shortly"))
+    expect(within(menu).queryAllByRole("menuitemradio")).toHaveLength(0)
+    expect(menu.textContent).not.toContain("private credential")
+  })
+
+  test("a retained catalog older than the live program's limit stays visible but cannot configure a resting session", async () => {
+    const configured: unknown[] = []
+    const { view } = mount({ status: "exited", items: [], program: { settings: [{ id: "model", label: "Model", kind: "text", value: "Kimi K3" }], commands: [], chips: [] } }, {
+      alive: false,
+      chat: { agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3", cost: { input: 0.6, output: 2.4 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: false } } }),
+        configure: async (_id, change) => { configured.push(change) } },
+    })
+    fireEvent.click(await view.findByRole("button", { name: "Kimi K3" }))
+    const menu = await view.findByRole("menu", { name: "Model" })
+    const row = await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })
+    expect(row.getAttribute("aria-disabled")).toBe("true")
+    expect(within(menu).getByRole("status").textContent).toContain("too old to select")
+    fireEvent.click(row)
+    expect(configured).toEqual([])
+  })
+
   test("a program with plain labels keeps the plain titles, and an empty ⋯ says so", async () => {
     const { view } = mount({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } })
     await waitFor(() => expect(view.getByRole("button", { name: "Print line" })).toBeDefined())

@@ -172,7 +172,7 @@ test("peers are judged independently and a disabled row names why", async () => 
       label: "absent",
       state: "missing",
       available: false,
-      reason: 'absent is not installed: "absent" is not on the launch PATH.',
+      reason: 'absent is not on the launch PATH.',
     },
   ])
 })
@@ -320,9 +320,9 @@ test("a status command that fails or cannot be read leaves the program installed
     },
   ))
   expect(rows).toEqual([
-    { id: "slow", label: "slow", state: "installed", available: true, reason: "Installed; its sign-in could not be checked: The status command exceeded its 2000 ms budget." },
-    { id: "odd", label: "odd", state: "installed", available: true, reason: "Installed; its sign-in could not be checked: its status command's answer could not be read." },
-    { id: "gone", label: "gone", state: "missing", available: false, reason: 'gone is not installed: "gone" is not on the launch PATH — install gone from its site.' },
+    { id: "slow", label: "slow", state: "installed", available: true, reason: "Sign-in status unavailable." },
+    { id: "odd", label: "odd", state: "installed", available: true, reason: "Sign-in status unavailable." },
+    { id: "gone", label: "gone", state: "missing", available: false, reason: 'gone is not on the launch PATH.' },
   ])
   expect(ran.map(entry => entry.argv[0]).sort()).toEqual([join(directory, "odd"), join(directory, "slow")])
 })
@@ -374,5 +374,5 @@ test("a status read that throws is the program's problem, never the menu's", asy
     statusEnvironmentFor: (derived) => ({ PATH: directory, ...derived }),
     status: createProgramStatusReader({ run, now: () => 0 }),
   }))
-  expect(rows[0]).toEqual({ id: "thrower", label: "thrower", state: "installed", available: true, reason: "Installed; its sign-in could not be checked: unreadable status" })
+  expect(rows[0]).toEqual({ id: "thrower", label: "thrower", state: "installed", available: true, reason: "Sign-in status unavailable." })
 })

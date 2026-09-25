@@ -78,7 +78,7 @@ import { ProviderMenu } from "./provider-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
 import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
-import { modelsFromInfo, splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelChoice, type PaletteCommand } from "./use-chat"
+import { catalogAgeFromInfo, modelsFromInfo, splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelCatalogAge, type ModelChoice, type PaletteCommand } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
 const PAGE = 200
@@ -366,9 +366,10 @@ function Connected({
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
   const [popover, setPopover] = useState<"model" | "level" | "more" | null>(null)
-  const [freshModels, setFreshModels] = useState<{ readonly epoch: typeof model.epoch; readonly rows: readonly ModelChoice[] } | null>(null)
+  const [freshModels, setFreshModels] = useState<{ readonly sessionId: string; readonly epoch: typeof model.epoch; readonly rows: readonly ModelChoice[]; readonly catalog: ModelCatalogAge | null } | null>(null)
+  const [failedModelRead, setFailedModelRead] = useState<string | null>(null)
   useEffect(() => {
-    if (popover !== "model" || !alive || client.chat.agentInfo === undefined) return
+    if (popover !== "model" || client.chat.agentInfo === undefined) return
     let cancelled = false
     let pending = false
     const refresh = () => {
@@ -376,13 +377,16 @@ function Connected({
       pending = true
       void client.chat.agentInfo!(sessionId).then(
         answer => {
-          if (!cancelled) setFreshModels({ epoch: model.epoch, rows: modelsFromInfo(answer) })
+          if (!cancelled) {
+            setFreshModels({ sessionId, epoch: model.epoch, rows: modelsFromInfo(answer), catalog: catalogAgeFromInfo(answer) })
+            setFailedModelRead(null)
+          }
         },
-        () => { /* The stream's last description remains available. */ },
+        () => { if (!cancelled) setFailedModelRead(sessionId) },
       ).finally(() => { pending = false })
     }
     refresh()
-    const timer = setInterval(refresh, 30_000)
+    const timer = setInterval(refresh, alive ? 30_000 : 5_000)
     return () => { cancelled = true; clearInterval(timer) }
   }, [popover, alive, client.chat.agentInfo, sessionId, model.epoch])
   /* Answered asks keep their cards on the page — the chosen ring, the rest
@@ -977,7 +981,11 @@ function Connected({
     )
 
   /* ————— the floats ————— */
-  const models = freshModels?.epoch === model.epoch && popover === "model" ? freshModels.rows : palette.models
+  const fresh = freshModels?.sessionId === sessionId && freshModels.epoch === model.epoch && popover === "model" ? freshModels : null
+  const models = fresh?.rows ?? (alive ? palette.models : [])
+  const catalog = fresh?.catalog ?? null
+  const catalogExpired = !alive && catalog?.selectable === false
+  const catalogNote = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${catalogExpired ? " · too old to select; waiting for refresh" : catalog.stale || failedModelRead === sessionId || stamp - Date.parse(catalog.updatedAt) >= 60 * 60_000 ? " · may be stale" : ""}`
   const recentKeys = (recents ?? []).map((model) => `${model.provider}/${model.modelId}`)
   const recentsKey = recentKeys.join("\n")
   const modelRows = useMemo(() => {
@@ -1005,6 +1013,9 @@ function Connected({
           chooseModel(choice)
         }}
         onDefault={setDefault}
+        {...(catalogNote === undefined ? {} : { note: catalogNote })}
+        disabled={catalogExpired}
+        {...(!alive ? { emptyMessage: client.chat.agentInfo === undefined ? "Model catalog unavailable" : failedModelRead === sessionId ? "Model catalog unavailable; retry shortly" : "Loading models…" } : {})}
         {...(modelLabel === undefined ? {} : { label: modelLabel })}
       />
     )

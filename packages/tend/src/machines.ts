@@ -95,6 +95,26 @@ export type ProgramStatus = {
   readonly signIn?: string
 }
 
+/** Public model facts a program may publish while none of its conversation
+ *  children is standing. Credentials and endpoint configuration never cross
+ *  this boundary. The daemon projects only these fields onto the wire. */
+export type AgentModelCatalogRow = {
+  readonly provider: string
+  readonly id: string
+  readonly name: string
+  readonly cost: { readonly input: number; readonly output: number }
+}
+
+export type AgentModelCatalog = {
+  readonly rows: readonly AgentModelCatalogRow[]
+  /** Last complete successful observation, for an honest resting menu. */
+  readonly updatedAt: string
+  readonly stale: boolean
+  /** The author may retain old rows for inspection after its program would
+   * refuse them at launch; only current rows may be selected. */
+  readonly selectable: boolean
+}
+
 /** What a program is handed to build its launch, at spawn and at every
  *  revive. */
 export type AgentLaunchInput = {
@@ -150,6 +170,13 @@ export interface AgentProgram {
   /** How to ask whether it is signed in; absent, an installed program is
    *  only said to be installed. */
   readonly status?: ProgramStatus
+  /** A short authored note when an outer launcher is present but the
+   *  program inside it was not probed, shown beside its selectable row. */
+  readonly availabilityNote?: string
+  /** An authored, read-only catalog of public model facts for resting
+   *  conversations. A live child remains authoritative. This callback must
+   *  read an activation-owned cache; it must not launch a child per read. */
+  readonly modelCatalog?: (input: { readonly signal: AbortSignal }) => Promise<AgentModelCatalog>
   command(input: AgentLaunchInput): {
     executable: string
     args: string[]
@@ -653,6 +680,12 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
     typeof value === "string" && value.length > 0 && value === value.trim() && !/[\r\n]/.test(value)
   if (agent.install !== undefined && !oneLine(agent.install)) {
     speakably(`${where} needs an install sentence of one non-empty trimmed line.`)
+  }
+  if (agent.availabilityNote !== undefined && (!oneLine(agent.availabilityNote) || agent.availabilityNote.length > 160)) {
+    speakably(`${where} needs an availability note of one non-empty line (at most 160 characters).`)
+  }
+  if (agent.modelCatalog !== undefined && typeof agent.modelCatalog !== "function") {
+    speakably(`${where} needs a model catalog read function.`)
   }
   const status = agent.status as unknown
   if (status !== undefined) {

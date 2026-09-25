@@ -78,6 +78,20 @@ export const ensurePrivateDirectory = async (
 	return assertPrivateDirectory(directory, errorMessage);
 };
 
+/** Make an atomic rename durable before callers perform work that must not
+ * be repeated after a crash. Recheck the opened directory, not just its
+ * pathname, and refuse a replacement or permissions change. */
+export const syncPrivateDirectory = async (directory: string, errorMessage: string): Promise<void> => {
+	const handle = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+	try {
+		const info = await handle.stat();
+		if (!info.isDirectory() || !ownedByCurrentUser(info.uid) || (info.mode & 0o077) !== 0) throw new Error(errorMessage);
+		await handle.sync();
+	} finally {
+		await handle.close();
+	}
+};
+
 /** A path proven to sit under the root — never a sibling, never a parent. */
 export const inside = (root: string, candidate: string, errorMessage: string): string => {
 	const resolved = resolve(candidate);

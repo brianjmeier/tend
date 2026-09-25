@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
 import { StrictMode } from "react"
-import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "@testing-library/react"
 import type { ConversationProgram, ConversationProgramsAnswer } from "../../../tend/src/index"
 import type { TendChatPort } from "../../../protocol/src/client"
 import { createChatController } from "../chat/chat-session"
@@ -235,9 +235,9 @@ test("on the phone every row, blocked or not, is a 44px touch target", async () 
 const states = answer("pi", [
   stated("pi", "ready"),
   stated("peer", "signed-out", "Peer is not signed in: run `peer login` in a terminal."),
-  stated("claude", "missing", "Claude Code is not installed: \"claude\" is not on the launch PATH — install it where your shell finds it."),
+  stated("claude", "missing", "Claude Code is not on the launch PATH."),
   stated("opencode", "installed"),
-  stated("custom", "installed", "Installed; its sign-in could not be checked: its status command timed out."),
+  stated("custom", "installed", "Sign-in status unavailable."),
   stated("broken", "unavailable", "The launch PATH is not absolute."),
 ])
 
@@ -256,7 +256,7 @@ test("a missing row is focusable, prints its reason, and a press or Enter leaves
   const missing = await view.findByRole("menuitemradio", { name: "claude" })
   missing.focus()
   expect(document.activeElement).toBe(missing)
-  expect(view.getByText(/Claude Code is not installed: "claude" is not on the launch PATH/)).toBeDefined()
+  expect(view.getByText("Claude Code is not on the launch PATH.")).toBeDefined()
   fireEvent.click(missing)
   fireEvent.keyDown(missing, { key: "Enter" })
   await act(async () => {
@@ -289,7 +289,7 @@ test("a signed-out row prints its sign-in sentence and is not selectable", async
   expect(accepted).toEqual([])
 })
 
-test("an installed row says Installed — or that its sign-in could not be checked — and is selectable; a ready row says nothing more", async () => {
+test("an installed row stays compact unless its sign-in status needs a note", async () => {
   const accepted: unknown[] = []
   const view = render(
     <ProviderMenu
@@ -303,12 +303,36 @@ test("an installed row says Installed — or that its sign-in could not be check
   fireEvent.click(view.getByRole("button", { name: /Provider/ }))
   const installed = await view.findByRole("menuitemradio", { name: "opencode" })
   expect(installed.getAttribute("aria-disabled")).toBeNull()
-  expect(document.getElementById(installed.getAttribute("aria-describedby")!)!.textContent).toBe("Installed")
-  expect(view.getByText("Installed; its sign-in could not be checked: its status command timed out.")).toBeDefined()
+  expect(installed.getAttribute("aria-describedby")).toBeNull()
+  expect(view.getByText("Sign-in status unavailable.")).toBeDefined()
   expect(view.getByRole("menuitemradio", { name: "pi" }).getAttribute("aria-describedby")).toBeNull()
   fireEvent.click(view.getByRole("menuitemradio", { name: "custom" }))
   await waitFor(() => expect(accepted).toEqual([{ setting: "program", value: "custom" }]))
   await waitFor(() => expect(view.getByRole("button", { name: "Provider: custom" })).toBeDefined())
+})
+
+test("a dev-shell program stays selectable while its unverified inner executable is stated", async () => {
+  const chosen: unknown[] = []
+  const programs = answer("pi", [stated("pi", "installed", "Dev shell · executable unverified")])
+  const view = render(<ProviderMenu face={PI} controller={controllerFor({ programs: async () => programs, configure: async change => { chosen.push(change) } })} sessionId="sess-1" active busy={false} />)
+  fireEvent.click(view.getByRole("button", { name: /Provider/ }))
+  const row = await view.findByRole("menuitemradio", { name: "pi" })
+  expect(row.getAttribute("aria-disabled")).toBeNull()
+  expect(view.getByText("Dev shell · executable unverified")).toBeDefined()
+  fireEvent.click(row)
+  await waitFor(() => expect(chosen).toEqual([{ setting: "program", value: "pi" }]))
+})
+
+test("one shared dev-shell note describes four compact selectable rows", async () => {
+  const note = "Dev shell · executable unverified"
+  const programs = answer("pi", ["pi", "claude-code", "codex", "opencode"].map(id => stated(id, "installed", note)))
+  const view = render(<ProviderMenu face={PI} controller={controllerFor({ programs: async () => programs })} sessionId="sess-1" active busy={false} />)
+  fireEvent.click(view.getByRole("button", { name: /Provider/ }))
+  const menu = await view.findByRole("menu", { name: "Provider" })
+  expect(within(menu).getAllByText(note)).toHaveLength(1)
+  const describedBy = within(menu).getAllByRole("menuitemradio").map(row => row.getAttribute("aria-describedby"))
+  expect(new Set(describedBy).size).toBe(1)
+  expect(document.getElementById(describedBy[0]!)?.textContent).toBe(note)
 })
 
 test("an unavailable row prints the daemon's reason and is blocked", async () => {

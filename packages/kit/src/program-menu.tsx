@@ -14,8 +14,8 @@
  * Rows come from a read (`sessions.programs` for a conversation,
  * `contexts.programs` for a session not yet started): each carries where
  * the program stands on the machine — ready, installed, not signed in, not
- * installed, unavailable — and every row but a ready one prints that under
- * its label, in the daemon's own sentence (C8). A row that cannot be chosen
+ * installed, unavailable. Installed rows with no further fact stay one line;
+ * refused rows print the daemon's short reason under the name (C8). A row that cannot be chosen
  * is blocked with `aria-disabled`, never `disabled`: it stays in the Tab
  * order and under a finger, so the reason is reachable by keyboard and
  * touch as well as by hover (A6, T3).
@@ -32,7 +32,7 @@
  * intake; a press elsewhere keeps the focus it took.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { ConversationProgram, ConversationProgramsAnswer } from "../../tend/src/handle"
@@ -60,15 +60,15 @@ const WINDOW_TIMERS: ProgramMenuTimers = {
 const reasonOf = (failure: unknown): string =>
   failure instanceof Error ? failure.message : "The programs could not be read."
 
-/** The line under a row's label: nothing for a ready program; otherwise
- *  the daemon's sentence, or the state's own word when it wrote none.
+/** The line under a row's label: nothing for a ready program or an installed
+ *  program without another fact; otherwise the daemon's sentence or state.
  *  Printed as given, never matched on. */
 export const stateLineOf = (row: Pick<ConversationProgram, "state" | "reason">): string | null => {
   switch (row.state) {
     case "ready":
       return null
     case "installed":
-      return row.reason ?? "Installed"
+      return row.reason ?? null
     case "signed-out":
       return row.reason ?? "Not signed in"
     case "missing":
@@ -246,6 +246,9 @@ export function ProgramMenu({
   readonly children?: ReactNode
 }) {
   const sheet = placement === "sheet"
+  const sharedReasonId = useId()
+  const sharedReason = rows.length > 1 && rows[0]?.state === "installed" && rows[0].reason !== undefined &&
+    rows.every(row => row.state === "installed" && row.reason === rows[0]!.reason) ? rows[0].reason : null
   /* Leaving with focus on nothing (a chosen row unmounted, Esc from a row)
      hands it back to the trigger that opened the menu; the sheet's frame
      speaks that contract itself. */
@@ -265,11 +268,11 @@ export function ProgramMenu({
         aria-checked={current}
         aria-label={row.label}
         aria-disabled={rowBlocked || undefined}
-        aria-describedby={line === null ? undefined : reasonId}
+        aria-describedby={line === null ? undefined : line === sharedReason ? sharedReasonId : reasonId}
         className={cx(
           sheet
             ? "flex min-h-12 w-full cursor-pointer items-start gap-3 border-0 bg-transparent px-5 py-[14px] text-left text-[15px] text-ink active:bg-hover aria-disabled:cursor-not-allowed"
-            : "flex w-full min-h-7 cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover aria-disabled:cursor-not-allowed phone:min-h-11 phone:py-2",
+            : "flex min-h-9 w-full cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-2 py-1 text-left text-ui text-ink hover:bg-hover aria-disabled:cursor-not-allowed phone:min-h-11 phone:py-2",
           FOCUS_RING,
         )}
         onClick={() => {
@@ -277,22 +280,22 @@ export function ProgramMenu({
           onChoose(row)
         }}
       >
-        {sheet ? null : <span className="mt-[3px] w-3 shrink-0 text-accent">{current ? check : null}</span>}
         <span className={cx(sheet ? "mt-[2px] shrink-0" : "mt-[3px] shrink-0", row.available ? "text-ink" : "text-faint")}>
           <ProgramMark program={row.id} label={row.label} icon={row.icon} size={sheet ? 16 : 14} />
         </span>
-        <span className={cx("flex min-w-0 flex-col", sheet && "flex-1")}>
+        <span className="flex min-w-0 flex-1 flex-col">
           <span className={cx("truncate", row.available ? "text-ink" : "text-faint")}>{row.label}</span>
-          {line === null ? null : (
+          {line === null || line === sharedReason ? null : (
             <span id={reasonId} className={cx("text-muted [overflow-wrap:anywhere]", sheet ? "text-[13px]" : "text-meta")}>
               {line}
             </span>
           )}
         </span>
-        {sheet && current ? <span className="mt-[2px] shrink-0 text-ink">{check}</span> : null}
+        {current ? <span className={cx("mt-[2px] shrink-0", sheet ? "text-ink" : "text-accent")}>{check}</span> : null}
       </button>
     )
   })
+  const shared = sharedReason === null ? null : <p id={sharedReasonId} className={cx("m-0 border-t border-line text-meta text-muted", sheet ? "px-5 py-2" : "px-2 py-1.5")}>{sharedReason}</p>
   if (sheet) {
     const frame = (
       <SheetFrame label={PROVIDER_FIELD_LABEL} autoFocus>
@@ -301,6 +304,7 @@ export function ProgramMenu({
         </div>
         {empty}
         {list}
+        {shared}
         {children}
       </SheetFrame>
     )
@@ -314,12 +318,13 @@ export function ProgramMenu({
       role="menu"
       aria-label={PROVIDER_FIELD_LABEL}
       className={cx(
-        "absolute left-0 z-[3] w-[300px] rounded-menu bg-surface p-1 shadow-pop",
+        "absolute left-0 z-[3] w-[280px] rounded-menu bg-surface p-1 shadow-pop",
         placement === "above" ? "bottom-full mb-1" : "top-full mt-1",
       )}
     >
       {empty}
       {list}
+      {shared}
       {children}
     </div>
   )
@@ -407,7 +412,7 @@ export function ProgramPicker({
           }}
         >
           {availability.error === null ? null : (
-            <p role="status" className={phone ? "px-5 py-2 text-[13px] text-red" : "px-[10px] py-1 text-meta text-red"}>
+            <p role="status" className={phone ? "m-0 px-5 py-2 text-[13px] text-red" : "m-0 px-2 py-1 text-meta text-red"}>
               {availability.error}
             </p>
           )}

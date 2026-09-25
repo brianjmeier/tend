@@ -2218,7 +2218,8 @@ test("a forwarded compaction outlives the agent work it starts", async () => {
     thinkingLevel: "low",
   })
   await routed.procedures["sessions.transcript"]!({ id: "session-remote" })
-  await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" })
+  const remoteCatalog = await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" })
+  expect(remoteCatalog).toEqual({ remote: "sessions.agentInfo" })
   await routed.procedures["sessions.programs"]!({ id: "session-remote" })
   /* A local session's calls stay home. */
   await routed.procedures["machines.upload"]!({

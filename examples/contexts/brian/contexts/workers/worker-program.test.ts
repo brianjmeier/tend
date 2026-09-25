@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 import type { AgentProgram } from "tend"
 import { agentProgramsFor } from "../../../../../packages/tend/src/agents"
 import { CODEX_MEMO0 } from "../../../../../packages/tend/src/codex-transport"
@@ -23,7 +24,7 @@ const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
 
 /** Every launch file a program declares, prepared where the daemon would. */
 const prepared = (program: AgentProgram): Record<string, string> =>
-  Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/prepared/${name}`]))
+  Object.fromEntries(Object.entries(program.files ?? {}).map(([name, source]) => [name, `/prepared/${createHash("sha256").update(source).digest("hex")}-${name}`]))
 
 const launchOf = (program: AgentProgram) => program.command({
   stateDir: "/state/w1",
@@ -34,11 +35,15 @@ const launchOf = (program: AgentProgram) => program.command({
 /** What the program is taught, read from where its launch hands it. */
 const taughtTo = (program: AgentProgram): string => {
   const launch = launchOf(program)
+  const sourceAt = (path: string): string => {
+    const name = Object.entries(prepared(program)).find(([, preparedPath]) => preparedPath === path)?.[0]
+    return name === undefined ? "" : program.files?.[name] ?? ""
+  }
   switch (program.id) {
     case "claude-code": {
       const at = launch.args.indexOf("--append-system-prompt-file")
       expect(at).toBeGreaterThan(-1)
-      const name = Object.keys(program.files ?? {}).find((file) => `/prepared/${file}` === launch.args[at + 1])
+      const name = Object.keys(program.files ?? {}).find((file) => prepared(program)[file] === launch.args[at + 1])
       return program.files![name!]!
     }
     case "codex": {
@@ -52,11 +57,11 @@ const taughtTo = (program: AgentProgram): string => {
     }
     case "opencode": {
       const layer = JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!) as { instructions: string[] }
-      return layer.instructions.map((path) => program.files![path.replace("/prepared/", "")] ?? "").join("")
+      return layer.instructions.map(sourceAt).join("")
     }
     default: {
       const skills = launch.args.flatMap((arg, index) => launch.args[index - 1] === "--skill" ? [arg] : [])
-      return skills.map((path) => program.files![path.replace("/prepared/", "")] ?? "").join("")
+      return skills.map(sourceAt).join("")
     }
   }
 }
@@ -78,12 +83,29 @@ test("remote Pi in the dev shell replaces the shipped Pi in one provider slot", 
   expect(catalog.map((program) => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])
   expect(catalog[0]).toBe(machine.agent)
   expect(catalog[0]?.label).toBe("Pi")
+  expect(typeof catalog[0]?.modelCatalog).toBe("function")
+  for (const program of catalog) {
+    const candidate = launchOf(program)
+    expect(candidate.executable).toBe("/bin/sh")
+    expect(candidate.args[1]).toContain("nix develop --command")
+  }
   const launch = launchOf(catalog[0]!)
   expect(launch.executable).toBe("/bin/sh")
   expect(launch.args[1]).toContain("nix develop --command")
   expect(launch.args).toContain("--skill")
   const taught = taughtTo(catalog[0]!)
   for (const skill of SKILLS) expect(taught).toContain(skill)
+})
+
+test.each(["claude-code", "codex", "opencode"])("remote %s keeps its own guidance and transport inside the dev shell", (named) => {
+  const catalog = agentProgramsFor(machineOn(named, { machine: "dev-brian", agentShell: "nix develop --command" }))
+  expect(catalog.map(program => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])
+  for (const program of catalog) {
+    const launch = launchOf(program)
+    expect(launch.executable).toBe("/bin/sh")
+    expect(launch.args[1]).toContain("nix develop --command")
+    for (const skill of SKILLS) expect(taughtTo(program)).toContain(skill)
+  }
 })
 
 test.each([undefined, "claude-code", "codex", "opencode"])("on %s, every catalog program is taught Workers' skills through its own launch", (named) => {

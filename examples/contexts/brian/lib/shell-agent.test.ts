@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { agentInShell } from "./shell-agent";
+import { agentInShell, LITELLM_MODEL_DISCOVERY_SHA256, peerInShell } from "./shell-agent";
 
 test("Brian's managed Pi launch loads model discovery before the session argument", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "tend-shell-agent-"));
@@ -12,13 +12,15 @@ test("Brian's managed Pi launch loads model discovery before the session argumen
 		const binary = join(directory, "pi");
 		await writeFile(binary, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
 		await chmod(binary, 0o700);
-		const extension = join(directory, "litellm-models.js");
+		const extension = join(directory, `${LITELLM_MODEL_DISCOVERY_SHA256}-litellm-models.js`);
 		const agent = agentInShell("/usr/bin/env");
 		expect(agent.id).toBe("pi");
 		expect(agent.label).toBe("Pi");
 		expect(agent.transport).toMatchObject({ kind: "child", framing: "ndjson" });
-		expect(agent.files?.["litellm-models.js"]).toContain("/model/info");
-		const command = agent.command({ stateDir: directory, files: { "litellm-models.js": extension } } as Parameters<typeof agent.command>[0]);
+		expect(agent.files?.["litellm-models.js"]).not.toContain("getApiKeyForProvider");
+		expect(agent.files?.["litellm-models.js"]).not.toContain("fetch(");
+		const command = agent.command({ stateDir: directory, files: { "litellm-models.js": extension }, environment: { HOME: directory, XDG_STATE_HOME: directory } } as Parameters<typeof agent.command>[0]);
+		expect(command.env?.TEND_LITELLM_CATALOG_CACHE).toBe(join(directory, "tend", "workers", "model-catalog", "catalog.json"));
 		const result = spawnSync(command.executable, command.args, { encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 		expect(result.status).toBe(0);
 		expect(result.stdout.trim().split("\n")).toEqual(["--extension", extension, "--workflow-profile", "tend", "--mode", "rpc", "--session", join(directory, "session.jsonl")]);
@@ -27,10 +29,40 @@ test("Brian's managed Pi launch loads model discovery before the session argumen
 
 test("the dev-shell Pi program keeps the same shell launcher and session-file arguments", () => {
 	const agent = agentInShell("nix develop --command");
-	const command = agent.command({ stateDir: "/state/worker", files: { "litellm-models.js": "/prepared/litellm-models.js" } } as Parameters<typeof agent.command>[0]);
+	const extension = `/prepared/${LITELLM_MODEL_DISCOVERY_SHA256}-litellm-models.js`;
+	const command = agent.command({ stateDir: "/state/worker", files: { "litellm-models.js": extension } } as Parameters<typeof agent.command>[0]);
 	expect(command.executable).toBe("/bin/sh");
 	expect(command.args[0]).toBe("-c");
 	expect(command.args[1]).toContain('exec nix develop --command "$pi_bin"');
 	expect(command.args[1]).toContain('exec nix develop --command /bin/bash -c');
-	expect(command.args.slice(2)).toEqual(["tend-shell-pi", "/state/worker/session.jsonl", "/prepared/litellm-models.js"]);
+	expect(command.args.slice(2)).toEqual(["tend-shell-pi", "/state/worker/session.jsonl", extension]);
+});
+
+test("a pinned old Pi extension refuses before a child can launch", () => {
+	const agent = agentInShell("nix develop --command");
+	expect(() => agent.command({ stateDir: "/state/worker", files: { "litellm-models.js": "/prepared/old-litellm-models.js" } } as Parameters<typeof agent.command>[0])).toThrow(/outdated/);
+	expect(() => agent.command({ stateDir: "/state/worker" } as Parameters<typeof agent.command>[0])).toThrow(/outdated/);
+});
+
+test("a peer starts inside the dev shell with its arguments, environment and Tend bin intact", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "tend-shell-peer-"));
+	try {
+		const adapterBin = join(directory, "adapter");
+		const devBin = join(directory, "dev");
+		await mkdir(adapterBin);
+		await mkdir(devBin);
+		const shell = join(directory, "devshell");
+		await writeFile(shell, '#!/bin/sh\nPATH="$FAKE_DEV_PATH"\nexport PATH\nexec "$@"\n');
+		await chmod(shell, 0o700);
+		const peer = join(devBin, "peer-cli");
+		await writeFile(peer, '#!/bin/sh\nprintf "PATH=%s\\nAUTH_ROOT=%s\\n" "$PATH" "$AUTH_ROOT"\nprintf "ARG=%s\\n" "$@"\n');
+		await chmod(peer, 0o700);
+		const agent = peerInShell({ id: "peer", transport: agentInShell("/usr/bin/env").transport, command: () => ({ executable: "peer-cli", args: ["--mode", "rpc"], env: { AUTH_ROOT: "/private/auth" } }) }, shell);
+		const launch = agent.command({ stateDir: directory } as Parameters<typeof agent.command>[0]);
+		expect(launch.env).toEqual({ AUTH_ROOT: "/private/auth" });
+		const parent = "/usr/bin:/bin";
+		const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, FAKE_DEV_PATH: devBin, ...launch.env } });
+		expect(result.status).toBe(0);
+		expect(result.stdout.trim().split("\n")).toEqual([`PATH=${adapterBin}:${devBin}`, "AUTH_ROOT=/private/auth", "ARG=--mode", "ARG=rpc"]);
+	} finally { await rm(directory, { recursive: true, force: true }); }
 });

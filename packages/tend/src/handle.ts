@@ -662,8 +662,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     configure(input: ConversationConfigureInput): Promise<void>
     /** Read: recent/older/newer history page or an exact content segment. */
     transcript: ConversationTranscriptReader
-    /** Read: the agent's palette — commands, models, thinking levels,
-     *  session stats. Needs a running child. */
+    /** Read: the live agent's palette, or an authored model catalog while
+     *  resting if the program declares one. */
     agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
     /** Read: every program the session's owning context offers, each
      *  with whether its executable is present, and the program the record
