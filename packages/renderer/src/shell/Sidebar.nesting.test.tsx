@@ -94,9 +94,9 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
 })
 
 /* Session-owned contexts: the row under its owner wears `word · title`; an
-   idle one keeps the dot's track and draws nothing in it; folding the owner
-   folds them, as any children. */
-test("an owned context's row under its Worker prints `idle · Review` with a silent dot and folds with the owner", () => {
+   idle child joins its connector directly to the name without a silent dot.
+   Folding the owner folds them, as any children. */
+test("an owned context's idle child has no dot beside its connector and folds with the owner", () => {
   const opened: string[] = []
   const noop = () => {}
   const handlers: SidebarHandlers = {
@@ -116,8 +116,9 @@ test("an owned context's row under its Worker prints `idle · Review` with a sil
   const view = render(<Sidebar sections={[workers]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
   const idle = view.getByText("idle · Build")
   expect(idle.closest("[data-sidebar-depth]")?.getAttribute("data-sidebar-depth")).toBe("1")
-  const dot = idle.closest("[role=button]")!.querySelector('[data-state="idle"]')!
-  expect(dot.hasAttribute("data-silent")).toBe(true)
+  const idleRow = idle.closest("[role=button]")!
+  expect(idleRow.querySelector("[data-state]")).toBeNull()
+  expect(idleRow.querySelector("[aria-hidden='true']")?.nextElementSibling?.textContent).toContain("idle · Build")
   expect(view.getByText("working · Review").closest("[role=button]")!.querySelector('[data-state="working"]')?.hasAttribute("data-silent")).toBe(false)
   fireEvent.click(idle)
   expect(opened).toEqual(["build"])
