@@ -191,7 +191,13 @@ export const planManagedPhoneTransientProbe = (input: {
       intent.bytes !== Buffer.byteLength(intent.text) ||
       intent.document.machineId !== expected.machineId) throw refused()
   try { decodeManagedPhoneActivationIntent(intent.text, expected) } catch { throw refused() }
-  const unit = `tend-phone-probe-${input.token}.service`
+  /* The unit name carries only hashes of this installation root and exact
+   * marker, then its random token. Crash recovery can identify its own
+   * transient without stopping another installation's probe under the same
+   * Linux user; it still verifies ExecStart and marker custody before stop. */
+  const rootTag = sha256(service.daemon.root).slice(0, 16)
+  const intentTag = intent.digest.slice(0, 16)
+  const unit = `tend-phone-probe-${rootTag}-${intentTag}-${input.token}.service`
   const controlSocketPath = `${service.daemon.runtimeDirectory}/phone-probe-${input.token}.sock`
   const argv = [
     "systemd-run", "--user", "--wait", "--collect", "--pipe", "--service-type=exec",

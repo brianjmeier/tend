@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 
 import { createManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
 import { createRemoteUserServicePlan } from "./remote-user-service"
@@ -49,7 +50,8 @@ test("a lost marker-publication answer cannot publish any phone file until the e
 
 test("the probe plan can start only a distinct phone-only artifact in a bounded non-restarting transient user unit", () => {
   const planned = plan()
-  expect(planned.unit).toBe("tend-phone-probe-" + "e".repeat(32) + ".service")
+  const rootTag = createHash("sha256").update(service.daemon.root).digest("hex").slice(0, 16)
+  expect(planned.unit).toBe(`tend-phone-probe-${rootTag}-${intent.digest.slice(0, 16)}-${"e".repeat(32)}.service`)
   expect(planned.argv).toContain("--property=Restart=no")
   expect(planned.argv).toContain("--property=RuntimeMaxSec=45s")
   expect(planned.argv).toContain("--property=KillMode=control-group")
