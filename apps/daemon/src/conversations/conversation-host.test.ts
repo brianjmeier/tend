@@ -1538,6 +1538,8 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, idle).summary.status).toBe("idle")
     expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
     expect((await rebooted.host.readRestingTranscript(runOf(rebooted.writer, active), piTransport())).filter(row => row.item.role === "user")).toHaveLength(1)
+    await rebooted.host.prompt(active, { message: "continue after checking the work" })
+    expect(runOf(rebooted.writer, active).interruptedTurn).toBeUndefined()
   })
 
   test("local boot reconciliation leaves a remote machine's live record for its own daemon", async () => {

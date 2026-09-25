@@ -3050,6 +3050,22 @@ export const createConversationHost = (options: {
       entry.state = withItems(entry.state, entry.state.items.filter(row => row.cursor !== sent.commandId))
       broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     }
+    if (outcome.kind === "accepted") {
+      /* A fresh accepted turn is the person's or context's chosen next step.
+       * The old interruption no longer needs its notice. Failure to clear
+       * the notice cannot turn an accepted prompt into a retryable refusal:
+       * replaying the prompt could repeat a tool action. */
+      await writer.writeIfChanged(document => {
+        const { document: next, changed } = mapRecord(document, entry.sessionId, session => {
+          if (session.run?.kind !== "conversation" || session.run.summary.epoch !== entry.epoch || session.run.interruptedTurn === undefined) return session
+          return mapConversationRun(session, run => {
+            const { interruptedTurn: _interrupted, ...rest } = run
+            return rest
+          })
+        })
+        return changed ? next : undefined
+      }).catch(error => diagnose(`[tend] the old interruption notice could not be cleared for "${entry.sessionId}":`, error))
+    }
     return outcome
   }
 
