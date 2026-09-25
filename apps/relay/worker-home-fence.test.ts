@@ -490,13 +490,7 @@ describe("Worker durable home fences", () => {
     expect(restoredSocket.attachment).toEqual(socket.attachment)
     expect([...storage.values]).toEqual([])
     await servePhone(restoredCore, restored, restoredSocket, greeting.origin, "legacy A restored")
-    const lookup = await restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: "aaaa-2222" }),
-    }), "192.0.2.1")
-    expect(lookup.status).toBe(200)
-    expect(await lookup.json()).toEqual({ home: HOME_A })
+    expect(restoredCore.routeOf(new Request("https://relay.test/pair-lookup"))).toBeUndefined()
 
     const forgedGenerationSocket = new FakeWorkerHomeSocket({
       ...(socket.attachment as Record<string, unknown>),
@@ -673,13 +667,7 @@ describe("Worker durable home fences", () => {
     const restoredCore = workerCore(restoredConfiguration)
     const restoredSocket = new FakeWorkerHomeSocket(socket.attachment)
     expect(restoreWorkerHome(restoredCore, restoredSocket, restoredConfiguration)).toBeDefined()
-    const lookup = await restoredCore.lookup(new Request("https://relay.test/pair-lookup", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: "aaaa-2222" }),
-    }), "192.0.2.1")
-    expect(lookup.status).toBe(200)
-    expect(await lookup.json()).toEqual({ home: HOME_A })
+    expect(restoredCore.routeOf(new Request("https://relay.test/pair-lookup"))).toBeUndefined()
 
     initialCore.stop()
     restoredCore.stop()

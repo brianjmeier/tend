@@ -100,12 +100,6 @@ export const RELAY_AUTH_TIMEOUT_CODE = 4409
 export const RELAY_AUTH_BUSY_CODE = 4430
 /** Text control frames are small JSON envelopes, never streamed payloads. */
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
-/** Where a launcher asks "whose code is this?" — the one relay route a
- *  phone reaches from another origin, so it answers CORS. */
-export const RELAY_LOOKUP_PATH = "/pair-lookup"
-/** Code lookups one address may make per ten minutes — a code is one-use
- *  and ten-minute, so five honest tries always suffice. */
-export const RELAY_LOOKUPS_PER_10_MIN = 5
 
 /** What the relay needs from a home's socket, whichever runtime holds it. */
 export type HomeSocket = {
@@ -260,9 +254,6 @@ export type RelayCore = {
   /** A phone's socket the runtime kept across a nap, already piped;
    *  undefined when its home did not survive the nap. */
   adoptPipe(socket: PipeSocket, known: { key: string; id: number }): PipeSession | undefined
-  /** A launcher's "whose code is this?" — `{home}` or a refusal; the one
-   *  route answered with CORS (the launcher is another origin). */
-  lookup(request: Request, address: string): Promise<Response>
   /** Enroll one machine through the exact currently connected legacy home. */
   enrollMachine(request: Request, address: string): Promise<Response>
   /** A socket that just opened on the hosts door. */
@@ -484,61 +475,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     if (home === undefined) return undefined
     home.pipes.set(known.id, socket)
     return pipeSession(home, known.id, socket)
-  }
-
-  const lookupAttempts = createRateWindow({
-    limit: RELAY_LOOKUPS_PER_10_MIN,
-    windowMs: 600_000,
-    now,
-  })
-
-  /** The launcher lives on another origin (the shell's own page); the one
-   *  lookup route says so out loud. Nothing rides it but a code. */
-  const corsHeaders = {
-    "access-control-allow-origin": "*",
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type",
-    "cache-control": "no-store",
-  }
-
-  const lookup = async (request: Request, address: string): Promise<Response> => {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders })
-    if (request.method !== "POST") return new Response(null, { status: 405, headers: corsHeaders })
-    let body: unknown
-    try {
-      body = await request.json()
-    } catch {
-      body = undefined
-    }
-    const typed = (body as { code?: unknown } | undefined)?.code
-    const normalized = typeof typed === "string" ? typed.toUpperCase().replace(/[^A-Z0-9]/g, "") : ""
-    if (normalized.length !== 8) {
-      return Response.json(
-        { error: { code: "code-unknown", message: "That is not a Tend code." } },
-        { status: 404, headers: corsHeaders },
-      )
-    }
-    if (lookupAttempts.consume(address)) {
-      return Response.json(
-        { error: { code: "pair-burnt", message: "Too many code lookups from this address." } },
-        { status: 429, headers: corsHeaders },
-      )
-    }
-    const digest = await sha256Hex(normalized)
-    const at = now()
-    for (const home of endpoints.values()) {
-      if (
-        home.identity.kind === "home" &&
-        home.codeDigest === digest &&
-        (home.codeExpiresAt === undefined || home.codeExpiresAt > at)
-      ) {
-        return Response.json({ home: home.id }, { headers: corsHeaders })
-      }
-    }
-    return Response.json(
-      { error: { code: "code-unknown", message: "No Tend is showing that code." } },
-      { status: 404, headers: corsHeaders },
-    )
   }
 
   const enrollmentHeaders = { "cache-control": "no-store" }
@@ -1634,7 +1570,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     isPipeRoute,
     pipeOpened,
     adoptPipe,
-    lookup,
     enrollMachine,
     homeOpened: (socket, request) => session(socket, request),
     adoptHome: (socket, known, replaceExisting = false) => {

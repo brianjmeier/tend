@@ -26,10 +26,8 @@ Settings screen shows only a scannable QR once the away link exists. The home
 gateway no longer sends the live pairing code's digest to the shared relay;
 the under-40-bit code space made that digest an unnecessary offline target.
 Focused launcher, native intent, phone credential, Settings, gateway, and Bun
-relay tests pass.
-The relay core still contains an unreachable lookup helper for older direct
-tests; both public runtimes return 404. Removing that dead helper is cleanup,
-but it must never become an entry point again.
+relay tests pass. The relay core's global lookup helper is removed, and both
+public runtimes return 404 for `/pair-lookup`.
 
 The relay authenticates a machine enrollment against the declared
 installation's live home token and generation, then fences the machine by
