@@ -21,9 +21,10 @@ board. These are browser emulations, not a physical iPad Safari run.
 | 13 worker lifecycle | [desk](desk--05-13-worker-lifecycle.png) | [iPad](ipad-land--05-13-worker-lifecycle.png) |
 | 14 two diagrams | [desk](desk--06-14-two-diagrams.png) | [iPad](ipad-land--06-14-two-diagrams.png) |
 
-The fixture 13 visual still has two left-hand loop shafts 8 px apart. Its
-green? `no` label sits on its own shaft but is close enough to the other loop
-that the scorecard counts one **stray**. Its shared runs, leaders, label
+The fixture 13 visual still has two left-hand loop shafts 8 px apart. The
+green? `no` label's centre is 10 px from its own shaft and 18 px from the
+adjacent loop, an 8 px distinction below the scorecard's 20 px margin, so it
+counts one **stray**. Its shared runs, leaders, label
 overlaps and head clashes are zero. BD-27 remains open for that ambiguity.
 The bottom of this tall drawing also reaches the floating tool strip after
 Fit, as the original #323 evidence records; this replay does not change Fit.
