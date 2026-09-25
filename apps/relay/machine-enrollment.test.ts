@@ -27,6 +27,7 @@ const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
 const OTHER_INSTALLATION = "bcdefghijklmnopqrstuvwxyza"
 const MACHINE_ROUTE = "cdefghijklmnopqrstuvwxyzab"
 const HOME_SECRET = "home-secret-long-enough"
+const OTHER_HOME_SECRET = "other-home-secret-long-enough"
 const MACHINE_SECRET = "machine-secret-long-enough"
 const MACHINE_SECRET_DIGEST =
   "9dbed761530aa5498b196f28328604b18e06bf93d3fcfc51798bd0da8d733862"
@@ -65,11 +66,12 @@ const connectHome = async (
   relay: Relay,
   answer: (request: Request) => Promise<Response> = async () =>
     new Response(null, { status: 404 }),
+  identity = { id: INSTALLATION, secret: HOME_SECRET },
 ): Promise<HomeLink> => {
   const home = createHomeLink({
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-    identity: { id: INSTALLATION, secret: HOME_SECRET },
+    identity,
     answer,
   })
   running.push(home)
@@ -77,6 +79,23 @@ const connectHome = async (
   await until(() => home.status().state === "connected")
   return home
 }
+
+test("two live homes on one relay cannot enroll machines for each other", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  const relay = relayWith(machineFences)
+  await connectHome(relay)
+  await connectHome(relay, undefined, { id: OTHER_INSTALLATION, secret: OTHER_HOME_SECRET })
+
+  const other = enrollmentBody({ installationId: OTHER_INSTALLATION, secretDigest: await sha256Hex("other-machine-secret-long-enough") })
+  expect((await enroll(relay, other)).status).toBe(401)
+  expect((await enroll(relay, enrollmentBody(), { authorization: `Tend-Home ${OTHER_HOME_SECRET}` })).status).toBe(401)
+  expect(await machineFences.authenticateExisting(other as MachineFence)).toEqual({ kind: "refused" })
+
+  expect((await enroll(relay, enrollmentBody())).status).toBe(200)
+  expect((await enroll(relay, other, { authorization: `Tend-Home ${OTHER_HOME_SECRET}` })).status).toBe(200)
+  expect((await machineFences.authenticateExisting(other as MachineFence)).kind).toBe("accepted")
+  expect((await machineFences.authenticateExisting({ ...other, installationId: INSTALLATION } as MachineFence)).kind).toBe("refused")
+})
 
 const enrollmentBody = (overrides: Record<string, unknown> = {}) => ({
   installationId: INSTALLATION,
