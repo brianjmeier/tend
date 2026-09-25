@@ -1,5 +1,8 @@
 import type { AgentProgram } from "tend";
 import { piSessionFileOf, piTransport } from "tend/agents";
+import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
+
+const MODEL_DISCOVERY_FILE = "litellm-models.js";
 
 /**
  * The machine's one agent program: pi in RPC mode, inside the checkout's dev
@@ -23,7 +26,11 @@ import { piSessionFileOf, piTransport } from "tend/agents";
  */
 const shellPiAgentScript = (command: string): string => `set -u
 session=$1
-shift
+extension=$2
+shift 2
+if [ -n "$extension" ]; then
+  set -- --extension "$extension" "$@"
+fi
 parent=\${TEND_PI_PARENT_PATH-}
 tend_bin=
 if [ -n "$parent" ]; then
@@ -43,7 +50,7 @@ if [ -z "$tend_bin" ]; then
     printf '%s\\n' "pi is not installed where the shell agent can see it." >&2
     exit 127
   fi
-  exec ${command} "$pi_bin" --workflow-profile tend --mode rpc --session "$session" "$@"
+  exec ${command} "$pi_bin" "$@" --workflow-profile tend --mode rpc --session "$session"
 fi
 export TEND_BIN="$tend_bin"
 exec ${command} /bin/bash -c '
@@ -61,7 +68,9 @@ if [ -z "$runtime_path" ]; then
 fi
 export TEND_PI_PARENT_PATH="$runtime_path"
 export PATH="$TEND_BIN:$runtime_path"
-exec pi --workflow-profile tend --mode rpc --session "$@"
+session=$1
+shift
+exec pi "$@" --workflow-profile tend --mode rpc --session "$session"
 ' tend-shell-pi "$session" "$@"
 `;
 
@@ -70,8 +79,9 @@ export const agentInShell = (command: string): AgentProgram => ({
 	id: "shell-pi",
 	/* The shell runs pi in RPC mode: pi's transport speaks to it. */
 	transport: piTransport(),
-	command: ({ stateDir, resume }) => ({
+	files: { [MODEL_DISCOVERY_FILE]: LITELLM_MODEL_DISCOVERY_SOURCE },
+	command: ({ stateDir, resume, files }) => ({
 		executable: "/bin/sh",
-		args: ["-c", shellPiAgentScript(command), "tend-shell-pi", piSessionFileOf(stateDir, resume)],
+		args: ["-c", shellPiAgentScript(command), "tend-shell-pi", piSessionFileOf(stateDir, resume), files?.[MODEL_DISCOVERY_FILE] ?? ""],
 	}),
 });
