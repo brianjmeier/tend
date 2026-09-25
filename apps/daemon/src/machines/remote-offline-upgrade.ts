@@ -5,19 +5,15 @@
  * machine; the caller may not treat an earlier successful command as proof.
  */
 
+import {
+  deriveArtifactGeneration,
+  LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
+  LINUX_RUNTIME_MAX_BYTES,
+} from "./artifact-generation"
+
 export const ALPHA_47_GENERATION =
   "d6581f89cb1d849d33e2292a533b313568601e446291861256819744126fe773"
-export const ALPHA_48_GENERATION =
-  "33f56e30fd07fdf771e70b35ecb9b817215df25dc96d06f1f9aa5c1bf81c52f4"
-/** The descriptor in the prepared alpha.48 package, not a version-only pin. */
-export const ALPHA_48_ARTIFACT = {
-  runtimeArchiveDigest: "e90030a1be2e768a9e1b8f0730f35c14b9acb27df194e56e62350d5f5dc26b0b",
-  runtimeArchiveBytes: 36_426_247,
-  runtimeDigest: "235ad48dc4b4a89d1eec30e541f32824111c6fef78447de7e8ca4f14e5ee791d",
-  runtimeBytes: 81_315_296,
-  bundleDigest: "23ea50dcf1ed36f9d92f591cf229349bdc4c48ac6ea6d0c8143cf2220d98c4ba",
-  bundleBytes: 7_659_099,
-} as const
 
 export type OfflineSourceProof = Readonly<{
   buildId: string
@@ -92,15 +88,19 @@ const exactSource = (source: OfflineSourceProof): boolean =>
   source.unitName === "dev.michiadas.tend.daemon.service" &&
   source.stateSchemaVersion === 2
 
-const exactTarget = (target: OfflineTargetProof): boolean =>
+const exactTarget = (
+  target: OfflineTargetProof,
+  expected: OfflineTargetProof,
+): boolean =>
   target.buildId === "0.0.1-alpha.48" &&
-  target.generation === ALPHA_48_GENERATION &&
-  target.runtimeArchiveDigest === ALPHA_48_ARTIFACT.runtimeArchiveDigest &&
-  target.runtimeArchiveBytes === ALPHA_48_ARTIFACT.runtimeArchiveBytes &&
-  target.runtimeDigest === ALPHA_48_ARTIFACT.runtimeDigest &&
-  target.runtimeBytes === ALPHA_48_ARTIFACT.runtimeBytes &&
-  target.bundleDigest === ALPHA_48_ARTIFACT.bundleDigest &&
-  target.bundleBytes === ALPHA_48_ARTIFACT.bundleBytes
+  target.buildId === expected.buildId &&
+  target.generation === expected.generation &&
+  target.runtimeArchiveDigest === expected.runtimeArchiveDigest &&
+  target.runtimeArchiveBytes === expected.runtimeArchiveBytes &&
+  target.runtimeDigest === expected.runtimeDigest &&
+  target.runtimeBytes === expected.runtimeBytes &&
+  target.bundleDigest === expected.bundleDigest &&
+  target.bundleBytes === expected.bundleBytes
 
 const exactBackup = (backup: OfflineBackupProof): boolean =>
   backup.path.startsWith("/") &&
@@ -113,13 +113,36 @@ const exactBackup = (backup: OfflineBackupProof): boolean =>
  */
 export const runOfflineRemoteUpgrade = async (
   port: OfflineRemoteUpgradePort,
+  /** Frozen after hashing the final alpha.48 package, before any remote work. */
+  expectedTarget: OfflineTargetProof,
 ): Promise<Readonly<{ status: "ready"; backupPath: string }>> => {
+  if (
+    expectedTarget.buildId !== "0.0.1-alpha.48" ||
+    !/^[0-9a-f]{64}$/.test(expectedTarget.runtimeArchiveDigest) ||
+    !/^[0-9a-f]{64}$/.test(expectedTarget.runtimeDigest) ||
+    !/^[0-9a-f]{64}$/.test(expectedTarget.bundleDigest) ||
+    !Number.isSafeInteger(expectedTarget.runtimeArchiveBytes) ||
+    expectedTarget.runtimeArchiveBytes <= 0 ||
+    expectedTarget.runtimeArchiveBytes > LINUX_RUNTIME_ARCHIVE_MAX_BYTES ||
+    !Number.isSafeInteger(expectedTarget.runtimeBytes) ||
+    expectedTarget.runtimeBytes <= 0 ||
+    expectedTarget.runtimeBytes > LINUX_RUNTIME_MAX_BYTES ||
+    !Number.isSafeInteger(expectedTarget.bundleBytes) ||
+    expectedTarget.bundleBytes <= 0 ||
+    expectedTarget.bundleBytes > LINUX_DAEMON_BUNDLE_MAX_BYTES ||
+    expectedTarget.generation !== deriveArtifactGeneration(
+      expectedTarget.runtimeDigest,
+      expectedTarget.bundleDigest,
+    )
+  ) {
+    throw new Error("The expected alpha.48 artifact was refused.")
+  }
   const source = await port.proveSource()
   if (!exactSource(source)) throw new Error("The alpha.47 source identity was refused.")
 
   await port.proveMacClosed()
   const target = await port.stageTarget()
-  if (!exactTarget(target)) throw new Error("The alpha.48 target identity was refused.")
+  if (!exactTarget(target, expectedTarget)) throw new Error("The alpha.48 target identity was refused.")
 
   const backup = await port.proveManualStopAndBackup()
   if (!exactBackup(backup)) throw new Error("The private backup proof was refused.")

@@ -2,12 +2,22 @@ import { expect, test } from "bun:test"
 
 import {
   ALPHA_47_GENERATION,
-  ALPHA_48_ARTIFACT,
-  ALPHA_48_GENERATION,
   OfflineUpgradeRecoveryRequired,
   runOfflineRemoteUpgrade,
   type OfflineRemoteUpgradePort,
 } from "./remote-offline-upgrade"
+import { deriveArtifactGeneration } from "./artifact-generation"
+
+const target = {
+  buildId: "0.0.1-alpha.48",
+  generation: deriveArtifactGeneration("d".repeat(64), "e".repeat(64)),
+  runtimeArchiveDigest: "c".repeat(64),
+  runtimeArchiveBytes: 123,
+  runtimeDigest: "d".repeat(64),
+  runtimeBytes: 456,
+  bundleDigest: "e".repeat(64),
+  bundleBytes: 789,
+} as const
 
 const source = {
   buildId: "0.0.1-alpha.47",
@@ -22,7 +32,7 @@ const fixture = () => {
   const port: OfflineRemoteUpgradePort = {
     proveSource: async () => { calls.push("source"); return source },
     proveMacClosed: async () => { calls.push("mac") },
-    stageTarget: async () => { calls.push("stage"); return { buildId: "0.0.1-alpha.48", generation: ALPHA_48_GENERATION, ...ALPHA_48_ARTIFACT } },
+    stageTarget: async () => { calls.push("stage"); return target },
     proveManualStopAndBackup: async () => { calls.push("backup"); return { path: "/home/test/.local/share/dev.michiadas.tend.alpha47-backup", stateDigest: "a".repeat(64) } },
     proveStoppedSource: async () => { calls.push("stopped") },
     moveSourceToPrevious: async () => { calls.push("move") },
@@ -36,7 +46,7 @@ const fixture = () => {
 
 test("admits only exact alpha.47 source and alpha.48 target, in offline order", async () => {
   const { calls, port } = fixture()
-  await expect(runOfflineRemoteUpgrade(port)).resolves.toEqual({
+  await expect(runOfflineRemoteUpgrade(port, target)).resolves.toEqual({
     status: "ready",
     backupPath: "/home/test/.local/share/dev.michiadas.tend.alpha47-backup",
   })
@@ -48,7 +58,13 @@ test("refuses a different source before the Mac boundary or staging", async () =
   await expect(runOfflineRemoteUpgrade({
     ...port,
     proveSource: async () => ({ ...source, generation: "b".repeat(64) }),
-  })).rejects.toThrow("source identity")
+  }, target)).rejects.toThrow("source identity")
+  expect(calls).toEqual([])
+})
+
+test("refuses an expected generation that disagrees with the target manifest", async () => {
+  const { calls, port } = fixture()
+  await expect(runOfflineRemoteUpgrade(port, { ...target, generation: "f".repeat(64) })).rejects.toThrow("expected alpha.48 artifact")
   expect(calls).toEqual([])
 })
 
@@ -56,8 +72,8 @@ test("refuses a different target before manual stop and backup", async () => {
   const { calls, port } = fixture()
   await expect(runOfflineRemoteUpgrade({
     ...port,
-    stageTarget: async () => ({ buildId: "0.0.1-alpha.48", generation: "b".repeat(64), ...ALPHA_48_ARTIFACT }),
-  })).rejects.toThrow("target identity")
+    stageTarget: async () => ({ ...target, generation: "f".repeat(64) }),
+  }, target)).rejects.toThrow("target identity")
   expect(calls).toEqual(["source", "mac"])
 })
 
@@ -65,8 +81,8 @@ test("refuses a target whose bundle bytes differ despite its claimed generation"
   const { calls, port } = fixture()
   await expect(runOfflineRemoteUpgrade({
     ...port,
-    stageTarget: async () => ({ buildId: "0.0.1-alpha.48", generation: ALPHA_48_GENERATION, ...ALPHA_48_ARTIFACT, bundleBytes: 1 }),
-  })).rejects.toThrow("target identity")
+    stageTarget: async () => ({ ...target, bundleBytes: 1 }),
+  }, target)).rejects.toThrow("target identity")
   expect(calls).toEqual(["source", "mac"])
 })
 
@@ -75,7 +91,7 @@ test("refuses an invalid backup proof without examining or changing active", asy
   await expect(runOfflineRemoteUpgrade({
     ...port,
     proveManualStopAndBackup: async () => ({ path: "/tmp/../relative-backup", stateDigest: "a".repeat(64) }),
-  })).rejects.toThrow("backup proof")
+  }, target)).rejects.toThrow("backup proof")
   expect(calls).toEqual(["source", "mac", "stage"])
 })
 
@@ -84,7 +100,7 @@ test("does not change active if stopped-source proof fails", async () => {
   await expect(runOfflineRemoteUpgrade({
     ...port,
     proveStoppedSource: async () => { throw new Error("writer remains") },
-  })).rejects.toThrow("writer remains")
+  }, target)).rejects.toThrow("writer remains")
   expect(calls).toEqual(["source", "mac", "stage", "backup"])
 })
 
@@ -93,7 +109,7 @@ test("recovers a partial active swap only before a target start was attempted", 
   await expect(runOfflineRemoteUpgrade({
     ...port,
     promoteTarget: async () => { calls.push("promote"); throw new Error("promotion failed") },
-  })).rejects.toThrow("promotion failed")
+  }, target)).rejects.toThrow("promotion failed")
   expect(calls).toEqual(["source", "mac", "stage", "backup", "stopped", "move", "promote", "restore"])
 })
 
@@ -103,7 +119,7 @@ test("keeps both errors if pre-start recovery cannot prove a safe topology", asy
     ...port,
     moveSourceToPrevious: async () => { calls.push("move"); throw new Error("SSH lost") },
     restoreBeforeStart: async () => { calls.push("restore"); throw new Error("topology uncertain") },
-  }).catch((error: unknown) => error)
+  }, target).catch((error: unknown) => error)
   expect(failure).toBeInstanceOf(AggregateError)
   expect((failure as AggregateError).errors.map((error: Error) => error.message)).toEqual(["SSH lost", "topology uncertain"])
   expect(calls).toEqual(["source", "mac", "stage", "backup", "stopped", "move", "restore"])
@@ -114,7 +130,7 @@ test("a failed start retains candidate and state for manual recovery", async () 
   await expect(runOfflineRemoteUpgrade({
     ...port,
     startTarget: async () => { calls.push("start"); throw new Error("start timed out") },
-  })).rejects.toBeInstanceOf(OfflineUpgradeRecoveryRequired)
+  }, target)).rejects.toBeInstanceOf(OfflineUpgradeRecoveryRequired)
   expect(calls).toEqual(["source", "mac", "stage", "backup", "stopped", "move", "promote", "start"])
 })
 
@@ -123,6 +139,6 @@ test("failed target proof never swaps old binaries onto candidate-written state"
   await expect(runOfflineRemoteUpgrade({
     ...port,
     proveTarget: async () => { calls.push("target"); throw new Error("wrong generation") },
-  })).rejects.toBeInstanceOf(OfflineUpgradeRecoveryRequired)
+  }, target)).rejects.toBeInstanceOf(OfflineUpgradeRecoveryRequired)
   expect(calls).toEqual(["source", "mac", "stage", "backup", "stopped", "move", "promote", "start", "target"])
 })

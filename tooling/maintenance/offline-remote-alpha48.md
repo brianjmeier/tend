@@ -16,16 +16,13 @@ and tested safety order, but no SSH adapter currently implements its port.
   exact owner-held active files, canonical persistent state authority, exact
   `dev.michiadas.tend.daemon.service` text and MainPID/process identity, and
   schema version 2. A claimed version without matching bytes is refused.
-- Prepared target at `/private/tmp/tend-install-alpha48` has all three version
-  pins at `0.0.1-alpha.48`. Its descriptor names archive SHA-256
-  `e90030a1be2e768a9e1b8f0730f35c14b9acb27df194e56e62350d5f5dc26b0b`
-  (36,426,247 bytes), uncompressed runtime SHA-256
-  `235ad48dc4b4a89d1eec30e541f32824111c6fef78447de7e8ca4f14e5ee791d`
-  (81,315,296 bytes), and daemon bundle SHA-256
-  `23ea50dcf1ed36f9d92f591cf229349bdc4c48ac6ea6d0c8143cf2220d98c4ba`
-  (7,659,099 bytes). The manifest derives generation
-  `33f56e30fd07fdf771e70b35ecb9b817215df25dc96d06f1f9aa5c1bf81c52f4`.
-  The adapter must read and hash the actual bytes and descriptor before SSH.
+- The target must have all three version pins at `0.0.1-alpha.48`. The
+  descriptor and artifact bytes must be built *after* the final alpha.48 source
+  changes. The earlier dry build in `/private/tmp/tend-install-alpha48` is
+  provisional; its hashes are not an allowlist for the cutover. The adapter
+  must read and hash the final archive, expanded runtime, bundle, and
+  descriptor before SSH, derive the manifest generation, freeze that exact
+  identity in the attempt, and prove it again after start.
 
 ## Adapter transaction still required
 
@@ -49,8 +46,12 @@ and tested safety order, but no SSH adapter currently implements its port.
 4. Re-enter with continuous provision-lock custody. Reprove the exact unit,
    stopped writer, unchanged source active generation, backup, and state digest.
    Use `stageActivePairCandidate`, the exact active-to-previous and promotion
-   commands, and `RESTORE_PREVIOUS_ACTIVE_GENERATION` for a failure before any
-   candidate start attempt. Each rename must be followed by directory fsync;
+   commands. `RESTORE_PREVIOUS_ACTIVE_GENERATION` handles a fully promoted
+   candidate before start. It does **not** handle active missing / previous
+   exact / damaged stage after a failed promotion. Add an offline pre-start
+   recovery command that, after re-proving no writer and unchanged state under
+   the lock, moves that exact previous generation back to active while leaving
+   the damaged stage inert for inspection. Each rename needs directory fsync;
    exact topology classification governs retry after uncertain SSH output.
 5. Start that same systemd user unit. After **any** start attempt, a timeout
    is ambiguous: the candidate may have started and migrated state. Prove
@@ -79,3 +80,11 @@ alpha.48 daemon writes schema 8, and its pure migration of that fixture kept
 one context and one session. This does not prove live-state continuity. It
 does prove that blindly swapping alpha.47 binaries back after candidate boot
 is unsafe.
+
+The focused coordinator tests pass on macOS. The real filesystem fixture in
+`remote-offline-upgrade-filesystem.test.ts` passes under the cached `oven/bun:1.4.2`
+Linux image with a read-only source mount and `--network none`. It exercises
+the existing shell commands and exposes the damaged-stage recovery gap above.
+It does not exercise systemd or a compiled candidate daemon. A runnable CLI
+still needs the SSH/systemd adapter, durable recovery classification, final
+artifact proof, and the two-bundle Linux fixture before it can be used.
