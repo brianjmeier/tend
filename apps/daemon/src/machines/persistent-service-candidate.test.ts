@@ -77,3 +77,17 @@ test("a missing or mismatched phone-only bundle refuses before any remote public
     expect(calls).toBe(0)
   }
 })
+
+test("a probe bundle whose UTF-8 decoding would change signed bytes refuses before publication", async () => {
+  const source = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("// probe\n")])
+  const descriptorWithProbe = { ...descriptor, phoneProbeBundle: {
+    sha256: createHash("sha256").update(source).digest("hex"), bytes: source.byteLength,
+  } }
+  let calls = 0
+  await expect(preparePersistentServiceCandidate({
+    source: legacy, service, ownerUid: "1000", descriptor: descriptorWithProbe,
+    phoneProbeBundle: source, token: () => "f".repeat(32),
+    runRemote: async () => { calls++; return { exitCode: 0, stdout: "", stderr: "" } },
+  })).rejects.toThrow(/phone-only probe/)
+  expect(calls).toBe(0)
+})

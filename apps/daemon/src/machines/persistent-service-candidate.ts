@@ -43,6 +43,13 @@ export const preparePersistentServiceCandidate = async (input: {
     }
     try { probeSource = new TextDecoder("utf-8", { fatal: true }).decode(probeBytes) }
     catch { throw new Error("The phone-only probe bundle is not UTF-8 source.") }
+    /* The private SSH publisher takes text. A BOM or another non-roundtrip
+     * decoding must not silently publish bytes other than the descriptor's. */
+    const publishedBytes = new TextEncoder().encode(probeSource)
+    if (publishedBytes.byteLength !== probeBytes.byteLength ||
+        createHash("sha256").update(publishedBytes).digest("hex") !== probeFact.sha256) {
+      throw new Error("The phone-only probe bundle changes when encoded for publication.")
+    }
   }
   const requireSuccess = async (argv: readonly string[], stdin?: string) => {
     const result = await input.runRemote(argv, stdin === undefined ? undefined : { stdin })
