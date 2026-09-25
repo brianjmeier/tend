@@ -14,6 +14,13 @@ The sixteen reviewed #313 commits, including the fixture-10 repair, were cherry-
 
 The production visual harness (`vite build + preview`) applied the regenerated fixture as an agent board patch and fitted the drawing. Both **desk 1440×1000** and **iPad landscape 1366×1024** passed: all seven shapes were present and the long label painted on two lines. [Desk screenshot](./10-one-long-label.after.desk.png), [iPad screenshot](./10-one-long-label.after.ipad-land.png), [agent image](./10-one-long-label.agent-image.after.png). I inspected both screenshots for readable text and connected arrows. The production capture is `/private/tmp/tend-board313-current-fixture10-prod-visual.log`; the scenario source is `tooling/visual/board-scenarios/fixture10-review.ts`. This is Chromium iPad emulation, as the ticket's visual harness specifies, not a physical Safari/Pencil run.
 
-## Still open
+## Remaining scope
 
-The BD-24 frozen-fixture generator criterion is pending Brian's decision; [the 14-fixture comparison](./baseline-choice.md) records the exact mismatch and baseline tradeoff without changing acceptance wording. #313's global routing crossing cost remains a policy change for all automatic arrows; the daemon user-arrow regression tests the intended detour, but does not establish that every existing user drawing improves. The full five-shard suite was not run; the affected core and UI shards and the real gate are recorded above.
+The BD-24 baseline decision was made after this replay: the generator criterion
+uses the immediate pre-#313 helper output, with the audit-frozen boards retained
+as historical evidence. [The 14-fixture comparison](./baseline-choice.md)
+records the ruling and the ten causal score regressions. #313's global routing
+crossing cost remains a policy change for all automatic arrows; the daemon
+user-arrow regression tests the intended detour, but does not establish that
+every existing user drawing improves. The full five-shard suite was not run;
+the affected core and UI shards and the real gate are recorded above.

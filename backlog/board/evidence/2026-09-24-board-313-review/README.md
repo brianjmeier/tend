@@ -12,8 +12,15 @@ The historical before/after images under `../2026-09-23-layered-layout/` still s
 
 The daemon `board.patch` regression adds two user boxes, a blocking box, a user's line, and a user's automatic arrow. It asserts that the arrow takes the clear upper corridor. The test passes with #313's global crossing cost of 80 and failed when the cost was temporarily restored to 40; the source was restored to 80. This proves the policy reaches user-authored automatic arrows through the actual patch path. It does not prove that the higher crossing cost improves every user board. Hand-placed arrow points remain under their existing tests.
 
-## Open criterion and checks
+## BD-24 criterion and checks
 
-BD-24's generator reproduces only five of the fourteen audit-frozen fixtures when run against the immediate pre-#313 helpers; those helpers had drifted from the version that froze the fixtures. The [all-fourteen comparison](./baseline-choice.md) names every difference and the two baseline choices. The current generator deterministically reproduces all fourteen *regenerated* fixtures, but the literal pre-change frozen-fixture acceptance criterion remains unmet. Do not substitute a refreshed baseline for that historical claim.
+Brian chose the immediate pre-#313 helper output as the generator criterion on
+2026-09-25. The generator reproduced all fourteen boards from that helper;
+the current generator deterministically reproduces all fourteen regenerated
+fixtures. The [all-fourteen comparison](./baseline-choice.md) records the nine
+geometry changes that occurred before #313 and the accepted baseline. The
+audit-frozen files remain separate historical evidence. The score regression
+test now uses the immediate-pre snapshot and explicitly assigns its ten worse
+cells to BD-28, BD-29, and BD-38.
 
-The original focused repair passed **298 pass, 27 future todos, 0 fail** across seven files. `bun run check-types`, `bun run check-deps`, and `git diff --check` passed. Captures: `/private/tmp/tend-board-313-repair-exact-head-focused.log`, `/private/tmp/tend-board-313-repair-exact-head-types.log`, `/private/tmp/tend-board-313-repair-exact-head-deps.log`. [Current-main replay proof](./current-main-replay.md) records the wider local tests, builds and visual capture; the literal BD-24 frozen-fixture criterion remains open pending Brian's decision.
+The original focused repair passed **298 pass, 27 future todos, 0 fail** across seven files. `bun run check-types`, `bun run check-deps`, and `git diff --check` passed. Captures: `/private/tmp/tend-board-313-repair-exact-head-focused.log`, `/private/tmp/tend-board-313-repair-exact-head-types.log`, `/private/tmp/tend-board-313-repair-exact-head-deps.log`. [Current-main replay proof](./current-main-replay.md) records the wider local tests, builds and visual capture. The accepted baseline test passes with **179 pass, 27 future todos, 0 fail** across the scorecard and generator test files.

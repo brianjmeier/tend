@@ -1,4 +1,11 @@
-# BD-24 baseline comparison for Brian
+# BD-24 baseline ruling and three-way comparison
+
+On 2026-09-25 Brian chose the **immediate pre-#313 helper output** for BD-24's
+generator criterion. The generator must reproduce all fourteen boards drawn by
+the helper implementation #313 replaces. The 2026-09-23 audit-frozen boards and
+the nine geometry differences below remain historical evidence; they are not
+relabeled as #313's causal baseline. The old literal frozen-fixture condition
+matched only five of fourteen because the helper changed before #313.
 
 ## What was compared
 
@@ -31,9 +38,20 @@ The frozen helper source at `615df5b32` used one graph-wide width, `max(160, tex
 
 The `615df5b32` source is still available from Git in a detached read-only checkout. Its original flowchart and revision tests ran here: **28 pass, 0 fail** (`/private/tmp/tend-board313-old-helper-tests.log`). The audit's original `gen.ts` is **not** committed at that revision. Re-running all fourteen through precisely that historical script would require reconstructing its driver against the old `examples/board-authoring` API. That can be done in an isolated checkout without modifying product code, but it would validate the archived helper rather than the pre-#313 code that this PR replaces.
 
-## Baseline choices
+## Choice made
 
-- **Keep the literal frozen 14/14 requirement:** requires a historical, version-pinned generator or reconstructed audit driver and a separate current generator. It gives a stronger provenance check for the 2026-09-23 audit, but a failure against the immediate pre-#313 helper is guaranteed by nine already-existing geometry differences. Maintaining that second historical path adds work without testing #313's causal before/after.
-- **Use the immediate pre-#313 generated output for the generator criterion:** one run reproduces 14/14 from the exact helper being replaced, so the before/after score measures #313. Keep the original frozen files and this nine-fixture difference table as separate audit evidence. This is the smaller maintenance path, but it explicitly relaxes the ticket's current wording and needs Brian's decision.
+- **Accepted generator criterion:** reproduce 14/14 fixtures from the helper implementation immediately before #313. The generator did so, and `tooling/board-scorecard.test.ts` holds all fourteen current fixtures to what `tend/kit` draws now.
+- **Separate historical audit:** the audit-frozen fixtures and `drawing-scorecard-before-layout.json` retain the older measurements. The nine pre-existing differences are recorded above; the generator is not claimed to recreate those older files.
 
-No acceptance wording has been changed in this branch.
+The fourteen generated JSON files were verified byte-for-byte against the first
+#313 commit, `90b476d74` (14/14). Their scores, computed with the current
+#313 scorer, are committed as
+`packages/boards/src/drawing-scorecard-immediate-pre-313.json` (SHA-256
+`1245a028a24b76d90be1825a9350c8a0ff2c0c7bad32f54f048ab4815b17668c`).
+The regression test uses these immediate-pre scores. It records ten worse
+cells: eight increased diagonal shares (BD-29), fixture 09's clashes 1→2
+(BD-28), and fixture 12's climbs 0→1 (BD-38). The historical frozen-score
+comparison identified eight cells; it missed the latter two because their
+pre-#313 scores had already improved after the audit. Fixture 12's diagonal
+share is 6→19 in the causal comparison, rather than 12→19 against the frozen
+audit.

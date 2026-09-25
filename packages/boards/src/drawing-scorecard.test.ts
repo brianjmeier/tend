@@ -527,15 +527,12 @@ describe("baseline", () => {
     expect(Object.fromEntries(scored)).toEqual(baseline)
   })
 
-  /* Re-recording the baseline absorbs a regression, so the one the
-     layered layout (BD-24, BD-25, BD-26) took is recorded against the
-     baseline from before it (fcc0a8b3's, frozen beside this file): a
-     layered layout centres a parent over its children and a join under its
-     parents, and the router draws a clear fan straight, so fans, joins and
-     loops come out diagonal until BD-29's elbow route. 01 was 0 only
-     because its two claims were misranked into one column. Every other
-     cell is no worse. A fixture that recovers leaves the record. */
-  const BEFORE_LAYOUT = JSON.parse(readFileSync(join(import.meta.dir, "drawing-scorecard-before-layout.json"), "utf8")) as Record<string, DrawingScore>
+  /* Re-recording the current baseline can absorb a regression. Compare
+     instead with the generator's output from the helpers immediately before
+     #313, scored by this scorer. The older audit-frozen scores remain in
+     drawing-scorecard-before-layout.json for historical reference, but their
+     nine pre-existing geometry differences are not #313 regressions. */
+  const BEFORE_LAYOUT = JSON.parse(readFileSync(join(import.meta.dir, "drawing-scorecard-immediate-pre-313.json"), "utf8")) as Record<string, DrawingScore>
   const WORSE_THAN_BEFORE_LAYOUT: Record<string, string> = {
     "01-guidance-sigterm-flowchart diagonalPct: 0 → 40": "BD-29",
     "03-flowchart-decision-loop diagonalPct: 14 → 29": "BD-29",
@@ -543,11 +540,17 @@ describe("baseline", () => {
     "05-architecture-td diagonalPct: 9 → 56": "BD-29",
     "06-comparison-options diagonalPct: 10 → 100": "BD-29",
     "09-fanout-join-td diagonalPct: 7 → 18": "BD-29",
-    "12-revised-flowchart diagonalPct: 12 → 19": "BD-29",
+    "09-fanout-join-td clashes: 1 → 2": "BD-28",
+    "12-revised-flowchart diagonalPct: 6 → 19": "BD-29",
+    "12-revised-flowchart climbs: 0 → 1": "BD-38",
     "14-two-diagrams diagonalPct: 25 → 50": "BD-29",
   }
 
-  test("measured from the baseline before the layered layout, only the recorded cells are worse, each a todo of its ticket", () => {
+  test("the immediate pre-#313 generated score baseline covers every fixture", () => {
+    expect(Object.keys(BEFORE_LAYOUT).sort()).toEqual(Object.keys(CORPUS).sort())
+  })
+
+  test("measured from the helpers immediately before #313, only the recorded cells are worse, each a todo of its ticket", () => {
     const worse: string[] = []
     for (const [name, was] of Object.entries(BEFORE_LAYOUT)) {
       const score = baseline[name]!
@@ -560,7 +563,9 @@ describe("baseline", () => {
     expect(worse).toEqual(Object.keys(WORSE_THAN_BEFORE_LAYOUT))
     for (const [cell, ticket] of Object.entries(WORSE_THAN_BEFORE_LAYOUT)) {
       const name = cell.split(" ")[0]!
-      expect({ cell, todo: TARGETS.diagonal!.todo[name] }).toEqual({ cell, todo: ticket })
+      const metric = cell.split(" ")[1]!.slice(0, -1)
+      const target = metric === "diagonalPct" ? TARGETS.diagonal : TARGETS[metric]
+      expect({ cell, todo: target?.todo[name] }).toEqual({ cell, todo: ticket })
     }
   })
 })
