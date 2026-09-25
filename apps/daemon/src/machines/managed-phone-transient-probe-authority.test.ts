@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { artifactManifestBytes, deriveArtifactGeneration } from "./artifact-generation"
 import { createManagedPhoneActivationIntent, machinePhoneCredentialAdmission } from "./managed-phone-activation-intent"
 import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
+import { mintSealKey } from "../phone/seal"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { authorizeManagedPhoneTransientProbe } from "./managed-phone-transient-probe"
 
@@ -50,6 +51,21 @@ test("a dedicated transient probe may read one exact candidate while ordinary/sy
     const authorized = await authorizeManagedPhoneTransientProbe(it.input)
     expect(authorized.credential.machineRouteId).toBe(it.endpoint.machineRouteId)
     expect(authorized.intent.artifactGeneration).toBe(it.intent.document.artifactGeneration)
+  } finally { await it.cleanup() }
+})
+
+test("an existing valid private seal is preserved beside exact public grants; a foreign or malformed seal is refused", async () => {
+  const it = await world()
+  try {
+    const seal = await mintSealKey(crypto.subtle)
+    const projection = JSON.parse(it.intent.document.projection)
+    await it.write("gateway.json", JSON.stringify({ ...projection, seal }) + "\n")
+    expect((await authorizeManagedPhoneTransientProbe(it.input)).intent.projection).toBe(it.intent.document.projection)
+    expect(await machinePhoneCredentialAdmission({ stateDirectory: it.service.daemon.stateDirectory })).toBe("inert")
+    await it.write("gateway.json", JSON.stringify({ ...projection, seal: { ...seal, privateJwk: { ...seal.privateJwk, x: "foreign" } } }) + "\n")
+    await expect(authorizeManagedPhoneTransientProbe(it.input)).rejects.toThrow(/phone-only probe/)
+    await it.write("gateway.json", JSON.stringify({ ...projection, home: { id: "z".repeat(26), secret: "e".repeat(64) }, seal }) + "\n")
+    await expect(authorizeManagedPhoneTransientProbe(it.input)).rejects.toThrow(/phone-only probe/)
   } finally { await it.cleanup() }
 })
 

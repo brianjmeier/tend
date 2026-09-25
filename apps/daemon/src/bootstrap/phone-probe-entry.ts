@@ -1,4 +1,8 @@
-/** Deliberately inert artifact slot for a future phone-only transient probe.
- * It is separately packaged and hashed so the full daemon bundle can never
- * be substituted. No machine phone route is enabled by this build. */
-throw new Error("The phone-only transient probe has not been implemented; the machine phone door remains off.")
+/** Dedicated, bounded phone-only entry. Never load daemon-sidecar: that owns
+ * context hosting, boot revival, sessions and the persistent unit's socket. */
+import { runPhoneOnlyProbeEntry } from "../machines/phone-only-probe"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+
+const runtime = createDaemonRuntime()
+try { await runPhoneOnlyProbeEntry(Bun.argv.slice(2), process.env, runtime) }
+finally { await runtime.dispose() }

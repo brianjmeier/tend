@@ -4,13 +4,16 @@
  * normal socket, and may revive sessions. A separately built phone-only
  * artifact must be pinned before this plan may be used. It has its own
  * control socket, no session children, no restart, and a systemd runtime cap.
- * No such artifact or daemon-sidecar probe admission ships yet; this module
- * does not enable a machine phone door by itself.
+ * The dedicated artifact is packaged separately. The activation adapter has
+ * not been wired to launch it; this module does not enable a machine phone
+ * door by itself.
  */
 
 import { createHash } from "node:crypto"
 import { lstat } from "node:fs/promises"
+import { isDeepStrictEqual } from "node:util"
 
+import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { deriveArtifactGenerationFromManifest } from "./artifact-generation"
 import { decodeMachineSealBinding, type MachineSealBinding } from "./machine-endpoint"
 import { encodeMachineEndpointCredential, readMachineEndpointCredential } from "./machine-endpoint-credential"
@@ -22,6 +25,7 @@ import {
 } from "./managed-phone-activation-intent"
 import type { RemoteUserServicePlan } from "./remote-user-service"
 import { readStableRegularFile } from "../state/stable-regular-file"
+import { decodeSealKey, sealFingerprint } from "../phone/seal"
 
 const DIGEST = /^[0-9a-f]{64}$/
 const TOKEN = /^[0-9a-f]{32}$/
@@ -83,6 +87,7 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
 }): Promise<Readonly<{
   intent: ReturnType<typeof decodeManagedPhoneActivationIntent>
   credential: Awaited<ReturnType<typeof readMachineEndpointCredential>>
+  sealFingerprint: string | undefined
 }>> => {
   const { service } = input
   if (input.stateDirectory !== service.daemon.stateDirectory ||
@@ -119,9 +124,32 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
     privateBytes(`${input.stateDirectory}/gateway.json`, 1_048_576),
     privateBytes(`${input.stateDirectory}/relay.url`, 4_096),
   ])
+  let gatewayValue: unknown
+  try { gatewayValue = JSON.parse(utf8(gateway)) } catch { throw refused() }
+  if (!isRecord(gatewayValue) ||
+      !(hasExactKeys(gatewayValue, ["enabled", "port", "devices", "grantRevision"]) ||
+        hasExactKeys(gatewayValue, ["enabled", "port", "devices", "grantRevision", "seal"]))) throw refused()
+  const { seal, ...publicFields } = gatewayValue
+  let projection: unknown
+  try { projection = JSON.parse(intent.projection) } catch { throw refused() }
+  if (!isDeepStrictEqual(publicFields, projection)) throw refused()
+  let existingSealFingerprint: string | undefined
+  if (seal === undefined) {
+    if (utf8(gateway) !== intent.projection) throw refused()
+  } else {
+    if (!isRecord(seal) || !hasExactKeys(seal, ["privateJwk", "publicJwk"])) throw refused()
+    const decoded = decodeSealKey(seal)
+    if (decoded === undefined ||
+        decoded.privateJwk.x !== decoded.publicJwk.x ||
+        decoded.privateJwk.y !== decoded.publicJwk.y) throw refused()
+    try {
+      await crypto.subtle.importKey("jwk", decoded.privateJwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+      existingSealFingerprint = await sealFingerprint(crypto.subtle, decoded.publicJwk)
+    } catch { throw refused() }
+  }
   if (deriveArtifactGenerationFromManifest(utf8(manifest)) !== intent.artifactGeneration ||
       sha256(probeArtifact) !== input.probeArtifactDigest ||
-      utf8(gateway) !== intent.projection || utf8(relay) !== intent.relay) throw refused()
+      utf8(relay) !== intent.relay) throw refused()
   let credential: Awaited<ReturnType<typeof readMachineEndpointCredential>>
   try { credential = await readMachineEndpointCredential({ stateDirectory: input.stateDirectory, expectedMachineId: input.machineId }) }
   catch { throw refused() }
@@ -130,7 +158,7 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
       sha256(canonicalCredential) !== intent.credentialDigest) throw refused()
   if (credential.installationId !== intent.installationId ||
       credential.machineRouteId !== intent.machineRouteId) throw refused()
-  return { intent, credential }
+  return { intent, credential, sealFingerprint: existingSealFingerprint }
 }
 
 /** A foreground `systemd-run` request stays open while the adapter probes
@@ -178,6 +206,7 @@ export const planManagedPhoneTransientProbe = (input: {
     "--machine-id", intent.document.machineId,
     "--activation-intent-path", intent.path,
     "--control-socket-path", controlSocketPath,
+    "--maximum-seconds", String(input.maximumSeconds),
   ]
   return { unit, argv, stopArgv: ["systemctl", "--user", "stop", unit], controlSocketPath,
     maximumSeconds: input.maximumSeconds, intent, artifact }

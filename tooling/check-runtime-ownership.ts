@@ -87,12 +87,17 @@ const PROCESS_HANDLERS = ["unhandledRejection", "uncaughtException"] as const
 
 const EFFECT_MODULES = new Set(["Effect", "Runtime", "ManagedRuntime", "Layer"])
 
-/** The daemon's one runtime and the two standalone maintenance runtimes. */
+/** The daemon's one runtime and explicit standalone process runtimes. */
 export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
   {
     file: "apps/daemon/src/bootstrap/daemon-sidecar.ts",
     allow: ["createDaemonRuntime"],
     reason: "Bootstrap creates and disposes the one daemon runtime (EFF-02; ADR 2026-09-05-daemon-effect-runtime).",
+  },
+  {
+    file: "apps/daemon/src/bootstrap/phone-probe-entry.ts",
+    allow: ["createDaemonRuntime"],
+    reason: "A separately packaged, bounded phone-only transient process owns one runtime and drains its sealed link, gateway and private control socket without starting daemon hosting or sessions.",
   },
   {
     file: "apps/daemon/src/machines/remote-maintenance-bootstrap-ssh.ts",
