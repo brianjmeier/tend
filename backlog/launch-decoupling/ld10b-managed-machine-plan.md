@@ -79,9 +79,13 @@ Brian chose a pending-per-machine revoke result. Home commits the revoke and
 advances its revision first; each enrolled machine remains visibly pending
 until its durable exact revision-and-digest acknowledgment removes the key.
 Reconnect catch-up clears that machine's pending result. No offline machine
-may be described as fully revoked. The current transport owns internal
-convergence only; pair/revoke product reporting and its enrolled-machine
-ledger are still to be wired and tested before a phone door opens.
+may be described as fully revoked. The home now commits revoke before
+scheduling active managed-machine sync, persists each exact revision+digest
+ACK in its capability ledger, and reports pending/confirmed per machine in
+Settings. Pair and rekey use the same sync; reconnect retries it. Older
+enrolled endpoints without a capability stay visibly pending. This is the
+product reporting seam, not a claim that an offline endpoint has applied the
+revocation. The live activation and signed Mac-off proof still gate a door.
 
 ## Pairing and tenant isolation ruling
 

@@ -100,8 +100,13 @@ RegionView, and it is not a signed mobile package run.
 Current tests cover the home desktop procedure guard, direct machine route
 404, relay machine-code refusal, route-audience proof, native catalog group,
 and scoped grant-token/durable-ACK behavior individually. A peer token,
-installation id, or machine id is refused by the machine grant owner. They do
-not prove the two-installation and integrated peer-machine scenarios above.
+installation id, or machine id is refused by the machine grant owner. The
+home now persists exact revision+digest ACKs and reports pending per machine,
+including previously enrolled endpoints with no managed capability. A stale
+or uncertain ACK cannot clear pending. The tests cover cross-home enrollment,
+foreign same-route origin separation, and the native/bridge malicious-view
+attack; they do not yet cover a full two-installation phone session/cookie
+exchange or the production React RegionView mount.
 The sealed home pairing route now requires a P-256 public key before it tests
 the code; direct HTTP LAN pairing retains legacy bearer compatibility. The
 QR code itself remains a short-lived bearer secret: possession of it can
