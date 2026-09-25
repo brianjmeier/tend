@@ -1385,13 +1385,12 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     ]
     const asks = asking("w-perm", "Assess Bun 1.4.2 Upgrade Risks", "Wants to run bun install --frozen-lockfile in the clone", { requestId: "r7", kind: "permission", options: verdicts })
     const a = answering()
-    const view = render(
-      <TipDelayContext.Provider value={0}>
-        <TendViewProvider runtime={runtime}>
-          <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
-        </TendViewProvider>
-      </TipDelayContext.Provider>,
-    )
+    const view = render(standKit(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([asks])} sessions={[asks]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+      { tipDelay: 0 },
+    ))
     const lead = rowOf(view, "Assess Bun 1.4.2 Upgrade Risks").querySelector("[data-hand-lead]") as HTMLElement
     const presses = within(lead).getAllByRole("button")
     expect(presses.map((press) => press.textContent)).toEqual(["Refuse", "Permit", "Permit this, an…"])
