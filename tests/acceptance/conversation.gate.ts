@@ -100,7 +100,15 @@ const declaredFake: Declared = {
   name: "fake agent",
   install: async (directory) => {
     const source = await readFile(FAKE_AGENT_MODULE, "utf8")
-    await writeFile(join(directory, "fake-agent.ts"), source.replace('from "./index"', 'from "tend"'))
+    /* The authored fixture needs the fake agent, not the request test kit in
+       the same source file. The latter imports private SDK modules that a
+       running context deliberately cannot resolve. */
+    const marker = "// The fake agent — the second program (SDK-03)."
+    const start = source.indexOf(marker)
+    if (start < 0) throw new Error("The fake agent source marker is missing.")
+    await writeFile(join(directory, "fake-agent.ts"), `import type { AgentProgram, ChildTransport, ConversationAnswer, ConversationEvent, ConversationItem, ConversationPart } from "tend"
+const speakably: (message: string) => never = (message) => { throw new Error(message) }
+${source.slice(start)}`)
   },
   imports: `import { fakeAgent } from "./fake-agent"\n`,
   agent: `fakeAgent({ executable: ${JSON.stringify(process.execPath)} })`,
