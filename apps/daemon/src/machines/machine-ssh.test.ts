@@ -578,6 +578,72 @@ describe("one supervised SSH master per machine", () => {
     }
   })
 
+  test("a lease abort during master startup cannot launch a late held remote process", async () => {
+    const checkStarted = Promise.withResolvers<void>()
+    const finishCheck = Promise.withResolvers<void>()
+    const masterExit = Promise.withResolvers<number>()
+    let remoteSpawns = 0
+    const transport: SshProcessRunner = {
+      run: async argv => {
+        if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        if (argv.includes("check")) { checkStarted.resolve(); await finishCheck.promise }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: argv => {
+        if (argv.includes("-M")) return { exited: masterExit.promise, kill: () => masterExit.resolve(0) }
+        remoteSpawns++
+        return { exited: Promise.resolve(0), releaseStdin: () => {}, kill: () => {} }
+      },
+    }
+    const { pool } = await fixturePool({ scope: poolScope, runner: transport })
+    const connection = await pool.connection("dev-brian")
+    const lease = new AbortController()
+    try {
+      const opening = connection.spawnRemote(["systemd-run", "--wait"], { signal: lease.signal })
+      await checkStarted.promise
+      lease.abort()
+      finishCheck.resolve()
+      await expect(opening).rejects.toThrow(/unreachable/)
+      expect(remoteSpawns).toBe(0)
+      await connection.ensureMaster()
+      expect(remoteSpawns).toBe(0)
+    } finally { finishCheck.resolve(); await pool.stop() }
+  })
+
+  test("a lease abort inside held-process spawn retires and joins that exact SSH child before refusing custody", async () => {
+    const masterExit = Promise.withResolvers<number>()
+    const remoteExit = Promise.withResolvers<number>()
+    const killStarted = Promise.withResolvers<void>()
+    const lease = new AbortController()
+    let remoteSpawns = 0, settled = false
+    const transport: SshProcessRunner = {
+      run: async argv => argv[1] === "-G"
+        ? { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: argv => {
+        if (argv.includes("-M")) return { exited: masterExit.promise, kill: () => masterExit.resolve(0) }
+        remoteSpawns++
+        lease.abort()
+        return { exited: remoteExit.promise, releaseStdin: () => {}, kill: () => killStarted.resolve() }
+      },
+    }
+    const { pool } = await fixturePool({ scope: poolScope, runner: transport, sleep: async () => {} })
+    const connection = await pool.connection("dev-brian")
+    try {
+      await connection.ensureMaster()
+      const opening = connection.spawnRemote(["systemd-run", "--wait"], { signal: lease.signal })
+        .finally(() => { settled = true })
+      const first = await Promise.race([
+        killStarted.promise.then(() => "retirement started"),
+        opening.then(() => "custody returned", () => "custody returned"),
+      ])
+      const settledBeforeExit = settled
+      remoteExit.resolve(0)
+      await expect(opening).rejects.toThrow(/unreachable/)
+      expect({ first, remoteSpawns, settledBeforeExit }).toEqual({ first: "retirement started", remoteSpawns: 1, settledBeforeExit: false })
+    } finally { remoteExit.resolve(0); await pool.stop() }
+  })
+
   test("owned SSH failed startup retirement stays latched before another master can start", async () => {
     const failure = new Error("master retirement has uncertain custody")
     let spawns = 0

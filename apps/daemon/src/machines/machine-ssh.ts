@@ -275,7 +275,7 @@ export type SshConnection = {
   /** A dedicated non-multiplexed channel whose held-open stdin is an EOF
    *  tether to local custody. Callers explicitly release the remote owner;
    *  exact remote retirement remains the partition fallback. */
-  spawnRemote(argv: readonly string[]): Promise<SshCustodyProcess>
+  spawnRemote(argv: readonly string[], options?: { readonly signal?: AbortSignal }): Promise<SshCustodyProcess>
   forward(localSocketPath: string, remoteSocketPath: string, options?: { readonly signal?: AbortSignal }): Promise<void>
   wrapAttach(
     command: import("../../../../packages/tend/src/index").AttachCommand,
@@ -1068,18 +1068,24 @@ export const createSshConnectionPool = (options: {
         }
         return result
       },
-      spawnRemote: async (argv) => {
-        if (closed) throw machineUnavailable(id)
-        await connection.ensureMaster()
+      spawnRemote: async (argv, spawnOptions) => {
+        const signal = spawnOptions?.signal
+        if (closed || signal?.aborted) throw machineUnavailable(id)
+        await connection.ensureMaster(signal)
         if (
           closed ||
+          signal?.aborted ||
           masterExitObservationFailed ||
           remoteProcessExitObservationFailed
         ) {
           throw machineUnavailable(id)
         }
-        const spawned = await ownProcess(false, () => options.runner.spawn(
-          [
+        const spawned = await ownProcess(false, () => {
+          /* The owner may schedule acquisition after the caller's abort.
+           * Refuse at the synchronous spawn edge, before systemd-run can
+           * outlive the grant lease that authorized it. */
+          if (closed || signal?.aborted) throw machineUnavailable(id)
+          return options.runner.spawn([
             "ssh",
             ...livenessOptions,
             "-o",
@@ -1091,13 +1097,22 @@ export const createSshConnectionPool = (options: {
             "--",
             host,
             remoteCommand(argv),
-          ],
-          { holdStdinOpen: true },
-        ))
+          ], { holdStdinOpen: true })
+        })
+        if (signal?.aborted) {
+          /* A synchronous runner may abort reentrantly after creating the
+           * child. Join that exact child before the lease may release. */
+          await retireOwnedProcess(spawned)
+          throw machineUnavailable(id)
+        }
         const releaseStdin = (
           spawned as SshProcess & { readonly releaseStdin?: unknown }
         ).releaseStdin
         if (typeof releaseStdin !== "function") {
+          await retireOwnedProcess(spawned)
+          throw machineUnavailable(id)
+        }
+        if (signal?.aborted) {
           await retireOwnedProcess(spawned)
           throw machineUnavailable(id)
         }
