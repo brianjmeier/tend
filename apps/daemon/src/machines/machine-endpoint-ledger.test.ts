@@ -223,6 +223,7 @@ test("a pending phone activation hides a saved pin across restart until the exac
     expect(restarted.entries()[0]?.phoneActivationPending).toBe(true)
     const next = { ...old, fingerprint: "b".repeat(32), daemonInstanceId: "d-2" }
     await restarted.confirmBinding(next)
+    await expect(restarted.clearPhoneActivationPendingWithoutPin(MACHINE_A)).rejects.toThrow("machine endpoint ledger")
     expect(restarted.entries()[0]).toMatchObject({ phoneActivationPending: true, fingerprint: next.fingerprint })
     await expect(restarted.confirmPhoneActivationReady(old)).rejects.toThrow("machine endpoint ledger")
     await expect(restarted.confirmPhoneActivationReady({ ...next, machineRouteId: ROUTE_B })).rejects.toThrow("machine endpoint ledger")
@@ -249,6 +250,12 @@ test("first phone activation durably fences an enrolled route before it has a pi
     await expect(reopened.confirmPhoneActivationReady({ version: 1, machineId: MACHINE_A,
       installationId: INSTALLATION_ID, machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" }))
       .rejects.toThrow("machine endpoint ledger")
+    expect(await reopened.clearPhoneActivationPendingWithoutPin(MACHINE_A)).not.toHaveProperty("phoneActivationPending")
+    const retreated = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    expect(retreated.entries()[0]).toMatchObject({ enrolled: true, machineRouteId: ROUTE_A })
+    expect(retreated.entries()[0]).not.toHaveProperty("phoneActivationPending")
+    expect(retreated.entries()[0]).not.toHaveProperty("fingerprint")
+    await expect(retreated.clearPhoneActivationPendingWithoutPin(MACHINE_A)).rejects.toThrow("machine endpoint ledger")
   } finally { await rm(stateDirectory, { recursive: true, force: true }) }
 })
 

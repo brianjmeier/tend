@@ -51,6 +51,9 @@ export type MachineEndpointLedger = {
   confirmBinding(binding: MachineSealBinding): Promise<MachineEndpointIntent>
   markPhoneActivationPending(machineId: string): Promise<MachineEndpointIntent>
   confirmPhoneActivationReady(binding: MachineSealBinding): Promise<MachineEndpointIntent>
+  /** Only the exact inert SSH retreat may call this after proving no marker,
+   *  phone files or pin. It cannot erase a verified or unpublished pin. */
+  clearPhoneActivationPendingWithoutPin(machineId: string): Promise<MachineEndpointIntent>
 }
 
 const refused = (): Error =>
@@ -367,6 +370,15 @@ export const openMachineEndpointLedger = async (options: {
       const { phoneActivationPending: _pending, ...ready } = existing
       await persist({ ...document, machines: document.machines.map(candidate => candidate.machineId === ready.machineId ? ready : candidate) })
       return cloneIntent(ready)
+    }),
+    clearPhoneActivationPendingWithoutPin: machineId => serialize(async () => {
+      assertUsable()
+      const existing = document.machines.find(candidate => candidate.machineId === machineId)
+      if (existing === undefined || !existing.enrolled || existing.phoneActivationPending !== true ||
+          existing.fingerprint !== undefined || !isRemoteMachineId(machineId)) throw refused()
+      const { phoneActivationPending: _pending, ...retreated } = existing
+      await persist({ ...document, machines: document.machines.map(candidate => candidate.machineId === machineId ? retreated : candidate) })
+      return cloneIntent(retreated)
     }),
   }
 }
