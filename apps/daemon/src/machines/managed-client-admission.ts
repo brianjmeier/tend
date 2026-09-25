@@ -59,6 +59,7 @@ export const createManagedClientAdmission = (input: {
       readSnapshots: (handlers) => tracked(handle, "read", signal => raw.readSnapshots({ ...handlers, signal,
         onOpen: identity => { if (handle.active) handlers.onOpen(identity) },
         onSnapshot: snapshot => handle.active ? handlers.onSnapshot(snapshot) : undefined,
+        onClosed: () => { if (handle.active) handlers.onClosed() },
       }), handlers.signal),
       openConversationStream: (sessionId, parent) => {
         assertOpen(handle)

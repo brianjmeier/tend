@@ -117,12 +117,13 @@ test("fence joins a queued snapshot reader and a conversation header acquisition
   const snapshotStarted = Promise.withResolvers<void>()
   const streamStarted = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  let snapshotAborted = false, streamOwnerClosed = false
+  let snapshotAborted = false, streamOwnerClosed = false, lateClosed = 0
   const raw = client({
     readSnapshots: async handlers => {
       snapshotStarted.resolve()
       await release.promise
       snapshotAborted = handlers.signal?.aborted === true
+      handlers.onClosed()
     },
     openConversationStream: async (_session, scope) => {
       scope.own(() => { streamOwnerClosed = true })
@@ -133,7 +134,7 @@ test("fence joins a queued snapshot reader and a conversation header acquisition
   })
   try {
     const issued = admission.issue(raw)
-    const snapshots = issued.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} })
+    const snapshots = issued.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => { lateClosed++ } })
     const stream = issued.openConversationStream("session", runtime.scope("services"))
     await Promise.all([snapshotStarted.promise, streamStarted.promise])
     let fenced = false
@@ -145,6 +146,7 @@ test("fence joins a queued snapshot reader and a conversation header acquisition
     await Promise.all([snapshots.catch(() => undefined), stream.catch(() => undefined)])
     const token = await fencing
     expect(snapshotAborted).toBe(true)
+    expect(lateClosed).toBe(0)
     expect(streamOwnerClosed).toBe(true)
     admission.release(token)
   } finally { release.resolve(); await runtime.dispose() }
