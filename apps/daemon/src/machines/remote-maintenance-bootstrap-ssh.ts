@@ -331,66 +331,7 @@ export const machinePhoneProjection = (
 export const publishMachineGatewayCommand = (input: {
   readonly runtimePath: string; readonly path: string; readonly ownerUid: string; readonly contents: string
 }): Readonly<{ argv: readonly string[]; stdin: string }> => ({
-  argv: [input.runtimePath, "--eval", String.raw`
-const { lstat, open, rename, unlink } = await import("node:fs/promises");
-const { dirname } = await import("node:path");
-const [path, uidText] = process.argv.slice(-2); const uid = Number(uidText);
-const refuse = () => { throw new Error("The remote gateway projection was refused.") };
-const exact = (x, keys) => x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).length === keys.length && keys.every(k => Object.hasOwn(x,k));
-const same = (a,b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
-const privateFile = s => s.isFile() && !s.isSymbolicLink() && s.uid === uid && (s.mode & 511) === 384 && s.nlink === 1 && s.size <= 1048576;
-const parent = dirname(path), directory = await lstat(parent);
-if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== uid || (directory.mode & 511) !== 448) refuse();
-const reader = Bun.stdin.stream().getReader(); let size=0; const chunks=[];
-for (;;) { const {value,done}=await reader.read(); if(done) break; size+=value.length; if(size>1048576) refuse(); chunks.push(value); }
-const projection = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-if (!exact(projection,["enabled","port","devices","grantRevision"]) || projection.enabled !== true || !Number.isInteger(projection.port) || !Array.isArray(projection.devices) || !Number.isSafeInteger(projection.grantRevision) || projection.grantRevision < 0) refuse();
-let before; try { before = await lstat(path) } catch(e) { if(e.code !== "ENOENT") throw e }
-let seal;
-if (before !== undefined) {
-  if (!privateFile(before)) refuse();
-  const handle = await open(path,"r"); let raw;
-  try {
-    if (!same(before,await handle.stat())) refuse();
-    const buffer=Buffer.alloc(1048577); let length=0;
-    for (;;) { const {bytesRead}=await handle.read(buffer,length,buffer.length-length,length); if(bytesRead===0) break; length+=bytesRead; if(length>1048576) refuse(); }
-    raw=buffer.subarray(0,length);
-    if (!same(before,await handle.stat())) refuse();
-  } finally { await handle.close() }
-  const current=JSON.parse(raw.toString("utf8"));
-  if (!current || typeof current!=="object" || Array.isArray(current) || typeof current.enabled !== "boolean" || !Number.isInteger(current.port) || !Array.isArray(current.devices) || Object.keys(current).some(k => !["enabled","port","devices","seal","grantRevision"].includes(k))) refuse();
-  const oldRevision=current.grantRevision??0;
-  if (!Number.isSafeInteger(oldRevision) || oldRevision<0 || oldRevision>projection.grantRevision) refuse();
-  const grants=devices=>JSON.stringify(devices.map(device=>({id:device.id,credential:device.credential})));
-  if (oldRevision===projection.grantRevision && grants(current.devices)!==grants(projection.devices)) refuse();
-  seal=current.seal;
-  if (seal !== undefined) {
-    if (!exact(seal,["privateJwk","publicJwk"]) || "d" in seal.publicJwk || seal.privateJwk.x !== seal.publicJwk.x || seal.privateJwk.y !== seal.publicJwk.y) refuse();
-    await crypto.subtle.importKey("jwk",seal.privateJwk,{name:"ECDH",namedCurve:"P-256"},false,["deriveBits"]);
-    await crypto.subtle.importKey("jwk",seal.publicJwk,{name:"ECDH",namedCurve:"P-256"},false,[]);
-  }
-}
-const next=JSON.stringify({...projection,...(seal===undefined?{}:{seal})})+"\n";
-if(Buffer.byteLength(next)>1048576) refuse();
-const stage=path+".incoming-"+crypto.randomUUID();
-const handle=await open(stage,"wx",384); const staged=await handle.stat();
-try {
-  try { await handle.writeFile(next); await handle.sync() } finally { await handle.close() }
-  const stageNow=await lstat(stage); if(stageNow.dev!==staged.dev || stageNow.ino!==staged.ino || !privateFile(stageNow)) refuse();
-  const now=await lstat(parent); if(now.dev!==directory.dev || now.ino!==directory.ino) refuse();
-  if(before !== undefined) { if(!same(before,await lstat(path))) refuse() }
-  else { try { await lstat(path); refuse() } catch(e) { if(e.code!=="ENOENT") throw e } }
-  await rename(stage,path);
-  const dir=await open(parent,"r"); try { await dir.sync() } finally { await dir.close() }
-} finally {
-  let remaining; try { remaining=await lstat(stage) } catch(e) { if(e.code!=="ENOENT") throw e }
-  if(remaining!==undefined) {
-    if(remaining.dev!==staged.dev || remaining.ino!==staged.ino) refuse();
-    await unlink(stage);
-  }
-}
-process.stdout.write("tend-machine-gateway-published\n");
-`, input.path, input.ownerUid],
+  argv: [input.runtimePath, "--managed-phone-maintenance-v1", "gateway-publish", input.path, input.ownerUid],
   stdin: input.contents,
 })
 

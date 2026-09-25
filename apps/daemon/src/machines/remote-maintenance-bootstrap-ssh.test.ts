@@ -124,7 +124,8 @@ test("a successful sealed proof cannot return after the lease aborts during line
 
 const publish = async (root: string, contents: object) => {
   const command = publishMachineGatewayCommand({ runtimePath: process.execPath, path: join(root, "gateway.json"), ownerUid: String(process.getuid!()), contents: JSON.stringify(contents) })
-  const child = Bun.spawn([...command.argv], { stdin: new Blob([command.stdin]), stdout: "pipe", stderr: "pipe" })
+  const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
+  const child = Bun.spawn([process.execPath, sourceLauncher, ...command.argv.slice(1)], { stdin: new Blob([command.stdin]), stdout: "pipe", stderr: "pipe" })
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
   return { code, stdout, stderr }
 }

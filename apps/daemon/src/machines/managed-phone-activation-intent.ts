@@ -194,49 +194,6 @@ export const managedPhoneActivationIntentCommand = (input: {
     !UID.test(input.ownerUid) || input.intent.document.ownerUid !== input.ownerUid ||
     !DIGEST.test(input.intent.digest) || input.intent.bytes !== Buffer.byteLength(input.intent.text) ||
     sha256(input.intent.text) !== input.intent.digest || input.intent.bytes > MAXIMUM_BYTES) throw refused()
-  return [input.runtimePath, "--eval", String.raw`
-const { createHash } = await import("node:crypto");
-const { lstat, open, unlink } = await import("node:fs/promises");
-const { dirname } = await import("node:path");
-const [action, root, path, uidText, digest, bytesText] = process.argv.slice(-6);
-const refuse = () => { throw new Error("The managed machine phone activation intent is invalid or pending recovery.") };
-if (!["read", "observe", "clear"].includes(action) || path !== root + "/managed-phone-activation-v1.intent" ||
-    !/^(0|[1-9][0-9]{0,9})$/.test(uidText) || !/^[0-9a-f]{64}$/.test(digest) ||
-    !/^(0|[1-9][0-9]*)$/.test(bytesText) || dirname(path) !== root) refuse();
-const uid = Number(uidText), bytes = Number(bytesText);
-const directory = await lstat(root);
-if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== uid || (directory.mode & 511) !== 448) refuse();
-let stat;
-try { stat = await lstat(path) } catch (error) {
-  if (error.code !== "ENOENT") throw error;
-  if (action === "read") { process.stdout.write("missing-v1\n"); process.exit(0) }
-  if (action === "clear") { process.stdout.write("cleared-v1\n"); process.exit(0) }
-  refuse();
-}
-if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== uid || (stat.mode & 511) !== 384 ||
-    stat.nlink !== 1 || stat.size > ${MAXIMUM_BYTES}) refuse();
-const handle = await open(path, "r"); let source;
-try {
-  const opened = await handle.stat();
-  if (opened.dev !== stat.dev || opened.ino !== stat.ino || opened.size !== stat.size ||
-      opened.mtimeMs !== stat.mtimeMs || opened.ctimeMs !== stat.ctimeMs) refuse();
-  source = await handle.readFile();
-  const after = await handle.stat();
-  if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || after.ctimeMs !== stat.ctimeMs) refuse();
-} finally { await handle.close() }
-if (action === "read") process.stdout.write(source);
-else {
-  if (source.byteLength !== bytes || createHash("sha256").update(source).digest("hex") !== digest) refuse();
-  if (action === "observe") process.stdout.write("present-v1\n");
-  else {
-    const now = await lstat(path);
-    if (now.dev !== stat.dev || now.ino !== stat.ino || now.size !== stat.size ||
-        now.mtimeMs !== stat.mtimeMs || now.ctimeMs !== stat.ctimeMs) refuse();
-    await unlink(path);
-    const rootHandle = await open(root, "r");
-    try { await rootHandle.sync() } finally { await rootHandle.close() }
-    process.stdout.write("cleared-v1\n");
-  }
-}
-`, input.action, installationRootOf(input.stateDirectory), input.intent.path, input.ownerUid, input.intent.digest, String(input.intent.bytes)]
+  return [input.runtimePath, "--managed-phone-maintenance-v1", "activation-intent", input.action,
+    installationRootOf(input.stateDirectory), input.intent.path, input.ownerUid, input.intent.digest, String(input.intent.bytes)]
 }

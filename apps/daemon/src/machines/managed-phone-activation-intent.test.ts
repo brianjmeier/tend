@@ -28,6 +28,7 @@ const gateway = {
   } }],
 }
 const ownerUid = String(process.getuid!())
+const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 
 const world = async () => {
   const base = await mkdtemp("/tmp/tend-phone-intent-")
@@ -44,7 +45,7 @@ const world = async () => {
 }
 
 const run = async (argv: readonly string[]) => {
-  const child = Bun.spawn([...argv], { stdout: "pipe", stderr: "pipe" })
+  const child = Bun.spawn([process.execPath, sourceLauncher, ...argv.slice(1)], { stdout: "pipe", stderr: "pipe" })
   const [exitCode, stdout, stderr] = await Promise.all([
     child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
   ])

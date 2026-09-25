@@ -19,6 +19,7 @@ const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
 const activeIdentity = { runtimeDigest: "c".repeat(64), runtimeBytes: 100,
   bundleDigest: "d".repeat(64), bundleBytes: 200 }
+const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 
 const world = async (failure?: "drain" | "inert") => {
   const localStateDirectory = await mkdtemp("/tmp/tend-phone-recovery-home-")
@@ -186,7 +187,7 @@ else exit 72; fi
       "--machine-id", machineId, "--activation-intent-path", intent.path,
       "--control-socket-path", `${input.service.daemon.runtimeDirectory}/phone-probe-${token}.sock`,
       "--maximum-seconds", "45"].join(" ")
-    const run = (execArgs: string) => Bun.spawn([process.execPath, ...command.slice(1)], { stdout: "pipe", stderr: "pipe", env: {
+    const run = (execArgs: string) => Bun.spawn([process.execPath, sourceLauncher, ...command.slice(1)], { stdout: "pipe", stderr: "pipe", env: {
       ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}`, OWNED: owned, FOREIGN: foreign,
       STOP_LOG: stopLog, STATE: state, RUNTIME: executable, EXEC_ARGS: execArgs,
       INTENT_DIGEST: intent.digest, ARTIFACT_DIGEST: "e".repeat(64),
@@ -215,7 +216,7 @@ test("remote marker read distinguishes missing from exact private bytes and refu
     await mkdir(service.daemon.stateDirectory, { recursive: true, mode: 0o700 })
     await mkdir(service.daemon.active.directory, { recursive: true, mode: 0o700 })
     await chmod(service.daemon.root, 0o700)
-    await writeFile(service.daemon.active.runtimePath, `#!/bin/sh\nexec '${process.execPath}' "$@"\n`, { mode: 0o700 })
+    await writeFile(service.daemon.active.runtimePath, `#!/bin/sh\nexec '${process.execPath}' '${sourceLauncher}' "$@"\n`, { mode: 0o700 })
     await writeFile(marker, "malformed but exact private bytes\n", { mode: 0o600 })
     expect(await run()).toMatchObject({ code: 0, stdout: "present-v1\nmalformed but exact private bytes\n" })
     await rm(marker)

@@ -4,6 +4,7 @@ import { join } from "node:path"
 
 import { managedPhoneFilesCommand } from "./managed-phone-files"
 import { mintSealKey } from "../phone/seal"
+const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 
 const run = async (root: string, action: "prepare" | "restore", gateway: string, relay: string, credential: string) => {
   const { argv, stdin } = managedPhoneFilesCommand({
@@ -15,7 +16,7 @@ const run = async (root: string, action: "prepare" | "restore", gateway: string,
     relay,
     credential,
   })
-  const child = Bun.spawn([...argv], { stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" })
+  const child = Bun.spawn([process.execPath, sourceLauncher, ...argv.slice(1)], { stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" })
   const [exitCode, stdout, stderr] = await Promise.all([
     child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
   ])
