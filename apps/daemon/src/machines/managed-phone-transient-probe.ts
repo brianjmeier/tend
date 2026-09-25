@@ -4,9 +4,9 @@
  * normal socket, and may revive sessions. A separately built phone-only
  * artifact must be pinned before this plan may be used. It has its own
  * control socket, no session children, no restart, and a systemd runtime cap.
- * The dedicated artifact is packaged separately. The activation adapter has
- * not been wired to launch it; this module does not enable a machine phone
- * door by itself.
+ * The dedicated artifact is packaged separately. The activation adapter uses
+ * this plan behind the home grant lease; ordinary deployment does not call
+ * that adapter automatically, so this module opens no door by itself.
  */
 
 import { createHash } from "node:crypto"

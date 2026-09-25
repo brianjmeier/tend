@@ -1,33 +1,50 @@
-import { createHash } from "node:crypto"
-import { chmod, mkdtemp, rm, symlink, unlink, writeFile, mkdir } from "node:fs/promises"
-import { join } from "node:path"
 import { expect, test } from "bun:test"
 
-import { phoneProbeArtifactProofCommand } from "./managed-phone-activation-ssh-commands"
+import { inertPersistentBindingProofCommand, phoneProbeArtifactProofCommand,
+  publishedPhoneFilesProofCommand,
+  transientPhoneBindingReadCommand } from "./managed-phone-activation-ssh-commands"
 
-const run = async (argv: readonly string[]) => {
-  const child = Bun.spawn([...argv], { stdout: "pipe", stderr: "pipe" })
-  const [exitCode, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()])
-  return { exitCode, stdout }
-}
+const runtimePath = "/home/brian/tend/active/runtime"
+const request = { version: 1 as const, machineId: "brian@dev.internal",
+  installationId: "a".repeat(26), machineRouteId: "b".repeat(26) }
+const mode = "--managed-phone-maintenance-v1"
 
-test("only the descriptor-pinned private phone-only artifact in the exact active generation proves", async () => {
-  const root = await mkdtemp("/tmp/tend-phone-artifact-proof-")
-  const active = join(root, "active")
-  const path = join(active, "phone-probe.mjs")
-  const bytes = new TextEncoder().encode("export const phoneOnly = true\n")
-  const digest = createHash("sha256").update(bytes).digest("hex")
-  try {
-    await chmod(root, 0o700)
-    await mkdir(active, { mode: 0o700 })
-    await writeFile(path, bytes, { mode: 0o600 })
-    const command = () => phoneProbeArtifactProofCommand({ runtimePath: process.execPath,
-      activeDirectory: active, ownerUid: String(process.getuid!()), digest, bytes: bytes.byteLength })
-    expect(await run(command())).toEqual({ exitCode: 0, stdout: "tend-phone-probe-artifact-v1\n" })
-    await writeFile(path, "different bytes\n", { mode: 0o600 })
-    expect((await run(command())).exitCode).not.toBe(0)
-    await unlink(path)
-    await symlink(join(root, "foreign.mjs"), path)
-    expect((await run(command())).exitCode).not.toBe(0)
-  } finally { await rm(root, { recursive: true, force: true }) }
+test("artifact proof names only the fixed compiled operation and pinned bytes", () => {
+  const input = { runtimePath, activeDirectory: "/home/brian/tend/active",
+    ownerUid: "1000", digest: "c".repeat(64), bytes: 27 }
+  expect(phoneProbeArtifactProofCommand(input)).toEqual([
+    runtimePath, mode, "probe-artifact", input.activeDirectory, "1000", input.digest, "27",
+  ])
+  expect(() => phoneProbeArtifactProofCommand({ ...input, digest: "d".repeat(63) })).toThrow(/refused/)
+  expect(() => phoneProbeArtifactProofCommand({ ...input, activeDirectory: "/home/brian/other" })).toThrow(/refused/)
+})
+
+test("binding operations carry a validated exact request, never executable source", () => {
+  const controlSocketPath = "/tmp/tend-daemon-1000/phone-probe-" + "e".repeat(32) + ".sock"
+  expect(transientPhoneBindingReadCommand({ runtimePath, runtimeDirectory: "/tmp/tend-daemon-1000",
+    controlSocketPath, request })).toEqual([
+    runtimePath, mode, "transient-binding", controlSocketPath, JSON.stringify(request),
+  ])
+  expect(() => transientPhoneBindingReadCommand({ runtimePath, runtimeDirectory: "/tmp/tend-daemon-1000",
+    controlSocketPath: "/tmp/tend-daemon-1000/tend.sock", request })).toThrow(/refused/)
+  expect(inertPersistentBindingProofCommand({ runtimePath,
+    socketPath: "/tmp/tend-daemon-1000/tend.sock", request })).toEqual([
+    runtimePath, mode, "inert-binding", "/tmp/tend-daemon-1000/tend.sock", JSON.stringify(request),
+  ])
+  expect(() => inertPersistentBindingProofCommand({ runtimePath,
+    socketPath: "/tmp/tend-daemon-1000/tend.sock", request: { ...request, machineId: "" } })).toThrow(/refused/)
+})
+
+test("standing phone-file proof carries only exact expectations through bounded stdin", () => {
+  const input = { runtimePath, stateDirectory: "/home/brian/tend/state",
+    ownerUid: "1000", fingerprint: "f".repeat(32), gateway: "{\"enabled\":true}\n",
+    relay: "wss://relay.example/\n", credential: "{\"version\":1}\n" }
+  const command = publishedPhoneFilesProofCommand(input)
+  expect(command.argv).toEqual([
+    runtimePath, mode, "phone-files-prove", input.stateDirectory, input.ownerUid, input.fingerprint,
+  ])
+  expect(JSON.parse(command.stdin)).toEqual({ gateway: input.gateway, relay: input.relay,
+    credential: input.credential })
+  expect(() => publishedPhoneFilesProofCommand({ ...input, fingerprint: "a".repeat(31) })).toThrow(/refused/)
+  expect(() => publishedPhoneFilesProofCommand({ ...input, stateDirectory: "/home/brian/tend/state/../other" })).toThrow(/refused/)
 })

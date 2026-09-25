@@ -1,0 +1,143 @@
+import { expect, test } from "bun:test"
+
+import { deriveArtifactGeneration, type LinuxArtifactDescriptor } from "./artifact-generation"
+import { createManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
+import { planManagedPhoneTransientProbe } from "./managed-phone-transient-probe"
+import { runManagedPhoneTransientOverSsh } from "./managed-phone-transient-ssh"
+import { createRemoteUserServicePlan } from "./remote-user-service"
+import type { SshConnection, SshCustodyProcess } from "./machine-ssh"
+
+const machineId = "brian@dev.internal"
+const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
+const artifact = { path: `${service.daemon.active.directory}/phone-probe.mjs`, digest: "d".repeat(64), bytes: 100 }
+const runtimeDigest = "c".repeat(64), daemonDigest = "e".repeat(64)
+const generation = deriveArtifactGeneration(runtimeDigest, daemonDigest)
+const descriptor: LinuxArtifactDescriptor = { version: 1, runtimeArchive: { sha256: "f".repeat(64), bytes: 100 },
+  runtime: { sha256: runtimeDigest, bytes: 100 }, daemonBundle: { sha256: daemonDigest, bytes: 100 },
+  phoneProbeBundle: { sha256: artifact.digest, bytes: artifact.bytes } }
+const intent = createManagedPhoneActivationIntent({ installationRoot: service.daemon.root,
+  stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
+  endpoint: { machineId, installationId: "a".repeat(26), machineRouteId: "b".repeat(26),
+    generation: 0, secret: "f".repeat(64), enrolled: true },
+  artifactGeneration: generation, gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
+  relayUrl: "wss://relay.example/hosts" })
+const plan = planManagedPhoneTransientProbe({ service, machineId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 })
+const binding = { version: 1 as const, machineId, installationId: intent.document.installationId,
+  machineRouteId: intent.document.machineRouteId, fingerprint: "f".repeat(32), daemonInstanceId: "inert-daemon" }
+
+const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; signal?: AbortSignal } = {}) => {
+  const calls: string[] = []
+  const exited = Promise.withResolvers<number>()
+  let active = false, joined = false
+  const child: SshCustodyProcess = { exited: exited.promise.then(code => { calls.push("held SSH joined"); joined = true; return code }), releaseStdin: () => { calls.push("release stdin") },
+    kill: () => { calls.push("kill held SSH"); exited.resolve(0) } }
+  const connection = { id: machineId,
+    spawnRemote: async (argv: readonly string[], input?: { signal?: AbortSignal }) => {
+      calls.push("spawn transient")
+      expect(argv).toEqual(plan.argv)
+      expect(input?.signal).toBe(options.signal)
+      active = true
+      if (options.lostLaunch) throw new Error("launch answer lost")
+      return child
+    },
+    runRemote: async (argv: readonly string[]) => {
+      if (argv.includes("observe")) { calls.push("observe marker"); return { exitCode: 0, stdout: "present-v1\n", stderr: "" } }
+      if (argv[0] === "systemctl" && argv.includes("stop")) {
+        expect(argv).toEqual(plan.stopArgv)
+        calls.push("stop exact transient")
+        if (options.collectedOnExit && !active) return { exitCode: 5, stdout: "", stderr: "unit not found" }
+        active = false
+        exited.resolve(0)
+        return { exitCode: 0, stdout: "", stderr: "" }
+      }
+      if (argv[0] === "systemctl" && argv.includes("is-active")) {
+        calls.push(active ? "transient active" : "transient inactive")
+        return { exitCode: active ? 0 : options.collectedOnExit ? 4 : 3,
+          stdout: active ? "active\n" : options.collectedOnExit ? "unknown\n" : "inactive\n", stderr: "" }
+      }
+      if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "probe-artifact") {
+        calls.push("artifact exact")
+        return { exitCode: 0, stdout: "tend-phone-probe-artifact-v1\n", stderr: "" }
+      }
+      throw new Error(`unexpected command: ${argv.join(" ")}`)
+    },
+  } as unknown as SshConnection
+  return { connection, calls, state: () => ({ active, joined }), finishHeld: () => {
+    if (options.collectedOnExit) active = false
+    exited.resolve(0)
+  } }
+}
+
+test("one held systemd-run probe proves an exact route, stops only its scoped unit and joins before returning", async () => {
+  const lease = new AbortController()
+  const world = fixture({ signal: lease.signal })
+  const result = await runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    signal: lease.signal, provePersistentInert: async () => { world.calls.push("persistent inert") },
+    operations: { readBinding: async () => { world.calls.push("read private binding"); return binding },
+      probeEndpoint: async () => { world.calls.push("sealed route") } },
+  })
+  expect(result).toEqual(binding)
+  expect(world.calls).toEqual(["persistent inert", "artifact exact", "observe marker", "spawn transient",
+    "transient active", "read private binding", "sealed route", "stop exact transient", "held SSH joined", "transient inactive"])
+  expect(world.state()).toEqual({ active: false, joined: true })
+})
+
+test("a lost held-spawn answer still stops only its exact scoped unit and leaves no binding", async () => {
+  const lease = new AbortController()
+  const world = fixture({ lostLaunch: true, signal: lease.signal })
+  await expect(runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    signal: lease.signal, provePersistentInert: async () => {},
+    operations: { readBinding: async () => binding, probeEndpoint: async () => {} },
+  })).rejects.toThrow("launch answer lost")
+  expect(world.calls).toContain("stop exact transient")
+  expect(world.calls).not.toContain("sealed route")
+  expect(world.state().active).toBe(false)
+})
+
+test("lease abort during sealed proof joins the held SSH child before failure returns", async () => {
+  const lease = new AbortController()
+  const world = fixture({ signal: lease.signal })
+  const probing = Promise.withResolvers<void>()
+  const proof = runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    signal: lease.signal, provePersistentInert: async () => {},
+    operations: { readBinding: async () => binding,
+      probeEndpoint: async ({ signal }) => { probing.resolve(); await new Promise<void>((_, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("sealed proof cancelled")), { once: true })
+      }) } },
+  })
+  await probing.promise
+  lease.abort()
+  await expect(proof).rejects.toThrow(/cancelled/)
+  expect(world.calls.slice(-3)).toEqual(["stop exact transient", "held SSH joined", "transient inactive"])
+  expect(world.state()).toEqual({ active: false, joined: true })
+})
+
+test("a held systemd-run process that exits during sealed proof cannot yield a pin", async () => {
+  const lease = new AbortController()
+  const world = fixture({ signal: lease.signal })
+  await expect(runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    signal: lease.signal, provePersistentInert: async () => {},
+    operations: { readBinding: async () => { world.finishHeld(); return binding },
+      probeEndpoint: async () => { world.calls.push("sealed route should not run") } },
+  })).rejects.toThrow(/transient/)
+  expect(world.calls).toContain("stop exact transient")
+  expect(world.state()).toEqual({ active: false, joined: true })
+})
+
+test("a collected transient that exits before stop is proved absent and its held SSH is joined", async () => {
+  const lease = new AbortController()
+  const world = fixture({ collectedOnExit: true, signal: lease.signal })
+  await expect(runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    signal: lease.signal, provePersistentInert: async () => {},
+    operations: { readBinding: async () => { world.finishHeld(); return binding },
+      probeEndpoint: async () => { world.calls.push("sealed route should not run") } },
+  })).rejects.toThrow("The managed machine phone-only transient was refused.")
+  expect(world.calls).toContain("stop exact transient")
+  expect(world.calls).toContain("transient inactive")
+  expect(world.state()).toEqual({ active: false, joined: true })
+})
