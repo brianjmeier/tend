@@ -163,6 +163,8 @@ const renderRegion = (
     </TendViewProvider>,
   )
 
+const noContextPrograms = async () => { throw new Error("No program read in an isolated view test.") }
+
 test("a machine region never imports its authored bundle in the phone key origin", async () => {
   const context = aContext("workers", "isolated1")
   let fetchedAsData = 0
@@ -170,6 +172,7 @@ test("a machine region never imports its authored bundle in the phone key origin
   const client = {
     fetchViewBundle: async () => { parentImports++; throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
+    contextPrograms: noContextPrograms,
     isolatedViews: {
       frameUrl: "/isolated-view.html",
       fetchBundle: async () => { fetchedAsData++; return "export default function Region() { return null }" },
@@ -189,6 +192,7 @@ test("an isolated view failure removes its frame and closes its action port", as
   const client = {
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async (_context: string, action: string) => { dispatched.push(action); return {} },
+    contextPrograms: noContextPrograms,
     isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
   }
   const view = renderRegion(context, client)
@@ -214,6 +218,7 @@ test("isolated fetch and size failures remove the frame before fallback", async 
     const client = {
       fetchViewBundle: async () => { throw new Error("parent import attempted") },
       dispatchAction: async () => ({}),
+      contextPrograms: noContextPrograms,
       isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle },
     }
     const view = renderRegion(context, client)
@@ -229,6 +234,7 @@ test("new snapshots update an isolated frame without resending its source", asyn
   const client = {
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
+    contextPrograms: noContextPrograms,
     isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
   }
   const view = renderRegion(context, client)
@@ -254,6 +260,7 @@ test("a later same-href reload receives the isolated frame's rendered acknowledg
   const client = {
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
+    contextPrograms: noContextPrograms,
     isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
   }
   const view = renderRegion(context, client)
@@ -281,6 +288,7 @@ test("a newer snapshot retries an isolated bundle fetch refused at the same href
   const client = {
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
+    contextPrograms: noContextPrograms,
     isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => {
       attempts++
       if (attempts === 1) throw new Error("temporarily unavailable")
@@ -304,6 +312,7 @@ test("a recovered connection can retry the same isolated href without a new snap
   const client = {
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async () => ({}),
+    contextPrograms: noContextPrograms,
     isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => {
       attempts++
       if (!connected) throw new Error("machine is away")
@@ -329,6 +338,7 @@ test("replacing an isolated view retires the previous frame's action port", asyn
   const client = {
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
     dispatchAction: async (_context: string, action: string) => { dispatched.push(action); return {} },
+    contextPrograms: noContextPrograms,
     isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => "export default function Region() { return null }" },
   }
   const view = renderRegion(context, client)
