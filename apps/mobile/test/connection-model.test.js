@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { createDestinationStore, pageDestination, pairingInvitation } from "../bootstrap/connection-model.js";
+import { createDestinationStore, pageDestination } from "../bootstrap/connection-model.js";
 import { parseTendAddress } from "../bootstrap/pair-url.js";
 
 const relay = "https://relay.example";
@@ -16,9 +16,8 @@ describe("connection destination and pairing authority", () => {
   test("a machine destination identifies its installation without becoming the pairing authority", () => {
     const destination = pageDestination(parseTendAddress(direct));
     expect(destination).toEqual({ kind: "machine", base: direct, address: direct, installationId: home, machineId: machine });
-    const invitation = pairingInvitation(relay, home, "ABCD-EFGH");
-    expect(invitation.authority).toEqual({ kind: "pairing-authority", base: `${relay}/h/${home}/`, address: `${relay}/h/${home}/`, homeId: home });
-    expect(invitation.fragment).toBe("#pair=ABCD-EFGH");
+    const authority = pageDestination(parseTendAddress(`${relay}/h/${home}/`));
+    expect(authority).toEqual({ kind: "pairing-authority", base: `${relay}/h/${home}/`, address: `${relay}/h/${home}/`, homeId: home });
     expect(destination.base).toBe(direct);
   });
 
@@ -29,8 +28,8 @@ describe("connection destination and pairing authority", () => {
   });
 
   test("the pairing fragment is transient and never part of a destination", () => {
-    const invitation = pairingInvitation(relay, home, "ABCD-EFGH");
-    expect(JSON.stringify(invitation.authority)).not.toContain("ABCD");
+    const authority = pageDestination(parseTendAddress(`${relay}/h/${home}/#pair=ABCD-EFGH&key=${"a".repeat(32)}`));
+    expect(JSON.stringify(authority)).not.toContain("ABCD");
     expect(pageDestination(parseTendAddress(`${direct}#pair=ABCD-EFGH`))).not.toHaveProperty("fragment");
   });
 });

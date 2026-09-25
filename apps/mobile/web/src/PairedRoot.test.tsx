@@ -75,18 +75,19 @@ const liveStream = () => {
   }
 }
 
-/** The daemon's network arm on plain http: pairing mints a secret, the
- *  session opens on that secret, the stream is whatever `streams` says. */
+/** The daemon's paired arm: a scanned pinned QR installs a public key, the
+ *  session signs the home nonce, and the stream is whatever `streams` says. */
 const networkArm = () => {
   const calls: string[] = []
   let revoked = false
   let opened: ReturnType<typeof liveStream> | null = null
   const fetch: FetchLike = async (path, init) => {
     calls.push(`${init?.method ?? "GET"} ${path}`)
-    if (path === "/v1/pair") return Response.json({ deviceId: "phone-1", token: "s".repeat(48) })
+    if (path === "/v1/pair") return Response.json({ deviceId: "phone-1" })
     if (revoked) {
       return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
     }
+    if (path === "/v1/session/nonce") return Response.json({ nonce: "fresh-home-nonce" }, { headers: { "tend-line-audience": `home.${"a".repeat(32)}` } })
     if (path === "/v1/session") return Response.json({ deviceId: "phone-1", expiresAt: new Date(Date.now() + 3_600_000).toISOString() })
     if (path === "/v1/session/heartbeat") return new Response(null, { status: 204 })
     if (path === "/v1/board/stream") {
@@ -110,19 +111,19 @@ const networkArm = () => {
 
 const home = (view: ReturnType<typeof render>) => view.container.querySelector("[data-phone-home]")
 
-test("a phone pairs into an empty world and stays paired: 'No stations yet', New station… to Settings › Stations and back, the last context leaving, and only revocation clears the credential", async () => {
+test("a phone paired from a native QR sees an empty world and stays paired until revocation", async () => {
   setScreenWidth(390)
   installPairingScanner()
   const arm = networkArm()
   const store = memoryStore()
-  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store })
   const view = render(
-    <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} />,
+    <PairedRoot credential={credential} fetch={arm.fetch} hash="#pair=7KQ4-M2XD" replaceHash={() => {}}
+      takePairingInvitation={async () => ({ code: "7KQ4-M2XD", fingerprint: "a".repeat(32) })}
+      userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} />,
   )
 
-  /* Nothing remembered: the pairing screen; a whole code pairs at once. */
-  const field = await view.findByRole("textbox", { name: "Pairing code" })
-  fireEvent.input(field, { target: { value: "7KQ4-M2XD" } })
+  /* Nothing remembered: only the matching native QR intent starts pairing. */
   await waitFor(() => expect(store.held()?.deviceId).toBe("phone-1"))
 
   /* The daemon authenticates the device and streams a ready, empty world. */
@@ -161,12 +162,13 @@ test("a phone pairs into an empty world and stays paired: 'No stations yet', New
 
   /* The Mac revokes the device: the stream ends, the ladder's first rung
      reopens it, the arm answers 401 device-unpaired, and the phone forgets
-     the credential and returns to code entry. */
+     the credential and returns to the QR scan screen. */
   arm.revoke()
   await act(async () => {
     arm.stream().end()
   })
-  await waitFor(() => expect(view.queryByRole("textbox", { name: "Pairing code" })).not.toBeNull(), { timeout: REOPEN_LADDER_MS[0]! + 3_000 })
+  await waitFor(() => expect(view.container.querySelector("[data-pairing]")).not.toBeNull(), { timeout: REOPEN_LADDER_MS[0]! + 3_000 })
+  expect(view.queryByRole("textbox", { name: "Pairing code" })).toBeNull()
   expect(store.held()).toBeNull()
   expect(view.getByText("This device is no longer paired.")).toBeDefined()
   expect(home(view)).toBeNull()
@@ -250,9 +252,20 @@ test("a home outage asks the native catalog for a machine and a ready machine pr
   view.unmount()
 
   const machineArm = networkArm()
-  const machineView = render(<PairedRoot credential={credential} fetch={machineArm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" isolateMachineViews switchNativeDestination={async toHome => { switches.push(toHome); return false }} />)
+  let machineLineCalls = 0, machineSyncCalls = 0
+  const machineFetch: FetchLike = (path, init) => {
+    if (path === "/v1/lines") {
+      machineLineCalls += 1
+      return Promise.resolve(Response.json({ fingerprint: "z".repeat(32), lines: [{ kind: "relay", url: `wss://relay.example/h/${"z".repeat(26)}/pipe` }], machines: [] }))
+    }
+    return machineArm.fetch(path, init)
+  }
+  const machineView = render(<PairedRoot credential={credential} fetch={machineFetch} storage={window.localStorage} hash="" replaceHash={() => {}} userAgent="iPhone" isolateMachineViews syncNativeDestinations={async () => { machineSyncCalls += 1 }} switchNativeDestination={async toHome => { switches.push(toHome); return false }} />)
   await waitFor(() => expect(machineArm.calls).toContain("GET /v1/board/stream"))
   await act(async () => { machineArm.stream().snapshot([], 1) })
   await waitFor(() => expect(switches).toContain(true))
+  expect(machineLineCalls).toBe(0)
+  expect(machineSyncCalls).toBe(0)
+  expect(window.localStorage.getItem("tend.home-line")).toBeNull()
   machineView.unmount()
 })

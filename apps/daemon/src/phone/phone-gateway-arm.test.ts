@@ -720,6 +720,35 @@ describe("the gateway arm", () => {
     expect(await odd.text()).not.toContain("<base")
   })
 
+  test("a sealed home refuses keyless pairing without spending the QR code", async () => {
+    const it = await world()
+    const base = await it.enable()
+    const fingerprint = it.gateway.status().fingerprint!
+    const socket = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
+    const line = await openSealedLine({ socket, fingerprint })
+    const { body: minted } = await it.socketRpc("devices.pair")
+    const code = (minted.code as { code: string }).code
+
+    const keyless = await line.fetch("/v1/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, name: "Unkeyed phone" }),
+    })
+    expect(keyless.status).toBe(403)
+    expect(it.gateway.status().code?.code).toBe(code)
+    expect(it.gateway.status().devices).toEqual([])
+
+    const key = await deviceKey()
+    const keyed = await line.fetch("/v1/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, name: "Keyed phone", publicKey: key.publicKey }),
+    })
+    expect(keyed.status).toBe(200)
+    expect(await keyed.json()).toEqual({ deviceId: expect.any(String) })
+    line.close()
+  })
+
   test("the arm's own /pipe: a sealed line to the fingerprint the status names, the same door behind it", async () => {
     const it = await world({ phoneApp: true })
     const base = await it.enable()
@@ -740,7 +769,9 @@ describe("the gateway arm", () => {
     expect(challenge.status).toBe(200)
     expect(challenge.headers.get(LINE_AUDIENCE_HEADER)).toBeNull()
     const { body: minted } = await it.socketRpc("devices.pair")
-    const paired = await line.fetch("/v1/pair", {
+    /* Plain HTTP LAN pairing still issues a bearer; an existing LAN phone can
+       carry that credential over this sealed home line as before. */
+    const paired = await arm(base, "/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code: (minted.code as { code: string }).code, name: "Sealed phone" }),

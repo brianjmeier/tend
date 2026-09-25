@@ -238,23 +238,25 @@ APK from the same launcher sources.
 Or open `gen/apple/tend-native.xcodeproj` in Xcode, pick your team under
 Signing & Capabilities, choose the iPad, Run. A free personal team installs to
 your own device for 7 days at a time; an Apple Developer membership lifts that.
-The launcher then behaves exactly as on Android: type the Mac's address,
-Open, pair inside the daemon-served app.
+The launcher then behaves exactly as on Android: scan the pairing QR shown
+by the installed computer app.
 
 **The iPad without the shell:** Safari → `http://192.168.0.217:7420/` →
 Share → Add to Home Screen. `apps/mobile/web/mobile.html` carries Safari's web-app meta
 (standalone, translucent status bar, "Tend" as the icon's name, touch icons),
 so it opens full-screen like an app; Apple Pencil reaches the board as pen
-pointer events.
+pointer events. A fresh browser page has no native QR pin and cannot pair;
+phone pairing requires the installed Tend app.
 
-## Pairing is a code, never a URL
+## Pairing uses the computer's QR
 
-The launcher's two doors are **Scan the code** and **Type the code**. A typed
-(or bare-QR) code goes to the relay's `/pair-lookup`, which answers which home
-shows it; the launcher then opens `https://<relay>/h/<home>/#pair=<CODE>` and
-the daemon's own page pairs from the fragment. The relay origin is baked into
-`bootstrap/index.html` as `RELAY_ORIGIN` — the deployment's one edit. A scanned
-Tend QR (a full URL) still opens directly. The app icon is regenerated from
+Turn on phone connections in Tend on a Mac or Linux computer, then scan the
+complete pairing QR with the installed phone app. The QR names the home route,
+one-use code, and seal fingerprint. The native shell verifies the pinned home
+door and gives its page one short-lived pairing invitation. A typed code,
+bare-code QR, relay page, or machine route cannot start pairing. The relay
+origin is baked into `bootstrap/launcher.js` as `RELAY_ORIGIN` — the deployment's
+one edit. The app icon is regenerated from
 `../../native/tend-shell/icons/icon-1024.png` by `gen_patch_icons` (gen-patch.sh) on every
 build, so a fresh `tauri android init`/`ios init` never ships the template's
 logo.

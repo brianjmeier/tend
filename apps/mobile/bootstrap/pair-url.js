@@ -2,7 +2,11 @@
 // or the text inside the desktop's pairing QR. Pure — the page and its test
 // both import it.
 
-const PAIRING_CODE = /^#pair=[A-Za-z2-9]{4}-?[A-Za-z2-9]{4}(?:&key=[a-z2-7]{32})?$/;
+const PAIRING_CODE = /^#pair=([A-Za-z2-9]{4}-?[A-Za-z2-9]{4})&key=[a-z2-7]{32}$/;
+export const pairingCodeFromFragment = (fragment) => {
+  const match = PAIRING_CODE.exec(String(fragment ?? ""));
+  return match === null ? null : formatPairingCode(match[1]);
+};
 
 /** "192.168.0.217:7420", "http://host:7420/", "https://r.example/h/abc/#pair=…"
  *  → the base the launcher navigates to (origin + path, trailing slash), the
@@ -93,12 +97,10 @@ export const parseTendScan = (content) => {
 };
 
 /** The pairing-code alphabet the desktop mints from (no 0/O, 1/I/L) —
- *  mirrored from the daemon's wire vocabulary; the launcher only formats
- *  and forwards, the daemon still judges. */
+ *  mirrored from the daemon's wire vocabulary for scanned QR decoding. */
 export const PAIRING_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-/** What a code field shows as its owner types: upper-cased, the alphabet
- *  only, a dash after four, eight letters at most. */
+/** Normalize the code carried by a scanned QR. */
 export const formatPairingCode = (typed) => {
   const letters = String(typed ?? "")
     .toUpperCase()
@@ -109,14 +111,6 @@ export const formatPairingCode = (typed) => {
     ? `${letters.slice(0, 4).join("")}-${letters.slice(4).join("")}`
     : letters.join("");
 };
-
-export const isCompletePairingCode = (typed) =>
-  formatPairingCode(typed).replace("-", "").length === 8;
-
-/** Where a found code lives: the relay's page for that home, the code
- *  riding the fragment once. */
-export const homePageUrl = (relayOrigin, home, code) =>
-  `${relayOrigin.replace(/\/$/, "")}/h/${home}/#pair=${formatPairingCode(code)}`;
 
 /** The seal's fingerprint the QR carries beside the code (`&key=…`, 32
  *  base32 letters), or null — a QR from before the seal. */

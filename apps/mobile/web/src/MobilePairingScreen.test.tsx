@@ -5,89 +5,42 @@ import { MobilePairingScreen } from "./MobilePairingScreen"
 import { nativePairingScanner } from "./native-pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 
-afterEach(() => { cleanup(); installPairingScanner(); Reflect.deleteProperty(globalThis, "__TAURI__"); window.sessionStorage.clear() })
-const props = { pending: false, refusal: null, onPair: () => {} }
+afterEach(() => { cleanup(); installPairingScanner(); Reflect.deleteProperty(globalThis, "__TAURI__") })
+const props = { pending: false, refusal: null }
 
-test("native code entry returns to launcher lookup instead of pairing against a saved machine route", async () => {
+test("the native screen opens the QR camera without code entry", async () => {
   const calls: unknown[] = []
-  let localPairs = 0
   Reflect.set(globalThis, "__TAURI__", { core: { invoke: async (...args: unknown[]) => { calls.push(args) } } })
-  const view = render(<MobilePairingScreen {...props} onPair={() => { localPairs++ }} />)
-  fireEvent.input(view.getByRole("textbox", { name: "Pairing code" }), { target: { value: "ABCD-EFGH" } })
-  await waitFor(() => expect(calls).toEqual([["plugin:pairing|open_code", { initialCode: "ABCD-EFGH" }]]))
-  expect(localPairs).toBe(0)
-});
-
-test("a failed native code handoff releases the form and never sends the code to the old route", async () => {
-  let localPairs = 0
-  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async () => { throw new Error("handoff failed") } } })
-  const view = render(<MobilePairingScreen {...props} onPair={() => { localPairs++ }} />)
-  fireEvent.input(view.getByRole("textbox", { name: "Pairing code" }), { target: { value: "ABCD-EFGH" } })
-  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("connection could not open"))
-  expect((view.getByRole("textbox", { name: "Pairing code" }) as HTMLInputElement).disabled).toBe(false)
-  expect(localPairs).toBe(0)
-});
-
-test("an unpaired native device can return to the bundled QR camera", async () => {
-  const calls: string[] = []
-  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async (command: string) => { calls.push(command) } } })
   installPairingScanner(nativePairingScanner())
   const view = render(<MobilePairingScreen {...props} />)
-  expect(view.queryByRole("button", { name: "Pair" })).toBeNull()
-  expect(view.getByRole("textbox", { name: "Pairing code" })).toBeDefined()
+  expect(view.queryByRole("textbox")).toBeNull()
   fireEvent.click(view.getByRole("button", { name: "Scan" }))
-  await waitFor(() => expect(calls).toEqual(["plugin:pairing|open_scanner"]))
-  expect(view.getByText("Settings › Connections on your Mac")).toBeDefined()
+  await waitFor(() => expect(calls).toEqual([["plugin:pairing|open_scanner", { initialCode: "", appearance: "light" }]]))
 })
 
-test("a browser keeps manual pairing without advertising an unavailable camera", () => {
-  installPairingScanner(nativePairingScanner())
-  const view = render(<MobilePairingScreen {...props} />)
-  expect(view.queryByRole("button", { name: "Scan" })).toBeNull()
-  expect(view.getByRole("textbox", { name: "Pairing code" })).toBeDefined()
-})
-
-test("a refused native handoff leaves code entry usable and reports the failure", async () => {
-  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async () => { throw new Error("unavailable") } } })
-  installPairingScanner(nativePairingScanner())
+test("a failed native camera handoff reports the error and allows another scan", async () => {
+  let calls = 0
+  installPairingScanner(async () => { calls++; throw new Error("camera failed") })
   const view = render(<MobilePairingScreen {...props} />)
   fireEvent.click(view.getByRole("button", { name: "Scan" }))
   await waitFor(() => expect(view.getByRole("alert").textContent).toContain("camera could not open"))
-  expect((view.getByRole("textbox", { name: "Pairing code" }) as HTMLInputElement).disabled).toBe(false)
+  expect((view.getByRole("button", { name: "Scan" }) as HTMLButtonElement).disabled).toBe(false)
+  fireEvent.click(view.getByRole("button", { name: "Scan" }))
+  await waitFor(() => expect(calls).toBe(2))
 })
 
-
-test("code entry and Scan stay together; a complete code connects immediately", () => {
-  installPairingScanner(async () => {})
-  const paired: string[] = []
-  const view = render(<MobilePairingScreen {...props} onPair={code => { paired.push(code) }} />)
-  expect(view.getByRole("button", { name: "Scan" })).toBeDefined()
-  const field = view.getByRole("textbox", { name: "Pairing code" })
-  fireEvent.input(field, { target: { value: "7KQ4-M2" } })
-  expect(paired).toEqual([])
-  fireEvent.input(field, { target: { value: "7KQ4-M2XD" } })
-  expect(paired).toEqual(["7KQ4-M2XD"])
-  expect(view.queryByRole("button", { name: "Pair" })).toBeNull()
-  expect(view.queryByRole("button", { name: "Back" })).toBeNull()
-  expect(view.getByRole("button", { name: "Scan" })).toBeDefined()
-})
-
-test("the camera borrows the same draft and appearance, and reload restores the draft", async () => {
-  const calls: unknown[] = []
-  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async (...args: unknown[]) => { calls.push(args) } } })
+test("a browser has neither camera handoff nor typed-code fallback", () => {
   installPairingScanner(nativePairingScanner())
-  const previous = document.documentElement.dataset.appearance
-  document.documentElement.dataset.appearance = "light"
-  try {
-    const view = render(<MobilePairingScreen {...props} />)
-    fireEvent.input(view.getByRole("textbox", { name: "Pairing code" }), { target: { value: "7KQ4-M" } })
-    fireEvent.click(view.getByRole("button", { name: "Scan" }))
-    await waitFor(() => expect(calls).toEqual([["plugin:pairing|open_scanner", { initialCode: "7KQ4-M", appearance: "light" }]]))
-    view.unmount()
-    const returned = render(<MobilePairingScreen {...props} />)
-    expect((returned.getByRole("textbox", { name: "Pairing code" }) as HTMLInputElement).value).toBe("7KQ4-M")
-  } finally {
-    if (previous === undefined) delete document.documentElement.dataset.appearance
-    else document.documentElement.dataset.appearance = previous
-  }
+  const view = render(<MobilePairingScreen {...props} />)
+  expect(view.queryByRole("button", { name: "Scan" })).toBeNull()
+  expect(view.queryByRole("textbox")).toBeNull()
+  expect(view.getByText("Scan the pairing QR shown by Tend on your computer.")).toBeDefined()
+})
+
+test("a pending exchange disables another camera handoff", () => {
+  let calls = 0
+  installPairingScanner(async () => { calls++ })
+  const view = render(<MobilePairingScreen {...props} pending />)
+  fireEvent.click(view.getByRole("button", { name: "Scan" }))
+  expect(calls).toBe(0)
 })

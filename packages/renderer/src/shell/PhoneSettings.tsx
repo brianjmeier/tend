@@ -1,7 +1,7 @@
 /**
  * Settings → Phone (h6; mobile §2, the away link 2026-08-30): the desktop's
  * hand on the daemon's phone gateway. One switch with its state word beside
- * it and one sentence under it (TDA-19), the pairing code beside its QR,
+ * it and one sentence under it (TDA-19), the installation's pairing QR,
  * and the devices that hold a credential — each with its Revoke behind one
  * confirm (h8). Beneath them the two settings a person has here: which
  * relay to dial, and a new seal key. Every verb answers the whole status,
@@ -120,7 +120,7 @@ function switchSentence(status: TendGatewayStatus | null, issue: string | null):
       ? "Reading whether connections are allowed…"
       : "Connection status is unavailable."
   }
-  if (!status.enabled) return "Turn on to let paired phones reach this Mac and to make a pairing code."
+  if (!status.enabled) return "Turn on to let paired phones reach this computer and to make a pairing QR."
   const awayClause =
     status.away === null
       ? "there is no away link"
@@ -319,33 +319,26 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
       {status?.enabled === true ? (
         <div
           className="grid gap-2 rounded-card border border-line bg-card p-3 shadow-card"
-          data-pairing-card={status.code === null ? "absent" : status.code.url === null ? "manual" : "qr"}
+          data-pairing-card={status.code?.url === null || status.code === null ? "absent" : "qr"}
         >
-          <span className="text-eyebrow uppercase text-muted">Pairing code</span>
-          {status.code === null ? (
+          <span className="text-eyebrow uppercase text-muted">Pairing QR</span>
+          {status.code === null || status.code.url === null ? (
             <>
-              <span className="text-meta text-muted">There is no pairing code right now.</span>
+              <span className="text-meta text-muted">{status.away?.state !== "connected" ? "The away link must connect before a pairing QR can be scanned." : "There is no pairing QR right now."}</span>
               <div>
-                <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
-                  New code
-                </Press>
+                {status.code === null && status.away?.state === "connected" ? <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
+                  New QR
+                </Press> : null}
               </div>
             </>
           ) : (
             <div className="flex items-start gap-4">
-              {status.code.url === null ? null : <PairingQr text={status.code.url} />}
+              <PairingQr text={status.code.url} />
               <div className="grid content-start gap-2">
-                <span className="font-mono text-[22px] tracking-[0.14em] text-ink" data-pairing-code>
-                  {status.code.code}
-                </span>
-                <span className="text-meta text-muted">
-                  {status.code.url === null
-                    ? "Type the code on the phone; the QR needs a connected away link."
-                    : "Scan the QR with the phone, or type the code on its pairing screen."}
-                </span>
+                <span className="text-meta text-muted">Scan this QR with the Tend app on your phone.</span>
                 <div>
                   <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
-                    New code
+                    New QR
                   </Press>
                 </div>
               </div>

@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   formatPairingCode,
-  homePageUrl,
-  isCompletePairingCode,
   parseIncomingMachineAddress,
   parseTendAddress,
   parseRememberedTendAddress,
@@ -44,18 +42,19 @@ describe("parseTendAddress", () => {
 });
 
 describe("parseTendScan", () => {
-  test("a Tend QR is a URL with a pairing code in its fragment", () => {
-    expect(parseTendScan("https://tend-relay.fly.dev/h/abc123/#pair=7KQ4-M2XD")).toEqual({
+  test("a Tend QR carries both a pairing code and a pinned home fingerprint", () => {
+    expect(parseTendScan("https://tend-relay.fly.dev/h/abc123/#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567")).toEqual({
       address: "https://tend-relay.fly.dev/h/abc123/",
       base: "https://tend-relay.fly.dev/h/abc123/",
-      fragment: "#pair=7KQ4-M2XD",
+      fragment: "#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567",
     });
   });
   test("a dashless or lowercase code still counts", () => {
-    expect(parseTendScan("http://192.168.0.217:7420/#pair=7kq4m2xd")).not.toBeNull();
+    expect(parseTendScan("http://192.168.0.217:7420/#pair=7kq4m2xd&key=abcdefghijklmnopqrstuvwxyz234567")).not.toBeNull();
   });
   test("a URL without a code, or any other text, is not a Tend QR", () => {
     expect(parseTendScan("http://192.168.0.217:7420/")).toBeNull();
+    expect(parseTendScan("https://tend-relay.fly.dev/h/abc123/#pair=7KQ4-M2XD")).toBeNull();
     expect(parseTendScan("https://example.com/#pair=nope")).toBeNull();
     expect(parseTendScan("WIFI:S:home;P:secret;;")).toBeNull();
   });
@@ -131,17 +130,9 @@ describe("parseIncomingMachineAddress", () => {
   });
 });
 
-test("a typed code formats itself: alphabet only, a dash after four", () => {
+test("a scanned QR code normalizes to the daemon's alphabet", () => {
   expect(formatPairingCode("7kq4m2xd")).toBe("7KQ4-M2XD");
   expect(formatPairingCode(" 7kq4 - m2xd extra")).toBe("7KQ4-M2XD");
   expect(formatPairingCode("7kq")).toBe("7KQ");
   expect(formatPairingCode("il01")).toBe("");
-  expect(isCompletePairingCode("7kq4-m2xd")).toBe(true);
-  expect(isCompletePairingCode("7kq4")).toBe(false);
-});
-
-test("a found code's page is the relay's, the code riding the fragment once", () => {
-  expect(homePageUrl("https://relay.example/", "abcdefghijklmnopqrstuvwxyz", "aaaa2222")).toBe(
-    "https://relay.example/h/abcdefghijklmnopqrstuvwxyz/#pair=AAAA-2222",
-  );
 });

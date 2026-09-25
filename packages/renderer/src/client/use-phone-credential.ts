@@ -14,10 +14,10 @@
  * with no contexts and no machines is an authenticated, empty home (UX-04),
  * not a lost pairing.
  *
- * Order at boot: a `#pair=` code in the URL wins (a QR scan or a fresh
- * pairing overrides whatever was remembered), then the remembered device,
- * then the pairing screen. The fragment is stripped the moment it is read
- * so a reload never replays a spent code. Nothing in here draws.
+ * Order at boot: a one-use native invitation matching the `#pair=` fragment
+ * wins, then the remembered device, then the QR-only pairing screen. The
+ * fragment is stripped before exchange so a reload never replays it.
+ * Nothing in here draws.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
@@ -25,7 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { DeviceCredentialPort, StoredDevice } from "../shell/device-credential"
 import { DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE } from "./page-client"
-import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode, sealFingerprintFromHash } from "../shell/pairing"
+import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode } from "../shell/pairing"
 
 export type PairingState =
   /** The first frame: the store not yet read, or a URL code in flight. */
@@ -69,6 +69,8 @@ export interface PhoneCredentialPorts {
   /** The page's hash at boot; stripped through `replaceHash` once read. */
   readonly hash: string
   readonly replaceHash: () => void
+  /** Native one-use result of a scanned QR on the selected pinned home line. */
+  readonly takePairingInvitation?: () => Promise<{ readonly code: string; readonly fingerprint: string } | null>
   readonly userAgent: string
   readonly maxTouchPoints?: number
   /** The client for a remembered device — the transport, handed the
@@ -81,7 +83,6 @@ export interface PhoneCredentialPorts {
 
 export interface PhoneCredential {
   readonly state: PairingState
-  readonly pair: (code: string) => void
   /** Forget the device (the daemon refused it): back to the screen. */
   readonly unpair: (refusal: string | null) => void
 }
@@ -123,31 +124,24 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
   }, [])
 
   useEffect(() => {
-    const { hash, replaceHash, credential, openClient } = portsRef.current
+    const { hash, replaceHash, credential, openClient, takePairingInvitation } = portsRef.current
     const code = pairingCodeFromHash(hash)
-    if (code !== null) {
-      /* The QR's fingerprint rides with the code: the home this phone
-         will pin from now on. */
-      const fingerprint = sealFingerprintFromHash(hash)
-      replaceHash()
-      void exchange(code, fingerprint)
-      return
-    }
-    const remembered = credential.remembered()
-    setState(
-      remembered === null
+    if (code !== null) replaceHash()
+    let live = true
+    void (async () => {
+      const invitation = await takePairingInvitation?.().catch(() => null) ?? null
+      if (!live) return
+      if (invitation !== null && invitation.code === code && /^[a-z2-7]{32}$/.test(invitation.fingerprint)) {
+        await exchange(invitation.code, invitation.fingerprint)
+        return
+      }
+      const remembered = credential.remembered()
+      setState(remembered === null
         ? { phase: "unpaired", refusal: null, pending: false }
-        : { phase: "paired", device: remembered, client: openClient(remembered) },
-    )
+        : { phase: "paired", device: remembered, client: openClient(remembered) })
+    })()
+    return () => { live = false }
   }, [exchange])
-
-  const pair = useCallback(
-    (code: string) => {
-      setState({ phase: "unpaired", refusal: null, pending: true })
-      void exchange(code)
-    },
-    [exchange],
-  )
 
   const unpair = useCallback((refusal: string | null) => {
     void portsRef.current.credential.forget()
@@ -179,5 +173,5 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     }
   }, [clientState, unpair])
 
-  return { state, pair, unpair }
+  return { state, unpair }
 }

@@ -51,7 +51,7 @@ if (stateName === "configurable-chat") {
 } else if (stateName === "conversation-pages") {
   createRoot(rootElement).render(<ConversationPagesFixture />)
 } else if (stateName === "pairing" || stateName === "pairing-native") {
-  createRoot(rootElement).render(<PairingScreen pending={false} refusal={null} onPair={() => {}} onScan={stateName === "pairing-native" ? async () => {} : undefined} />)
+  createRoot(rootElement).render(<PairingScreen pending={false} refusal={null} onScan={stateName === "pairing-native" ? async () => {} : undefined} />)
 } else
 /* The design-system sheet stands on its own: no board, no client. */
 if (stateName === "kit" || stateName === "kit-dark") {

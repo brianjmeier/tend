@@ -1,4 +1,4 @@
-import { homePageUrl, parseRememberedTendAddress, parseTendAddress } from "./pair-url.js";
+import { parseRememberedTendAddress, parseTendAddress } from "./pair-url.js";
 
 /**
  * A destination says whose page the launcher opens. It does not say whether
@@ -24,13 +24,6 @@ export const pageDestination = ({ base, address }) => {
   const home = path.match(/^\/h\/([^/]+)\/$/);
   if (home !== null) return { kind: "pairing-authority", base, address, homeId: home[1] };
   return { kind: "gateway", base, address };
-};
-
-/** A one-use invitation names the authority accepting the code. It neither
- * authorizes a machine nor rewrites any selected destination by itself. */
-export const pairingInvitation = (relayOrigin, home, code) => {
-  const target = parseTendAddress(homePageUrl(relayOrigin, home, code));
-  return { authority: pageDestination(target), fragment: target.fragment };
 };
 
 // These are the existing on-device keys. One owner decodes and replaces them

@@ -39,6 +39,7 @@ export interface PairedRootPorts {
   /** The page's hash at boot, and how to strip it once read. */
   readonly hash: string
   readonly replaceHash: () => void
+  readonly takePairingInvitation?: () => Promise<{ readonly code: string; readonly fingerprint: string } | null>
   readonly userAgent: string
   readonly maxTouchPoints?: number
   /** The page reloading itself, once, on a build skew. */
@@ -51,6 +52,16 @@ export interface PairedRootPorts {
 /** The page's own ports — what `main.tsx` composes with. */
 export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => ({
   isolateMachineViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') !== null,
+  takePairingInvitation: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
+    ? async () => {
+        try {
+          const value: unknown = await (page as Window & { __TAURI__: { core: { invoke: (command: string) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|take_pairing_invitation")
+          if (typeof value !== "object" || value === null || !('code' in value) || !('fingerprint' in value) ||
+              typeof value.code !== "string" || typeof value.fingerprint !== "string") return null
+          return { code: value.code, fingerprint: value.fingerprint }
+        } catch { return null }
+      }
+    : undefined,
   fetch: (input, init) => page.fetch(input, init),
   storage: page.localStorage,
   syncNativeDestinations: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
@@ -86,6 +97,7 @@ export function PairedRoot(ports: PairedRootPorts) {
     ...(ports.skewStore === undefined ? {} : { skewStore: ports.skewStore }),
     hash: ports.hash,
     replaceHash: ports.replaceHash,
+    ...(ports.takePairingInvitation === undefined ? {} : { takePairingInvitation: ports.takePairingInvitation }),
     userAgent: ports.userAgent,
     ...(ports.maxTouchPoints === undefined ? {} : { maxTouchPoints: ports.maxTouchPoints }),
   })
@@ -103,7 +115,6 @@ export function PairedRoot(ports: PairedRootPorts) {
         <MobilePairingScreen
           pending={pairing.state.pending}
           refusal={pairing.state.refusal}
-          onPair={pairing.pair}
         />
       )
     case "paired":
@@ -132,11 +143,11 @@ function PairedPhoneApp({ client, fetch: doFetch, storage, syncNative, switchNat
   const status = state.status
   const previousStatus = useRef<string | null>(null)
   useEffect(() => {
-    if (status === "ready" && previousStatus.current !== "ready" && storage !== undefined) {
+    if (status === "ready" && previousStatus.current !== "ready" && storage !== undefined && !isMachine) {
       void rememberHomeMachineLines({ storage, fetch: doFetch, ...(syncNative === undefined ? {} : { syncNative }) })
     }
     previousStatus.current = status
-  }, [status, storage, doFetch, syncNative])
+  }, [status, storage, doFetch, syncNative, isMachine])
   useEffect(() => {
     if (switchNative === undefined) return
     const toHome = isMachine && status === "ready"

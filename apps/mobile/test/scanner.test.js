@@ -51,7 +51,6 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   // The fixture window owns launcher timers, just as the real page does.
   // Closing it must retire navigation/reconnect deadlines before later tests run.
   const bindings = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), fetch: async (...args) => { fetches.push(args); return options.fetch?.(...args) ?? { ok: false, status: 404 }; }, ...pairUrl, ...reconnect, ...connectionModel, ...deadline, window, globalThis: window, document: window.document, localStorage: window.localStorage, location: { search, replace: address => departures.push(address) }, ...(options.address || options.probe ? { probeTendPage: async address => { probes.push(address); return options.probe?.(address) ?? true; } } : {}), ...(options.timers ?? {}) };
-  if (options.lookupTimeoutMs !== undefined) bindings.lookupPairingHome = (origin, code, ports) => reconnect.lookupPairingHome(origin, code, { ...ports, timeoutMs: options.lookupTimeoutMs });
   new Function(...Object.keys(bindings), source)(...Object.values(bindings));
   await new Promise(resolve => setTimeout(resolve, 0));
   return { window, calls, scans, requests, departures, failures, fetches, probes };
@@ -59,37 +58,41 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const form = window => window.document.getElementById("connection-form");
-const enter = (window, value) => {
-  const input = window.document.getElementById("code");
-  input.value = value;
-  input.dispatchEvent(new window.Event("input", { bubbles: true }));
-};
+test("a typed code cannot select a relay home or start phone pairing", async () => {
+  const view = await launcher("", "granted", { fresh: true, fetch: async () => Response.json({ home: "another-installation" }) });
+  expect(view.window.document.getElementById("code")).toBeNull();
+  form(view.window).dispatchEvent(new view.window.Event("submit", { cancelable: true }));
+  await tick();
+  expect(view.fetches).toEqual([]);
+  expect(view.departures).toEqual([]);
+});
 
-test("a code handoff replaces an old direct route through lookup without opening the camera", async () => {
+test("a legacy typed-code handoff cannot replace an old route through the relay", async () => {
   const view = await launcher("?connect=1", "granted", {
     address: "https://tend-relay.tend-relay.workers.dev/i/old/m/machine/",
     context: { initialCode: "ABCD-EFGH", appearance: "dark" },
     fetch: async () => Response.json({ home: "new-home" }),
   });
-  expect(view.fetches).toHaveLength(1);
-  expect(view.fetches[0][0]).toBe("https://tend-relay.tend-relay.workers.dev/pair-lookup");
-  expect(view.departures).toEqual(["https://tend-relay.tend-relay.workers.dev/h/new-home/#pair=ABCD-EFGH"]);
-  expect(view.window.localStorage.getItem("tend.address")).toBe("https://tend-relay.tend-relay.workers.dev/h/new-home/");
+  expect(view.fetches).toEqual([]);
+  expect(view.departures).toEqual([]);
+  expect(view.window.localStorage.getItem("tend.address")).toBe("https://tend-relay.tend-relay.workers.dev/i/old/m/machine/");
+  expect(view.window.document.getElementById("code")).toBeNull();
   expect(view.calls).not.toContain("plugin:barcode-scanner|scan");
 });
 
-test("a code handoff also replaces the remembered sealed line on successful lookup", async () => {
+test("a legacy typed-code handoff cannot replace a remembered sealed line", async () => {
   const view = await launcher("?connect=1", "granted", {
     context: { initialCode: "ABCD-EFGH" },
     fetch: async () => Response.json({ home: "new-home" }),
     probe: async () => true,
   });
+  expect(view.fetches).toEqual([]);
   expect(view.calls).not.toContain("open_line");
-  expect(view.window.localStorage.getItem("tend.line")).toBeNull();
-  expect(view.departures).toHaveLength(1);
+  expect(view.window.localStorage.getItem("tend.line")).not.toBeNull();
+  expect(view.departures).toEqual([]);
 });
 
-test("handoff waits for its draft and appearance before showing UI or starting the camera", async () => {
+test("scan handoff waits for appearance before showing UI or starting the camera", async () => {
   let release;
   const context = new Promise(resolve => { release = resolve; });
   const { window, calls } = await launcher("?scan=1", "granted", { context });
@@ -97,65 +100,29 @@ test("handoff waits for its draft and appearance before showing UI or starting t
   expect(calls).toEqual(["plugin:pairing|pairing_draft"]);
   release({ initialCode: "ABCD", appearance: "light" });
   await tick();
-  expect(window.document.getElementById("code").value).toBe("ABCD");
+  expect(window.document.getElementById("code")).toBeNull();
   expect(window.document.documentElement.dataset.appearance).toBe("light");
   expect(window.document.documentElement.hasAttribute("data-booting")).toBe(false);
   expect(calls).toContain("plugin:barcode-scanner|scan");
   expect(calls).not.toContain("open_line");
 });
 
-test("fresh launcher offers one visible input beside Scan, with no Pair or return screen", async () => {
+test("fresh launcher offers Scan without a code input or typed pairing path", async () => {
   const { window } = await launcher("", "granted", { fresh: true });
   expect(form(window)).not.toBeNull();
   expect(window.getComputedStyle(form(window)).display).not.toBe("none");
-  expect(window.document.getElementById("code").parentElement).toBe(window.document.getElementById("scan-press").parentElement);
+  expect(window.document.getElementById("code")).toBeNull();
+  expect(window.document.getElementById("scan-press")).not.toBeNull();
   expect(window.document.getElementById("type-press")).toBeNull();
   expect(window.document.getElementById("resume-press")).toBeNull();
   expect(window.document.querySelector('button[type="submit"]')).toBeNull();
 });
 
-test("typing a complete code connects once; Enter retries without a second screen", async () => {
-  let answer;
-  const { window, fetches } = await launcher("", "granted", { fresh: true, fetch: () => new Promise(resolve => { answer = resolve; }) });
-  enter(window, "7kq4m2x");
-  expect(fetches).toHaveLength(0);
-  enter(window, "7kq4m2xd");
-  expect(fetches).toHaveLength(1);
-  expect(window.document.getElementById("code").disabled).toBe(true);
-  expect(window.document.getElementById("main-status").textContent).toContain("Connecting");
-  form(window).dispatchEvent(new window.Event("submit", { cancelable: true }));
-  expect(fetches).toHaveLength(1);
-  answer({ ok: false, status: 404 });
-  await tick();
-  expect(window.document.getElementById("code").disabled).toBe(false);
-  expect(window.document.getElementById("code").value).toBe("7KQ4-M2XD");
-  form(window).dispatchEvent(new window.Event("submit", { cancelable: true }));
-  expect(fetches).toHaveLength(2);
-  answer({ ok: false, status: 404 });
-});
-
-test("a stalled lookup releases the form and ignores an answer arriving after timeout", async () => {
-  let answer;
-  const view = await launcher("", "granted", {
-    fresh: true, lookupTimeoutMs: 1,
-    fetch: () => new Promise(resolve => { answer = resolve; }),
-  });
-  enter(view.window, "7kq4m2xd");
-  expect(view.window.document.getElementById("code").disabled).toBe(true);
-  await new Promise(resolve => setTimeout(resolve, 10));
-  expect(view.window.document.getElementById("code").disabled).toBe(false);
-  expect(view.window.document.getElementById("main-status").textContent).toBe("Tend could not be reached.");
-  expect(view.window.document.getElementById("try-again").hidden).toBe(false);
-  answer(Response.json({ home: "late-home" }));
-  await tick();
-  expect(view.departures).toEqual([]);
-});
-
-test("camera denial preserves the handoff draft and leaves the same form available", async () => {
+test("camera denial leaves the scan form available without typed fallback", async () => {
   const { window, calls } = await launcher("?scan=1", "denied", { context: { initialCode: "7KQ4", appearance: "dark" } });
   expect(calls).not.toContain("plugin:barcode-scanner|scan");
   expect(window.document.getElementById("main-status").textContent).toContain("camera");
-  expect(window.document.getElementById("code").value).toBe("7KQ4");
+  expect(window.document.getElementById("code")).toBeNull();
   expect(window.getComputedStyle(form(window)).display).not.toBe("none");
 });
 
@@ -171,9 +138,8 @@ test("handoff cancellation immediately returns to the exact native connection wi
   expect(calls).not.toContain("close_line");
 });
 
-test("local cancellation preserves the form draft and rejects a late scan result", async () => {
+test("local cancellation rejects a late scan result", async () => {
   const { window, calls, scans } = await launcher("", "granted", { fresh: true });
-  enter(window, "7KQ4");
   window.document.getElementById("scan-press").click();
   await tick();
   window.document.getElementById("scan-cancel").click();
@@ -181,16 +147,16 @@ test("local cancellation preserves the form draft and rejects a late scan result
   await tick();
   expect(calls).not.toContain("plugin:pairing|return_to_connection");
   expect(calls).not.toContain("open_line");
-  expect(window.document.getElementById("code").value).toBe("7KQ4");
+  expect(window.document.getElementById("code")).toBeNull();
   expect(window.document.documentElement.classList.contains("scanning")).toBe(false);
 });
 
-test.each(["not a pairing code", "https://example.com/a-long-unrelated-page", "?"])("unrelated QR %s remains on the form without lookup", async content => {
+test.each(["not a pairing code", "7KQ4-M2XD", "https://example.com/a-long-unrelated-page", "?"])("untrusted QR %s remains on the form without lookup", async content => {
   const { window, scans, fetches } = await launcher();
   scans[0]({ content });
   await tick();
   expect(fetches).toHaveLength(0);
-  expect(window.document.getElementById("main-status").textContent).toContain("not a Tend code");
+  expect(window.document.getElementById("main-status").textContent).toContain("Scan the QR shown by Tend on your computer");
   expect(window.getComputedStyle(form(window)).display).not.toBe("none");
 });
 
@@ -211,7 +177,7 @@ test("a valid sealed QR opens its selected line", async () => {
   scans[0]({ content: "https://relay.example/h/abcdefghijklmnopqrstuvwxyz/#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567" });
   await tick();
   expect(requests.find(request => request.command === "open_line").args).toEqual({
-    lines: ["wss://relay.example/h/abcdefghijklmnopqrstuvwxyz/pipe"], fingerprint: "abcdefghijklmnopqrstuvwxyz234567",
+    lines: ["wss://relay.example/h/abcdefghijklmnopqrstuvwxyz/pipe"], fingerprint: "abcdefghijklmnopqrstuvwxyz234567", pairingCode: "7KQ4-M2XD",
   });
 });
 
@@ -244,7 +210,7 @@ test("a stalled native grant releases the form and a late grant cannot navigate"
   });
   timers.pending.find(timer => timer.delay === 8000).callback();
   await tick();
-  expect(view.window.document.getElementById("code").disabled).toBe(false);
+  expect(view.window.document.getElementById("scan-press").disabled).toBe(false);
   grant();
   await tick();
   expect(view.departures).toEqual([]);
@@ -256,17 +222,16 @@ test("a navigation that never leaves the launcher releases the form", async () =
   expect(view.departures).toHaveLength(1);
   timers.pending.find(timer => timer.delay === 15000).callback();
   expect(view.window.stopped).toBe(true);
-  expect(view.window.document.getElementById("code").disabled).toBe(false);
+  expect(view.window.document.getElementById("scan-press").disabled).toBe(false);
   expect(view.window.document.getElementById("main-status").textContent).toContain("page could not open");
 });
 
 
-test.each([390, 820])("camera at %ipx is fullscreen on phones and inline beside the preserved tablet form", async width => {
+test.each([390, 820])("camera at %ipx is fullscreen on phones and inline beside the tablet scan form", async width => {
   const { window, requests } = await launcher("?scan=1", "granted", { width, context: { initialCode: "7KQ4", appearance: "dark" } });
   const style = element => window.getComputedStyle(window.document.getElementById(element));
   expect(style("camera").position).toBe(width < 600 ? "fixed" : "static");
-  expect(window.getComputedStyle(window.document.querySelector(".code-row")).visibility || "visible").toBe(width < 600 ? "hidden" : "visible");
-  expect(window.document.getElementById("code").value).toBe("7KQ4");
+  expect(window.document.getElementById("code")).toBeNull();
   expect(requests.find(request => request.command === "plugin:barcode-scanner|scan").args.windowed).toBe(true);
   if (width >= 600) expect(window.getComputedStyle(window.document.querySelector(".aperture")).height).toBe("280px");
 });
@@ -294,20 +259,17 @@ const controlledTimers = () => {
   };
 };
 
-test.each(["camera", "new code"])("explicit %s cancels and fences the old reconnect callback", async action => {
+test("an explicit scan cancels and fences the old reconnect callback", async () => {
   const timers = controlledTimers();
-  let lookup;
   let reachable = false;
   const view = await launcher("", "granted", {
     address: "https://old.example/h/abcdefghijklmnopqrstuvwxyz/",
     timers: timers.bindings, probe: () => reachable,
-    fetch: () => new Promise(resolve => { lookup = resolve; }),
   });
   const retry = timers.pending.find(timer => timer.delay === 1000);
   expect(retry).toBeDefined();
   reachable = true;
-  if (action === "camera") view.window.document.getElementById("scan-press").click();
-  else enter(view.window, "7KQ4M2XD");
+  view.window.document.getElementById("scan-press").click();
   await tick();
   // Even a callback already queued before clearTimeout must be harmless.
   retry.callback();
@@ -316,16 +278,7 @@ test.each(["camera", "new code"])("explicit %s cancels and fences the old reconn
   expect(timers.cleared.has(retry)).toBe(true);
   expect(view.probes).toHaveLength(1);
   expect(view.departures).toEqual([]);
-  if (action === "camera") expect(view.window.document.documentElement.classList.contains("scanning")).toBe(true);
-  else {
-    expect(view.window.document.getElementById("code").disabled).toBe(true);
-    lookup({ ok: false, status: 404 });
-    await tick();
-    view.window.document.getElementById("try-again").click();
-    expect(view.fetches).toHaveLength(2);
-    expect(view.probes).toHaveLength(1);
-    lookup({ ok: false, status: 404 });
-  }
+  expect(view.window.document.documentElement.classList.contains("scanning")).toBe(true);
 });
 
 test("cancelled replacement scan does not let foreground events resume an old target", async () => {
@@ -350,18 +303,6 @@ test("remembered connection still retries when no user flow takes over", async (
   await tick();
   expect(view.probes).toHaveLength(2);
   expect(view.departures).toEqual([address]);
-});
-
-test("starting to type a replacement code stops the old retry before the code is complete", async () => {
-  const timers = controlledTimers();
-  const view = await launcher("", "granted", { address: "https://old.example/", timers: timers.bindings, probe: () => false });
-  enter(view.window, "7KQ4");
-  timers.pending.find(timer => timer.delay === 1000).callback();
-  await tick();
-  expect(view.probes).toHaveLength(1);
-  expect(view.fetches).toHaveLength(0);
-  expect(view.window.document.getElementById("code").value).toBe("7KQ4");
-  expect(view.window.document.getElementById("main-status").textContent).toBe("");
 });
 
 const machineAddress = "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/";

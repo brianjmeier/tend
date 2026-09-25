@@ -22,4 +22,3 @@ export function createDestinationStore(storage: Storage, relayOrigin: string): {
 }
 
 export function pageDestination(input: { base: string; address: string }): PageDestination
-export function pairingInvitation(relayOrigin: string, home: string, code: string): { authority: PageDestination; fragment: string }

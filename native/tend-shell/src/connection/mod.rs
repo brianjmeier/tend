@@ -29,7 +29,18 @@ struct Selection { group: String, endpoint: String, keeper: Arc<line::LineKeeper
 /// The second lock records explicit choices, including ones still waiting for
 /// the async selection lock, so an automatic catalog probe cannot win later.
 #[derive(Default)]
-pub struct Held(tokio::sync::Mutex<Option<Selection>>, std::sync::Mutex<u64>);
+pub struct Held(tokio::sync::Mutex<Option<Selection>>, std::sync::Mutex<u64>, std::sync::Mutex<Option<PairingIntent>>);
+
+struct PairingIntent { code: String, fingerprint: String, endpoint: String, epoch: u64, expires: std::time::Instant }
+
+#[derive(serde::Serialize)]
+pub(crate) struct PairingInvitation { code: String, fingerprint: String }
+
+fn pairing_code_valid(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    bytes.len() == 9 && bytes[4] == b'-' && bytes.iter().enumerate().all(|(index, byte)|
+        index == 4 || b"ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(byte))
+}
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -273,9 +284,41 @@ impl Held {
         *self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn begin_explicit_selection(&self) {
+    fn begin_explicit_selection(&self) -> u64 {
         let mut epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         *epoch = epoch.wrapping_add(1);
+        self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        *epoch
+    }
+
+    fn clear_pairing_intent(&self) {
+        self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    }
+
+    async fn arm_pairing_intent(&self, code: String, fingerprint: String, expected_epoch: u64) -> Result<(), String> {
+        if !pairing_code_valid(&code) { return Err("Only a complete trusted pairing QR may start pairing.".into()); }
+        let slot = self.0.lock().await;
+        let current = slot.as_ref().ok_or_else(|| "The selected home line is unavailable.".to_string())?;
+        let epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *epoch != expected_epoch || !current.keeper.serves_home() || current.keeper.audience() != Some(format!("{HOME_ROUTE}.{fingerprint}").as_str()) {
+            return Err("The pairing QR does not name the selected pinned home line.".into());
+        }
+        *self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(PairingIntent {
+            code, fingerprint, endpoint: current.endpoint.clone(), epoch: *epoch,
+            expires: std::time::Instant::now() + std::time::Duration::from_secs(120),
+        });
+        Ok(())
+    }
+
+    pub(crate) async fn take_pairing_intent(&self, page: &tauri::Url) -> Option<PairingInvitation> {
+        let slot = self.0.lock().await;
+        let current = slot.as_ref()?;
+        let local = tauri::Url::parse(&current.door.url()).ok()?;
+        if !current.keeper.serves_home() || page.origin() != local.origin() || !matches!(page.path(), "/" | "/index.html") { return None; }
+        let epoch = self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let intent = self.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()?;
+        if intent.epoch != *epoch || intent.endpoint != current.endpoint || intent.expires <= std::time::Instant::now() { return None; }
+        Some(PairingInvitation { code: intent.code, fingerprint: intent.fingerprint })
     }
 
     /// The navigation and its audience check are one native decision. An
@@ -357,6 +400,16 @@ pub(crate) async fn switch_destination(app: tauri::AppHandle, window: tauri::Web
 }
 
 impl Held {
+    async fn replace_selection_keeper(&self, current: &mut Selection, keeper: Arc<line::LineKeeper>, endpoint: String) -> Result<(), String> {
+        current.door.replace_keeper(keeper.clone()).await.map_err(|error| error.to_string())?;
+        // Automatic home/machine changes do not advance the explicit-choice
+        // epoch. A return to the same home must not revive its old QR.
+        self.clear_pairing_intent();
+        current.keeper = keeper;
+        current.endpoint = endpoint;
+        Ok(())
+    }
+
     /// The path is supplied by AppHandle in production, never by the WebView.
     pub async fn open(&self, root: &Path, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
         self.open_if_epoch(root, lines, fingerprint, None).await?
@@ -385,8 +438,7 @@ impl Held {
             if let Some(current) = slot.as_mut() {
                 if current.group == group {
                     if !index.value.origins.iter().any(|origin| origin.group == group && origin.port == current.door.address.port()) { return Err(origin_error()); }
-                    current.door.replace_keeper(keeper.clone()).await.map_err(|error| error.to_string())?;
-                    current.keeper = keeper.clone(); current.endpoint = endpoint;
+                    self.replace_selection_keeper(current, keeper.clone(), endpoint).await?;
                     return Ok(Some(current.door.url()));
                 }
             }
@@ -408,6 +460,7 @@ impl Held {
                 index.save()?;
             }
             if let Some(previous) = slot.take() {
+                self.clear_pairing_intent();
                 let drained = previous.door.close_joined().await;
                 let sealed = previous.keeper.close_checked().await;
                 drained?; sealed?;
@@ -423,6 +476,7 @@ impl Held {
 
     pub async fn close(&self) {
         let mut slot = self.0.lock().await;
+        self.clear_pairing_intent();
         if let Some(previous) = slot.take() {
             if let Err(error) = previous.door.close_joined().await { eprintln!("[tend connection] {error}"); }
             previous.keeper.close().await;
@@ -431,11 +485,14 @@ impl Held {
 }
 
 #[tauri::command]
-pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
+pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, lines: Vec<String>, fingerprint: String, pairing_code: Option<String>) -> Result<String, String> {
     if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may select a secure connection.".into()); }
-    held.begin_explicit_selection();
+    if pairing_code.as_deref().is_some_and(|code| !pairing_code_valid(code)) { return Err("Only a complete trusted pairing QR may start pairing.".into()); }
+    let epoch = held.begin_explicit_selection();
     let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
-    held.open(&root, lines, fingerprint).await
+    let local = held.open(&root, lines, fingerprint.clone()).await?;
+    if let Some(code) = pairing_code { held.arm_pairing_intent(code, fingerprint, epoch).await?; }
+    Ok(local)
 }
 
 /// Whether the kept line is up right now; false between a drop and the
@@ -477,6 +534,76 @@ mod tests {
     const PIN: &str = "abcdefghijklmnopqrstuvwxyz234567";
     const INSTALLATION: &str = "abcdefghijklmnopqrstuvwxyz";
     const MACHINE: &str = "bcdefghijklmnopqrstuvwxyza";
+
+    #[tokio::test]
+    async fn a_scanned_pinned_home_qr_is_one_use_and_belongs_to_its_selected_native_door() {
+        let held = Held::default();
+        let lines = vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")];
+        let (group, endpoint) = selection_identity(&lines, PIN).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, PIN.into()));
+        let door = proxy::open(keeper.clone()).await.unwrap();
+        let page: tauri::Url = door.url().parse().unwrap();
+        *held.0.lock().await = Some(Selection { group, endpoint, keeper, door });
+        let epoch = held.begin_explicit_selection();
+
+        assert!(held.arm_pairing_intent("ABCD-EFGH".into(), "a".repeat(32), epoch).await.is_err());
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+        assert!(held.take_pairing_intent(&"https://relay.test/".parse().unwrap()).await.is_none());
+        assert!(held.take_pairing_intent(&page.join("assets/app.js").unwrap()).await.is_none());
+        let taken = held.take_pairing_intent(&page).await.unwrap();
+        assert_eq!(taken.code, "ABCD-EFGH");
+        assert_eq!(taken.fingerprint, PIN);
+        assert!(held.take_pairing_intent(&page).await.is_none());
+
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+        held.begin_explicit_selection();
+        assert!(held.take_pairing_intent(&page).await.is_none(), "a later explicit choice invalidates the old QR");
+        let epoch = held.selection_epoch();
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+        held.2.lock().unwrap().as_mut().unwrap().expires = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        assert!(held.take_pairing_intent(&page).await.is_none(), "an expired QR intent cannot pair");
+        held.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_machine_line_cannot_arm_a_phone_pairing_intent() {
+        let held = Held::default();
+        let lines = vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")];
+        let (group, endpoint) = selection_identity(&lines, PIN).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, PIN.into()));
+        let door = proxy::open(keeper.clone()).await.unwrap();
+        let page: tauri::Url = door.url().parse().unwrap();
+        *held.0.lock().await = Some(Selection { group, endpoint, keeper, door });
+        let epoch = held.begin_explicit_selection();
+        assert!(held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.is_err());
+        assert!(held.take_pairing_intent(&page).await.is_none());
+        held.close().await;
+    }
+
+    #[tokio::test]
+    async fn automatic_machine_then_home_switch_cannot_revive_an_unspent_qr() {
+        let held = Held::default();
+        let home_lines = vec![format!("wss://relay.test/h/{INSTALLATION}/pipe")];
+        let machine_lines = vec![format!("wss://relay.test/i/{INSTALLATION}/m/{MACHINE}/pipe")];
+        let (group, home_endpoint) = selection_identity(&home_lines, PIN).unwrap();
+        let (_, machine_endpoint) = selection_identity(&machine_lines, PIN).unwrap();
+        let keeper = Arc::new(LineKeeper::new(home_lines.clone(), PIN.into()));
+        let door = proxy::open(keeper.clone()).await.unwrap();
+        let page: tauri::Url = door.url().parse().unwrap();
+        *held.0.lock().await = Some(Selection { group, endpoint: home_endpoint.clone(), keeper, door });
+        let epoch = held.begin_explicit_selection();
+        held.arm_pairing_intent("ABCD-EFGH".into(), PIN.into(), epoch).await.unwrap();
+
+        {
+            let mut slot = held.0.lock().await;
+            let current = slot.as_mut().unwrap();
+            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(machine_lines, PIN.into())), machine_endpoint).await.unwrap();
+            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(home_lines, PIN.into())), home_endpoint).await.unwrap();
+        }
+        assert_eq!(held.selection_epoch(), epoch, "automatic switches keep the explicit-choice epoch");
+        assert!(held.take_pairing_intent(&page).await.is_none(), "returning to the home cannot revive the prior QR");
+        held.close().await;
+    }
 
     #[tokio::test]
     async fn an_explicit_choice_after_a_catalog_read_cancels_the_stale_automatic_open() {

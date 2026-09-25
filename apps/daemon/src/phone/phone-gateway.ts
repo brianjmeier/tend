@@ -996,7 +996,7 @@ export const createPhoneGateway = async (options: {
     return { kind: "paired", deviceId: device.id, ...(token === undefined ? {} : { token }) }
   }
 
-  const servePair = async (request: Request): Promise<Response> => {
+  const servePair = async (request: Request, via: DoorLabel): Promise<Response> => {
     const body = await readJsonBody(request)
     if (body instanceof Response) return body
     if (
@@ -1009,6 +1009,15 @@ export const createPhoneGateway = async (options: {
     const publicKey = body.publicKey === undefined ? undefined : decodePublicKey(body.publicKey)
     if (body.publicKey !== undefined && publicKey === undefined) {
       return errorResponse("Pairing takes a P-256 public key, or none.")
+    }
+    /* A new device on the sealed home door must carry its own key. Keep the
+       direct HTTP arm's LAN bearer compatibility;
+       a keyless sealed request cannot spend a live pairing code. */
+    if (!via.direct && publicKey === undefined) {
+      return errorResponse("A secure phone connection requires a P-256 public key.", {
+        status: 403,
+        code: PAIR_REFUSED_CODE,
+      })
     }
     const outcome = await pair(body.code, body.name.trim().slice(0, 80), publicKey)
     switch (outcome.kind) {
@@ -1140,7 +1149,7 @@ export const createPhoneGateway = async (options: {
     if (document.home === undefined && pathname === "/v1/pair") {
       return new Response(null, { status: 404 })
     }
-    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)
+    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request, via)
     if (request.method === "GET" && pathname === "/v1/session/nonce") {
       const audience = via.direct ? audienceAt(via) : undefined
       return Response.json({ nonce: sessions.nonce() }, {

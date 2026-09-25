@@ -1,14 +1,13 @@
-import { createDestinationStore, pageDestination, pairingInvitation } from "./connection-model.js";
+import { createDestinationStore, pageDestination } from "./connection-model.js";
 import {
-  formatPairingCode,
   fragmentWithoutKey,
-  isCompletePairingCode,
   parseIncomingMachineAddress,
   parseTendScan,
+  pairingCodeFromFragment,
   pipeUrlOf,
   sealFingerprintOf,
 } from "./pair-url.js";
-import { lookupPairingHome, probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
+import { probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
 /* Where this launcher's relay lives — the deployment's one edit. The
@@ -17,7 +16,6 @@ const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";
 
 const destinations = createDestinationStore(localStorage, RELAY_ORIGIN);
 const body = document.body;
-const codeField = document.getElementById("code");
 const mainStatus = document.getElementById("main-status");
 const handoff = new URLSearchParams(location.search).get("scan") === "1";
 const codeHandoff = new URLSearchParams(location.search).get("connect") === "1";
@@ -39,8 +37,7 @@ if (canScan) body.dataset.canScan = "";
 const show = (screen) => {
   body.dataset.screen = screen;
   document.documentElement.classList.toggle("scanning", screen === "scan");
-  codeField.disabled = screen === "loading" || screen === "scan";
-  document.getElementById("scan-press").disabled = codeField.disabled;
+  document.getElementById("scan-press").disabled = screen === "loading" || screen === "scan";
   document.getElementById("try-again").hidden = screen !== "error";
   if (screen === "loading") say(mainStatus, "Connecting…");
 };
@@ -123,10 +120,10 @@ const depart = (address) => {
 /* The sealed way in: the shell dials the door, proves the home by its
    fingerprint, and answers the webview from 127.0.0.1. A QR without a
    key (a Tend from before the seal) takes the plain way below. */
-const openSealed = async (line, fragment, remember) => {
+const openSealed = async (line, fragment, remember, pairingCode) => {
   let local;
   try {
-    local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint });
+    local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint, ...(pairingCode === undefined ? {} : { pairingCode }) });
     await prepareConnection(local);
   } catch (error) {
     if (destinations.home()?.lines[0] === line.lines[0]) {
@@ -153,19 +150,19 @@ const openSealed = async (line, fragment, remember) => {
  * whether this explicit selection should become the next launch's target. */
 const open = async (attempt) => {
   if (opening || scanning) return;
-  const { destination, fragment = "", remember = false } = attempt;
+  const { destination, fragment = "", remember = false, pairingCode } = attempt;
   stopReconnecting();
   if (lastAttempt?.destination.base !== destination.base) reopenRung = 0;
   lastAttempt = attempt;
   opening = true;
   show("loading");
   if (destination.kind === "sealed") {
-    await openSealed(destination, fragment, remember);
+    await openSealed(destination, fragment, remember, pairingCode);
     return;
   }
   const fingerprint = canSeal ? sealFingerprintOf(fragment) : null;
   if (fingerprint !== null) {
-    await openSealed({ lines: [pipeUrlOf(destination.base)], fingerprint }, fragment, remember);
+    await openSealed({ lines: [pipeUrlOf(destination.base)], fingerprint }, fragment, remember, pairingCode);
     return;
   }
   if (destination.kind === "machine") {
@@ -189,64 +186,12 @@ const open = async (attempt) => {
   scheduleReopen();
 };
 
-/* A typed (or scanned) code: the relay says whose it is, the launcher
-   goes there, and the daemon's own page does the pairing. */
-const openByCode = async (typed) => {
-  if (opening) return;
-  chooseConnection();
-  opening = true;
-  show("loading");
-  const code = formatPairingCode(typed);
-  let found;
-  try {
-    found = await lookupPairingHome(RELAY_ORIGIN, code, { fetch });
-  } catch {
-    fail("Tend could not be reached.");
-    return;
-  }
-  if (found.status === 429) {
-    fail("Too many tries — wait a few minutes.");
-    return;
-  }
-  if (found.status < 200 || found.status >= 300) {
-    fail("That code was not found.");
-    return;
-  }
-  const { home } = found;
-  if (typeof home !== "string") {
-    fail("Tend could not be reached.");
-    return;
-  }
-  const invitation = pairingInvitation(RELAY_ORIGIN, home, code);
-  opening = false;
-  void open({ destination: invitation.authority, fragment: invitation.fragment, remember: true });
-};
-
-const connect = () => {
-  if (opening || scanning) return;
-  if (!isCompletePairingCode(codeField.value)) {
-    say(mainStatus, "A code is eight letters", "bad");
-    return;
-  }
-  say(mainStatus, "");
-  void openByCode(codeField.value);
-};
-codeField.addEventListener("input", () => {
-  if (opening || scanning) return;
-  chooseConnection();
-  codeField.value = formatPairingCode(codeField.value);
-  say(mainStatus, "");
-  show("form");
-  if (isCompletePairingCode(codeField.value)) connect();
-});
 document.getElementById("connection-form").addEventListener("submit", event => {
   event.preventDefault();
-  connect();
 });
 document.getElementById("try-again").addEventListener("click", () => {
   say(mainStatus, "");
   if (somewhereToGo()) reopenNow();
-  else if (isCompletePairingCode(codeField.value)) connect();
   else show("form");
 });
 
@@ -284,16 +229,11 @@ const scan = async () => {
     scanning = false;
     show("form");
     const target = parseTendScan(scanned?.content);
-    if (target !== null) {
-      await open({ destination: pageDestination(target), fragment: target.fragment, remember: true });
+    if (target !== null && canSeal && sealFingerprintOf(target.fragment) !== null && pageDestination(target).kind === "pairing-authority") {
+      await open({ destination: pageDestination(target), fragment: target.fragment, pairingCode: pairingCodeFromFragment(target.fragment), remember: true });
       return;
     }
-    /* A code drawn as a bare QR, or a hand-me-down: still worth asking. */
-    if (/^[A-HJKMNP-Z2-9]{4}-?[A-HJKMNP-Z2-9]{4}$/i.test(scanned?.content ?? "")) {
-      await openByCode(scanned.content);
-      return;
-    }
-    say(mainStatus, "That is not a Tend code", "bad");
+    say(mainStatus, "Scan the QR shown by Tend on your computer.", "bad");
   } catch (error) {
     if (generation !== scanGeneration) return;
     show("form");
@@ -360,7 +300,6 @@ const start = async () => {
   if (canScan && (handoff || codeHandoff)) {
     try {
       const context = await invoke("plugin:pairing|pairing_draft");
-      codeField.value = formatPairingCode(context.initialCode);
       if (context.appearance === "light" || context.appearance === "dark") appearance = context.appearance;
     } catch {
       fail(codeHandoff ? "The connection could not be prepared. Try again." : "The camera could not be prepared. Try scanning again.");
@@ -371,8 +310,7 @@ const start = async () => {
   document.documentElement.dataset.appearance = appearance;
   document.documentElement.removeAttribute("data-booting");
   if (canScan && codeHandoff) {
-    if (isCompletePairingCode(codeField.value)) void openByCode(codeField.value);
-    else show("form");
+    show("form");
     return;
   }
   if (canScan && handoff) {

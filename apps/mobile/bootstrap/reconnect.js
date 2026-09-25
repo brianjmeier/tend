@@ -4,36 +4,6 @@ import { withDeadline } from "./deadline.js";
 export const REOPEN_LADDER_MS = [1000, 2000, 4000, 8000, 16000];
 export const PROBE_TIMEOUT_MS = 3000;
 
-/** Bound both lookup headers and JSON, independently of WebKit abort handling. */
-export const lookupPairingHome = async (
-  relayOrigin,
-  code,
-  { fetch: fetchLookup = globalThis.fetch, timeoutMs = 8000 } = {},
-) => {
-  const control = new AbortController();
-  const request = (async () => {
-    const response = await fetchLookup(`${relayOrigin}/pair-lookup`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code }),
-      signal: control.signal,
-    });
-    if (control.signal.aborted || !response.ok) {
-      void response.body?.cancel().catch(() => {});
-      return { status: response.status };
-    }
-    const payload = await response.json().catch(() => null);
-    return { status: response.status, home: payload?.home };
-  })();
-  return await withDeadline(request, {
-    ms: timeoutMs,
-    expired: () => {
-      control.abort();
-      throw new Error("The pairing lookup timed out.");
-    },
-  });
-};
-
 export const reopenDelay = (rung) =>
   REOPEN_LADDER_MS[Math.min(Math.max(0, rung), REOPEN_LADDER_MS.length - 1)];
 
