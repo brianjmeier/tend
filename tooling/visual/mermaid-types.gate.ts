@@ -330,6 +330,25 @@ describe("real diagram text on its rendered backing", () => {
   }
 })
 
+describe("real diagram strokes on the rendered paper", () => {
+  test("dark Venn circle outlines meet the 3:1 nontext contrast rule", async () => {
+    const it = await open("fixture=28-venn.mmd&appearance=dark")
+    try {
+      expect(await settled(it.page)).toBe("drawn")
+      const paints = await it.page.evaluate(() => {
+        const board = document.querySelector<SVGRectElement>("rect[data-diagram]")
+        if (board === null) throw new Error("The diagram has no paper.")
+        const paper = getComputedStyle(board).fill
+        return [...document.querySelectorAll<SVGGeometryElement>("[data-diagram-mount] path, [data-diagram-mount] circle, [data-diagram-mount] ellipse")]
+          .filter((shape) => getComputedStyle(shape).stroke !== "none")
+          .map((shape) => ({ stroke: getComputedStyle(shape).stroke, paper }))
+      })
+      expect(paints.length).toBeGreaterThanOrEqual(3)
+      for (const paint of paints) expect(contrastRatio(paint.stroke, paint.paper)).toBeGreaterThanOrEqual(3)
+    } finally { await it.close() }
+  }, 60_000)
+})
+
 describe("what Mermaid registered", () => {
   test("is the type table's ids, no more and no fewer", async () => {
     const it = await open("fixture=38-info.mmd")

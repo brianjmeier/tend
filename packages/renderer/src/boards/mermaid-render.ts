@@ -36,7 +36,7 @@
 import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry"
 import { cleanMermaidSvg, mermaidHeader } from "../../../boards/src/board-mermaid"
 import type { DiagramTheme } from "../../../kit/src/board-diagram-theme"
-import { keepMermaidTextReadable } from "./mermaid-text-contrast"
+import { keepMermaidStrokesReadable, keepMermaidTextReadable } from "./mermaid-text-contrast"
 
 export type DiagramError = {
   /** The 1-based source line the error names, when Mermaid names one. */
@@ -221,6 +221,7 @@ export const mermaidRenderer: DiagramRenderer = {
         const drawing = room.element.querySelector<SVGSVGElement>("svg")
         if (drawing === null) return { svg: safe }
         keepMermaidTextReadable(drawing, theme)
+        keepMermaidStrokesReadable(drawing, theme)
         return { svg: cleanMermaidSvg(drawing.outerHTML, id) }
       } catch (error) {
         return { error: diagramErrorOf(error) }

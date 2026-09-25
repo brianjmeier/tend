@@ -11,7 +11,7 @@ Each screenshot was taken after the actual Mermaid drawing reached `drawn`.
 | Kanban | [Screenshot](kanban-desktop-dark.png) | [Screenshot](kanban-ipad-dark.png) |
 | Venn | [Screenshot](venn-desktop-dark.png) | [Screenshot](venn-ipad-dark.png) |
 
-The 106-case Chromium gate passed, including eight light/dark tests of text
+The 107-case Chromium gate passed, including eight light/dark tests of text
 against its rendered backing, hostile sources, secured keys, CSP, and lazy
 desktop/phone chunks. Focused board, kit, renderer and daemon tests, types,
 dependency boundaries, mobile and sidecar builds also passed locally.
@@ -24,13 +24,15 @@ is **87,537,120 → 88,983,008 bytes** (+1,445,888; **1.652%**). Both builds
 used Bun 1.4.2, a fresh `build:mobile`, the normal `build:sidecar`, then the
 same `Bun.build` sidecar entry, `embeddedPhoneAppPlugin`, minification, no
 sourcemap and `bun-linux-x64-baseline` target. The 1% ceiling is 88,412,491
-bytes, so this is 570,517 bytes over. The Linux `.mjs` grew from 6,209,226
-to 7,652,656 bytes and stays below its separate 8 MiB bound. The existing
-[size investigation](../daemon-size-investigation.md) explains why the
-embedded browser assets account for this growth; this replay changes no
-packaging.
+bytes, so this is 570,517 bytes over. After the stroke and mount-ID repair,
+the Linux `.mjs` grew from 6,209,226 to 7,652,956 bytes and stays below
+its separate 8 MiB bound. The sidecar
+build uses `tooling/build/embedded-phone-app.ts` to Brotli-compress and
+base64-embed every phone asset, so browser-only Mermaid code grows the
+daemon artifact. This replay changes no packaging.
 
-The dark Venn set labels are readable and pass the measured AA text gate.
-Its black circle outlines still look faint on the dark board paper in these
-captures; the gate measures text contrast, not stroke contrast. The daemon
-size ruling and fresh real-adapter try-it remain open.
+The dark Venn set labels pass the measured AA text gate. A follow-up
+Chromium test measures its actual outline stroke against the rendered dark
+paper and requires the 3:1 nontext contrast ratio; the generic SVG paint
+pass now brings the outlines above that threshold. The daemon size ruling
+and fresh real-adapter try-it remain open.

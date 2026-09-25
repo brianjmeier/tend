@@ -161,6 +161,8 @@ describe("a Mermaid diagram on the Board", () => {
     fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 260, clientY: 190, pointerId: 1 })
     expect(drawing(view)).not.toBeNull()
+    expect(drawing(view)?.querySelector("[data-diagram-mount]")?.getAttribute("id")).toBe(mount.getAttribute("id"))
+    expect(view.container.querySelectorAll('[id="tend-mmd-flow"]')).toHaveLength(1)
     fireEvent.pointerUp(svg, { clientX: 260, clientY: 190, pointerId: 1 })
     await settle()
     expect(it.patches.at(-1)!.ops).toEqual([{ op: "set", id: "flow", fields: { x: 60, y: 40 } }])

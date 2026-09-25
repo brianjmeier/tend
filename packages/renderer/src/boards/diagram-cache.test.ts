@@ -46,14 +46,14 @@ describe("the drawing read out of Mermaid's SVG", () => {
     expect(drawingOf("<svg></svg>")).toBeUndefined()
   })
 
-  test("the render token is swapped for the shape's id — a preview's base id, kept to what a selector accepts", () => {
+  test("the render token is swapped for the shape's selector-safe real id", () => {
     const digest = mermaidDigest("pie\n")
     const token = renderTokenOf(digest)
     expect(token).toBe(`tend-mmd_src_${digest.slice(0, 8)}`)
-    expect(mountIdOf("preview-s-1")).toBe("tend-mmd-s-1")
-    expect(mountIdOf("flow.v2")).toBe("tend-mmd-flow_v2")
+    expect(mountIdOf("preview-s-1")).toBe("tend-mmd-preview-s-1")
+    expect(mountIdOf("flow.v2")).toBe("tend-mmd-flow_u2e_v2")
     const inner = `<style>#${token} .node{fill:red}</style><marker id="${token}_pointEnd"/><path marker-end="url(#${token}_pointEnd)"/>`
-    expect(mountDiagram(inner, digest, "preview-flow")).toBe(
+    expect(mountDiagram(inner, digest, "flow")).toBe(
       '<style>#tend-mmd-flow .node{fill:red}</style><marker id="tend-mmd-flow_pointEnd"/><path marker-end="url(#tend-mmd-flow_pointEnd)"/>',
     )
   })
@@ -68,6 +68,16 @@ describe("the drawing read out of Mermaid's SVG", () => {
       expect(mountIdOf(shapeId).startsWith("tend-mmd-")).toBe(true)
     }
     expect(token.startsWith("tend-mmd-")).toBe(false)
+  })
+
+  test("distinct admitted shape ids keep distinct CSS and defs ids, including ids prefixed preview-", () => {
+    const digest = mermaidDigest("venn\n")
+    const token = renderTokenOf(digest)
+    const inner = `<style>#${token} circle{stroke:#000}</style><marker id="${token}_end"/><path marker-end="url(#${token}_end)"/>`
+    for (const [first, second] of [["a.b", "a_b"], ["preview-a", "a"], ["_u2e_", "."]]) {
+      expect(mountIdOf(first)).not.toBe(mountIdOf(second))
+      expect(mountDiagram(inner, digest, first)).not.toBe(mountDiagram(inner, digest, second))
+    }
   })
 })
 

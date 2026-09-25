@@ -10,8 +10,9 @@
  * Every drawing is rendered under a token id — `tend-mmd_src_<digest8>`,
  * one a selector accepts, since Mermaid selects its own drawing by id —
  * and the token is swapped for the shape's own id when the drawing is
- * mounted, so a `preview-` copy of a shape reuses the entry and two
- * shapes with one source do not collide in the document.
+ * mounted. A live move or resize keeps that same shape id; a real shape
+ * whose id starts with `preview-` keeps its own identity. Distinct real
+ * ids cannot share SVG CSS selectors or definitions.
  *
  * The token and the mount ids are disjoint by construction: a mount id is
  * `tend-mmd-` and the shape's id, the token `tend-mmd_src_` and the
@@ -49,10 +50,14 @@ const MOUNT_PREFIX = "tend-mmd-"
 /** The id a source is drawn under, before it is mounted. */
 export const renderTokenOf = (digest: string): string => `${TOKEN_PREFIX}${digest.slice(0, 8)}`
 
-/** The id a drawing wears on the sheet: the shape's, a preview's base
- *  id, kept to what an id selector accepts. */
-export const mountIdOf = (shapeId: string): string =>
-  `${MOUNT_PREFIX}${shapeId.replace(/^preview-/, "").replace(/[^A-Za-z0-9_-]/g, "_")}`
+/** Encode every character reversibly while keeping a CSS id selector safe.
+ *  `_` is escaped too, so `a.b` cannot become the same id as `a_b`. */
+const mountNameOf = (id: string): string => [...id].map((char) =>
+  char === "_" ? "__" : /^[A-Za-z0-9-]$/.test(char) ? char : `_u${char.codePointAt(0)!.toString(16)}_`,
+).join("")
+
+/** The id a drawing wears on the sheet. */
+export const mountIdOf = (shapeId: string): string => `${MOUNT_PREFIX}${mountNameOf(shapeId)}`
 
 /** The drawing's markup with the token swapped for the mount id. */
 export const mountDiagram = (inner: string, digest: string, shapeId: string): string =>
