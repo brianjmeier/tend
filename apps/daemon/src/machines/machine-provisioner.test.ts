@@ -256,6 +256,11 @@ const options = (
     },
     readRuntimeArchive: async () => (await readArtifacts()).runtimeArchive,
     readDaemonBundle: async () => (await readArtifacts()).daemonBundle,
+    openUpdateHold: async () => ({
+      alive: () => true,
+      commit: async () => {},
+      close: async () => {},
+    }),
     ...fakeClock(),
     log: silentLog,
   }
@@ -595,6 +600,11 @@ const persistentUpgradeFixture = (
     readArtifactDescriptor: async () => defaultDescriptor,
     readRuntimeArchive: async () => defaultRuntimeArchive,
     readDaemonBundle: async () => defaultDaemonBundle,
+    openUpdateHold: async () => ({
+      alive: () => true,
+      commit: async () => {},
+      close: async () => {},
+    }),
     ...extra,
   })
   return { fake, lifecycle, provisioner }
@@ -608,6 +618,7 @@ test("persistent authority upgrades an older exact service before forwarding its
     socketPath: "/tmp/tend-ssh-501/remote.sock",
   })
   expect(lifecycle).toEqual([
+    "forward",
     "stop",
     "publish",
     "start",
@@ -627,7 +638,51 @@ test("persistent authority upgrades an older exact service before forwarding its
   ).toBe(false)
   expect(fake.forwards).toEqual([
     ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
+    ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
   ])
+})
+
+test("an active remote turn postpones only that machine's service replacement", async () => {
+  const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
+    openUpdateHold: async () => { throw new Error("An active conversation has not settled; the update was postponed.") },
+  })
+  await expect(provisioner.deploy()).rejects.toThrow(/active conversation has not settled/)
+  expect(lifecycle).not.toContain("stop")
+  expect(lifecycle).not.toContain("publish")
+})
+
+test("an idle remote is held and committed on its own socket before stop, then released", async () => {
+  const events: string[] = []
+  const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
+    openUpdateHold: async (socket) => {
+      expect(socket).toBe("/tmp/tend-ssh-501/remote.sock")
+      events.push("prepare")
+      return {
+        alive: () => true,
+        commit: async () => { events.push("commit"); expect(lifecycle).not.toContain("stop") },
+        close: async () => { events.push("release"); expect(lifecycle).toContain("stop") },
+      }
+    },
+  })
+  await provisioner.deploy()
+  expect(events).toEqual(["prepare", "commit", "release"])
+  expect(lifecycle.slice(0, 2)).toEqual(["forward", "stop"])
+})
+
+test("a lost or uncommittable remote hold refuses before service stop and is released", async () => {
+  for (const cause of ["lost", "commit"] as const) {
+    let released = 0
+    const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
+      openUpdateHold: async () => ({
+        alive: () => cause !== "lost",
+        commit: async () => { if (cause === "commit") throw new Error("commit failed") },
+        close: async () => { released += 1 },
+      }),
+    })
+    await expect(provisioner.deploy()).rejects.toThrow()
+    expect(lifecycle).not.toContain("stop")
+    expect(released).toBe(1)
+  }
 })
 
 test("persistent candidate health failure restores and proves the predecessor without forwarding", async () => {
@@ -649,6 +704,7 @@ test("persistent candidate health failure restores and proves the predecessor wi
     log.lines.some((line) => line.level === "error" && line.message.includes("did not become ready within 120 s")),
   ).toBe(true)
   expect(lifecycle).toEqual([
+    "forward",
     "stop",
     "publish",
     "start",
@@ -660,7 +716,7 @@ test("persistent candidate health failure restores and proves the predecessor wi
   expect(
     fake.calls.some((call) => call.argv[3] === "tend-active-clean-previous"),
   ).toBe(false)
-  expect(fake.forwards).toEqual([])
+  expect(fake.forwards).toHaveLength(1)
 })
 
 test("a higher standing version is adopted, not replaced, until the downgrade is chosen", async () => {
@@ -778,17 +834,17 @@ test.each(["ready", "failed"] as const)(
         socketPath: "/tmp/tend-ssh-501/remote.sock",
       })
       expect(lifecycle).toEqual([
-        "stop", "publish", "start", "prove", "clean", "forward",
+        "forward", "stop", "publish", "start", "prove", "clean", "forward",
       ])
-      expect(fake.forwards).toHaveLength(1)
+      expect(fake.forwards).toHaveLength(2)
     } else {
       await expect(provisioner.deploy()).rejects.toBeInstanceOf(
         RemoteDaemonNotReady,
       )
       expect(lifecycle).toEqual([
-        "stop", "publish", "start", "stop", "restore", "start", "rollback-proof",
+        "forward", "stop", "publish", "start", "stop", "restore", "start", "rollback-proof",
       ])
-      expect(fake.forwards).toEqual([])
+      expect(fake.forwards).toHaveLength(1)
     }
     expect(
       fake.calls
@@ -814,6 +870,7 @@ test("a healthy older active commits retained custody before upgrading to the de
   })
   expect(lifecycle).toEqual([
     "clean",
+    "forward",
     "stop",
     "publish",
     "start",
@@ -1021,6 +1078,11 @@ const interruptedPersistentUpgradeFixture = (
       readArtifactDescriptor: async () => defaultDescriptor,
       readRuntimeArchive: async () => defaultRuntimeArchive,
       readDaemonBundle: async () => defaultDaemonBundle,
+      openUpdateHold: async () => ({
+        alive: () => true,
+        commit: async () => {},
+        close: async () => {},
+      }),
     })
   return {
     createProvisioner,
@@ -2037,6 +2099,7 @@ describe("remote Tend daemon provisioning", () => {
       ])
     expect(fake.forwards).toEqual([
       ["/tmp/tend-ssh-501/remote.sock", `${root}/tend.sock`],
+      ["/tmp/tend-ssh-501/remote.sock", `${root}/tend.sock`],
     ])
   })
 
@@ -2465,6 +2528,23 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       "--artifact-manifest-path",
       "/tmp/tend-daemon-1000/active/manifest",
     ])
+  })
+
+  test("a legacy remote without the update hold route is left running", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(0, health("0.1.7"))
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => defaultRuntime),
+      openUpdateHold: async () => { throw new Error("The remote daemon has no update hold route.") },
+    })
+    await expect(provisioner.deploy()).rejects.toThrow(/no update hold route/)
+    expect(fake.calls.some(call => call.argv[3] === "tend-retire")).toBe(false)
+    expect(fake.calls.some(call => call.argv[3] === "tend-active-promote")).toBe(false)
   })
 
   test("a newer remote Tend is joined as it stands and the channel names the skew", async () => {

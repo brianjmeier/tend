@@ -86,6 +86,7 @@ import {
 } from "./persistent-active-custody"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
+import { openRemoteUpdateHold, type RemoteUpdateHold } from "./remote-update-hold"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -1091,6 +1092,8 @@ export const createRemoteDaemonProvisioner = (options: {
    *  host by default. */
   readonly label?: string
   readonly downgradeChoice?: DowngradeChoice
+  /** Test seam for the machine-specific, live socket hold. */
+  readonly openUpdateHold?: typeof openRemoteUpdateHold
   /** Where skew, downgrade and readiness failures are narrated. */
   readonly log?: Pick<DaemonLog, "info" | "warn" | "error">
 }): RemoteDaemonProvisioner => {
@@ -2152,7 +2155,7 @@ export const createRemoteDaemonProvisioner = (options: {
       ])
     }
     const lockToken = crypto.randomUUID().replaceAll("-", "")
-    const runLockedTransaction = async (): Promise<void> => {
+    const runLockedTransaction = async (lockSignal: AbortSignal, checkpoint: () => void): Promise<void> => {
       if (await recoveryWouldMutate(daemonPlan, remoteUid)) {
         await validateLocalArtifacts()
       }
@@ -2678,6 +2681,28 @@ export const createRemoteDaemonProvisioner = (options: {
               remoteUid,
             ]),
         }
+        const retireHeldDaemon = async (stop: () => Promise<void>): Promise<void> => {
+          let updateHold: RemoteUpdateHold | undefined
+          try {
+            /* This connection's forward names only the selected machine. A
+               legacy daemon without the hold route is refused before stop. */
+            checkpoint()
+            await raceLifetime(() => options.connection.forward(options.localSocketPath, socketPath))
+            checkpoint()
+            updateHold = await (options.openUpdateHold ?? openRemoteUpdateHold)(
+              options.localSocketPath,
+              AbortSignal.any([lockSignal, lifetimeAbort.signal]),
+            )
+            checkpoint()
+            if (!updateHold.alive()) throw unavailable(options.connection.id)
+            await updateHold.commit()
+            checkpoint()
+            if (!updateHold.alive()) throw unavailable(options.connection.id)
+            await stop()
+          } finally {
+            await updateHold?.close()
+          }
+        }
         if (
           persistentService !== undefined &&
           persistentPredecessor !== undefined
@@ -2686,7 +2711,7 @@ export const createRemoteDaemonProvisioner = (options: {
           /* Quiesce the sole process owner before changing the active path.
              A lost client can then resume from filesystem custody without an
              old process running from a renamed generation. */
-          await requireSuccess(persistentService.lifecycle.stop)
+          await retireHeldDaemon(() => requireSuccess(persistentService.lifecycle.stop))
           const desiredAdoption = {
             activeIdentity: {
               runtimeDigest,
@@ -2741,7 +2766,7 @@ export const createRemoteDaemonProvisioner = (options: {
           }
         } else {
           if (initial === "mismatch") {
-            await requireSuccess([
+            await retireHeldDaemon(() => requireSuccess([
               "sh",
               "-c",
               RETIRE_DAEMON,
@@ -2751,7 +2776,7 @@ export const createRemoteDaemonProvisioner = (options: {
               "/proc",
               "kill",
               ...daemonPlan.process.argv,
-            ])
+            ]))
           }
           await runActivePairTransaction(activePair)
           const started = await runRemote([
@@ -2859,7 +2884,7 @@ export const createRemoteDaemonProvisioner = (options: {
       operation: async (lease) => {
         runRemote = lease.runRemote
         try {
-          await runLockedTransaction()
+          await runLockedTransaction(lease.signal, lease.checkpoint)
         } finally {
           runRemote = directRunRemote
         }
