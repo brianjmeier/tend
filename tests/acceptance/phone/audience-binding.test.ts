@@ -28,6 +28,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 
 import { startRelay, type Relay } from "../../../apps/relay/relay"
+import { createMemoryHomeFenceStore } from "../../../apps/relay/home-fence"
 import { createMemoryMachineFenceRegistry } from "../../../apps/relay/machine-fence"
 import { sha256Hex } from "../../../packages/protocol/src/frames"
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
@@ -143,7 +144,11 @@ beforeAll(async () => {
   for (const [route, secret] of Object.entries(secrets)) {
     await fences.enroll({ installationId: INSTALLATION, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(secret) })
   }
-  relay = startRelay({ hostname: "127.0.0.1", port: 0, machineFences: fences })
+  /* A shared relay serves machine doors only with durable home ownership
+     and machine enrollment fences. Without either, the current relay
+     correctly refuses machine-auth before this audience proof can start. */
+  relay = startRelay({ hostname: "127.0.0.1", port: 0,
+    homeFences: createMemoryHomeFenceStore(), machineFences: fences, machineEnrollment: fences })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
 
   const start = async (name: Route["name"], route?: string): Promise<Route> => {

@@ -59,7 +59,9 @@ streams only its own hosted context id. The test uses raw sealed clients;
 native phone and signed-package proof remain separate. Its relay fixture
 supplies both durable home and machine fence ports, as the shipped machine
 door requires; the previous Mac-off test's missing home fence made that
-test time out even when the endpoint code was correct.
+test time out even when the endpoint code was correct. The older
+`tests/acceptance/phone/audience-binding.test.ts` fixture had the same
+missing ports; with them it proves all eight home/A/B audience cases again.
 
 Within one installation, the native proxy keeps home and machines in the same
 local browser origin. The LD-10b branch already implements D038 option 1:
