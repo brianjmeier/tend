@@ -210,6 +210,21 @@ test("a remote daemon keeps durable state separate from its stable runtime socke
     expect(
       await Bun.file(join(runtimeDirectory, "program-adapters-v1", "pi-extension.ts")).exists(),
     ).toBe(false)
+    const held = await unixFetch("http://tend.local/v1/update/force-hold", { unix: socketPath })
+    expect(held.status).toBe(200)
+    const reader = held.body!.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(/^ready [0-9a-f-]{36}\n$/)
+    expect((await unixFetch("http://tend.local/v1/update/force-hold", { unix: socketPath })).status).toBe(409)
+    await reader.cancel()
+    reader.releaseLock()
+    expect((await unixFetch("http://tend.local/v1/health", { unix: socketPath })).status).toBe(200)
+    const stopped = await unixFetch("http://tend.local/v1/update/force-hold", { unix: socketPath })
+    expect(stopped.status).toBe(200)
+    child.kill("SIGTERM")
+    await child.exited
+    expect(child.exitCode).toBe(0)
+    await stopped.body?.cancel().catch(() => undefined)
+    expect(await Bun.file(socketPath).exists()).toBe(false)
   } finally {
     child.kill("SIGTERM")
     await child.exited

@@ -77,7 +77,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "timers" | "listen"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "timers" | "listen" | "prepareForcedUpdate" | "onCommittedUpdateClose"
   > = {},
   testRuntime = runtime,
 ) => {
@@ -133,9 +133,29 @@ const agentRpc = (
 
 test("the update hold is private to the desktop socket", async () => {
   const { server, socketPath } = await startTestDaemon()
-  const path = "/v1/update/hold"
-  expect((await server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "phone", name: "Phone" })).status).toBe(403)
-  expect((await call(socketPath, path, { headers: { authorization: "Bearer agent" } })).status).toBe(403)
+  for (const path of ["/v1/update/hold", "/v1/update/force-hold"]) {
+    expect((await server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "phone", name: "Phone" })).status).toBe(403)
+    expect((await call(socketPath, path, { headers: { authorization: "Bearer agent" } })).status).toBe(403)
+  }
+})
+
+test("a released forced hold leaves the daemon standing and never invokes committed shutdown", async () => {
+  let released = 0
+  let committedClose = 0
+  const didRelease = Promise.withResolvers<void>()
+  const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
+    prepareForcedUpdate: async () => ({ lease: crypto.randomUUID(), close: () => { released += 1; didRelease.resolve(); return false } }),
+    onCommittedUpdateClose: () => { committedClose += 1 },
+  })
+  const hold = await call(socketPath, "/v1/update/force-hold")
+  expect(hold.status).toBe(200)
+  const reader = hold.body!.getReader()
+  expect(new TextDecoder().decode((await reader.read()).value)).toMatch(/^ready [0-9a-f-]{36}\n$/)
+  await reader.cancel()
+  await didRelease.promise
+  expect(released).toBe(1)
+  expect(committedClose).toBe(0)
+  expect((await call(socketPath, "/v1/health")).status).toBe(200)
 })
 
 test("a daemon-forwarded agent is admitted only to actions", async () => {

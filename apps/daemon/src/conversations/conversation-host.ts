@@ -1063,6 +1063,8 @@ export type ConversationHost = {
   /** Private planned-update fence. It bars new provider work before observing
    *  active turns; an idle but alive session does not delay the update. */
   prepareUpdate(signal: AbortSignal, waitMs: number): Promise<{ lease: string; close(): boolean }>
+  /** Fence new starts immediately; a service stop may interrupt an active turn. */
+  prepareForcedUpdate(signal: AbortSignal): Promise<{ lease: string; close(): boolean }>
   commitUpdate(lease: string): void
   spawnInto(
     contextId: string,
@@ -1288,7 +1290,7 @@ export const createConversationHost = (options: {
   const inheritedPath = options.inheritedPath
 
   const running = new Map<string, Running>()
-  let updateLease: { id: string; committed: boolean } | undefined
+  let updateLease: { id: string; mode: "idle" | "force"; committed: boolean } | undefined
   let admittedStarts = 0
   const closeUpdate = (lease: string): boolean => {
     if (updateLease?.id !== lease) return false
@@ -1298,6 +1300,7 @@ export const createConversationHost = (options: {
   }
   const commitUpdate = (lease: string): void => {
     if (updateLease?.id !== lease) speakably("The update hold is no longer active.")
+    if (updateLease.mode === "force") speakably("A forced update hold cannot be committed.")
     updateLease.committed = true
   }
   const assertUpdateOpen = (): void => {
@@ -1312,7 +1315,7 @@ export const createConversationHost = (options: {
     if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
     if (signal.aborted) speakably("The update request ended before conversations settled.")
     const lease = crypto.randomUUID()
-    updateLease = { id: lease, committed: false }
+    updateLease = { id: lease, mode: "idle", committed: false }
     const deadline = Date.now() + waitMs
     try {
       while (activeForUpdate()) {
@@ -1327,6 +1330,18 @@ export const createConversationHost = (options: {
       closeUpdate(lease)
       throw error
     }
+  }
+  const prepareForcedUpdate = async (signal: AbortSignal): Promise<{ lease: string; close(): boolean }> => {
+    assertOpen()
+    if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
+    if (signal.aborted) speakably("The update request ended before conversations could be fenced.")
+    const lease = crypto.randomUUID()
+    updateLease = { id: lease, mode: "force", committed: false }
+    if (signal.aborted) {
+      closeUpdate(lease)
+      speakably("The update request ended before conversations could be fenced.")
+    }
+    return { lease, close: () => closeUpdate(lease) }
   }
   /** The transports this daemon has seen, by program id — so a resting
    *  read can shape a record whose context has since reloaded, and a
@@ -4069,6 +4084,7 @@ export const createConversationHost = (options: {
 
   return {
     prepareUpdate,
+    prepareForcedUpdate,
     commitUpdate,
     spawnInto: admittedStart(spawnInto),
     kill: admitted(kill),

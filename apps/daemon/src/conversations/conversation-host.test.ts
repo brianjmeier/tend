@@ -554,6 +554,45 @@ describe("the conversation host", () => {
     await host.stop()
   })
 
+  test("a forced update fences new starts during a turn and records only that turn as interrupted", async () => {
+    const { host, writer, directory } = await world()
+    const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    await until(() => runOf(writer, active).summary.status === "running" ? true : undefined, "active turn")
+
+    const hold = await host.prepareForcedUpdate(new AbortController().signal)
+    await expect(host.prompt(idle, { message: "must not start" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.spawnInto("workers", { displayName: "Must not start", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
+    expect(host.transcript(active)?.status).toBe("running")
+    await host.stop()
+    expect(runOf(writer, idle).interruptedTurn).toBeUndefined()
+    expect(runOf(writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
+    expect(hold.close()).toBe(false)
+
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await reviveRestedByDaemon({
+      document: rebooted.writer.current(), machineId: "local",
+      revive: id => rebooted.host.revive(id, { program: fakeProgram }),
+      stopped: () => false, concurrency: 1, gapMs: 0,
+    })
+    expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
+    expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
+    expect((await rebooted.host.readRestingTranscript(runOf(rebooted.writer, active), piTransport())).filter(row => row.item.role === "user")).toHaveLength(1)
+  })
+
+  test("releasing a forced update after failed stop resumes admission and cannot commit its lease", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const hold = await host.prepareForcedUpdate(new AbortController().signal)
+    expect(() => host.commitUpdate(hold.lease)).toThrow(/cannot be committed/)
+    await expect(host.prompt(id, { message: "fenced" })).rejects.toThrow(/waiting to install an update/)
+    expect(hold.close()).toBe(false)
+    await host.prompt(id, { message: "after failed stop" })
+  })
+
   test("a caller that leaves during the wait releases prompt admission", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })

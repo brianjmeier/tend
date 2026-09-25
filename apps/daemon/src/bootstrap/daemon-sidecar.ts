@@ -621,6 +621,7 @@ const boot = bootDaemonWithRollback({
       },
       conversations,
       prepareUpdate: signal => conversations.prepareUpdate(signal, 30_000),
+      ...(machineId === "local" ? {} : { prepareForcedUpdate: (signal: AbortSignal) => conversations.prepareForcedUpdate(signal) }),
       onCommittedUpdateClose: () => {
         daemonLog.info("Installed update hold closed; draining the old daemon.")
         queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })

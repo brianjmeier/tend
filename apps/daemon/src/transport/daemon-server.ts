@@ -324,6 +324,8 @@ export const startDaemonServer = async (options: {
   /** A socket-only installation hold: its release is owned by the response
    *  stream, so a dead shell closes the fence without any time-based expiry. */
   prepareUpdate?: (signal: AbortSignal) => Promise<{ lease: string; close(): boolean }>
+  /** Same-user remote maintenance only: fence starts without waiting for active turns. */
+  prepareForcedUpdate?: (signal: AbortSignal) => Promise<{ lease: string; close(): boolean }>
   onCommittedUpdateClose?: () => void
   /** The reading daemon's relay (chat-surface S10): a session another
    *  machine hosts answers with THAT daemon's stream, bytes piped whole.
@@ -1387,15 +1389,16 @@ export const startDaemonServer = async (options: {
     arm: WireArm,
     phone?: PairedPhone,
   ): Promise<Response> => {
-    if (pathname === "/v1/update/hold") {
+    if (pathname === "/v1/update/hold" || pathname === "/v1/update/force-hold") {
       if (arm !== "socket" || request.method !== "GET" || request.headers.has("authorization") || new URL(request.url).search !== "") {
         return errorResponse("The update hold belongs to the desktop socket.", { status: 403, code: "update-hold-private" })
       }
       return admitStream(async lifetime => {
         let hold: { lease: string; close(): boolean }
         try {
-          if (options.prepareUpdate === undefined) throw new Error("Updates are unavailable on this daemon.")
-          hold = await options.prepareUpdate(request.signal)
+          const prepare = pathname === "/v1/update/force-hold" ? options.prepareForcedUpdate : options.prepareUpdate
+          if (prepare === undefined) throw new Error("Updates are unavailable on this daemon.")
+          hold = await prepare(request.signal)
         } catch (error) {
           return errorResponse(speakable(error), { status: 409, code: "update-postponed" })
         }
