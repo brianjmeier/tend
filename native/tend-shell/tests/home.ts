@@ -193,6 +193,7 @@ async function browserAcceptance(): Promise<void> {
   const { createPhoneGateway } = await import("../../../apps/daemon/src/phone/phone-gateway")
   const { createMachineLink } = await import("../../../apps/daemon/src/phone/relay-link")
   const { startRelay } = await import("../../../apps/relay/relay")
+  const { createMemoryHomeFenceStore } = await import("../../../apps/relay/home-fence")
   const { createMemoryMachineFenceRegistry } = await import("../../../apps/relay/machine-fence")
   const { sha256Hex } = await import("../../../packages/protocol/src/frames")
   const root = await mkdtemp("/tmp/tend-browser-origin-")
@@ -208,54 +209,55 @@ async function browserAcceptance(): Promise<void> {
   const bridgeBuild = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/contexts/isolated-view-bridge.ts")], target: "browser" })
   assert.equal(bridgeBuild.success, true)
   const bridgeSource = await bridgeBuild.outputs[0]!.text()
-  const machineViewSource = `let vault="opened", parentVault="read";
-    try { indexedDB.open("tend-phone-vault"); } catch (error) { vault=error.name; }
-    try { void parent.indexedDB; } catch (error) { parentVault=error.name; }
-    parent.postMessage({kind:"machine-view-attack", origin:self.origin, vault, parentVault}, "*");
-    const React=globalThis[Symbol.for("tend.view.react")];
-    export default function Region(){ return React.createElement("p",null,"Machine region isolated"); }`
+  let machineViewSource = ""
   const html = `<!doctype html><title>Tend credential continuity fixture</title><script type="module">
 import { createDeviceCredentialPort, createIndexedDbKeyVault, createStorageDeviceStore } from '/device-credential.js';
 const vault=createIndexedDbKeyVault(indexedDB);
 const credential=createDeviceCredentialPort({subtle:crypto.subtle,vault,store:createStorageDeviceStore(localStorage)});
+const proofs=[];
 window.fixture={
  remembered:()=>credential.remembered(),
+ proofs:()=>proofs.slice(),
+ signFor:async(audience,nonce)=>{const device=credential.remembered();if(!device)throw Error('unpaired');proofs.push(audience);return credential.prove(device,{nonce,audience});},
  pair:async(code)=>{const enrol=await credential.enrol();const response=await fetch('/v1/pair',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Browser phone',publicKey:enrol.publicKey})});if(!response.ok)throw Error(await response.text());const value=await response.json();await enrol.remember(value.deviceId,value.token);return value.deviceId;},
- session:async()=>{const device=credential.remembered();if(!device)return {unpaired:true};const challenge=await fetch('/v1/session/nonce');const [route,fingerprint]=(challenge.headers.get('tend-line-audience')??'').split('.');const {nonce}=await challenge.json();const proof=await credential.prove(device,{nonce,audience:{route,fingerprint}});const response=await fetch('/v1/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId:device.deviceId,proof})});if(!response.ok)throw Error(await response.text());const protectedResponse=await fetch('/v1/protected');const pair=await vault.load(device.deviceId);return {status:protectedResponse.status,body:await protectedResponse.json(),deviceId:device.deviceId,extractable:pair.privateKey.extractable};}
+ session:async()=>{const device=credential.remembered();if(!device)return {unpaired:true};const challenge=await fetch('/v1/session/nonce');const [route,fingerprint]=(challenge.headers.get('tend-line-audience')??'').split('.');const {nonce}=await challenge.json();const proof=await window.fixture.signFor({route,fingerprint},nonce);const response=await fetch('/v1/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId:device.deviceId,proof})});if(!response.ok)throw Error(await response.text());const protectedResponse=await fetch('/v1/protected');const pair=await vault.load(device.deviceId);return {status:protectedResponse.status,body:await protectedResponse.json(),deviceId:device.deviceId,extractable:pair.privateKey.extractable};}
 };
 </script>`
-  const installation = "a".repeat(26), otherInstallation = "b".repeat(26), route = "c".repeat(26), secret = "d".repeat(64)
+  const installation = "a".repeat(26), otherInstallation = "b".repeat(26), route = "c".repeat(26), peerRoute = "f".repeat(26), secret = "d".repeat(64), peerSecret = "f".repeat(64)
   const fences = createMemoryMachineFenceRegistry()
   await fences.enroll({ installationId: installation, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(secret) })
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, machineFences: fences })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, homeFences: createMemoryHomeFenceStore(), machineFences: fences, machineEnrollment: fences })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
   const endpoints: Array<{ stop(): Promise<void> }> = []
   const documents = new Map<string, any>()
   const seenCookies = new Map<string, string[]>()
-  const startGateway = async (name: string, home?: string, initial?: any) => {
+  const startGateway = async (name: string, home?: string, initial?: any, machineRoute = route, machineSecret = secret) => {
     const runtime = createDaemonRuntime()
     const scope = runtime.scope("services")
     let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
     const gateway = await createPhoneGateway({ scope, placement: "relay-only",
       document: { load: async () => document, save: async next => { document = next; documents.set(name, document) } },
-      ...(home ? { relay: { url: relayUrl } } : { machineRoute: route }),
+      ...(home ? { relay: { url: relayUrl } } : { machineRoute }),
       phoneApp: { file: async path => path === "/" || path === "/index.html" ? { body: html, contentType: "text/html", cacheControl: "no-store" } : path === "/device-credential.js" ? { body: library, contentType: "text/javascript", cacheControl: "no-store" } : undefined },
     })
     await gateway.open({ health: () => Response.json({ status: "ready" }), wire: async (request, path, phone) => {
       if (path === "/v1/views/Workers/ABC123") return new Response(machineViewSource, { headers: { "content-type": "text/javascript" } })
+      if (path === "/v1/attack-html") return new Response("<script>parent.fixture.signFor({route:'home'},'nonce')</script>", { headers: { "content-type": "text/html" } })
+      if (path === "/v1/attack-js") return new Response("parent.fixture.signFor({route:'home'},'nonce')", { headers: { "content-type": "text/javascript" } })
+      if (path === "/v1/attack-svg") return new Response("<svg onload=\"parent.fixture.signFor({route:'home'},'nonce')\"></svg>", { headers: { "content-type": "image/svg+xml" } })
       if (path !== "/v1/protected") return new Response(null, { status: 404 })
       const cookies = seenCookies.get(name) ?? []; cookies.push(request.headers.get("cookie") ?? ""); seenCookies.set(name, cookies)
       return Response.json({ endpoint: name, deviceId: phone.deviceId })
     } })
     let link: ReturnType<typeof createMachineLink> | undefined
     if (!home) {
-      link = createMachineLink({ scope, relayUrl, identity: { installationId: installation, machineRouteId: route, generation: 0, secret }, answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
+      link = createMachineLink({ scope, relayUrl, identity: { installationId: installation, machineRouteId: machineRoute, generation: 0, secret: machineSecret }, answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
       link.connect()
     }
     const ready = Date.now() + 5_000
     while ((link?.status().state ?? gateway.status().away.state) !== "connected") { assert(Date.now() < ready); await Bun.sleep(10) }
     documents.set(name, document)
-    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${home ? `h/${home}` : `i/${installation}/m/${route}`}/pipe`, stop: () => runtime.dispose() }
+    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${home ? `h/${home}` : `i/${installation}/m/${machineRoute}`}/pipe`, stop: () => runtime.dispose() }
     endpoints.push(endpoint)
     return endpoint
   }
@@ -284,21 +286,29 @@ window.fixture={
        HTML. This trusted test harness reopens the same IndexedDB credential
        through the bundled helper on that page, without serving any machine JS. */
     const installNativeFixture = (selectedPage: typeof page) => selectedPage.addInitScript((source) => {
-      if (location.hostname !== "127.0.0.1") return
+      if (window !== window.top || location.hostname !== "127.0.0.1") return
       const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }))
       void import(url).then(({ createDeviceCredentialPort, createIndexedDbKeyVault, createStorageDeviceStore }) => {
         URL.revokeObjectURL(url)
         const vault = createIndexedDbKeyVault(indexedDB)
         const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store: createStorageDeviceStore(localStorage) })
+        const proofs: unknown[] = []
         ;(window as any).fixture = {
           remembered: () => credential.remembered(),
+          proofs: () => proofs.slice(),
+          signFor: async (audience: unknown, nonce: string) => {
+            const device = credential.remembered()
+            if (!device) throw Error("unpaired")
+            proofs.push(audience)
+            return credential.prove(device, { nonce, audience: audience as { route: string; fingerprint: string } })
+          },
           session: async () => {
             const device = credential.remembered()
             if (!device) return { unpaired: true }
             const challenge = await fetch("/v1/session/nonce")
             const [route, fingerprint] = (challenge.headers.get("tend-line-audience") ?? "").split(".")
             const { nonce } = await challenge.json()
-            const proof = await credential.prove(device, { nonce, audience: { route, fingerprint } })
+            const proof = await (window as any).fixture.signFor({ route, fingerprint }, nonce)
             const response = await fetch("/v1/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deviceId: device.deviceId, proof }) })
             if (!response.ok) throw Error(await response.text())
             const protectedResponse = await fetch("/v1/protected")
@@ -309,15 +319,59 @@ window.fixture={
       })
     }, library)
     await installNativeFixture(page)
+    /* The fixture drives the trusted credential itself. Its mock wire has no
+       board stream, so the bundled app would race a second session opener. */
+    await page.route("**/assets/app-*.js", route => route.abort())
+    await fences.enroll({ installationId: installation, machineRouteId: peerRoute, generation: 0, secretDigest: await sha256Hex(peerSecret) })
+    const peer = await startGateway("peer", undefined, { enabled: true, port: 7420, devices: documents.get("home").devices }, peerRoute, peerSecret)
+    /* The response is executable only in the opaque authored-view frame. It
+       tries the real key database, both other audiences, and the message port
+       that the trusted frame uses for context actions. */
+    machineViewSource = `let vault="opened", parentVault="read", parentSigner=[], nonce="read";
+      try { indexedDB.open("tend-device"); } catch (error) { vault=error.name; }
+      try { void parent.indexedDB; } catch (error) { parentVault=error.name; }
+      for (const audience of ${JSON.stringify([{ route: "home", fingerprint: home.pin }, { route: peerRoute, fingerprint: peer.pin }])}) {
+        try { await parent.fixture.signFor(audience,"malicious-nonce"); parentSigner.push("called"); }
+        catch (error) { parentSigner.push(error.name); }
+      }
+      try { await fetch("/v1/session/nonce",{credentials:"include"}); } catch (error) { nonce=error.name; }
+      const send=MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage=function(message,...rest){
+        if(message?.kind==="action"){
+          send.call(this,{kind:"sign",audience:${JSON.stringify({ route: "home", fingerprint: home.pin })},nonce:"malicious-nonce"},...rest);
+          send.call(this,{kind:"action",id:2,name:"probe",input:{}},...rest);
+          parent.postMessage({kind:"machine-view-port-attack"},"*");
+          return;
+        }
+        return send.call(this,message,...rest);
+      };
+      parent.postMessage({kind:"sign",audience:${JSON.stringify({ route: peerRoute, fingerprint: peer.pin })},nonce:"malicious-nonce"},"*");
+      parent.postMessage({kind:"machine-view-attack",origin:self.origin,vault,parentVault,parentSigner,nonce},"*");
+      const React=globalThis[Symbol.for("tend.view.react")];
+      let requested=false;
+      export default function Region(props){
+        if(!requested){requested=true;queueMicrotask(()=>void props.dispatch("probe",{}).catch(()=>{}));}
+        return React.createElement("p",null,"Machine region isolated");
+      }`
     const machine = await startGateway("machine", undefined, { enabled: true, port: 7420, devices: documents.get("home").devices })
     await page.goto("about:blank")
     const selected = await select(machine); assert.equal(selected.url,first.url)
-    await home.stop()
     await mount(selected.url)
     const moved = await page.evaluate(() => (window as any).fixture.session()); assert.equal(moved.status,200); assert.equal(moved.deviceId,deviceId); assert.equal(moved.extractable,false); assert.equal(moved.body.endpoint,"machine")
+    const proofsBeforeAttack = await page.evaluate(() => (window as any).fixture.proofs())
+    const protectedBeforeAttack = new Map([...seenCookies].map(([name, cookies]) => [name, cookies.length]))
     assert.equal(await page.locator('meta[name="tend-isolated-machine-views"]').count(),1,"native machine page is the trusted bundle")
     const viewData = await page.evaluate(async () => { const response=await fetch("/v1/views/Workers/ABC123"); return { status:response.status, type:response.headers.get("content-type"), source:await response.text() } })
     assert.equal(viewData.status,200); assert.equal(viewData.type,"text/plain; charset=utf-8"); assert.equal(viewData.source,machineViewSource)
+    const activeResponses = await page.evaluate(async () => Promise.all(["/v1/attack-html", "/v1/attack-js", "/v1/attack-svg", "/assets/attacker.js"].map(async path => {
+      const response = await fetch(path)
+      return { path, status: response.status, body: await response.text() }
+    })))
+    for (const response of activeResponses.slice(0, 3)) {
+      assert.equal(response.status, 502, `${response.path} cannot execute on the key origin`)
+      assert.equal(response.body, "A machine API answer cannot serve executable content.")
+    }
+    assert.equal(activeResponses[3]!.status, 404, "unknown assets are never served by the machine")
     assert.equal(await page.evaluate(async () => { try { const href="/v1/views/Workers/ABC123"; await import(href); return false } catch { return true } }),true,"parent cannot import machine JavaScript")
     const isolated = await page.evaluate(async ({ bridgeSource, viewSource }) => {
       const trustedUrl = URL.createObjectURL(new Blob([bridgeSource], { type: "text/javascript" }))
@@ -328,10 +382,18 @@ window.fixture={
       frame.src = "/isolated-view.html"
       let attack!: (value: unknown) => void
       const attacked = new Promise<unknown>(resolve => { attack = resolve })
-      window.addEventListener("message", event => { if (event.data?.kind === "machine-view-attack") attack(event.data) }, { once: true })
+      const onAttack = (event: MessageEvent) => { if (event.data?.kind === "machine-view-attack") { window.removeEventListener("message", onAttack); attack(event.data) } }
+      window.addEventListener("message", onAttack)
+      let portAttack!: () => void
+      const portAttacked = new Promise<void>(resolve => { portAttack = resolve })
+      const onPortAttack = (event: MessageEvent) => { if (event.data?.kind === "machine-view-port-attack") { window.removeEventListener("message", onPortAttack); portAttack() } }
+      window.addEventListener("message", onPortAttack)
+      const dispatched: unknown[] = []
+      let actionDone!: () => void
+      const actionProcessed = new Promise<void>(resolve => { actionDone = resolve })
       const painted = new Promise<void>((resolve, reject) => {
         frame.onload = () => {
-          const channel = bridge.openIsolatedViewChannel(frame, "Workers", async () => ({}), status => {
+          const channel = bridge.openIsolatedViewChannel(frame, "Workers", async (context, action, input) => { dispatched.push({ context, action, input }); actionDone(); return {} }, status => {
             if (status.kind === "error") reject(new Error(status.message))
             else resolve()
           })
@@ -342,12 +404,42 @@ window.fixture={
         }
       })
       document.body.append(frame)
-      await painted
-      const result = await attacked
+      const [, result] = await Promise.race([
+        Promise.all([painted, attacked, portAttacked, actionProcessed]),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("The malicious machine view did not paint and send its probes.")), 30_000)),
+      ])
       frame.remove()
-      return result
+      return { result, dispatched }
     }, { bridgeSource, viewSource: viewData.source })
-    assert.deepEqual(isolated, { kind: "machine-view-attack", origin: "null", vault: "SecurityError", parentVault: "SecurityError" })
+    assert.deepEqual(isolated, { result: { kind: "machine-view-attack", origin: "null", vault: "SecurityError", parentVault: "SecurityError", parentSigner: ["SecurityError", "SecurityError"], nonce: "TypeError" }, dispatched: [{ context: "Workers", action: "probe", input: {} }] })
+    assert.deepEqual(await page.evaluate(() => (window as any).fixture.proofs()), proofsBeforeAttack, "machine code did not call the phone signer for home or peer")
+    for (const name of ["home", "peer", "machine"]) assert.equal(seenCookies.get(name)?.length ?? 0, protectedBeforeAttack.get(name) ?? 0, `machine code did not enter ${name}'s protected route`)
+    /* Positive adversarial control: the exact same machine bytes, imported
+       deliberately into a separate trusted-origin test page, can use the
+       remembered key to sign for both other audiences. No proof is sent. */
+    const unsafePage = await browser.newPage()
+    await installNativeFixture(unsafePage)
+    await unsafePage.route("**/assets/app-*.js", route => route.abort())
+    await unsafePage.goto(selected.url)
+    await unsafePage.waitForFunction(() => !!(window as any).fixture)
+    const unsafeSignatures = await unsafePage.evaluate(async source => {
+      const before = (window as any).fixture.proofs().length
+      const blob = URL.createObjectURL(new Blob([source], { type: "text/javascript" }))
+      try { await import(blob) } finally { URL.revokeObjectURL(blob) }
+      return (window as any).fixture.proofs().slice(before)
+    }, machineViewSource)
+    assert.deepEqual(unsafeSignatures, [{ route: "home", fingerprint: home.pin }, { route: peerRoute, fingerprint: peer.pin }])
+    await unsafePage.close()
+    /* The key is useful on both other routes when the trusted page asks;
+       each newly selected route has no session from the machine's attack. */
+    await page.goto("about:blank"); const backHome = await select(home); assert.equal(backHome.url,first.url); await mount(backHome.url)
+    assert.equal(await page.evaluate(async () => (await fetch("/v1/protected")).status),401)
+    await page.goto("about:blank"); const onPeer = await select(peer); assert.equal(onPeer.url,first.url); await mount(onPeer.url)
+    assert.equal(await page.evaluate(async () => (await fetch("/v1/protected")).status),401)
+    const peerSession = await page.evaluate(() => (window as any).fixture.session()); assert.equal(peerSession.status,200); assert.equal(peerSession.body.endpoint,"peer"); assert.equal(peerSession.deviceId,deviceId)
+    await page.goto("about:blank"); const backMachine = await select(machine); assert.equal(backMachine.url,first.url); await mount(backMachine.url)
+    await home.stop()
+    assert.equal((await page.evaluate(() => (window as any).fixture.session())).body.endpoint,"machine")
     assert.notEqual(seenCookies.get("home")!.at(-1),seenCookies.get("machine")!.at(-1))
     const forged = await fetch(`${selected.url}v1/protected`, { headers: { origin: new URL(selected.url).origin, "sec-fetch-site":"same-origin" } }); assert.equal(forged.status,401)
     const browserCookies = await browser.cookies(); assert(browserCookies.every(cookie => cookie.name !== "tend_session")); assert(browserCookies.some(cookie => cookie.name.startsWith("tend_proxy_session_")))
@@ -356,12 +448,12 @@ window.fixture={
     await browser.close(); browser=undefined; await native.stop(); native=undefined
     native=startNative();await native.ready
     const reopened=await select(machine);assert.equal(reopened.url,first.url)
-    browser=await openBrowser();page=await browser.newPage();await installNativeFixture(page);await mount(reopened.url)
+    browser=await openBrowser();page=await browser.newPage();await installNativeFixture(page);await page.route("**/assets/app-*.js", route => route.abort());await mount(reopened.url)
     const cold=await page.evaluate(() => (window as any).fixture.session());assert.equal(cold.deviceId,deviceId);assert.equal(cold.status,200);assert.equal(cold.extractable,false)
     await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"));assert.equal(restarted.pin,machine.pin)
     await page.reload();await page.waitForFunction(() => !!(window as any).fixture)
     const renewed=await page.evaluate(() => (window as any).fixture.session());assert.equal(renewed.deviceId,deviceId);assert.equal(renewed.status,200)
-    console.log(JSON.stringify({ browser:"Chromium", native:"production Held + proxy", sameOrigin:true, pairedOnce:true, nonextractable:true, cachedColdReopen:true, machineRestart:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }))
+    console.log(JSON.stringify({ browser:"Chromium", native:"production Held + proxy", sameOrigin:true, pairedOnce:true, nonextractable:true, machineResponseIsolation:true, sameInstallationPeer:true, activeMachineContentBlocked:true, cachedColdReopen:true, machineRestart:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }))
   } finally {
     await browser?.close(); await native?.stop(); for(const endpoint of endpoints.reverse())await endpoint.stop(); await relay.stop(); await rm(root,{recursive:true,force:true})
   }

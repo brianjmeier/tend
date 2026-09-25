@@ -57,10 +57,16 @@ paths, rejects active content types, and hands authored view bytes to an
 opaque allow-scripts frame with a bounded action-only message bridge.
 Unit tests cover route and MIME refusals, frame sandbox and message shape. A
 missing or ambiguous isolation marker in the trusted bundle now returns 503
-instead of serving a page that would default to home-view loading.
-The remaining proof gap is an integrated compromised-machine response through
-the actual native door and renderer: no machine-supplied script or authored
-view may call the phone's signing key for home or peer machine audiences.
+instead of serving a page that would default to home-view loading. The
+`native/tend-shell/tests/home.ts --browser-acceptance` fixture now runs a
+malicious machine view through the real native Held/proxy, bundled shell,
+Chromium and isolated frame/bridge. It cannot read the phone vault, call the
+parent signer for home or peer machine, reach the nonce, or send a forged
+sign message through the bridge. The same exact view bytes sign for both
+audiences when deliberately imported into a separate trusted-origin page,
+so the attack is live. Machine HTML/JS/SVG answers are refused by the proxy.
+The fixture opens the frame/bridge manually rather than mounting React
+RegionView, and it is not a signed mobile package run.
 
 ## Refusal tests required before opening the automatic door
 
@@ -75,10 +81,11 @@ view may call the phone's signing key for home or peer machine audiences.
    home B bearer cannot enroll, rotate, or authenticate a machine under A;
    A's phone cannot receive B's forwarded bytes, nonce, cookie, or grant. A
    reused code must not select a different tenant. Public lookup stays 404.
-4. Peer-machine signer: code and authored views supplied by machine A cannot
-   read or invoke the installation key to answer a home or machine B nonce.
-   Test the implemented native trusted-asset route, active-content refusal,
-   and opaque action-only frame together against a malicious machine answer.
+4. Peer-machine signer: the native/browser fixture now proves a malicious
+   machine A view cannot invoke the key for home or machine B through the
+   trusted-asset route, active-content refusal, and opaque action-only frame.
+   Mount the production React RegionView and repeat on a signed phone package
+   before treating automatic failover as released.
 5. Grant authority: a B installation token, machine route, and projection
    cannot mutate A's durable grant owner; offline revoke stays pending for A
    until A acknowledges the exact revision and digest. A stale replay and an
@@ -97,7 +104,7 @@ the official phone flow from relay substitution but cannot prove a camera was
 used. A machine page cannot publish a home/machine catalog from the paired
 React app; native catalog admission still checks the selected home. This
 defense does not replace the integrated malicious-machine proof.
-The QR-only code path has focused coverage. The native and frame isolation has
-unit coverage but still needs a compromised-machine integration proof. Keep
-the automatic gate closed until the full tenant, grant, and signed mobile
+The QR-only code path has focused coverage, and the native/browser malicious
+machine seam passes with a positive adversarial control. Keep the automatic
+gate closed until the full tenant, grant, React RegionView, and signed mobile
 package proofs pass.
