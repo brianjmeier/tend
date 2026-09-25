@@ -14,6 +14,12 @@ phone, light and dark. Nothing touched `~/.config/tend`. The folder was
 `2026-09-24-ag-03` before this reshoot; the frames it held (some from before the
 two reviews) are all replaced.
 
+These are historical captures from before the current-main replay and its
+queued-start repair. They show the picker and successful starts; the queue's
+visible waiting and unmount behavior is covered by the interaction tests in
+`queue-review-addendum.md`. The current-main replay has its own local CI in
+the replacement PR.
+
 ## How it was taken
 
 - **The app:** a daemon started from this branch with isolated state, the
@@ -44,7 +50,7 @@ two reviews) are all replaced.
     field, the conversation's name) and Delegate… from a shape reaches it.
   - **Workers** is the shipped station, customized with `program: "claude-code"`
     as #307's tour had it, so its picker's default is Claude Code.
-- **`local-ci.txt`** is the gates at this head: `--list`, the five shards,
+- **`local-ci.txt`** records the gates at the historical capture head: `--list`, the five shards,
   `test:gate`, the fault harness, streaming performance, check-types and
   check-deps, each run alone, with every failure shown failing the same way on
   the base branch or passing alone.

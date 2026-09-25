@@ -1,7 +1,7 @@
 # AG-03 — Pick the agent program when a session starts
 
 ID: AG-03
-Status: in-review (PR stacked on AG-04)
+Status: in-review (current-main replay after AG-04)
 Type: feature
 Created: 2026-09-23
 Blocked by: AG-01 (lands through #307, the linear copy of #282)
