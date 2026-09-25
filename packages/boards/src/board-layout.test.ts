@@ -219,11 +219,9 @@ test("when nothing is clear, a label stays half-way along its shaft rather than 
   expect({ x: label.x, y: label.y, leader: label.leader }).toEqual({ x: 100, y: 0, leader: undefined })
 })
 
-/* An arrow's label is placed against every other shape on the board, so it
-   is placed once per board revision (BD-05): the same arrow at the same
-   midpoint among the same shapes answers the identical placement, and a
-   new revision — a new shapes array — or a moved midpoint places it afresh. */
-test("an arrow's label is placed once per board revision", () => {
+/* A fresh canvas array of the same immutable shapes is the same board for
+   placement. A changed shape is a new drawing and must place afresh. */
+test("an arrow's label is placed once per board content", () => {
   const shapes: readonly BoardShape[] = [
     { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40 },
     { id: "b", kind: "rect", x: 300, y: 0, w: 100, h: 40 },
@@ -234,9 +232,11 @@ test("an arrow's label is placed once per board revision", () => {
   const first = boardArrowLabel(arrow, { x: 200, y: 20 }, shapes)
   for (let paint = 0; paint < 50; paint += 1) expect(boardArrowLabel(arrow, { x: 200, y: 20 }, shapes)).toBe(first)
   expect(first.lines).toEqual(["then"])
-  expect(boardArrowLabel(arrow, { x: 200, y: 40 }, shapes)).not.toBe(first)
-  expect(boardArrowLabel(arrow, { x: 200, y: 20 }, [...shapes])).not.toBe(first)
-  expect(boardArrowLabel(arrow, { x: 200, y: 20 }, [...shapes])).toEqual(first)
+  expect(boardArrowLabel(arrow, { x: 200, y: 40 }, shapes)).toBe(first)
+  expect(boardArrowLabel(arrow, { x: 200, y: 20 }, [...shapes])).toBe(first)
+  const moved = [...shapes]
+  moved[1] = { ...shapes[1]!, x: 301 } as BoardShape
+  expect(boardArrowLabel(arrow, { x: 200, y: 20 }, moved)).not.toBe(first)
 })
 
 test("the placement index answers every clearance exactly as a scan of all placed bounds", () => {

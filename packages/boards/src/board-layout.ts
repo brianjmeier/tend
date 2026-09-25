@@ -441,7 +441,17 @@ const placedOn = (shapes: readonly BoardShape[]) => {
   return lastPlaced
 }
 
-const publicLabel = ({ onShaft: _onShaft, ...label }: Placed): BoardArrowLabel => label
+/* The renderer asks for the same label more than once per board revision.
+ * Keep its public projection by identity as well as its placement. */
+const publicLabels = new WeakMap<Placed, BoardArrowLabel>()
+const publicLabel = (placed: Placed): BoardArrowLabel => {
+  let label = publicLabels.get(placed)
+  if (label === undefined) {
+    const { onShaft: _onShaft, ...shown } = placed
+    publicLabels.set(placed, (label = shown))
+  }
+  return label
+}
 
 /** An arrow's label, as the canvas, the SVG image, Fit and the pen all place
  *  it: the whole board's labels are placed together, in stack order, so each
