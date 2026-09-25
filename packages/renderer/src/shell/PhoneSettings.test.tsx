@@ -358,6 +358,37 @@ describe("Settings → Phone", () => {
     await reopened.findByText("Phone grants are confirmed on all enrolled machines.")
   })
 
+  test("pending offline revoke keeps polling even when phone access is off", async () => {
+    let tick: (() => void) | undefined
+    const realSetInterval = globalThis.setInterval
+    const realClearInterval = globalThis.clearInterval
+    const phoneTimer = { kind: "phone-grant-status" } as unknown as ReturnType<typeof setInterval>
+    globalThis.setInterval = ((callback: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (ms === PHONE_STATUS_REFRESH_MS && typeof callback === "function") {
+        tick = () => callback(...args)
+        return phoneTimer
+      }
+      return realSetInterval(callback, ms, ...args)
+    }) as typeof setInterval
+    globalThis.clearInterval = ((handle: ReturnType<typeof setInterval>) => {
+      if (handle !== phoneTimer) realClearInterval(handle)
+    }) as typeof clearInterval
+    const pending = { revision: 2, machines: [{ machineId: "dev@linux", state: "pending" as const }] }
+    let current: TendGatewayStatus = { ...off, grantConvergence: pending }
+    const gateway: TendGatewayPort = { ...fakeGateway(off), status: async () => current }
+    try {
+      const view = render(<PhoneSettings gateway={gateway} />)
+      await view.findByText(/Phone grants are pending on some machines/)
+      await waitFor(() => expect(tick).toBeDefined())
+      current = { ...current, grantConvergence: { revision: 2, machines: [{ machineId: "dev@linux", state: "confirmed" }] } }
+      await act(async () => { tick?.(); await Promise.resolve() })
+      await view.findByText("Phone grants are confirmed on all enrolled machines.")
+    } finally {
+      globalThis.setInterval = realSetInterval
+      globalThis.clearInterval = realClearInterval
+    }
+  })
+
   test("a daemon that refuses the read leaves the switch inert and says why", async () => {
     const gateway: TendGatewayPort = {
       status: () => Promise.reject(new Error("There is no daemon behind this board.")),

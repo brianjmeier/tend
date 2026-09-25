@@ -232,19 +232,20 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
       cancelled = true
     }
   }, [read])
-  /* While the gateway is on, the same read every few seconds: the link
-     comes up, a phone that just paired appears, a spent code leaves. */
+  /* While the gateway is on, or an offline machine still owes a grant ACK,
+     the same read every few seconds observes the link and convergence. */
   const enabled = status?.enabled === true
   const pendingGrants = status?.grantConvergence?.machines.filter(machine => machine.state === "pending") ?? []
+  const shouldPoll = enabled || pendingGrants.length > 0
   useEffect(() => {
-    if (!enabled) return
+    if (!shouldPoll) return
     let cancelled = false
     const handle = setInterval(() => void read(false, () => !cancelled), PHONE_STATUS_REFRESH_MS)
     return () => {
       cancelled = true
       clearInterval(handle)
     }
-  }, [read, enabled])
+  }, [read, shouldPoll])
 
   const run = (kind: Exclude<Busy, null>, verb: () => Promise<TendGatewayStatus>) => {
     const ticket = ++statusTicket.current
