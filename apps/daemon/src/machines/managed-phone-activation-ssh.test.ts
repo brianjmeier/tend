@@ -24,7 +24,8 @@ const descriptor: LinuxArtifactDescriptor = { version: 1,
   phoneProbeBundle: { sha256: "f".repeat(64), bytes: 100 },
 }
 
-const harness = async (failure?: "fence uncertain" | "marker answer lost" | "normal binding", recoveryFails = false) => {
+const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre-marker stop" |
+  "pin answer lost" | "pending clear answer lost" | "normal binding", recoveryFails = false) => {
   const stateDirectory = await mkdtemp("/tmp/tend-first-phone-activation-")
   const runtime = createDaemonRuntime()
   const homeFile = gatewayDocumentAt(stateDirectory)
@@ -36,6 +37,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "nor
   const calls: string[] = []
   let marker = false, phoneFiles = false, fenced = false, stopped = false
   let failNormalBinding = failure === "normal binding"
+  let failedStop = false
   let currentFence: object | undefined
   let routeId: string | undefined
   let transient: MachineSealBinding | undefined
@@ -51,7 +53,16 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "nor
         if (!phoneFiles || marker) return { exitCode: 1, stdout: "", stderr: "missing exact files" }
         return { exitCode: 0, stdout: "phone-files-proved-v1\n", stderr: "" }
       }
-      if (argv === service.lifecycle.stop) { calls.push("stop persistent"); stopped = true; return { exitCode: 0, stdout: "", stderr: "" } }
+      if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "inert-binding") {
+        calls.push("ordinary phone route inert")
+        expect(phoneFiles).toBe(false)
+        return { exitCode: 0, stdout: "inert-v1\n", stderr: "" }
+      }
+      if (argv === service.lifecycle.stop) { calls.push("stop persistent")
+        if ((failure === "pre-marker stop" || failure === "pending clear answer lost") && !failedStop) {
+          failedStop = true; return { exitCode: 1, stdout: "", stderr: "" }
+        }
+        stopped = true; return { exitCode: 0, stdout: "", stderr: "" } }
       if (argv === service.lifecycle.start) { calls.push(marker ? "start inert" : "start normal"); stopped = false; return { exitCode: 0, stdout: "", stderr: "" } }
       if (argv[3] === "observe") { calls.push("observe marker"); expect(marker).toBe(true); return { exitCode: 0, stdout: "present-v1\n", stderr: "" } }
       if (argv[3] === "read") { calls.push("read absent marker"); expect(marker).toBe(false); return { exitCode: 0, stdout: "missing-v1\n", stderr: "" } }
@@ -87,10 +98,13 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "nor
     restoreManagedClient: async (token: unknown) => {
       calls.push("release clients")
       expect(token).toBe(currentFence)
+      const saved = await openMachineEndpointLedger({ stateDirectory, installationId })
+      expect(saved.entries()[0]?.phoneActivationPending).toBeUndefined()
       fenced = false
     },
     operations: {
-      recoverInsideTransition: async (turn: Parameters<Parameters<typeof transitionGate.run>[1]>[0]) => {
+      recoverInsideTransition: async (turn: Parameters<Parameters<typeof transitionGate.run>[1]>[0],
+        release: (token: ManagedClientFence) => Promise<void>) => {
         transitionGate.assertHeld(turn, machineId)
         calls.push("exact recovery")
         if (recoveryFails) throw new Error("exact recovery refused")
@@ -98,7 +112,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "nor
         phoneFiles = false
         marker = false
         stopped = false
-        fenced = false
+        if (currentFence !== undefined) await release(currentFence as ManagedClientFence)
         return true
       },
       provePersistent: async () => { calls.push("prove persistent"); return { mainPid: "42" } },
@@ -115,6 +129,15 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "nor
         transient = { version: 1, machineId, installationId, machineRouteId: routeId!,
           fingerprint: "b".repeat(32), daemonInstanceId: "inert-daemon" }
         return transient
+      },
+      confirmBinding: async (_binding: MachineSealBinding, persist: () => Promise<void>) => {
+        await persist()
+        if (failure === "pin answer lost") throw new Error("pin answer lost")
+      },
+      clearPendingWithoutPin: async () => {
+        const saved = await openMachineEndpointLedger({ stateDirectory, installationId })
+        await saved.clearPhoneActivationPendingWithoutPin(machineId)
+        if (failure === "pending clear answer lost") throw new Error("pending clear answer lost")
       },
       readBinding: async () => {
         calls.push("read normal binding")
@@ -168,7 +191,44 @@ test("a lost marker write answer runs exact same-turn recovery before any phone 
     await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow("marker answer lost")
     expect(world.calls).not.toContain("publish projection")
     expect(world.calls).toContain("exact recovery")
+    expect(world.calls).toContain("release clients")
+    const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
+    expect(ledger.entries()[0]?.phoneActivationPending).toBeUndefined()
     expect(world.state()).toEqual({ marker: false, phoneFiles: false, fenced: false, stopped: false })
+  } finally { await world.cleanup() }
+})
+
+test("a pre-marker stop failure clears pending only after absent files and ordinary phone inert proof", async () => {
+  const world = await harness("pre-marker stop")
+  try {
+    await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow(/activation command was refused/)
+    expect(world.calls.indexOf("ordinary phone route inert")).toBeLessThan(world.calls.indexOf("release clients"))
+    const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
+    expect(ledger.entries()[0]?.phoneActivationPending).toBeUndefined()
+    expect(world.state()).toEqual({ marker: false, phoneFiles: false, fenced: false, stopped: false })
+  } finally { await world.cleanup() }
+})
+
+test("an ambiguous persisted pin after a lost confirmation stays fenced for explicit reconciliation", async () => {
+  const world = await harness("pin answer lost")
+  try {
+    await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow(/activation and safe recovery both failed/)
+    const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
+    expect(ledger.entries()[0]?.fingerprint).toBe("b".repeat(32))
+    expect(ledger.entries()[0]?.phoneActivationPending).toBe(true)
+    expect(world.calls).not.toContain("release clients")
+    expect(world.state().fenced).toBe(true)
+  } finally { await world.cleanup() }
+})
+
+test("a pending clear that committed but lost its answer never releases the uncertain epoch", async () => {
+  const world = await harness("pending clear answer lost")
+  try {
+    await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow(/activation and safe recovery both failed/)
+    const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
+    expect(ledger.entries()[0]?.phoneActivationPending).toBeUndefined()
+    expect(world.calls).not.toContain("release clients")
+    expect(world.state().fenced).toBe(true)
   } finally { await world.cleanup() }
 })
 

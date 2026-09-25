@@ -182,10 +182,13 @@ export type ManagedPhoneActivationSshInput = Readonly<{
     enroll?: typeof enrollMachineEndpoint
     readBinding?: (request: MachineSealBindingRequest, signal?: AbortSignal) => Promise<MachineSealBinding>
     probeEndpoint?: typeof probePhoneEndpoint
-    provePersistentStopped?: (signal: AbortSignal) => Promise<void>
+    provePersistentStopped?: (signal?: AbortSignal) => Promise<void>
     provePersistentInert?: (signal: AbortSignal) => Promise<void>
     probeTransient?: (plan: ManagedPhoneTransientProbePlan, signal: AbortSignal) => Promise<MachineSealBinding>
-    recoverInsideTransition?: (turn: ManagedPhoneTransitionTurn) => Promise<boolean>
+    recoverInsideTransition?: (turn: ManagedPhoneTransitionTurn,
+      restoreAfterInertProof: (token: ManagedClientFence) => Promise<void>) => Promise<boolean>
+    confirmBinding?: (binding: MachineSealBinding, persist: () => Promise<void>) => Promise<void>
+    clearPendingWithoutPin?: (machineId: string) => Promise<void>
   }>
 }>
 
@@ -204,11 +207,34 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     throw new Error("The active managed machine has no descriptor-pinned phone-only probe.")
   }
   return input.transitionGate.run(connection.id, async turn => {
+  const clearRecoveredPending = async (): Promise<void> => {
+    const currentHome = await gatewayDocumentAt(input.stateDirectory).load()
+    if (currentHome.home === undefined) throw new Error("The recovered machine phone home identity is unavailable.")
+    const currentLedger = await openMachineEndpointLedger({ stateDirectory: input.stateDirectory,
+      installationId: currentHome.home.id })
+    const standing = currentLedger.entries().find(entry => entry.machineId === connection.id)
+    if (standing === undefined || !standing.enrolled) {
+      throw new Error("The recovered machine phone endpoint is not enrolled.")
+    }
+    if (standing.phoneActivationPending !== true) return
+    if (standing.fingerprint !== undefined) {
+      throw new Error("A durable phone pin was observed after an unacknowledged confirmation; explicit reconciliation is required.")
+    }
+    if (input.operations?.clearPendingWithoutPin !== undefined) {
+      await input.operations.clearPendingWithoutPin(connection.id)
+    } else {
+      await currentLedger.clearPhoneActivationPendingWithoutPin(connection.id)
+    }
+  }
+  const restoreAfterInertProof = async (token: ManagedClientFence): Promise<void> => {
+    await clearRecoveredPending()
+    await input.restoreManagedClient(token)
+  }
   const recoverPending = () => input.operations?.recoverInsideTransition === undefined
     ? recoverManagedPhoneInsideTransition({ connection, service, stateDirectory: input.stateDirectory,
         transitionGate: input.transitionGate, fenceManagedClient: input.fenceManagedClient,
-        restoreManagedClient: input.restoreManagedClient }, turn)
-    : input.operations.recoverInsideTransition(turn)
+        restoreManagedClient: restoreAfterInertProof }, turn)
+    : input.operations.recoverInsideTransition(turn, restoreAfterInertProof)
   const recoveredAtEntry = await recoverPending()
   const gateway = await gatewayDocumentAt(input.stateDirectory).load()
   if (gateway.enabled !== true || gateway.home === undefined) {
@@ -280,7 +306,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     assertActive(signal)
   }
   const proveStopped = async (signal: AbortSignal | undefined) => {
-    if (input.operations?.provePersistentStopped !== undefined && signal !== undefined) {
+    if (input.operations?.provePersistentStopped !== undefined) {
       await input.operations.provePersistentStopped(signal)
     } else {
       await proveRemoteUserServiceQuiescent(service, argv => joinedRemote(connection, argv, signal))
@@ -504,7 +530,10 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
       : input.operations.probeTransient(plan(), signal),
     confirmBinding: async (observed, signal) => {
       assertActive(signal)
-      await ledger.confirmBinding(observed)
+      if (input.operations?.confirmBinding !== undefined) {
+        await input.operations.confirmBinding(observed, async () => { await ledger.confirmBinding(observed) })
+      }
+      else await ledger.confirmBinding(observed)
       assertActive(signal)
     },
     stopPersistentInert: async signal => {
@@ -545,8 +574,14 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
         const command = fileCommand("restore")
         await requireRemote(connection, command.argv, undefined, command.stdin, "managed-phone-inert-v1\n")
         await requireRemote(connection, service.lifecycle.start, undefined)
-        await proveLocal(undefined)
       }
+      await proveLocal(undefined)
+      const empty = fileCommand("prepare")
+      await requireRemote(connection, empty.argv, undefined, empty.stdin, "managed-phone-inert-v1\n")
+      const inert = inertPersistentBindingProofCommand({ runtimePath: service.daemon.active.runtimePath,
+        socketPath: service.daemon.socket.path, request: bindingRequest() })
+      await requireRemote(connection, inert, undefined, undefined, "inert-v1\n")
+      await clearRecoveredPending()
       if (fenceToken !== undefined) await input.restoreManagedClient(fenceToken)
     },
     keepFencedAfterPin: async () => {
