@@ -21,7 +21,8 @@ Desktop and mobile share the crate in `../../native/tend-shell/`. Its `src/conne
 owns the sealed line and local proxy; `src/desktop/` owns daemon supervision,
 windows and PTY attachment; `src/mobile.rs` owns camera and incoming-URL setup.
 `tauri.android.conf.json` and `tauri.ios.conf.json` select this bootstrap page
-and mobile permissions. The daemon serves the actual shared React application.
+and mobile permissions. The home may serve the shared React application; on
+a machine route the native proxy serves its bundled trusted copy.
 The public native library is `tend_native` on every platform; generated Android
 and Xcode projects must be regenerated after the crate merge so their entry
 points name that library.
