@@ -658,6 +658,90 @@ function HeadConversation({ sessionId, head }: { readonly sessionId: string; rea
   return <div data-conversation={sessionId}>{head}</div>
 }
 
+describe("an authored Worker ask on its row and in its chat", () => {
+  const pending = {
+    id: "ask:chat-1", from: { kind: "session" as const, id: fix.id }, about: null,
+    to: { kind: "you" as const }, question: "Which scope should this Worker use?",
+    kind: "select" as const, options: ["Board only", "Board and phone", "All clients", "Defer"],
+    askedAt: "2026-09-25T10:00:00.000Z", answer: null,
+  }
+
+  test("the same pending ask is actionable in the mounted chat and row; one answer clears both after the draw changes", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    let release!: () => void
+    const dispatch = async (action: string, input: object) => {
+      calls.push({ action, input })
+      await new Promise<void>((resolve) => { release = resolve })
+      return {}
+    }
+    const current = draw({ asks: [pending] })
+    const mount = (region: WorkerRegion) => (
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
+        <Desk {...deskProps(fix.id, daemon())} draw={region} dispatch={dispatch} Conversation={HeadConversation} />
+      </TendViewProvider>
+    )
+    const view = render(mount(current))
+    const row = within(view.container.querySelector("[data-rows]") as HTMLElement).getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
+    const chat = view.container.querySelector(`[data-conversation="${fix.id}"]`) as HTMLElement
+    const question = within(chat).getByRole("group", { name: "Question from Fix the wheel focus ring" })
+    expect(question.textContent).toContain(pending.question)
+    expect(within(row).getByText(pending.question)).toBeDefined()
+    expect(within(question).getAllByRole("button").map((button) => button.textContent)).toEqual(pending.options)
+    fireEvent.click(within(question).getByRole("button", { name: "All clients" }))
+    await waitFor(() => expect(calls).toEqual([{ action: "answer", input: { sessionId: fix.id, requestId: pending.id, answer: { kind: "choice", value: "All clients" } } }]))
+    expect(within(question).getAllByRole("button").every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+    expect(within(row).getAllByRole("button", { name: "Board only" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+    fireEvent.click(within(row).getByRole("button", { name: "Board only" }))
+    expect(calls).toHaveLength(1)
+    await act(async () => release())
+    expect(within(row).getAllByRole("button", { name: "Board only" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+    view.rerender(mount(draw({ asks: [] })))
+    expect(view.container.querySelector("[data-worker-chat-ask]")).toBeNull()
+    expect(view.queryByText(pending.question)).toBeNull()
+  })
+
+  test("a refused answer keeps the question and its controls available, with the refusal in chat", async () => {
+    const calls: object[] = []
+    const dispatch = async (action: string, input: object) => {
+      if (action !== "answer") throw new Error(`No such action: ${action}`)
+      calls.push(input)
+      if (calls.length === 1) throw new Error("The request is still pending on the machine.")
+      return {}
+    }
+    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={draw({ asks: [pending] })} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
+    const question = view.getByRole("group", { name: "Question from Fix the wheel focus ring" })
+    fireEvent.click(within(question).getByRole("button", { name: "Board only" }))
+    await waitFor(() => expect(within(question).getByRole("alert").textContent).toBe("The request is still pending on the machine."))
+    fireEvent.click(within(question).getByRole("button", { name: "Board and phone" }))
+    await waitFor(() => expect(calls).toEqual([
+      { sessionId: fix.id, requestId: pending.id, answer: { kind: "choice", value: "Board only" } },
+      { sessionId: fix.id, requestId: pending.id, answer: { kind: "choice", value: "Board and phone" } },
+    ]))
+  })
+
+  test("a text ask takes words in chat; another session's and a ticket's asks do not appear there", async () => {
+    const calls: object[] = []
+    const dispatch = async (action: string, input: object) => {
+      if (action === "answer") calls.push(input)
+      return {}
+    }
+    const textAsk = { ...pending, id: "ask:text-1", kind: "text" as const, options: [], question: "What should I tell the reviewer?" }
+    const unrelated = { ...pending, id: "ask:other", from: { kind: "session" as const, id: bare.id }, question: "A different worker's question" }
+    const region = draw({ asks: [textAsk, unrelated] })
+    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
+    const card = view.getByRole("group", { name: "Question from Fix the wheel focus ring" })
+    expect(card.textContent).toContain(textAsk.question)
+    expect(card.textContent).not.toContain(unrelated.question)
+    const field = within(card).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+    fireEvent.input(field, { target: { value: "Keep the exact byte budget." } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(calls).toEqual([{ sessionId: fix.id, requestId: textAsk.id, answer: { kind: "text", text: "Keep the exact byte budget." } }]))
+    view.rerender(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={draw({ asks: [{ ...textAsk, to: { kind: "ticket", id: "THE-1" } }] })} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
+    expect(view.container.querySelector("[data-worker-chat-ask]")).toBeNull()
+  })
+})
+
 describe("a Worker that said it is done", () => {
   const doneDraw = (pr: number | null) => draw({
     workers: [

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { askFollowThrough, cx, IconButton, Press, SecretField, sendsOnEnter, useRuntime, type ConversationAnswer, type ConversationAsk, type ConversationQuestion, type ConversationQuestionAnswer } from "tend/kit";
 
 import { messageOf } from "./errors";
@@ -50,6 +50,36 @@ const keepRowKeys = (event: KeyboardEvent<HTMLElement>): void => {
 	if (isRowKey(event)) event.stopPropagation();
 };
 
+/** The row and chat can be mounted together. Their controls share one local
+ * settlement; the daemon remains the authority for the answer. */
+type Settlement = "open" | "sending" | "answered";
+const settlements = new Map<string, { state: Settlement; listeners: Set<() => void> }>();
+const stateOf = (key: string): Settlement => settlements.get(key)?.state ?? "open";
+const subscribe = (key: string, listener: () => void): (() => void) => {
+	const held = settlements.get(key) ?? { state: "open" as Settlement, listeners: new Set<() => void>() };
+	settlements.set(key, held);
+	held.listeners.add(listener);
+	return () => {
+		held.listeners.delete(listener);
+		if (held.listeners.size === 0 && held.state !== "sending") settlements.delete(key);
+	};
+};
+const begin = (key: string): boolean => {
+	const held = settlements.get(key) ?? { state: "open" as Settlement, listeners: new Set<() => void>() };
+	if (held.state !== "open") return false;
+	settlements.set(key, held);
+	held.state = "sending";
+	for (const listener of held.listeners) listener();
+	return true;
+};
+const finish = (key: string, state: Settlement): void => {
+	const held = settlements.get(key);
+	if (held === undefined) return;
+	held.state = state;
+	for (const listener of held.listeners) listener();
+	if (held.listeners.size === 0) settlements.delete(key);
+};
+
 export function AskAnswer({
 	ask,
 	sessionId,
@@ -57,6 +87,7 @@ export function AskAnswer({
 	dispatch,
 	onOpen,
 	onRefusal,
+	full = false,
 }: {
 	readonly ask: ConversationAsk;
 	readonly sessionId: string;
@@ -67,13 +98,15 @@ export function AskAnswer({
 	/** The desk, for the answer the line cannot hold. */
 	readonly onOpen: () => void;
 	readonly onRefusal: (message: string) => void;
+	/** The chat has room for every option; the row keeps its short line. */
+	readonly full?: boolean;
 }) {
 	/* The row's local state belongs to one ask: session, incarnation and
 	   request together. A different request remounts the body, so nothing
 	   the old ask held survives it; the same request keeps its drafts,
 	   which is what a refusal's retry needs. */
 	const key = `${sessionId}\u0000${epoch === undefined ? "" : String(epoch)}\u0000${ask.requestId}`;
-	return <AskAnswerBody key={key} ask={ask} sessionId={sessionId} dispatch={dispatch} onOpen={onOpen} onRefusal={onRefusal} />;
+	return <AskAnswerBody key={key} settlementKey={key} ask={ask} sessionId={sessionId} dispatch={dispatch} onOpen={onOpen} onRefusal={onRefusal} full={full} />;
 }
 
 function AskAnswerBody({
@@ -82,19 +115,22 @@ function AskAnswerBody({
 	dispatch,
 	onOpen,
 	onRefusal,
+	full,
+	settlementKey,
 }: {
 	readonly ask: ConversationAsk;
 	readonly sessionId: string;
 	readonly dispatch: (action: string, input: object) => Promise<object>;
 	readonly onOpen: () => void;
 	readonly onRefusal: (message: string) => void;
+	readonly full: boolean;
+	readonly settlementKey: string;
 }) {
-	const [busy, setBusy] = useState(false);
-	/* An ask answered stays answered until the glance carries the next one:
-	   the presses do not wake between the send and the draw that clears
-	   them, so a second press cannot meet "no longer pending". */
-	const [answered, setAnswered] = useState<string | null>(null);
-	const held = busy || answered === ask.requestId;
+	const subscribeToSettlement = useCallback((listener: () => void) => subscribe(settlementKey, listener), [settlementKey]);
+	const settlement = useSyncExternalStore(subscribeToSettlement, () => stateOf(settlementKey));
+	const busy = settlement === "sending";
+	/* A successful answer stays disabled until the draw removes the ask. */
+	const held = settlement !== "open";
 	const { openExternal } = useRuntime();
 	/* This body's life, not the request's: a dispatch that settles after the
 	   body unmounts — a replaced request, a revived child — owns nothing the
@@ -111,18 +147,19 @@ function AskAnswerBody({
 		if (href !== undefined) openExternal?.(href);
 	}, [sessionId, ask.requestId]);
 	const answer = async (response: ConversationAnswer): Promise<boolean> => {
-		setBusy(true);
+		if (!begin(settlementKey)) return false;
+		let accepted = false;
 		try {
 			await dispatch("answer", { sessionId, requestId: ask.requestId, answer: response });
+			accepted = true;
 			if (!isLive.current) return false;
 			askFollowThrough.noteAnswered(sessionId);
-			setAnswered(ask.requestId);
 			return true;
 		} catch (error) {
 			if (isLive.current) onRefusal(messageOf(error));
 			return false;
 		} finally {
-			if (isLive.current) setBusy(false);
+			finish(settlementKey, accepted ? "answered" : "open");
 		}
 	};
 	const shape = (): ReactNode => {
@@ -137,7 +174,7 @@ function AskAnswerBody({
 		   ⋯ stands for them here, as it stands for a glance with no options. */
 		const options = ask.options ?? [];
 		const takesWords = ask.allowFreeform === true;
-		const shown = options.length > OPTIONS_AT_MOST ? options.slice(0, OPTIONS_AT_MOST - 1) : options;
+		const shown = !full && options.length > OPTIONS_AT_MOST ? options.slice(0, OPTIONS_AT_MOST - 1) : options;
 		return (
 			<>
 				{shown.map((option) => (
@@ -150,7 +187,7 @@ function AskAnswerBody({
 		);
 	};
 	return (
-		<span data-ask-answer="" className="flex min-w-0 items-center gap-[6px]" onKeyDownCapture={keepRowKeys}>
+		<span data-ask-answer="" className={cx("flex min-w-0 items-center gap-[6px]", full && "flex-wrap")} onKeyDownCapture={keepRowKeys}>
 			{shape()}
 		</span>
 	);

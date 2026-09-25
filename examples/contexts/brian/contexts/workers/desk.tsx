@@ -5,6 +5,8 @@ import type { WorkerCard, WorkerRegion } from "./controller";
 import { PiConversationToolBody } from "./conversation-pi";
 import { FileCueBody } from "./desk/desk-cue-renderer";
 import { messageOf } from "./lib/errors";
+import { openAskFrom, shapeOf } from "./lib/asks";
+import { AskAnswer } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
 import { planOfKey, recordOf, WorkflowDesk, workflowOfKey, WorkflowPlan } from "./workflows/workflow-panel";
 import type { WorkerDone } from "./view-model-rows";
@@ -53,8 +55,13 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	   whose answer is the person's call, made here. */
 	const head = (session: DeskSession) => {
 		const worker = draw?.workers.find((candidate) => candidate.sessionId === session.id);
-		if (worker?.done === undefined) return undefined;
-		return <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />;
+		const ask = openAskFrom(draw?.asks ?? [], session.id);
+		const personAsk = ask?.to.kind === "you" ? ask : null;
+		if (personAsk === null && worker?.done === undefined) return undefined;
+		return <>
+			{personAsk === null ? null : <WorkerChatAsk key={personAsk.id} sessionId={session.id} epoch={session.conversation?.epoch} name={session.displayName || session.id} question={personAsk.question} ask={shapeOf(personAsk)} dispatch={props.dispatch} />}
+			{worker?.done === undefined ? null : <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />}
+		</>;
 	};
 	/* The desk's plan region (workflows design v4 §2): the Worker's workflow
 	   as one unit, when it has one. */
@@ -66,6 +73,26 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const planOwner = planOfKey(props.staged);
 	const landing = planOwner === null ? {} : { staged: sessionKey(planOwner), openOn: "plan" };
 	return <WorkerDesk {...props} {...landing} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} plan={plan} />;
+}
+
+/** A Workers-authored ask belongs in the conversation it came from too.
+ * It uses the row's answer control and the same context action, so the
+ * transcript's tool arguments never become a second source of authority. */
+function WorkerChatAsk({ sessionId, epoch, name, question, ask, dispatch }: {
+	readonly sessionId: string;
+	readonly epoch?: number;
+	readonly name: string;
+	readonly question: string;
+	readonly ask: ReturnType<typeof shapeOf>;
+	readonly dispatch: DeskProps<WorkerRegion, WorkerCard>["dispatch"];
+}) {
+	const [refusal, setRefusal] = useState<string | null>(null);
+	return <div data-worker-chat-ask="" role="group" aria-label={`Question from ${name}`} className="mx-3 mt-2 flex min-w-0 flex-col gap-2 rounded-card border border-line bg-card px-3 py-2">
+		<div className="flex items-center gap-2"><StateDot state="needs" /><span className="text-meta font-medium text-ink">Asks you</span></div>
+		<p className="m-0 whitespace-pre-wrap text-prose text-ink [overflow-wrap:anywhere]">{question}</p>
+		<AskAnswer ask={ask} sessionId={sessionId} epoch={epoch} dispatch={dispatch} onOpen={() => {}} onRefusal={setRefusal} full />
+		{refusal === null ? null : <p role="alert" className="m-0 text-note text-red">{refusal}</p>}
+	</div>;
 }
 
 /**
