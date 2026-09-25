@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
 import { encodeStateDocumentFile, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
 import { digestContextTransferBytes } from "../../apps/daemon/src/contexts/context-transfer"
+import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { applyOfflinePiMigration, inspectOfflinePiMigration } from "./pi-program-migration-offline"
 import { planPiProgramMigration, type PiMigrationIntent } from "./pi-program-migration"
 import { parsePiMigrationPlan } from "./migrate-pi-programs"
@@ -14,7 +15,7 @@ import { parsePiMigrationPlan } from "./migrate-pi-programs"
 test("the stopped-state operator plan accepts the canonical devbox machine id", () => {
   const plan = {
     version: 1,
-    buildId: "0.0.1-alpha.48",
+    buildId: TEND_BUILD_ID,
     machineId: "brian_theoai_ai@dev-brian",
     stateSha256: "a".repeat(64),
     expected: [],
