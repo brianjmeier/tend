@@ -242,6 +242,10 @@ export type RegionStage = {
 export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Card> & {
   /** The key on the stage — never null inside a Desk. */
   staged: string
+  /** The user's catalogued session rename verb, limited to sessions this
+   *  context owns. For a desk that prints a session title of its own;
+   *  absent in a standalone preview or harness. */
+  renameSession?: (id: string, displayName: string) => Promise<void>
   /** The shell's conversation for any session on the board; renders nothing
    *  for an id the board does not hold. Fills its flex parent.
    *  `attach` is asked at each send for a block to ride the words — a desk's

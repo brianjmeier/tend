@@ -2823,6 +2823,26 @@ describe("session affordances", () => {
     expect(view.queryByLabelText("Session name")).toBeNull()
   })
 
+  test("the ordinary conversation title starts editing on the first click of a double-click", async () => {
+    const renames: Array<{ id: string; displayName: string }> = []
+    const client = createFakeTendClient(
+      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      {
+        sessions: sessionVerbs({
+          rename: async (id, identity) => { renames.push({ id, displayName: identity.displayName }) },
+        }),
+        attachment: noAttachment,
+      },
+    )
+    const view = renderBoard(client)
+    fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
+    fireEvent.click(view.getByRole("button", { name: "Worker one" }), { detail: 1 })
+    const field = view.getByRole("textbox", { name: "Session name" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "Worker two" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(renames).toEqual([{ id: "sess-w1", displayName: "Worker two" }]))
+  })
+
   test("the header's ⋯ archives the session and closes its tab; Kill asks first", async () => {
     const archived: string[] = []
     const killed: string[] = []

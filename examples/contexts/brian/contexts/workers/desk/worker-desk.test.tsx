@@ -365,6 +365,7 @@ function mountDesk({
   boards,
   toolBody,
   active,
+  renameSession,
   Conversation = FakeConversation,
 }: {
   readonly toolBody?: ComponentType<ConversationToolBodyProps>
@@ -386,6 +387,8 @@ function mountDesk({
   readonly boards?: null
   /** Whether the shell has this desk's tab selected (DK-01's window ⌘J). */
   readonly active?: boolean
+  /** The shell's session rename verb around an authored desk. */
+  readonly renameSession?: (id: string, name: string) => Promise<void>
 }) {
   /* The memory is a fact of the session, exactly as the shell hands it
      over: the desk reads what it left off the staged session (DK-08). The
@@ -426,6 +429,7 @@ function mountDesk({
     }
     const arranged = {
       ...extra,
+      ...(renameSession === undefined ? {} : { renameSession }),
       ...(over.arrangement === undefined ? {} : { arrangement: over.arrangement }),
       ...(over.active === undefined ? {} : { active: over.active }),
     }
@@ -925,6 +929,28 @@ describe("the desk", () => {
        completion happens — never restated in the header. */
     expect(view.container.querySelector("[data-desk-lsp]")).toBeNull()
     expect(within(header).queryByText(/^LSP/)).toBeNull()
+  })
+
+  test("double-clicking the Worker desk title renames its session without leaving the composer", async () => {
+    const renamed: Array<[string, string]> = []
+    const { view } = mountDesk({ daemon: fakeDaemon(), renameSession: async (id, name) => { renamed.push([id, name]) } })
+    const title = within(view.container.querySelector("[data-page-title]") as HTMLElement).getByRole("button", { name: "Extract" })
+
+    fireEvent.doubleClick(title)
+    const field = view.getByRole("textbox", { name: "Session name" }) as HTMLInputElement
+    expect(field.value).toBe("Extract")
+    fireEvent.change(field, { target: { value: "New worker title" } })
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(renamed).toEqual([])
+    expect(view.queryByRole("textbox", { name: "Session name" })).toBeNull()
+
+    fireEvent.doubleClick(within(view.container.querySelector("[data-page-title]") as HTMLElement).getByRole("button", { name: "Extract" }))
+    const again = view.getByRole("textbox", { name: "Session name" }) as HTMLInputElement
+    fireEvent.change(again, { target: { value: "New worker title" } })
+    fireEvent.keyDown(again, { key: "Enter" })
+    await waitFor(() => expect(renamed).toEqual([[pi.id, "New worker title"]]))
+    expect(view.queryByRole("textbox", { name: "Session name" })).toBeNull()
+    expect(view.container.querySelector("[data-conversation='sess-a1']")).not.toBeNull()
   })
 
   test("says the row's word, by the row's rule (WK-02): an idle conversation is settled, a running one working, an exited one resting — never 'running' for a process that merely lives", () => {

@@ -122,6 +122,7 @@ import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
+import { RenameSessionDialog } from "./RenameSessionDialog"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
@@ -534,6 +535,7 @@ export function Shell({
     readonly verb: string
     readonly run: () => void
   } | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
   const commandCenterOpening = useRef(0)
   /* `session`: the board row the ring was on as ⌘K opened (CK-04) — the
      input takes focus next, so the row is read at the keystroke, not at
@@ -1927,8 +1929,7 @@ export function Shell({
     }
     return {
       rename: () => {
-        openTab(tabId)
-        setRenameRequests((current) => ({ ...current, [sessionId]: (current[sessionId] ?? 0) + 1 }))
+        setRenaming(sessionId)
       },
       split: openSplit,
       /* The desk this lands on decides what its board is: the pane's sheet
@@ -2354,6 +2355,14 @@ export function Shell({
         >
           {confirm.body === undefined ? null : confirm.body}
         </Confirm>
+      )}
+      {renaming === null || sessionsById.get(renaming) === undefined ? null : (
+        <RenameSessionDialog
+          key={renaming}
+          name={sessionsById.get(renaming)!.session.displayName || renaming}
+          onSave={(displayName) => client.sessions.rename(renaming, { displayName })}
+          onCancel={() => setRenaming(null)}
+        />
       )}
       {toasts.map((entry) => (
         <Toast key={entry.id}>{entry.text}</Toast>

@@ -971,6 +971,34 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(archived).toEqual(["w3"]))
   })
 
+  test("Rename from a session row edits its name without opening the chat", async () => {
+    const renames: [string, string][] = []
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(world(), {
+          sessions: {
+            ...archivingSessions([]),
+            rename: async (id, identity) => { renames.push([id, identity.displayName]) },
+          },
+        })}
+      />,
+    )
+
+    fireEvent.contextMenu(rowOf(view, "Extract Sprint"))
+    const rename = view.getByRole("menuitem", { name: /^Rename/ })
+    fireEvent.pointerDown(rename)
+    fireEvent.click(rename)
+    const field = view.getByRole("textbox", { name: "Session name" }) as HTMLInputElement
+    expect(field.value).toBe("Extract Sprint")
+    expect(tabIds(view)).toEqual(["workers"])
+    fireEvent.change(field, { target: { value: "Extract renamed" } })
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(renames).toEqual([["w1", "Extract renamed"]]))
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(view.queryByRole("dialog", { name: "Rename session" })).toBeNull()
+  })
+
   /* The desktop's side of UX-20: the pane's ⋯ hangs under the header, and
      Move to… swaps its verbs for the other contexts in place. */
   test("a session pane's ⋯ → Move to… swaps the verbs for the other contexts, and a press on one sends the move", async () => {

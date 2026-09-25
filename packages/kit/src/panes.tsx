@@ -474,6 +474,7 @@ export function HeaderState({
  *  verbs at the right. */
 export function PageHeader({
   title,
+  titleSlot,
   sub,
   phone,
   nav,
@@ -483,6 +484,9 @@ export function PageHeader({
   className,
 }: {
   readonly title: string
+  /** An interactive title supplied by the page or desk; the printed title
+   *  remains the page's plain identity. */
+  readonly titleSlot?: ReactNode
   readonly sub?: string
   readonly phone?: boolean
   readonly nav?: PaneNav
@@ -499,7 +503,7 @@ export function PageHeader({
       <div className={cx("min-w-0", phone && "flex-1 px-1", className)}>
         {/* The title is where a leaving state slot hands the focus (a
             programmatic stop only: it takes no Tab and draws no ring). */}
-        <div data-page-title="" tabIndex={-1} className={cx("truncate font-semibold text-ink outline-none", phone ? "text-[15px]" : "text-pane-title")}>{title}</div>
+        <div data-page-title="" tabIndex={-1} className={cx("truncate font-semibold text-ink outline-none", phone ? "text-[15px]" : "text-pane-title")}>{titleSlot ?? title}</div>
         {sub === undefined || sub.length === 0 ? null : <div className="truncate text-meta text-muted">{sub}</div>}
       </div>
       {phone ? null : <span className="flex-1" data-tauri-drag-region="" />}

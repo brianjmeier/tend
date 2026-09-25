@@ -263,6 +263,7 @@ function SessionDesk({
   arrangement: givenArrangement,
   onArrangement,
   rememberDesk,
+  renameSession,
   active,
   boardRequest,
   frame,
@@ -297,6 +298,30 @@ function SessionDesk({
      turns take the same rule below. This one is still the screen's, and
      rightly: it is about what a desk OFFERS, not how a box is laid out. */
   const tablet = screen.kind === "tablet"
+  const [editingName, setEditingName] = useState(false)
+  const [nextName, setNextName] = useState("")
+  const [renamePending, setRenamePending] = useState(false)
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const beginRename = () => {
+    setNextName(titleOf(session))
+    setRenameError(null)
+    setEditingName(true)
+  }
+  const saveName = () => {
+    const name = nextName.trim()
+    if (renamePending || name.length === 0) return
+    if (name === titleOf(session)) {
+      setEditingName(false)
+      return
+    }
+    if (renameSession === undefined) return
+    setRenamePending(true)
+    setRenameError(null)
+    void renameSession(session.id, name).then(
+      () => setEditingName(false),
+      (error: unknown) => setRenameError(refusalOf(error)),
+    ).finally(() => setRenamePending(false))
+  }
   const dispatchRef = useRef(dispatch)
   dispatchRef.current = dispatch
   const [editorId] = useState(() => `pair:${session.id}:${randomId()}`)
@@ -1263,7 +1288,34 @@ function SessionDesk({
           hides by a class and the verbs take the row. The language server's
           word is not restated here: the editor prints it where completion
           happens, and the shell's own status strip carries the draw's. */}
-      <PageHeader title={titleOf(session)} sub={crumb === undefined ? `Pairing · ${session.machine}` : crumb(session, files === undefined ? undefined : labelOnBranch(files.label, tree.status))} phone={phone} className="phone:hidden">
+      <PageHeader
+        title={titleOf(session)}
+        titleSlot={renameSession === undefined ? undefined : editingName ? (
+          <span className="inline-flex max-w-full items-center gap-1">
+            <input
+              aria-label="Session name"
+              autoFocus
+              value={nextName}
+              disabled={renamePending}
+              className={cx("min-w-0 max-w-[320px] border-0 bg-transparent p-0 font-sans font-semibold text-ink outline-none", FOCUS_RING)}
+              onChange={(event) => setNextName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") { event.preventDefault(); saveName() }
+                if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setEditingName(false); setRenameError(null) }
+              }}
+            />
+            <IconButton name="check" label="Save session name" size={14} box={24} disabled={renamePending || nextName.trim().length === 0} onClick={saveName} />
+            <IconButton name="x" label="Cancel rename" size={14} box={24} disabled={renamePending} onClick={() => { setEditingName(false); setRenameError(null) }} />
+          </span>
+        ) : (
+          <button type="button" title="Double-click to rename" className={cx("max-w-full cursor-text truncate rounded-chip border-0 bg-transparent p-0 text-left font-semibold text-ink", FOCUS_RING)} onClick={(event) => { if (event.detail === 0) beginRename() }} onDoubleClick={beginRename}>
+            {titleOf(session)}
+          </button>
+        )}
+        sub={crumb === undefined ? `Pairing · ${session.machine}` : crumb(session, files === undefined ? undefined : labelOnBranch(files.label, tree.status))}
+        phone={phone}
+        className="phone:hidden"
+      >
         <span aria-hidden="true" className="hidden flex-1 phone:block" />
         {/* One state, one word: the phone keeps the kit's dot and reads the
             word out rather than printing it beside a 44px Layout. */}
@@ -1308,6 +1360,7 @@ function SessionDesk({
         </span>
         <IconButton name="x" label="Back to the board" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />
       </PageHeader>
+      {renameError === null ? null : <Banner tone="lost">{renameError}</Banner>}
       {frame === null ? null : (
         <Banner tone={frameBusy ? "warn" : "lost"} busy={frameBusy} title={frame.detail}>
           {frame.kind} · {frame.detail}

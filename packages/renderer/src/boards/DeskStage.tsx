@@ -394,6 +394,9 @@ export function DeskStage({
         <Desk
           {...props}
           staged={staged}
+          renameSession={(id, displayName) => context.sessions.some((candidate) => candidate.id === id)
+            ? client.sessions.rename(id, { displayName })
+            : Promise.reject(new Error("This desk can rename only its context's sessions."))}
           Conversation={Conversation}
           Boards={Boards}
           rememberDesk={rememberDesk}

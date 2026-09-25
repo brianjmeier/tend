@@ -225,6 +225,33 @@ describe("the desk's board surface", () => {
 })
 
 describe("the desk's conversation surface", () => {
+  test("an authored desk can rename its own session but cannot rename another context's", async () => {
+    const source = `
+      const React = globalThis[Symbol.for("tend.view.react")];
+      export default () => null;
+      export function Desk({ renameSession }) {
+        const [result, setResult] = React.useState("");
+        return React.createElement("div", null,
+          React.createElement("button", { onClick: () => renameSession("sess-hand", "Own name").then(() => setResult("own saved"), (error) => setResult(error.message)) }, "Rename own"),
+          React.createElement("button", { onClick: () => renameSession("sess-foreign", "Foreign name").then(() => setResult("foreign saved"), (error) => setResult(error.message)) }, "Rename foreign"),
+          React.createElement("span", { role: "status" }, result));
+      }
+    `
+    const renamed: string[] = []
+    const base = createFakeTendClient({ status: "ready" } as never, { fetchViewBundle: async () => source })
+    const client = { ...base, sessions: { ...base.sessions, rename: async (id: string) => { renamed.push(id) } } }
+    const own = { ...prs, view: { href: "/v1/views/prs/rename-boundary", fingerprint: "rename-boundary" } }
+    const foreign = { ...prs, id: "foreign", sessions: [{ ...hand, id: "sess-foreign" }] }
+    const view = render(<DeskStage client={client} context={own} contexts={[own, foreign]} staged="session:sess-hand" stage={noStage} active />)
+
+    fireEvent.click(await view.findByRole("button", { name: "Rename foreign" }))
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("only its context's sessions"))
+    expect(renamed).toEqual([])
+    fireEvent.click(view.getByRole("button", { name: "Rename own" }))
+    await waitFor(() => expect(renamed).toEqual(["sess-hand"]))
+    expect(view.getByRole("status").textContent).toBe("own saved")
+  })
+
   test("a child arriving after mount opens with the latest navigation without resetting the composer", async () => {
     const client = createFakeTendClient({ status: "ready" } as never, {
       fetchViewBundle: async () => `
