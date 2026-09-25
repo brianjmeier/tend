@@ -48,8 +48,12 @@ separate local proxy ports. These checks reduce accidental cross-installation
 routing. A core test proves same machine route ids under two installations
 keep different secrets and route sealed bytes separately. A real Bun relay
 test now keeps both homes live and refuses each home's bearer for the other's
-machine enrollment, then accepts each exact owner. These are still not the
-full two-installation phone session, grant, and cookie refusal proof.
+machine enrollment, then accepts each exact owner. The native/Chromium fixture
+also selects a foreign machine with the same raw route id as the first
+installation's machine: it keeps the foreign home's separate origin, finds
+no first-installation phone key, and receives 401 on its protected API. These
+are still not the full two-installation phone session, grant, and cookie
+refusal proof.
 
 Within one installation, the native proxy keeps home and machines in the same
 local browser origin. The LD-10b branch already implements D038 option 1:

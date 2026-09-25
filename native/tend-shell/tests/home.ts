@@ -226,12 +226,14 @@ window.fixture={
   const installation = "a".repeat(26), otherInstallation = "b".repeat(26), route = "c".repeat(26), peerRoute = "f".repeat(26), secret = "d".repeat(64), peerSecret = "f".repeat(64)
   const fences = createMemoryMachineFenceRegistry()
   await fences.enroll({ installationId: installation, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(secret) })
+  const otherMachineSecret = "g".repeat(64)
+  await fences.enroll({ installationId: otherInstallation, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(otherMachineSecret) })
   const relay = startRelay({ hostname: "127.0.0.1", port: 0, homeFences: createMemoryHomeFenceStore(), machineFences: fences, machineEnrollment: fences })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
   const endpoints: Array<{ stop(): Promise<void> }> = []
   const documents = new Map<string, any>()
   const seenCookies = new Map<string, string[]>()
-  const startGateway = async (name: string, home?: string, initial?: any, machineRoute = route, machineSecret = secret) => {
+  const startGateway = async (name: string, home?: string, initial?: any, machineRoute = route, machineSecret = secret, machineInstallation = installation) => {
     const runtime = createDaemonRuntime()
     const scope = runtime.scope("services")
     let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
@@ -251,13 +253,13 @@ window.fixture={
     } })
     let link: ReturnType<typeof createMachineLink> | undefined
     if (!home) {
-      link = createMachineLink({ scope, relayUrl, identity: { installationId: installation, machineRouteId: machineRoute, generation: 0, secret: machineSecret }, answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
+      link = createMachineLink({ scope, relayUrl, identity: { installationId: machineInstallation, machineRouteId: machineRoute, generation: 0, secret: machineSecret }, answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
       link.connect()
     }
     const ready = Date.now() + 5_000
     while ((link?.status().state ?? gateway.status().away.state) !== "connected") { assert(Date.now() < ready); await Bun.sleep(10) }
     documents.set(name, document)
-    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${home ? `h/${home}` : `i/${installation}/m/${machineRoute}`}/pipe`, stop: () => runtime.dispose() }
+    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${home ? `h/${home}` : `i/${machineInstallation}/m/${machineRoute}`}/pipe`, stop: () => runtime.dispose() }
     endpoints.push(endpoint)
     return endpoint
   }
@@ -274,6 +276,7 @@ window.fixture={
   try {
     const home = await startGateway("home", installation)
     const other = await startGateway("other", otherInstallation)
+    const otherMachine = await startGateway("other-machine", undefined, { enabled: true, port: 7420, devices: [] }, route, otherMachineSecret, otherInstallation)
     native = startNative(); await native.ready
     const select = (endpoint: { line: string; pin: string }) => native!.call({ lines: [endpoint.line], fingerprint: endpoint.pin })
     const first = await select(home); assert.equal(typeof first.url,"string",JSON.stringify(first))
@@ -444,6 +447,9 @@ window.fixture={
     const forged = await fetch(`${selected.url}v1/protected`, { headers: { origin: new URL(selected.url).origin, "sec-fetch-site":"same-origin" } }); assert.equal(forged.status,401)
     const browserCookies = await browser.cookies(); assert(browserCookies.every(cookie => cookie.name !== "tend_session")); assert(browserCookies.some(cookie => cookie.name.startsWith("tend_proxy_session_")))
     await page.goto("about:blank"); const another = await select(other); assert.notEqual(another.url,first.url); await mount(another.url); assert.equal(await page.evaluate(() => (window as any).fixture.remembered()),null)
+    await page.goto("about:blank"); const otherSelectedMachine = await select(otherMachine); assert.equal(otherSelectedMachine.url,another.url,"one foreign installation keeps one native origin for its home and machine"); await mount(otherSelectedMachine.url)
+    assert.equal(await page.evaluate(() => (window as any).fixture.remembered()),null,"the first installation's phone key is absent on the foreign machine origin")
+    assert.equal(await page.evaluate(async () => (await fetch("/v1/protected")).status),401)
     await page.goto("about:blank"); const back = await select(machine); assert.equal(back.url,first.url); await mount(back.url); assert.equal((await page.evaluate(() => (window as any).fixture.session())).deviceId,deviceId)
     await browser.close(); browser=undefined; await native.stop(); native=undefined
     native=startNative();await native.ready
@@ -453,7 +459,7 @@ window.fixture={
     await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"));assert.equal(restarted.pin,machine.pin)
     await page.reload();await page.waitForFunction(() => !!(window as any).fixture)
     const renewed=await page.evaluate(() => (window as any).fixture.session());assert.equal(renewed.deviceId,deviceId);assert.equal(renewed.status,200)
-    console.log(JSON.stringify({ browser:"Chromium", native:"production Held + proxy", sameOrigin:true, pairedOnce:true, nonextractable:true, machineResponseIsolation:true, sameInstallationPeer:true, activeMachineContentBlocked:true, cachedColdReopen:true, machineRestart:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }))
+    console.log(JSON.stringify({ browser:"Chromium", native:"production Held + proxy", sameOrigin:true, pairedOnce:true, nonextractable:true, machineResponseIsolation:true, sameInstallationPeer:true, foreignMachineIsolated:true, activeMachineContentBlocked:true, cachedColdReopen:true, machineRestart:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }))
   } finally {
     await browser?.close(); await native?.stop(); for(const endpoint of endpoints.reverse())await endpoint.stop(); await relay.stop(); await rm(root,{recursive:true,force:true})
   }
