@@ -69,11 +69,10 @@ printf '%s\n' "$standing" | grep -qx "MainPID=$source_pid" || refuse standing-pi
   [ "$(stat -c %h "$state")" = 1 ] || refuse state-file
 schema=$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")); print(value.get("schemaVersion") if isinstance(value, dict) else "invalid")' "$state")
 [ "$schema" = 2 ] || refuse state-schema
-state_digest=$(file_digest "$state")
 
 # A failed stop leaves every generation in place. After a proved stop, the
 # trap may restart old code only before *any* candidate start attempt and
-# only when the original state bytes are still unchanged.
+# only when the durable post-stop state bytes are still unchanged.
 stopped=0
 start_attempted=0
 recover() {
@@ -107,8 +106,10 @@ printf '%s\n' "$properties" | grep -qx 'MainPID=0' || refuse stop-pid
 if curl --disable --silent --max-time 1 --unix-socket "$socket" http://localhost/v1/health >/dev/null 2>&1; then
   refuse socket-writer
 fi
+post_schema=$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")); print(value.get("schemaVersion") if isinstance(value, dict) else "invalid")' "$state")
+[ "$post_schema" = 2 ] || refuse post-stop-schema
+state_digest=$(file_digest "$state")
 stopped=1
-[ "$(file_digest "$state")" = "$state_digest" ] || refuse changed-state
 backup_bytes=$(du -sb -- "$root" | cut -f1)
 printf 'cutover: unit stopped; copying %s bytes to private sibling backup\n' "$backup_bytes" >&2
 umask 077
