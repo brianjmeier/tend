@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { BASELINE_FILE, FIXTURE_DIR, baselineText, beforeCell, caption, loadCorpus, montageScale, montageSvg, scoreCorpus, table } from "./board-scorecard"
 import { CORPUS_BUILDS, fixtureText } from "./board-scorecard-corpus"
+import { scoreDrawing } from "../packages/boards/src/drawing-scorecard"
 import {
   BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, boardTextColumns, boxTextLines, fitBoxToText,
 } from "../packages/boards/src/board-text"
@@ -119,4 +120,10 @@ test("no helper-drawn box's label overflows it, in any fixture (BD-25)", () => {
     }
   }
   expect(overflowing).toEqual([])
+})
+
+test("the long-label fixture occupies less area than the current helper's prior 160×570 drawing", async () => {
+  const built = await CORPUS_BUILDS["10-one-long-label"]!()
+  const { w, h } = scoreDrawing(built).extent
+  expect(w * h).toBeLessThan(160 * 570)
 })

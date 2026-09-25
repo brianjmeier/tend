@@ -1355,6 +1355,23 @@ describe("fit and routing at patch time", () => {
     await writer.close()
   })
 
+  test("a user-authored auto arrow takes the clear upper corridor instead of crossing another user's line", async () => {
+    const { writer, boards } = await world()
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [
+      { op: "add", shape: { id: "a", kind: "rect", x: 0, y: 0, w: 60, h: 60 } },
+      { op: "add", shape: { id: "b", kind: "rect", x: 400, y: 0, w: 60, h: 60 } },
+      { op: "add", shape: { id: "high", kind: "rect", x: 200, y: -45, w: 60, h: 120 } },
+      { op: "add", shape: { id: "cut", kind: "line", from: { x: 230, y: 60 }, to: { x: 230, y: 300 } } },
+      { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b", route: "auto" } },
+    ] }, user)
+    const arrow = (await shapesOf(boards)).find((shape) => shape.id === "ab")
+    expect(arrow?.kind).toBe("arrow")
+    if (arrow?.kind !== "arrow") throw new Error("expected an arrow")
+    expect(arrow.points?.length).toBeGreaterThan(0)
+    expect(arrow.points?.every((point) => point.y <= 30)).toBe(true)
+    await writer.close()
+  })
+
   test("setting points takes an automatic arrow into the author's hand until explicitly released", async () => {
     const { writer, boards, boardsOf } = await world()
     const patch = (ops: object[]) =>

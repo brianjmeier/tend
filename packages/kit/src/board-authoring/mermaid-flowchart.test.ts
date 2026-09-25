@@ -249,15 +249,15 @@ test("each box is sized to its own label, at least 96×44, and the daemon's re-f
   const boxes = plan.patch.ops.flatMap(op => op.op === "add" && (op.shape.kind === "rect" || op.shape.kind === "ellipse" || op.shape.kind === "diamond") ? [op.shape] : [])
   expect(boxes).toHaveLength(4)
   for (const box of boxes) expect(fitBoxToText(box)).toBe(box)
-  /* Only the long label's box is wide: its one line, 37 characters of 7 px, and 8 px either side. */
+  /* Only the long label's box is wide; it wraps at the flowchart box cap. */
   expect(boxes.map(box => `${box.text} ${box.w}×${box.h}`)).toEqual([
-    "parse 96×44", "rank 96×44", `supervisor swallows SIGTERM on reload ${37 * 7 + 16}×44`, "done 96×44",
+    "parse 96×44", "rank 96×44", "supervisor swallows SIGTERM on reload 200×44", "done 96×44",
   ])
-  expect(boxTextLines(boxes[2]!)).toEqual(["supervisor swallows SIGTERM on reload"])
-  /* A label past the board's text wrap width wraps at it, and the box grows down to hold it. */
+  expect(boxTextLines(boxes[2]!)).toEqual(["supervisor swallows ", "SIGTERM on reload"])
+  /* A longer label wraps at the cap, and the box grows down to hold it. */
   const long = "a".repeat(10) + " b".repeat(40)
   const wrapped = mermaidFlowchart(`flowchart TD\nA[${long}]`, options()).patch.ops.flatMap(op => op.op === "add" && op.shape.kind === "rect" ? [op.shape] : [])[0]!
-  expect(wrapped.w).toBe(320 + 16)
+  expect(wrapped.w).toBe(200)
   expect(boxTextLines(wrapped).length).toBeGreaterThan(1)
   expect(fitBoxToText(wrapped)).toBe(wrapped)
   /* A decision's middle row is narrower than its box, so it gets the room. */

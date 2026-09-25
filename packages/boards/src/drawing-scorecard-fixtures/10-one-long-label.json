@@ -5,7 +5,7 @@
    "id": "long:0:node:a",
    "kind": "rect",
    "text": "parse",
-   "x": 90,
+   "x": 52,
    "y": 0,
    "w": 96,
    "h": 44
@@ -14,7 +14,7 @@
    "id": "long:0:node:b",
    "kind": "rect",
    "text": "rank",
-   "x": 90,
+   "x": 52,
    "y": 100,
    "w": 96,
    "h": 44
@@ -25,14 +25,14 @@
    "text": "supervisor swallows SIGTERM on reload",
    "x": 0,
    "y": 200,
-   "w": 275,
+   "w": 200,
    "h": 44
   },
   {
    "id": "long:0:node:d",
    "kind": "rect",
    "text": "done",
-   "x": 90,
+   "x": 52,
    "y": 300,
    "w": 96,
    "h": 44

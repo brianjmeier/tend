@@ -235,7 +235,7 @@
     "strays": 0,
     "labelOverlaps": 0,
     "extent": {
-      "w": 275,
+      "w": 200,
       "h": 344
     },
     "labelPx": {
@@ -243,7 +243,7 @@
       "ipadPortrait": 12,
       "phone": 12
     },
-    "textFillPct": 18.4,
+    "textFillPct": 21.2,
     "misranks": 0,
     "climbs": 0,
     "clashes": 0,

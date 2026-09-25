@@ -2,7 +2,7 @@ import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import {
-  BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, fitBoxToText,
+  BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, boardTextColumns, fitBoxToText,
 } from "../../../boards/src/board-text"
 import { blocking, occupiedBy, type Obstacle } from "./occupied-space"
 import { readFlowchart, type Direction, type Graph } from "./mermaid-reader"
@@ -37,6 +37,9 @@ export const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
 
 /** The smallest box a node is drawn in (BD-25). */
 const BOX_MIN = { w: 96, h: 44 } as const
+/** A rectangular flowchart label wraps before one long sentence widens the
+ *  whole rank. Curved and diamond outlines keep their extra horizontal room. */
+const BOX_MAX_WIDTH = 200
 /** Space between ranks, and between neighbours in a rank (BD-25). */
 const RANK_GAP = 56
 const NODE_GAP = 48
@@ -73,13 +76,14 @@ export function vacantExtent<T extends Extent>(desired: T, occupied: readonly Ob
 }
 
 
-/** A node's own box (BD-25): as wide as its label on one line, up to the
- *  board's wrap width for text, with the room its outline needs; at least
- *  the minimum; then grown by the board's own rule (`fitBoxToText`), so the
- *  daemon's re-fit leaves it as drawn. */
+/** A node's own box (BD-25): as wide as its label on one line up to the
+ *  flowchart cap, with the room its outline needs; at least the minimum.
+ *  `fitBoxToText` then wraps and grows it, including for one unbreakable word,
+ *  so the daemon's re-fit leaves it as drawn. */
 function sizeOf(node: Graph["nodes"][number]): { w: number; h: number } {
   const line = Math.max(...node.text.split("\n").map(part => boardTextColumns(part))) * BOARD_LABEL_CHAR_PX
-  const w = Math.max(BOX_MIN.w, Math.ceil(Math.min(line, TEXT_SHAPE_MAX_WIDTH_PX) * ROOM[node.kind]) + 2 * BOARD_BOX_TEXT_INSET_PX)
+  const label = Math.min(line, BOX_MAX_WIDTH - 2 * BOARD_BOX_TEXT_INSET_PX)
+  const w = Math.max(BOX_MIN.w, Math.ceil(label * ROOM[node.kind]) + 2 * BOARD_BOX_TEXT_INSET_PX)
   const fitted = fitBoxToText({ id: node.id, kind: node.kind, x: 0, y: 0, w, h: BOX_MIN.h, text: node.text })
   return { w: fitted.w, h: fitted.h }
 }
