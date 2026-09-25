@@ -28,9 +28,11 @@ paths are placeholders; configure them before trying to run these contexts.
 Only selected tracked source files were copied, using their current working-tree
 contents. Local receipts, hidden profile state, backups, generated declarations,
 old handoff/live-acceptance notes, migration manifests with session IDs, and the
-live-work fixture were omitted. The source repository’s test harness and minimal
-Bun type shim are also omitted: they assume its separate execution/type environment,
-while this repository already supplies Bun types. No credentials, logs, transcripts, or environment
+live-work fixture were omitted. The source repository’s test harness is
+omitted: it assumes its separate execution environment. The typecheck helper
+copies the complete Bun declarations from this repository's dependencies
+when checking an installed setup; it maintains no partial Bun API shim.
+No credentials, logs, transcripts, or environment
 files are included. Secret-pattern and high-entropy checks were reviewed before
 committing this snapshot; future refreshes need the same review.
 

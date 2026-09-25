@@ -89,6 +89,7 @@ beforeAll(() => {
     [
       `import { defineContext, local, type ManagedWork, type Terminal } from "tend"`,
       `import { tmux } from "tend/terminals"`,
+      `import values from "tend/settings"`,
       `import { readFile } from "node:fs/promises"`,
       `import { homedir } from "node:os"`,
       ``,
@@ -98,6 +99,8 @@ beforeAll(() => {
       `const home = homedir()`,
       `const homeFile = readFile(process.env.HOME ?? home, "utf8")`,
       `void homeFile`,
+      `const settings: Readonly<Record<string, unknown>> = values`,
+      `void settings`,
       ``,
       `const terminal: Terminal = {`,
       `  id: "owned-operation",`,
@@ -211,7 +214,7 @@ describe("install-context-types", () => {
     expect(source).not.toMatch(/from ["']tend\/kit["']/)
   })
 
-  test("a context and view written to the served surfaces typecheck clean", () => {
+  test("a context with station settings and view written to the served surfaces typecheck clean", () => {
     expect(diagnose()).toEqual([])
   })
 

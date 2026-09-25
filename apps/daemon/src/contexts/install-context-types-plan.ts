@@ -21,6 +21,7 @@ export const SERVED_MODULE_ENTRIES: Readonly<Record<string, string>> =
     tend: "packages/tend/src/index.ts",
     "tend/terminals": "packages/tend/src/terminals.ts",
     "tend/agents": "packages/tend/src/agents.ts",
+    "tend/settings": "packages/tend/src/settings-values.ts",
     "tend/kit": "packages/kit/src/index.ts",
     /* Served as real source, not declarations: your tests import it under
        bun, so the mapped file must run — see `installContextTypes`. */

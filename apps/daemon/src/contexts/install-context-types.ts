@@ -219,6 +219,9 @@ const editorTsconfig = () => ({
       "tend/agents": [
         declarationPathFor(SERVED_MODULE_ENTRIES["tend/agents"]!),
       ],
+      "tend/settings": [
+        declarationPathFor(SERVED_MODULE_ENTRIES["tend/settings"]!),
+      ],
       "tend/testing": [
         `./types/modules/${SERVED_MODULE_ENTRIES["tend/testing"]!}`,
       ],
