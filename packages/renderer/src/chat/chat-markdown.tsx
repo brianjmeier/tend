@@ -46,11 +46,14 @@ export const ProseLinks = ({ text }: { text: string }): ReactNode => {
 const tableCellClass = (alignment: TableAlignment): string | undefined =>
   alignment === "center" ? "text-center" : alignment === "right" ? "text-right" : undefined
 
+/* Auto-sized columns need a floor: otherwise a long narrative cell can
+   squeeze a short heading to one character per line. The table may grow,
+   but only inside its own horizontal scroller. */
+const CELL = "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
+
 /* The print voice on the S2 tokens (gen_s2.py para / h4): prose 13.5px at
    1.55, headings 13px/600 with the drawing's 12px above and 4px below, the
    blocks spaced by margins so they collapse the way the drawing's do. */
-const CELL = "border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
-
 export const Markdown = ({
   text,
   machine: own,
@@ -66,7 +69,7 @@ export const Markdown = ({
   const notice = ownNotice ?? inheritedNotice
   const blocks = parseMarkdownBlocks(text)
   return (
-    <div className="text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]">
+    <div className="min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]">
       {blocks.map((block, index) => {
         const key = `b${index}`
         switch (block.kind) {
@@ -110,8 +113,8 @@ export const Markdown = ({
             )
           case "table":
             return (
-              <div className="my-2 max-w-full overflow-x-auto rounded-card border border-line" key={key}>
-                <table className="w-full min-w-[36rem] border-collapse text-meta leading-[1.45]">
+              <div className="my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line" key={key}>
+                <table className="w-max min-w-full border-collapse text-meta leading-[1.45]">
                   <thead>
                     <tr>
                       {(block.rows[0] ?? []).map((cell, cellIndex) => (

@@ -275,6 +275,27 @@ describe("markdown block characterization", () => {
 })
 
 describe("markdown pipe tables", () => {
+  test("keeps a long result table inside its own scroller with readable columns", () => {
+    const view = render(
+      <Markdown
+        text={[
+          "| Round | Result |",
+          "| --- | --- |",
+          "| 4 (builder + prover) | Security-equivalent across many positions, but a long result must not widen the chat column or crush Round into letters. |",
+        ].join("\n")}
+      />,
+    )
+
+    const table = view.getByRole("table")
+    const scroller = table.parentElement
+    expect(scroller?.className).toContain("overflow-x-auto")
+    expect(scroller?.className).toContain("w-full")
+    expect(table.className).toContain("w-max")
+    expect(table.className).toContain("min-w-full")
+    expect(within(table).getAllByRole("columnheader")[0]?.className).toContain("min-w-[8rem]")
+    expect(view.container.firstElementChild?.className).toContain("max-w-full")
+  })
+
   test("preserves the rows and columns of an agent-authored table", () => {
     const view = render(
       <Markdown
