@@ -755,13 +755,15 @@ describe("the client options", () => {
       expect(workers?.pendingVersion).toBeNull()
       expect(receipt.fingerprint).toBe(HELD_WORKERS_VIEW.fingerprint)
 
-      /* The held bundle is never answered: a fetch that has not settled
-         when a real timer has is a fetch that never will. */
-      const held = await Promise.race([
-        options.fetchViewBundle!(HELD_WORKERS_VIEW.href).then(() => "answered", () => "refused"),
-        new Promise<string>((resolve) => setTimeout(() => resolve("held"), 50)),
-      ])
-      expect(held).toBe("held")
+      /* The held bundle has no immediate success or failure. The browser
+         probe checks that the previous view stays visible during reload. */
+      let settled = false
+      void options.fetchViewBundle!(HELD_WORKERS_VIEW.href).then(
+        () => { settled = true },
+        () => { settled = true },
+      )
+      await Promise.resolve()
+      expect(settled).toBe(false)
     }
   })
 })

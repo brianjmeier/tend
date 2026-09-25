@@ -31,6 +31,11 @@ Use the isolated fixtures and device verification requirements in the [feature s
 
 ## Evidence
 
+2026-09-25 — UX-09's [browser evidence](../evidence/2026-09-23-ux09/signoff.md)
+measures its iPad recovery presses at 24 px high, while the phone uses
+36 px presses. Include the iPad header recovery verbs in the native touch
+target check; the browser measurement alone is not a native pass.
+
 Preserves candidate UX01 from the [original research map](../map.md). Read that map for prior evidence, platform guidance and setup limitations; its historical investigation order is not an assigned backlog priority.
 
 ## Delivery

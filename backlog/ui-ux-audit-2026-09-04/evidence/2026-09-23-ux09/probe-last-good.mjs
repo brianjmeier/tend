@@ -8,7 +8,9 @@ const read = () => ({
   interiorInert: document.querySelector("[data-region-interior]")?.hasAttribute("inert") ?? null,
   plates: [...document.querySelectorAll("[data-region-interior] h3, [data-region-interior] [data-plate], [data-region-interior] summary")].map((e) => e.textContent.trim().slice(0, 30)).slice(0, 6),
   text: (document.querySelector("[data-region-interior]")?.innerText ?? "").slice(0, 160).replace(/\n/g, " | "),
-  hasNeedsYou: /Needs you/.test(document.querySelector("[data-region-interior]")?.innerText ?? ""),
+  hasNeedsYou: /needs you/i.test(document.querySelector("[data-region-interior]")?.innerText ?? ""),
+  hasWorkerRows: /spike worker/.test(document.querySelector("[data-region-interior]")?.innerText ?? "") &&
+    /deadline worker/.test(document.querySelector("[data-region-interior]")?.innerText ?? ""),
   failures: document.querySelectorAll("[data-view-failure]").length,
   headerState: document.querySelector("[data-header-state]")?.textContent.trim() ?? null,
   menuOpen: document.querySelector('[role="menu"]') !== null,
