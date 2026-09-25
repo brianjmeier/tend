@@ -20,6 +20,7 @@ const FILE = "state-document.json"
 const SOURCE = "litellm-models.js"
 const RECEIPT = "pi-cache-file-migration-receipt.json"
 const MAX_RECEIPT_BYTES = 8 * 1024 * 1024
+const MAX_HOST_MANIFEST_BYTES = 64 * 1024
 const ACTIVE_SOURCE_SHA256 = "b50befe97dcd31ed5462459b14a527c1fc064f35d2469ac3c29ae3d4daf01906"
 const ACTIVE_SOURCE_BYTES = 8_122
 const sha = (bytes: string | Uint8Array): string => createHash("sha256").update(bytes).digest("hex")
@@ -112,7 +113,7 @@ const proveActiveSource = async (stateDirectory: string, contextId: string, mach
   await privateStatus(join(stateDirectory, "contexts"), "directory", [0o700])
   const root = join(stateDirectory, "contexts", contextId)
   await privateStatus(root, "directory", [0o700])
-  const manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await privateRead(join(root, ".tend-host.json"), 16 * 1024))) as Record<string, unknown>
+  const manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await privateRead(join(root, ".tend-host.json"), MAX_HOST_MANIFEST_BYTES))) as Record<string, unknown>
   if (manifest.version !== 1 || manifest.machineId !== machineId || manifest.contextId !== contextId || manifest.removed === true ||
     manifest.fingerprint !== proof.fingerprint || manifest.transferDigest !== proof.transferDigest ||
     !Number.isSafeInteger(manifest.activatedRevision)) throw new Error(`The ${contextId} active cache-only source differs from its receipt.`)

@@ -163,7 +163,9 @@ test("stopped cache migration backs up first, stages new immutable source, and l
       const directory = join(stateDirectory, "contexts", contextId)
       await mkdir(join(directory, "lib"), { recursive: true, mode: 0o700 })
       await writeFile(join(directory, "lib", "litellm-model-discovery.ts"), sourceText, { mode: 0o600 })
-      await writeFile(join(directory, ".tend-host.json"), JSON.stringify({ version: 1, machineId: "brian_theoai_ai@dev-brian", contextId, fingerprint: "a".repeat(64), transferDigest, activatedRevision: 11 }), { mode: 0o600 })
+      await writeFile(join(directory, ".tend-host.json"), JSON.stringify({ version: 1, machineId: "brian_theoai_ai@dev-brian", contextId,
+        fingerprint: "a".repeat(64), transferDigest, activatedRevision: 11,
+        ...(contextId === "workers" ? { sourceEntries: "x".repeat(30 * 1024) } : {}) }), { mode: 0o600 })
     }
     const buildId = "0.0.1-alpha.48", encoded = encodeStateDocumentFile(old, buildId)
     await writeFile(join(stateDirectory, "state-document.json"), encoded, { mode: 0o600 })
@@ -176,6 +178,14 @@ test("stopped cache migration backs up first, stages new immutable source, and l
     await writeFile(join(conversations, "sess-fresh.jsonl"), transcript, { mode: 0o600 })
     await mkdir(join(conversations, "sess-fresh.launch-files"), { mode: 0o700 })
     await writeFile(join(conversations, "sess-fresh.launch-files", `${hash(newSource)}-litellm-models.js`), newSource, { mode: 0o600 })
+    const workerManifestPath = join(stateDirectory, "contexts", "workers", ".tend-host.json")
+    const workerManifest = await readFile(workerManifestPath, "utf8")
+    expect(Buffer.byteLength(workerManifest)).toBeGreaterThan(16 * 1024)
+    await writeFile(workerManifestPath, JSON.stringify({ ...JSON.parse(workerManifest), sourceEntries: "x".repeat(64 * 1024) }))
+    await expect(inspectOfflinePiCacheMigration(input)).rejects.toThrow(/unsafe/)
+    await writeFile(workerManifestPath, "{malformed")
+    await expect(inspectOfflinePiCacheMigration(input)).rejects.toThrow(SyntaxError)
+    await writeFile(workerManifestPath, workerManifest)
     const reviewed = await inspectOfflinePiCacheMigration(input)
     expect(reviewed.plan.count).toBe(2)
     expect(reviewed.receiptBytes).toBeGreaterThan(1024 * 1024)
