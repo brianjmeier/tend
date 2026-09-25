@@ -32,7 +32,7 @@ export const createManagedPhoneTransitionGate = (input: {
         workers.set(machineId, worker)
       }
       return worker.serialize(async () => {
-        const turn: ManagedPhoneTransitionTurn = Object.freeze({ machineId, [TURN]: true })
+        const turn: ManagedPhoneTransitionTurn = Object.freeze({ machineId, [TURN]: true as const })
         held.set(turn, machineId)
         try { return await work(turn) }
         finally { held.delete(turn) }
