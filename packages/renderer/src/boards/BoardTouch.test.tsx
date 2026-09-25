@@ -557,10 +557,11 @@ describe("a double-tap on a diagram", () => {
     tap(svg, pen(), { x: 200, y: 200 })
     expect(view.queryByRole("textbox", { name: DIAGRAM_EDITOR_LABEL })).toBeNull()
     expect(it.patches.every((patch) => patch.ops.every((op) => op.op !== "set"))).toBe(true)
-    /* The pen has been seen: a finger now picks, and its double-tap opens. */
-    tap(svg, finger(2), { x: 200, y: 200 })
+    /* The pen has been seen: a finger on the clear part of the diagram
+       picks it, rather than the ink dots the pen left. */
+    tap(svg, finger(2), { x: 260, y: 200 })
     time.tick(50)
-    tap(svg, finger(2), { x: 200, y: 200 })
+    tap(svg, finger(2), { x: 260, y: 200 })
     expect(view.getByRole("textbox", { name: DIAGRAM_EDITOR_LABEL })).not.toBeNull()
   })
 })

@@ -156,11 +156,11 @@ describe("a Mermaid diagram on the Board", () => {
     expect(mount.getAttribute("transform")).toBe("translate(0 67.5) scale(0.47)")
     expect(face(view)).toBeNull()
     const svg = view.getByRole("img", { name: "plan" })
-    /* A move: the preview copy shows the same drawing, and the up sends
-       one set of x and y. */
+    /* A move draws the same shape live under its own id; the up sends one
+       set of x and y. */
     fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
     fireEvent.pointerMove(svg, { clientX: 260, clientY: 190, pointerId: 1 })
-    expect(view.container.querySelector('[data-preview="mermaid"] [data-diagram-drawing]')).not.toBeNull()
+    expect(drawing(view)).not.toBeNull()
     fireEvent.pointerUp(svg, { clientX: 260, clientY: 190, pointerId: 1 })
     await settle()
     expect(it.patches.at(-1)!.ops).toEqual([{ op: "set", id: "flow", fields: { x: 60, y: 40 } }])
@@ -221,8 +221,8 @@ describe("a Mermaid diagram on the Board", () => {
       draws.calls[0]!.settle({ svg: svgFor(draws.calls[0]!.id) })
     })
     await settle()
-    /* Landed, but the hand is moving: the preview still shows the face. */
-    expect(view.container.querySelector('[data-preview="mermaid"] [data-diagram-face]')?.getAttribute("data-diagram-face")).toBe("drawing")
+    /* Landed, but the hand is moving: the live shape still shows the face. */
+    expect(face(view)?.getAttribute("data-diagram-face")).toBe("drawing")
     expect(view.container.querySelector("[data-diagram-drawing]")).toBeNull()
     fireEvent.pointerUp(svg, { clientX: 230, clientY: 150, pointerId: 1 })
     await settle()

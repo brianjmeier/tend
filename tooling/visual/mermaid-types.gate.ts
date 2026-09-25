@@ -88,6 +88,7 @@ const serve = () =>
     port: 0,
     fetch(request) {
       const url = new URL(request.url)
+      if (url.pathname === "/favicon.ico") return new Response(null, { status: 204 })
       const path = url.pathname.startsWith("/fixtures/")
         ? join(fixtures, url.pathname.slice("/fixtures/".length))
         : join(HARNESS_OUT, url.pathname === "/" ? "mermaid-types.html" : url.pathname)

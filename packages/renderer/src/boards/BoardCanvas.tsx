@@ -2429,7 +2429,7 @@ export function BoardCanvas({
         case "edit-text": {
           if (selection.size !== 1) return
           const only = shapes.find((shape) => selection.has(shape.id))
-          if (only === undefined || !hasOwnWords(only)) return
+          if (only === undefined || (!hasOwnWords(only) && only.kind !== "mermaid")) return
           event.preventDefault()
           openEditorOn(only)
           return
@@ -3515,12 +3515,12 @@ export function BoardCanvas({
                   {...(shape.kind !== "file" || reachOf === undefined ? {} : { reach: reachOf(shape.source) })}
                   erasing={erasing.has(shape.id)}
                   {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
-                  diagram={surfaceFor(shape)}
+                  {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})}
                 />
               )
             })}
             {preview.map((shape) => (
-              <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview diagram={surfaceFor(shape)} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+              <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {(gesture.snap?.guides ?? []).map((guide) => (
               <line
