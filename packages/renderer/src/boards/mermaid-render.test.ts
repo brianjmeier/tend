@@ -16,6 +16,7 @@ import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
 import { diagramThemeOf } from "../../../kit/src/board-diagram-theme"
 import {
   diagramErrorOf,
+  loadMermaid,
   mermaidRenderer,
   NO_DIAGRAM_TYPE,
   SECURED_KEYS,
@@ -26,6 +27,71 @@ import {
 const root = join(import.meta.dir, "../../../..")
 const fixtures = join(root, "packages/boards/src/board-mermaid-fixtures")
 const theme = diagramThemeOf({}, "light")
+
+const deferred = () => {
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => { release = resolve })
+  return { promise, release: () => release() }
+}
+
+test("parse and render take the same global-configuration lane in both orders", async () => {
+  const module = await loadMermaid()
+  const mutable = module as unknown as {
+    render(id: string, source: string, element?: Element): Promise<{ svg: string }>
+    parse(source: string, options?: unknown): Promise<unknown>
+  }
+  const originalRender = mutable.render
+  const originalParse = mutable.parse
+  const svg = (id: string) => `<svg id="${id}" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`
+  try {
+    const enteredRender = deferred(), heldRender = deferred()
+    const events: string[] = []
+    mutable.render = async (id) => {
+      events.push("render-start")
+      enteredRender.release()
+      await heldRender.promise
+      events.push("render-end")
+      return { svg: svg(id) }
+    }
+    mutable.parse = async () => { events.push("parse-start"); return { diagramType: "info" } }
+    const rendering = mermaidRenderer.render("render-first", "info", theme)
+    await enteredRender.promise
+    const parsing = mermaidRenderer.parse("info")
+    try {
+      await Promise.resolve()
+      expect(events).toEqual(["render-start"])
+    } finally {
+      heldRender.release()
+      await Promise.all([rendering, parsing])
+    }
+    expect(events).toEqual(["render-start", "render-end", "parse-start"])
+
+    const enteredParse = deferred(), heldParse = deferred()
+    events.length = 0
+    mutable.parse = async () => {
+      events.push("parse-start")
+      enteredParse.release()
+      await heldParse.promise
+      events.push("parse-end")
+      return { diagramType: "info" }
+    }
+    mutable.render = async (id) => { events.push("render-start"); return { svg: svg(id) } }
+    const parsingFirst = mermaidRenderer.parse("info")
+    await enteredParse.promise
+    const renderingSecond = mermaidRenderer.render("render-second", "info", theme)
+    try {
+      await Promise.resolve()
+      expect(events).toEqual(["parse-start"])
+    } finally {
+      heldParse.release()
+      await Promise.all([parsingFirst, renderingSecond])
+    }
+    expect(events).toEqual(["parse-start", "parse-end", "render-start"])
+  } finally {
+    mutable.render = originalRender
+    mutable.parse = originalParse
+  }
+})
 
 describe("the Mermaid the board carries", () => {
   test("is the one the type table was read from, pinned exactly, and the table has every row it says", () => {

@@ -188,8 +188,8 @@ const refusalOf = (source: string): DiagramError | undefined => {
   return undefined
 }
 
-/* Renders are serialised: Mermaid's configuration is global, and each
-   render sets its own appearance and id seed just before it runs. */
+/* Renders and parses are serialised: Mermaid's configuration is global.
+   parse resets it too, while each render sets its appearance and id seed. */
 let queue: Promise<unknown> = Promise.resolve()
 const serialised = <T>(work: () => Promise<T>): Promise<T> => {
   const next = queue.then(work, work)
@@ -239,12 +239,14 @@ export const mermaidRenderer: DiagramRenderer = {
     } catch {
       return { message: MERMAID_LOAD_FAILURE }
     }
-    try {
-      await mermaid.parse(source, { suppressErrors: false })
-      return undefined
-    } catch (error) {
-      return diagramErrorOf(error)
-    }
+    return serialised(async () => {
+      try {
+        await mermaid.parse(source, { suppressErrors: false })
+        return undefined
+      } catch (error) {
+        return diagramErrorOf(error)
+      }
+    })
   },
   async registered() {
     const mermaid = await loadMermaid()
