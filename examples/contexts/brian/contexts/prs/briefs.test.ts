@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { reportInput, reportOf } from "./report";
-import { fixBrief, reviewBrief, rereviewBrief, selfReviewBrief } from "./briefs";
+import { fixBrief, reviewBrief, rereviewBrief, reviewForAuthor, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { EMPTY_MEMORY, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
@@ -18,7 +18,7 @@ const pull = (given: Pull, instruction: string | null = null): PullRequest => ({
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;
-const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], land: true, why: "w", question: "q", reason: "r" };
+const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", question: "q", reason: "r" };
 const FIELDS = Object.keys(FILLED) as Field[];
 /** The fields the action refuses a report of this kind without — read off the decoder, never a list copied beside it. */
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
@@ -104,6 +104,23 @@ describe("the self-review brief", () => {
 		expect(brief).toContain("marked ready for review");
 		expect(brief).not.toContain("the review waits as a draft for a person to read and post");
 	});
+});
+
+test("self-review commits before one Claude Code simplification pass and tells the author what was kept or skipped", () => {
+  const pr = pull({ number: 7, author: ME });
+  const brief = selfReviewBrief(pr, DEV);
+  expect(brief).toContain("actions.prs.claudeCode");
+  expect(brief.indexOf("commit")).toBeLessThan(brief.indexOf("actions.prs.claudeCode"));
+  expect(brief).toContain("gh pr diff <PR number> --name-only");
+  expect(brief).toContain("git diff --name-only origin/<PR head branch> HEAD");
+  expect(brief).toContain("/simplify");
+  expect(brief).toContain("usage limit");
+  expect(brief).toContain("tell the author");
+  expect(brief).toContain("`simplification`");
+  const moved = rereviewBrief(pr, { kind: "reviewed", head: "b".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, why: "needs work" }, "Landing here is the pull request marked ready for review", SELF_REVIEW_PREPARATION);
+  expect(moved).toContain("actions.prs.claudeCode");
+  const notice = reviewForAuthor(pr, { kind: "reviewed", head: "a".repeat(40), summary: "The PR is sound.", simplification: "Kept the smaller parser; discarded the test churn.", verdict: "APPROVE", findings: [], land: true, why: "ready" });
+  expect(notice).toContain("Simplification: Kept the smaller parser; discarded the test churn.");
 });
 
 // Twelve reports on the daemon were refused for the shape an older skill example spells — `needsBrian` for `land`, no `why` — and the refusal's only trace was the daemon's Inbox feed, which nothing drew. The brief is the words the worker reads last; they spell the action's shape, and this test reads that shape off the action so the two cannot drift.

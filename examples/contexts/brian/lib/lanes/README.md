@@ -106,10 +106,13 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   under it, never dropped. The context puts its own isolation and orders on
   top (prs: a stack goes whole to its most urgent plate; backlog: a sub-issue
   nests only on its parent's plate).
-- **mailbox.ts** — `mailboxOf<R>(path)`: the reports workers filed, one
-  `{session, report}` each, kept on disk beside the state until the tick that
-  takes them, serialized so a filing and a taking never read the same page, so
-  a reload of the context loses none. Imports nothing.
+- **mailbox.ts** — `mailboxOf<R>(path)`: the reports workers filed, each
+  carrying a stable id beside its session and report. Backlog takes one at a
+  time; PRs peeks and acknowledges self-reviews only after settlement, so a
+  failed GitHub head check leaves its report to retry. Public reviews still
+  take once: a posted review must not be posted twice after a crash. Filing,
+  taking and acknowledging serialize
+  over the same disk page; a reload keeps unacknowledged work.
 
 ## What a lane may say about itself
 

@@ -114,7 +114,7 @@ const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt:
 }
 
 /** `hold`: the reviewer holds the review for Brian; `why` its reason either way. */
-export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string }
+export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string; simplification?: string }
 /** `fixed` pushed; `ready` committed and held for Brian; `why` the reason either way. */
 export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; why?: string }
 
@@ -138,7 +138,8 @@ export const tendOf = async (world: World) => {
   }
   const roster = new Map<string, Session>()
   const happened: Happened[] = []
-  const mailbox = new Map<string, Report[]>()
+  const mailbox = new Map<string, { id: string; report: Report }[]>()
+  let reportSequence = 0
   const files = new Map<string, string>()
   let spawns = 0
   let whileAnswering: (() => Promise<void>) | null = null
@@ -146,6 +147,9 @@ export const tendOf = async (world: World) => {
   let refusingUntil = 0
   let daemonRefusal: string | null = null
   let commentRefusal: string | null = null
+  let headRefusal: string | null = null
+  let restoreRefusal: string | null = null
+  let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
@@ -203,10 +207,28 @@ export const tendOf = async (world: World) => {
         }) } } }
       },
       post: async (number, review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary }) },
+      head: async (number) => {
+        if (headRefusal !== null) {
+          const reason = headRefusal
+          headRefusal = null
+          throw new Error(reason)
+        }
+        return { head: pull(number).head ?? headOf(number), isDraft: pull(number).isDraft ?? false }
+      },
       autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
       setDraft: async (number, draft) => {
+        if (draft && restoreRefusal !== null) {
+          const reason = restoreRefusal
+          restoreRefusal = null
+          throw new Error(reason)
+        }
         happened.push({ kind: "setDraft", pr: number, draft })
         pulls.set(number, { ...pull(number), isDraft: draft })
+        if (!draft && duringUndraft !== null) {
+          const change = duringUndraft
+          duringUndraft = null
+          change()
+        }
       },
       comment: async (number, body) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
@@ -250,7 +272,14 @@ export const tendOf = async (world: World) => {
         roster.delete(session.id)
       },
     },
-    reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? null },
+    reports: {
+      take: async (session) => mailbox.get(session.id)?.shift()?.report ?? null,
+      acknowledge: (lane) => lane === "self-review",
+      peek: async (session) => mailbox.get(session.id)?.[0] ?? null,
+      ack: async (id) => {
+        for (const [session, reports] of mailbox) mailbox.set(session, reports.filter((item) => item.id !== id))
+      },
+    },
     ledger: { append: async (record) => {
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
       ledger.push(record)
@@ -261,7 +290,7 @@ export const tendOf = async (world: World) => {
   await store.load()
   await store.refresh()
 
-  const file = (session: string, report: Report) => { mailbox.set(session, [...(mailbox.get(session) ?? []), report]) }
+  const file = (session: string, report: Report) => { mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }]) }
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
   const subjectOf = (session: string): number => {
     const subject = store.subjectOfSession(session)
@@ -296,6 +325,9 @@ export const tendOf = async (world: World) => {
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     /** GitHub refuses every comment until told otherwise: a secondary rate limit on back-to-back content. */
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
+    githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
+    githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
+    duringUndraft: (change: () => void) => { duringUndraft = change },
     /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     /** The daemon no longer has this session at all, though the roster still lists it — it was killed after the roster was read. */
@@ -327,7 +359,8 @@ export const tendOf = async (world: World) => {
     reports: {
       question: async (session: string, report: { pr: number; question: string }) => { file(session, { kind: "question", question: report.question }) },
       review: async (session: string, report: ReviewReport) => {
-        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], land: report.hold !== true, why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed") })
+        const simplification = report.simplification ?? (store.subjectOfSession(session)?.lane === "self-review" ? "No simplification changes retained." : undefined)
+        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], land: report.hold !== true, why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }) })
       },
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"

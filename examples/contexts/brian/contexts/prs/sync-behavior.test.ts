@@ -41,7 +41,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, statePath: "unused" },
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
-    github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, stop: async () => {}, retire: async () => {} },
   }
@@ -72,7 +72,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, statePath: "unused" },
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
-    github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true }), post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
     workers: {
       findOrCreate: async (_remembered, { branch }) => {
@@ -97,7 +97,7 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, statePath: "prs.json" },
     now: () => 100,
     file: { read: async () => text, write: async (path, written) => { onDisk.set(path, written) } },
-    github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true }), post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
     workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, stop: async () => {}, retire: async () => {} },
   })

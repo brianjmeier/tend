@@ -11,6 +11,7 @@ export const reportInput = {
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
+	simplification: { type: "string", optional: true, description: "Required for a self-review: what Claude Code simplified, what the reviewer kept or discarded, or that usage ran out and the pass was skipped. Delivered to the author." },
 	land: { type: "boolean", optional: true, description: "Reviewed only: true lands it — a review of someone else's PR is posted as filed; a self-review of a draft marks it ready and posts nothing. False holds it as a draft on the desk. Required for reviewed." },
 	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },
 	question: { type: "string", optional: true, description: "Required for question: one concrete question." },
@@ -34,7 +35,7 @@ export const reportOf = (input: InferActionInput<typeof reportInput>): Report =>
 	switch (input.kind) {
 		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
 		case "ready": return { kind: "ready", summary: input.summary ?? "", why: required(input.why, "why") };
-		case "reviewed": return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land: requiredFlag(input.land, "land"), why: required(input.why, "why") };
+		case "reviewed": return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land: requiredFlag(input.land, "land"), why: required(input.why, "why"), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
 		case "question": return { kind: "question", question: required(input.question, "question") };
 		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { kind: "failed", reason: input.reason ?? "" };
@@ -42,8 +43,12 @@ export const reportOf = (input: InferActionInput<typeof reportInput>): Report =>
 };
 
 /** The report as the lane settles it — or, where its shape cannot be read, the refusal written onto the PR's row before the worker hears it: a `failed` row in the daemon's Inbox feed, which nothing drew, was the only trace, and the worker's word went unread. */
-export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>): Promise<Report> => {
-	try { return reportOf(input); }
+export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, requiresSimplification = false): Promise<Report> => {
+	try {
+		const report = reportOf(input);
+		if (requiresSimplification && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
+		return report;
+	}
 	catch (error) {
 		if (!(error instanceof ReportRefused)) throw error;
 		await standing.actions.refuse(pr, error.why);

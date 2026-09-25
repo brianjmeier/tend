@@ -14,6 +14,7 @@ export type ManagedCommandOptions = {
 	/** Variables the command needs beyond the daemon's own: spread over `process.env` for this run. */
 	env?: Readonly<Record<string, string>>;
 	timeoutMs?: number;
+	signal?: AbortSignal;
 	/** Stable telemetry label for the code path that requested the command. */
 	source?: string;
 };
@@ -143,6 +144,7 @@ export const createManagedCommandRunner = (
 		if (argv.length === 0 || argv.some((argument) => typeof argument !== "string")) {
 			return Promise.reject(new Error("The command arguments are invalid."));
 		}
+		if (options.signal?.aborted) return Promise.reject(new Error(`${argv[0]} was cancelled.`));
 		const timeoutMs = positiveBound(
 			options.timeoutMs ?? defaults.timeoutMs ?? DEFAULT_TIMEOUT_MS,
 			DEFAULT_TIMEOUT_MS,
@@ -191,7 +193,13 @@ export const createManagedCommandRunner = (
 					timeoutMs,
 				);
 			});
-			const result = Promise.race([completed, timedOut]).then(([exitCode, stdout, stderr]) => {
+			let onAbort: () => void = () => {};
+			const aborted = new Promise<never>((_, reject) => {
+				onAbort = () => reject(new Error(`${argv[0]} was cancelled.`));
+				options.signal?.addEventListener("abort", onAbort, { once: true });
+				if (options.signal?.aborted) onAbort();
+			});
+			const result = Promise.race([completed, timedOut, aborted]).then(([exitCode, stdout, stderr]) => {
 				if (stdout.overflow || stderr.overflow) {
 					throw new Error(`${argv[0]} produced too much output.`);
 				}
@@ -201,6 +209,7 @@ export const createManagedCommandRunner = (
 				result,
 				teardown: async () => {
 					clearTimeout(timeout);
+					options.signal?.removeEventListener("abort", onAbort);
 					if (!completionSettled) {
 						signalGroup("SIGTERM");
 						if (!(await waitsFor(completed, DEFAULT_TERM_GRACE_MS))) signalGroup("SIGKILL");

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { defineStation, type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import { callerOf } from "./lib/caller";
+import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { quietly } from "./lib/errors";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers } from "./lib/profile-workers";
@@ -31,6 +32,7 @@ export type { PrsDraw, Row } from "./view";
 
 export const createPrsContext = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.identity.login, profile.repositories.catalog)) => {
 	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs" });
+	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true });
 	const contextId = profile.state.contextId("prs");
 	const babysitting = babysittingOf(settings, { me: contextId, prs: contextId }, profile.repositories.catalog);
 	const repository = `${settings.owner}/${settings.repo}`;
@@ -123,13 +125,18 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 		},
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
+				await claudeCode.stop(event.session.id);
 				/* A handoff waiting here for a session that leaves for good is refused, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				return delegation.remove(tend, event, ctx);
 			},
-			restore: (tend, session) => delegation.restore(tend, session),
+			restore: async (tend, session) => {
+				await delegation.restore(tend, session);
+				claudeCode.resume(session.id);
+			},
 		},
 		actions: {
+			claudeCode: claudeCode.action,
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
 				input: wordsInput, access: "all",
@@ -221,7 +228,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it and it wears no pr ref.`);
 						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Say which PR you are on and ask a person to press Fix or Review on it.`);
 					}
-					const report = await reportOnto(standing, pr, input).catch(async (error: unknown) => {
+					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane === "self-review").catch(async (error: unknown) => {
 						await tend.draw(drawOf(standing));
 						throw error;
 					});

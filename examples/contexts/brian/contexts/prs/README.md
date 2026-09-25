@@ -34,7 +34,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   work — `{by, stamp, land, why}` — kept so the row says the reason and
   never a setting. `Report` is `pushed {head, summary, why}` · `ready
   {summary, why}` (a fix committed and held, not pushed) · `reviewed {…,
-  land, why}` · `question` · `nothing` · `failed`. `prs.json` is the whole
+  land, why, simplification?}` (the last field is required for a self-review
+  and delivered to the author) · `question` · `nothing` · `failed`. `prs.json` is the whole
   persisted state, version 4: a version 3 file's `ask` and `auto` switches
   read as `on`, and its `watch` and `wants` are dropped with the features; a
   version 2 file's one session and head are folded in on load, its
@@ -92,7 +93,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   (`lanes.ts`): someone else's PR hears it on GitHub (`onGitHub` — a claim
   before the start, a `land` posted as filed, a hold waiting as a draft for
   Post, a give-up closing the claim); a draft of mine hears it inside Tend
-  alone (`inTend` — no claim, nothing posted: a `land` at the current head
+  alone (`inTend` — no claim or review posted: a `land` at the current head
   marks the draft ready and stays on the desk as `kept`; a hold stands on
   the desk with no Post). A self-review never waits for a click: once it
   settles (`afterSettle`), a hold goes to the authoring worker — or, with
@@ -123,13 +124,26 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     he presses Review, which also runs it again past a give-up) · not muted ·
     nobody on it · no open question · no held review at this head · not
     self-reviewed at this head (the author's push is the fix lane's stamp and
-    never counts) · not given up → no claim — a self-review never reaches
-    GitHub but for the undraft — and a reviewer that never
+    never counts) · not given up → no claim — the self-review itself stays
+    inside Tend even when the reviewer pushes code, and a reviewer that never
     saw the author's reasoning (its own session, never a handoff; the route is
-    the `selfReview` setting) with `selfReviewBrief`; a held review's draft at
+    the `selfReview` setting) with `selfReviewBrief`. The reviewer commits its
+    work and checks that its clone is clean — the PRs action refuses a dirty
+    checkout and serves only PRs-owned isolated reviewers, not an authoring
+    Worker handed over from Workers — then invokes `actions.prs.claudeCode`
+    for one `/simplify` pass over the PR's changed files. Claude Code edits but
+    cannot commit or push; the reviewer inspects the diff, keeps or discards
+    changes, tests, commits what remains and pushes without force. If the Team
+    subscription's usage limit refuses the CLI call, it skips simplification
+    and continues reviewing — usage credits must be disabled in Team Admin
+    settings so the CLI cannot charge them instead. The review summary tells
+    the author which simplifications stayed, were discarded, or were skipped.
+    A held review's draft at
     an older head rides back in as `rereviewBrief`. Only its `land: true` at
-    the current head marks the PR ready (nothing posted; the row reads `Ready`) and lets the ordinary watch begin; a
-    hold mails the author the findings (the row reads `fixing`), the author's
+    the freshly point-read current head marks the PR ready (no review posted);
+    a second read after undrafting returns it to draft if the head moved
+    meanwhile. A newer head keeps the draft and is reviewed when the GitHub feed catches
+    up. A hold mails the author the findings (the row reads `fixing`), the author's
     pushed head restarts the review there (`self-review` while it runs), and
     Brian reads each review on the PR's desk like any other.
     An ADR is never reviewed by the switch (`ADR gated`): asked, it stands
@@ -204,7 +218,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   minutes silent or 2 hours old), then run every lane in order within
   capacity.
 - **mailbox.ts** — the workers' reports on disk (`prs.reports.json` beside
-  the state) until the tick that settles them, so a reload loses none.
+  the state) until the tick settles and acknowledges a self-review, so a
+  refused current-head check can be retried after a reload. Public reviews
+  still take once to avoid reposting a review after a crash.
 - **report.ts** — a worker's report as the `report` action reads it
   (`reportInput`, `reportOf`): born in the shape the lane settles, or
   refused (`ReportRefused`) in its own sentence. A report in a shape the

@@ -200,6 +200,21 @@ GitHub login and a repository — in **Settings › Stations**, or
 Workers is configured through **Customize** first: the copy is the user's
 configuration, and its settings file lives in it.
 
+`claudeCode { prompt }` is an agent-only action over the calling Worker's
+recorded checkout. It runs the locally signed-in Team account (`claude /login`,
+not an inherited token) with a small environment, removing Vertex and API
+credential overrides. The child requires Claude Code's filesystem sandbox; if the host
+cannot provide it, the action fails instead of running unsandboxed. It runs in
+write mode but cannot commit or push; the Worker inspects
+and owns the resulting changes. A usage-limit refusal answers `skipped` rather
+than failing the Worker's whole task. Disable Team usage credits in Admin settings
+before using this action: the CLI cannot itself prevent overage billing if
+credits are enabled. The subprocess loads no user/project settings, so settings
+cannot reintroduce a personal API key or `apiKeyHelper`; the host must have
+no active Anthropic Console/federation profile or managed gateway/provider
+policy ahead of its Team `/login`. Team-managed settings must keep the
+subscription route.
+
 ## Files
 
 The context (`tend.context.ts` → `context.ts`) is the loop, the arrival,

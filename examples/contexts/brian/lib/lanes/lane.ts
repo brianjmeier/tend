@@ -19,7 +19,12 @@ export type LaneIo<R> = {
   file: { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void> }
   roster: () => Promise<Session[]>
   workers: Workers
-  reports: { take: (session: Session) => Promise<R | null> }
+  reports: {
+    take: (session: Session) => Promise<R | null>
+    acknowledge?: (lane: string) => boolean
+    peek?: (session: Session) => Promise<{ id: string; report: R } | null>
+    ack?: (id: string) => Promise<void>
+  }
   /** Where a landing or a hold is written down for the retrospective: one record appended per report that carries `land`. */
   ledger: { append: (record: LedgerRecord) => Promise<void> }
 }

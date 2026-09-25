@@ -1,6 +1,6 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker; a worker's report settles as its own word on landing. Imports facts, memory, rules, briefs, lib/lanes.
 
-import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, selfReviewBrief } from "./briefs"
+import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, short } from "./facts"
 import type { Head } from "./facts"
 import type { Settings } from "./lib/prs-settings"
@@ -16,6 +16,7 @@ export type Io = LaneIo<Report> & {
   settings: Settings
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
+    head: (number: number) => Promise<{ head: Head; isDraft: boolean }>
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
     autoMerge: (number: number, on: boolean) => Promise<void>
     setDraft?: (number: number, draft: boolean) => Promise<void>
@@ -71,7 +72,8 @@ const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
   return commentBestEffort(pr, io, heldComment(review, io.settings.me, since))
 }
 
-/** Where a review of ours is heard. Someone else's PR hears it on GitHub: a claim announces it, a land posts it, a hold tells the author by plain comment and waits for Post, a give-up closes the claim. A draft of mine hears it inside Tend alone: a land marks the draft ready and stays on the desk, and every word — held or landed — goes back to its author on its own (`returnsToAuthor`, the store's afterSettle): nothing waits for a person's click, nothing else reaches GitHub. */
+/** Where a review of ours is heard. Someone else's PR hears it on GitHub: a claim announces it, a land posts it, a hold tells the author by plain comment and waits for Post, a give-up closes the claim. A draft of mine hears the review inside Tend alone: a land marks the draft ready and stays on the desk, and every word — held or landed — goes back to its author on its own (`returnsToAuthor`, the store's afterSettle). The reviewer may push its simplifications, but no review or claim is posted. */
+export type ReviewLanding = { kind: "landed"; kept: Review | null } | { kind: "moved" }
 export type ReviewRoute = {
   lane: "review" | "self-review"
   isPublic: boolean
@@ -80,8 +82,9 @@ export type ReviewRoute = {
   /** The brief of a fresh review; a draft of an older head rides back in as `rereviewBrief` with `landing`. */
   brief: (pr: PullRequest, me: string) => string
   landing: string
+  preparation: string
   /** Lands the review and answers what the desk keeps of it. */
-  land: (pr: PullRequest, review: Review, io: Io) => Promise<Review | null>
+  land: (pr: PullRequest, review: Review, io: Io) => Promise<ReviewLanding>
   /** Tells whoever hears this route that the review is held for a person. */
   hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
 }
@@ -92,7 +95,8 @@ const onGitHub: ReviewRoute = {
   launch: () => ({}),
   brief: reviewBrief,
   landing: REVIEW_LANDING,
-  land: async (pr, review, io) => { await postReview(pr, review, io); return null },
+  preparation: "",
+  land: async (pr, review, io) => { await postReview(pr, review, io); return { kind: "landed", kept: null } },
   hold: tellHeld,
 }
 // Only a land at the current head undrafts: a moved head is reviewed again there.
@@ -103,9 +107,33 @@ const inTend: ReviewRoute = {
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
   brief: selfReviewBrief,
   landing: SELF_REVIEW_LANDING,
+  preparation: SELF_REVIEW_PREPARATION,
   land: async (pr, review, io) => {
-    if (pr.gh.isDraft && review.head === pr.gh.head && io.github.setDraft !== undefined) await io.github.setDraft(pr.gh.number, false)
-    return review
+    const current = await io.github.head(pr.gh.number)
+    if (current.head !== review.head) {
+      if (!current.isDraft) {
+        if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
+        await io.github.setDraft(pr.gh.number, true)
+      }
+      return { kind: "moved" }
+    }
+    if (current.isDraft) {
+      if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
+      await io.github.setDraft(pr.gh.number, false)
+      let after: { head: Head; isDraft: boolean }
+      try { after = await io.github.head(pr.gh.number) }
+      catch (error) {
+        try { await io.github.setDraft(pr.gh.number, true) }
+        catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
+        throw error
+      }
+      if (after.head !== review.head) {
+        if (!after.isDraft) await io.github.setDraft(pr.gh.number, true)
+        return { kind: "moved" }
+      }
+      if (after.isDraft) throw new Error("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
+    }
+    return { kind: "landed", kept: review }
   },
   hold: async () => {},
 }
@@ -113,7 +141,7 @@ export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lan
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isMine.holds(pr, me) ? inTend : onGitHub)
 
 /** One review brief for both routes and the Post press: a draft of an older head is re-reviewed on the diff since, else the review starts afresh. */
-export const briefOf = (route: ReviewRoute, pr: PullRequest, me: string) => (pr.memory.draft === null ? route.brief(pr, me) : rereviewBrief(pr, pr.memory.draft, route.landing))
+export const briefOf = (route: ReviewRoute, pr: PullRequest, me: string) => (pr.memory.draft === null ? route.brief(pr, me) : rereviewBrief(pr, pr.memory.draft, route.landing, route.preparation))
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => {
   const start = () => startWorker(pr, route.lane, io, brief, handoff, route.launch(io.settings))
@@ -202,6 +230,7 @@ export const heldReplyLane: Lane = {
 
 export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, heldReplyLane, cleanupLane]
 
+const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict })
 
 // The review's own landing judgment decides, on either route: a hold stands as a draft, a land goes where its route hears it.
@@ -210,8 +239,9 @@ const settleReview = async (route: ReviewRoute, pr: PullRequest, report: Review,
     await route.hold(pr, report, io)
     return { kind: "drafted", session, stamp: report.head, draft: report, landing: landingOf(report) }
   }
-  const kept = await route.land(pr, report, io)
-  return { kind: "handled", session, stamp: report.head, by: route.lane, landing: landingOf(report), kept }
+  const landed = await route.land(pr, report, io)
+  if (landed.kind === "moved") return { kind: "handled", session, stamp: NOT_REVIEWED_HEAD, by: route.lane, acted: true, keepDraft: true }
+  return { kind: "handled", session, stamp: report.head, by: route.lane, landing: landingOf(report), kept: landed.kept }
 }
 
 // The worker's report is its word on landing. A push is its act on GitHub, told to us by the report, and landed; a fix it held is committed and not pushed — handled at this head, so nothing restarts, until Push. No switch is read: the rail says whether a lane starts, never what its worker may finish.

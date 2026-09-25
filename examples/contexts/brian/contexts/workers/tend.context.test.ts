@@ -104,6 +104,8 @@ test("the five actions stand beside every Workers action that was there, with th
   expect(actions.cleanUp?.access).toBe("user")
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("context")
+  expect(actions.claudeCode?.access).toBe("context")
+  expect(actions.claudeCode?.description).toContain("usage-limit")
   expect(context.machine.transport).toBe("ssh")
 })
 

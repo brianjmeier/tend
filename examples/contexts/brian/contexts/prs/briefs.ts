@@ -11,6 +11,13 @@ const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`.
 export const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
 export const SELF_REVIEW_LANDING = "Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: your findings go back to the author, the pull request stays a draft, and the review waits as a draft for a person to read."
 
+export const SELF_REVIEW_PREPARATION = [
+  "First finish your review work and commit it on this PR's branch; check `git status` and do not proceed until every intended change is committed and the checkout is clean. Do not commit unrelated work.",
+  "Before invoking, combine the remote PR files from `gh pr diff <PR number> --name-only --repo <owner/repo>` with the locally committed files from `git diff --name-only origin/<PR head branch> HEAD`; a fresh reviewer clone is shallow, but its own origin/head ref exists. Pass a prompt to `actions.prs.claudeCode` that starts `/simplify` and names the union: one write-mode pass over the PR, not the now-clean working tree.",
+  "Inspect the resulting diff. Decide what to keep and what to discard; test what you keep, commit it, and push the branch without force. If Claude Code reports a usage limit, make no further Claude Code call: inspect any partial edits, discard incomplete ones, and continue the review only after the checkout is clean; hold if you cannot verify what remains.",
+  "Review the final pushed head, not the head in the original brief. In the `simplification` field of your `reviewed` report tell the author what changed, what you kept or discarded, or that the pass was skipped for a usage limit. The PRs context delivers that review to the authoring worker.",
+].join("\n")
+
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
 
 const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape:"
@@ -64,9 +71,10 @@ export const reviewBrief = (pr: PullRequest, me: string) => lines([
   saidBy(me, pr.memory.instruction),
 ])
 
-export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = REVIEW_LANDING) => lines([
+export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = REVIEW_LANDING, preparation: string = "") => lines([
   `Your draft review of PR #${pr.gh.number} covers head ${short(draft.head)}. The head moved from ${short(draft.head)} to ${short(pr.gh.head)}.`,
   `Refetch, review the diff since ${short(draft.head)}, and file \`reviewed\` again at ${short(pr.gh.head)} with the findings that still hold, deciding afresh whether it lands or holds. Do not post to GitHub yourself.`,
+  preparation || false,
   LANDING_JUDGMENT,
   landing,
 ])
@@ -75,9 +83,11 @@ export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = 
 export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — a draft of @${me}'s, shown to the world only when your review lands it.`,
   "Use the `review-pr` skill in Tend PR-context mode. This review stays inside Tend: never post, comment or review on GitHub.",
+  SELF_REVIEW_PREPARATION,
   LANDING_JUDGMENT,
   SELF_REVIEW_LANDING,
   ...REVIEW_REPORT,
+  "- A self-review's `reviewed` report also requires `simplification`: what you kept or discarded, or why the pass was skipped; the author sees this field separately from the review body.",
   saidBy(me, pr.memory.instruction),
 ])
 
@@ -85,6 +95,7 @@ export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([
   report.land ? `Self-review of PR #${pr.gh.number} at head ${short(report.head)} landed — the PR is ready for review:` : `Self-review of PR #${pr.gh.number} at head ${short(report.head)} held the draft back:`,
   report.summary === "" ? false : report.summary,
+  report.simplification === undefined ? false : `Simplification: ${report.simplification}`,
   ...report.findings.map((finding) => `- ${finding}`),
   !report.land && "Fix what holds and push a new head; the self-review runs again at it. The review stands on the PR's desk for a person meanwhile.",
 ])

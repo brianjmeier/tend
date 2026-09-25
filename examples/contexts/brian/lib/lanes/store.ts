@@ -232,8 +232,16 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const settleReports = async () => {
     for (const subject of state.subjects) {
       for (const [lane, session] of sessionsOf(subject.memory)) {
-        const report = await io.reports.take(session)
-        if (report !== null) await settleReport(source.keyOf(subject), lane, session, report)
+        if (io.reports.acknowledge?.(lane) === true && io.reports.peek !== undefined && io.reports.ack !== undefined) {
+          const pending = await io.reports.peek(session)
+          if (pending !== null) {
+            await settleReport(source.keyOf(subject), lane, session, pending.report)
+            await io.reports.ack(pending.id)
+          }
+        } else {
+          const report = await io.reports.take(session)
+          if (report !== null) await settleReport(source.keyOf(subject), lane, session, report)
+        }
       }
     }
   }

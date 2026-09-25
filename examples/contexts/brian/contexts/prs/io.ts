@@ -59,6 +59,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					throw error;
 				}
 			},
+			head: async (number) => {
+				const result = JSON.parse(await gh(current().tend, ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft"])) as { headRefOid?: unknown; isDraft?: unknown };
+				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean") throw new Error(`Pull request #${number} returned no current head or draft status.`);
+				return { head: result.headRefOid, isDraft: result.isDraft };
+			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
 				await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
@@ -105,7 +110,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				await delegation.cleanUp(tend, ctx, { sessionId: session.id });
 			},
 		},
-		reports: { take: (session) => mailbox.take(session.id) },
+		reports: { take: (session) => mailbox.take(session.id), acknowledge: (lane) => lane === "self-review", peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
 		ledger: { append: (record) => appendLedger(ledgerPath(process.env, "prs"), record) },
 	};
 };

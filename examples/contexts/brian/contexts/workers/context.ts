@@ -30,6 +30,7 @@ import { boundedProse } from "./lib/durable-file";
 import { quietly } from "./lib/errors";
 import { createManagedCommandRunner } from "./lib/managed-command";
 import { recoverGitHubRequests } from "./lib/github-requests";
+import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { deliverMessage, deliveryOf } from "./messaging/message-delivery";
 import { createMonitorActions } from "./monitors/monitor-actions";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
@@ -117,6 +118,7 @@ export const createWorkersContext = (
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile, {
 		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
+	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster);
 	const prsSettings = prsSettingsOf(process.env, profile.identity.login, profile.repositories.catalog);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.contextId("prs") }, profile.repositories.catalog);
 	const login = profile.identity.login;
@@ -393,6 +395,7 @@ export const createWorkersContext = (
 		 */
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
+				await claudeCode.stop(event.session.id);
 				/* An archived Worker's monitors go with it, best-effort, before
 				   the clone is reclaimed — and its workflow, nodes and all. */
 				await quietly(monitorActions.dismissed(event.session.id));
@@ -401,10 +404,14 @@ export const createWorkersContext = (
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				return workerController.remove(tend, event, ctx);
 			},
-			restore: (tend, session) => workerController.restore(tend, session),
+			restore: async (tend, session) => {
+				await workerController.restore(tend, session);
+				claudeCode.resume(session.id);
+			},
 		},
 		actions: {
 			...boardActions,
+			claudeCode: claudeCode.action,
 			done: reconciling({
 				description:
 					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait. The person is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",

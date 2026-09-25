@@ -9,7 +9,7 @@ export { underMode } from "./lib/lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES"
 /** The reviewer's verdict with its word on landing: `land` posts it as filed, else it waits as a draft and `why` says what held it. */
-export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; why: string }
+export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; why: string; simplification?: string }
 /** A fix committed and not pushed: the fixer held it, and `why` says what for. Push tells it to push. */
 export type Ready = { kind: "ready"; summary: string; why: string }
 
