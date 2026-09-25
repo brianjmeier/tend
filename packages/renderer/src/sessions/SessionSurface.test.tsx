@@ -2121,6 +2121,26 @@ describe("a program's settings wear its own labels (A21)", () => {
     await waitFor(() => expect(view.getByRole("dialog", { name: "Reasoning (next turn)" })).toBeDefined())
   })
 
+  test("opening the model menu asks the live program again, including newly exposed routes", async () => {
+    let reads = 0
+    const { view } = mount({ status: "idle", items: [], program: NEXT_TURN }, {
+      chat: { agentInfo: async () => {
+        reads += 1
+        return { models: { models: [
+          { provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", cost: { input: 0.22, output: 0.66 } },
+          { provider: "litellm", id: "venice/us/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", cost: { input: 0.375, output: 1.5 } },
+        ] } }
+      } },
+    })
+    const open = async () => fireEvent.click(await view.findByRole("button", { name: "gpt-5" }))
+    await open()
+    await waitFor(() => expect(within(view.getByRole("menu", { name: "Model (next turn)" })).getAllByRole("menuitemradio")).toHaveLength(2))
+    expect(reads).toBe(1)
+    fireEvent.keyDown(field(view), { key: "Escape" })
+    await open()
+    await waitFor(() => expect(reads).toBe(2))
+  })
+
   test("a program with plain labels keeps the plain titles, and an empty ⋯ says so", async () => {
     const { view } = mount({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } })
     await waitFor(() => expect(view.getByRole("button", { name: "Print line" })).toBeDefined())

@@ -1,7 +1,7 @@
 /**
  * The model menu and the thinking slider (h3 composer; h5 context ⋯
- * 'Default model' reuses both): rows = recents first, the provider as a
- * mono suffix, ★ per row sets the context's default; the slider stands over
+ * 'Default model' reuses both): rows = recents first, the upstream route and
+ * input/output rates under each name, ★ per row sets the context's default; the slider stands over
  * its level words. Presentational; the callers own what a choice does.
  */
 
@@ -12,6 +12,27 @@ import { shortModel } from "./names"
 import type { ModelChoice } from "./use-chat"
 
 export const modelKey = (choice: ModelChoice): string => choice.value
+
+/** Keep the upstream route: LiteLLM's Fireworks and Venice models may share a name. */
+export const modelProviderLabel = (choice: ModelChoice): string => {
+  const slash = choice.id.lastIndexOf("/")
+  return slash < 0 ? choice.provider : `${choice.provider}/${choice.id.slice(0, slash)}`
+}
+
+const money = (amount: number): string => `$${String(amount)}`
+
+export const modelCostLabel = (choice: ModelChoice): string | null =>
+  choice.cost === undefined ? null : `${money(choice.cost.input)} in · ${money(choice.cost.output)} out / 1M`
+
+const modelDetails = (choice: ModelChoice): string | null => {
+  const facts = [
+    choice.contextWindow === undefined ? null : `Context ${choice.contextWindow.toLocaleString("en-US")} tokens`,
+    choice.maxTokens === undefined ? null : `Output up to ${choice.maxTokens.toLocaleString("en-US")} tokens`,
+    choice.reasoning === true ? "Reasoning" : null,
+    choice.images === true ? "Images" : null,
+  ].filter((fact): fact is string => fact !== null)
+  return facts.length === 0 ? null : facts.join(" · ")
+}
 
 export function ModelMenu({
   ref,
@@ -37,32 +58,39 @@ export function ModelMenu({
   readonly label?: string
 }) {
   return (
-    <div ref={ref} role="menu" aria-label={label ?? "Model"} className="max-h-[50vh] w-[320px] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop">
+    <div ref={ref} role="menu" aria-label={label ?? "Model"} className="max-h-[50vh] w-full max-w-[360px] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop">
       {rows.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">No models yet</div> : null}
       {rows.map((choice) => {
         const key = modelKey(choice)
-        const chosen = choice.name === current || choice.id === current
+        const chosen = choice.value === current || choice.id === current || (current !== null && !current.includes("/") && choice.name === current)
         const isDefault = key === defaultKey
+        const provider = modelProviderLabel(choice)
+        const cost = modelCostLabel(choice)
+        const details = modelDetails(choice)
         return (
           <div key={key} className="group flex items-center gap-1">
             <button
               type="button"
               role="menuitemradio"
               aria-checked={chosen}
-              className={cx("flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] text-left text-ui text-ink hover:bg-hover", FOCUS_RING)}
+              {...(details === null ? {} : { title: details, "aria-description": details })}
+              className={cx("flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)}
               onClick={() => onChoose(choice)}
             >
               <span className="w-3 text-accent">{chosen ? <Icon name="check" size={12} /> : null}</span>
-              <span className="truncate">{shortModel(choice.name)}</span>
-              <span className="ml-auto font-mono text-fact text-faint">{choice.provider}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words">{shortModel(choice.name)}</span>
+                <span className="block break-all font-mono text-fact text-faint">{provider}</span>
+                {cost === null ? null : <span className="block font-mono text-fact text-faint">{cost}</span>}
+              </span>
             </button>
             <button
               type="button"
               aria-pressed={isDefault}
-              aria-label={isDefault ? `${choice.name} is the context's default` : `Make ${choice.name} the context's default`}
+              aria-label={isDefault ? `${choice.name} (${provider}) is the context's default` : `Make ${choice.name} (${provider}) the context's default`}
               className={cx(
                 "size-6 flex-none cursor-pointer rounded-chip border-0 bg-transparent text-[13px] hover:bg-hover",
-                isDefault ? "text-accent" : "text-faint opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                isDefault ? "text-accent" : "text-faint",
                 FOCUS_RING,
               )}
               onClick={() => onDefault(isDefault ? null : choice)}

@@ -18,7 +18,7 @@ import { ContextHistoryMenu } from "./context-history-menu"
 import { ModelMenu } from "../sessions/model-menu"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
-import { paletteOf, type ModelChoice } from "../sessions/use-chat"
+import { modelsFromInfo, paletteOf, type ModelChoice } from "../sessions/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { sessionState } from "./sidebar-model"
 import { focusIsDropped, useDismiss } from "./use-dismiss"
@@ -150,7 +150,7 @@ export function ContextPage({
   useDismiss(menu !== "closed", inside, close)
 
   /* The model list comes off a live session's agent (the page has no agent
-     of its own): asked once per menu opening, from the first live session. */
+     of its own): refresh while the menu is open, from the first live session. */
   const [models, setModels] = useState<readonly ModelChoice[]>([])
   const liveSessionId = context.sessions.find((session) => session.alive && session.conversation !== undefined)?.id
   useEffect(() => {
@@ -159,19 +159,31 @@ export function ContextPage({
       return
     }
     let cancelled = false
-    /* The recent page carries the program's description; the models are its
-       reserved `model` choice. */
-    void client.chat.transcript(liveSessionId).then(
-      (answer) => {
-        const program = (answer as { program?: unknown } | null)?.program
-        if (!cancelled && typeof program === "object" && program !== null) setModels(paletteOf(program as Parameters<typeof paletteOf>[0]).models)
-      },
-      (error: unknown) => {
-        if (!cancelled) onRefuse(error)
-      },
-    )
+    let pending = false
+    let notified = false
+    /* A live read asks the program for its latest catalog each time this
+       menu opens; older ports can still use the captured description. */
+    const refresh = () => {
+      if (pending) return
+      pending = true
+      const read = client.chat.agentInfo === undefined
+        ? client.chat.transcript(liveSessionId).then(answer => {
+          const program = (answer as { program?: unknown } | null)?.program
+          return typeof program === "object" && program !== null ? paletteOf(program as Parameters<typeof paletteOf>[0]).models : []
+        })
+        : client.chat.agentInfo(liveSessionId).then(modelsFromInfo)
+      void read.then(
+        (rows) => { if (!cancelled) { setModels(rows); notified = false } },
+        (error: unknown) => {
+          if (!cancelled && !notified) { notified = true; onRefuse(error) }
+        },
+      ).finally(() => { pending = false })
+    }
+    refresh()
+    const timer = client.chat.agentInfo === undefined ? null : setInterval(refresh, 30_000)
     return () => {
       cancelled = true
+      if (timer !== null) clearInterval(timer)
     }
   }, [menu, liveSessionId, client, onRefuse])
 

@@ -4,7 +4,7 @@ import { expect, test } from "bun:test"
 import { act, cleanup, render, waitFor } from "@testing-library/react"
 
 import type { TendChatPort } from "../../../protocol/src/client"
-import { paletteOf, useChatController } from "./use-chat"
+import { modelsFromInfo, paletteOf, useChatController } from "./use-chat"
 
 const portWithSubscriptions = () => {
   let subscriptions = 0
@@ -115,4 +115,19 @@ test("the guidance fact reads the program's own palette in its detail, and carri
   })
   expect(palette.guidance?.supplied).toEqual(["my-pairing"])
   expect(paletteOf({ settings: [], commands: [], chips: [], detail: { commands: { commands: [] } } }).guidance?.line).toContain("No skill guidance is registered")
+})
+
+test("the live Pi catalog keeps two identically named LiteLLM routes and their input/output rates", () => {
+  const models = [
+    { provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", cost: { input: 0.22, output: 0.66, cacheRead: 0.007, cacheWrite: 0 } },
+    { provider: "litellm", id: "venice/us/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", cost: { input: 0.375, output: 1.5, cacheRead: 0.0075, cacheWrite: 0 } },
+  ]
+  const choices = modelsFromInfo({ models: { models } })
+  expect(choices.map(choice => [choice.value, choice.cost])).toEqual([
+    ["litellm/fireworks/global/deepseek-v4-1-flash", { input: 0.22, output: 0.66 }],
+    ["litellm/venice/us/deepseek-v4-1-flash", { input: 0.375, output: 1.5 }],
+  ])
+  const palette = paletteOf({ settings: [{ id: "model", kind: "choice", label: "Model", options: choices.map(choice => ({ value: choice.value, label: choice.name })) }], commands: [], chips: [], detail: { models: { models } } })
+  expect(palette.models).toEqual(choices)
+  expect(modelsFromInfo({ models: { models: [{ provider: "litellm", id: "bad", cost: { input: -1, output: 2 } }] } })[0]?.cost).toBeUndefined()
 })

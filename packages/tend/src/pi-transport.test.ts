@@ -144,6 +144,15 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
     expect((ended.events[0] as Extract<ConversationEvent, { kind: "item" }>).item.parts.map(part => (part as { state: string }).state)).toEqual(["done", "failed", "running"])
   })
 
+  test("Pi model descriptions retain rate metadata for the model picker", () => {
+    const model = { provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", cost: { input: 0.22, output: 0.66, cacheRead: 0.007, cacheWrite: 0 } }
+    const { events } = fold([{ type: "response", id: "tend-cmd-1#describe", command: "get_available_models", success: true, data: { models: [model] } }])
+    const described = events.find((event): event is Extract<ConversationEvent, { kind: "described" }> => event.kind === "described")
+    expect(described?.program.detail).toMatchObject({ models: { models: [model] } })
+    const setting = described?.program.settings?.find(setting => setting.id === "model")
+    expect(setting?.kind === "choice" ? setting.options[0] : undefined).toMatchObject({ value: "litellm/fireworks/global/deepseek-v4-1-flash", label: "DeepSeek V4.1 Flash" })
+  })
+
   test("a tool that outlives the message that streamed its call keeps its part; the next tool takes a fresh one", () => {
     const { events } = fold([
       { type: "message_start", message: { role: "assistant" } },

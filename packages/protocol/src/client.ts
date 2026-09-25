@@ -634,6 +634,10 @@ export interface TendChatPort {
   ) => () => void
   /** The pull-read: `sessions.transcript`, answered tolerantly. */
   readonly transcript: (sessionId: string, query?: ConversationRead, signal?: AbortSignal) => Promise<unknown>
+  /** Refresh a live program's description and return its current model list.
+   *  Older or test ports may omit this read; the stream description remains
+   *  the fallback. */
+  readonly agentInfo?: (sessionId: string) => Promise<unknown>
   /** The pull-read: `sessions.programs` — the machine's programs and the
    *  record's current one. */
   readonly programs: (sessionId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>

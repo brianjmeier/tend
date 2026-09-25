@@ -78,7 +78,7 @@ import { ProviderMenu } from "./provider-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
 import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
-import { splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelChoice, type PaletteCommand } from "./use-chat"
+import { modelsFromInfo, splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelChoice, type PaletteCommand } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
 const PAGE = 200
@@ -366,6 +366,25 @@ function Connected({
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
   const [popover, setPopover] = useState<"model" | "level" | "more" | null>(null)
+  const [freshModels, setFreshModels] = useState<{ readonly epoch: typeof model.epoch; readonly rows: readonly ModelChoice[] } | null>(null)
+  useEffect(() => {
+    if (popover !== "model" || !alive || client.chat.agentInfo === undefined) return
+    let cancelled = false
+    let pending = false
+    const refresh = () => {
+      if (pending) return
+      pending = true
+      void client.chat.agentInfo!(sessionId).then(
+        answer => {
+          if (!cancelled) setFreshModels({ epoch: model.epoch, rows: modelsFromInfo(answer) })
+        },
+        () => { /* The stream's last description remains available. */ },
+      ).finally(() => { pending = false })
+    }
+    refresh()
+    const timer = setInterval(refresh, 30_000)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [popover, alive, client.chat.agentInfo, sessionId, model.epoch])
   /* Answered asks keep their cards on the page — the chosen ring, the rest
      faded — after the daemon drops them from the pending list (h3). A null
      letter is the composer's words answering (an input / editor, or a
@@ -958,7 +977,7 @@ function Connected({
     )
 
   /* ————— the floats ————— */
-  const models = palette.models
+  const models = freshModels?.epoch === model.epoch && popover === "model" ? freshModels.rows : palette.models
   const recentKeys = (recents ?? []).map((model) => `${model.provider}/${model.modelId}`)
   const recentsKey = recentKeys.join("\n")
   const modelRows = useMemo(() => {
@@ -979,7 +998,7 @@ function Connected({
       <ModelMenu
         ref={floating}
         rows={modelRows}
-        current={model.modelName}
+        current={model.modelValue ?? model.modelName}
         defaultKey={defaultKey}
         onChoose={(choice) => {
           closePopover()

@@ -13,7 +13,18 @@ import { splitModelValue } from "../../../protocol/src/conversation-wire"
 import type { ProgramDescription } from "../../../tend/src/index"
 import { guidanceFactOf, type GuidanceFact } from "./guidance-facts"
 
-export type ModelChoice = { readonly id: string; readonly name: string; readonly provider: string; readonly value: string }
+export type ModelChoice = {
+  readonly id: string
+  readonly name: string
+  readonly provider: string
+  readonly value: string
+  /** Pi quotes USD per million tokens. Absent when the program gives no rates. */
+  readonly cost?: { readonly input: number; readonly output: number }
+  readonly contextWindow?: number
+  readonly maxTokens?: number
+  readonly reasoning?: boolean
+  readonly images?: boolean
+}
 
 export type PaletteCommand = { readonly id: string; readonly label: string; readonly description?: string }
 
@@ -81,6 +92,42 @@ export const NO_PALETTE: AgentPalette = { commands: [], models: [], levels: [], 
 
 export { splitModelValue }
 
+const recordOf = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+
+const rateOf = (value: unknown): ModelChoice["cost"] => {
+  const cost = recordOf(value)
+  return cost !== undefined && typeof cost.input === "number" && Number.isFinite(cost.input) && cost.input >= 0 &&
+    typeof cost.output === "number" && Number.isFinite(cost.output) && cost.output >= 0
+    ? { input: cost.input, output: cost.output }
+    : undefined
+}
+
+const tokenLimit = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined
+
+/** The agent's latest model list, including the rate fields Pi supplied. */
+export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
+  const models = recordOf(answer)?.models
+  const entries = Array.isArray(models) ? models : recordOf(models)?.models
+  if (!Array.isArray(entries)) return []
+  return entries.flatMap((entry: unknown) => {
+    const model = recordOf(entry)
+    if (model === undefined || typeof model.provider !== "string" || typeof model.id !== "string" || model.id === "") return []
+    const value = `${model.provider}/${model.id}`
+    const cost = rateOf(model.cost)
+    const contextWindow = tokenLimit(model.contextWindow)
+    const maxTokens = tokenLimit(model.maxTokens)
+    return [{ ...splitModelValue(value), value, name: typeof model.name === "string" ? model.name : model.id,
+      ...(cost === undefined ? {} : { cost }),
+      ...(contextWindow === undefined ? {} : { contextWindow }),
+      ...(maxTokens === undefined ? {} : { maxTokens }),
+      ...(typeof model.reasoning === "boolean" ? { reasoning: model.reasoning } : {}),
+      ...(Array.isArray(model.input) ? { images: model.input.includes("image") } : {}),
+    }]
+  })
+}
+
 /** The palette, from the program's description: the reserved `model` and
  *  `effort` choices as the pickers' rows, the commands as the slash
  *  palette, the guidance fact from the program's own palette when it kept
@@ -88,11 +135,21 @@ export { splitModelValue }
 export const paletteOf = (program: ProgramDescription): AgentPalette => {
   const model = settingOf(program, "model")
   const effort = settingOf(program, "effort")
-  const detail = typeof program.detail === "object" && program.detail !== null ? program.detail as { commands?: unknown } : undefined
+  const detail = recordOf(program.detail)
+  const described = new Map(modelsFromInfo({ models: detail?.models }).map(choice => [choice.value, choice]))
   return {
     commands: program.commands.map((command) => ({ id: command.id, label: command.label, ...(command.description === undefined ? {} : { description: command.description }) })),
     models: model?.kind === "choice"
-      ? model.options.map((option) => ({ ...splitModelValue(option.value), name: option.label, value: option.value }))
+      ? model.options.map((option) => {
+          const facts = described.get(option.value)
+          return { ...splitModelValue(option.value), name: option.label, value: option.value,
+            ...(facts?.cost === undefined ? {} : { cost: facts.cost }),
+            ...(facts?.contextWindow === undefined ? {} : { contextWindow: facts.contextWindow }),
+            ...(facts?.maxTokens === undefined ? {} : { maxTokens: facts.maxTokens }),
+            ...(facts?.reasoning === undefined ? {} : { reasoning: facts.reasoning }),
+            ...(facts?.images === undefined ? {} : { images: facts.images }),
+          }
+        })
       : [],
     levels: effort?.kind === "choice" ? effort.options.map((option) => option.value) : [],
     guidance: guidanceFactOf(detail?.commands),
