@@ -65,6 +65,7 @@
     "resources": {
       "binaries/tend-bun-linux-x64.gz": "tend-bun-linux-x64.gz",
       "binaries/tend-daemon-linux-x64.mjs": "tend-daemon-linux-x64.mjs",
+      "binaries/tend-phone-probe-linux-x64.mjs": "tend-phone-probe-linux-x64.mjs",
       "binaries/tend-linux-x64.artifact.json": "tend-linux-x64.artifact.json",
       "binaries/tend-context-sources/": "tend-context-sources"
     },

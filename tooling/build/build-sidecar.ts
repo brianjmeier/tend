@@ -17,6 +17,7 @@ if (!Bun.semver.satisfies(Bun.version, ">=1.4.2") || typeof Bun.Terminal !== "fu
 
 const projectRoot = resolve(import.meta.dir, "../..")
 const entrypoint = resolve(import.meta.dir, "../../apps/daemon/src/bootstrap/sidecar-entry.ts")
+const phoneProbeEntrypoint = resolve(import.meta.dir, "../../apps/daemon/src/bootstrap/phone-probe-entry.ts")
 const cliEntrypoint = resolve(import.meta.dir, "../../apps/cli/src/cli-entry.ts")
 const linuxRuntimeEntrypoint = resolve(import.meta.dir, "./linux-runtime-launcher.ts")
 
@@ -70,6 +71,18 @@ const buildDaemonBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
   return new Uint8Array(await result.outputs[0]!.arrayBuffer())
 }
 
+const buildPhoneProbeBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
+  const result = await Bun.build({
+    entrypoints: [phoneProbeEntrypoint],
+    format: "esm", minify: true, sourcemap: "none", target: "bun",
+  })
+  if (!result.success || result.outputs.length !== 1) {
+    for (const message of result.logs) console.error(message)
+    throw new Error("The Tend Linux phone-only probe bundle could not be built.")
+  }
+  return new Uint8Array(await result.outputs[0]!.arrayBuffer())
+}
+
 const targetTripleResult = Bun.spawnSync({
   cmd: ["rustc", "--print", "host-tuple"],
   cwd: projectRoot,
@@ -113,10 +126,12 @@ try {
   const runtime = new Uint8Array(await Bun.file(runtimeOutfile).arrayBuffer())
   const runtimeArchive = compressLinuxRuntime(runtime)
   const daemonBundle = await buildDaemonBundle()
+  const phoneProbeBundle = await buildPhoneProbeBundle()
   const artifactDescriptor = buildLinuxArtifactDescriptor({
     runtimeArchive,
     runtime,
     daemonBundle,
+    phoneProbeBundle,
   })
   await mkdir(dirname(artifacts.linuxRuntime.archiveOutfile), {
     recursive: true,
@@ -124,10 +139,12 @@ try {
   await Promise.all([
     writeFile(artifacts.linuxRuntime.archiveOutfile, runtimeArchive),
     writeFile(artifacts.linuxDaemonBundle.outfile, daemonBundle),
+    writeFile(artifacts.linuxPhoneProbeBundle.outfile, phoneProbeBundle),
     writeFile(artifacts.linuxArtifactDescriptor.outfile, artifactDescriptor),
   ])
   console.log(artifacts.linuxRuntime.archiveOutfile)
   console.log(artifacts.linuxDaemonBundle.outfile)
+  console.log(artifacts.linuxPhoneProbeBundle.outfile)
   console.log(artifacts.linuxArtifactDescriptor.outfile)
 } finally {
   await rm(temporaryDirectory, { recursive: true })

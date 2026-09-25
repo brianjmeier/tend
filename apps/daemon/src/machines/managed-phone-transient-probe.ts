@@ -13,7 +13,7 @@ import { lstat } from "node:fs/promises"
 
 import { deriveArtifactGenerationFromManifest } from "./artifact-generation"
 import { decodeMachineSealBinding, type MachineSealBinding } from "./machine-endpoint"
-import { machineEndpointCredentialPath, readMachineEndpointCredential } from "./machine-endpoint-credential"
+import { encodeMachineEndpointCredential, readMachineEndpointCredential } from "./machine-endpoint-credential"
 import { isRemoteMachineId } from "./machine-id"
 import {
   decodeManagedPhoneActivationIntent,
@@ -113,21 +113,21 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
   let intent: ReturnType<typeof decodeManagedPhoneActivationIntent>
   try { intent = decodeManagedPhoneActivationIntent(utf8(marker)) } catch { throw refused() }
   if (intent.ownerUid !== service.owner.uid || intent.machineId !== input.machineId) throw refused()
-  const [manifest, probeArtifact, gateway, relay, credentialBytes] = await Promise.all([
+  const [manifest, probeArtifact, gateway, relay] = await Promise.all([
     privateBytes(service.daemon.active.manifestPath, 256),
     privateBytes(input.probeArtifactPath, 64 * 1024 * 1024),
     privateBytes(`${input.stateDirectory}/gateway.json`, 1_048_576),
     privateBytes(`${input.stateDirectory}/relay.url`, 4_096),
-    privateBytes(machineEndpointCredentialPath(input.stateDirectory), 4_096),
   ])
   if (deriveArtifactGenerationFromManifest(utf8(manifest)) !== intent.artifactGeneration ||
       sha256(probeArtifact) !== input.probeArtifactDigest ||
-      utf8(gateway) !== intent.projection || utf8(relay) !== intent.relay ||
-      credentialBytes.byteLength !== intent.credentialBytes ||
-      sha256(credentialBytes) !== intent.credentialDigest) throw refused()
+      utf8(gateway) !== intent.projection || utf8(relay) !== intent.relay) throw refused()
   let credential: Awaited<ReturnType<typeof readMachineEndpointCredential>>
   try { credential = await readMachineEndpointCredential({ stateDirectory: input.stateDirectory, expectedMachineId: input.machineId }) }
   catch { throw refused() }
+  const canonicalCredential = encodeMachineEndpointCredential({ ...credential, enrolled: true })
+  if (Buffer.byteLength(canonicalCredential) !== intent.credentialBytes ||
+      sha256(canonicalCredential) !== intent.credentialDigest) throw refused()
   if (credential.installationId !== intent.installationId ||
       credential.machineRouteId !== intent.machineRouteId) throw refused()
   return { intent, credential }
