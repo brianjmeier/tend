@@ -10,6 +10,10 @@ export type RemoteUpdateHold = {
   close(): Promise<void>
 }
 
+/** The force hold deliberately has no commit operation: if service stop
+ * fails, closing its socket releases the still-running predecessor. */
+export type RemoteForcedUpdateHold = Pick<RemoteUpdateHold, "alive" | "close">
+
 const unavailable = () => new Error("The remote Tend daemon could not hold active conversations for an update; its service was left running.")
 const leaseLine = /^ready ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\n$/
 const unixFetch = fetch as typeof fetch & ((url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>)
@@ -18,10 +22,11 @@ const defaultReadyDeadline = (expire: () => void): (() => void) => {
   return () => clearTimeout(timer)
 }
 
-export const openRemoteUpdateHold = async (
+const openHold = async (
   socketPath: string,
   signal: AbortSignal,
-  readyDeadline: (expire: () => void) => () => void = defaultReadyDeadline,
+  readyDeadline: (expire: () => void) => () => void,
+  route: "/v1/update/hold" | "/v1/update/force-hold",
 ): Promise<RemoteUpdateHold> => {
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -41,7 +46,7 @@ export const openRemoteUpdateHold = async (
     reader?.releaseLock()
   }
   try {
-    const response = await unixFetch("http://tend.local/v1/update/hold", {
+    const response = await unixFetch(`http://tend.local${route}`, {
       unix: socketPath,
       signal: controller.signal,
     })
@@ -85,4 +90,19 @@ export const openRemoteUpdateHold = async (
     await close()
     throw error
   }
+}
+
+export const openRemoteUpdateHold = (
+  socketPath: string,
+  signal: AbortSignal,
+  readyDeadline: (expire: () => void) => () => void = defaultReadyDeadline,
+): Promise<RemoteUpdateHold> => openHold(socketPath, signal, readyDeadline, "/v1/update/hold")
+
+export const openRemoteForcedUpdateHold = async (
+  socketPath: string,
+  signal: AbortSignal,
+  readyDeadline: (expire: () => void) => () => void = defaultReadyDeadline,
+): Promise<RemoteForcedUpdateHold> => {
+  const hold = await openHold(socketPath, signal, readyDeadline, "/v1/update/force-hold")
+  return { alive: hold.alive, close: hold.close }
 }

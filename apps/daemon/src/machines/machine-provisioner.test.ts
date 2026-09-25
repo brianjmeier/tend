@@ -457,15 +457,15 @@ const persistentUpgradeFixture = (
     `active-generation-v1\n` +
     `runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
     `daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n`
-  const serviceProof = (mainPid: string) =>
+  const serviceProof = (mainPid: string, stopped = false) =>
     [
       "UnitFileState=enabled",
       "LoadState=loaded",
       "FragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
       "DropInPaths=",
       "NeedDaemonReload=no",
-      "ActiveState=active",
-      "SubState=running",
+      `ActiveState=${stopped ? "inactive" : "active"}`,
+      `SubState=${stopped ? "dead" : "running"}`,
       `MainPID=${mainPid}`,
     ]
       .map((line) => `${line}\n`)
@@ -496,7 +496,7 @@ const persistentUpgradeFixture = (
           "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
         )
       ) {
-        if (service === "stopped") return result(1)
+        if (service === "stopped") return result(0, serviceProof("0", true))
         return result(
           0,
           serviceProof(
@@ -651,7 +651,7 @@ test("an active remote turn postpones only that machine's service replacement", 
   expect(lifecycle).not.toContain("publish")
 })
 
-test("an idle remote is held and committed on its own socket before stop, then released", async () => {
+test("a remote is force-held on its own socket before exact stop, then released", async () => {
   const events: string[] = []
   const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
     openUpdateHold: async (socket) => {
@@ -659,23 +659,23 @@ test("an idle remote is held and committed on its own socket before stop, then r
       events.push("prepare")
       return {
         alive: () => true,
-        commit: async () => { events.push("commit"); expect(lifecycle).not.toContain("stop") },
+        commit: async () => { throw new Error("A remote force hold must not be committed.") },
         close: async () => { events.push("release"); expect(lifecycle).toContain("stop") },
       }
     },
   })
   await provisioner.deploy()
-  expect(events).toEqual(["prepare", "commit", "release"])
+  expect(events).toEqual(["prepare", "release"])
   expect(lifecycle.slice(0, 2)).toEqual(["forward", "stop"])
 })
 
-test("a lost or uncommittable remote hold refuses before service stop and is released", async () => {
-  for (const cause of ["lost", "commit"] as const) {
+test("a lost remote force hold refuses before service stop and is released", async () => {
+  for (const cause of ["lost"] as const) {
     let released = 0
     const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
       openUpdateHold: async () => ({
         alive: () => cause !== "lost",
-        commit: async () => { if (cause === "commit") throw new Error("commit failed") },
+        commit: async () => { throw new Error("A remote force hold must not be committed.") },
         close: async () => { released += 1 },
       }),
     })
@@ -683,6 +683,38 @@ test("a lost or uncommittable remote hold refuses before service stop and is rel
     expect(lifecycle).not.toContain("stop")
     expect(released).toBe(1)
   }
+})
+
+test("a refused persistent stop releases the force hold and leaves the exact old service running", async () => {
+  let committed = 0
+  let released = 0
+  const { fake, lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
+    openUpdateHold: async () => ({
+      alive: () => true,
+      commit: async () => { committed += 1 },
+      close: async () => { released += 1 },
+    }),
+  })
+  const run = fake.connection.runRemote
+  let stopRefused = false
+  let provedStandingAfterRefusal = false
+  fake.connection.runRemote = (argv, options) => {
+    const command = transactionCommandArgv(argv)
+    if (command.includes("systemctl") && command.includes("stop")) {
+      stopRefused = true
+      return Promise.resolve(result(1))
+    }
+    if (stopRefused && command.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) {
+      provedStandingAfterRefusal = true
+    }
+    return run(argv, options)
+  }
+  await expect(provisioner.deploy()).rejects.toThrow()
+  expect(committed).toBe(0)
+  expect(released).toBe(1)
+  expect(provedStandingAfterRefusal).toBe(true)
+  expect(lifecycle).not.toContain("stop")
+  expect(lifecycle).not.toContain("publish")
 })
 
 test("persistent candidate health failure restores and proves the predecessor without forwarding", async () => {
@@ -2544,6 +2576,35 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     })
     await expect(provisioner.deploy()).rejects.toThrow(/no update hold route/)
     expect(fake.calls.some(call => call.argv[3] === "tend-retire")).toBe(false)
+    expect(fake.calls.some(call => call.argv[3] === "tend-active-promote")).toBe(false)
+  })
+
+  test("a refused exact legacy retirement releases its force hold without shutting down the daemon", async () => {
+    const fake = fakeConnection(argv => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(0, health("0.1.7"))
+      return result(0)
+    })
+    const run = fake.connection.runRemote
+    fake.connection.runRemote = (argv, options) =>
+      transactionCommandArgv(argv)[3] === "tend-retire"
+        ? Promise.resolve(result(1))
+        : run(argv, options)
+    let committed = 0
+    let released = 0
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => defaultRuntime),
+      openUpdateHold: async () => ({
+        alive: () => true,
+        commit: async () => { committed += 1 },
+        close: async () => { released += 1 },
+      }),
+    })
+    await expect(provisioner.deploy()).rejects.toThrow()
+    expect(committed).toBe(0)
+    expect(released).toBe(1)
     expect(fake.calls.some(call => call.argv[3] === "tend-active-promote")).toBe(false)
   })
 

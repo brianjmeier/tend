@@ -86,7 +86,7 @@ import {
 } from "./persistent-active-custody"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
-import { openRemoteUpdateHold, type RemoteUpdateHold } from "./remote-update-hold"
+import { openRemoteForcedUpdateHold, type RemoteForcedUpdateHold } from "./remote-update-hold"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -1093,7 +1093,7 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly label?: string
   readonly downgradeChoice?: DowngradeChoice
   /** Test seam for the machine-specific, live socket hold. */
-  readonly openUpdateHold?: typeof openRemoteUpdateHold
+  readonly openUpdateHold?: typeof openRemoteForcedUpdateHold
   /** Where skew, downgrade and readiness failures are narrated. */
   readonly log?: Pick<DaemonLog, "info" | "warn" | "error">
 }): RemoteDaemonProvisioner => {
@@ -2156,24 +2156,38 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     const lockToken = crypto.randomUUID().replaceAll("-", "")
     const runLockedTransaction = async (lockSignal: AbortSignal, checkpoint: () => void): Promise<void> => {
-      const retireHeldDaemon = async (stop: () => Promise<void>): Promise<void> => {
-        let updateHold: RemoteUpdateHold | undefined
+      const retireHeldDaemon = async (
+        stop: () => Promise<void>,
+        proveStillStanding?: () => Promise<void>,
+      ): Promise<void> => {
+        let updateHold: RemoteForcedUpdateHold | undefined
         try {
           /* This connection's forward names only the selected machine. A
              daemon without the hold route is refused before any retirement. */
           checkpoint()
           await raceLifetime(() => options.connection.forward(options.localSocketPath, socketPath))
           checkpoint()
-          updateHold = await (options.openUpdateHold ?? openRemoteUpdateHold)(
+          updateHold = await (options.openUpdateHold ?? openRemoteForcedUpdateHold)(
             options.localSocketPath,
             AbortSignal.any([lockSignal, lifetimeAbort.signal]),
           )
           checkpoint()
           if (!updateHold.alive()) throw unavailable(options.connection.id)
-          await updateHold.commit()
-          checkpoint()
-          if (!updateHold.alive()) throw unavailable(options.connection.id)
-          await stop()
+          try {
+            await stop()
+          } catch (primaryFailure) {
+            if (proveStillStanding !== undefined && updateHold.alive()) {
+              try {
+                await proveStillStanding()
+              } catch (proofFailure) {
+                throw new AggregateError(
+                  [primaryFailure, proofFailure],
+                  "The remote stop failed and the predecessor could not be proved standing.",
+                )
+              }
+            }
+            throw primaryFailure
+          }
         } finally {
           await updateHold?.close()
         }
@@ -2711,7 +2725,21 @@ export const createRemoteDaemonProvisioner = (options: {
           /* Quiesce the sole process owner before changing the active path.
              A lost client can then resume from filesystem custody without an
              old process running from a renamed generation. */
-          await retireHeldDaemon(() => requireSuccess(persistentService.lifecycle.stop))
+          await retireHeldDaemon(
+            async () => {
+              await requireSuccess(persistentService.lifecycle.stop)
+              await proveRemoteUserServiceQuiescent(persistentService, runRemote)
+            },
+            async () => {
+              const standing = await observePersistentRemoteDaemon(persistentService, runRemote)
+              if (
+                standing.mainPid !== persistentPredecessor.mainPid ||
+                !sameActiveGenerationIdentity(standing.activeIdentity, persistentPredecessor.activeIdentity) ||
+                standing.health.buildId !== persistentPredecessor.health.buildId ||
+                standing.health.generation !== persistentPredecessor.health.generation
+              ) throw unavailable(options.connection.id)
+            },
+          )
           const desiredAdoption = {
             activeIdentity: {
               runtimeDigest,

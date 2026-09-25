@@ -1308,8 +1308,7 @@ ${signalBehavior}
         return {
           alive: () => running,
           commit: async () => {
-            expect(updateEvents).toEqual(["prepare"])
-            updateEvents.push("commit")
+            throw new Error("A remote force hold must not be committed.")
           },
           close: async () => {
             expect(running).toBe(false)
@@ -1317,7 +1316,7 @@ ${signalBehavior}
           },
         }
       }).deploy()
-      expect(updateEvents).toEqual(["prepare", "commit", "retire", "release"])
+      expect(updateEvents).toEqual(["prepare", "retire", "release"])
 
       const label = kind === "normal" ? "tend-retire" : "tend-retire-recovery"
       const call = fake.calls.find((argv) => argv[3] === label)
@@ -3322,8 +3321,7 @@ done
         return {
           alive: () => running,
           commit: async () => {
-            expect(updateEvents).toEqual(["prepare"])
-            updateEvents.push("commit")
+            throw new Error("A remote force hold must not be committed.")
           },
           close: async () => {
             expect(running).toBe(false)
@@ -3331,7 +3329,7 @@ done
           },
         }
       }).deploy()
-      expect(updateEvents).toEqual(["prepare", "commit", "retire", "release"])
+      expect(updateEvents).toEqual(["prepare", "retire", "release"])
 
       const labels = fake.calls.map((argv) =>
         argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!,
@@ -3554,11 +3552,10 @@ done
           return {
             alive: () => sharedLock.token !== undefined,
             commit: async () => {
-              expect(updateEvents).toEqual(["prepare"])
-              updateEvents.push("commit")
+              throw new Error("A remote force hold must not be committed.")
             },
             close: async () => {
-              expect(updateEvents).toEqual(["prepare", "commit", "retire"])
+              expect(updateEvents).toEqual(["prepare", "retire"])
               updateEvents.push("release")
             },
           }
@@ -3575,7 +3572,7 @@ done
     await Promise.all([firstDeployment, secondDeployment])
 
     expect(starts).toEqual(["0.1.7-a", "0.1.7-b"])
-    expect(updateEvents).toEqual(["prepare", "commit", "retire", "release"])
+    expect(updateEvents).toEqual(["prepare", "retire", "release"])
     const secondLabels = second.calls.map((argv) =>
       argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!,
     )
