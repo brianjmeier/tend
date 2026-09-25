@@ -2172,7 +2172,7 @@ describe("program availability through the host", () => {
     expect(answer.programs.map(row => row.id)).toEqual(["fake-pi", "ghost"])
     expect(answer.programs[0]).toMatchObject({ id: "fake-pi", label: "Fake Pi", available: true })
     expect(answer.programs[1]).toMatchObject({ id: "ghost", available: false })
-    expect(answer.programs[1]?.reason).toContain("peer-ghost")
+    expect(answer.programs[1]?.reason).toBe("Ghost is not on the launch PATH.")
     expect(writer.current().revision).toBe(before)
     expect(host.transcript(id)).toBeUndefined()
   })
@@ -2240,7 +2240,7 @@ describe("program availability through the host", () => {
     expect(answer.currentProgram).toBe("fake-pi")
     expect(answer.programs).toEqual([
       { id: "fake-pi", label: "Fake Pi", state: "installed", available: true },
-      { id: "ghost", label: "Ghost", state: "missing", available: false, reason: 'Ghost is not installed: "peer-ghost" is not on the launch PATH — install ghost from its site.' },
+      { id: "ghost", label: "Ghost", state: "missing", available: false, reason: "Ghost is not on the launch PATH." },
       { id: "guided", label: "Guided", state: "installed", available: true },
     ])
     expect(writer.current().revision).toBe(before)
