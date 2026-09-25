@@ -10,7 +10,7 @@ This table classifies **all 106 original source hits** in `wall-clock-deadline-c
 | `apps/relay/relay.test.ts` (4) | Fixed: departed-home removal and machine-auth gate entry now await their predicates. The refusal socket's two-second timer was also removed; its close/refusal events decide the outcome. |
 | `apps/relay/machine-enrollment.test.ts` (2) | Fixed: home/machine connection and departure predicates are observed directly. |
 | `tests/acceptance/delivery-coordinator.test.ts` (2) | Fixed: the authored held-submission fixture waits for its release marker without a 15-second self-timeout. |
-| `tests/acceptance/conversation.test.ts` (2) | Fixed: `readUntil` reads the stream until the expected line or an actual end. |
+| `tests/acceptance/conversation.test.ts` (2) | Fixed on the earlier REL-02 replay: `readUntil` read the stream until the expected line or an actual end. The provider integration on current main removed this test file, so the current replay has no such wait. |
 | `tests/acceptance/worker-context-continuation.test.ts` (4) | Fixed: both authored operation/setup fixtures wait for their release files; the 15-second self-timeouts are gone. |
 | `examples/contexts/delivery-workflow/state.test.ts` (2) | Fixed: the child-persisted marker decides readiness; an exited child fails immediately with stderr. |
 | `tests/acceptance/file-authoring.test.ts` (2) | Fixed: post-SIGKILL process-group disappearance is observed, not cut off at four seconds. |
@@ -34,7 +34,7 @@ This table classifies **all 106 original source hits** in `wall-clock-deadline-c
 | `apps/daemon/src/phone/phone-home-sidecar.test.ts` (2) | Fixed: assertions retry until observed, and sidecar early exit is checked; the two-second TERM→KILL race in `stopSidecar` is a deliberate cleanup escalation, not an expected result beating a sleep. |
 | `apps/daemon/src/conversations/conversation-host.test.ts` (4) | Fixed: transcript and fixture file observation plus compacting stop await their events; the stop's two-second success race is gone. |
 | `apps/daemon/src/conversations/conversation-proxy.test.ts` (2) | Fixed: both relay stream reads await data/end; the two eight-second competing timers are gone. |
-| `apps/daemon/src/conversations/pi-rpc-client.test.ts` (8) | Fixed: fixture file, late response, drain report and process-group exit are observed. The drain's own injected bound remains a behavior assertion. |
+| `apps/daemon/src/conversations/pi-rpc-client.test.ts` (8) | Fixed on the earlier REL-02 replay: fixture file, late response, drain report and process-group exit were observed. The provider integration on current main removed this test file, so the current replay has no such wait. |
 | `packages/tend/src/terminals.test.ts` (2) | Fixed: tmux probe output file decides readiness. |
 | `apps/daemon/src/agents/pi-extension.test.ts` (5) | Fixed: tool list, board feed and tool reads are observed as counts/state. |
 | `packages/renderer/src/sessions/mobile-conversation-performance.test.tsx` (2) | Fixed: initial snapshot is observed before measurement. |
