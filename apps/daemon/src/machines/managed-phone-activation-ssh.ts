@@ -12,7 +12,7 @@ import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
 import { openMachineEndpointLedger, type MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { runManagedPhoneActivation } from "./managed-phone-activation"
 import { managedPhoneFilesCommand } from "./managed-phone-files"
-import type { MachineSealBinding } from "./machine-endpoint"
+import type { MachineSealBinding, MachineSealBindingRequest } from "./machine-endpoint"
 import type { SshConnection } from "./machine-ssh"
 import { probePhoneEndpoint, machinePhoneProjection, publishMachineGatewayCommand } from "./remote-maintenance-bootstrap-ssh"
 import { publishPrivateRemoteFileCommand } from "./remote-maintenance-commands"
@@ -40,13 +40,21 @@ export const activateManagedPhoneOverSsh = async (input: {
   readonly stateDirectory: string
   readonly localSocketPath: string
   readonly activeIdentity: ActiveGenerationIdentity
-  /** Takes admission away from every already-issued managed client. The
-   * caller retains its release obligation through success or restoration. */
+  /** Takes admission away from every already-issued managed client. */
   readonly fenceManagedClient: () => Promise<void>
+  /** Idempotently reopens admission after a verified pin or safe rollback. */
   readonly restoreManagedClient: () => Promise<void>
   readonly fetch?: typeof globalThis.fetch
   readonly sleep?: (milliseconds: number) => Promise<void>
   readonly relayUrl?: string
+  /** Injectable transport operations let the adapter be exercised against a
+   * local fake SSH endpoint without opening a relay or daemon socket. */
+  readonly operations?: Readonly<{
+    provePersistent?: typeof provePersistentRemoteDaemonAdoption
+    enroll?: typeof enrollMachineEndpoint
+    readBinding?: (request: MachineSealBindingRequest) => Promise<MachineSealBinding>
+    probeEndpoint?: typeof probePhoneEndpoint
+  }>
 }): Promise<MachineSealBinding> => {
   const { connection, service } = input
   const gateway = await gatewayDocumentAt(input.stateDirectory).load()
@@ -96,7 +104,7 @@ export const activateManagedPhoneOverSsh = async (input: {
     },
   }
   const proveLocal = async () => {
-    await provePersistentRemoteDaemonAdoption(expectedHealth, argv => connection.runRemote(argv))
+    await (input.operations?.provePersistent ?? provePersistentRemoteDaemonAdoption)(expectedHealth, argv => connection.runRemote(argv))
   }
   await runManagedPhoneActivation({
     proveHomeEnabled: async () => {
@@ -107,7 +115,7 @@ export const activateManagedPhoneOverSsh = async (input: {
     ensureEnrollment: async () => {
       intent = await ledger.ensure(connection.id)
       if (!intent.enrolled) {
-        await enrollMachineEndpoint({ relayUrl, home: { ...home, generation: 0 }, intent, fetch: input.fetch })
+        await (input.operations?.enroll ?? enrollMachineEndpoint)({ relayUrl, home: { ...home, generation: 0 }, intent, fetch: input.fetch })
         intent = await ledger.confirmEnrollment(intent)
       }
     },
@@ -142,28 +150,39 @@ export const activateManagedPhoneOverSsh = async (input: {
       await requireRemote(connection, command.argv, command.stdin)
     },
     publishCredential: async () => {
+      await proveHomeProjection()
       const command = publishPrivateRemoteFileCommand({
         path: service.daemon.machineEndpoint.credentialPath, ownerUid: service.owner.uid,
         contents: credential(), token: token(),
       })
       await requireRemote(connection, command.argv, command.stdin)
     },
-    startPersistent: () => requireRemote(connection, service.lifecycle.start),
+    startPersistent: async () => {
+      // The credential is standing but the service is stopped. A changed
+      // grant set still has a chance to retreat without opening the route.
+      await proveHomeProjection()
+      await requireRemote(connection, service.lifecycle.start)
+    },
     provePhoneRoute: async () => {
       await proveLocal()
       await proveHomeProjection()
       if (intent === undefined) throw new Error("The machine endpoint was not enrolled.")
       await connection.forward(input.localSocketPath, service.daemon.socket.path)
-      const client = createDaemonChannelClient({ socketPath: input.localSocketPath, machineId: connection.id })
-      if (client.readMachineSealBinding === undefined) throw new Error("The machine binding read is unavailable.")
-      binding = await client.readMachineSealBinding({
+      const request: MachineSealBindingRequest = {
         version: 1, machineId: connection.id,
         installationId: intent.installationId,
         machineRouteId: intent.machineRouteId,
-      })
+      }
+      if (input.operations?.readBinding !== undefined) {
+        binding = await input.operations.readBinding(request)
+      } else {
+        const client = createDaemonChannelClient({ socketPath: input.localSocketPath, machineId: connection.id })
+        if (client.readMachineSealBinding === undefined) throw new Error("The machine binding read is unavailable.")
+        binding = await client.readMachineSealBinding(request)
+      }
       const url = new URL(enrollmentUrl)
       url.pathname = `/i/${intent.installationId}/m/${intent.machineRouteId}/`
-      await probePhoneEndpoint({
+      await (input.operations?.probeEndpoint ?? probePhoneEndpoint)({
         baseUrl: url.toString(), binding,
         expectedGeneration: expectedHealth.expectedHealth.generation,
         sleep: input.sleep ?? Bun.sleep,
@@ -174,6 +193,7 @@ export const activateManagedPhoneOverSsh = async (input: {
       if (binding === undefined) throw new Error("The machine seal was not observed.")
       await ledger.confirmBinding(binding)
     },
+    releaseManagedClient: input.restoreManagedClient,
     restorePriorState: async () => {
       /* Failures after a stop can be ambiguous. Keep admission fenced until
        * the service is stopped, all exact published files are retired, and

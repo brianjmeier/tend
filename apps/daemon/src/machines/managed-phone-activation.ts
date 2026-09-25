@@ -17,6 +17,8 @@ export type ManagedPhoneActivationPort = Readonly<{
   provePhoneRoute(): Promise<void>
   /** Persist the pin only after the route served the expected daemon. */
   confirmBinding(): Promise<void>
+  /** Reopen existing client admission after the route and pin are proven. */
+  releaseManagedClient(): Promise<void>
   /** Restore the exact prior gateway, credential and running service. */
   restorePriorState(): Promise<void>
 }>
@@ -36,6 +38,7 @@ export const runManagedPhoneActivation = async (port: ManagedPhoneActivationPort
     await port.startPersistent()
     await port.provePhoneRoute()
     await port.confirmBinding()
+    await port.releaseManagedClient()
   } catch (primary) {
     try { await port.restorePriorState() }
     catch (restore) { throw new AggregateError([primary, restore], "Machine phone activation and prior-state restore both failed.") }

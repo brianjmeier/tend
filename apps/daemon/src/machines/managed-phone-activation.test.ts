@@ -23,6 +23,7 @@ const harness = () => {
       startPersistent: step("start persistent"),
       provePhoneRoute: step("prove sealed phone route"),
       confirmBinding: step("save verified pin"),
+      releaseManagedClient: step("release managed client"),
       restorePriorState: step("restore prior state and service"),
     },
   }
@@ -34,7 +35,7 @@ test("later home enable adds an empty-grant phone route only after local persist
   expect(calls).toEqual([
     "prove enabled home", "enroll route", "stage public grants", "fence managed client",
     "stop persistent", "publish public grants", "publish relay", "publish machine credential",
-    "start persistent", "prove sealed phone route", "save verified pin",
+    "start persistent", "prove sealed phone route", "save verified pin", "release managed client",
   ])
 })
 
@@ -72,7 +73,7 @@ test("an ambiguous client fence restores prior admission before reporting failur
 for (const boundary of [
   "stop persistent", "publish public grants", "publish relay",
   "publish machine credential", "start persistent", "prove sealed phone route",
-  "save verified pin",
+  "save verified pin", "release managed client",
 ]) {
   test(`a failure at ${boundary} restores the prior local service before reporting failure`, async () => {
     const { calls, fail, port } = harness()
@@ -80,6 +81,6 @@ for (const boundary of [
     await expect(runManagedPhoneActivation(port)).rejects.toThrow(`${boundary} refused`)
     expect(calls.at(-1)).toBe("restore prior state and service")
     expect(calls.indexOf("restore prior state and service")).toBeGreaterThan(calls.indexOf(boundary))
-    if (boundary !== "save verified pin") expect(calls).not.toContain("save verified pin")
+    if (boundary !== "save verified pin" && boundary !== "release managed client") expect(calls).not.toContain("save verified pin")
   })
 }
