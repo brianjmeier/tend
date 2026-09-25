@@ -19,7 +19,6 @@ import { realTimers } from "../../packages/protocol/src/timers"
 import {
   createRelayCore,
   RELAY_HOSTS_PATH,
-  RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
   RELAY_PING_INTERVAL_MS,
   relayBrowserGuidance,
@@ -81,7 +80,6 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
         )
       }
       const address = request.headers.get("fly-client-ip") ?? bunServer.requestIP(request)?.address ?? "unknown"
-      if (url.pathname === RELAY_LOOKUP_PATH) return core.lookup(request, address)
       if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
         return core.enrollMachine(request, address)
       }

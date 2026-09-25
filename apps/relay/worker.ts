@@ -18,7 +18,6 @@ import { DurableObject } from "cloudflare:workers"
 
 import {
   RELAY_HOSTS_PATH,
-  RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
   relayBuildOf,
   relayBrowserGuidance,
@@ -113,9 +112,6 @@ export class TendRelayDoor extends DurableObject<Env> {
         { relay: "tend", homes: this.core.connectedHomes().length },
         { headers: { "cache-control": "no-store" } },
       )
-    }
-    if (url.pathname === RELAY_LOOKUP_PATH) {
-      return this.core.lookup(request, request.headers.get("cf-connecting-ip") ?? "unknown")
     }
     if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
       return this.core.enrollMachine(

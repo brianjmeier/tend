@@ -210,8 +210,8 @@ export type RelayCoreOptions = {
   domain?: string
   /** Home ids this relay accepts. Empty or absent accepts any home. */
   allowedHomes?: readonly string[]
-  /** Explicit atomic ownership authority. Absent preserves the current
-   *  live-socket-only relay until durable, bounded admission ships. */
+  /** Explicit atomic ownership authority. Without it, legacy home pipes
+   *  stay live-socket-only and all machine doors remain closed. */
   homeFences?: HomeFenceStore
   /** Pre-enrolled machine ownership. Unlike legacy home auth, this authority
    *  never creates a missing route during socket authentication. */
@@ -290,7 +290,7 @@ export type RelayCore = {
       secretDigest: string
     },
     replaceExisting?: boolean,
-  ): HomeSession
+  ): HomeSession | undefined
   /** A hibernating socket that never authenticated: its phase and absolute
    *  deadline survive the nap and are retained, never restarted. */
   adoptPending(socket: HomeSocket, pending: PendingAuthentication): HomeSession
@@ -589,7 +589,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         "Too many machine enrollment attempts from this address.",
       )
     }
-    if (machineEnrollment === undefined) {
+    /* A live home is not ownership authority after it disconnects. Never
+       let an unfenced home mint a durable machine route on a shared relay. */
+    if (homeFences === undefined || machineFences === undefined || machineEnrollment === undefined) {
       return enrollmentError(
         503,
         "enrollment-unavailable",
@@ -750,9 +752,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
      offers, so a daemon can verify a pasted relay and show what answered.
      The machine door is usable only when a machine can both enroll
      (`machineEnrollment`, else 503 above) and authenticate (`machineFences`,
-     else 4403 below); it is named only when both are configured. */
+     else 4403 below) under durable home ownership (`homeFences`). */
   const doors: readonly RelayDoor[] = RELAY_DOORS.filter(
-    (door) => door !== "machine" || (machineFences !== undefined && machineEnrollment !== undefined),
+    (door) => door !== "machine" || (homeFences !== undefined && machineFences !== undefined && machineEnrollment !== undefined),
   )
   const greeting = (home: Home, request: Request | undefined): RelayControl => {
     if (home.identity.kind === "machine") {
@@ -1156,7 +1158,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         refuse("malformed machine", 4400)
         return
       }
-      if (machineFences === undefined) {
+      if (homeFences === undefined || machineFences === undefined) {
         refuse("another machine holds that route", 4403)
         return
       }
@@ -1300,6 +1302,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       if (
         current.identity.kind !== "machine" ||
         endpoints.get(current.key) !== current ||
+        homeFences === undefined ||
         machineFences === undefined ||
         typeof control.secret !== "string" ||
         control.secret.length < 16 ||
@@ -1656,6 +1659,10 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       return session(socket, undefined, home)
     },
     adoptMachine: (socket, known, replaceExisting = false) => {
+      if (homeFences === undefined || machineFences === undefined) {
+        socket.close(4403, "machine home authority unavailable")
+        return undefined
+      }
       const identity = {
         kind: "machine" as const,
         installationId: known.installationId,

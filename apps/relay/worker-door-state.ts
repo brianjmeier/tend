@@ -174,9 +174,16 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
         pendingBySocket.set(socket, pending)
       }
     } else {
-      const session = claimsWorkerMachineAttachment(attachment.value)
-        ? restoreWorkerMachine(core, socket, machineFences, attachment.value)
-        : restoreWorkerHome(core, socket, homeFenceConfiguration, attachment.value)
+      let session: HomeSession | undefined
+      if (claimsWorkerMachineAttachment(attachment.value)) {
+        if (homeFenceConfiguration.kind === "fenced") {
+          session = restoreWorkerMachine(core, socket, machineFences, attachment.value)
+        } else {
+          socket.close(4403, "machine home authority unavailable")
+        }
+      } else {
+        session = restoreWorkerHome(core, socket, homeFenceConfiguration, attachment.value)
+      }
       if (session !== undefined) sessions.set(socket, session)
     }
   }

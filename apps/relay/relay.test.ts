@@ -151,7 +151,7 @@ const machineCoreWorld = async () => {
     secretDigest: await sha256Hex("machine-a-secret-long-enough"),
   })
   const sent: Array<RelayControl | Uint8Array> = []
-  const core = createRelayCore({ publicUrl: "https://relay.test", build: BUILD, machineFences: registry })
+  const core = createRelayCore({ publicUrl: "https://relay.test", build: BUILD, homeFences: createMemoryHomeFenceStore(), machineFences: registry, machineEnrollment: registry })
   const session = core.homeOpened({
     send: (data) => {
       sent.push(typeof data === "string" ? JSON.parse(data) as RelayControl : data)
@@ -206,6 +206,52 @@ describe("relay core pipes", () => {
     } satisfies RelayControl))
     expect(closed).toEqual([{ code: 4403, reason: "this door has no key" }])
     world.core.stop()
+  })
+
+  test("two installations with the same machine route keep secrets and sealed bytes separate", async () => {
+    const registry = createMemoryMachineFenceRegistry()
+    const installations = [INSTALLATION_A, HOME_B] as const
+    const secrets = ["first-machine-secret-long-enough", "second-machine-secret-long-enough"] as const
+    for (let index = 0; index < installations.length; index++) {
+      await registry.enroll({
+        installationId: installations[index], machineRouteId: MACHINE_A, generation: 0,
+        secretDigest: await sha256Hex(secrets[index]),
+      })
+    }
+    const core = createRelayCore({ publicUrl: "https://relay.test", homeFences: createMemoryHomeFenceStore(), machineFences: registry, machineEnrollment: registry })
+    const sent: Array<Array<RelayControl | Uint8Array>> = [[], []]
+    for (let index = 0; index < installations.length; index++) {
+      const socket = core.homeOpened({
+        send: data => sent[index].push(typeof data === "string" ? JSON.parse(data) as RelayControl : data),
+        close: () => {},
+      })
+      await socket.control(JSON.stringify({
+        t: "machine-auth", installationId: installations[index], machineRouteId: MACHINE_A,
+        generation: 0, secret: secrets[index],
+      } satisfies RelayControl))
+      expect(sent[index].some(frame => !(frame instanceof Uint8Array) && frame.t === "hello")).toBe(true)
+    }
+    const wronglyBound = core.homeOpened({ send: data => sent[0].push(JSON.parse(String(data)) as RelayControl), close: () => {} })
+    await wronglyBound.control(JSON.stringify({
+      t: "machine-auth", installationId: HOME_B, machineRouteId: MACHINE_A,
+      generation: 0, secret: secrets[0],
+    } satisfies RelayControl))
+    expect(sent[0].at(-1)).toMatchObject({ t: "refused" })
+
+    for (let index = 0; index < installations.length; index++) {
+      const route = core.routeOf(new Request(`https://relay.test/i/${installations[index]}/m/${MACHINE_A}/pipe`))
+      if (route === undefined) throw new Error("expected an installation-scoped machine route")
+      const opened = core.pipeOpened({ send: () => {}, close: () => {} }, route)
+      if ("refused" in opened) throw new Error(opened.reason)
+      expect(opened.key).toBe(`machine:${installations[index]}:${MACHINE_A}`)
+      const peer = 1 - index
+      const peerCount = sent[peer].length
+      const payload = new Uint8Array([index + 1, 0x7f])
+      opened.frame(payload)
+      expect(decodeChunk(sent[index].at(-1) as Uint8Array)).toEqual({ id: opened.id, data: payload })
+      expect(sent[peer]).toHaveLength(peerCount)
+    }
+    core.stop()
   })
 })
 
@@ -269,11 +315,46 @@ describe("what the relay says it is", () => {
       return greeted.doors
     }
     expect(await doorsOf({})).toEqual(["hosts", "pipe"])
-    /* Fences alone: machine-auth would pass, enrollment answers 503. */
+    /* A machine registry alone cannot establish the installation's owner. */
     expect(await doorsOf({ machineFences: registry })).toEqual(["hosts", "pipe"])
-    /* Enrollment alone: a machine enrolls, then is refused at the door. */
+    /* Enrollment alone cannot establish ownership either. */
     expect(await doorsOf({ machineEnrollment: registry })).toEqual(["hosts", "pipe"])
-    expect(await doorsOf({ machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe", "machine"])
+    expect(await doorsOf({ machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe"])
+    expect(await doorsOf({ homeFences: createMemoryHomeFenceStore(), machineFences: registry, machineEnrollment: registry })).toEqual(["hosts", "pipe", "machine"])
+  })
+
+  test("a pre-enrolled machine cannot authenticate while its home authority is absent", async () => {
+    const registry = createMemoryMachineFenceRegistry()
+    await registry.enroll({
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+    })
+    const core = createRelayCore({ machineFences: registry, machineEnrollment: registry })
+    const sent: RelayControl[] = []
+    const closed: Array<{ code?: number; reason?: string }> = []
+    const session = core.homeOpened({
+      send: data => { if (typeof data === "string") sent.push(JSON.parse(data) as RelayControl) },
+      close: (code, reason) => closed.push({ code, reason }),
+    })
+    await session.control(JSON.stringify({
+      t: "machine-auth", installationId: INSTALLATION_A, machineRouteId: MACHINE_A,
+      generation: 0, secret: "machine-a-secret-long-enough",
+    } satisfies RelayControl))
+    expect(session.authenticated).toBe(false)
+    expect(sent.at(-1)).toMatchObject({ t: "refused" })
+    expect(closed.at(-1)?.code).toBe(4403)
+    const restored = core.adoptMachine({
+      send: () => {},
+      close: (code, reason) => closed.push({ code, reason }),
+    }, {
+      installationId: INSTALLATION_A, machineRouteId: MACHINE_A,
+      generation: 0, secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+    })
+    expect(restored).toBeUndefined()
+    expect(closed.at(-1)).toEqual({ code: 4403, reason: "machine home authority unavailable" })
+    core.stop()
   })
 })
 
@@ -1579,6 +1660,7 @@ describe("machine relay authentication deadline", () => {
       hostname: "127.0.0.1",
       port: 0,
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: delayedAuthority,
       /* The admitted operation's budget, not the silent grace: the frame
          arrived, so only the authority can be slow. */
@@ -1651,6 +1733,7 @@ describe("machine relay authentication deadline", () => {
     }
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: authority,
     })
     const opened = () => {
@@ -2336,6 +2419,7 @@ describe("relay authentication deadlines", () => {
     const reports: string[] = []
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: gates.authority,
       timers: clock.timers, now: clock.now,
       report: (message) => reports.push(message),
@@ -2375,6 +2459,7 @@ describe("relay authentication deadlines", () => {
     const gates = await holdableMachineFences()
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: gates.authority,
       timers: clock.timers, now: clock.now,
       report: () => {},
@@ -2402,6 +2487,7 @@ describe("relay authentication deadlines", () => {
     const gates = await holdableMachineFences()
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: gates.authority,
       timers: clock.timers, now: clock.now,
     })
@@ -2582,6 +2668,7 @@ describe("relay authentication deadlines", () => {
     }
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: authority,
       timers: clock.timers, now: clock.now,
       report: () => {},
@@ -2668,6 +2755,7 @@ describe("relay authentication deadlines", () => {
     const reports: string[] = []
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: gates.authority,
       timers: clock.timers, now: clock.now,
       report: (message) => reports.push(message),
@@ -2706,6 +2794,7 @@ describe("relay authentication deadlines", () => {
     const gates = await rejectingMachineFences()
     const core = createRelayCore({
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: gates.authority,
       timers: clock.timers, now: clock.now,
       report: () => {},
@@ -2742,6 +2831,7 @@ describe("machine relay durable fence", () => {
       hostname: "127.0.0.1",
       port: 0,
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: firstStore,
     })
     running.push(firstRelay)
@@ -2772,6 +2862,7 @@ describe("machine relay durable fence", () => {
       hostname: "127.0.0.1",
       port: 0,
       publicUrl: "https://relay.test", build: BUILD,
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: reopenedStore,
     })
     running.push(secondRelay)

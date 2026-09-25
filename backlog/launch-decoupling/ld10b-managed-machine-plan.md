@@ -90,8 +90,8 @@ PC for every phone pairing. Only that installation root may mint invitations.
 The phone scans into its pinned native home door and creates or keeps its key
 there. Relay pages and enrolled machine doors may neither mint invitations
 nor create phone keys; a typed code routed through the shared relay is not a
-fallback. The current typed launcher and browser pairing paths predate this
-ruling and must be removed or fenced before the automatic door gate opens.
+fallback. The local QR-only slice removes the typed launcher and browser
+pairing entry, and both public relay hosts now return 404 for `/pair-lookup`.
 
 The shared relay can host multiple installations. Before lifting the gate,
 prove that another installation's lookup, machine enrollment, route, nonce,
@@ -99,8 +99,16 @@ grant, cookie, and context bytes cannot be used to pair with, authenticate as,
 or read this installation. Also prove that a peer machine's page or authored
 view cannot reach the one phone signing key to open this home or another
 machine. The current D038 audience proof alone does not give that isolation;
-the accepted trusted-bundle and sandboxed-view design must be implemented and
-proved. See ld10b-security-audit.md for the concrete paths and test matrix.
+the accepted trusted-bundle and sandboxed-view implementation needs an
+integrated compromised-machine proof. See ld10b-security-audit.md for the
+concrete paths and test matrix.
+
+The shared relay now requires a durable home ownership fence before it offers
+machine enrollment or authentication. The default Worker and shipped Fly
+configuration keep that machine door closed. Enabling a fresh fence on a relay
+that previously hosted unfenced homes requires trusted owner-first migration:
+an empty fence cannot distinguish the rightful first claimant from someone
+holding the public home id.
 
 ## Phone behavior already in this local stack
 

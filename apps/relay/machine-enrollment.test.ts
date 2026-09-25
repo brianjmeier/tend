@@ -14,6 +14,7 @@ import {
   type MachineFence,
   type MachineFenceRegistry,
 } from "./machine-fence"
+import { createMemoryHomeFenceStore } from "./home-fence"
 import { sha256Hex } from "../../packages/protocol/src/frames"
 import { startRelay, type Relay } from "./relay"
 import { createRelayCore } from "./relay-core"
@@ -52,6 +53,7 @@ const relayWith = (
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
+    homeFences: createMemoryHomeFenceStore(),
     machineFences,
     machineEnrollment,
   })
@@ -166,6 +168,21 @@ test("an unconfigured relay program admits its home and refuses only machine enr
   expect((await enroll(relay, enrollmentBody())).status).toBe(503)
 })
 
+test("a machine registry without durable home ownership keeps the machine door closed", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-unfenced-machine-"))
+  temporaryDirectories.push(directory)
+  const relay = startRelayProgram({
+    PORT: "0",
+    TEND_RELAY_BIND: "127.0.0.1",
+    TEND_RELAY_PUBLIC_URL: "https://relay.test",
+    TEND_RELAY_MACHINE_FENCE_PATH: join(directory, "machine-fences.sqlite"),
+  })
+  running.push(relay)
+  const home = await connectHome(relay)
+  expect(home.status().relayDoors).toEqual(["hosts", "pipe"])
+  expect((await enroll(relay, enrollmentBody())).status).toBe(503)
+})
+
 test("the configured relay program preserves an enrolled devbox across a full restart", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-machine-enrollment-"))
   temporaryDirectories.push(directory)
@@ -174,6 +191,7 @@ test("the configured relay program preserves an enrolled devbox across a full re
     TEND_RELAY_BIND: "127.0.0.1",
     TEND_RELAY_PUBLIC_URL: "https://relay.test",
     TEND_RELAY_MACHINE_FENCE_PATH: join(directory, "machine-fences.sqlite"),
+    TEND_RELAY_HOME_FENCE_PATH: join(directory, "home-fences.sqlite"),
   }
   const first = startRelayProgram(environment)
   running.push(first)
@@ -205,6 +223,39 @@ test("the configured relay program preserves an enrolled devbox across a full re
   await until(() => machine.status().state === "connected")
 
   await expectSealedMachineRoute(restarted)
+})
+
+test("a departed installation cannot be reclaimed to enroll a foreign machine", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-home-machine-fence-"))
+  temporaryDirectories.push(directory)
+  const relay = startRelayProgram({
+    PORT: "0",
+    TEND_RELAY_BIND: "127.0.0.1",
+    TEND_RELAY_PUBLIC_URL: "https://relay.test",
+    TEND_RELAY_MACHINE_FENCE_PATH: join(directory, "machine-fences.sqlite"),
+    TEND_RELAY_HOME_FENCE_PATH: join(directory, "home-fences.sqlite"),
+  })
+  running.push(relay)
+  const owner = await connectHome(relay)
+  await owner.stop()
+  running.splice(running.indexOf(owner), 1)
+  await until(() => relay.connectedHomes().length === 0)
+
+  const attacker = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
+  const outcome = new Promise<"greeted" | "refused">((resolve) => {
+    attacker.addEventListener("message", event => {
+      if (JSON.parse(String(event.data)).t === "hello") resolve("greeted")
+    })
+    attacker.addEventListener("close", () => resolve("refused"))
+  })
+  await new Promise<void>(resolve => attacker.addEventListener("open", () => resolve()))
+  attacker.send(JSON.stringify({ t: "auth", hostId: INSTALLATION, secret: "foreign-home-secret-long-enough" }))
+  expect(await outcome).toBe("refused")
+  const response = await enroll(relay, enrollmentBody({ machineRouteId: "defghijklmnopqrstuvwxyzabc" }), {
+    authorization: "Tend-Home foreign-home-secret-long-enough",
+  })
+  expect(response.status).toBe(401)
+  attacker.close()
 })
 
 test("invalid enrollment input and a departed home create no machine fence", async () => {
@@ -423,6 +474,7 @@ test("the private endpoint denies browsers, preflight, wrong media, and a stream
   expect(wrongMedia.status).toBe(415)
 
   const core = createRelayCore({
+    homeFences: createMemoryHomeFenceStore(),
     machineFences,
     machineEnrollment: machineFences,
   })

@@ -118,6 +118,7 @@ test("machine enrollment survives Durable Object reconstruction and carries seal
     getWebSockets: () => [],
   }, {
     publicUrl: "https://relay.test",
+    homeFenceMode: "durable-object-v1",
     report: () => {},
   })
   const homeSocket = new WorkerSocket()
@@ -168,6 +169,7 @@ test("machine enrollment survives Durable Object reconstruction and carries seal
     getWebSockets: () => [],
   }, {
     publicUrl: "https://relay.test",
+    homeFenceMode: "durable-object-v1",
     report: () => {},
   })
   const machineSocket = new WorkerSocket()

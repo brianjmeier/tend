@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { encodeChunk, sha256Hex, type RelayControl } from "../../packages/protocol/src/frames"
-import type { HomeFence } from "./home-fence"
+import { createMemoryHomeFenceStore, type HomeFence } from "./home-fence"
 import type { MachineFence } from "./machine-fence"
 import {
   configureWorkerHomeFences,
@@ -801,6 +801,7 @@ describe("Worker durable machine fences", () => {
       getWebSockets: () => [malformed, unreadable],
     }, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
 
@@ -813,7 +814,10 @@ describe("Worker durable machine fences", () => {
       reason: "invalid endpoint attachment",
     }])
     expect(state.sessions.size).toBe(0)
-    expect([...storage.values]).toEqual([])
+    expect([...storage.values]).toEqual([["tend:relay:home-fences:mode", {
+      version: 1,
+      mode: WORKER_HOME_FENCE_MODE,
+    }]])
 
     state.core.stop()
   })
@@ -841,6 +845,7 @@ describe("Worker durable machine fences", () => {
     }
     const initial = createWorkerDoorState(context, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     const liveSocket = new FakeWorkerHomeSocket()
@@ -863,6 +868,7 @@ describe("Worker durable machine fences", () => {
     liveSockets.push(restoredSocket)
     const reconstructed = createWorkerDoorState(context, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     const restoredSession = reconstructed.sessions.get(restoredSocket)
@@ -902,6 +908,7 @@ describe("Worker durable machine fences", () => {
       getWebSockets: () => [],
     }, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     const liveSocket = new FakeWorkerHomeSocket()
@@ -922,6 +929,7 @@ describe("Worker durable machine fences", () => {
       getWebSockets: () => [restoredSocket],
     }, {
       publicUrl: "https://relay.test",
+      homeFenceMode: WORKER_HOME_FENCE_MODE,
       report: () => {},
     })
     expect(restoredSocket.closed).toEqual([{
@@ -957,6 +965,7 @@ describe("Worker durable machine fences", () => {
 
     const core = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences,
       onMachine: rememberWorkerMachine,
       report: () => {},
@@ -1056,6 +1065,7 @@ describe("Worker durable machine fences", () => {
 
     const initialCore = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences,
       onMachine: rememberWorkerMachine,
     })
@@ -1088,6 +1098,7 @@ describe("Worker durable machine fences", () => {
     const reconstructedFences = createWorkerMachineFenceRegistry(storage)
     const reconstructedCore = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: reconstructedFences,
       onMachine: rememberWorkerMachine,
     })
@@ -1119,6 +1130,7 @@ describe("Worker durable machine fences", () => {
     const finalFences = createWorkerMachineFenceRegistry(storage)
     const finalCore = createRelayCore({
       publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
       machineFences: finalFences,
       onMachine: rememberWorkerMachine,
     })

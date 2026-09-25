@@ -41,12 +41,13 @@ sealed payloads; see the host configuration below.
 - With `TEND_RELAY_DOMAIN` and a wildcard certificate, the corresponding
   subdomain pipe is `wss://<hostId>.<domain>/pipe`.
 - The hosts socket also accepts `machine-auth` for an already enrolled
-  installation/machine tuple. Its sealed pipe is
+  installation/machine tuple only when durable home ownership is configured.
+  Its sealed pipe is
   `/i/<installationId>/m/<machineRouteId>/pipe`.
-- `POST /_tend/v1/machine-enroll` — activation control plane. An exact live
-  home authorizes an opaque machine-secret digest. This bounded, no-CORS
-  endpoint does not accept a raw machine secret.
-- `POST /pair-lookup` — pairing-code lookup for the launcher, described below.
+- `POST /_tend/v1/machine-enroll` — activation control plane, disabled until
+  durable home ownership and machine fencing are both configured. An exact
+  live, fenced home then authorizes an opaque machine-secret digest. This
+  bounded, no-CORS endpoint does not accept a raw machine secret.
 - `/health` — relay health, without contacting a daemon.
 
 Browser page and plaintext daemon API routes are removed. Opening a former
@@ -77,10 +78,10 @@ home id and secret at first run, the phone scans the QR.
 
 ### What the relay can and cannot see
 
-Every door the relay offers is a sealed pipe: the hosts socket a daemon
-authenticates on, the `/h/<hostId>/pipe` and machine pipes it forwards, and
-the machine-enrollment and pairing-lookup controls. The browser page door was
-removed (LD-07, #186), so **the relay reads no door**: application requests,
+The hosts socket authenticates a daemon; the `/h/<hostId>/pipe` and machine
+pipes carry sealed frames. The private machine-enrollment control accepts an
+opaque credential digest from the live home. The browser page door was removed
+(LD-07, #186), and public pairing lookup now returns 404. Application requests,
 responses, context views and conversations travel inside the P-256/AES-GCM
 seal the phone pins from the QR. What the relay does see, and what its host
 may retain, is metadata: home and machine route identifiers, authentication
@@ -137,6 +138,12 @@ redial on both hosts. Sealed pipe closure is propagated to the other end.
 Worker runtime tests remain necessary; core tests alone do not establish
 production hibernation or recovery behavior.
 
+The shipped Worker has no `TEND_RELAY_HOME_FENCES` mode, so it offers no
+machine door. Enabling `durable-object-v1` creates a sticky home ownership
+authority, but an empty authority accepts its first claimant. Migrate an
+existing unfenced relay only with a trusted owner-first plan; knowing a public
+home id is not ownership proof.
+
 ### Fly.io, or any container host
 
 ```
@@ -153,11 +160,14 @@ Worker; `docker build` takes the same `--build-arg`.
 
 Fly is one worked example of hosting the Bun build; `bun run relay-entry.ts`
 runs the same program on any machine with Bun, and the `Dockerfile` on any
-container host. The mounted volume stores only the opaque machine-fence
-SQLite registry used by authenticated remote activation. Omitting
-`TEND_RELAY_MACHINE_FENCE_PATH` keeps a relay legacy-only: the sealed
-`/h/<hostId>/pipe` route continues to work and the private
-machine-enrollment endpoint returns 503.
+container host. The shipped volume path stores the opaque machine-fence
+SQLite registry but leaves the machine door disabled. A Bun relay offers that
+door only with both `TEND_RELAY_MACHINE_FENCE_PATH` and an explicit
+`TEND_RELAY_HOME_FENCE_PATH` for durable home ownership. The sealed
+`/h/<hostId>/pipe` route continues to work while the private
+machine-enrollment endpoint returns 503. An existing unfenced relay cannot
+securely backfill its home owners just by enabling an empty SQLite file; use
+a trusted owner-first migration before setting the home-fence path.
 
 For another container host, build from the repository root:
 
@@ -194,8 +204,9 @@ override it with `TEND_RELAY_ADDRESS`, and the port with `PORT`.
   plain `ws://` relay pairs only over a private network.
 
 The local host keeps machine-fence state in SQLite when
-`TEND_RELAY_MACHINE_FENCE_PATH` is set, exactly as Fly does; without it the
-relay is legacy-only as above. Stop it with Ctrl-C; it drains its sockets.
+`TEND_RELAY_MACHINE_FENCE_PATH` is set. It requires the separate durable
+`TEND_RELAY_HOME_FENCE_PATH` to admit machine routes; without both, it keeps
+only the home pipe. Stop it with Ctrl-C; it drains its sockets.
 
 ## Tests
 
@@ -204,14 +215,20 @@ relay: `relay.test.ts` in process under Bun, `worker.test.ts` against the
 Worker under `wrangler dev` (local workerd, no account; it starts wrangler
 itself, or uses `TEND_RELAY_TEST_URL` when one is already running).
 
-## Finding a home from a code (`/pair-lookup`)
+## Pairing on a shared relay
 
-The launcher never shows a URL: a person scans or types the pairing code, and
-the relay says whose it is. Each home tells the relay its **live code as a
-SHA-256 digest** over the hosts socket (`{"t":"code","digest",…}` — the relay
-stores the digest, not the code). The lookup request itself sends the typed
-code to the relay; `POST /pair-lookup {"code":"XXXX-XXXX"}` answers
-`{"home":"<hostId>"}`, `404 code-unknown`, or `429` after five tries from one
-address in ten minutes. It is the one route answered with CORS (`*`) — the
-launcher's page is another origin. The daemon still judges the code itself at
-`/v1/pair`; the lookup only says where to knock.
+Only a trusted Tend installation on a Mac or Linux computer shows the pairing
+QR. It names that installation's home route and seal fingerprint. The bundled
+phone launcher scans that complete QR and opens the pinned native home door
+before its page can create a key. A machine route cannot mint a pairing code
+or serve `/v1/pair`. The public `/pair-lookup` path answers 404 on both relay
+hosts; there is no global code-to-home lookup or CORS pairing route.
+
+The relay may carry several installations. Once the ownership gate is enabled,
+a machine authenticates an exact
+`{installationId, machineRouteId, generation, secret}` tuple; its sealed pipe
+is keyed by both installation and machine route. A public pipe URL identifies
+where to send opaque frames, but it does not grant a phone session. Automatic
+machine doors remain disabled until the signed-phone, grant convergence, and
+malicious machine response proofs in `backlog/launch-decoupling/ld10b-security-audit.md`
+pass.

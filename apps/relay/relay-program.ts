@@ -5,6 +5,7 @@
  */
 
 import { openSqliteMachineFenceRegistry } from "./machine-fence-sqlite"
+import { openSqliteHomeFenceStore } from "./home-fence-sqlite"
 import { startRelay, type Relay } from "./relay"
 import { relayBuildOf } from "./relay-core"
 
@@ -21,13 +22,17 @@ export const startRelayProgram = (
     .map((hostId) => hostId.trim())
     .filter((hostId) => hostId.length > 0)
   const machineFencePath = environment.TEND_RELAY_MACHINE_FENCE_PATH?.trim()
-  const machineFences =
-    machineFencePath === undefined || machineFencePath.length === 0
+  const homeFencePath = environment.TEND_RELAY_HOME_FENCE_PATH?.trim()
+  const homeFences =
+    homeFencePath === undefined || homeFencePath.length === 0
       ? undefined
-      : openSqliteMachineFenceRegistry(machineFencePath)
-
+      : openSqliteHomeFenceStore(homeFencePath)
+  let machineFences: ReturnType<typeof openSqliteMachineFenceRegistry> | undefined
   let relay: Relay
   try {
+    machineFences = machineFencePath === undefined || machineFencePath.length === 0
+      ? undefined
+      : openSqliteMachineFenceRegistry(machineFencePath)
     relay = startRelay({
       hostname: environment.TEND_RELAY_BIND ?? "0.0.0.0",
       port: Number.isInteger(port) ? port : 7430,
@@ -47,9 +52,11 @@ export const startRelayProgram = (
             machineFences,
             machineEnrollment: machineFences,
           }),
+      ...(homeFences === undefined ? {} : { homeFences }),
     })
   } catch (error) {
     machineFences?.close()
+    homeFences?.close()
     throw error
   }
 
@@ -59,7 +66,10 @@ export const startRelayProgram = (
     port: relay.port,
     connectedHomes: relay.connectedHomes,
     stop: () => {
-      stopping ??= relay.stop().finally(() => machineFences?.close())
+      stopping ??= relay.stop().finally(() => {
+        machineFences?.close()
+        homeFences?.close()
+      })
       return stopping
     },
   }
