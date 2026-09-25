@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
@@ -21,7 +22,13 @@ const published = [
 ];
 
 const cacheFixture = async () => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-pi-public-catalog-")));
+  const root = await realpath(tmpdir());
+  const directory = await mkdtemp(join(root, "tend-pi-public-catalog-"));
+  const identity = await lstat(directory);
+  const ownerMarker = join(directory, ".tend-test-owner");
+  const ownerToken = randomUUID();
+  await writeFile(ownerMarker, ownerToken, { flag: "wx", mode: 0o600 });
+  const markerIdentity = await lstat(ownerMarker);
   const parent = join(directory, "public");
   await mkdir(parent, { mode: 0o700 });
   const path = join(parent, "catalog.json");
@@ -30,7 +37,22 @@ const cacheFixture = async () => {
     await chmod(path, 0o600);
   };
   await write(published);
-  return { directory, path, write };
+  const cleanup = async () => {
+    const current = await lstat(directory);
+    const marker = await lstat(ownerMarker);
+    if (
+      dirname(directory) !== root ||
+      !/^tend-pi-public-catalog-[A-Za-z0-9]{6}$/.test(basename(directory)) ||
+      !current.isDirectory() || current.isSymbolicLink() ||
+      current.dev !== identity.dev || current.ino !== identity.ino ||
+      await realpath(directory) !== directory ||
+      !marker.isFile() || marker.isSymbolicLink() ||
+      marker.dev !== markerIdentity.dev || marker.ino !== markerIdentity.ino ||
+      await readFile(ownerMarker, "utf8") !== ownerToken
+    ) throw new Error("Refusing to remove an unverified LiteLLM test directory.");
+    await rm(directory, { recursive: true, force: false });
+  };
+  return { directory, path, write, cleanup };
 };
 
 test("two live Pi children read the public cache, remove a revoked route, and make zero key or HTTP calls", async () => {
@@ -79,7 +101,7 @@ test("two live Pi children read the public cache, remove a revoked route, and ma
     globalThis.clearInterval = originalClearInterval;
     if (priorPath === undefined) delete process.env.TEND_LITELLM_CATALOG_CACHE;
     else process.env.TEND_LITELLM_CATALOG_CACHE = priorPath;
-    await rm(fixture.directory, { recursive: true, force: true });
+    await fixture.cleanup();
   }
 });
 
@@ -136,5 +158,5 @@ test.skipIf(!existsSync("/usr/local/bin/pi"))("real Pi RPC accepts a cached new 
       await done;
       expect(responses).toContainEqual(expect.objectContaining({ id: "set", command: "set_model", success: true }));
     } finally { child.kill("SIGTERM"); }
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally { await fixture.cleanup(); }
 });
