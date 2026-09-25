@@ -28,6 +28,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { daemonLogPathFor } from "../runtime/daemon-log"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -163,6 +164,87 @@ test("a remote daemon keeps durable state separate from its stable runtime socke
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("a normal machine daemon restart with an unfinished phone activation never admits the saved credential", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-machine-phone-restart-"))
+  const stateDirectory = join(root, "state")
+  const contextsDirectory = join(root, "contexts")
+  const activeDirectory = join(root, "active")
+  const socketPath = join(root, "runtime", "tend.sock")
+  const machineId = "brian@dev.internal"
+  const installationId = "abcdefghijklmnopqrstuvwxyz"
+  const machineRouteId = "bcdefghijklmnopqrstuvwxyza"
+  const binding = { version: 1, machineId, installationId, machineRouteId }
+  const marker = join(root, "managed-phone-activation-v1.intent")
+  await Promise.all([
+    mkdir(stateDirectory, { mode: 0o700 }),
+    mkdir(contextsDirectory, { mode: 0o700 }),
+    mkdir(activeDirectory, { mode: 0o700 }),
+    mkdir(join(root, "runtime"), { mode: 0o700 }),
+  ])
+  const manifestPath = join(activeDirectory, "manifest")
+  await writeFile(manifestPath, activeManifest("a".repeat(64), "b".repeat(64)), { mode: 0o600 })
+  await writeFile(machineEndpointCredentialPath(stateDirectory), `${JSON.stringify({ ...binding, generation: 0, secret: "2".repeat(64) })}\n`, { mode: 0o600 })
+  await writeFile(join(stateDirectory, "gateway.json"), '{"enabled":true,"port":7420,"devices":[]}\n', { mode: 0o600 })
+
+  const launch = (selected = false) => Bun.spawn([
+    process.execPath,
+    new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+    "--socket-path", socketPath,
+    "--state-directory", stateDirectory,
+    "--contexts-directory", contextsDirectory,
+    "--machine-id", machineId,
+    "--artifact-manifest-path", manifestPath,
+    ...(selected ? ["--phone-home-machine-id", machineId] : []),
+  ], { env: { ...process.env, TEND_RELAY_URL: "ws://127.0.0.1:1/hosts" }, stdout: "ignore", stderr: "ignore" })
+  const ready = async (child: ReturnType<typeof Bun.spawn>) => {
+    for (;;) {
+      const response = await fetch("http://tend.local/v1/health", { unix: socketPath }).catch(() => undefined)
+      if (response?.ok) return
+      if (child.exitCode !== null) throw new Error(`The machine daemon exited ${child.exitCode} before opening its socket.`)
+      await Bun.sleep(20)
+    }
+  }
+  const bindingStatus = async () => (await fetch("http://tend.local/v1/machines/seal-binding", {
+    unix: socketPath,
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(binding),
+  })).status
+  let child: ReturnType<typeof Bun.spawn> | undefined
+  try {
+    child = launch()
+    await ready(child)
+    expect(await bindingStatus()).toBe(200)
+    child.kill("SIGKILL")
+    await child.exited
+    child = undefined
+
+    /* The service's Restart=always path can observe a published credential
+       while the activation commit marker still stands. Invalid bytes are no
+       excuse to use that credential. */
+    await writeFile(marker, "{unfinished", { mode: 0o600 })
+    child = launch()
+    await ready(child)
+    expect(await bindingStatus()).toBe(503)
+    child.kill("SIGTERM")
+    await child.exited
+    child = undefined
+
+    /* Even an explicit remote-home selection must not open its gateway while
+       this installation has an unfinished activation intent. */
+    child = launch(true)
+    await ready(child)
+    expect(await bindingStatus()).toBe(503)
+    expect((await fetch("http://tend.local/v1/rpc/gateway.status", {
+      unix: socketPath, method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+    })).status).toBe(400)
+  } finally {
+    child?.kill("SIGKILL")
+    await child?.exited
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)
 
 const activeManifest = (runtime: string, daemon: string): string =>
   `runtime ${runtime}\ndaemon ${daemon}\n`
