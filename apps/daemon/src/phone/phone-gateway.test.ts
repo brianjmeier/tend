@@ -734,11 +734,13 @@ describe("the home link on the host", () => {
     expect(again.status().code?.url).toBe(`https://relay.test/h/${identity.id}/#pair=DDDD-DDDD&key=${fingerprint}`)
     /* The relay's pipe is a line while the link stands. */
     expect(again.status().lines).toContainEqual({ kind: "relay", url: `wss://relay.test/h/${identity.id}/pipe` })
-    /* The relay hears the live code as a digest — never the code itself. */
-    expect(codes.at(-1)).toBe(digestSecret(normalizePairingCode("DDDD-DDDD")))
-    expect(codes.at(-1)).not.toContain("DDDD")
+    /* A shared relay no longer receives even a low-entropy code digest:
+       only the installed computer and its displayed QR hold the code. */
+    expect(codes).toEqual([null])
+    again.mintCode()
+    expect(codes).toEqual([null])
     const off = await again.setEnabled(false)
-    expect(codes.at(-1)).toBeNull()
+    expect(codes).toEqual([null, null])
     expect(calls.at(-1)).toBe("close 1000")
     expect(off.away?.state).toBe("off")
     expect(off.code).toBeNull()

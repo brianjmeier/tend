@@ -223,6 +223,7 @@ phone launcher scans that complete QR and opens the pinned native home door
 before its page can create a key. A machine route cannot mint a pairing code
 or serve `/v1/pair`. The public `/pair-lookup` path answers 404 on both relay
 hosts; there is no global code-to-home lookup or CORS pairing route.
+The home gateway also keeps the code digest off the relay's control channel.
 
 The relay may carry several installations. Once the ownership gate is enabled,
 a machine authenticates an exact

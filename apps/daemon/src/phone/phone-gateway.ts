@@ -745,17 +745,6 @@ export const createPhoneGateway = async (options: {
       now,
     })
   }
-  /** The relay is told the live code as a digest, so a phone can find this
-   *  home from the code alone — never the code itself. */
-  const tellRelayCode = () => {
-    if (link === undefined) return
-    const live = document.enabled ? code.current() : null
-    if (live === null) {
-      link.setCode(null)
-      return
-    }
-    link.setCode(digestSecret(normalizePairingCode(live.code)), Date.parse(live.expiresAt))
-  }
   /* The arm has two doors on one port: the private address the phone
      types at home, and loopback — where anything that forwards to the arm
      speaks to, so a Wi-Fi change never moves it. */
@@ -857,7 +846,6 @@ export const createPhoneGateway = async (options: {
     link = buildLink()
     if (link !== undefined && document.enabled) {
       link.connect()
-      tellRelayCode()
     }
   }
 
@@ -979,8 +967,6 @@ export const createPhoneGateway = async (options: {
     if (options.machineRoute !== undefined) throw new Error("A machine is not pairing authority.")
     if (!acceptingAnswers) throw new Error("The phone gateway has stopped.")
     const attempt = code.attempt(typed)
-    /* A spent or burnt code is no longer anyone's to look up. */
-    tellRelayCode()
     if (attempt !== "paired") return { kind: attempt }
     const token = publicKey === undefined ? mintDeviceToken(options.random) : undefined
     const device: GatewayDevice = {
@@ -1433,7 +1419,6 @@ export const createPhoneGateway = async (options: {
           await startListening()
           if (options.machineRoute === undefined) code.mint()
           link?.connect()
-          tellRelayCode()
         }
         return status()
       }
@@ -1454,7 +1439,6 @@ export const createPhoneGateway = async (options: {
         /* On means pairable: the switch shows a code at once. */
         if (options.machineRoute === undefined) code.mint()
         link?.connect()
-        tellRelayCode()
       } else {
         link?.setCode(null)
         link?.disconnect()
@@ -1506,7 +1490,6 @@ export const createPhoneGateway = async (options: {
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       if (!document.enabled) throw new Error("Turn the phone gateway on first.")
       code.mint()
-      tellRelayCode()
       return status()
     },
     revoke: async (deviceId) => {
@@ -1595,7 +1578,6 @@ export const createPhoneGateway = async (options: {
         /* buildLink answers undefined without a relay option — a
            machine-carried door has no home link of its own. */
         link = buildLink()
-        tellRelayCode()
       }
       if (!document.enabled) return
       try {

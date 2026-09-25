@@ -22,8 +22,11 @@ fingerprint for initial pairing. Native `open_line` arms a one-use,
 The home page can consume it once on that same local native door. A bare
 fragment alone cannot create a key. The code-entry UI, native `open_code`
 handoff, and public `/pair-lookup` routes on both relay hosts are gone; the
-Settings screen shows only a scannable QR once the away link exists. Focused
-launcher, native intent, phone credential, Settings, and Bun relay tests pass.
+Settings screen shows only a scannable QR once the away link exists. The home
+gateway no longer sends the live pairing code's digest to the shared relay;
+the under-40-bit code space made that digest an unnecessary offline target.
+Focused launcher, native intent, phone credential, Settings, gateway, and Bun
+relay tests pass.
 The relay core still contains an unreachable lookup helper for older direct
 tests; both public runtimes return 404. Removing that dead helper is cleanup,
 but it must never become an entry point again.
@@ -54,7 +57,9 @@ native proxy.rs answers machine shell and asset paths from trusted_app's
 generated mobile bundle, admits machine API data only on canonical /v1/
 paths, rejects active content types, and hands authored view bytes to an
 opaque allow-scripts frame with a bounded action-only message bridge.
-Unit tests cover route and MIME refusals, frame sandbox and message shape.
+Unit tests cover route and MIME refusals, frame sandbox and message shape. A
+missing or ambiguous isolation marker in the trusted bundle now returns 503
+instead of serving a page that would default to home-view loading.
 The remaining proof gap is an integrated compromised-machine response through
 the actual native door and renderer: no machine-supplied script or authored
 view may call the phone's signing key for home or peer machine audiences.

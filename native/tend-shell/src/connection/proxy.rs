@@ -88,8 +88,11 @@ fn trusted_asset_response_from(path: &str, files: &[(&str, &'static [u8])]) -> R
     }
     let Some(bytes) = trusted_app::asset_in(path, files) else { return plain(StatusCode::NOT_FOUND, "No bundled mobile asset at this path."); };
     let body = if matches!(path, "/" | "/index.html") {
-        let html = String::from_utf8_lossy(bytes).replace("</head>", "<meta name=\"tend-isolated-machine-views\" content=\"required\"></head>");
-        Bytes::from(html)
+        // The paired React app treats a missing marker as the home shell. A
+        // changed bundle must fail closed before any machine view is loaded.
+        let Ok(html) = std::str::from_utf8(bytes) else { return plain(StatusCode::SERVICE_UNAVAILABLE, "The trusted mobile shell is invalid."); };
+        if html.matches("</head>").count() != 1 { return plain(StatusCode::SERVICE_UNAVAILABLE, "The trusted mobile shell has no unique isolation boundary."); }
+        Bytes::from(html.replacen("</head>", "<meta name=\"tend-isolated-machine-views\" content=\"required\"></head>", 1))
     } else { Bytes::from_static(bytes) };
     Response::builder().status(StatusCode::OK)
         .header("content-type", trusted_app::content_type(path))
@@ -437,6 +440,10 @@ mod tests {
         let script = trusted_asset_response_from("/assets/app.js", files);
         assert_eq!(script.into_body().collect().await.expect("trusted script").to_bytes(), Bytes::from_static(b"trusted-native-script"));
         assert_eq!(trusted_asset_response_from("/assets/attacker.js", files).status(), StatusCode::NOT_FOUND);
+        for malformed in [b"<HEAD></HEAD><body>unmarked".as_slice(), b"<head></head></head><body>ambiguous".as_slice(), b"<head>\xff</head>".as_slice()] {
+            let malformed_files: &[(&str, &'static [u8])] = &[("/index.html", malformed)];
+            assert_eq!(trusted_asset_response_from("/", malformed_files).status(), StatusCode::SERVICE_UNAVAILABLE);
+        }
         assert_eq!(machine_route("GET", "/v1/views/workers/attacker"), MachineRoute::ViewData);
         let hardened = harden_machine_response(Response::builder());
         let headers = hardened.headers_ref().expect("hardened headers");
