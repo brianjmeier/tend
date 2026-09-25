@@ -17,7 +17,7 @@ import { decodeActiveGenerationIdentity, READ_ACTIVE_GENERATION_IDENTITY,
   sameActiveGenerationIdentity, type ActiveGenerationIdentity } from "./provision-activation-filesystem"
 import { proveRemoteUserServiceQuiescent, type RemoteUserServicePlan } from "./remote-user-service"
 import { gatewayDocumentAt } from "../phone/phone-gateway"
-import type { ManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
+import type { ManagedPhoneTransitionGate, ManagedPhoneTransitionTurn } from "./managed-phone-transition-gate"
 
 const refused = (): Error => new Error("The managed machine phone activation recovery was refused.")
 const digest = (text: string): string => createHash("sha256").update(text).digest("hex")
@@ -172,7 +172,7 @@ const requireRemote = async (connection: SshConnection, argv: readonly string[],
   return result
 }
 
-export const recoverManagedPhoneOverSsh = (input: {
+export type ManagedPhoneRecoveryInput = Readonly<{
   readonly connection: SshConnection
   readonly service: RemoteUserServicePlan
   /** The Mac's durable installation state, even if phone access is now off. */
@@ -187,8 +187,17 @@ export const recoverManagedPhoneOverSsh = (input: {
     proveStopped?: () => Promise<void>
     proveInert?: () => Promise<void>
   }>
-}): Promise<boolean> => input.transitionGate.run(input.connection.id, async () => {
+}>
+
+/** The activation catch already holds this machine's transition turn. Only
+ * that owner may call this inner operation; normal setup uses the gated
+ * wrapper below so a late transient cannot race marker retirement. */
+export const recoverManagedPhoneInsideTransition = async (
+  input: ManagedPhoneRecoveryInput,
+  turn: ManagedPhoneTransitionTurn,
+): Promise<boolean> => {
   const { connection, service } = input
+  input.transitionGate.assertHeld(turn, connection.id)
   let source: string | null
   try {
     if (input.operations?.readPending !== undefined) source = await input.operations.readPending()
@@ -262,4 +271,7 @@ export const recoverManagedPhoneOverSsh = (input: {
     }), undefined, "cleared-v1\n") },
     releaseManagedClient: input.restoreManagedClient,
   } })
-})
+}
+
+export const recoverManagedPhoneOverSsh = (input: ManagedPhoneRecoveryInput): Promise<boolean> =>
+  input.transitionGate.run(input.connection.id, turn => recoverManagedPhoneInsideTransition(input, turn))

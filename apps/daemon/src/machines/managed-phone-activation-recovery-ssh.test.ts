@@ -4,11 +4,14 @@ import { createHash } from "node:crypto"
 
 import { gatewayDocumentAt } from "../phone/phone-gateway"
 import { createManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
-import { managedPhoneRecoveryDrainCommand, managedPhoneRecoveryReadCommand, recoverManagedPhoneOverSsh } from "./managed-phone-activation-recovery-ssh"
+import { managedPhoneRecoveryDrainCommand, managedPhoneRecoveryReadCommand,
+  recoverManagedPhoneInsideTransition, recoverManagedPhoneOverSsh } from "./managed-phone-activation-recovery-ssh"
 import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
 import type { SshConnection } from "./machine-ssh"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { deriveArtifactGeneration } from "./artifact-generation"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionTurn } from "./managed-phone-transition-gate"
 
 const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
@@ -28,6 +31,8 @@ const world = async (failure?: "drain" | "inert") => {
     endpoint, artifactGeneration: deriveArtifactGeneration(activeIdentity.runtimeDigest, activeIdentity.bundleDigest),
     gateway, relayUrl: "wss://relay.example/hosts" })
   const calls: string[] = []
+  const runtime = createDaemonRuntime()
+  const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
   const connection = { id: machineId, runRemote: async (argv: readonly string[], options?: { stdin?: string }) => {
     if (argv === service.lifecycle.stop) calls.push("stop persistent")
     else if (argv === service.lifecycle.start) calls.push("start inert")
@@ -41,7 +46,7 @@ const world = async (failure?: "drain" | "inert") => {
     return { exitCode: 0, stdout: argv[3] === "observe" ? "present-v1\n" : argv[3] === "clear" ? "cleared-v1\n" : argv.at(-1) === "restore" ? "managed-phone-inert-v1\n" : "", stderr: "" }
   } } as unknown as SshConnection
   const input = { connection, service, stateDirectory: localStateDirectory,
-    transitionGate: { run: async <T,>(_machine: string, work: () => Promise<T>): Promise<T> => work() },
+    transitionGate,
     fenceManagedClient: async () => { calls.push("fence") },
     restoreManagedClient: async () => { calls.push("release") },
     operations: {
@@ -52,7 +57,7 @@ const world = async (failure?: "drain" | "inert") => {
       proveInert: async () => { calls.push("prove inert"); if (failure === "inert") throw new Error("persistent route not inert") },
     },
   }
-  return { input, intent, gateway, calls, cleanup: () => rm(localStateDirectory, { recursive: true, force: true }) }
+  return { input, intent, gateway, calls, cleanup: async () => { await runtime.dispose(); await rm(localStateDirectory, { recursive: true, force: true }) } }
 }
 
 test("restart recovery fences on a pending marker, retires only its files, and releases after inert proof and exact clear", async () => {
@@ -92,6 +97,21 @@ test("ordinary setup with no activation marker makes no phone or client mutation
       ...input.operations, readPending: async () => { calls.push("read marker"); return null },
     } })).toBe(false)
     expect(calls).toEqual(["read marker"])
+  } finally { await cleanup() }
+})
+
+test("an activation catch can recover inside its already-held machine transition without taking the gate twice", async () => {
+  const { input, calls, cleanup } = await world()
+  try {
+    await expect(recoverManagedPhoneInsideTransition(input, {} as ManagedPhoneTransitionTurn)).rejects.toThrow(/transition turn/)
+    expect(calls).toEqual([])
+    let retired!: ManagedPhoneTransitionTurn
+    expect(await input.transitionGate.run(machineId, turn => {
+      retired = turn
+      return recoverManagedPhoneInsideTransition(input, turn)
+    })).toBe(true)
+    expect(calls.at(-1)).toBe("release")
+    await expect(recoverManagedPhoneInsideTransition(input, retired)).rejects.toThrow(/transition turn/)
   } finally { await cleanup() }
 })
 
