@@ -1,7 +1,7 @@
 # ST-02 — The name: choose it
 
 ID: ST-02
-Status: needs-info
+Status: done
 Type: research
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
@@ -61,23 +61,28 @@ Context 2.
 
 ## Outcome
 
-Brian picks the word. The decision and its criteria go into
-[concepts.md](../../concepts.md).
+Brian chose **Station** on 2026-09-26 as the product, SDK, code and folder word,
+not just the UI label. The decision and its six sentence tests are recorded in
+[concepts.md](../../concepts.md). The remaining migration is filed as the
+ordered [ST-28–ST-34 series](../spec.md#station-vocabulary-migration).
 
 ## Acceptance criteria
 
-- [ ] Brian's choice is recorded in `backlog/concepts.md` with the six
+- [x] Brian's choice is recorded in `backlog/concepts.md` with the six
   sentences as the criteria.
-- [ ] If the word changes: one PR inside LD-04's scope, before the first
-  release — the ~50 strings, the five SDK names with the old ones kept as
-  deprecated aliases for one release, the Settings tab, getting-started,
-  concepts.md. Wire keys stay until CS-05's next state version.
-- [ ] Whatever the word, the nine agent-facing action descriptions change the
-  same day: they say "this station's sessions" (or the chosen word's), never
-  the word the model mishears.
-- [ ] `backlog/stations/` is renamed if the word is not Station.
+- [x] The remaining public names, agent-facing descriptions, authored files,
+  code and folders, state/wire migration and alias retirement have explicit
+  acceptance criteria in ST-28–ST-34. The old proposal to do this in one
+  LD-04 PR is superseded; LD-04 still owns personal vocabulary unrelated to
+  this product concept.
+- [x] The `backlog/stations/` directory already has the chosen name.
 
 ## Comments
 
 2026-09-18 — Filed from the canvas (PO-02, Naming, NameSenses, NameCandidates
 artboards) into the Stations project. Needs Brian: the word.
+
+2026-09-26 — Brian chose Station throughout the product and implementation.
+ST-02 closes the naming decision; it does not claim the implementation is done.
+ST-28–ST-34 carry the unfulfilled work, with compatibility and daily-driver
+upgrade evidence required before legacy names are removed.

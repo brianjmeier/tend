@@ -33,8 +33,10 @@ completed work can be removed once its history is committed, as Brian requested.
 2026-09-17, the `poc/dynamic-station` proof and Brian's determinism ruling of
 2026-09-18 touched, filed as one project so it is ranked as one. The pitch,
 the stock cut, the extension model, the name, and what a model may do inside
-a station. The spec carries one ranked table of the sixteen tickets below and
-the fifteen adopted tickets (LD-02, LD-04, CA-02, CB-01, CFG-01, CFG-02,
+a station. Brian's 2026-09-26 choice to use Station in the product, code and
+folders has an ordered [migration series](stations/spec.md#station-vocabulary-migration).
+The spec also carries the ranked original project tickets and adopted tickets
+(LD-02, LD-04, CA-02, CB-01, CFG-01, CFG-02,
 WC-02, WB-07, SDK-01, SDK-06, SDK-07, HR-01, HR-02, REL-04, WF-03), which stay
 in their own tables here and carry a `Project:` line. The order is a proposal
 for Brian to re-rank.
@@ -42,7 +44,7 @@ for Brian to re-rank.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [ST-01 — The pitch sentence and the five-minute demo](stations/issues/01-pitch-and-demo.md) | task | ready-for-human |
-| [ST-02 — The name: choose it](stations/issues/02-the-name.md) | research | needs-info |
+| [ST-02 — The name: choose it](stations/issues/02-the-name.md) | research | done |
 | [ST-03 — Two launches: stock first, customizable second](stations/issues/03-two-launches.md) | decision | ready-for-human |
 | [ST-04 — Answer a worker where you are: the quick reply](stations/issues/04-quick-reply.md) | task | ready-for-agent |
 | [ST-05 — Two doors on first run / detach](stations/issues/05-two-doors.md) | task | ready-for-agent |
@@ -62,6 +64,13 @@ for Brian to re-rank.
 | [ST-19 — Fix with an agent: a station that cannot run still gets one](stations/issues/19-fix-with-an-agent.md) | task | done |
 | [ST-21 — ST-16's inference key is a credential, entered in Settings › Credentials](stations/issues/21-inference-key-as-credential.md) | task | needs-triage |
 | [ST-27 — Settings says when the station list cannot be read](stations/issues/27-stations-list-refusal.md) | task | done |
+| [ST-28 — One public station contract](stations/issues/28-public-station-contract.md) | task | ready-for-agent |
+| [ST-29 — Station names for authored source and its roots](stations/issues/29-authored-station-source.md) | task | ready-for-agent |
+| [ST-30 — Name station owners in daemon and renderer code](stations/issues/30-station-code-owners.md) | task | ready-for-agent |
+| [ST-31 — Versioned station state and wire across devices](stations/issues/31-versioned-station-state-and-wire.md) | task | ready-for-agent |
+| [ST-32 — Cut over the installed stations with a proved rollback](stations/issues/32-installed-station-cutover.md) | task | ready-for-agent |
+| [ST-33 — One station vocabulary in current docs and gates](stations/issues/33-station-docs-and-gates.md) | task | ready-for-agent |
+| [ST-34 — Retire the legacy Tend-context aliases](stations/issues/34-retire-context-aliases.md) | task | ready-for-agent |
 
 ## Core stability
 

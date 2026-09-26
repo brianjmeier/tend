@@ -8,9 +8,9 @@ single project, and then we will prioritize within the project." So this page
 holds one ranked table, new and adopted tickets alike, and the order in it is a
 proposal for Brian to re-rank.
 
-The directory is named for the recommended word; the word itself is open
-([ST-02](issues/02-the-name.md)). If it comes out "Bench" or stays "Context",
-the directory is renamed and nothing else here changes.
+Brian chose **Station** on 2026-09-26 for the product, code and folders, not
+only the UI. [ST-02](issues/02-the-name.md) records the decision;
+[ST-28–ST-34](#station-vocabulary-migration) carry the unfulfilled migration.
 
 Evidence: the Tiago 1:1 of 2026-09-17 (`evidence/2026-09-17-tiago-1-1.txt`, mm:ss), the Nakul
 monthly of 2026-09-17 (`evidence/2026-09-17-nakul-monthly.txt`, no clock), the PoC under
@@ -42,8 +42,9 @@ Brian has). Copy, not link; no registry, no loader. The doors and switches are
 SDK-07's validate read is the install gate.
 
 **The name.** "Context" collides with the AI word for both listeners; Nakul
-votes to keep it once explained; the nine agent-facing action descriptions are
-a prompt bug whatever the word ([ST-02](issues/02-the-name.md)).
+voted to keep it once explained. Brian chose Station for all current Tend
+domain vocabulary. The nine agent-facing action descriptions still need
+repair, now in [ST-28](issues/28-public-station-contract.md).
 
 **Decided renders, under the determinism line.** The PoC asked whether a
 station's rows could be decided by a model instead of written as rules. The
@@ -72,6 +73,30 @@ the Jev spike ([ST-17](issues/17-jev-ledger-spike.md)).
 (SDK-01, SDK-06, [ST-11](issues/11-define-context-one-screen.md),
 [ST-08](issues/08-board-authoring-is-tends.md)) over replacing decisions.
 
+## Station vocabulary migration
+
+This ordered series implements the ST-02 decision. It is a migration of one
+Tend concept, not a new workflow concept. The existing station UI,
+`defineStation`, `StationConfig` and `tend.station.ts` are partial progress;
+`contextId`, `contextsDirectory`, `apps/daemon/src/contexts/`, persisted state
+and wire remain. `context` still names an LLM's window and React context.
+Each ticket has its own gate; legacy names are retired only after the
+daily-driver and remote update are proved.
+
+| Order | Ticket | Depends on | Result |
+| --- | --- | --- | --- |
+| 1 | [ST-28 — One public station contract](issues/28-public-station-contract.md) | ST-02 | Canonical SDK/tool names and agent descriptions, bounded aliases. |
+| 2 | [ST-29 — Station names for authored source and its roots](issues/29-authored-station-source.md) | ST-28 | Entry files, source roots, templates and deterministic discovery. |
+| 3 | [ST-30 — Name station owners in daemon and renderer code](issues/30-station-code-owners.md) | ST-28 | Code and folder ownership, without touching other meanings of context. |
+| 4 | [ST-31 — Versioned station state and wire across devices](issues/31-versioned-station-state-and-wire.md) | ST-28–ST-30 | Lossless state/settings migration and desktop, mobile and remote wire cutover. |
+| 5 | [ST-32 — Cut over the installed stations with a proved rollback](issues/32-installed-station-cutover.md) | ST-29, ST-31 | Backup-backed daily-driver, ai-sharing and remote proof. |
+| 6 | [ST-33 — One station vocabulary in current docs and gates](issues/33-station-docs-and-gates.md) | ST-28–ST-31 | Governing docs, examples and cross-tree gates. |
+| 7 | [ST-34 — Retire the legacy Tend-context aliases](issues/34-retire-context-aliases.md) | ST-32, ST-33 | One vocabulary, with old-schema decoders only where needed. |
+
+ST-29 and ST-30 can proceed in parallel after ST-28; ST-32 and ST-33 can
+proceed in parallel once their prerequisites pass. Historical quotes,
+versioned schema fixtures and third-party vocabulary keep their literal text.
+
 ## The ranked table
 
 A proposal. Brian re-ranks within this project; the order here is the order
@@ -91,8 +116,8 @@ Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived
 | 5 | [SDK-06 — A durable per-context store](../sdk-generality/issues/06-context-store.md) | ready-for-agent | adopted | subtracts code | Four hand-rolled per-context stores become one. |
 | 6 | [WC-02 — Clarify delegation across contexts](../workers-collaboration/issues/02-cross-context-delegation.md) | ready-for-agent | adopted | subtracts code | Decides which of delegate, enqueue and babysit become Tend verbs; the 2,343-line worker-delegation lib shrinks with each. |
 | 7 | [ST-11 — defineContext reads in one screen](issues/11-define-context-one-screen.md) | done | SDK-08 | subtracts reading cost | XS; the DSL in one file, the ifs elsewhere. |
-| 8 | [LD-04 — Remove personal vocabulary and stale versions](../launch-decoupling/issues/04-personal-vocabulary.md) | ready-for-agent | adopted | subtracts code | Personal vocabulary out of core; the rename from ST-02, if chosen, rides in the same PR. |
-| 9 | [ST-02 — The name: choose it](issues/02-the-name.md) | needs-info | PO-02 | fence | Decide the word once; costs nothing until LD-04 ships it. |
+| 8 | [LD-04 — Remove personal vocabulary and stale versions](../launch-decoupling/issues/04-personal-vocabulary.md) | ready-for-agent | adopted | subtracts code | Personal vocabulary out of core; station renaming has its own ST-28–ST-34 migration. |
+| 9 | [ST-02 — The name: choose it](issues/02-the-name.md) | done | PO-02 | fence | Brian chose Station; ST-28–ST-34 implement it separately from LD-04. |
 | 10 | [ST-01 — The pitch sentence and the five-minute demo](issues/01-pitch-and-demo.md) | ready-for-human | PO-01 | adds a page | Docs only: the sentence and the demo order. |
 | 11 | [LD-02 — Desktop getting-started for a stranger](../launch-decoupling/issues/02-getting-started.md) | ready-for-agent | adopted | adds a page | The stranger's page, stock launch only, with "bring your own pi". |
 | 12 | [ST-17 — Jev spike: replay the prs ledger's landings through the six hold criteria](issues/17-jev-ledger-spike.md) | ready-for-agent | new | fence | One spike, information only, that can close ST-13, ST-14 and ST-16. |
