@@ -1,7 +1,7 @@
 # BD-60 — Mermaid is an input language for editable Board shapes
 
 ID: BD-60
-Status: ready-for-agent
+Status: done
 Type: task
 Priority: P1
 Created: 2026-09-26
@@ -35,13 +35,13 @@ Change the insertion gate and `boardMermaid`'s **flowchart** route: an accepted 
 
 ## Acceptance criteria
 
-- [ ] A supported flowchart through `boardMermaid` creates only `rect`/`ellipse`/`diamond` and bound `arrow`/`line` shapes with deterministic namespaced IDs. Its exported image has the actual nodes and connectors; the user can select and edit each independently.
-- [ ] Unsupported flowchart constructs and unsupported diagram headers refuse with the construct/type and supported subset. No `board.patch` call occurs, and no new `mermaid` shape appears. `as: "diagram"` is refused by the action schema.
-- [ ] The generic board writer rejects a new opaque `mermaid` shape from raw `board.patch add`, `replace` of a native shape, a kind-changing `set`, and clipboard/duplicate operations. A mixed patch with other valid ops fails whole. The `board.patch` catalogue and agent guidance no longer advertise Mermaid shape creation.
-- [ ] Two identical accepted sources, namespaces, destination geometry and board revisions produce identical operations. Existing IDs collide rather than overwrite. The shape and operation limits are checked before the write.
-- [ ] Move a generated node by hand, then revise its source label: the node keeps its position, colour and link, while its bound connector follows. A manual arrow bend survives a source revision that does not change that edge.
-- [ ] The person can still open and edit a previously stored `mermaid` shape with the same ID. Existing live and archived board state decodes unchanged; nothing converts on load or archive restore. Legacy removal and hand Undo have an honest tested behavior that does not reopen raw Mermaid creation.
-- [ ] Desktop and iPad proof shows the generated node selected, moved and text-edited separately, with its connector following; the agent image shows the same native drawing.
+- [x] A supported flowchart through `boardMermaid` creates only `rect`/`ellipse`/`diamond` and bound `arrow`/`line` shapes with deterministic namespaced IDs. Its exported image has the actual nodes and connectors; the user can select and edit each independently.
+- [x] Unsupported flowchart constructs and unsupported diagram headers refuse with the construct/type and supported subset. No `board.patch` call occurs, and no new `mermaid` shape appears. `as: "diagram"` is refused by the action schema.
+- [x] The generic board writer rejects a new opaque `mermaid` shape from raw `board.patch add`, `replace` of a native shape, a kind-changing `set`, and clipboard/duplicate operations. A mixed patch with other valid ops fails whole. The `board.patch` catalogue and agent guidance no longer advertise Mermaid shape creation.
+- [x] Two identical accepted sources, namespaces, destination geometry and board revisions produce identical operations. Existing IDs collide rather than overwrite. The shape and operation limits are checked before the write.
+- [x] Move a generated node by hand, then revise its source label: the node keeps its position, colour and link, while its bound connector follows. A manual arrow bend survives a source revision that does not change that edge.
+- [x] The person can still open and edit a previously stored `mermaid` shape with the same ID. Existing live and archived board state decodes unchanged; nothing converts on load or archive restore. Legacy removal and hand Undo have an honest tested behavior that does not reopen raw Mermaid creation.
+- [x] Desktop and iPad proof shows the generated node selected, moved and text-edited separately, with its connector following; the agent image shows the same native drawing.
 
 ## Follow-ups and limits
 
@@ -50,3 +50,5 @@ Change the insertion gate and `boardMermaid`'s **flowchart** route: an accepted 
 ## Comments
 
 2026-09-26 — Filed from Brian's newer instruction that Mermaid should be translated into native editable Board elements. This replaces BD-53's normal insertion fallback while preserving existing stored shapes. The older 2026-09-23 hybrid ruling remains historical context.
+
+2026-09-26 — Implementation merged in [PR #432](https://github.com/brianjmeier/tend/pull/432). [BD-60 evidence](../evidence/BD-60/README.md) records the desktop browser, iPad-width touch emulation and agent image proof, with device and harness limits stated there.

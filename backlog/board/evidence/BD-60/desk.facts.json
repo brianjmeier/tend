@@ -1,0 +1,95 @@
+{
+  "profile": "desk",
+  "ok": true,
+  "facts": {
+    "converter output IDs": [
+      "bd60:0:node:A",
+      "bd60:0:node:B",
+      "bd60:0:node:C",
+      "bd60:0:edge:0",
+      "bd60:0:edge:1"
+    ],
+    "selected after one press": [
+      "bd60:0:node:B"
+    ],
+    "pointers node drag": {
+      "events": 23,
+      "doubleClicks": 0,
+      "pointerTypes": [
+        "mouse"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 0.5
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 1
+    },
+    "node before/after drag": {
+      "before": {
+        "x": 237,
+        "y": 60,
+        "w": 96,
+        "h": 44,
+        "selected": null
+      },
+      "after": {
+        "x": 237,
+        "y": 140,
+        "w": 96,
+        "h": 44,
+        "selected": "true"
+      }
+    },
+    "incoming arrow before/after drag": {
+      "edgeBefore": {
+        "from": {
+          "x": 181,
+          "y": 82
+        },
+        "to": {
+          "x": 237,
+          "y": 82
+        }
+      },
+      "edgeAfter": {
+        "from": {
+          "x": 165.7375,
+          "y": 104
+        },
+        "to": {
+          "x": 261.71108727711487,
+          "y": 150.674084997989
+        }
+      }
+    },
+    "pointers text edit opening": {
+      "events": 5,
+      "doubleClicks": 1,
+      "pointerTypes": [
+        "mouse"
+      ],
+      "pressure": {
+        "min": 0.5,
+        "max": 0.5
+      },
+      "tilts": [
+        "0/0"
+      ],
+      "widestContact": 1
+    },
+    "editor opened on native node": "Ready?",
+    "node label after edit": "Approved?"
+  },
+  "failures": [],
+  "video": "desk.webm",
+  "shots": [
+    "desk--01-native-inserted.png",
+    "desk--02-node-selected.png",
+    "desk--03-node-moved-edge-followed.png",
+    "desk--04-node-text-editor.png",
+    "desk--05-node-text-edited.png"
+  ]
+}

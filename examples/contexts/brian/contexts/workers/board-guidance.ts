@@ -130,11 +130,12 @@ diamond, a new ID that is unused, and a nonnegative gap; placement happens once
 and does not bind positions, clear of every shape already on the board.
 \`boardFlowchart\` takes the flowchart Mermaid you know: \`flowchart\` or
 \`graph\` with \`TD\`, \`TB\`, \`BT\`, \`LR\` or \`RL\`; chains and \`&\`;
-\`-->\`, \`-- text -->\`, \`-->|text|\`, dotted and thick links, and \`---\`
-for a line; box, round, stadium, circle, cylinder and decision nodes; quoted
-labels with any characters; and a bare ID, labelled with itself. Comments and
-styling lines are read past and listed in the answer's \`unsaid\`; a
-subgraph refuses, and every refusal names the spelling to use instead.
+\`-->\`, \`-- text -->\`, \`-->|text|\`, and \`---\` for a line; box, round,
+stadium, circle, cylinder and decision nodes; quoted labels within the length
+limit and without control characters; and a bare ID, labelled with itself.
+Ordinary \`%%\` comments are listed in the answer's \`unsaid\`. Dotted and
+thick links, Mermaid directives, styling, click and accessibility lines, and
+subgraphs refuse before a write; every refusal names the accepted spelling.
 Exactly one of \`x\`/\`y\` or \`anchor\`/\`relation\`/\`gap\` is required,
 and giving both refuses. Its totals across every diagram in the source are at
 most 80 nodes, 120 edges and 32,768 source characters, with labels of 1–120

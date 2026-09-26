@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { TEND_BOARD_SKILL } from "../../../../../packages/tend/src/agent-guidance";
 import { mermaidFlowchart } from "tend/kit";
 import { boardGuidance } from "./board-guidance";
@@ -40,4 +41,29 @@ test("the Workers board guidance admits native Mermaid conversion only", () => {
 	expect(tool).toContain("as `boardFlowchart` draws them");
 	expect(tool).toContain("Unsupported types or constructs refuse");
 	expect(tool).toContain("do not add an opaque Mermaid block through `board.patch`");
+});
+
+test("flowchart guidance matches the native reader's accepted subset and refusals", () => {
+	const prose = boardGuidance.replace(/\s+/g, " ");
+	const authoring = readFileSync(new URL("../../../../../docs/board-authoring.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+	expect(prose).toContain("Ordinary `%%` comments are listed in the answer's `unsaid`");
+	expect(prose).toContain("Dotted and thick links, Mermaid directives, styling, click and accessibility lines, and subgraphs refuse before a write");
+	expect(authoring).toContain("Styling and alternate strokes refuse before a write");
+	expect(authoring).toContain("A class such as `A:::name` refuses");
+	const input = {
+		destination: { session: "session-1", board: "sheet" },
+		board: { revision: 0, shapes: [] },
+		namespace: "guide",
+		origin: { x: 0, y: 0 },
+	} satisfies Parameters<typeof mermaidFlowchart>[1];
+	const accepted = mermaidFlowchart("flowchart TD\n %% note\n A[a] --> B[b]", input);
+	expect(accepted.unsaid).toEqual(["not drawn: the comment %% note"]);
+	expect(accepted.patch.ops.map((op) => op.op === "add" ? op.shape.kind : op.op)).toEqual(["rect", "rect", "arrow"]);
+	for (const [source, reason] of [
+		["flowchart TD\n A[a] -.-> B[b]", "dotted"],
+		["flowchart TD\n A[a] ==> B[b]", "thick"],
+		["flowchart TD\n A[a]:::hot", "class"],
+		["flowchart TD\n A[a]\n style A fill:red", "style"],
+		["%%{init: {theme: 'dark'}}%%\nflowchart TD\n A[a]", "directive"],
+	] as const) expect(() => mermaidFlowchart(source, input)).toThrow(reason);
 });

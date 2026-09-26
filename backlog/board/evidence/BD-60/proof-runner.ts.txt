@@ -1,0 +1,133 @@
+import { mkdir, writeFile } from "node:fs/promises"
+import { chromium } from "playwright"
+import { mermaidFlowchart } from "../packages/kit/src/board-authoring/mermaid-flowchart"
+import { centreOf, near, runScenario, type Proof, type Scenario } from "../tooling/visual/board-proof/proof"
+import { PROFILES } from "../tooling/visual/board-proof/args"
+import { serveDev } from "../tooling/visual/board-proof/serve"
+
+const root = new URL("../", import.meta.url).pathname.replace(/\/$/, "")
+const output = `${root}/.cache/bd60-visual`
+await mkdir(output, { recursive: true })
+
+const source = "flowchart LR\n  A[Receive request] --> B{Ready?}\n  B -->|yes| C[Publish]"
+const plan = mermaidFlowchart(source, {
+  destination: { session: "sess-plan", board: "plan" },
+  board: { revision: 4, shapes: [] },
+  namespace: "bd60",
+  origin: { x: 60, y: 60 },
+})
+await writeFile(`${output}/converter-plan.json`, JSON.stringify({ source, ...plan }, null, 2))
+
+const node = "bd60:0:node:B"
+const edge = "bd60:0:edge:0"
+const readEdge = (proof: Proof) => proof.page.evaluate((id) => {
+  const group = document.querySelector(`[data-shape="${CSS.escape(id)}"]`)
+  const line = group?.querySelector(":scope > line")
+  const polyline = group?.querySelector(":scope > polyline:not([data-arrowhead]):not([data-arrowtail])")
+  if (line !== null && line !== undefined) return {
+    from: { x: Number(line.getAttribute("x1")), y: Number(line.getAttribute("y1")) },
+    to: { x: Number(line.getAttribute("x2")), y: Number(line.getAttribute("y2")) },
+  }
+  const points = (polyline?.getAttribute("points") ?? "").trim().split(/\s+/).map((pair) => {
+    const [x, y] = pair.split(",").map(Number)
+    return { x, y }
+  })
+  return points.length < 2 ? null : { from: points[0], to: points.at(-1) }
+}, edge)
+
+const scenario: Scenario = {
+  name: "bd60-native-visual",
+  about: "the real flowchart converter produces independently editable nodes and a bound edge on desktop and iPad",
+  profiles: ["desk", "ipad-land"],
+  run: async (proof) => {
+    const { page, board, profile, fact, check, shot, settle, pointers } = proof
+    await board.open()
+    await board.tool("Select")
+    await page.evaluate(async ({ ops }) => {
+      const hand = (window as any).tendVisual.agentHand
+      await hand.patch({ session: "sess-plan", board: "plan", ops: [{ op: "clear" }] })
+      await hand.patch({ session: "sess-plan", board: "plan", ops })
+    }, { ops: plan.patch.ops })
+    await settle(400)
+    const fit = page.getByRole("button", { name: "Fit the drawing" })
+    if (profile.hasTouch) await fit.tap()
+    else await fit.click()
+    await settle(400)
+    const ids = await board.shapeIds()
+    fact("converter output IDs", ids)
+    check(ids.length === plan.patch.ops.length && ids.every((id) => id.startsWith("bd60:")), "only the converter's native shapes stand on the sheet")
+    check(await page.locator('svg[data-board] [data-diagram]').count() === 0, "no opaque Mermaid diagram stands")
+    await shot("native-inserted")
+
+    const box = await board.shapeBox(node)
+    const before = await board.geometry(node)
+    const edgeBefore = await readEdge(proof)
+    check(box !== null && before !== null && edgeBefore !== null, "the decision node and its incoming bound arrow are drawn")
+    if (box === null || before === null || edgeBefore === null) return
+    const at = centreOf(box)
+    if (profile.hasTouch) await proof.finger.tap(at)
+    else await proof.mouse.click(at)
+    await settle(250)
+    const selected = await board.selectedIds()
+    fact("selected after one press", selected)
+    check(selected.length === 1 && selected[0] === node, "the generated decision node selects alone")
+    await shot("node-selected")
+
+    const delta = { x: 0, y: 80 }
+    await pointers.reset()
+    if (profile.hasTouch) await proof.finger.drag(at, { x: at.x + delta.x, y: at.y + delta.y }, { steps: 20 })
+    else await proof.mouse.drag(at, { x: at.x + delta.x, y: at.y + delta.y }, { steps: 20 })
+    await settle(400)
+    const seen = await pointers.take("node drag")
+    const after = await board.geometry(node)
+    const edgeAfter = await readEdge(proof)
+    fact("node before/after drag", { before, after })
+    fact("incoming arrow before/after drag", { edgeBefore, edgeAfter })
+    const scale = (await board.camera()).scale
+    check(seen.events > 0 && seen.pointerTypes.includes(profile.hasTouch ? "touch" : "mouse"), "the page received the intended pointer type")
+    check(after !== null && near(after.y - before.y, delta.y / scale, 1.5), "the generated node moved 80 screen pixels by itself")
+    check(edgeAfter !== null && Math.abs(edgeAfter.to.y - edgeBefore.to.y) > 10 / scale, "its bound arrow endpoint followed the node")
+    await shot("node-moved-edge-followed")
+
+    const movedBox = await board.shapeBox(node)
+    if (movedBox === null) return
+    const editAt = centreOf(movedBox)
+    await pointers.reset()
+    if (profile.hasTouch) {
+      await proof.finger.tap(editAt)
+      await proof.finger.tap(editAt)
+    } else await page.mouse.dblclick(editAt.x, editAt.y)
+    await settle(300)
+    const editWitness = await pointers.take("text edit opening")
+    const editor = await board.editor()
+    fact("editor opened on native node", editor)
+    check(editor === "Ready?", "the node's own text editor opened with its label")
+    check(editWitness.doubleClicks >= 1, "the browser delivered a double-click for the edit")
+    await shot("node-text-editor")
+    if (editor !== null) {
+      await page.getByRole("textbox", { name: "Shape text" }).fill("Approved?")
+      await page.getByRole("textbox", { name: "Shape text" }).press("Enter")
+      await settle(400)
+      fact("node label after edit", await board.label(node))
+      check(await board.label(node) === "Approved?", "the generated node's label changed independently")
+      check((await board.shapeIds()).includes(edge), "the connector stayed after the label edit")
+      await shot("node-text-edited")
+    }
+  },
+}
+
+const served = await serveDev(root)
+const browser = await chromium.launch({ executablePath: process.env.TEND_CHROMIUM })
+let failed = false
+try {
+  for (const profile of PROFILES.filter((profile) => scenario.profiles.includes(profile.name))) {
+    const result = await runScenario(browser, scenario, profile, served.base, output, console.log)
+    console.log(`${result.ok ? "PASS" : "FAIL"} ${profile.name}: ${result.failures.join("; ")}`)
+    failed ||= !result.ok
+  }
+} finally {
+  await browser.close()
+  await served.close()
+}
+console.log(`output: ${output}`)
+if (failed) process.exit(1)
