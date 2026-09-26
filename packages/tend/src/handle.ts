@@ -703,6 +703,9 @@ export type BoardPatchInput = {
   /** Start this board: the id must not name a board the holder has. Without
    *  it the board must exist — an unknown id refuses, listing the live ones. */
   create?: boolean
+  /** Apply only while this live board has exactly this revision. Zero means
+   *  no live board yet and can guard `create: true`. Omit for an unguarded patch. */
+  expectedRevision?: number
   ops: BoardOp[]
 }
 

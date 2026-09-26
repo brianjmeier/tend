@@ -116,6 +116,83 @@ const own = { kind: "agent", sessionId: "sess-plan" } as const
 const worker = { kind: "agent", sessionId: "sess-worker" } as const
 
 describe("board.patch", () => {
+  test("an exact revision guards the whole patch, including a board's first creation", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const add = (id: string) => ({ op: "add" as const, shape: rect(id) })
+
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, expectedRevision: 0, ops: [add("first")] }, user)
+    expect(boardsOf("sess-plan")?.plan?.revision).toBe(1)
+    await boards.patch({ session: "sess-plan", board: "plan", expectedRevision: 1, ops: [add("second")] }, user)
+    const before = writer.current()
+
+    await expect(boards.patch({ session: "sess-plan", board: "plan", expectedRevision: 1, ops: [
+      add("would-be-partial"), { op: "remove", id: "first" },
+    ] }, user)).rejects.toThrow('The board "plan" is at revision 2, not expected revision 1.')
+    expect(writer.current()).toBe(before)
+    expect(boardsOf("sess-plan")?.plan?.shapes.map((shape) => shape.id)).toEqual(["first", "second"])
+
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [add("unguarded")] }, user)
+    expect(boardsOf("sess-plan")?.plan?.revision).toBe(3)
+    await writer.close()
+  })
+
+  test("a missing board still requires create when guarded at revision zero", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const before = writer.current()
+    await expect(boards.patch({ session: "sess-plan", board: "new", create: true, expectedRevision: 1, ops: [
+      { op: "add", shape: rect("a") },
+    ] }, user)).rejects.toThrow('The board "new" is at revision 0, not expected revision 1.')
+    expect(writer.current()).toBe(before)
+    expect(boardsOf("sess-plan")).toBeUndefined()
+
+    await expect(boards.patch({ session: "sess-plan", board: "new", expectedRevision: 0, ops: [
+      { op: "add", shape: rect("a") },
+    ] }, user)).rejects.toThrow(/send "create": true to start one/)
+    expect(writer.current()).toBe(before)
+
+    await boards.patch({ session: "sess-plan", board: "new", create: true, expectedRevision: 0, ops: [
+      { op: "add", shape: rect("a") },
+    ] }, user)
+    await expect(boards.patch({ session: "sess-plan", board: "new", create: true, expectedRevision: 0, ops: [
+      { op: "add", shape: rect("b") },
+    ] }, user)).rejects.toThrow('The board "new" is at revision 1, not expected revision 0.')
+    expect(boardsOf("sess-plan")?.new?.shapes.map((shape) => shape.id)).toEqual(["a"])
+    await writer.close()
+  })
+
+  test("two queued patches with one expected revision commit at most one", async () => {
+    const { writer, boards, boardsOf } = await world()
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "clear" }] }, user)
+    const before = writer.current().revision
+    const patch = (id: string) => boards.patch({ session: "sess-plan", board: "plan", expectedRevision: 1, ops: [
+      { op: "add", shape: rect(id) },
+    ] }, user)
+    const outcomes = await Promise.allSettled([patch("one"), patch("two")])
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "rejected"])
+    expect((outcomes[1] as PromiseRejectedResult).reason.message).toContain('The board "plan" is at revision 2, not expected revision 1.')
+    expect(writer.current().revision).toBe(before + 1)
+    expect(boardsOf("sess-plan")?.plan).toMatchObject({ revision: 2, shapes: [{ id: "one" }] })
+    await writer.close()
+  })
+
+  test("the same guard covers context boards and refuses invalid revisions", async () => {
+    const { writer, boards } = await world()
+    const add = { op: "add" as const, shape: rect("a") }
+    for (const expectedRevision of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
+      await expect(boards.patch({ context: "planner", board: "notes", create: true, expectedRevision, ops: [add] }, user))
+        .rejects.toThrow(/expectedRevision must be a nonnegative safe integer/)
+    }
+    await boards.patch({ context: "planner", board: "notes", create: true, expectedRevision: 0, ops: [add] }, user)
+    const before = writer.current()
+    await expect(boards.patch({ context: "planner", board: "notes", expectedRevision: 0, ops: [
+      { op: "remove", id: "a" },
+    ] }, user)).rejects.toThrow('The board "notes" is at revision 1, not expected revision 0.')
+    expect(writer.current()).toBe(before)
+    await boards.patch({ context: "planner", board: "notes", expectedRevision: 1, ops: [{ op: "remove", id: "a" }] }, user)
+    expect(writer.current().contexts[0]?.boards?.notes).toMatchObject({ revision: 2, shapes: [] })
+    await writer.close()
+  })
+
   test("inherited object names are ordinary board ids, not phantom boards", async () => {
     const { boards, boardsOf } = await world()
     for (const id of ["__proto__", "constructor"]) {
