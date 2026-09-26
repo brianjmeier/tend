@@ -36,7 +36,7 @@ const UNSUPPORTED_LINE = /^(?:(?:style|classDef|class|click|linkStyle)\s+(?![\s\
 type Section = { direction: Direction; statements: string[] }
 
 /** Split one line on `;` outside quotes. */
-function statementsOf(line: string): string[] {
+export function statementsOf(line: string): string[] {
   const parts: string[] = []
   let start = 0
   let quoted = false

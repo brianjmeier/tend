@@ -41,11 +41,11 @@ const BOX_MIN = { w: 96, h: 44 } as const
  *  whole rank. Curved and diamond outlines keep their extra horizontal room. */
 const BOX_MAX_WIDTH = 200
 /** Space between ranks, and between neighbours in a rank (BD-25). */
-const RANK_GAP = 56
-const NODE_GAP = 48
+export const RANK_GAP = 56
+export const NODE_GAP = 48
 /** Space between disconnected parts of one diagram: twice a neighbour's, so
  *  each reads as its own block. */
-const COMPONENT_GAP = 2 * NODE_GAP
+export const COMPONENT_GAP = 2 * NODE_GAP
 /** How far new geometry steps past an obstacle it would land on. */
 export const BOX_GAP = 70
 /** How far a self-cycle reaches out of its box: half the tighter gap, so

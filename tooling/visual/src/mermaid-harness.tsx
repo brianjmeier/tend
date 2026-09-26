@@ -22,6 +22,8 @@ import "../../../packages/kit/src/design-system.css"
 import { createRoot } from "react-dom/client"
 
 import type { BoardRecord, BoardShape } from "../../../packages/boards/src/board-geometry"
+import type { BoardOp } from "../../../packages/tend/src/handle"
+import { mermaidEr } from "../../../packages/kit/src/board-authoring/mermaid-er"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { BoardCanvas } from "../../../packages/renderer/src/boards/BoardCanvas"
 import { loadMermaid, mermaidRenderer, SECURED_KEYS } from "../../../packages/renderer/src/boards/mermaid-render"
@@ -71,17 +73,45 @@ const session = (board: BoardRecord): TendBoardSession => ({
 })
 
 const source = await sourceOf()
-const shapes: BoardShape[] =
+const erMode = params.get("native-er")
+const nativeEr = erMode === "1" || erMode === "compare"
+const erPlan = nativeEr && source !== undefined
+  ? mermaidEr(source, { destination: { context: "design", board: "types" }, board: { revision: 0, shapes: [] }, namespace: "erproof", origin: { x: 40, y: 40 } })
+  : null
+const shapes: BoardShape[] = erPlan !== null
+  ? [
+    ...erPlan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : []),
+    ...(erMode === "compare" && source !== undefined ? [{
+      id: "prior-er-diagram", kind: "mermaid" as const,
+      x: erPlan.extent.x + erPlan.extent.w + 100, y: 40, w: 640, h: 400, source,
+    }] : []),
+  ]
+  :
   source === undefined
     ? [{ id: "intake", kind: "rect", x: 40, y: 40, w: 160, h: 56, text: "no diagram here" }]
     : [{ id: "flow", kind: "mermaid", x: params.get("far") === "1" ? 2000 : 40, y: 40, w, h, source }]
-const board: BoardRecord = { name: "types", revision: 2, shapes, ...(params.get("select") === "1" ? { selection: ["flow"] } : {}) }
-/* Every patch is taken: the harness has no daemon to refuse one. */
-const client = createVisualTendClient(getVisualState("whiteboard"), { patchBoard: () => Promise.resolve() })
+let board: BoardRecord = { name: "types", revision: 2, shapes, ...(params.get("select") === "1" ? { selection: ["flow"] } : {}) }
 const root = document.querySelector("#root")
 if (root === null) throw new Error("Tend harness root is missing")
 root.setAttribute("style", "position:fixed;inset:0;display:flex")
-createRoot(root).render(
+const mount = createRoot(root)
+const apply = (ops: readonly BoardOp[]) => {
+  let next = [...board.shapes]
+  let selection = board.selection
+  for (const op of ops) {
+    if (op.op === "set") next = next.map(shape => shape.id === op.id ? { ...shape, ...op.fields } as BoardShape : shape)
+    else if (op.op === "replace") next = next.map(shape => shape.id === op.shape.id ? op.shape : shape)
+    else if (op.op === "add") next.push(op.shape)
+    else if (op.op === "remove") next = next.filter(shape => shape.id !== op.id)
+    else if (op.op === "select") selection = op.ids
+  }
+  board = { ...board, revision: board.revision + 1, shapes: next, ...(selection === undefined ? {} : { selection }) }
+  render()
+}
+/* The native ER comparison can accept a drag's ordinary board patch and
+ * republish it without a daemon. The legacy diagram mode stays inert. */
+const client = createVisualTendClient(getVisualState("whiteboard"), { patchBoard: async input => { if (nativeEr) apply(input.ops) } })
+const render = () => mount.render(
   <BoardCanvas
     client={client}
     session={session(board)}
@@ -89,3 +119,5 @@ createRoot(root).render(
     {...(companion === "phone" || companion === "tablet" ? { companion, viewer: { kind: companion, name: companion } } : {})}
   />,
 )
+;(window as unknown as { tendErBoard: () => BoardRecord }).tendErBoard = () => board
+render()

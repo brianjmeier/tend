@@ -21,6 +21,20 @@ export {
   type FlowchartInput,
 } from "./mermaid-flowchart"
 export {
+  mermaidEr,
+  readEr,
+  type ErEntity,
+  type ErGraph,
+  type ErInput,
+  type ErRead,
+  type ErRelationship,
+} from "./mermaid-er"
+export {
+  erSource,
+  reviseEr,
+  type ErRevisionSummary,
+} from "./mermaid-er-revision"
+export {
   flowchartSource,
   reviseFlowchart,
   type RevisionInput,

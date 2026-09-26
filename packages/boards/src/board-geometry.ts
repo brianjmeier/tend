@@ -89,6 +89,9 @@ export type BoardLineEnds = {
   /** A dashed stroke; absent is solid. Only ever `true` on the wire — a
    *  `set` to `false` removes the field rather than storing it. */
   dash?: true
+  /** Place this line's text beside its stroke when there is room; absent
+   *  keeps the ordinary label placement. */
+  labelBeside?: true
 }
 
 /** Where a file card points: a machine, a root on it, and a path under that
@@ -678,7 +681,7 @@ const decodeFileRange = (
   return { from, to }
 }
 
-const LINE_END_KEYS = ["fromHead", "toHead", "dash"] as const
+const LINE_END_KEYS = ["fromHead", "toHead", "dash", "labelBeside"] as const
 
 /** A `set`'s fields merged onto the standing shape, ready for the decoder —
  *  with an end set back to its default REMOVED rather than stored (BD-58):
@@ -738,6 +741,9 @@ export const decodeBoardShape = (
     if (Object.hasOwn(value, "dash") && value.dash !== true) {
       refuse(`${where}.dash must be true, or absent for a solid stroke`)
     }
+    if (Object.hasOwn(value, "labelBeside") && value.labelBeside !== true) {
+      refuse(`${where}.labelBeside must be true, or absent for ordinary label placement`)
+    }
     return {
       ...(Object.hasOwn(value, "fromHead")
         ? { fromHead: expectOneOf(value.fromHead, BOARD_LINE_HEADS, `${where}.fromHead`, refuse) }
@@ -746,6 +752,7 @@ export const decodeBoardShape = (
         ? { toHead: expectOneOf(value.toHead, BOARD_LINE_HEADS, `${where}.toHead`, refuse) }
         : {}),
       ...(Object.hasOwn(value, "dash") ? { dash: true as const } : {}),
+      ...(Object.hasOwn(value, "labelBeside") ? { labelBeside: true as const } : {}),
     }
   }
   switch (kind as BoardShapeKind) {

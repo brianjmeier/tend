@@ -37,7 +37,7 @@ test("the board guidance names the placement call in the catalogue's form, and s
   /* The catalogue lists a station's action as `actions.<its id>.<name>`;
      the guidance names every Tend board action in exactly that form. */
   const named = [...TEND_BOARD_SKILL.matchAll(/actions\.<station>\.(\w+)/g)].map((match) => match[1])
-  expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardMermaid", "boardFlowchartSource", "boardFlowchartRevise"]))
+  expect(new Set(named)).toEqual(new Set(["boardPlace", "boardFlowchart", "boardMermaid", "boardFlowchartSource", "boardFlowchartRevise", "boardMermaidSource", "boardMermaidRevise"]))
   /* What `<station>` stands for, and where the agent reads it. */
   expect(TEND_BOARD_SKILL).toContain("where\n`<station>` is your station's id, as that listing prints it")
   expect(TEND_BOARD_SKILL).toContain("`tend tools | grep board` lists what your station has")
@@ -88,7 +88,7 @@ test("the board skill and board.patch's description name fromHead, toHead and da
 
 test("Mermaid guidance offers native conversion only and keeps diagrams out of chat", () => {
   const pairing = TEND_PAIRING_SKILL.replace(/\s+/g, " ")
-  expect(pairing).toContain("Send supported flowcharts to `actions.<station>.boardMermaid`")
+  expect(pairing).toContain("Send supported flowcharts and ER diagrams to `actions.<station>.boardMermaid`")
   expect(pairing).toContain("For other types, draw native shapes directly")
   expect(pairing).toContain("Do not put Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated diagram images in chat")
   expect(pairing).toContain("never a new opaque block")
@@ -96,7 +96,8 @@ test("Mermaid guidance offers native conversion only and keeps diagrams out of c
   const board = TEND_BOARD_SKILL.replace(/\s+/g, " ")
   const entry = board.slice(board.indexOf("**`actions.<station>.boardMermaid`**"))
   const tool = entry.slice(0, entry.indexOf(" - **"))
-  expect(tool).toContain("editable native boxes and bound arrows")
+  expect(tool).toContain("editable native boxes and bound arrows or cardinality lines")
+  expect(tool).toContain("ER diagrams")
   expect(tool).toContain("Unsupported types or constructs refuse")
   expect(board).toContain("Existing `mermaid` blocks still read")
   expect(board).not.toContain("`boardMermaid` makes one for you")

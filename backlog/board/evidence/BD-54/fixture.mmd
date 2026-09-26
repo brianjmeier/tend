@@ -1,0 +1,24 @@
+erDiagram
+  direction TB
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ ITEM : contains
+  CUSTOMER ||--o{ ADDRESS : lives at
+  ITEM }o..|| PRODUCT : references
+  ADDRESS ||--o{ PRODUCT : ships
+  CUSTOMER ||--|| CUSTOMER : refers
+  CUSTOMER {
+    string key PK
+    string ref PK
+  }
+  ORDER {
+    string salesAccountIdentifier PK
+  }
+  ADDRESS {
+    string zip PK
+    string lat PK
+    string lon PK
+  }
+  PRODUCT {
+    string productCatalogueNumber PK
+    string productInventoryNumber PK
+  }

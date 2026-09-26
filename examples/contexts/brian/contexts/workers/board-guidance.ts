@@ -75,12 +75,14 @@ text) around a lane is fine; its caption is a \`text\` shape at its top-left.
   route; a new node lands beside the nodes that stayed; what the source drops is
   removed. Nothing is stored beside the board — the drawing is the only truth,
   and the source is read from it each time.
-- **\`boardMermaid\`** — supported Mermaid flowcharts and graphs become
-  separate editable Board shapes, as \`boardFlowchart\` draws them. Unsupported
+- **\`boardMermaid\`** — supported Mermaid flowcharts, graphs and ER diagrams
+  become separate editable Board shapes, as \`boardFlowchart\` draws them;
+  ER entities are boxes and cardinality relationships are bound lines. Unsupported
   types or constructs refuse before changing the board. Draw those types with
   native shapes directly until a converter supports them; do not add an opaque
   Mermaid block through \`board.patch\`. Read the native geometry with
-  \`board.read\`, and revise a supported flowchart with \`boardFlowchartRevise\`.
+  \`board.read\`, then use \`boardMermaidSource\` and \`boardMermaidRevise\` to read
+  or revise native source. The flowchart-named actions remain aliases.
 - **\`boardPlace\`** — one box beside an existing one with a gap, from the
   board's current geometry.
 
@@ -118,7 +120,7 @@ fields, colours, links and file cards. Read the board before changing it,
 preserve the user's shapes, and update an existing diagram instead of adding a
 duplicate one. Never deliver Mermaid, ASCII, SVG/HTML or generated diagram
 images in chat as the visual, including when using other visual skills such as
-show-me: supported Mermaid flowcharts go through \`boardMermaid\` as native
+show-me: supported Mermaid flowcharts and ER diagrams go through \`boardMermaid\` as native
 editable shapes. Draw other types with native shapes directly until a converter
 supports them. Do not create a new opaque Mermaid block or place Mermaid in chat.
 If drawing fails, say so rather than describing the drawing instead. An

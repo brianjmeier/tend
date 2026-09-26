@@ -7,6 +7,7 @@ import { boardDrawingBounds } from "../../../boards/src/board-fit";
 import { boardToSvg } from "../../../boards/src/board-svg";
 import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry";
 import { boardActions } from "./board-actions";
+import { mermaidEr } from "./mermaid-er";
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"];
 
@@ -241,8 +242,66 @@ test("a flowchart goes native: the very shapes boardFlowchart draws, in one patc
 
 test("an unsupported Mermaid type refuses before any patch", async () => {
 	const { patches, mermaid } = mermaidFixture();
-	await expect(mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 400, y: 50 })).rejects.toThrow("No native sequenceDiagram converter yet. Supported today: flowchart and graph.");
+	await expect(mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 400, y: 50 })).rejects.toThrow("No native sequenceDiagram converter yet. Supported today: flowchart, graph and erDiagram.");
 	expect(patches).toHaveLength(0);
+});
+
+test("boardMermaid inserts ER entities and cardinality lines in one native patch", async () => {
+	const source = "erDiagram\nA ||--o{ B : owns\nB }o..|| C : uses";
+	const { patches, mermaid } = mermaidFixture();
+	const answer = await mermaid({ board: "sheet", source, namespace: "er", x: 400, y: 50 });
+	expect(answer).toMatchObject({ kept: "native", basedOnRevision: 7 });
+	expect(patches).toHaveLength(1);
+	expect(patches[0]!.ops.map(op => op.op)).toEqual(["add", "add", "add", "add", "add"]);
+	expect(patches[0]!.ops.flatMap(op => op.op === "add" && op.shape.kind === "line" ? [op.shape] : [])).toEqual([
+		expect.objectContaining({ kind: "line", text: "1 owns 0..*", labelBeside: true }),
+		expect.objectContaining({ kind: "line", text: "0..* uses 1", dash: true, labelBeside: true }),
+	]);
+	expect(patches[0]!.ops.some(op => op.op === "add" && op.shape.kind === "mermaid")).toBe(false);
+});
+
+test("unsupported ER syntax refuses before any native patch", async () => {
+  for (const source of ["erDiagram\nA ||--o{ B : owns\nsubgraph S", "erDiagram\nA ||--o{ B : owns\nclassDef red fill:#f00", "erDiagram\nA\nmindmap"]) {
+		const { patches, mermaid } = mermaidFixture();
+		await expect(mermaid({ board: "sheet", source, namespace: "er", x: 0, y: 0 })).rejects.toThrow();
+		expect(patches).toEqual([]);
+	}
+});
+
+test("mixed diagrams refuse atomically, while an erDiagram-shaped flowchart node remains legal", async () => {
+	for (const source of [
+		"flowchart TD\nA --> B\nerDiagram\nA ||--o{ B : owns",
+		"erDiagram\nA ||--o{ B : owns\nflowchart TD\nA --> B",
+		"flowchart TD\nA --> B\nsequenceDiagram",
+		"erDiagram\nA ||--o{ B : owns\nerDiagram\nB ||--|| C : has",
+	]) {
+		const { patches, mermaid } = mermaidFixture();
+		await expect(mermaid({ board: "sheet", source, namespace: "mixed", x: 0, y: 0 })).rejects.toThrow();
+		expect(patches).toEqual([]);
+	}
+	const { patches, mermaid } = mermaidFixture();
+	await mermaid({ board: "sheet", source: "flowchart TD\nerDiagram[Entity] --> B", namespace: "legal", x: 0, y: 0 });
+	expect(patches).toHaveLength(1);
+});
+
+test("generic Mermaid source and revision route by native ID, with flowchart names kept as aliases", async () => {
+	const source = "erDiagram\nA ||--o{ B : owns\nA {\nstring id PK\n}";
+	const native = mermaidEr(source, { destination: { context: "design", board: "sheet" }, board: { revision: 0, shapes: [] }, namespace: "er", origin: { x: 100, y: 100 } });
+	const shapes = native.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : []);
+	const { tend, ctx, patches } = fixture(shapes);
+	const input = { board: "sheet", namespace: "er" };
+	const read = await boardActions.boardMermaidSource.run(tend, input, ctx);
+	expect(read.type).toBe("erDiagram");
+	expect(read.basedOnRevision).toBe(7);
+	expect(read.source).toContain("A ||--o{ B : owns");
+	expect(await boardActions.boardFlowchartSource.run(tend, input, ctx)).toMatchObject({ source: read.source });
+	const same = await boardActions.boardMermaidRevise.run(tend, { ...input, source: read.source }, ctx);
+	expect(same).toMatchObject({ type: "erDiagram", unchanged: true });
+	expect(await boardActions.boardFlowchartRevise.run(tend, { ...input, source: read.source }, ctx)).toMatchObject({ unchanged: true });
+	expect(patches).toEqual([]);
+	const revised = await boardActions.boardMermaidRevise.run(tend, { ...input, source: read.source.replace("string id PK", "string key PK") }, ctx);
+	expect(revised).toMatchObject({ type: "erDiagram", summary: { changed: 1 } });
+	expect(patches[0]!.ops).toMatchObject([{ op: "replace", shape: { id: "er:0:er:node:A", text: "A\nstring key PK" } }]);
 });
 
 test("the authored action schema refuses the former as: diagram escape hatch", () => {
@@ -265,7 +324,7 @@ test("unsupported flowchart constructs refuse by reason and leave the board unch
 		"flowchart XY\n A --> B",
 	]) {
 		const { patches, mermaid } = mermaidFixture();
-		await expect(mermaid({ board: "sheet", source, namespace: "kept", x: 0, y: 200 })).rejects.toThrow("Supported today: flowchart and graph.");
+		await expect(mermaid({ board: "sheet", source, namespace: "kept", x: 0, y: 200 })).rejects.toThrow("Supported today: flowchart, graph and erDiagram.");
 		expect(patches).toHaveLength(0);
 	}
 });

@@ -1,6 +1,6 @@
 /** Collision-free placement of free text, shared by committed and optimistic
  * board patches. Widen an implicit wrap before moving the author's anchor. */
-import { boardArrowRoute, isBoundedShape, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { boardArrowEnds, boardArrowRoute, isBoundedShape, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { boardLineDrawing } from "./board-line-ends"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, textShapeLines, wrapBoardText } from "./board-text"
 
@@ -264,6 +264,9 @@ type LabelScene = {
   /** Every arrow's painted segments, each with its arrow's id and its
    *  bounding box, built once per board rather than once per candidate. */
   shafts: readonly Shaft[]
+  /** Hand control legs as well as their smoothed paint: an opt-in label
+   *  beside a stroke stays clearly owned in both the model's score and eye. */
+  rawShafts: readonly Shaft[]
   /** The labels placed so far, by their arrow's id. */
   placed: Map<string, BoardBounds>
 }
@@ -290,11 +293,13 @@ const labelsMeet = (a: BoardBounds, b: BoardBounds): boolean =>
 const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene, onShaftOnly = false, ignoring?: ReadonlySet<string>): Placed | undefined => {
   const { lines, width, height } = labelSize(arrow)
   const boundsAt = (c: BoardPoint): BoardBounds => boundsOfLabel({ x: c.x, y: c.y, width, height })
-  const others = scene.shafts.filter((shaft) => shaft.id !== arrow.id)
+  const others = (arrow.labelBeside === true ? [...scene.shafts, ...scene.rawShafts] : scene.shafts)
+    .filter((shaft) => shaft.id !== arrow.id)
   /** How far a segment's bounding box lies from a rect: a floor on how far
    *  the segment itself does, so a far segment is passed over unmeasured. */
   const boxGap = (s: BoardBounds, r: BoardBounds) => Math.hypot(Math.max(0, s.x0 - r.x1, r.x0 - s.x1), Math.max(0, s.y0 - r.y1, r.y0 - s.y1))
   const own = segmentsOf(route)
+  const ownRaw = scene.rawShafts.filter((shaft) => shaft.id === arrow.id)
   const nearest = (p: BoardPoint, segments: readonly Segment[]) => Math.min(Infinity, ...segments.map(([a, b]) => segmentDistance(p, a, b)))
   const placed = [...scene.placed].flatMap(([id, bounds]) => (id === arrow.id || ignoring?.has(id) ? [] : [bounds]))
 
@@ -342,13 +347,26 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
     }
   }
   const onShaft = along.map(({ at: point }) => point)
+  const besideShaft = along.flatMap(({ at: point, direction }) => {
+    const normal = { x: -direction.y, y: direction.x }
+    const off = (Math.abs(normal.x) * width + Math.abs(normal.y) * height) / 2 + LABEL_BESIDE_PX
+    return [1, -1].map(sign => ({ x: point.x + normal.x * off * sign, y: point.y + normal.y * off * sign }))
+  })
+  const clearsOwnStroke = (c: BoardPoint): boolean => {
+    const bounds = boundsAt(c)
+    return own.every(([a, b]) => segmentToBounds(a, b, bounds) >= 1) &&
+      ownRaw.every(({ a, b }) => segmentToBounds(a, b, bounds) >= 1)
+  }
 
-  const at = (c: BoardPoint, leader: BoardArrowLabel["leader"]): Placed =>
-    ({ x: c.x, y: c.y, width, height, lines, leader, onShaft: leader === undefined })
-  for (const [strict, order] of [[true, [atSource, onShaft, besideSource]], [false, [atSource, besideSource, onShaft]]] as const) {
+  const at = (c: BoardPoint, leader: BoardArrowLabel["leader"], onShaft = leader === undefined): Placed =>
+    ({ x: c.x, y: c.y, width, height, lines, leader, onShaft })
+  const orders = arrow.labelBeside === true
+    ? [[true, [besideShaft]]] as const
+    : [[true, [atSource, onShaft, besideSource]], [false, [atSource, besideSource, onShaft]]] as const
+  for (const [strict, order] of orders) {
     for (const points of order) {
-      const point = points.find((candidate) => clear(candidate, strict))
-      if (point !== undefined) return at(point, undefined)
+      const point = points.find((candidate) => clear(candidate, strict) && (arrow.labelBeside !== true || clearsOwnStroke(candidate)))
+      if (point !== undefined) return at(point, undefined, arrow.labelBeside !== true)
     }
   }
   if (onShaftOnly) return undefined
@@ -367,9 +385,20 @@ const placeLabel = ({ arrow, route, leavesDiamond }: Placing, scene: LabelScene,
     const bounds = boundsAt(c)
     return { x: Math.max(bounds.x0, Math.min(bounds.x1, from.x)), y: Math.max(bounds.y0, Math.min(bounds.y1, from.y)) }
   }
-  for (const strict of [true, false]) {
-    const off = sideways.find(({ from, c }) => clear(c, strict) && !scene.boxes.some((box) => leaderEnters(from, leaderTo(from, c), box)))
+  for (const strict of arrow.labelBeside === true ? [true] : [true, false]) {
+    const off = sideways.find(({ from, c }) => clear(c, strict) && (arrow.labelBeside !== true || clearsOwnStroke(c)) && !scene.boxes.some((box) => leaderEnters(from, leaderTo(from, c), box)))
     if (off !== undefined) return { ...at(off.c, { from: off.from, to: leaderTo(off.from, off.c) }), onShaft: false }
+  }
+  if (arrow.labelBeside === true) {
+    // An opt-in label must never fall back onto its own stroke. In a board
+    // crowded on every side, put it just outside the finite drawing extent.
+    // This is a bounded, deterministic last resort with a visible leader.
+    const extents = [...scene.boxes.map(box => box.bounds), ...scene.shafts, ...scene.rawShafts, ...scene.placed.values()]
+    const x = Math.max(route[0]?.x ?? 0, ...extents.map(bounds => bounds.x1)) + width / 2 + LABEL_CLEAR_PX + 1
+    const y = Math.max(route[0]?.y ?? 0, ...extents.map(bounds => bounds.y1)) + height / 2 + LABEL_CLEAR_PX + 1
+    const c = { x, y }
+    const from = alongRoute(route, length / 2).at
+    return { ...at(c, { from, to: leaderTo(from, c) }), onShaft: false }
   }
   return { ...at(alongRoute(route, length / 2).at, undefined), onShaft: false }
 }
@@ -394,7 +423,14 @@ const placeLabels = (shapes: readonly BoardShape[]): { labels: Map<string, Place
   }
   const shafts = [...routes].flatMap(([id, route]) => segmentsOf(route).map(([a, b]): Shaft =>
     ({ id, a, b, x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) })))
-  const scene: LabelScene = { boxes, shafts, placed: new Map() }
+  const rawShafts = shapes.flatMap((shape): Shaft[] => {
+    if (shape.kind !== "arrow" || shape.points === undefined || shape.points.length === 0) return []
+    const ends = boardArrowEnds(shape, byId)
+    if (ends === undefined) return []
+    return segmentsOf([ends.from, ...shape.points, ends.to]).map(([a, b]) =>
+      ({ id: shape.id, a, b, x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) }))
+  })
+  const scene: LabelScene = { boxes, shafts, rawShafts, placed: new Map() }
   const labels = new Map<string, Placed>()
   const placing = new Map<string, Placing>()
   const waiting: string[] = []

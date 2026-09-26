@@ -8,7 +8,7 @@ controller — so nothing is copied beside a station any more. The source is
 
 ## The actions
 
-`boardActions` holds five ordinary station actions over `tend.board`. Spread
+`boardActions` holds seven ordinary station actions over `tend.board`. Spread
 them into a station's `actions` and its agents see them in their catalogue as
 `actions.<station>.boardPlace` and so on. A station that does not spread them
 offers none: Tend mounts nothing on its own, and its board guidance (one
@@ -29,11 +29,16 @@ export default defineStation({ /* id, title, machine… */ actions: { ...boardAc
   at an origin or against an anchor. Against an anchor its answer carries
   `side` too; ordinary `%%` comments are listed in `unsaid`. Styling and
   alternate strokes refuse before a write.
-- `boardMermaid` — supported flowcharts and graphs become the same editable
-  native shapes. Other diagram types and unsupported constructs refuse with a
-  reason; no new opaque Mermaid shape is inserted.
+- `boardMermaid` — supported flowcharts, graphs and ER diagrams become editable
+  native shapes. ER entities are boxes; cardinality relationships are bound
+  lines, dashed when non-identifying. Mixed types and unsupported constructs
+  refuse with a reason; no new opaque Mermaid shape is inserted.
+- `boardMermaidSource` / `boardMermaidRevise` — read a native Mermaid namespace
+  as canonical source and patch only semantic differences. They infer the type
+  from native shape IDs; hand moves, colours, links and routes survive edits.
 - `boardFlowchartSource` / `boardFlowchartRevise` — a flowchart read back as
-  source, and the whole source as it should now read patched as the difference.
+  source, and the whole source as it should now read patched as the difference;
+  these names remain aliases for existing callers.
 
 Each draws where `readDestination` allows: an agent on its own conversation's
 board, the person on a session of the station that they name. They draw on a
