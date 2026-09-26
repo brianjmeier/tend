@@ -20,6 +20,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	actionError: null,
 	waitingHours: 2,
 	parent: null,
+	stackedOn: null,
 	alsoAsked: [],
 	plate: "needsYou",
 	laterGroup: null,

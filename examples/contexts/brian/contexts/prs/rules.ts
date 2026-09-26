@@ -40,10 +40,13 @@ export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion,
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)
 export const isOpen              = rule("isOpen",              "draft",                 (pr) => !pr.gh.isDraft && !pr.gh.isMerged)
+/** A watched direct-stack draft whose parent merged has one fix to do before it becomes ready. */
+export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null))
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
+export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)
 export const isMerged            = rule("isMerged",            "still open",            (pr) => pr.gh.isMerged)
 export const doesOweFix          = rule("doesOweFix",          "nothing owed",          (pr, me) =>
-  pr.gh.hasConflicts || pr.gh.isCiFailing || pr.gh.hasChangesRequested || wasDequeued(pr) || threadsAwaitingAuthor(pr.gh, me).length > 0)
+  pr.gh.promoteFrom !== null || pr.gh.hasConflicts || pr.gh.isCiFailing || pr.gh.hasChangesRequested || wasDequeued(pr) || threadsAwaitingAuthor(pr.gh, me).length > 0)
 export const isNotAdr            = rule("isNotAdr",            "ADR gated",             (pr) => pr.memory.pressed || !pr.gh.isAdr)
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          (pr) => pr.gh.isCiGreen || pr.gh.isAdr)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))

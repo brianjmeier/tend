@@ -8,7 +8,7 @@ import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneO
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
+import { doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
 
 export type { Settings }
 
@@ -16,7 +16,7 @@ export type Io = LaneIo<Report> & {
   settings: Settings
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
-    head: (number: number) => Promise<{ head: Head; isDraft: boolean }>
+    head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
     autoMerge: (number: number, on: boolean) => Promise<void>
     setDraft?: (number: number, draft: boolean) => Promise<void>
@@ -120,7 +120,7 @@ const inTend: ReviewRoute = {
     if (current.isDraft) {
       if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
       await io.github.setDraft(pr.gh.number, false)
-      let after: { head: Head; isDraft: boolean }
+      let after: { head: Head; isDraft: boolean; baseRef: string }
       try { after = await io.github.head(pr.gh.number) }
       catch (error) {
         try { await io.github.setDraft(pr.gh.number, true) }
@@ -167,7 +167,7 @@ export const fixLane: Lane = {
   name: "fix",
   switch: "fixing",
   needsWorker: true,
-  rules: [...mine, ...unclaimed, doesOweFix, isNotFixedAtHead, isParentNotOwingFix, isNotGivenUp, isAllowed],
+  rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isNotFixedAtHead, isParentNotOwingFix, isNotGivenUp, isAllowed],
   work: (pr, io, handoff) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), handoff),
 }
 
@@ -184,7 +184,7 @@ export const selfReviewLane: Lane = {
   name: "self-review",
   switch: null,
   needsWorker: true,
-  rules: [isCaughtUp, isProviderUp, isMine, isDraft, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
+  rules: [isCaughtUp, isProviderUp, isMine, isDraft, isNotPromoting, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
   work: (pr, io) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings.me), fresh()),
 }
 

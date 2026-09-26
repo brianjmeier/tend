@@ -467,6 +467,16 @@ describe("the Pull requests page", () => {
 		]));
 	});
 
+	test("a draft separated from its live parent still names the stack on its row", () => {
+		const drawn = drawOf({ now: NOW, prs: [
+			mine(4200, { branch: "feature/base", base: "main", isApproved: true }),
+			mine(4201, { branch: "feature/child", base: "feature/base", isDraft: true }),
+		] });
+		const view = pageOf(drawn);
+		const draft = plateOf(view, "yourDrafts").querySelector('[data-pr="4201"]') as HTMLElement;
+		expect(within(draft).getByText("on #4200")).toBeDefined();
+	});
+
 	test("the Draft switch is optimistic: it flips on the press, and flips back with the refusal beside the row when GitHub says no", async () => {
 		let answer: () => void = () => {};
 		const held = new Promise<void>((resolve) => { answer = resolve; });

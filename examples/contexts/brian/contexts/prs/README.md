@@ -17,7 +17,7 @@ and `store` are the PR-shaped face of [`lib/lanes`](../../lib/lanes/README.md),
 the store the Backlog context shares: what is GitHub's stays here — the query,
 the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
-- **facts.ts** — GitHub's answer, reshaped. One GraphQL query (`PULLS_QUERY`)
+- **facts.ts** — GitHub's answer, reshaped. The open-PR GraphQL query (`PULLS_QUERY`)
   returns every open PR with what the rules need: CI, conflicts, the change
   requests split by head (`changesRequestedAtHeadBy` · `changesRequestedAtOlderHeadBy`,
   read off each reviewer's latest review and the commit it was made on;
@@ -26,7 +26,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   author and age, the merge queue's entry and its last drop, Brian's and the
   review bot's last reviewed heads (and how Brian's stood), whether Brian
   already nudged the bot at this head, and any agent's standing review claim
-  (below).
+  (below). A point read confirms a watched stack parent merged before its
+  child is promoted. If the label page is incomplete, ADR approval rules apply
+  conservatively so an unseen `adr` label cannot permit an ordinary push.
 - **memory.ts** — `Memory` (a session and a handled head per lane · question ·
   instruction · draft · `acted` per lane · actedAt · `landing` ·
   `refusal` · mutedAt · pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
@@ -35,8 +37,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   never a setting. `Report` is `pushed {head, summary, why}` · `ready
   {summary, why}` (a fix committed and held, not pushed) · `reviewed {…,
   land, why, simplification?}` (the last field is required for a self-review
-  and delivered to the author) · `question` · `nothing` · `failed`. `prs.json` is the whole
-  persisted state, version 4: a version 3 file's `ask` and `auto` switches
+  and delivered to the author) · `question` · `nothing` · `failed`. `prs.json`
+  holds lane memory, version 4; `prs.json.stacks.json` keeps second-position
+  draft stack watches across restarts. `prs.json.push-approvals.json` keeps a
+  person's ADR Push approval bound to the PR, held head, base and fixer session;
+  a worker's unapproved `pushed` report asks for manual review and cannot
+  undraft a promoted child. A version 3 file's `ask` and `auto` switches
   read as `on`, and its `watch` and `wants` are dropped with the features; a
   version 2 file's one session and head are folded in on load, its
   `nudgedAt` under the nudge lane (the store's `wokenWhicheverLane` handoff
@@ -103,7 +109,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   the same by hand, starting a fixer when no worker wrote the PR. Every landing and hold goes to the
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
   retrospective to read a week later.
-  - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix (a conflict, red
+  - **fix** (Fixing): caught up · mine · open, or a watched draft one position
+    behind a main-based parent that has merged and whose base is now main · unclaimed · owes a fix (a conflict, red
     CI, a change request at this head, a queue drop, a thread awaiting the author — a
     change request made at an older head owes nothing: the author pushed past it,
     and it waits for its reviewer) · not handled at
@@ -111,6 +118,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     there once more, until the fixer's next word at that head) · parent owes
     nothing · not given up at this head · pressed or switch on → a worker with
     `fixBrief`, in the PR's existing session when there is one.
+    An ADR fix is a local proposal: the worker commits without pushing,
+    files `ready`, and the desk asks Brian to inspect the diff before Push.
+    Agent Fix requests cannot instruct an ADR worker or release a held fix;
+    only the person can authorize Push, and the report must match GitHub.
+    A promoted draft is rebased onto main; only a pushed report triggers the
+    station's undraft. Other drafts stay outside Fixing.
   - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me (a
     review request, or the author's `@me re-review` since my last review),
     short of an approval or standing on my change request (GitHub's decision

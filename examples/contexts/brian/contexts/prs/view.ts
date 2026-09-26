@@ -28,6 +28,8 @@ export type Row = {
   actionError: string | null
   waitingHours: number
   parent: number | null
+  /** The GitHub base PR, even when the page separates rows on different plates. */
+  stackedOn: number | null
   alsoAsked: string[]
   plate: Plate; laterGroup: LaterGroup | null
   headline: string
@@ -294,6 +296,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
+    stackedOn: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
     plate: situation.plate, laterGroup, press: situation.press,
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,

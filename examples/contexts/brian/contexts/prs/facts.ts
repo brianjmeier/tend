@@ -13,7 +13,9 @@ export type GitHubFacts = {
   /** The base branch's tip as GitHub read it: the commit a rebase lands on. */
   baseHead: Head
   openedAt: number
-  isDraft: boolean; isMerged: boolean; isAdr: boolean
+  isDraft: boolean; isMerged: boolean; isAdr: boolean; isCrossRepository: boolean
+  /** A previously watched direct stack moved to main after its parent merged. */
+  promoteFrom: number | null
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
   threads: Thread[]
   /** A change request stands at this head: one made at an older head is the reviewer's to lift, not the author's to fix. */
@@ -60,13 +62,13 @@ export const PULLS_QUERY = `
       pullRequests(states: OPEN, first: 25, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid isDraft mergeable reviewDecision
+          number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid isDraft isCrossRepository mergeable reviewDecision
           autoMergeRequest { enabledAt }
           mergeQueueEntry { position }
           queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
             nodes { __typename ... on RemovedFromMergeQueueEvent { createdAt reason } }
           }
-          labels(first: 20) { nodes { name } }
+          labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
           reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
@@ -86,12 +88,12 @@ export const PULLS_QUERY = `
 
 export type PullNode = {
   number: number; title: string; url: string; createdAt: string; author: { login: string }; headRefOid: string; headRefName: string; baseRefName: string; baseRefOid: string
-  isDraft: boolean; mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
+  isDraft: boolean; isCrossRepository: boolean; mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
   autoMergeRequest: { enabledAt: string } | null
   mergeQueueEntry: { position: number } | null
   queueEvents: { nodes: QueueEvent[] }
-  labels: { nodes: { name: string }[] }
+  labels: { pageInfo: { hasNextPage: boolean }; nodes: { name: string }[] }
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
   commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
   myReviews: { nodes: { commit: { oid: string } | null; submittedAt: string | null }[] }
@@ -122,8 +124,11 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRefOid,
     openedAt: Date.parse(node.createdAt),
-    isDraft: node.isDraft, isMerged: false,
-    isAdr: node.labels.nodes.some((label) => label.name === "adr"),
+    isDraft: node.isDraft, isMerged: false, isCrossRepository: node.isCrossRepository,
+    // An incomplete label page might hide `adr`; hold conservatively until a
+    // complete read can prove the PR has no approval gate.
+    isAdr: node.labels.pageInfo.hasNextPage || node.labels.nodes.some((label) => label.name === "adr"),
+    promoteFrom: null,
     hasConflicts: node.mergeable === "CONFLICTING",
     isCiFailing: rollup === "FAILURE" || rollup === "ERROR",
     isCiGreen: rollup === "SUCCESS",
@@ -219,7 +224,7 @@ const dequeuedReasonOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry"
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

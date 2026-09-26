@@ -27,7 +27,9 @@ export type Pull = {
 	baseHead?: string;
 	isDraft?: boolean;
 	isAdr?: boolean;
+	isCrossRepository?: boolean;
 	isMerged?: boolean;
+	isClosed?: boolean;
 	ci?: "green" | "failing" | "running" | "unknown";
 	failingChecks?: string[];
 	hasConflicts?: boolean;
@@ -157,6 +159,7 @@ export type Seen = {
 	then: string[];
 	gates: { ci: Tone; review: Tone; rebase: Tone; land: Tone } | null;
 	landsAfter: number | null;
+	stackedOn: number | null;
 	alsoAsked: string[];
 	isMuted: boolean;
 	/** The worker's reason for landing or holding at this head, as the row says it; null before any. */

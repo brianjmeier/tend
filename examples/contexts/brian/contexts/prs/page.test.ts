@@ -121,6 +121,44 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(seenPr(stacked, 11)).toMatchObject({ plate: "needsYou", landsAfter: 10 });
 	});
 
+	test("a child stays stacked when its author differs from the author of its base PR", () => {
+		const stacked = world(
+			{ number: 10, author: "reviewer-beta", branch: "feature/base", base: "main" },
+			{ number: 11, author: ME, branch: "feature/child", base: "feature/base" },
+		);
+		expect(seenPr(stacked, 11).landsAfter).toBe(10);
+		expect(stacks(stacked).yours).toEqual([{ root: 10, under: [11] }]);
+	});
+
+	test("a PR based on main stays a root even while an unrelated PR has main as its head branch", () => {
+		const prs = world(
+			{ number: 10, author: "alice", branch: "main", base: "release" },
+			{ number: 11, author: "bob", branch: "feature/ordinary", base: "main" },
+		);
+		expect(seenPr(prs, 11).stackedOn).toBeNull();
+		expect(seenPr(prs, 11).landsAfter).toBeNull();
+	});
+
+	test("cross-author base cycles detach the highest PR number, regardless of feed order", () => {
+		const pair = [
+			{ number: 10, author: "alice", branch: "feature/a", base: "feature/b" },
+			{ number: 11, author: "bob", branch: "feature/b", base: "feature/a" },
+		];
+		for (const prs of [pair, [...pair].reverse()]) {
+			const cyclic = world(...prs);
+			expect(seenPr(cyclic, 11).stackedOn).toBeNull();
+			expect(seenPr(cyclic, 10).stackedOn).toBe(11);
+		}
+		const three = world(
+			{ number: 10, author: "alice", branch: "feature/a", base: "feature/c" },
+			{ number: 11, author: "bob", branch: "feature/b", base: "feature/a" },
+			{ number: 12, author: "carol", branch: "feature/c", base: "feature/b" },
+		);
+		expect(seenPr(three, 12).stackedOn).toBeNull();
+		expect(seenPr(three, 10).stackedOn).toBe(12);
+		expect(seenPr(three, 11).stackedOn).toBe(10);
+	});
+
 	test("Needs you reads by wait, longest first", () => {
 		const waits = world(
 			{ number: 1, requestedReviewers: [ME], waitingHours: 9 },
@@ -441,7 +479,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(stacks(stacked).yourDrafts).toEqual([{ root: 3431, under: [] }]);
 		expect(seenPr(stacked, 3394).plate).not.toBe("yourDrafts");
 		expect(stacks(stacked)[seenPr(stacked, 3394).plate]).toEqual([{ root: 3394, under: [] }]);
-		expect(seenPr(stacked, 3431)).toMatchObject({ next: "Rebase · conflict with #3394", landsAfter: null });
+		expect(seenPr(stacked, 3431)).toMatchObject({ next: "Rebase · conflict with #3394", landsAfter: null, stackedOn: 3394 });
 	});
 
 	test("a muted PR under a live parent stands alone on Muted; under a muted parent it nests there", () => {

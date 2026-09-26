@@ -39,6 +39,17 @@ const row = (tend: Tend, number: number) => {
 	return seen;
 };
 
+test("reciprocal cross-author bases leave one root and let the review tick finish", async () => {
+	const tend = await standing({ switches: { reviewing: "on" }, prs: [
+		{ number: 10, author: "alice", branch: "feature/a", base: "feature/b", requestedReviewers: [ME] },
+		{ number: 11, author: "bob", branch: "feature/b", base: "feature/a", requestedReviewers: [ME] },
+	] });
+	await tend.tick();
+	expect(row(tend, 11).stackedOn).toBeNull();
+	expect(row(tend, 10).stackedOn).toBe(11);
+	expect(started(tend).map((event) => event.pr)).toEqual([11, 10]);
+});
+
 describe("while GitHub refuses", () => {
 	test("a worker archived in the meantime is not woken: the lane delegates afresh, and the rest is on the page", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075, { reviewBot: "reviewedHead" })] });
@@ -438,6 +449,249 @@ describe("a report the context could not read", () => {
 });
 
 describe("Fixing on", () => {
+	test("an ADR fix is proposed locally for inspection and waits for Push", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(started(tend)[0]!.goal).toContain("This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft");
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "ready", why: "the migration changes storage" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 1)).toMatchObject({ plate: "needsYou", press: "Push", headline: "Fix ready · held: the migration changes storage" });
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+	});
+
+	test("an ADR worker's unapproved pushed report is held for manual review, including on a promoted draft", async () => {
+		const ordinary = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
+		await ordinary.tick();
+		await ordinary.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: PUSHED });
+		ordinary.github(1, { head: PUSHED });
+		ordinary.worker("sess-1", "resting");
+		await ordinary.tick();
+		expect(row(ordinary, 1)).toMatchObject({ plate: "needsYou", press: "Answer" });
+		expect(row(ordinary, 1).headline).toContain("push without your Push approval");
+
+		const stacked = await standing({ switches: { fixing: "on" }, prs: [
+			mine(2, { branch: "feature/base", base: "main" }),
+			mine(3, { branch: "feature/child", base: "feature/base", isDraft: true, isAdr: true }),
+		] });
+		stacked.github(2, { isMerged: true });
+		stacked.github(3, { base: "main" });
+		await stacked.tick();
+		await stacked.reports.fix("sess-1", { pr: 3, verdict: "fixed", pushed: PUSHED });
+		stacked.github(3, { head: PUSHED });
+		stacked.worker("sess-1", "resting");
+		await stacked.tick();
+		expect(row(stacked, 3).headline).toContain("push without your Push approval");
+		expect(stacked.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+	});
+
+	test("ADR Push approval checks the held head and an approved report still must match GitHub", async () => {
+		const stale = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
+		await stale.tick();
+		await stale.reports.fix("sess-1", { pr: 1, verdict: "ready", why: "inspect the migration" });
+		stale.worker("sess-1", "resting");
+		await stale.tick();
+		stale.github(1, { head: PUSHED });
+		await expect(stale.press.push(1)).rejects.toThrow("moved since the ADR fix was held");
+		expect(spoken(stale)).toEqual([]);
+
+		const approved = await standing({ switches: { fixing: "on" }, prs: [red(2, { isAdr: true })] });
+		await approved.tick();
+		await approved.reports.fix("sess-1", { pr: 2, verdict: "ready", why: "inspect the migration" });
+		approved.worker("sess-1", "resting");
+		await approved.tick();
+		await approved.press.push(2);
+		await approved.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		approved.worker("sess-1", "resting");
+		await approved.tick();
+		expect(row(approved, 2).headline).toContain("does not match GitHub's current head and base");
+	});
+
+	test("an agent cannot use Fix words to release an ADR hold; the person's Push still reaches its fixer", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "ready", why: "needs an ADR decision" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		const before = spoken(tend).length;
+		expect(() => tend.press.fix(1, "Push it.", "agent")).toThrow("ADR fix is held for a person");
+		expect(() => tend.press.fix(1, undefined, "agent")).toThrow("ADR fix is held for a person");
+		await expect(tend.press.push(1, "agent")).rejects.toThrow("Only a person can approve pushing");
+		expect(spoken(tend)).toHaveLength(before);
+		await tend.press.push(1);
+		expect(spoken(tend).at(-1)).toMatchObject({ session: "sess-1", words: "Push it." });
+		const ordinary = await standing({ prs: [red(2)] });
+		await ordinary.press.fix(2, "Please inspect the CI failure.", "agent");
+		await ordinary.tick();
+		expect(started(ordinary).map((event) => event.pr)).toEqual([2]);
+	});
+
+	test("an agent may request an ADR proposal but cannot seed release words before its fixer starts", async () => {
+		const tend = await standing({ prs: [red(3, { isAdr: true })] });
+		expect(() => tend.press.fix(3, "Push it.", "agent")).toThrow("Only a person may instruct an ADR fixer");
+		await tend.press.fix(3, undefined, "agent");
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([3]);
+		expect(started(tend)[0]!.goal).toContain("do not push or undraft");
+	});
+
+	test("ordinary drafts stay out, but a direct stacked draft retargeted by GitHub after its main-based parent merged is rebased and undrafted after a push", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+			red(3, { isDraft: true }),
+		] });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+		expect(started(tend)[0]!.goal).toContain("PR #1 merged and this draft now points to main.");
+		expect(started(tend)[0]!.goal).toContain("rebase onto FETCH_HEAD");
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+	});
+
+	test("a promoted draft stays draft when the pushed report is for an older head or an old base", async () => {
+		for (const change of [{ head: "f".repeat(40) }, { base: "feature/other" }]) {
+			const tend = await standing({ switches: { fixing: "on" }, prs: [
+				mine(1, { branch: "feature/base", base: "main" }),
+				mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+			] });
+			tend.github(1, { isMerged: true });
+			tend.github(2, { base: "main" });
+			await tend.tick();
+			await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+			tend.github(2, { head: PUSHED, ...change });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+		}
+	});
+
+	test("a promoted draft is restored if its head moves while GitHub marks it ready", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+		] });
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.duringUndraft(() => tend.github(2, { head: "f".repeat(40) }));
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([
+			{ kind: "setDraft", pr: 2, draft: false },
+			{ kind: "setDraft", pr: 2, draft: true },
+		]);
+	});
+
+	test("an uncertain undraft response restores a promoted draft if its head moved", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+		] });
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.duringUndraft(() => tend.github(2, { head: "f".repeat(40) }));
+		tend.githubRefusesUndraftAfterEffectOnce("connection lost after GitHub accepted ready");
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([
+			{ kind: "setDraft", pr: 2, draft: false },
+			{ kind: "setDraft", pr: 2, draft: true },
+		]);
+	});
+
+	test("an uncertain undraft response is accepted only when GitHub still shows the pushed head ready on main", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+		] });
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.githubRefusesUndraftAfterEffectOnce("connection lost after GitHub accepted ready");
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
+		expect(row(tend, 2).plate).toBe("landed");
+	});
+
+	test("a manual retarget and a draft whose merged parent was itself stacked do not enter Fixing on", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/manual", base: "feature/base", isDraft: true }),
+			mine(3, { branch: "feature/deeper", base: "feature/base" }),
+			mine(4, { branch: "feature/child", base: "feature/deeper", isDraft: true }),
+		] });
+		await tend.tick();
+		tend.github(2, { base: "main" });
+		tend.github(3, { isMerged: true });
+		tend.github(4, { base: "main" });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("the second-position draft stays watched across a daemon restart before its parent merges", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+		] });
+		await tend.reboot();
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+	});
+
+	test("an ADR draft promoted from a stack waits on its held rebase until Brian approves Push", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true, isAdr: true }),
+		] });
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "ready", why: "ADR needs a diff check" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 2)).toMatchObject({ plate: "needsYou", press: "Push", headline: "Fix ready · held: ADR needs a diff check" });
+		expect(started(tend)).toHaveLength(1);
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+		await tend.press.push(2);
+		await tend.reboot();
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
+	});
+
+	test("closing the watched parent without merging cannot promote its draft", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+		] });
+		tend.github(1, { isClosed: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
 	test("every PR of his that owes a fix gets a worker, no press needed; one that owes nothing does not", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1), mine(2), red(3, { hasConflicts: true })] });
 		await tend.tick();

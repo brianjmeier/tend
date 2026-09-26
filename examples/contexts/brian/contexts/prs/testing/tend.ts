@@ -24,7 +24,7 @@ const iso = (ms: number) => new Date(ms).toISOString()
 const ROLLUP = { green: "SUCCESS", failing: "FAILURE", running: "PENDING" } as const
 
 /** GitHub's answer for one pull request, as the query shapes it. */
-const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
+export const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
   const dev = world.me ?? DEV
   const bot = world.reviewBot ?? "coderabbitai"
   const author = loginOf(pull.author ?? "reviewer-alpha", dev)
@@ -44,12 +44,13 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     baseRefName: pull.base ?? "main",
     baseRefOid: pull.baseHead ?? BASE_HEAD,
     isDraft: pull.isDraft ?? false,
+    isCrossRepository: pull.isCrossRepository ?? false,
     mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
     reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || (pull.changesRequestedAtOlderHeadBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
     autoMergeRequest: pull.isAutoMergeOn ? { enabledAt: iso(now) } : null,
     mergeQueueEntry: pull.isQueued ? { position: pull.queuePosition ?? 1 } : null,
     queueEvents: { nodes: pull.dequeuedReason === undefined ? [] : [{ __typename: "RemovedFromMergeQueueEvent", createdAt: iso(committedAt + MINUTE_MS), reason: pull.dequeuedReason }] },
-    labels: { nodes: pull.isAdr ? [{ name: "adr" }] : [] },
+    labels: { pageInfo: { hasNextPage: false }, nodes: pull.isAdr ? [{ name: "adr" }] : [] },
     reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
     commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
     myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }] },
@@ -149,6 +150,7 @@ export const tendOf = async (world: World) => {
   let commentRefusal: string | null = null
   let headRefusal: string | null = null
   let restoreRefusal: string | null = null
+  let undraftRefusalAfterEffect: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
   const lost = new Set<string>()
@@ -194,12 +196,16 @@ export const tendOf = async (world: World) => {
       write: async (path, text) => { files.set(path, text) },
     },
     github: {
-      graphql: async () => {
+      graphql: async (_query, variables) => {
         if (refusingUntil > nowMs) throw new GitHubRateLimited(refusingUntil)
+        if (typeof variables.number === "number") {
+          const candidate = pulls.get(variables.number)
+          return { repository: { pullRequest: candidate === undefined ? null : { merged: candidate.isMerged ?? false, baseRefName: candidate.base ?? "main", headRefName: candidate.branch ?? `${loginOf(candidate.author ?? "reviewer-alpha", dev)}/the-${candidate.number}`, isCrossRepository: candidate.isCrossRepository ?? false } } }
+        }
         const meanwhile = whileAnswering
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
-        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => {
+        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed).map((candidate) => {
           const node = nodeOf(candidate, world, nowMs)
           const own = said.get(candidate.number) ?? []
           if (own.length === 0) return node
@@ -213,7 +219,7 @@ export const tendOf = async (world: World) => {
           headRefusal = null
           throw new Error(reason)
         }
-        return { head: pull(number).head ?? headOf(number), isDraft: pull(number).isDraft ?? false }
+        return { head: pull(number).head ?? headOf(number), isDraft: pull(number).isDraft ?? false, baseRef: pull(number).base ?? "main" }
       },
       autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
       setDraft: async (number, draft) => {
@@ -228,6 +234,11 @@ export const tendOf = async (world: World) => {
           const change = duringUndraft
           duringUndraft = null
           change()
+        }
+        if (!draft && undraftRefusalAfterEffect !== null) {
+          const reason = undraftRefusalAfterEffect
+          undraftRefusalAfterEffect = null
+          throw new Error(reason)
         }
       },
       comment: async (number, body) => {
@@ -286,7 +297,7 @@ export const tendOf = async (world: World) => {
     } },
   }
 
-  const store = makeStore(io)
+  let store = makeStore(io)
   await store.load()
   await store.refresh()
 
@@ -319,6 +330,8 @@ export const tendOf = async (world: World) => {
     whileDaemonStarts: (meanwhile: () => Promise<void>) => { whileStarting = meanwhile },
     /** Brian's Refresh: read GitHub again now, as the context's `refresh` action does. */
     refresh: async () => { store.quicken(); await store.tick() },
+    /** A daemon restart keeps the persisted stack watch and PR memory. */
+    reboot: async () => { store = makeStore(io); await store.load(); await store.refresh() },
     /** GitHub refuses every read for this long: the budget is spent. */
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
@@ -327,6 +340,7 @@ export const tendOf = async (world: World) => {
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
+    githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
     /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
@@ -343,7 +357,7 @@ export const tendOf = async (world: World) => {
     },
     press: {
       review: (pr: number, words?: string) => store.actions.review(pr, words ?? null),
-      fix: (pr: number, words?: string) => store.actions.fix(pr, words ?? null),
+      fix: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.fix(pr, words ?? null, caller),
       stop: (pr: number) => store.actions.stop(pr),
       post: (pr: number) => store.actions.post(pr),
       discard: (pr: number) => store.actions.discard(pr),
@@ -352,7 +366,7 @@ export const tendOf = async (world: World) => {
       answer: (pr: number, words: string) => store.actions.answer(pr, words),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
-      push: (pr: number) => store.actions.push(pr),
+      push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },

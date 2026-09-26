@@ -1,7 +1,9 @@
 // io.ts — Io from Tend's seams: `gh` under the shared budget, the worker delegation, the sessions API, the mailbox and the ledger. Every activation brings a fresh `ctx`, so the Io reads the latest through `current`, never the one it was built with. Imports lanes, view, mailbox, store.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 import type { StationProps, Tend } from "tend";
 
@@ -31,6 +33,32 @@ export const githubRunnerOf = (tend: PrsTend): ManagedCommandRunner => {
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
 
+/** Both PR state files replace complete private snapshots; an interrupted write leaves the old one readable. */
+export const writePrsFile = async (path: string, text: string): Promise<void> => {
+	const dir = dirname(path);
+	await mkdir(dir, { recursive: true });
+	const staged = join(dir, `.${basename(path)}.${randomUUID()}.tmp`);
+	let handle: Awaited<ReturnType<typeof open>> | null = null;
+	let published = false;
+	try {
+		handle = await open(staged, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
+		await handle.writeFile(text, "utf8");
+		await handle.sync();
+		await handle.close();
+		handle = null;
+		await rename(staged, path);
+		published = true;
+		const directory = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
+		try { await directory.sync(); } finally { await directory.close(); }
+	} finally {
+		if (handle !== null) await handle.close();
+		if (!published) {
+			try { await unlink(staged); }
+			catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+		}
+	}
+};
+
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
 	const gh = (tend: PrsTend, args: string[]) => {
@@ -43,10 +71,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			read: async (path) => {
 				try { return await readFile(path, "utf8"); } catch { return null; }
 			},
-			write: async (path, text) => {
-				await mkdir(dirname(path), { recursive: true });
-				await writeFile(path, text);
-			},
+			write: writePrsFile,
 		},
 		github: {
 			graphql: async (query, variables) => {
@@ -60,9 +85,9 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				}
 			},
 			head: async (number) => {
-				const result = JSON.parse(await gh(current().tend, ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft"])) as { headRefOid?: unknown; isDraft?: unknown };
-				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean") throw new Error(`Pull request #${number} returned no current head or draft status.`);
-				return { head: result.headRefOid, isDraft: result.isDraft };
+				const result = JSON.parse(await gh(current().tend, ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft,baseRefName"])) as { headRefOid?: unknown; isDraft?: unknown; baseRefName?: unknown };
+				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
+				return { head: result.headRefOid, isDraft: result.isDraft, baseRef: result.baseRefName };
 			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");

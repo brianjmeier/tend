@@ -84,9 +84,9 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
 
 	/** A press from the page: the store acts on the input, then the page is drawn again. */
-	const pressing = <I,>(act: (standing: Store, input: I) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
+	const pressing = <I,>(act: (standing: Store, input: I, caller: ActionProps["caller"]) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
 		const standing = await storeOf(tend as PrsTend, ctx);
-		await act(standing, input);
+		await act(standing, input, ctx.caller);
 		await tend.draw(drawOf(standing));
 	};
 
@@ -140,7 +140,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
 				input: wordsInput, access: "all",
-				run: pressing((standing, input: InferActionInput<typeof wordsInput>) => standing.actions.fix(input.pr, input.instruction ?? null)),
+				run: pressing((standing, input: InferActionInput<typeof wordsInput>, caller) => standing.actions.fix(input.pr, input.instruction ?? null, caller.kind)),
 			},
 			review: {
 				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
@@ -175,7 +175,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			push: {
 				description: "Push the fix the worker holds: it is told to push, and files pushed.",
 				input: prInput, access: "user",
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.push(input.pr)),
+				run: pressing((standing, input: InferActionInput<typeof prInput>, caller) => standing.actions.push(input.pr, caller.kind)),
 			},
 			post: {
 				description: "Post the drafted review at the head it reviewed.",

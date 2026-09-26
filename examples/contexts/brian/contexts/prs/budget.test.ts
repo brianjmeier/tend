@@ -40,7 +40,7 @@ describe("a store reading a budgeted GitHub", () => {
       settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, statePath: "unused" },
       now: () => nowMs,
       file: { read: async () => null, write: async () => {} },
-      github: { graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false }), post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
+      github: { graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
       roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
       workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, stop: async () => {}, retire: async () => {} },
     }
