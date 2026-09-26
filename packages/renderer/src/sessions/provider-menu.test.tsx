@@ -383,34 +383,45 @@ test("a refused choice stays visible and keeps the dropdown open", async () => {
   expect(view.getByRole("menu", { name: "Provider" })).toBeDefined()
 })
 
-test("a busy conversation blocks the chooser in the open: focusable, its reason visible and named, and a press opens nothing", () => {
+test("a busy conversation disables the chooser without adding a visible message", () => {
   const view = render(
-    <ProviderMenu face={PI} controller={controllerFor({ programs: async () => peers })} sessionId="sess-1" active busy busyReason="Answer the pending request first" />,
+    <ProviderMenu face={PI} controller={controllerFor({ programs: async () => peers })} sessionId="sess-1" active busy busyReason="Answer request first" />,
   )
   const trigger = view.getByRole("button", { name: /Provider/ }) as HTMLButtonElement
-  expect(trigger.disabled).toBe(false)
-  expect(trigger.getAttribute("aria-disabled")).toBe("true")
-  const reason = view.getByText("Answer the pending request first")
+  expect(trigger.disabled).toBe(true)
+  const reason = view.getByText("Answer request first")
   expect(trigger.getAttribute("aria-describedby")).toBe(reason.id)
-  trigger.focus()
-  expect(document.activeElement).toBe(trigger)
+  expect(reason.classList.contains("sr-only")).toBe(true)
   fireEvent.click(trigger)
   expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
   expect(trigger.getAttribute("aria-expanded")).toBe("false")
 })
 
-test("a busy conversation with no reason given says the turn must settle; an idle one shows no reason and opens", async () => {
+test("an active turn disables the chooser without visible copy; it opens when idle", async () => {
   const view = render(
     <ProviderMenu face={PI} controller={controllerFor({ programs: async () => peers })} sessionId="sess-1" active busy />,
   )
-  expect(view.getByText("Switch after this turn settles")).toBeDefined()
+  const disabled = view.getByRole("button", { name: /Provider/ }) as HTMLButtonElement
+  expect(disabled.disabled).toBe(true)
+  expect(view.getByText("Available when idle").classList.contains("sr-only")).toBe(true)
   view.rerender(<ProviderMenu face={PI} controller={controllerFor({ programs: async () => peers })} sessionId="sess-1" active busy={false} />)
-  const trigger = view.getByRole("button", { name: /Provider/ })
-  expect(view.queryByText("Switch after this turn settles")).toBeNull()
+  const trigger = view.getByRole("button", { name: /Provider/ }) as HTMLButtonElement
+  expect(trigger.disabled).toBe(false)
+  expect(view.queryByText("Available when idle")).toBeNull()
   expect(trigger.getAttribute("aria-disabled")).toBeNull()
   expect(trigger.getAttribute("aria-describedby")).toBeNull()
   fireEvent.click(trigger)
   expect(await view.findByRole("menu", { name: "Provider" })).toBeDefined()
+})
+
+test("a running turn closes an already open provider menu", async () => {
+  const controller = controllerFor({ programs: async () => peers })
+  const view = render(<ProviderMenu face={PI} controller={controller} sessionId="sess-1" active busy={false} />)
+  fireEvent.click(view.getByRole("button", { name: /Provider/ }))
+  expect(await view.findByRole("menu", { name: "Provider" })).toBeDefined()
+  view.rerender(<ProviderMenu face={PI} controller={controller} sessionId="sess-1" active busy />)
+  expect((view.getByRole("button", { name: /Provider/ }) as HTMLButtonElement).disabled).toBe(true)
+  expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
 })
 
 test("an accepted switch names the chosen provider at once, without reopening", async () => {

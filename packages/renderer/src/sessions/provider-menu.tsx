@@ -17,15 +17,14 @@
  * refusal keeps the prior name and shows its reason. Submissions are
  * disabled while one configure is in flight.
  *
- * While a turn runs or a request waits, the trigger itself is blocked:
- * `aria-disabled`, still focusable, a press opens nothing, and the reason
- * prints beside it as visible text it names by `aria-describedby`.
+ * While a turn runs or a request waits, the trigger is disabled and its
+ * menu closes. A short screen-reader description gives the reason without
+ * adding a sentence to the composer's narrow control line.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { ConversationProgram } from "../../../tend/src/index"
 import {
-  cx,
   faceOfRow,
   ProgramMenu,
   ProgramTrigger,
@@ -41,7 +40,7 @@ export function ProviderMenu({
   active,
   face,
   busy,
-  busyReason = "Switch after this turn settles",
+  busyReason = "Available when idle",
   resting = false,
 }: {
   readonly controller: ChatController
@@ -52,8 +51,8 @@ export function ProviderMenu({
   readonly face: ProgramIdentity
   /** A running turn or a pending request refuses switching. */
   readonly busy: boolean
-  /** Why the chooser is blocked while `busy`: visible text beside the
-   *  trigger, which names it by `aria-describedby`. */
+  /** Why the chooser is disabled while `busy`, announced by its hidden
+   *  description. */
   readonly busyReason?: string
   /** The conversation rests (no child stands): a switch wakes it on the
    *  program chosen, and the open menu says so (C1, A1). */
@@ -80,9 +79,13 @@ export function ProviderMenu({
     (signal: AbortSignal) => controller.programs(signal),
     [controller],
   )
-  const availability = useProgramAvailability({ open, active, key: sessionId, load })
+  const shownOpen = open && !busy
+  useEffect(() => {
+    if (busy) setOpen(false)
+  }, [busy])
+  const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load })
   useDismiss(
-    open,
+    shownOpen,
     (target) => target instanceof Node && (container.current?.contains(target) ?? false),
     () => setOpen(false),
   )
@@ -121,24 +124,22 @@ export function ProviderMenu({
 
   const busyId = `provider-busy-${sessionId}`
 
-  /* The mark keeps its box on a crowded line (a long model name gives way,
-     never the mark); only while the busy reason prints beside it may the
-     control shrink, and then the reason is what truncates. */
   return (
-    <div ref={container} className={cx("relative flex items-center gap-1", busy ? "min-w-0" : "shrink-0")} data-provider-control="">
+    <div ref={container} className="relative flex shrink-0 items-center" data-provider-control="">
       <ProgramTrigger
         face={shown}
-        open={open}
+        open={shownOpen}
         blocked={busy}
+        disabled={busy}
         describedBy={busyId}
         onPress={() => setOpen((held) => !held)}
       />
       {busy ? (
-        <span id={busyId} className="min-w-0 truncate text-meta text-muted">
+        <span id={busyId} className="sr-only">
           {busyReason}
         </span>
       ) : null}
-      {open ? (
+      {shownOpen ? (
         <ProgramMenu rows={availability.rows} currentId={currentId} blocked={busy || submitting} onChoose={(row) => void choose(row)}>
           {resting ? (
             <p className="m-0 px-2 py-1.5 text-meta text-muted">Switching wakes this conversation on the program you choose.</p>

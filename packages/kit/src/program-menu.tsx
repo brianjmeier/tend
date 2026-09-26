@@ -163,8 +163,9 @@ export const PROVIDER_FIELD_LABEL = "Provider"
 /** The trigger: the program's mark and a chevron, in the same 24px box as
  *  the model and effort presses beside it on a composer — on the phone
  *  too. Its name (`Provider: <name>`) and tooltip carry the program's name;
- *  nothing else does. Blocked with `aria-disabled` while `blocked`, still
- *  focusable, a press opening nothing. As a phone form's `row` it is the
+ *  nothing else does. Callers can use a native disabled button for a temporary
+ *  unavailable control; otherwise a blocked picker stays focusable with
+ *  `aria-disabled`. As a phone form's `row` it is the
  *  whole 44px line — the field's word, the mark, a chevron — the target
  *  every other choice row of the form is (G6), never a chip beside a dead
  *  label. */
@@ -172,6 +173,7 @@ export function ProgramTrigger({
   face,
   open,
   blocked = false,
+  disabled = false,
   describedBy,
   onPress,
   row = false,
@@ -179,6 +181,8 @@ export function ProgramTrigger({
   readonly face: ProgramIdentity
   readonly open: boolean
   readonly blocked?: boolean
+  /** Use the native disabled state when the control should leave the tab order. */
+  readonly disabled?: boolean
   /** The id of the visible text saying why the trigger is blocked. */
   readonly describedBy?: string
   readonly onPress: () => void
@@ -191,18 +195,19 @@ export function ProgramTrigger({
       aria-haspopup="menu"
       aria-expanded={open}
       aria-label={`${PROVIDER_FIELD_LABEL}: ${name}`}
-      aria-disabled={blocked || undefined}
+      disabled={disabled}
+      aria-disabled={blocked && !disabled || undefined}
       aria-describedby={blocked ? describedBy : undefined}
       title={name}
       className={cx(
         row
-          ? "flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 text-left text-[15px] text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-          : "flex h-6 shrink-0 cursor-pointer items-center gap-[2px] rounded-chip border-0 bg-transparent px-[6px] text-meta text-muted hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+          ? "flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 text-left text-[15px] text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50"
+          : "flex h-6 shrink-0 cursor-pointer items-center gap-[2px] rounded-chip border-0 bg-transparent px-[6px] text-meta text-muted enabled:hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50",
         open && !row && "bg-selected",
         FOCUS_RING,
       )}
       onClick={() => {
-        if (blocked) return
+        if (blocked || disabled) return
         onPress()
       }}
     >

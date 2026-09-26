@@ -1170,7 +1170,7 @@ function Connected({
       active={surfaceActive}
       face={identityOf(glance)}
       busy={busy || model.pendingRequests.length > 0}
-      busyReason={model.pendingRequests.length > 0 ? "Answer the pending request first" : "Switch after this turn settles"}
+      busyReason={model.pendingRequests.length > 0 ? "Answer request first" : "Available when idle"}
       resting={!alive}
     />
   )

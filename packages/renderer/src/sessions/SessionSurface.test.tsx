@@ -1975,10 +1975,11 @@ test("the provider chooser refuses switching while an ask is pending", async () 
   const request = { requestId: "pending-provider", kind: "select", title: "Which provider?", ...opts(["A", "B"]) }
   const { view } = mount({ status: "idle", items: [], pendingRequests: [request] })
   await ready(view)
-  await waitFor(() => expect(view.getByRole("button", { name: "Provider: pi" }).getAttribute("aria-disabled")).toBe("true"))
+  await waitFor(() => expect((view.getByRole("button", { name: "Provider: pi" }) as HTMLButtonElement).disabled).toBe(true))
   const chooser = view.getByRole("button", { name: "Provider: pi" }) as HTMLButtonElement
-  expect(chooser.disabled).toBe(false)
-  expect(document.getElementById(chooser.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Answer the pending request first")
+  const reason = document.getElementById(chooser.getAttribute("aria-describedby") ?? "")
+  expect(reason?.textContent).toBe("Answer request first")
+  expect(reason?.classList.contains("sr-only")).toBe(true)
 })
 
 test("the provider chooser stays enabled without a pending ask", async () => {
