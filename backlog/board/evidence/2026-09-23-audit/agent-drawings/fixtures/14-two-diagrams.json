@@ -1,0 +1,89 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "two:0:node:a",
+   "kind": "rect",
+   "text": "read board",
+   "x": 0,
+   "y": 0,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "two:0:node:b",
+   "kind": "rect",
+   "text": "plan patch",
+   "x": 230,
+   "y": 0,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "two:0:node:c",
+   "kind": "rect",
+   "text": "send patch",
+   "x": 460,
+   "y": 0,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "two:0:edge:0",
+   "kind": "arrow",
+   "from": "two:0:node:a",
+   "to": "two:0:node:b",
+   "route": "auto"
+  },
+  {
+   "id": "two:0:edge:1",
+   "kind": "arrow",
+   "from": "two:0:node:b",
+   "to": "two:0:node:c",
+   "route": "auto"
+  },
+  {
+   "id": "two:1:node:x",
+   "kind": "diamond",
+   "text": "fits?",
+   "x": 740,
+   "y": 0,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "two:1:node:y",
+   "kind": "rect",
+   "text": "grow box",
+   "x": 740,
+   "y": 160,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "two:1:node:z",
+   "kind": "rect",
+   "text": "keep size",
+   "x": 970,
+   "y": 160,
+   "w": 160,
+   "h": 90
+  },
+  {
+   "id": "two:1:edge:0",
+   "kind": "arrow",
+   "from": "two:1:node:x",
+   "to": "two:1:node:y",
+   "route": "auto",
+   "text": "no"
+  },
+  {
+   "id": "two:1:edge:1",
+   "kind": "arrow",
+   "from": "two:1:node:x",
+   "to": "two:1:node:z",
+   "route": "auto",
+   "text": "yes"
+  }
+ ]
+}

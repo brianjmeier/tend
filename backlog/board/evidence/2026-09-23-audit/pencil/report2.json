@@ -1,0 +1,555 @@
+{
+  "ipad-portrait": {
+    "errors": [
+      "Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\nNotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\n    at onPointerDown (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/packages/renderer/src/boards/BoardCanvas.tsx:2267:42)\n    at executeDispatch (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:9141:5)\n    at runWithFiberInDEV (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:851:66)",
+      "Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\nNotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\n    at onPointerDown (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/packages/renderer/src/boards/BoardCanvas.tsx:2267:42)\n    at executeDispatch (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:9141:5)\n    at runWithFiberInDEV (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:851:66)",
+      "Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\nNotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\n    at onPointerDown (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/packages/renderer/src/boards/BoardCanvas.tsx:2267:42)\n    at executeDispatch (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:9141:5)\n    at runWithFiberInDEV (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:851:66)"
+    ],
+    "boardRect": {
+      "x": 0,
+      "y": 90,
+      "width": 676,
+      "height": 1276
+    },
+    "midStroke": {
+      "dash": "4px, 3px",
+      "width": "1.76px",
+      "stroke": "rgb(26, 26, 28)",
+      "points": 61
+    },
+    "afterStroke": {
+      "dash": "none",
+      "width": "1.61px",
+      "join": "round",
+      "cap": "round"
+    },
+    "flick": [
+      {
+        "id": "s-3jijuw",
+        "kind": "path",
+        "points": 8,
+        "width": null
+      }
+    ],
+    "eraser": {
+      "before": 14,
+      "afterSparse3": 14,
+      "afterDense40": 12,
+      "note": "same vertical line across the sine stroke; a sparse sweep only hit-tests its 3 samples"
+    },
+    "penMarquee": {
+      "selected": [
+        "gate",
+        "gate-line"
+      ]
+    },
+    "cost": {
+      "hover-only-240hz-2s (no React: dot moved by hand)": {
+        "cfg": {
+          "hz": 240,
+          "n": 480,
+          "buttons": 0
+        },
+        "wall": 2653,
+        "commits": 0,
+        "frames": 140,
+        "fps": 52.8,
+        "delta": {
+          "task": 411.3,
+          "script": 101.9,
+          "layout": 45,
+          "style": 41.6,
+          "layoutCount": 479,
+          "styleCount": 479,
+          "nodes": 0,
+          "jsHeap": 1497040
+        },
+        "perEvent": {
+          "task": 0.86,
+          "script": 0.21,
+          "layout": 0.09,
+          "style": 0.09
+        },
+        "stored": null
+      },
+      "pen-stroke-120hz-2s": {
+        "cfg": {
+          "hz": 120,
+          "n": 240,
+          "buttons": 1,
+          "y0": 0.2
+        },
+        "wall": 3080,
+        "commits": 239,
+        "frames": 147,
+        "fps": 47.7,
+        "delta": {
+          "task": 2800.9,
+          "script": 2478.3,
+          "layout": 43.8,
+          "style": 0.4,
+          "layoutCount": 242,
+          "styleCount": 3,
+          "nodes": -449,
+          "jsHeap": -8091492
+        },
+        "perEvent": {
+          "task": 11.67,
+          "script": 10.33,
+          "layout": 0.18,
+          "style": 0
+        },
+        "stored": {
+          "id": "s-2608ag",
+          "kind": "path",
+          "points": 240,
+          "width": "1.5"
+        }
+      },
+      "pen-stroke-240hz-2s": {
+        "cfg": {
+          "hz": 240,
+          "n": 480,
+          "buttons": 1,
+          "y0": 0.4
+        },
+        "wall": 5032,
+        "commits": 479,
+        "frames": 217,
+        "fps": 43.1,
+        "delta": {
+          "task": 4641.3,
+          "script": 3974.1,
+          "layout": 110.5,
+          "style": 0.2,
+          "layoutCount": 481,
+          "styleCount": 2,
+          "nodes": 2,
+          "jsHeap": 13694608
+        },
+        "perEvent": {
+          "task": 9.67,
+          "script": 8.28,
+          "layout": 0.23,
+          "style": 0
+        },
+        "stored": {
+          "id": "s-dlxred",
+          "kind": "path",
+          "points": 426,
+          "width": "1.5"
+        }
+      },
+      "pen-stroke-120hz-6s": {
+        "cfg": {
+          "hz": 120,
+          "n": 720,
+          "buttons": 1,
+          "y0": 0.6
+        },
+        "wall": 9721,
+        "commits": 719,
+        "frames": 478,
+        "fps": 49.2,
+        "delta": {
+          "task": 8685.4,
+          "script": 7355.4,
+          "layout": 144.5,
+          "style": 0.4,
+          "layoutCount": 721,
+          "styleCount": 2,
+          "nodes": 2,
+          "jsHeap": 4016320
+        },
+        "perEvent": {
+          "task": 12.06,
+          "script": 10.22,
+          "layout": 0.2,
+          "style": 0
+        },
+        "stored": {
+          "id": "s-lde1yw",
+          "kind": "path",
+          "points": 570,
+          "width": "1.5"
+        }
+      }
+    },
+    "zoomAfterPinch": "500",
+    "zoomedStroke": [
+      {
+        "id": "s-qvm56p",
+        "kind": "path",
+        "points": 40,
+        "width": "1.6"
+      }
+    ],
+    "storedShapes": [
+      {
+        "id": "intake",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "rank",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "deliver",
+        "kind": "ellipse",
+        "width": null
+      },
+      {
+        "id": "a1",
+        "kind": "arrow",
+        "points": 3,
+        "width": null
+      },
+      {
+        "id": "a2",
+        "kind": "arrow",
+        "points": 3,
+        "width": null
+      },
+      {
+        "id": "worker",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "a3",
+        "kind": "arrow",
+        "points": 3,
+        "width": null
+      },
+      {
+        "id": "note",
+        "kind": "text",
+        "width": null
+      },
+      {
+        "id": "gate",
+        "kind": "diamond",
+        "width": null
+      },
+      {
+        "id": "gate-line",
+        "kind": "line",
+        "width": null
+      },
+      {
+        "id": "scribble",
+        "kind": "path",
+        "points": 6,
+        "width": null
+      },
+      {
+        "id": "old",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "s-2608ag",
+        "kind": "path",
+        "points": 240,
+        "width": "1.5"
+      },
+      {
+        "id": "s-dlxred",
+        "kind": "path",
+        "points": 426,
+        "width": "1.5"
+      },
+      {
+        "id": "s-lde1yw",
+        "kind": "path",
+        "points": 570,
+        "width": "1.5"
+      },
+      {
+        "id": "s-qvm56p",
+        "kind": "path",
+        "points": 40,
+        "width": "1.6"
+      }
+    ]
+  },
+  "ipad-landscape": {
+    "errors": [
+      "Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\nNotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\n    at onPointerDown (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/packages/renderer/src/boards/BoardCanvas.tsx:2267:42)\n    at executeDispatch (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:9141:5)\n    at runWithFiberInDEV (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:851:66)",
+      "Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\nNotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\n    at onPointerDown (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/packages/renderer/src/boards/BoardCanvas.tsx:2267:42)\n    at executeDispatch (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:9141:5)\n    at runWithFiberInDEV (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:851:66)",
+      "Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\nNotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.\n    at onPointerDown (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/packages/renderer/src/boards/BoardCanvas.tsx:2267:42)\n    at executeDispatch (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:9141:5)\n    at runWithFiberInDEV (http://127.0.0.1:5181/@fs/home/user/wt-board-audit/node_modules/.vite/deps/react-dom_client.js?v=353fe65c:851:66)"
+    ],
+    "boardRect": {
+      "x": 248,
+      "y": 90,
+      "width": 675,
+      "height": 934
+    },
+    "midStroke": {
+      "dash": "4px, 3px",
+      "width": "1.76px",
+      "stroke": "rgb(26, 26, 28)",
+      "points": 61
+    },
+    "afterStroke": {
+      "dash": "none",
+      "width": "1.61px",
+      "join": "round",
+      "cap": "round"
+    },
+    "flick": [
+      {
+        "id": "s-ufpz3h",
+        "kind": "path",
+        "points": 8,
+        "width": null
+      }
+    ],
+    "eraser": {
+      "before": 14,
+      "afterSparse3": 14,
+      "afterDense40": 12,
+      "note": "same vertical line across the sine stroke; a sparse sweep only hit-tests its 3 samples"
+    },
+    "penMarquee": {
+      "selected": [
+        "worker",
+        "gate",
+        "gate-line"
+      ]
+    },
+    "cost": {
+      "hover-only-240hz-2s (no React: dot moved by hand)": {
+        "cfg": {
+          "hz": 240,
+          "n": 480,
+          "buttons": 0
+        },
+        "wall": 2519,
+        "commits": 0,
+        "frames": 148,
+        "fps": 58.7,
+        "delta": {
+          "task": 344.5,
+          "script": 118.3,
+          "layout": 44.9,
+          "style": 32.2,
+          "layoutCount": 479,
+          "styleCount": 631,
+          "nodes": 0,
+          "jsHeap": 1635700
+        },
+        "perEvent": {
+          "task": 0.72,
+          "script": 0.25,
+          "layout": 0.09,
+          "style": 0.07
+        },
+        "stored": null
+      },
+      "pen-stroke-120hz-2s": {
+        "cfg": {
+          "hz": 120,
+          "n": 240,
+          "buttons": 1,
+          "y0": 0.2
+        },
+        "wall": 3683,
+        "commits": 239,
+        "frames": 162,
+        "fps": 44,
+        "delta": {
+          "task": 3442.6,
+          "script": 2973.3,
+          "layout": 44.8,
+          "style": 7.1,
+          "layoutCount": 242,
+          "styleCount": 165,
+          "nodes": 4,
+          "jsHeap": 22621504
+        },
+        "perEvent": {
+          "task": 14.34,
+          "script": 12.39,
+          "layout": 0.19,
+          "style": 0.03
+        },
+        "stored": {
+          "id": "s-mxgnze",
+          "kind": "path",
+          "points": 240,
+          "width": "1.5"
+        }
+      },
+      "pen-stroke-240hz-2s": {
+        "cfg": {
+          "hz": 240,
+          "n": 480,
+          "buttons": 1,
+          "y0": 0.4
+        },
+        "wall": 3696,
+        "commits": 479,
+        "frames": 196,
+        "fps": 53,
+        "delta": {
+          "task": 3461.6,
+          "script": 2906.4,
+          "layout": 81.1,
+          "style": 12,
+          "layoutCount": 481,
+          "styleCount": 198,
+          "nodes": -444,
+          "jsHeap": -31347496
+        },
+        "perEvent": {
+          "task": 7.21,
+          "script": 6.06,
+          "layout": 0.17,
+          "style": 0.03
+        },
+        "stored": {
+          "id": "s-fk6u7b",
+          "kind": "path",
+          "points": 408,
+          "width": "1.5"
+        }
+      },
+      "pen-stroke-120hz-6s": {
+        "cfg": {
+          "hz": 120,
+          "n": 720,
+          "buttons": 1,
+          "y0": 0.6
+        },
+        "wall": 8936,
+        "commits": 719,
+        "frames": 443,
+        "fps": 49.6,
+        "delta": {
+          "task": 7393.4,
+          "script": 5955.9,
+          "layout": 148.8,
+          "style": 18.7,
+          "layoutCount": 721,
+          "styleCount": 448,
+          "nodes": 4,
+          "jsHeap": 14203592
+        },
+        "perEvent": {
+          "task": 10.27,
+          "script": 8.27,
+          "layout": 0.21,
+          "style": 0.03
+        },
+        "stored": {
+          "id": "s-0qf85c",
+          "kind": "path",
+          "points": 500,
+          "width": "1.5"
+        }
+      }
+    },
+    "zoomAfterPinch": "500",
+    "zoomedStroke": [
+      {
+        "id": "s-fsmk2p",
+        "kind": "path",
+        "points": 40,
+        "width": "1.6"
+      }
+    ],
+    "storedShapes": [
+      {
+        "id": "intake",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "rank",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "deliver",
+        "kind": "ellipse",
+        "width": null
+      },
+      {
+        "id": "a1",
+        "kind": "arrow",
+        "points": 3,
+        "width": null
+      },
+      {
+        "id": "a2",
+        "kind": "arrow",
+        "points": 3,
+        "width": null
+      },
+      {
+        "id": "worker",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "a3",
+        "kind": "arrow",
+        "points": 3,
+        "width": null
+      },
+      {
+        "id": "note",
+        "kind": "text",
+        "width": null
+      },
+      {
+        "id": "gate",
+        "kind": "diamond",
+        "width": null
+      },
+      {
+        "id": "gate-line",
+        "kind": "line",
+        "width": null
+      },
+      {
+        "id": "scribble",
+        "kind": "path",
+        "points": 6,
+        "width": null
+      },
+      {
+        "id": "old",
+        "kind": "rect",
+        "width": null
+      },
+      {
+        "id": "s-mxgnze",
+        "kind": "path",
+        "points": 240,
+        "width": "1.5"
+      },
+      {
+        "id": "s-fk6u7b",
+        "kind": "path",
+        "points": 408,
+        "width": "1.5"
+      },
+      {
+        "id": "s-0qf85c",
+        "kind": "path",
+        "points": 500,
+        "width": "1.5"
+      },
+      {
+        "id": "s-fsmk2p",
+        "kind": "path",
+        "points": 40,
+        "width": "1.6"
+      }
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "long:0:node:a",
+   "kind": "rect",
+   "text": "parse",
+   "x": 0,
+   "y": 0,
+   "w": 373,
+   "h": 90
+  },
+  {
+   "id": "long:0:node:b",
+   "kind": "rect",
+   "text": "rank",
+   "x": 0,
+   "y": 160,
+   "w": 373,
+   "h": 90
+  },
+  {
+   "id": "long:0:node:c",
+   "kind": "rect",
+   "text": "supervisor swallows SIGTERM on reload",
+   "x": 0,
+   "y": 320,
+   "w": 373,
+   "h": 90
+  },
+  {
+   "id": "long:0:node:d",
+   "kind": "rect",
+   "text": "done",
+   "x": 0,
+   "y": 480,
+   "w": 373,
+   "h": 90
+  },
+  {
+   "id": "long:0:edge:0",
+   "kind": "arrow",
+   "from": "long:0:node:a",
+   "to": "long:0:node:b",
+   "route": "auto"
+  },
+  {
+   "id": "long:0:edge:1",
+   "kind": "arrow",
+   "from": "long:0:node:b",
+   "to": "long:0:node:c",
+   "route": "auto"
+  },
+  {
+   "id": "long:0:edge:2",
+   "kind": "arrow",
+   "from": "long:0:node:c",
+   "to": "long:0:node:d",
+   "route": "auto"
+  }
+ ]
+}

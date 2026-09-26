@@ -179,3 +179,97 @@ Runtime comparison resumes first; Fable owns the shared kit/loader slice.
 2026-09-05 — Brian explicitly forbids using the frontend-design skill. All
 frontend assignments follow Tend's design contract and approved Fable proposals;
 do not load or apply that skill or its generic aesthetic guidance.
+
+## 2026-09-23 — Brian: Board priority and shape rulings
+
+- **Priority:** direct manipulation first, agent drawings second, Apple Pencil and ink feel third.
+- **Board helpers:** `boardPlace`, `boardFlowchart` and `readDestination` move into `tend/kit`, not the SDK (B10; ST-08, SDK-09 and WB-07).
+- **File cards:** show current lines at their range, mark changed lines and allow one-click comparison with the original (B15, WB-04).
+- **BD-22:** a frame, not a group.
+- **BD-29:** a new `elbow` route.
+- **BD-35:** boxes take S/M/L text sizes.
+- **BD-48:** no per-point pressure for now.
+
+
+## 2026-09-23 — Brian: the board supports all of Mermaid (hybrid)
+
+- **Every Mermaid diagram type renders on the board.** That covers erDiagram,
+  sequence, class, state, gantt, mindmap, pie, gitGraph, timeline and every
+  other type Mermaid draws, not only flowcharts. They render through
+  Mermaid's own renderer as one diagram shape that keeps its source. Opening
+  the shape edits the source, and the drawing re-renders from it.
+- **Flowcharts keep converting to native shapes**, as WB-03, WB-06 and the
+  BD-24–38 chain have them.
+- **Native conversion grows one type at a time.** The types that are really
+  boxes and lines (erDiagram, class, state, mindmap) get their own tickets.
+  Each one converts its type to native shapes the way flowcharts do.
+- **Priority:** after the board waves running now (direct manipulation D3,
+  agent drawings P2 and P3), ahead of the rest of the board queue.
+- Using Mermaid's own renderer means adding the `mermaid` package. Brian
+  approved that by choosing this option. It loads only when a diagram shape
+  is on screen.
+
+## 2026-09-23 — Brian: Mermaid follow-up rulings
+
+He answered the three questions from BD-53 and BD-55:
+
+- **The agent's image shows a placeholder only.** In the agent's image of the board, a diagram shape is
+  a labelled box that names the diagram type and its title. The agent reads the Mermaid source as text
+  through `board.read`. There is no new write: no `board.render` verb, no rendition field, and no screen
+  sending a drawing back to the daemon. This is option (c), not the recommended (a).
+  [BD-53](board/issues/53-mermaid-diagram-shapes.md) part B is rewritten to match.
+- **ZenUML is left out.** A ZenUML source shows an error on the shape saying it is not supported. This
+  is a BD-53 criterion.
+- **Arrow ends: yes.** Arrows and lines gain an optional head at each end (none, arrow, triangle,
+  diamond, filled diamond) and an optional dash. An absent value keeps today's drawing, and the person
+  can use both when drawing by hand. This is filed as [BD-58](board/issues/58-arrow-ends-and-dash.md),
+  which comes before BD-55 in the Mermaid order. [BD-55](board/issues/55-mermaid-class-native.md) is
+  ready-for-agent behind it, with inheritance, composition, aggregation, realization and dependency
+  converting to native shapes. [BD-54](board/issues/54-mermaid-er-native.md) uses BD-58 for ER's
+  dashed relationships.
+
+## 2026-09-23 — Brian: the ink work goes ahead on emulated numbers
+
+- The ink tickets (BD-43–51 and BD-11) no longer wait for BD-52, Brian's
+  iPad run of the Pencil probe (#321). They are built on the emulated values
+  from BD-42's run and on each ticket's defaults.
+- Every device-dependent threshold lives in one set of named constants, so a
+  later device run retunes them without rework. Examples: the pointer rate, the
+  palm and fingertip contact sizes, the hover handling, the touch slop.
+- BD-52 stays open, ready-for-human, as the retune step.
+
+## 2026-09-24 — Brian: Pencil probe merge and device checkpoint
+
+- The reviewed Pencil probe code may merge after local CI. BD-52 stays open for Brian's real iPad Safari and Pencil measurements; emulated touch/pen proof does not close that human device run.
+
+
+## 2026-09-25 — Brian: board baseline and Mermaid size rulings
+
+- **BD-24 generator baseline:** use the immediate pre-#313 output for causal
+  comparison. Its generator reproduces all 14 fixtures. Keep the 2026-09-23
+  frozen audit as historical evidence and retain the separate account of the
+  nine geometry differences that already existed before #313. The three-way
+  comparison applies the same scorer to all three sets.
+- **BD-53 embedded phone assets:** accept the final combined board replay's
+  compiled Linux daemon growth of 87,537,120 → 88,983,008 bytes (+1.652%) as
+  a documented exception to the original 1% criterion. Retain the embedded
+  phone assets for same-origin use when the Mac is off. The separate 8 MiB
+  daemon source-bundle bound still applies. The earlier branch measured
+  1.658%; that remains historical evidence, not the final combined baseline.
+
+## 2026-09-26 — Brian: Mermaid source becomes native Board elements
+
+The agent may write Mermaid as a convenient notation, but the Board must turn
+that source into native elements that the person can select and edit separately.
+One opaque diagram shape is not the outcome for new insertions through any
+write path, including raw `board.patch`, clipboard duplication and the
+`boardMermaid` action. This supersedes the 2026-09-23 hybrid **insertion** rule,
+including silent fallback from a refused native parser. It does not erase
+existing Mermaid shapes from saved boards: they remain readable and editable as
+source until an explicit complete conversion can replace them.
+[BD-60](board/issues/60-mermaid-native-only.md)
+changes the action's contract; [BD-61](board/issues/61-convert-existing-mermaid-shapes.md)
+handles existing blocks; BD-54–57 and [BD-62](board/issues/62-mermaid-sequence-native.md)
+grow accepted native syntax. A diagram type without a truthful native converter
+must return a specific refusal and leave the board unchanged until its converter
+ships.

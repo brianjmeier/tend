@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**132 open tickets of 151 ticket files** (recounted 2026-09-23 from each file's `Status:` line: 18 done, CH-09 and AG-02 built in PR #282; WC-01 excluded by Brian; the ten that read "built" await closing and count as open; AG-01 in progress in PR #282, no longer excluded since 2026-09-23; SDK-14, AG-02, CH-09 and LD-08 filed in PR #282). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**199 open tickets of 238 ticket files** (counted 2026-09-26 from `Status:`: 38 done, one wontfix; nine marked built still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -26,6 +26,93 @@ proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) 
 Use the [local issue conventions](../docs/agents/issue-tracker.md) and
 [triage labels](../docs/agents/triage-labels.md). New ideas become tickets here;
 completed work can be removed once its history is committed, as Brian requested.
+
+## Board
+
+[The project](board/spec.md) — Brian, 2026-09-23: "the board is meh and does not make me want to use it
+as much." He made it a priority, in this order of pain: direct manipulation, agent drawings, then Apple
+Pencil and ink. Filed from a four-part audit of main at `615df5b3` (videos and screenshots on desktop,
+iPad touch and a CDP pen, in [board/evidence/](board/evidence/2026-09-23-audit/)). The spec orders the
+tickets below, says which existing tickets each one absorbs or depends on (WB-01–11, ST-08, ST-09,
+SDK-09, DK-04), and records the four now-answered questions BD-22, BD-29, BD-35 and BD-48. A same-day
+review settled how the pen, fingers and mouse share the sheet (the spec's "One input model"), moved
+BD-05, BD-10 and BD-23 earlier, and split the Pencil probe into a build (BD-42) and Brian's run (BD-52).
+Brian's Mermaid ruling of the same day added BD-53–57: every Mermaid type renders on the board as a
+diagram shape that keeps its source (BD-53), and ER, class, state and mindmap diagrams each get native
+conversion (BD-54–57). BD-58 gives arrows and lines a head at each end and a dash, for class and ER
+diagrams and for drawing by hand. Brian's follow-up rulings settled their three questions. They run
+after the current waves and ahead of the rest of the board queue. BD-59, from PR #312, takes the long
+task out of releasing a drag on a 384-shape board, where routing takes the time.
+Brian's 2026-09-26 ruling replaces new opaque Mermaid insertion with native editable elements or a
+specific refusal ([BD-60](board/issues/60-mermaid-native-only.md)); old BD-53 blocks remain readable
+and get an explicit conversion path in [BD-61](board/issues/61-convert-existing-mermaid-shapes.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [BD-01 — The visual harness mounts the app once](board/issues/01-harness-mounts-once.md) | bug | ready-for-agent |
+| [BD-02 — One script proves a board change with a mouse, a finger and a Pencil](board/issues/02-board-proof-script.md) | task | ready-for-agent |
+| [BD-03 — Tool letters switch tools; a keypress never replaces a shape's text](board/issues/03-tool-letters-switch-tools.md) | bug | ready-for-agent |
+| [BD-04 — The board opens in Select; a still mouse or finger press picks, and a double-click edits, in any tool](board/issues/04-opens-in-select.md) | bug | ready-for-agent |
+| [BD-05 — A drag re-renders what moved, not the whole board](board/issues/05-drag-renders-what-moved.md) | task | ready-for-agent |
+| [BD-06 — Moving and resizing show the real shape, and its arrows follow every frame](board/issues/06-live-move-and-connectors.md) | bug | ready-for-agent |
+| [BD-07 — Shift while resizing keeps the aspect ratio](board/issues/07-shift-resize-keeps-aspect.md) | bug | ready-for-agent |
+| [BD-08 — Arrows can be re-pointed: endpoint handles and a bind-target highlight](board/issues/08-arrow-endpoint-handles.md) | task | done |
+| [BD-09 — Snapping and alignment guides when moving, resizing and creating](board/issues/09-snapping-and-guides.md) | task | done |
+| [BD-10 — Hit areas are measured in screen pixels, and handles are finger-sized](board/issues/10-hit-areas-in-screen-pixels.md) | bug | done |
+| [BD-11 — A double-tap edits a shape's text on touch](board/issues/11-double-tap-edits.md) | bug | ready-for-agent |
+| [BD-12 — The text editor selects its text, Enter adds a line, and a double-click on empty sheet writes text](board/issues/12-text-editor-keys.md) | task | ready-for-agent |
+| [BD-13 — A Lasso tool selects by loop and drags what it selected](board/issues/13-lasso-selection.md) | task | ready-for-agent |
+| [BD-14 — Marquee and hit tests stay linear in the number of shapes](board/issues/14-marquee-stays-linear.md) | task | ready-for-agent |
+| [BD-15 — A burst of nudges is one undo step](board/issues/15-nudges-coalesce.md) | task | ready-for-agent |
+| [BD-16 — Copy, cut and paste shapes, within a board and across boards](board/issues/16-clipboard.md) | task | ready-for-agent |
+| [BD-17 — Alt-drag duplicates, and the bracket keys restack](board/issues/17-alt-drag-and-restack.md) | task | ready-for-agent |
+| [BD-18 — A context menu on right-click and long-press](board/issues/18-context-menu.md) | task | ready-for-agent |
+| [BD-19 — The shape under the pointer is outlined in Select](board/issues/19-hover-outline.md) | task | ready-for-agent |
+| [BD-20 — The selection island is finger-sized on iPad and keeps clear of the board's own chrome](board/issues/20-island-touch-and-placement.md) | bug | ready-for-agent |
+| [BD-21 — Keyboard zoom, and zoom presets that keep the view's centre](board/issues/21-keyboard-zoom-and-presets.md) | task | ready-for-agent |
+| [BD-22 — Groups: should the board keep them?](board/issues/22-groups.md) | task | ready-for-agent |
+| [BD-23 — A geometric scorecard gates agent drawings (the machine half of ST-09)](board/issues/23-drawing-scorecard.md) | task | done |
+| [BD-24 — Every source node starts on the first rank, and a join sits below all its parents](board/issues/24-sources-on-first-rank.md) | bug | ready-for-agent |
+| [BD-25 — Boxes are sized to their own labels, with compact gaps](board/issues/25-boxes-sized-to-labels.md) | task | ready-for-agent |
+| [BD-26 — Parents sit centred over their children, and crossings are reduced](board/issues/26-layered-layout.md) | task | ready-for-agent |
+| [BD-27 — Edge labels stay on their arrow and clear of each other](board/issues/27-edge-labels-on-their-arrow.md) | bug | ready-for-agent |
+| [BD-28 — Arrows spread along a side and never share a trunk](board/issues/28-ports-and-separate-channels.md) | task | ready-for-agent |
+| [BD-29 — An arrow keeps one connector style: flowchart arrows stay elbowed](board/issues/29-one-connector-style.md) | task | ready-for-agent |
+| [BD-30 — The flowchart reader accepts the Mermaid agents actually write](board/issues/30-lenient-mermaid.md) | task | done |
+| [BD-31 — "Beside" avoids every shape on the board, ink included](board/issues/31-beside-avoids-everything.md) | bug | ready-for-agent |
+| [BD-32 — What an agent adds is revealed where the person is looking](board/issues/32-reveal-agent-additions.md) | task | ready-for-agent |
+| [BD-33 — A long flow wraps into rows so a diagram reads at Fit](board/issues/33-wrap-long-flows.md) | task | ready-for-agent |
+| [BD-34 — Board text measures real glyph widths and balances its lines](board/issues/34-real-glyph-widths.md) | task | ready-for-agent |
+| [BD-35 — Box labels take a size](board/issues/35-box-label-sizes.md) | task | ready-for-agent |
+| [BD-36 — The board guidance asks agents to check content, not repair layout, and flowcharts take a title](board/issues/36-guidance-checks-content.md) | task | ready-for-agent |
+| [BD-37 — `subgraph … end` draws a titled frame around its nodes](board/issues/37-subgraph-frames.md) | task | ready-for-agent |
+| [BD-38 — Revising a flowchart keeps the drawing's lines straight](board/issues/38-incremental-revision.md) | bug | ready-for-agent |
+| [BD-39 — The file card looks the same in the agent's image and on the canvas](board/issues/39-one-file-card-face.md) | bug | ready-for-agent |
+| [BD-40 — Board colours stay distinct in dark mode, and selection has its own colour](board/issues/40-distinct-board-colours.md) | bug | ready-for-agent |
+| [BD-41 — Ink is drawn solid while the pen is down](board/issues/41-solid-ink.md) | bug | ready-for-agent |
+| [BD-42 — A Pencil probe page reports what Safari gives the board](board/issues/42-pencil-device-probe.md) | task | done |
+| [BD-43 — Wet ink is drawn outside React, from every coalesced sample](board/issues/43-wet-ink-layer.md) | task | ready-for-agent |
+| [BD-44 — A resting palm never marks the sheet or pans it](board/issues/44-palm-rejection.md) | bug | ready-for-agent |
+| [BD-45 — The Pencil keeps its own tool, and fingers navigate](board/issues/45-pen-keeps-its-tool.md) | task | ready-for-agent |
+| [BD-46 — Safari cannot scroll, zoom or call out the page from the board's chrome](board/issues/46-safari-touch-safety.md) | bug | ready-for-agent |
+| [BD-47 — The eraser catches a fast swipe and shows its reach](board/issues/47-eraser-sweeps.md) | bug | ready-for-agent |
+| [BD-48 — Paths keep the pen's pressure per point](board/issues/48-pressure-per-point.md) | task | wontfix |
+| [BD-49 — Ink renders as a smooth, variable-width outline on the canvas and in the agent's image](board/issues/49-variable-width-ink.md) | task | ready-for-agent |
+| [BD-50 — Pencil hover shows the ink's colour and width, or the eraser's reach](board/issues/50-pencil-hover-mark.md) | task | ready-for-agent |
+| [BD-51 — Agents read the person's ink by what it touches](board/issues/51-agents-read-ink.md) | task | ready-for-agent |
+| [BD-52 — Brian runs the Pencil probe on his iPad, before and after the ink work](board/issues/52-pencil-probe-runs.md) | task | ready-for-human |
+| [BD-53 — Every Mermaid diagram type renders on the board as one diagram shape](board/issues/53-mermaid-diagram-shapes.md) | task | done |
+| [BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines](board/issues/54-mermaid-er-native.md) | task | ready-for-agent |
+| [BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows](board/issues/55-mermaid-class-native.md) | task | ready-for-agent |
+| [BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows](board/issues/56-mermaid-state-native.md) | task | ready-for-agent |
+| [BD-57 — `mindmap` converts to native shapes: nodes are boxes and branches are lines](board/issues/57-mermaid-mindmap-native.md) | task | ready-for-agent |
+| [BD-58 — Arrows and lines take a head at each end and an optional dash](board/issues/58-arrow-ends-and-dash.md) | task | done |
+| [BD-59 — Releasing a drag on a 384-shape board runs no long task](board/issues/59-release-without-long-task.md) | task | ready-for-agent |
+| [BD-60 — Mermaid is an input language for editable Board shapes](board/issues/60-mermaid-native-only.md) | task | ready-for-agent |
+| [BD-61 — Convert an existing Mermaid block into native elements explicitly](board/issues/61-convert-existing-mermaid-shapes.md) | task | ready-for-agent |
+| [BD-62 — A sequence diagram becomes editable participants and messages](board/issues/62-mermaid-sequence-native.md) | task | ready-for-agent |
+| [BD-63 — A connector can attach at an offset on a native shape](board/issues/63-bound-offset-anchors.md) | task | ready-for-agent |
+| [BD-64 — Map every remaining Mermaid type to editable Board elements](board/issues/64-mermaid-native-coverage.md) | research | ready-for-agent |
 
 ## Stations
 
@@ -320,6 +407,8 @@ artboard.
 | [WB-05 — Pin browser snapshots onto a board](whiteboard/issues/05-page-evidence-cards.md) | task | needs-triage |
 | [WB-06 — Editing a drawing through Mermaid, not only creating one with it](whiteboard/issues/06-mermaid-round-trip.md) | task | needs-triage |
 | [WB-07 — The board helpers re-derive what the boards package already knows](whiteboard/issues/07-board-helper-reuse.md) | task | needs-triage |
+| [WB-10 — `board.patch` to an unknown board id creates a board silently](whiteboard/issues/10-unknown-board-id-refuses.md) | bug | ready-for-agent |
+| [WB-11 — An agent asked to place a shape beside another does not find `boardPlace`](whiteboard/issues/11-agents-find-board-placement.md) | bug | ready-for-agent |
 
 ## Workers collaboration
 

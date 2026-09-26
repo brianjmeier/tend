@@ -1,0 +1,222 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "arch:0:node:agent",
+   "kind": "rect",
+   "text": "agent tool call",
+   "x": 1904,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:cli",
+   "kind": "rect",
+   "text": "tend CLI",
+   "x": 2176,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:user",
+   "kind": "rect",
+   "text": "pen on canvas",
+   "x": 0,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:opt",
+   "kind": "rect",
+   "text": "optimistic overlay",
+   "x": 272,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:rpc",
+   "kind": "rect",
+   "text": "daemon RPC",
+   "x": 544,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:apply",
+   "kind": "rect",
+   "text": "apply patch",
+   "x": 816,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:fit",
+   "kind": "rect",
+   "text": "fit text",
+   "x": 1088,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:route",
+   "kind": "rect",
+   "text": "route arrows",
+   "x": 1088,
+   "y": 160,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:store",
+   "kind": "rect",
+   "text": "state document",
+   "x": 1360,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:stream",
+   "kind": "rect",
+   "text": "board stream",
+   "x": 1632,
+   "y": 0,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:image",
+   "kind": "rect",
+   "text": "board image",
+   "x": 1632,
+   "y": 160,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:node:canvas",
+   "kind": "rect",
+   "text": "canvas",
+   "x": 1904,
+   "y": 160,
+   "w": 202,
+   "h": 90
+  },
+  {
+   "id": "arch:0:edge:0",
+   "kind": "arrow",
+   "from": "arch:0:node:agent",
+   "to": "arch:0:node:cli",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:1",
+   "kind": "arrow",
+   "from": "arch:0:node:user",
+   "to": "arch:0:node:opt",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:2",
+   "kind": "arrow",
+   "from": "arch:0:node:cli",
+   "to": "arch:0:node:rpc",
+   "route": "auto",
+   "points": [
+    {
+     "x": 2160,
+     "y": 45
+    },
+    {
+     "x": 2160,
+     "y": -16
+    },
+    {
+     "x": 762,
+     "y": -16
+    },
+    {
+     "x": 762,
+     "y": 45
+    }
+   ]
+  },
+  {
+   "id": "arch:0:edge:3",
+   "kind": "arrow",
+   "from": "arch:0:node:opt",
+   "to": "arch:0:node:rpc",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:4",
+   "kind": "arrow",
+   "from": "arch:0:node:rpc",
+   "to": "arch:0:node:apply",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:5",
+   "kind": "arrow",
+   "from": "arch:0:node:apply",
+   "to": "arch:0:node:fit",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:6",
+   "kind": "arrow",
+   "from": "arch:0:node:apply",
+   "to": "arch:0:node:route",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:7",
+   "kind": "arrow",
+   "from": "arch:0:node:fit",
+   "to": "arch:0:node:store",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:8",
+   "kind": "arrow",
+   "from": "arch:0:node:route",
+   "to": "arch:0:node:store",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:9",
+   "kind": "arrow",
+   "from": "arch:0:node:store",
+   "to": "arch:0:node:stream",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:10",
+   "kind": "arrow",
+   "from": "arch:0:node:store",
+   "to": "arch:0:node:image",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:11",
+   "kind": "arrow",
+   "from": "arch:0:node:stream",
+   "to": "arch:0:node:canvas",
+   "route": "auto"
+  },
+  {
+   "id": "arch:0:edge:12",
+   "kind": "arrow",
+   "from": "arch:0:node:image",
+   "to": "arch:0:node:agent",
+   "route": "auto"
+  }
+ ]
+}
