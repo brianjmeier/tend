@@ -563,6 +563,9 @@ export const duplicateOps = (
   ids: ReadonlySet<string>,
   id: () => string = newShapeId,
 ): { ops: BoardOp[]; ids: string[] } => {
+  if (shapes.some((shape) => ids.has(shape.id) && shape.kind === "mermaid")) {
+    throw new Error("Older Mermaid blocks cannot be duplicated as editable shapes.")
+  }
   const copies = new Map<string, string>()
   for (const shape of shapes) if (ids.has(shape.id)) copies.set(shape.id, id())
   const anchor = (held: BoardAnchor): BoardAnchor =>

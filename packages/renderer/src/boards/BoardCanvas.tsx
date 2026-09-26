@@ -154,6 +154,7 @@ import { diagramErrorLine, MermaidFace, useDiagram, type DiagramSurface } from "
 import { boxesTouch, shownBox } from "./on-screen"
 import { REQUEST_BODY_BOUND } from "../../../protocol/src/request-limits"
 import {
+  deletesLegacyMermaid,
   dropRefused,
   EMPTY_HISTORY,
   record,
@@ -2118,13 +2119,22 @@ export function BoardCanvas({
 
   const patch = (ops: readonly BoardOp[], onBoard = activeId, remembered: "record" | HistoryEntry = "record") => {
     if (onBoard === undefined || ops.length === 0) return
+    const seen = onBoard === activeId ? board : paint(boardFrom(boards, onBoard), pending, onBoard)
+    const legacyDeletion = remembered === "record" && seen !== undefined && deletesLegacyMermaid(seen, ops)
+    const historyBeforeDeletion = legacyDeletion ? (histories.get(onBoard) ?? EMPTY_HISTORY) : undefined
+    if (legacyDeletion) {
+      const removed = seen.shapes.filter((shape) => shape.kind === "mermaid" && ops.some((op) => op.op === "clear" || (op.op === "remove" && op.id === shape.id))).length
+      if (!window.confirm(removed === 1
+        ? "Delete this older Mermaid block? This clears the board's entire Undo and Redo history; this removal cannot be undone."
+        : `Delete ${removed} older Mermaid blocks? This clears the board's entire Undo and Redo history; these removals cannot be undone.`)) return
+    }
     setRefusal(undefined)
     touch()
     /* A stroke is recorded against the board as rendered (pending patches
        included) so its inverse is exact; an undo/redo is the history's own
        move and is not recorded again. */
-    if (remembered === "record" && onBoard === activeId && board !== undefined) {
-      setHistory(onBoard, record(history, board, ops))
+    if (remembered === "record" && onBoard === activeId && seen !== undefined && !legacyDeletion) {
+      setHistory(onBoard, record(history, seen, ops))
     }
     const sent = [...ops]
     /* The revision this patch will carry: one past the last one in flight
@@ -2200,6 +2210,21 @@ export function BoardCanvas({
     )
     answer
       .then(() => {
+        /* An old opaque block cannot be reconstructed by Undo. Remove only
+           entries that existed when its deletion was confirmed. A refused
+           deletion leaves them intact, and strokes made while the daemon
+           answered keep their own Undo entries. */
+        if (historyBeforeDeletion !== undefined) {
+          const before = new Set([...historyBeforeDeletion.undo, ...historyBeforeDeletion.redo])
+          setHistories((held) => {
+            const current = held.get(onBoard)
+            if (current === undefined) return held
+            return new Map(held).set(onBoard, {
+              undo: current.undo.filter((entry) => !before.has(entry)),
+              redo: current.redo.filter((entry) => !before.has(entry)),
+            })
+          })
+        }
         if (restarted) {
           /* The old optimistic strokes belonged to the dropped board.
              The retry and any later queued strokes start at revision one. */
@@ -2282,6 +2307,10 @@ export function BoardCanvas({
   }
   const duplicateSelection = () => {
     if (selection.size === 0) return
+    if (shapes.some((shape) => selection.has(shape.id) && shape.kind === "mermaid")) {
+      setRefusal("Older Mermaid blocks cannot be duplicated as editable shapes. Edit their source, or convert them before copying.")
+      return
+    }
     const made = duplicateOps(shapes, selection)
     patch([...made.ops, { op: "select", ids: made.ids }])
   }

@@ -39,9 +39,23 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] }
 const sameLink = (a: BoardShape["link"], b: BoardShape["link"]): boolean =>
   (a === undefined && b === undefined) || (a !== undefined && b !== undefined && a.session === b.session)
 
+/** A removed legacy block cannot be re-added by undo: new opaque Mermaid
+ *  shapes are refused by the board writer. Inspect the ordered patch against
+ *  the rendered board so a mixed stroke is treated as one action. */
+export const deletesLegacyMermaid = (board: BoardRecord, ops: readonly BoardOp[]): boolean => {
+  let held = board
+  for (const op of ops) {
+    if (op.op === "remove" && held.shapes.some((shape) => shape.id === op.id && shape.kind === "mermaid")) return true
+    if (op.op === "clear" && held.shapes.some((shape) => shape.kind === "mermaid")) return true
+    held = applyOpsLocally(held, [op]) ?? held
+  }
+  return false
+}
+
 /** The ops that undo `ops` applied to `board`, in the order to apply them.
  *  Empty when nothing in the patch is a stroke. */
 export const inverseOf = (board: BoardRecord, ops: readonly BoardOp[]): BoardOp[] => {
+  if (deletesLegacyMermaid(board, ops)) return []
   let held: BoardRecord = board
   const inverses: BoardOp[] = []
   for (const op of ops) {
@@ -131,6 +145,7 @@ export const applies = (board: BoardRecord, ops: readonly BoardOp[]): boolean =>
  *  select, a rename) leaves the history as it was; a new stroke empties
  *  the redo stack, as every editor does. */
 export const record = (history: History, board: BoardRecord, forward: readonly BoardOp[]): History => {
+  if (deletesLegacyMermaid(board, forward)) return EMPTY_HISTORY
   const inverse = inverseOf(board, forward)
   if (inverse.length === 0) return history
   const undo = [...history.undo, { forward, inverse }].slice(-HISTORY_DEPTH)

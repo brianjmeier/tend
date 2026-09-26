@@ -86,29 +86,18 @@ test("the board skill and board.patch's description name fromHead, toHead and da
   expect(patch.description).toContain("a set of one back to its default (none, an arrow's arrow, dash: false) removes it")
 })
 
-/* BD-53: every Mermaid type has a place on the board now, so the guidance
-   stops calling Mermaid flowchart input and names the one call that takes
-   any of it — and keeps Mermaid out of chat. */
-test("any Mermaid goes on the board with boardMermaid; flowcharts go native, and chat gets no fences", () => {
+test("Mermaid guidance offers native conversion only and keeps diagrams out of chat", () => {
   const pairing = TEND_PAIRING_SKILL.replace(/\s+/g, " ")
-  expect(pairing).not.toContain("Mermaid source may be input")
-  expect(pairing).toContain("Any Mermaid diagram goes on the board with `actions.<station>.boardMermaid`")
-  expect(pairing).toContain("a flowchart becomes native editable shapes, and every other type becomes one diagram shape that keeps its source")
+  expect(pairing).toContain("Send supported flowcharts to `actions.<station>.boardMermaid`")
+  expect(pairing).toContain("For other types, draw native shapes directly")
   expect(pairing).toContain("Do not put Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated diagram images in chat")
-  expect(pairing).toContain("Mermaid goes on the board, never in chat")
+  expect(pairing).toContain("never a new opaque block")
 
   const board = TEND_BOARD_SKILL.replace(/\s+/g, " ")
   const entry = board.slice(board.indexOf("**`actions.<station>.boardMermaid`**"))
   const tool = entry.slice(0, entry.indexOf(" - **"))
-  expect(tool).toContain("any Mermaid diagram")
-  expect(tool).toContain("exactly as `boardFlowchart` draws them")
-  expect(tool).toContain("one diagram shape that keeps its source")
-  expect(tool).toContain("You read a diagram as its source through `board.read`")
-  expect(tool).toContain("rewriting that source with `board.patch` `set {id, fields: {source}}`")
-  expect(tool).toContain("The board image shows a diagram only as a labelled box")
-  expect(board).toContain("- `mermaid`: `{id, kind, x, y, w, h, source}`")
-  for (const skill of [pairing, board]) {
-    expect(skill).not.toMatch(/Mermaid (source )?(is|may be) (only )?(an )?input/i)
-    expect(skill).not.toMatch(/only (for|as) (an input to )?flowchart/i)
-  }
+  expect(tool).toContain("editable native boxes and bound arrows")
+  expect(tool).toContain("Unsupported types or constructs refuse")
+  expect(board).toContain("Existing `mermaid` blocks still read")
+  expect(board).not.toContain("`boardMermaid` makes one for you")
 })

@@ -171,3 +171,19 @@ test("a set of a Mermaid diagram's source inverts to the prior shape whole", () 
   expect(undone.ops).toEqual([{ op: "replace", shape: diagram }])
   expect(applyOpsLocally(after, undone.ops!)!.shapes).toEqual([diagram])
 })
+
+test("removing an older Mermaid block has no impossible add inverse or Undo entry", () => {
+  const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: "pie\n  \"A\" : 1\n" }
+  const held: BoardRecord = { revision: 1, shapes: [diagram, { id: "box", kind: "rect", x: 500, y: 0, w: 100, h: 60 }] }
+  for (const ops of [
+    [{ op: "remove" as const, id: "m" }],
+    [{ op: "remove" as const, id: "box" }, { op: "remove" as const, id: "m" }],
+    [{ op: "clear" as const }],
+  ]) {
+    expect(inverseOf(held, ops)).toEqual([])
+    expect(record(EMPTY_HISTORY, held, ops)).toEqual(EMPTY_HISTORY)
+  }
+  const prior = record(EMPTY_HISTORY, held, [{ op: "set", id: "box", fields: { x: 520 } }])
+  expect(prior.undo).toHaveLength(1)
+  expect(record(prior, held, [{ op: "remove", id: "m" }])).toEqual(EMPTY_HISTORY)
+})

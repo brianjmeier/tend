@@ -315,7 +315,7 @@ test("a block moved past ink lands on whole units, not on the ink's half stroke"
 
 /* ————— BD-30: the Mermaid agents actually write ————— */
 
-/** The audit's 24 idioms (`agent-drawings/parse.ts`), each with what it
+/** The audit's accepted idioms (`agent-drawings/parse.ts`), each with what it
  *  draws: boxes as id:kind:label, edges as the source spells them. */
 const IDIOMS: Record<string, { source: string; boxes: string[]; edges: string[]; unsaid?: RegExp }> = {
   "graph TD": { source: "graph TD\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"] },
@@ -324,15 +324,12 @@ const IDIOMS: Record<string, { source: string; boxes: string[]; edges: string[];
   "chain": { source: "flowchart TD\n A[a] --> B[b] --> C[c]", boxes: ["A:rect:a", "B:rect:b", "C:rect:c"], edges: ["A-->B", "B-->C"] },
   "& fan": { source: "flowchart TD\n A[a] --> B[b] & C[c]", boxes: ["A:rect:a", "B:rect:b", "C:rect:c"], edges: ["A-->B", "A-->C"] },
   "-- text -->": { source: "flowchart TD\n A[a] -- yes --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B|yes"] },
-  "-.->": { source: "flowchart TD\n A[a] -.-> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /A --> B is dotted/ },
-  "==>": { source: "flowchart TD\n A[a] ==> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /A --> B is thick/ },
   "circle": { source: "flowchart TD\n A((start)) --> B[b]", boxes: ["A:ellipse:start", "B:rect:b"], edges: ["A-->B"] },
   "stadium": { source: "flowchart TD\n A([start]) --> B[b]", boxes: ["A:ellipse:start", "B:rect:b"], edges: ["A-->B"] },
   "db": { source: "flowchart TD\n A[(store)] --> B[b]", boxes: ["A:rect:store", "B:rect:b"], edges: ["A-->B"] },
   "paren in label": { source: "flowchart TD\n A[run tests (fast)] --> B[b]", boxes: ["A:rect:run tests (fast)", "B:rect:b"], edges: ["A-->B"] },
   "quoted paren": { source: "flowchart TD\n A[\"run tests (fast)\"] --> B[b]", boxes: ["A:rect:run tests (fast)", "B:rect:b"], edges: ["A-->B"] },
   "comment": { source: "flowchart TD\n %% note\n A[a] --> B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /%% note/ },
-  "classDef": { source: "flowchart TD\n A[a] --> B[b]\n classDef x fill:#f00", boxes: ["A:rect:a", "B:rect:b"], edges: ["A-->B"], unsaid: /classDef x fill:#f00/ },
   "undeclared target": { source: "flowchart TD\n A[a] --> B", boxes: ["A:rect:a", "B:rect:B"], edges: ["A-->B"] },
   "id with dash": { source: "flowchart TD\n a-1[a] --> b[b]", boxes: ["a-1:rect:a", "b:rect:b"], edges: ["a-1-->b"] },
   "undirected ---": { source: "flowchart TD\n A[a] --- B[b]", boxes: ["A:rect:a", "B:rect:b"], edges: ["A---B"] },
@@ -354,15 +351,18 @@ const drawnAs = (plan: ReturnType<typeof mermaidFlowchart>) => {
   }
 }
 
-test("the audit's idioms all draw, subgraph aside, each as the Mermaid means it", () => {
+test("the audit's lossless idioms draw as native shapes", () => {
   for (const [name, idiom] of Object.entries(IDIOMS)) {
     const plan = mermaidFlowchart(idiom.source, { ...options(), namespace: "x" })
     expect({ name, ...drawnAs(plan) }).toEqual({ name, boxes: idiom.boxes, edges: idiom.edges })
     if (idiom.unsaid !== undefined) expect({ name, unsaid: plan.unsaid.join("\n") }).toEqual({ name, unsaid: expect.stringMatching(idiom.unsaid) })
   }
-  /* The one the audit listed that still refuses, with a reason. */
+  /* Unsupported geometry and styling refuse with a reason. */
   expect(() => mermaidFlowchart("flowchart TD\n subgraph X\n A[a]\n end\n A --> B[b]", options())).toThrow("subgraph")
-  expect(Object.keys(IDIOMS)).toHaveLength(23)
+  expect(() => mermaidFlowchart("flowchart TD\n A[a] -.-> B[b]", options())).toThrow("dotted")
+  expect(() => mermaidFlowchart("flowchart TD\n A[a] ==> B[b]", options())).toThrow("thick")
+  expect(() => mermaidFlowchart("flowchart TD\n A[a]\n classDef x fill:#f00", options())).toThrow("classDef")
+  expect(Object.keys(IDIOMS)).toHaveLength(20)
 })
 
 test("RL and BT run their ranks the other way, and TB is TD", () => {
@@ -382,16 +382,13 @@ test("RL and BT run their ranks the other way, and TB is TD", () => {
 
 test("chains, & groups and link text combine as Mermaid combines them", () => {
   const plan = mermaidFlowchart(`flowchart LR
-  A[a] & B[b] -->|both| C[c] -. maybe .-> D([d]) --- E
-  C == go ==> F{f}`, options())
+  A[a] & B[b] -->|both| C[c] -->|maybe| D([d]) --- E
+  C -->|go| F{f}`, options())
   expect(drawnAs(plan)).toEqual({
     boxes: ["A:rect:a", "B:rect:b", "C:rect:c", "D:ellipse:d", "E:rect:E", "F:diamond:f"],
     edges: ["A-->C|both", "B-->C|both", "C-->D|maybe", "D---E", "C-->F|go"],
   })
-  expect(plan.unsaid).toEqual([
-    "not drawn: C --> D is dotted; it is drawn as a plain arrow",
-    "not drawn: C --> F is thick; it is drawn as a plain arrow",
-  ])
+  expect(plan.unsaid).toEqual([])
 })
 
 test("a bare-ID node keeps its place in the source, as Mermaid ranks it", () => {
@@ -412,23 +409,12 @@ test("quoted link text may hold a link, and a node named like a styling keyword 
   }
 })
 
-test("quoted labels hold any character; styling, click and comment lines are read past and listed", () => {
-  const plan = mermaidFlowchart(`%%{init: {"theme": "dark"}}%%
+test("quoted labels stay editable and ordinary comments are reported", () => {
+  const plan = mermaidFlowchart(`%% a note
 graph LR;
-  A["a [b] {c} | d; (e"] -->|"x | y"| B:::hot
-  style A fill:#f9f
-  click A "https://example.com"
-  linkStyle 0 stroke:red
-  class B hot`, options())
+  A["a [b] {c} | d; (e"] -->|"x | y"| B`, options())
   expect(drawnAs(plan)).toEqual({ boxes: ["A:rect:a [b] {c} | d; (e", "B:rect:B"], edges: ["A-->B|x | y"] })
-  expect(plan.unsaid).toEqual([
-    'not drawn: the comment %%{init: {"theme": "dark"}}%%',
-    "not drawn: the class hot on B",
-    "not drawn: style A fill:#f9f",
-    'not drawn: click A "https://example.com"',
-    "not drawn: linkStyle 0 stroke:red",
-    "not drawn: class B hot",
-  ])
+  expect(plan.unsaid).toEqual(["not drawn: the comment %% a note"])
 })
 
 test("a refusal names the construct it refused and the spelling that is accepted", () => {

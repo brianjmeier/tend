@@ -30,20 +30,14 @@ test("the Workers board guidance takes the Mermaid agents write: no ban on edge 
 	expect(prose).toContain("chains and `&`");
 });
 
-/* BD-53: the Workers copy says what Tend's does — any Mermaid goes on the
-   board with boardMermaid, flowcharts natively — and never that Mermaid is
-   only boardFlowchart's input. */
-test("the Workers board guidance puts any Mermaid on the board with boardMermaid", () => {
+test("the Workers board guidance admits native Mermaid conversion only", () => {
 	const prose = boardGuidance.replace(/\s+/g, " ");
-	expect(prose).not.toContain("Mermaid is input to `boardFlowchart`");
-	expect(prose).not.toMatch(/Mermaid (source )?(is|may be) (only )?(an )?input/i);
-	expect(prose).toContain("any Mermaid goes on the board with `boardMermaid`");
-	expect(prose).toContain("flowcharts become native editable shapes, and every other type one diagram shape that keeps its source");
+	expect(prose).toContain("supported Mermaid flowcharts go through `boardMermaid` as native editable shapes");
+	expect(prose).toContain("Draw other types with native shapes directly");
 	expect(prose).toContain("Never deliver Mermaid, ASCII, SVG/HTML or generated diagram images in chat");
 	const entry = prose.slice(prose.indexOf("**`boardMermaid`**"));
 	const tool = entry.slice(0, entry.indexOf(" - **"));
-	expect(tool).toContain("as `boardFlowchart` draws it");
-	expect(tool).toContain("read a diagram as its source with `board.read`");
-	expect(tool).toContain("`board.patch` `set {id, fields: {source}}`");
-	expect(tool).toContain("The board image shows a diagram only as a labelled box");
+	expect(tool).toContain("as `boardFlowchart` draws them");
+	expect(tool).toContain("Unsupported types or constructs refuse");
+	expect(tool).toContain("do not add an opaque Mermaid block through `board.patch`");
 });

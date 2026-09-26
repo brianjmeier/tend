@@ -585,6 +585,9 @@ export const applyBoardPatch = (
     const where = `ops[${at}] (${op.op})`
     switch (op.op) {
       case "add": {
+        if (op.shape.kind === "mermaid") {
+          speakably(`${where}: new Mermaid blocks are unavailable; convert supported Mermaid with boardMermaid to editable shapes.`)
+        }
         if (board.shapes.some((shape) => shape.id === op.shape.id)) {
           speakably(`${where}: the board already holds a shape "${op.shape.id}".`)
         }
@@ -605,6 +608,9 @@ export const applyBoardPatch = (
       case "replace": {
         const index = shapeAt(op.shape.id, where)
         const standing = board.shapes[index]!
+        if (op.shape.kind === "mermaid" && standing.kind !== "mermaid") {
+          speakably(`${where}: new Mermaid blocks are unavailable; replace may edit only an existing Mermaid block under the same id.`)
+        }
         const same =
           (standing.link === undefined && op.shape.link === undefined) ||
           (standing.link !== undefined && op.shape.link !== undefined && standing.link.session === op.shape.link.session)
@@ -631,6 +637,9 @@ export const applyBoardPatch = (
           `${where}.fields`,
           refuse,
         )
+        if (merged.kind === "mermaid" && standing.kind !== "mermaid") {
+          speakably(`${where}: new Mermaid blocks are unavailable; set may edit only an existing Mermaid block under the same id.`)
+        }
         replace(index, merged)
         touched.add(op.id)
         moved = true

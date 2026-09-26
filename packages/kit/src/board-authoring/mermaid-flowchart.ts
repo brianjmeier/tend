@@ -1,5 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
+import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import {
   BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, boardTextColumns, fitBoxToText,
@@ -257,6 +257,7 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
 
   const { graphs, unsaid } = readFlowchart(source)
   const drawn = graphs.reduce((sum, graph) => sum + graph.nodes.length + graph.edges.length, 0)
+  if (drawn > BOARD_MAX_OPS_PER_PATCH) refuse(`insertion would exceed ${BOARD_MAX_OPS_PER_PATCH} operations in one patch.`)
   if (input.board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
   const reserve = reserverOver(input.board.shapes.map(shape => shape.id))
   const stacked = stackDiagrams(graphs, namespace, origin, reserve, occupiedBy(input.board.shapes))

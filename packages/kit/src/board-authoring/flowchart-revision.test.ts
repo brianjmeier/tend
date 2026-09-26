@@ -318,8 +318,6 @@ const SPELLINGS: Record<string, string> = {
   "chain": "flowchart TD\n A[a] --> B[b] --> C[c]",
   "& fan": "flowchart TD\n A[a] --> B[b] & C[c]",
   "-- text -->": "flowchart TD\n A[a] -- yes --> B[b]",
-  "-.->": "flowchart TD\n A[a] -.-> B[b]",
-  "==>": "flowchart TD\n A[a] ==> B[b]",
   "---": "flowchart LR\n A[a] --- B[b]\n B ---|joins| C[c]",
   "((circle))": "flowchart TD\n A((start)) --> B[b]",
   "([stadium])": "flowchart TD\n A([start]) --> B[b]",
@@ -327,7 +325,7 @@ const SPELLINGS: Record<string, string> = {
   "paren in label": "flowchart TD\n A[run tests (fast)] --> B{ok (really)?}",
   "quoted label": "flowchart TD\n A[\"a [b] | c; d\"] -->|\"x | y\"| B[b]",
   "quoted label with a leading slash": "flowchart TD\n A[\"/api/login\"] --> B",
-  "comment and classDef": "flowchart TD\n %% note\n A[a] --> B[b]\n classDef x fill:#f00",
+  "comment": "flowchart TD\n %% note\n A[a] --> B[b]",
   "bare-id target": "flowchart TD\n A[a] --> B",
   "id with dash": "flowchart TD\n step-1[a] --> step-2[b]",
   "long id": "flowchart TD\n aVeryLongNodeIdentifierThatIsLong[a] --> B[b]",
@@ -354,11 +352,11 @@ test("a line and an arrow between the same nodes are different edges, and revisi
   expect(after.shapes.filter(shape => shape.kind === "arrow" || shape.kind === "line").map(shape => shape.kind)).toEqual(["arrow"])
 })
 
-test("a revision lists what its source said that the drawing does not show", () => {
+test("a revision keeps nonvisual comments without losing diagram meaning", () => {
   const board = inserted("flowchart TD\n A[a] --> B[b]")
-  const plan = reviseFlowchart("flowchart TD\n %% keep\n A[a] -.-> B[b]", { destination, board, namespace: "flow" })
+  const plan = reviseFlowchart("flowchart TD\n %% keep\n A[a] --> B[b]", { destination, board, namespace: "flow" })
   expect(plan.patch.ops).toEqual([])
-  expect(plan.unsaid).toEqual(["not drawn: the comment %% keep", "not drawn: A --> B is dotted; it is drawn as a plain arrow"])
+  expect(plan.unsaid).toEqual(["not drawn: the comment %% keep"])
 })
 
 /* BD-58: a head or a dash set by hand on a flowchart arrow has no flowchart

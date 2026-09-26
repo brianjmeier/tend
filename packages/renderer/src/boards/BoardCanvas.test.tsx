@@ -12,6 +12,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, createEvent, fireEvent, render, within } from "@testing-library/react"
 
 import { TOOL_TITLE } from "../../../kit/src/board"
+import { mermaidFlowchart } from "../../../kit/src/board-authoring/mermaid-flowchart"
 import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
 import { standKit } from "../../../kit/test-support/render-on-clock"
 import { boardFitCamera } from "../../../boards/src/board-fit"
@@ -98,6 +99,47 @@ const settleBoardRequests = async () => {
 }
 
 describe("the Board", () => {
+  test.each([["desktop", 1440], ["iPad", 820]] as const)("%s edits Mermaid-imported native nodes independently", async (_device, width) => {
+    setScreenWidth(width, width === 820 ? 1180 : 900)
+    setCoarsePointer(width === 820)
+    try {
+      const plan = mermaidFlowchart("flowchart LR\n A[Read] --> B[Write]", {
+        destination: { session: "sess-plan", board: "plan" }, board: { revision: 0, shapes: [] }, namespace: "native", origin: { x: 40, y: 40 },
+      })
+      const shapes = plan.patch.ops.flatMap((op) => op.op === "add" ? [op.shape] : [])
+      const node = shapes.find((shape) => shape.id === "native:0:node:A")!
+      if (node.kind !== "rect") throw new Error("expected native rectangle")
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: { name: "plan", revision: 1, shapes } })} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      const rect = view.container.querySelector('[data-shape="native:0:node:A"] rect')!
+      const svg = view.getByRole("img", { name: "plan" })
+      const x = node.x + node.w / 2
+      const y = node.y + node.h / 2
+      fireEvent.pointerDown(rect, { clientX: x, clientY: y, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: x + 30, clientY: y + 20, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: x + 30, clientY: y + 20, pointerId: 1 })
+      expect(it.patches.at(-1)?.ops).toEqual([{ op: "set", id: node.id, fields: { x: node.x + 30, y: node.y + 22 } }])
+      expect(view.container.querySelector('[data-shape="native:0:edge:0"]')).not.toBeNull()
+      const arrow = shapes.find((shape) => shape.id === "native:0:edge:0")!
+      if (arrow.kind !== "arrow") throw new Error("expected bound native arrow")
+      const beforeEnd = arrowEnds(arrow, new Map(shapes.map((shape) => [shape.id, shape])))!
+      const moved = applyOpsLocally({ revision: 1, shapes }, it.patches.at(-1)!.ops)!
+      const afterEnd = arrowEnds(arrow, new Map(moved.shapes.map((shape) => [shape.id, shape])))!
+      expect(afterEnd.from).not.toEqual(beforeEnd.from)
+      fireEvent.dblClick(view.container.querySelector('[data-shape="native:0:node:A"] rect')!)
+      const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
+      fireEvent.input(editor, { target: { value: "Read carefully" } })
+      fireEvent.keyDown(editor, { key: "Enter" })
+      await settleBoardRequests()
+      expect(it.patches.at(-1)?.ops).toEqual([{ op: "set", id: node.id, fields: { text: "Read carefully" } }])
+      expect(shapes.find((shape) => shape.id === "native:0:edge:0")).toMatchObject({ from: "native:0:node:A", to: "native:0:node:B" })
+    } finally {
+      setScreenWidth(1440)
+      setCoarsePointer(false)
+    }
+  })
+
   test.each([
     ["plain", {}, false],
     ["Meta", { metaKey: true }, true],

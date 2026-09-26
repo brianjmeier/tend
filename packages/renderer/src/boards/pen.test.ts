@@ -773,15 +773,13 @@ describe("the pen", () => {
     ])
   })
 
-  /* BD-53: a diagram's box is copied whole, source and all, and a group
-     scale never flips it or takes it under one board unit — the decoder
-     refuses a diagram with no room inside it. */
-  test("a Mermaid diagram duplicates with its source and scales as a box that keeps some room", () => {
+  /* A saved diagram can still be resized, but copying would create a new
+     opaque Mermaid block, which the board writer now refuses. */
+  test("an older Mermaid diagram cannot duplicate and still scales as a box", () => {
     const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 200, h: 100, source: "pie\n  \"A\" : 1\n", link: { session: "sess-w1" } }
     let n = 0
-    expect(duplicateOps([diagram], new Set(["m"]), () => `m${(n += 1)}`).ops).toEqual([
-      { op: "add", shape: { id: "m1", kind: "mermaid", x: 10, y: 10, w: 200, h: 100, source: "pie\n  \"A\" : 1\n" } },
-    ])
+    expect(() => duplicateOps([diagram], new Set(["m"]), () => `m${(n += 1)}`)).toThrow("cannot be duplicated")
+    expect(n).toBe(0)
     const at: PenWorld = { shapes: [diagram], selection: new Set(["m"]), ends: () => undefined }
     expect(scaleOps(at, at.selection, { x: 0, y: 0, w: 200, h: 100 }, { x: 10, y: 20, w: 400, h: 50 })).toEqual([
       { op: "set", id: "m", fields: { x: 10, y: 20, w: 400, h: 50 } },
