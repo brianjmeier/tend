@@ -42,3 +42,38 @@ whole-block link loss for explicit acceptance, and prepares one guarded
 remove-plus-native-add patch. It makes no write. Focused planner/daemon tests
 pass; the authorized action, selected-shape UI, retry/undo/export integration
 and live visual proof remain open.
+
+2026-09-27 — A selected-shape UI cannot satisfy the one-step hand Undo criterion
+through the current `board.patch` contract: conversion removes the legacy Mermaid
+shape, while BD-60 refuses adding a Mermaid shape and `history.ts` must not retain
+an inverse that the daemon will reject. The native adds are individually
+reversible, but recording only their removal would leave the source deleted and
+would make Undo partial. The UI remains blocked until an architecture decision
+defines a narrowly authorized way for Undo to restore the exact removed legacy
+record while ordinary `add`, kind-changing `replace`, agent writes and duplicate
+paths continue to refuse new Mermaid shapes. One candidate is a server-owned,
+bounded conversion preimage receipt committed by the serialized writer alongside
+the guarded conversion patch. Undo would present only the receipt and expected
+revision; the writer would verify the converted native IDs/fingerprints still
+stand, then atomically remove them and restore the captured legacy shape at its
+prior index. A client-supplied Mermaid source is not a safe substitute. The
+existing context action also
+has no explicit loss-acceptance input, so the eventual UI must use the shared
+pure planner and ordinary guarded `board.patch`, or define how a user acceptance
+is conveyed without creating another privileged conversion path.
+
+2026-09-27 — The isolated BD-61 branch now has a pure prototype in
+`packages/boards/src/legacy-board-recovery.ts`: it captures the old Mermaid
+shape from a before-board, fingerprints the final native shapes from the
+after-board, and restores only when the key, expected revision and every native
+shape still match. Focused tests cover exact restore, stale revision, edited
+native shape, wrong key and retry. This is not yet a daemon capability: the
+receipt is not persisted or consumed by `board.patch`. To wire the proposed
+direction, add a bounded daemon-private recovery map beside boards on both
+conversation and context owners; preserve it through context reloads; decode it
+from old and new state documents; accept a forward recovery key and a
+`restoreLegacy { key }` op in the existing catalogue; capture and restore inside
+the serialized writer; hide recovery bytes from snapshots, board reads and
+exports; then prove the writer path under concurrent edits and restart/retry.
+This remains the proposed architecture direction, pending the ordinary design
+review for its metadata bounds and retention policy.
