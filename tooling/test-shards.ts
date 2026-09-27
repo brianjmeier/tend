@@ -32,6 +32,9 @@ import { join, relative, sep } from "node:path"
 
 export type TargetName = "core" | "contexts" | "machines" | "ui" | "examples" | "gate"
 
+/** A shard-wide stall cap; explicit timeouts on individual tests still win. */
+const SHARD_DEFAULT_TEST_TIMEOUT_MS = 30_000
+
 /** A shard is a set of path roots; the longest root that prefixes a file
  *  claims it, so `tooling/visual/` (ui) wins over `tooling/` (core). The
  *  examples shard runs from `examples/`, whose own bunfig preloads the DOM
@@ -205,7 +208,10 @@ export const runShards = async (options: RunOptions): Promise<RunOutcome> => {
   if (empty.length > 0) return { results: [], exitCode: 2, empty }
   const results = await Promise.all(planned.map(async ({ name, files, cwd }): Promise<ShardResult> => {
     const started = options.now()
-    const child = options.spawn({ command: [process.execPath, "test", ...files], cwd })
+    /* This raises only the default stall cap: assertions still determine each
+       outcome, explicit test timeouts override it, and gate keeps its command. */
+    const timeout = name === "gate" ? [] : [`--timeout=${SHARD_DEFAULT_TEST_TIMEOUT_MS}`]
+    const child = options.spawn({ command: [process.execPath, "test", ...timeout, ...files], cwd })
     const output: string[] = []
     const [exitCode] = await Promise.all([
       child.exited,

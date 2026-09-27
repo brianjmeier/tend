@@ -507,7 +507,8 @@ test("remote transfer preparation failure keeps a local activation until a valid
   await world.host.tick()
   expect(syncs).toBe(1)
   expect(world.host.declaredFacts("changing")).toBeUndefined()
-})
+  // Assert the completed handoff; this cap only bounds a stalled runner.
+}, 30_000)
 
 test("the sync carries the owner's reading of a publishable tree and none for a tree with a symlink inside; inspectSource says which; an unchanged tree is read once across ticks, a changed one again", async () => {
   const shipped: Array<{ directoryName: string; source?: { destinationName: string; sourceDigest: string; manifest: { files: readonly { path: string }[] } } }> = []

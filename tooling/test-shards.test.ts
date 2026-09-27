@@ -217,11 +217,11 @@ test("every target is spawned at once with its own files as ./paths from its own
   })
   expect(spawned.length).toBe(5)
   expect(spawned.map((call) => [call.cwd, ...call.command.slice(2)])).toEqual([
-    ["/repo", "./apps/daemon/a.test.ts", "./tooling/t.test.ts"],
-    ["/repo", "./apps/daemon/src/contexts/context-hosting.test.ts"],
-    ["/repo", "./apps/daemon/src/machines/machine-ssh.test.ts"],
-    ["/repo", "./packages/kit/k.test.ts"],
-    ["/repo/examples", "./contexts/c.test.ts"],
+    ["/repo", "--timeout=30000", "./apps/daemon/a.test.ts", "./tooling/t.test.ts"],
+    ["/repo", "--timeout=30000", "./apps/daemon/src/contexts/context-hosting.test.ts"],
+    ["/repo", "--timeout=30000", "./apps/daemon/src/machines/machine-ssh.test.ts"],
+    ["/repo", "--timeout=30000", "./packages/kit/k.test.ts"],
+    ["/repo/examples", "--timeout=30000", "./contexts/c.test.ts"],
   ])
   expect(spawned.every((call) => call.command[0] === process.execPath && call.command[1] === "test")).toBe(true)
   expect(out).toEqual(["[core] bun test v1"])
@@ -273,6 +273,27 @@ test("a requested new shard with no files refuses the run before anything is spa
   expect(results).toEqual([])
   expect(empty).toEqual(["machines"])
   expect(exitCode).toBe(2)
+})
+
+test("ordinary shards receive a 30-second default test stall cap and gate keeps its own default", async () => {
+  const spawned: { command: readonly string[]; cwd: string }[] = []
+  const { exitCode } = await runShards({
+    root: "/repo",
+    targets: ["core", "gate"],
+    files: { core: ["apps/daemon/a.test.ts"], gate: ["tooling/verification/example.gate.ts"] },
+    spawn: (options) => {
+      spawned.push(options)
+      return scripted({ exitCode: 0, ticks: [] }, { at: 0 })
+    },
+    now: () => 0,
+    stdout: () => {},
+    stderr: () => {},
+  })
+  expect(exitCode).toBe(0)
+  expect(spawned.map(({ command }) => command.slice(1))).toEqual([
+    ["test", "--timeout=30000", "./apps/daemon/a.test.ts"],
+    ["test", "./tooling/verification/example.gate.ts"],
+  ])
 })
 
 test("a real bun test collects every file it is handed, a .gate.ts included, from the root and from the examples directory", async () => {
