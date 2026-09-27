@@ -50,3 +50,12 @@ its private scrollback. Clipboard and colour failures are Brian's report until
 reproduced on a safe terminal fixture.
 
 ## Comments
+
+2026-09-27 — `36eeb720b` landed the shared renderer slice after independent
+review: xterm keeps native keyboard paste/newline/bracketed-paste behavior,
+accepted onData/touch writes are serialized in bounded UTF-8 chunks and drain
+before detach, selected Ctrl+C invokes xterm's native copy event, and Tend no
+longer remaps ANSI foreground/background colors. Focused tests, types,
+dependency checks and the complete UI shard (2,697 pass) are green. The
+installed Mac/remote clipboard, Zellij selection, full color and contrast
+comparison above remain required; this ticket is not closed.
