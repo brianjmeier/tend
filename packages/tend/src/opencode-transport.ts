@@ -760,7 +760,7 @@ const decodeResponse = (memo: OpencodeMemo, frame: Record<string, unknown>, pars
       if (configOptions === undefined && isRecord(result?.models)) {
         const version = next.facts.version
         return {
-          events: [{ kind: "refused", commandId, message: `OpenCode ${version === undefined ? "" : `${version} `}uses the older ACP model API. Tend requires session/set_config_option and the configOptions session response (OpenCode 1.18 or newer).` }],
+          events: [...events, { kind: "refused", commandId, message: `OpenCode ${version === undefined ? "" : `${version} `}uses the older ACP model API. Tend requires session/set_config_option and the configOptions session response (OpenCode 1.18 or newer).` }],
           memo: { ...next, loading: false },
         }
       }

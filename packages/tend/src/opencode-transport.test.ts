@@ -56,6 +56,11 @@ describe("decode folds the recording into Tend's events", () => {
     } }, { ...(initialized.memo as OpencodeMemo), loading: true })
     expect(loaded.events).toEqual([{ kind: "refused", commandId: "legacy", message: expect.stringContaining("session/set_config_option") }])
     expect((loaded.memo as OpencodeMemo).loading).toBe(false)
+    const withOpen = transport.decode({ jsonrpc: "2.0", id: "legacy#load", result: {
+      sessionId: "ses_legacy", models: { currentModelId: "opencode-go/gpt-5.6-luna", availableModels: [] },
+    } }, { ...(initialized.memo as OpencodeMemo), loading: true, open: { role: "agent", parts: [{ kind: "text", text: "Prior item" }] } } as OpencodeMemo)
+    expect(withOpen.events.map((event) => event.kind)).toEqual(["item", "refused"])
+    expect((withOpen.memo as OpencodeMemo).open).toBeUndefined()
   })
 
   test("the probe's handshake is initialize then session/new, and the session's answer is the description, the resume and the acceptance", () => {
