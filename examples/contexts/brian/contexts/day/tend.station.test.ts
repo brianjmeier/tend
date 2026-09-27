@@ -61,6 +61,25 @@ test("Day runs where the profile's workers run, and spawns no agent of its own",
   expect(station.machine).not.toHaveProperty("agent")
 })
 
+test("Day exposes a grant-scoped current Goal brief for one named Worker", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  await createDayStore(path).save({ ...EMPTY_STATE,
+    blocks: [{ id: "block-one", name: { kind: "text", line: "Build Day", isResolving: false }, start: 1, end: 2, reason: "", repository: "", goalId: "goal-one" }],
+    starts: [{ state: "started", requestId: "start-one", slot: "root", sessionId: "root-session", via: "delegate", block: "block-one", at: 1 }],
+    goals: [{ id: "goal-one", line: "Keep review clear", agreedAt: 1, revision: 1, history: [{ line: "Keep review clear", at: 1 }] }],
+  })
+  const worker: DayWorkerLifecycleFact = { slot: "root", sessionId: "root-session", title: "Build Day", work: "working", ownNeeds: false, word: "working", hand: "", at: null, lifecycle: "running", children: [] }
+  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+    workerFeed: async () => ({ status: "fresh", at: 2, workers: [worker] }), names: await namesOf(),
+  })
+  expect(station.actions?.doubleBrief).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
+  const action = station.actions!.doubleBrief!
+  expect(await action.run(tendOf([]), { workerId: "root-session" } as never, { ...props, caller: { kind: "user" } })).toMatchObject({
+    workerId: "root-session", block: { id: "block-one" }, goal: { line: "Keep review clear", revision: 1 },
+  })
+  await expect(action.run(tendOf([]), { workerId: "another" } as never, { ...props, caller: { kind: "user" } })).rejects.toThrow("not in Day's current projection")
+})
+
 const utc = (iso: string): number => Date.parse(iso)
 const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) }, requests: requests.handle("day") }) as unknown as Tend<DayDraw>
 const props = { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [] }

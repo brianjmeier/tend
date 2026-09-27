@@ -8,6 +8,8 @@ export type DoubleSignal = {
   readonly sessionId: string
   readonly lifecycle: "resting" | "dialog-waiting"
   readonly signalAt: string
+  /** Committed with the claim so a retry says identical words after a reload. */
+  readonly mailBody: string
 }
 
 export type DoubleClaimBook = {
@@ -22,6 +24,9 @@ const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycle
 
 const claimKey = (claim: DoubleSignal): string =>
   JSON.stringify([claim.epoch, claim.sessionId, claim.lifecycle, claim.signalAt])
+
+const mailBodyFor = (signal: Pick<DoubleSignal, "sessionId" | "lifecycle" | "signalAt">): string =>
+  `Worker ${signal.sessionId} became ${signal.lifecycle} at ${signal.signalAt}. Read what changed, decide under your mandate, and file one decision for this signal.`
 
 /** Pure claim transition. Publication freshness, AFK epoch, and signal time
  * gate claims; durable state suppresses repeated ticks and survives restarts. */
@@ -54,7 +59,8 @@ const signalOf = (worker: DayWorkerLifecycleFact, window: Pick<AfkWindow, "epoch
   if (worker.lifecycle !== "resting" && worker.lifecycle !== "dialog-waiting") return undefined
   const signalTime = Date.parse(worker.signalAt)
   if (!Number.isFinite(signalTime) || signalTime <= window.from) return undefined
-  return { epoch: window.epoch, slot: worker.slot, sessionId: worker.sessionId, lifecycle: worker.lifecycle, signalAt: worker.signalAt }
+  const signal = { epoch: window.epoch, slot: worker.slot, sessionId: worker.sessionId, lifecycle: worker.lifecycle, signalAt: worker.signalAt }
+  return { ...signal, mailBody: mailBodyFor(signal) }
 }
 
 const claimEpochOf = (value: unknown): string => {
@@ -70,8 +76,10 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
     if (typeof claim !== "object" || claim === null || !("epoch" in claim) ||
         !("slot" in claim) || typeof claim.slot !== "string" || !("sessionId" in claim) || typeof claim.sessionId !== "string" ||
         !("lifecycle" in claim) || claim.lifecycle !== "resting" && claim.lifecycle !== "dialog-waiting" ||
-        !("signalAt" in claim) || typeof claim.signalAt !== "string") throw new Error("Day's double claims are malformed.")
-    return { epoch: claimEpochOf(claim.epoch), slot: claim.slot, sessionId: claim.sessionId, lifecycle: claim.lifecycle, signalAt: claim.signalAt }
+        !("signalAt" in claim) || typeof claim.signalAt !== "string" ||
+        ("mailBody" in claim && (typeof claim.mailBody !== "string" || claim.mailBody.length === 0 || claim.mailBody.length > 1024))) throw new Error("Day's double claims are malformed.")
+    const signal = { epoch: claimEpochOf(claim.epoch), slot: claim.slot, sessionId: claim.sessionId, lifecycle: claim.lifecycle, signalAt: claim.signalAt }
+    return { ...signal, mailBody: "mailBody" in claim ? claim.mailBody as string : mailBodyFor(signal) }
   })
   if (!value.retiredSlots.every((slot) => typeof slot === "string")) throw new Error("Day's double claims are malformed.")
   return { claims, retiredSlots: [...value.retiredSlots] }

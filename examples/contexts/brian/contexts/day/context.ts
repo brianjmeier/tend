@@ -21,6 +21,7 @@ import { migrateLegacyGoals } from "./goal-migration"
 import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
+import { doubleBriefOf } from "./doubles/brief"
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
@@ -50,6 +51,10 @@ import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction,
 import { isWrapUpDue, skipTonight, wrapUp } from "./wrap-up"
 
 export type DayDraw = DayDrawLike
+
+const doubleBriefInput = {
+  workerId: { type: "string", description: "The one Worker session this double was granted." },
+} as const
 
 const createGoalInput = {
   line: { type: "string", description: "The Goal's name, one line. Its id and revision history are independent of any repository or block." },
@@ -700,6 +705,15 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       },
     },
     actions: {
+      doubleBrief: {
+        description: "Read the current Day block and Goal for one Worker; a granted double receives only its own Worker.",
+        input: doubleBriefInput, title: "Read a Worker's Day brief", access: "user", delegable: true, grantResource: "workerId",
+        run: async (_tend, input: InferActionInput<typeof doubleBriefInput>) => {
+          const brief = doubleBriefOf(await store.load(), await currentWorkers(), input.workerId)
+          if (brief === null) throw new Error(`Worker ${input.workerId} is not in Day's current projection.`)
+          return brief
+        },
+      },
       refresh: {
         description: "Draw the day again now.",
         input: {}, title: "Refresh day", access: "user",

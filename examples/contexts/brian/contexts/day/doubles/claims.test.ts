@@ -19,9 +19,11 @@ test("fresh rest claims once across repeated ticks and restart, then claims a la
   const root = await mkdtemp(join(tmpdir(), "day-double-claims-"))
   const first = feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")])
   try {
-    expect((await claimAndSave(root, first, window)).added).toHaveLength(1)
+    const claimed = await claimAndSave(root, first, window)
+    expect(claimed.added).toHaveLength(1)
     expect((await claimAndSave(root, first, window)).added).toEqual([])
     const reloaded = await readDoubleClaimBook(root)
+    expect(reloaded.claims[0]!.mailBody).toBe(claimed.added[0]!.mailBody)
     expect(claimSignals(reloaded, feed("fresh", [worker("resting", "2026-09-21T12:02:00Z")]), window).added).toHaveLength(1)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
