@@ -24,7 +24,7 @@ completed LD-09. References to historical logs and `.scratch` study files
 that were never committed remain descriptive text, rather than broken links
 or invented evidence.
 
-Validation of this candidate: 288 issue files, 288 distinct `ID:` headers,
+Validation of the landed reconciliation: 288 issue files, 288 distinct `ID:` headers,
 288 unique issue rows in `backlog/README.md`, every issue linked from its
 feature spec where one exists (`releases/` has README-only tickets), 288
 inventory rows matching canonical path/ID/title/status,
@@ -33,6 +33,7 @@ beginning `done` or `wontfix` map to `closed`; the planning branch's reopened
 WB-02 remains open. The alpha inventory keeps the two source statuses and a
 separate `reconciled_status` column.
 
-This receipt is a reviewable local candidate. AL-08 closes only after the
-reviewed docs commit is accepted; it does not authorize an installed-state
-change or action on held PR #395.
+Independent review rejected stale cross-ID references in the first candidate;
+the corrected docs-only result landed on main as `4eb393bb6`. AL-08 is done.
+This receipt does not authorize an installed-state change or action on held
+PR #395.

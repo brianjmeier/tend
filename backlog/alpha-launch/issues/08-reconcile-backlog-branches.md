@@ -1,7 +1,7 @@
 # AL-08 — Reconcile the two backlog inventories without losing tickets
 
 ID: AL-08
-Status: ready-for-human
+Status: done
 Type: task
 Priority: alpha
 Created: 2026-09-26
@@ -28,12 +28,13 @@ the wrong work. The alpha inventory uses paths to avoid that now.
 - [x] Recheck `done`, `built`, `wontfix`, `alpha` and `defer` against current
   code and merged PR evidence. A path marked `closed` solely from metadata
   still needs its existing completion proof; a disputed status remains open.
-- [ ] Run a mechanical link/ID/index check. Publish the reconciled backlog
+- [x] Run a mechanical link/ID/index check. Publish the reconciled backlog
   through a reviewed docs-only commit; no product code or installed state changes.
 
 ## Comments
 
 2026-09-27 — The isolated [reconciliation receipt](../reconciliation.md)
 records 288 canonical issues, unique IDs, complete indexes and local-link
-validation. The docs-only candidate is ready for root review. Publication is
-the remaining unchecked criterion; PR #395 stays held.
+validation. Independent review first rejected stale cross-ID references; the
+follow-up fixed them and received a GO. Commits `62dba2abc` and `4eb393bb6`
+landed directly on main. PR #395 remains held.

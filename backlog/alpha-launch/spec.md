@@ -34,10 +34,9 @@ the visual surface. This follows `docs/rebuild-plan.md`.
 
 ## Launch gates, in dependency order
 
-Before parallel work starts, [AL-08](issues/08-reconcile-backlog-branches.md)
-must put this path-keyed inventory onto one canonical branch with unique IDs.
-That is a coordination gate; it does not hold an installed release by itself
-once every product gate is tracked unambiguously.
+[AL-08](issues/08-reconcile-backlog-branches.md) placed this path-keyed
+inventory on current main with unique IDs. Its receipt is
+[here](reconciliation.md); product gates below remain open.
 
 | Gate | Required result and release proof | Existing work | New owner |
 | --- | --- | --- | --- |

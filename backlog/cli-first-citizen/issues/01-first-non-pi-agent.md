@@ -1,7 +1,7 @@
 # AG-01 — Support a first agent program beyond Pi
 
 ID: AG-01
-Status: in-progress — PR #282
+Status: in-progress
 Type: task
 Priority: P0, Lane 0 (Brian, 2026-09-16); no longer excluded (2026-09-23)
 Blocked by: none (ticket dependencies)
@@ -230,3 +230,7 @@ Evidence ([cli-first-citizen/evidence/2026-09-23-live/](../evidence/2026-09-23-l
 [the refused procedure](../evidence/2026-09-23-live/ag-01-approve3.png),
 [the agent's summary and the cost](../evidence/2026-09-23-live/ag-01-answer.png),
 and the video [ag-01-refused-procedure.webm](../evidence/2026-09-23-live/ag-01-refused-procedure.webm).
+
+2026-09-27 — PR #282 is closed; it is historical evidence, not an active
+implementation branch. The ticket remains in progress for its unchecked
+real-program acceptance criteria.
