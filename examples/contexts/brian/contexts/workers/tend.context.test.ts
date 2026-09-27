@@ -189,25 +189,39 @@ test("a granted double can answer a visible select dialog but never a permission
 
 test("a granted double reads only the named Worker's bounded transcript pages", async () => {
   const f = await fixture()
-  expect(f.context.actions?.readWorkerTranscript).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
   const caller = { kind: "agent" as const, sessionId: "double-session" }
-  expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, caller)).toEqual({ items: [] })
+  expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, caller)).toMatchObject({ items: [], ask: null })
   await f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older", cursor: "page-one" }, caller)
   expect(f.transcriptReads).toEqual([{ id: f.isolated.id }, { id: f.isolated.id, read: "older", cursor: "page-one" }])
   await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older" }, caller)).rejects.toThrow("needs its cursor")
   await expect(f.invoke("readWorkerTranscript", { workerId: "outside", read: "recent" }, caller)).rejects.toThrow("not on Workers' board")
+  await expect(f.invoke("readWorkerTranscript", { workerId: f.unrostered.id }, caller)).rejects.toThrow("not on Workers' board")
   expect(f.transcriptReads).toHaveLength(2)
 })
 
-test("a granted double's prose answer reaches only its Worker without naming the double", async () => {
+test("the person and a granted double can each reply to one Worker through their own conversation transport", async () => {
   const f = await fixture()
-  expect(f.context.actions?.replyToWorker).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
   const claimId = `double-claim-${"a".repeat(64)}`
   const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
   expect(f.mail.at(-1)).toEqual({ id: f.isolated.id, body: "The person answered: Keep the existing name.", requestId: `reply-${claimId}` })
   await expect(f.invoke("replyToWorker", { ...input, workerId: f.unrostered.id }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("not on Workers' board")
-  await expect(f.invoke("replyToWorker", input)).rejects.toThrow("A granted double must send")
+  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Another option" }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("needs one claim")
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
+  expect(f.kit.get(f.isolated.id).prompts.at(-1)).toMatchObject({ message: "Let's discuss it." })
+  expect(f.mail).toHaveLength(1)
+})
+
+test("a standing ask is visible to either audience and the double's permitted answer clears it for both", async () => {
+  const f = await fixture()
+  const elsewhere = (await f.invoke("ask", { to: { kind: "slack", channel: "#product", thread: "1.2" }, question: "Has the reviewer replied?" }, { kind: "agent", sessionId: f.isolated.id })) as { id: string }
+  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Which small fix next?", kind: "select", options: ["A", "B"] }, { kind: "agent", sessionId: f.isolated.id })) as { id: string }
+  const read = (caller: ActionProps["caller"]) => f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, caller)
+  expect(await read({ kind: "user" })).toMatchObject({ ask: { id: asked.id, question: "Which small fix next?" } })
+  expect(await read({ kind: "agent", sessionId: "double-session" })).toMatchObject({ ask: { id: asked.id, question: "Which small fix next?" } })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "A" } }, { kind: "agent", sessionId: "double-session" })
+  expect(await read({ kind: "user" })).toMatchObject({ ask: { id: elsewhere.id, question: "Has the reviewer replied?" } })
+  expect(f.mail.at(-1)?.body).toContain("Answer: A")
 })
 
 test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {

@@ -68,6 +68,13 @@ describe("what the record says → what the row reads", () => {
 		expect(rowAskOf(record1.openAsks(), "sess-nobody")).toBeNull();
 	});
 
+	test("a newer question for Brian stays visible above an older outside wait", () => {
+		const record1 = record();
+		record1.open(ask({ id: "ask:older", to: { kind: "slack", channel: "#product", thread: "1.2" }, kind: "text", askedAt: "2026-09-21T12:00:00Z" }));
+		const forBrian = record1.open(ask({ id: "ask:newer", kind: "text", askedAt: "2026-09-21T12:01:00Z" }));
+		expect(rowAskOf(record1.openAsks(), "sess-builder")).toMatchObject({ id: forBrian.id, headline: "Asks you", needsYou: true });
+	});
+
 	test("a confirm stands on the row as a Yes/No select, a select as its options, text as a reply; the record's id is the request the answer names", () => {
 		expect(shapeOf(ask())).toEqual({ requestId: "ask:1", kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] });
 		expect(shapeOf(ask({ kind: "select", options: ["Squash", "Rebase"] }))).toEqual({ requestId: "ask:1", kind: "select", options: [{ value: "Squash", label: "Squash" }, { value: "Rebase", label: "Rebase" }] });

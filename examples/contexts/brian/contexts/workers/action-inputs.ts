@@ -17,9 +17,9 @@ export const workerTranscriptInput = {
 } as const;
 
 export const replyToWorkerInput = {
-	workerId: { type: "string", description: "The one Worker session the caller was granted." },
-	claimId: { type: "string", description: "The Day claim being answered; retry with the same id and words." },
-	text: { type: "string", description: "The permitted answer to the Worker's prose question." },
+	workerId: { type: "string", description: "The Worker session being answered; a double is confined to its one granted Worker." },
+	claimId: { type: "string", optional: true, description: "For a double: the Day claim being answered; retry with the same id and words." },
+	text: { type: "string", description: "The reply to the Worker." },
 } as const;
 
 /** The file actions' shared input (backend-contract.md): the whole identity. */

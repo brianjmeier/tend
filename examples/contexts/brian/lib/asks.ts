@@ -181,8 +181,12 @@ const ASKING = ofParty<AskWords>({
 
 export const wordsOf = (ask: Ask): AskWords => (isAnswered(ask) ? waits("Answered") : ASKING(ask.to));
 
-/** The open ask a session is waiting on, oldest first — the one its row shows. */
-export const openAskFrom = (asks: readonly Ask[], sessionId: string): Ask | null =>
-	asks.filter(isOpen).filter(isFromSession(sessionId)).sort(byAsking)[0] ?? null;
+/** The question needing the person stands first when a Worker has also asked
+ * elsewhere. Both audiences see that same question; other waits remain
+ * visible once it is answered. */
+export const openAskFrom = (asks: readonly Ask[], sessionId: string): Ask | null => {
+	const standing = asks.filter(isOpen).filter(isFromSession(sessionId)).sort(byAsking);
+	return standing.find(isTo("you")) ?? standing[0] ?? null;
+};
 
 export const byAsking = (left: Ask, right: Ask): number => left.askedAt.localeCompare(right.askedAt) || left.id.localeCompare(right.id);

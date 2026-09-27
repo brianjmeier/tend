@@ -220,12 +220,14 @@ export type AskActionsOptions<Region, Card> = {
 	adapters?: AskAdapters;
 	/** An answer whose request the record does not know: Workers hands it to pi's dialog through `sessions.respond`. Absent, it is refused by name. */
 	otherwise?: (tend: Tend<Region, Card>, input: AnswerInput, ctx: ActionProps) => Promise<unknown>;
+	/** The owning context chooses who may answer what. Workers supplies its person and double audiences here. */
+	audienceFor?: (ctx: ActionProps) => AnswerAudience;
 	now?: () => string;
 };
 
 /** The same Worker interaction has two audiences. Both settle through the
  * same ask record and mail delivery; their authority and attribution differ. */
-type AnswerAudience = {
+export type AnswerAudience = {
 	by: Party;
 	assertAsk(ask: Ask, input: AnswerInput): void;
 	assertDialog(ctx: ActionProps, input: AnswerInput): void;
@@ -255,12 +257,12 @@ const doubleAudience = (sessionId: string): AnswerAudience => ({
 	assertDialog: assertDoubleDialog,
 });
 
-const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
+export const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
 	ctx.caller.kind === "user" ? personAudience : doubleAudience(ctx.caller.sessionId);
 
 /** The `ask` and `answer` sections a context mounts. `ask` is served to every agent; `answer` shares one record and delivery for the person and a granted double. */
 
-export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now = () => new Date().toISOString() }: AskActionsOptions<Region, Card>) => {
+export const askActions = <Region, Card>({ record, adapters = {}, otherwise, audienceFor = answerAudienceFor, now = () => new Date().toISOString() }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {
 		description:
 			"Ask a question that needs an answer before you go on, and wait for it: to the person ({kind: \"you\"} — it stands on your row until they answer; use this when only they can decide), on a ticket ({kind: \"ticket\", id} — posted as a comment; the reporter's reply answers it), or a question you already posted in a Slack thread through your own Slack tool ({kind: \"slack\", channel, thread} — record it after posting). The answer reaches you as mail: end your turn after asking. kind is text, select (with options) or confirm.",
@@ -293,7 +295,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now
 		delegable: true,
 		grantResource: "sessionId",
 		run: async (tend, input: AnswerInput, ctx) => {
-			const audience = answerAudienceFor(ctx);
+			const audience = audienceFor(ctx);
 			const standing = record.find(input.requestId);
 			if (standing === null) {
 				if (otherwise === undefined) throw new Error(`No ask "${input.requestId}" stands.`);

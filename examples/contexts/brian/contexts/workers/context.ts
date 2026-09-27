@@ -61,6 +61,7 @@ import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./recovery-actions";
 import { WORKERS_SETTINGS } from "./settings";
 import { guidedMachine } from "./worker-program";
+import { workerInteractionFor } from "./worker-interaction";
 
 export type { WorkerRegion } from "./controller";
 
@@ -142,6 +143,10 @@ export const createWorkersContext = (
 			return [];
 		}
 	};
+	const interactionFor = (ctx: ActionProps) => workerInteractionFor(ctx, {
+		openAsks: asks.openAsks,
+		isRostered: async (sessionId) => (await workerNamed({ sessionId })) !== null,
+	});
 	/* A request the record does not know is pi's dialog (R10): the row's
 	   answer rides `sessions.respond`, the verb the desk's cards and
 	   composer ride, so there is one way a dialog is answered. The row's
@@ -150,6 +155,7 @@ export const createWorkersContext = (
 	   no, not nothing. */
 	const askVerbs = askActions<WorkerRegion, WorkerCard>({
 		record: asks,
+		audienceFor: (ctx) => interactionFor(ctx).answers,
 		otherwise: async (tend, input) => {
 			await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) });
 			return {};
@@ -544,35 +550,22 @@ export const createWorkersContext = (
 			   A grant admits only the exact Worker session in the input. */
 			answer: redrawing(askVerbs.answer),
 			readWorkerTranscript: {
-				description: "Read one bounded page of a Worker's conversation. The validated workerId must match the caller's current grant; use returned cursors for older or newer pages and contentId for exact oversized content.",
+				description: "Read one bounded page of a Worker's conversation and its standing ask. The validated workerId must match the caller's current grant; use returned cursors for older or newer pages and contentId for exact oversized content.",
 				input: workerTranscriptInput,
 				access: "user",
 				delegable: true,
 				grantResource: "workerId",
-				run: (tend, input: InferActionInput<typeof workerTranscriptInput>, ctx) => {
-					if (!ctx.sessions.some((session) => session.id === input.workerId)) throw new Error("That Worker session is not on Workers' board.");
-					if (input.read === undefined || input.read === "recent") return tend.sessions.transcript({ id: input.workerId });
-					if (input.read === "content") {
-						if (input.contentId === undefined) throw new Error("An exact transcript read needs its content id.");
-						return tend.sessions.transcript({ id: input.workerId, read: "content", contentId: input.contentId, ...(input.offset === undefined ? {} : { offset: input.offset }) });
-					}
-					if (input.cursor === undefined) throw new Error("A transcript page read needs its cursor.");
-					return tend.sessions.transcript({ id: input.workerId, read: input.read, cursor: input.cursor });
-				},
+				run: (tend, input: InferActionInput<typeof workerTranscriptInput>, ctx) =>
+					interactionFor(ctx).read(tend, input),
 			},
 			replyToWorker: {
-				description: "Relay one granted prose answer to a Worker as a durable message in the person's voice. The daemon records the double as the caller; the Worker receives no presence or delegation detail.",
+				description: "Reply to a Worker. The person's reply is an ordinary chat prompt; a granted double's claim is a retry-safe message in the person's voice, with the double recorded as caller.",
 				input: replyToWorkerInput,
 				access: "user",
 				delegable: true,
 				grantResource: "workerId",
-				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
-					if (ctx.caller.kind !== "agent") throw new Error("A granted double must send this reply.");
-					if (!/^double-claim-[0-9a-f]{64}$/.test(input.claimId) || input.text.trim() === "" || input.text.length > 4_000) throw new Error("A double reply needs one claim and at most 4,000 characters of answer.");
-					if (!ctx.sessions.some((session) => session.id === input.workerId) || await workerNamed({ sessionId: input.workerId }) === null) throw new Error("That Worker session is not on Workers' board.");
-					await tend.sessions.send({ id: input.workerId, body: `The person answered: ${input.text}`, requestId: `reply-${input.claimId}` });
-					return { claimId: input.claimId };
-				},
+				run: (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) =>
+					interactionFor(ctx).reply(tend, input),
 			},
 
 			/* ————— a port on the person's Mac: the ask is a mailbox line the Mac's tunnels context drains ————— */
