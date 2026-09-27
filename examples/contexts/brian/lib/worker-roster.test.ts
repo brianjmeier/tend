@@ -74,6 +74,23 @@ test("a key the roster never knew is still refused", async () => {
   await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow()
 })
 
+test("a saved launch recipe remains readable after its repository is removed from settings", async () => {
+  const root = rosterHolding({
+    ...lane,
+    launch: { workspace: { mode: "isolated", repository: "repo", branch: "work" } },
+  })
+  const entries = await createWorkerRoster({ root, catalog: repositoriesOf([]) }).entries()
+  expect(entries[0]?.launch?.workspace).toEqual({ mode: "isolated", repository: "repo", branch: "work" })
+})
+
+test("a saved launch recipe still refuses a non-text repository", async () => {
+  const root = rosterHolding({
+    ...lane,
+    launch: { workspace: { mode: "isolated", repository: 42 } },
+  })
+  await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow()
+})
+
 test("a Worker's done word is kept whole — its sentence, its PR or none — and a PR that is not a number is refused", async () => {
   const said = await createWorkerRoster({ catalog, root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 } }) }).entries()
   expect(said[0]!.done).toEqual({ at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 })

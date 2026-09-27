@@ -1,5 +1,5 @@
 import { sessionKey, type ContextNavigationRow, type ContextPresenter, type ContextSearchRow } from "tend/kit";
-import type { WorkersDraw } from "./controller";
+import type { WorkerRegion } from "./controller";
 import { clip, countWord } from "./lib/text";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
@@ -43,7 +43,7 @@ const flatten = (rows: readonly WorkerRow[]): WorkerRow[] => rows.flatMap((row) 
  * title and state — a desk tab left to itself prints its key, the session
  * id. The board's own row press opens that same desk (DK-05: one destination). */
 export function presentProfileWorkers(
-	props: Parameters<ContextPresenter<WorkersDraw | null>>[0],
+	props: Parameters<ContextPresenter<WorkerRegion | null>>[0],
 ): ReturnType<ContextPresenter> {
 	const { draw, sessions } = props;
 	const now = Date.now();
@@ -57,7 +57,7 @@ export function presentProfileWorkers(
 	});
 	return {
 		...presentWorkers({ draw, sessions }),
-		subtitle: `Work · Devbox · ${countWord(sessions.length, "worker")}`,
+		subtitle: `Work${draw?.machine === undefined ? "" : ` · ${draw.machine === "local" ? "Local" : draw.machine}`} · ${countWord(sessions.length, "worker")}`,
 		navigation: {
 			label: "Workers",
 			/* The sidebar's dot is the page's (`dotOf`): a parent amber for a

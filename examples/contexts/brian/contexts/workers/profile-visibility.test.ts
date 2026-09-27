@@ -113,6 +113,11 @@ describe("presentProfileWorkers", () => {
 		expect(section?.rows[0]?.keywords).toContain("feature/brian/the-1");
 	});
 
+	test("the subtitle names the configured local machine", () => {
+		expect(presentProfileWorkers({ draw: { ...draw, machine: "local" }, sessions: [one] }).subtitle).toBe("Work · Local · 1 worker");
+		expect(presentProfileWorkers({ draw: { ...draw, machine: "dev-brian" }, sessions: [one] }).subtitle).toBe("Work · dev-brian · 1 worker");
+	});
+
 	test("a parent whose background child asks is amber in the sidebar and ⌘K, and says the count the page's row says", () => {
 		const parent = { ...one, conversation: { ...one.conversation, status: "idle" as const } };
 		const child = { ...session("w2", "Check the deadline"), conversation: { program: "pi", status: "waiting" as const, revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline?" } };
