@@ -40,14 +40,17 @@ The installed daemon returned `ready` with build ID `0.0.1-alpha.51`. The app
 opened through computer use, Settings → Updates showed that version and no
 update channel, and Workers rendered `Work · Local · 0 workers` without the
 former hardcoded Devbox subtitle or roster validation refusal.
+The Backlog remote frame showed `Reconnecting · dev-brian` with the typed
+reason `SSH credentials need interactive reauthentication` (attempt 208),
+matching the direct IAP refusal instead of calling it a dropped connection.
 
 ## Open proof
 
 - The one-turn OpenCode Go Worker smoke and restoration of Workers to dev-brian
   are pending the required computer-use action-time confirmation.
 - Dev-brian's Google Cloud IAP credential still requires interactive human
-  reauthentication. The new typed `auth-required` diagnostic has synthetic
-  test coverage but has not yet been observed in the installed UI.
+  reauthentication. The installed reason is proven, but loaded recovery and
+  remote daemon update are not.
 - AL-01's portable three-station first-run proof, BD-57's physical iPad
   check, BD-61's selected-shape conversion UI/Undo path, REL-01/04 signed OTA,
   AL-07 remote update, and AL-06 loaded reconnect proof remain open.

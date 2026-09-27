@@ -55,5 +55,6 @@ See [alpha.50 local smoke](../../alpha-launch/evidence/2026-09-27-alpha50-local-
 SSH master keeps at most 16 KiB of stderr briefly in memory for classification;
 raw text does not enter the machine error, log or UI. The reason is mirrored in
 the TypeScript and Rust connection state. Focused synthetic tests and type and
-boundary checks pass. This is a diagnostic slice only: it has not been seen in
-the installed app, and human sign-in plus the loaded recovery proof remain.
+boundary checks pass. Alpha.51's installed Backlog frame displayed the typed
+reason during reconnect attempt 208. Human sign-in and the loaded recovery
+proof remain; the machine is not yet reachable.
