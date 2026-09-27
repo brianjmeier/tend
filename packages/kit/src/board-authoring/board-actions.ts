@@ -26,6 +26,7 @@ import { mermaidState, readStateDiagram } from "./mermaid-state";
 import { stateSource, reviseState } from "./mermaid-state-revision";
 import { mermaidMindmap, readMindmap } from "./mermaid-mindmap";
 import { mindmapSource, reviseMindmap } from "./mermaid-mindmap-revision";
+import { planLegacyConversion } from "./legacy-conversion";
 
 const NATIVE_TYPES = "flowchart, graph, erDiagram, classDiagram, stateDiagram-v2, stateDiagram and mindmap";
 
@@ -80,6 +81,20 @@ const revisionInput = {
 	...namespaceInput,
 	source: { type: "string", description: "The whole native Mermaid source as it should now read. Only the differences are patched." },
 } as const;
+
+const legacyConversionInput = {
+	...destination,
+	id: { type: "string", description: "The selected legacy Mermaid shape ID." },
+	expectedRevision: { type: "number", description: "The exact board revision you observed before asking for conversion. A mismatch refuses without writing." },
+} as const;
+
+const isBoardRevisionConflict = (error: unknown, boardId: string, expectedRevision: number): error is Error => {
+	if (!(error instanceof Error)) return false;
+	const prefix = `The board "${boardId}" is at revision `;
+	const suffix = `, not expected revision ${expectedRevision}.`;
+	if (!error.message.startsWith(prefix) || !error.message.endsWith(suffix)) return false;
+	return /^\d+$/.test(error.message.slice(prefix.length, -suffix.length));
+};
 
 /** Where a board action may draw (ST-08): an agent on its own conversation's
  *  board, the person on a session of this station they name. Station actions
@@ -288,6 +303,43 @@ const reviseAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeo
 };
 
 export const boardActions = {
+	boardConvertLegacy: {
+		access: "context",
+		description: "Convert one existing Mermaid block to native editable shapes, only when its whole source is expressible without loss. Supply the exact board revision you read. One revision-guarded patch replaces the old block. If the source has comments or a whole-block link with no unambiguous native meaning, conversion refuses so the person can decide explicitly in the board UI.",
+		input: legacyConversionInput,
+		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof legacyConversionInput>, ctx: ActionProps) => {
+			const { target, board } = await readDestination(tend, input, ctx);
+			if (input.expectedRevision !== board.revision) {
+				return { status: "stale" as const, currentRevision: board.revision, reason: "The board changed; read it again before retrying conversion." };
+			}
+			const legacy = board.shapes.find(shape => shape.id === input.id);
+			if (legacy === undefined || legacy.kind !== "mermaid") throw new Error(`The legacy Mermaid block "${input.id}" no longer stands; read the current board before retrying.`);
+			const plan = planLegacyConversion({
+				board,
+				target,
+				id: input.id,
+				expectedSource: legacy.source,
+				expectedRevision: input.expectedRevision,
+			});
+			try {
+				const result = await tend.board.patch(plan.patch);
+				return { status: "converted" as const, type: plan.type, ids: plan.ids, origin: plan.origin, unsaid: plan.unsaid, result };
+			} catch (error) {
+				if (!isBoardRevisionConflict(error, target.board, input.expectedRevision)) throw error;
+				const current = await tend.board.read(target).catch(() => {
+					throw new Error("The board revision changed during conversion, and its current state could not be read. Read the board before retrying.");
+				});
+				const latest = "boards" in current ? current.boards[target.board] : undefined;
+				return {
+					status: "stale" as const,
+					currentRevision: latest?.revision,
+					reason: latest !== undefined && "shapes" in latest && !latest.shapes.some(shape => shape.id === input.id)
+						? "The original block is no longer present; inspect the board before retrying."
+						: "The board changed during conversion; the original block was left untouched. Read it again before retrying.",
+				};
+			}
+		},
+	},
 	boardPlace: {
 		access: "context",
 		description: "Add a box below or right of an existing box on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",

@@ -241,6 +241,64 @@ test("a flowchart goes native: the very shapes boardFlowchart draws, in one patc
 	}
 });
 
+test("boardConvertLegacy explicitly converts one supported legacy block in one revision guarded patch", async () => {
+	const legacy = { id: "old", kind: "mermaid", x: 320, y: 180, w: 400, h: 260, source: "flowchart LR\nA[Read] --> B[Write]" } as const;
+	const { tend, ctx, patches } = fixture([plan, legacy]);
+	const answer = await boardActions.boardConvertLegacy.run(tend, { board: "sheet", id: "old", expectedRevision: 7 }, ctx);
+	expect(answer).toMatchObject({ status: "converted", type: "flowchart", origin: { x: 320, y: 180 } });
+	expect(patches).toHaveLength(1);
+	expect(patches[0]).toMatchObject({ board: "sheet", expectedRevision: 7 });
+	expect(patches[0]!.ops[0]).toEqual({ op: "remove", id: "old" });
+	expect(patches[0]!.ops.filter(op => op.op === "add")).toHaveLength(3);
+});
+
+test("boardConvertLegacy refuses unsaid source loss and stale preflight without writing", async () => {
+	const legacy = { id: "old", kind: "mermaid", x: 0, y: 0, w: 300, h: 200, source: "flowchart LR\n%% a human note\nA[Read] --> B[Write]" } as const;
+	const { tend, ctx, patches } = fixture([legacy]);
+	await expect(boardActions.boardConvertLegacy.run(tend, { board: "sheet", id: "old", expectedRevision: 7 }, ctx)).rejects.toThrow("Accept this loss explicitly");
+	expect(patches).toHaveLength(0);
+	const stale = await boardActions.boardConvertLegacy.run(tend, { board: "sheet", id: "old", expectedRevision: 6 }, ctx);
+	expect(stale).toMatchObject({ status: "stale", currentRevision: 7 });
+	expect(patches).toHaveLength(0);
+});
+
+test("boardConvertLegacy reports a concurrent writer refusal as stale and keeps the source", async () => {
+	const legacy = { id: "old", kind: "mermaid", x: 0, y: 0, w: 300, h: 200, source: "flowchart LR\nA[Read] --> B[Write]" } as const;
+	const { tend, ctx } = fixture([legacy]);
+	let reads = 0;
+	tend.board.patch = async () => { throw new Error('The board "sheet" is at revision 8, not expected revision 7.'); };
+	tend.board.read = async () => ({ boards: { sheet: { revision: ++reads === 1 ? 7 : 8, shapes: [legacy] } } });
+	const answer = await boardActions.boardConvertLegacy.run(tend, { board: "sheet", id: "old", expectedRevision: 7 }, ctx);
+	expect(answer).toMatchObject({ status: "stale", currentRevision: 8, reason: "The board changed during conversion; the original block was left untouched. Read it again before retrying." });
+});
+
+test("boardConvertLegacy does not treat an unrelated expected-revision error as a stale board", async () => {
+	const legacy = { id: "old", kind: "mermaid", x: 0, y: 0, w: 300, h: 200, source: "flowchart LR\nA[Read] --> B[Write]" } as const;
+	const { tend, ctx } = fixture([legacy]);
+	const read = tend.board.read;
+	let reads = 0;
+	tend.board.read = async input => { reads += 1; return read(input); };
+	tend.board.patch = async () => { throw new Error("storage could not encode expected revision metadata"); };
+	await expect(boardActions.boardConvertLegacy.run(tend, { board: "sheet", id: "old", expectedRevision: 7 }, ctx))
+		.rejects.toThrow("storage could not encode expected revision metadata");
+	expect(reads).toBe(1);
+});
+
+test("boardConvertLegacy reports a failed conflict reread as unavailable, not stale", async () => {
+	const legacy = { id: "old", kind: "mermaid", x: 0, y: 0, w: 300, h: 200, source: "flowchart LR\nA[Read] --> B[Write]" } as const;
+	const { tend, ctx } = fixture([legacy]);
+	const read = tend.board.read;
+	let reads = 0;
+	tend.board.read = async input => {
+		reads += 1;
+		if (reads > 1) throw new Error("socket closed");
+		return read(input);
+	};
+	tend.board.patch = async () => { throw new Error('The board "sheet" is at revision 8, not expected revision 7.'); };
+	await expect(boardActions.boardConvertLegacy.run(tend, { board: "sheet", id: "old", expectedRevision: 7 }, ctx))
+		.rejects.toThrow("current state could not be read");
+});
+
 test("an unsupported Mermaid type refuses before any patch", async () => {
 	const { patches, mermaid } = mermaidFixture();
 	await expect(mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 400, y: 50 })).rejects.toThrow("No native sequenceDiagram converter yet. Supported today: flowchart, graph, erDiagram, classDiagram, stateDiagram-v2, stateDiagram and mindmap.");
