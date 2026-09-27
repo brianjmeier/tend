@@ -7,7 +7,7 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
 
 import type { TendBoardStation } from "../../protocol/src/client"
@@ -349,15 +349,17 @@ function WithStart({
   children,
   bound,
   agent = { program: "pi", label: "Pi" },
+  programs = async () => ({ currentProgram: "pi", programs: CATALOG }),
 }: {
   readonly children: ReactNode
   readonly bound: Array<string | null>
   readonly agent?: RegionStart["agent"]
+  readonly programs?: RegionStart["programs"]
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const start: RegionStart = {
     agent,
-    programs: async () => ({ currentProgram: "pi", programs: CATALOG }),
+    programs,
     run: (program, submit) => {
       bound.push(program)
       try {
@@ -399,6 +401,52 @@ const phoneScreen = () => {
 }
 
 describe("the intake's provider picker (AG-03)", () => {
+  test("shows a pending read separately from an empty answer, then shows loaded programs", async () => {
+    let answerFirst: (answer: { currentProgram: string; programs: readonly ConversationProgram[] }) => void = () => {}
+    let reads = 0
+    const programs: RegionStart["programs"] = () => {
+      reads += 1
+      if (reads === 1) return new Promise((resolve) => { answerFirst = resolve })
+      return Promise.resolve({ currentProgram: "pi", programs: CATALOG })
+    }
+    const view = render(
+      <WithStart bound={[]} programs={programs}>
+        <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve({})}>
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("Loading programs…")
+    expect(view.queryByText("No programs")).toBeNull()
+
+    /* Even a null current id from a caller cannot stand in for read status. */
+    await act(async () => { answerFirst({ currentProgram: null, programs: [] } as never) })
+    expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("No programs")
+    expect(view.queryByText("Loading programs…")).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    await waitFor(() => expect(view.getByRole("menuitemradio", { name: "Claude Code" })).toBeDefined())
+    expect(view.queryByText("No programs")).toBeNull()
+  })
+
+  test("shows an initial catalog failure without calling it an empty catalog", async () => {
+    const view = render(
+      <WithStart bound={[]} programs={async () => { throw new Error("The machine is unreachable.") }}>
+        <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => Promise.resolve({})}>
+          <input aria-label="Goal" />
+        </RegionIntake>
+      </WithStart>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
+    await waitFor(() => expect(view.getByRole("status").textContent).toBe("The machine is unreachable."))
+    expect(view.queryByText("No programs")).toBeNull()
+    expect(view.queryByText("Loading programs…")).toBeNull()
+  })
+
   test("closing with the opener forgets the pick before the next intake", async () => {
     const bound: Array<string | null> = []
     const view = render(

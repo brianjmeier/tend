@@ -120,6 +120,7 @@ test("changing the session clears rows and drops the old session's late answer",
   current = "s2"
   rerender({ open: true, active: true, key: "s2" })
   expect(result.current.rows).toEqual([])
+  expect(result.current.loading).toBe(true)
   await waitFor(() => expect(pending.has("s2")).toBe(true))
   await act(async () => {
     pending.get("s1")?.(answer("pi", [row("pi", true)]))
@@ -130,6 +131,7 @@ test("changing the session clears rows and drops the old session's late answer",
   })
   await waitFor(() => expect(result.current.rows.map((entry) => entry.id)).toEqual(["claude"]))
   expect(result.current.currentProgram).toBe("claude")
+  expect(result.current.loading).toBe(false)
 })
 
 test("a failed read keeps the previous rows and surfaces the error while open", async () => {
@@ -194,6 +196,30 @@ const peers = answer("pi", [
   row("claude", false, "the claude executable is not installed"),
   row("custom", true),
 ])
+
+test("the conversation menu separates a pending read from a completed empty catalog", async () => {
+  let answerFirst: (value: ConversationProgramsAnswer) => void = () => {}
+  const view = render(
+    <ProviderMenu face={PI} controller={controllerFor({ programs: () => new Promise((resolve) => { answerFirst = resolve }) })} sessionId="sess-1" active busy={false} />,
+  )
+  fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+  expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("Loading programs…")
+  expect(view.queryByText("No programs")).toBeNull()
+
+  await act(async () => { answerFirst(answer(null as never, [])) })
+  expect(view.getByRole("menu", { name: "Provider" }).textContent).toContain("No programs")
+  expect(view.queryByText("Loading programs…")).toBeNull()
+})
+
+test("the conversation menu shows an initial catalog failure without an empty-catalog message", async () => {
+  const view = render(
+    <ProviderMenu face={PI} controller={controllerFor({ programs: async () => { throw new Error("The machine is unreachable.") } })} sessionId="sess-1" active busy={false} />,
+  )
+  fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
+  await waitFor(() => expect(view.getByRole("status").textContent).toBe("The machine is unreachable."))
+  expect(view.queryByText("No programs")).toBeNull()
+  expect(view.queryByText("Loading programs…")).toBeNull()
+})
 
 test("the dropdown lists every peer, checks the current one, and blocks the missing with its reason as visible text", async () => {
   const view = render(

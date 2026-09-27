@@ -82,9 +82,11 @@ type Availability = {
   readonly rows: readonly ConversationProgram[]
   readonly currentProgram: string | null
   readonly error: string | null
+  /** True until this key's first read settles. */
+  readonly loading: boolean
 }
 
-const EMPTY_AVAILABILITY: Availability = { rows: [], currentProgram: null, error: null }
+const EMPTY_AVAILABILITY: Availability = { rows: [], currentProgram: null, error: null, loading: true }
 
 export type ProgramAvailability = Availability & {
   /** A switch was accepted: name its program at once, and let no read that
@@ -109,7 +111,7 @@ export const useProgramAvailability = (input: {
   const generation = useRef(0)
   const accept = useCallback((id: string) => {
     generation.current += 1
-    setAvailability((held) => ({ ...held, currentProgram: id, error: null }))
+    setAvailability((held) => ({ ...held, currentProgram: id, error: null, loading: false }))
   }, [])
 
   useEffect(() => {
@@ -127,12 +129,12 @@ export const useProgramAvailability = (input: {
         const answer = await load(read.signal)
         if (cancelled.current) return
         if (started === generation.current) {
-          setAvailability({ rows: answer.programs, currentProgram: answer.currentProgram, error: null })
+          setAvailability({ rows: answer.programs, currentProgram: answer.currentProgram, error: null, loading: false })
         }
       } catch (failure) {
         if (cancelled.current || read.signal.aborted) return
         if (started === generation.current) {
-          setAvailability((held) => ({ ...held, error: reasonOf(failure) }))
+          setAvailability((held) => ({ ...held, error: reasonOf(failure), loading: false }))
         }
       }
       if (!cancelled.current) timer = timers.setTimeout(() => void tick(), intervalMs ?? PROVIDER_REFRESH_MS)
@@ -237,6 +239,8 @@ export type ProgramMenuPlacement = "above" | "below" | "sheet"
 export function ProgramMenu({
   rows,
   currentId,
+  loading = false,
+  failed = false,
   blocked = false,
   placement = "above",
   onChoose,
@@ -244,6 +248,10 @@ export function ProgramMenu({
 }: {
   readonly rows: readonly ConversationProgram[]
   readonly currentId: string
+  /** The first read is still in flight; an empty result is reported separately. */
+  readonly loading?: boolean
+  /** A failed read has its own explanation below the rows. */
+  readonly failed?: boolean
   /** Every row is blocked (a turn runs, a choice is in flight). */
   readonly blocked?: boolean
   readonly placement?: ProgramMenuPlacement
@@ -258,7 +266,7 @@ export function ProgramMenu({
      hands it back to the trigger that opened the menu; the sheet's frame
      speaks that contract itself. */
   useRestoreFocus(!sheet)
-  const empty = rows.length === 0 ? <div className={sheet ? "px-5 py-3 text-[15px] text-muted" : "px-[10px] py-2 text-ui text-muted"}>No programs</div> : null
+  const empty = rows.length === 0 && !failed ? <div className={sheet ? "px-5 py-3 text-[15px] text-muted" : "px-[10px] py-2 text-ui text-muted"}>{loading ? "Loading programs…" : "No programs"}</div> : null
   const list = rows.map((row) => {
     const current = row.id === currentId
     const rowBlocked = !row.available || blocked
@@ -409,6 +417,8 @@ export function ProgramPicker({
         <ProgramMenu
           rows={availability.rows}
           currentId={currentId}
+          loading={availability.loading}
+          failed={availability.error !== null}
           placement={phone ? "sheet" : "below"}
           onChoose={(row) => {
             if (blocked) return

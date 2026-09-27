@@ -140,7 +140,7 @@ export function ProviderMenu({
         </span>
       ) : null}
       {shownOpen ? (
-        <ProgramMenu rows={availability.rows} currentId={currentId} blocked={busy || submitting} onChoose={(row) => void choose(row)}>
+        <ProgramMenu rows={availability.rows} currentId={currentId} loading={availability.loading} failed={availability.error !== null} blocked={busy || submitting} onChoose={(row) => void choose(row)}>
           {resting ? (
             <p className="m-0 px-2 py-1.5 text-meta text-muted">Switching wakes this conversation on the program you choose.</p>
           ) : null}
