@@ -52,3 +52,11 @@ fresh-profile proof required above. The New worker intake exposed OpenCode as
 an installed program but offered only a one-option `default` model control;
 no turn was sent from that control. See
 [alpha.50 local smoke](../../alpha-launch/evidence/2026-09-27-alpha50-local-smoke.md).
+
+2026-09-27 — The source and first-install paths were reviewed from main
+`7b5597515`. The current bundle carries only Workers, copied from Brian's
+workflow tree; PRs and Tunnels have unresolved account/host setup coupling.
+See the [stock source ownership and dependency map](../stock-source-audit.md).
+Do not extend the existing `native/` list by copying those trees: a passing
+fresh-profile contract requires separately owned empty-default station source
+and behavior first.
