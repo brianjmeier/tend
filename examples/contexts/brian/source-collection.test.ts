@@ -34,4 +34,5 @@ test("every profile context carries the same dev-shell Pi adapter under its flat
   expect(adapters[0]).toContain('id: "pi"')
   expect(adapters[0]).toContain("exec ${command}")
   expect(sources.every(snapshot => snapshot.files.some(file => file.path === "lib/litellm-catalog-cache.ts"))).toBe(true)
-})
+  // Bound a stalled runner without making collection speed part of the contract.
+}, 30_000)

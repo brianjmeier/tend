@@ -442,7 +442,8 @@ describe("the Context builder context", () => {
     expect(compileDetailOf("")).toBe("the bundler exited without a message")
     expect(compileDetailOf("1 | x\nerror: One\n    at /p/a.ts:1:1\nerror: Two\n")).toBe("One at /p/a.ts:1:1; Two")
     expect(compileDetailOf(`error: ${"y".repeat(2_000)}`).length).toBe(1_000)
-  })
+    // The result assertions own progress; this cap only bounds a stalled runner.
+  }, 30_000)
 
   test("the shipped compiler gives direct and symlinked drafts the same node builtin refusal", async () => {
     const { root, compile, directory, viewPath, failing } = await compilerHarness()

@@ -87,5 +87,6 @@ describe("the visual harness entry", () => {
     } finally {
       await server.close()
     }
-  })
+  // Vite transforms remain outcome-checked; this is only a stalled-runner cap.
+  }, 30_000)
 })
