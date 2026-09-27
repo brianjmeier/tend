@@ -404,6 +404,7 @@ export const TEND_TOOL_DEFINITIONS = [
         body: nonEmptyStringToolSchema,
         /* Addressed to the person; retained as durable message metadata. */
         to: { type: "string", enum: ["user"] },
+        requestId: requestIdToolSchema,
       },
     },
     /* The target stays explicit: an agent may speak to any session on its

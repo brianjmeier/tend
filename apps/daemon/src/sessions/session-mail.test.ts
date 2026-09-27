@@ -229,6 +229,20 @@ describe("send", () => {
     expect(sessionRecord(world, second)!.mail!.revision).toBe(1)
   })
 
+  test("a stable send request commits one message across retries and rejects changed words", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const input = { id, body: "Handle rest signal one", requestId: "double-signal-one" }
+    await Promise.all([
+      world.host.mail.send(input, { kind: "context", contextId: "day" }),
+      world.host.mail.send(input, { kind: "context", contextId: "day" }),
+    ])
+    expect(sessionRecord(world, id)!.mail).toMatchObject({ revision: 1, messages: [{ body: input.body }] })
+    await expect(world.host.mail.send({ ...input, body: "Different claim" }, { kind: "context", contextId: "day" })).rejects.toThrow("changed on retry")
+    await world.host.mail.send(input, { kind: "context", contextId: "workers" })
+    expect(sessionRecord(world, id)!.mail?.messages).toHaveLength(2)
+  })
+
   test("the author is stamped at the boundary — a body cannot forge one", async () => {
     const world = await openWorld()
     const id = await spawn(world)
@@ -886,7 +900,7 @@ describe("the mailbox rides its session's life", () => {
     const { id } = await host
       .verbsFor("workers")
       .spawn({ displayName: "Worker", launch: { executable: "pi" } })
-    await host.mail.send({ id, body: "durable" }, asUser)
+    await host.mail.send({ id, body: "durable", requestId: "before-restart" }, asUser)
     await host.stop()
     await writer.close()
 
@@ -899,6 +913,9 @@ describe("the mailbox rides its session's life", () => {
     expect(session.mail!.messages.map((message) => message.body)).toEqual([
       "durable",
     ])
+    const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored })
+    await restoredMail.send({ id, body: "durable", requestId: "before-restart" }, asUser)
+    expect(restored.current().contexts[0]!.sessions[0]!.mail!.revision).toBe(1)
     await restored.close()
   })
 })

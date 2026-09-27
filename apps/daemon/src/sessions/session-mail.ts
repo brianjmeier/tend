@@ -20,6 +20,7 @@
  * rotate, so reading never frees space.
  */
 
+import { createHash } from "node:crypto"
 import type { Caller } from "../transport/caller"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type {
@@ -72,7 +73,7 @@ export type MailCaller = Caller
 export type SessionMail = {
   /** Verb: commit one message to a session's mailbox. */
   send(
-    input: { id: string; body: string; to?: "user" },
+    input: { id: string; body: string; to?: "user"; requestId?: string },
     author: MessageAuthor,
     options?: { assertLive?: () => void },
   ): Promise<void>
@@ -129,6 +130,30 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   from: copyAuthor(message.from),
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
 })
+
+const stableMessageId = (
+  recipientId: string,
+  author: MessageAuthor,
+  requestId: string,
+): string =>
+  `msg-req-${createHash("sha256")
+    .update(JSON.stringify([recipientId, author, requestId]))
+    .digest("hex")}`
+
+const isSameSend = (
+  previous: SessionMessage,
+  next: Omit<SessionMessage, "revision">,
+): boolean =>
+  previous.body === next.body &&
+  previous.from.kind === next.from.kind &&
+  (previous.from.kind === "user" ||
+    (previous.from.kind === "agent" &&
+      next.from.kind === "agent" &&
+      previous.from.sessionId === next.from.sessionId) ||
+    (previous.from.kind === "context" &&
+      next.from.kind === "context" &&
+      previous.from.contextId === next.from.contextId)) &&
+  previous.to?.kind === next.to?.kind
 
 /** The pure mailbox update — bounds and revision live here so the writer's
  *  serialized queue is what makes revisions monotonic. */
@@ -249,22 +274,32 @@ export const createSessionMail = (options: {
       )
     }
     const message = {
-      id: `msg-${crypto.randomUUID().slice(0, 13)}`,
+      id: decoded.requestId === undefined
+        ? `msg-${crypto.randomUUID().slice(0, 13)}`
+        : stableMessageId(id, author, decoded.requestId as string),
       from: author,
       body,
       createdAt: now().toISOString(),
       /* Addressed to the person: durable metadata on the message (rulings 2). */
       ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
     }
-    await writer.write((document: StateDocument) => {
+    await writer.writeIfChanged((document: StateDocument) => {
       callOptions?.assertLive?.()
-      if (findLive(document, id) === undefined) {
+      const session = findLive(document, id)
+      if (session === undefined) {
         if (findArchived(document, id) !== undefined) {
           speakably(
             `The session "${id}" is archived; mail is only delivered to a session on the board.`,
           )
         }
         speakably(`The session "${id}" does not exist.`)
+      }
+      const previous = session.mail?.messages.find((entry) => entry.id === message.id)
+      if (previous !== undefined) {
+        if (!isSameSend(previous, message)) {
+          speakably("The sessions.send request changed on retry.")
+        }
+        return undefined
       }
       return withMailTo(document, id, message)
     })

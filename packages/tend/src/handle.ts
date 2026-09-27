@@ -663,8 +663,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  turn, a settled one takes it as its next turn, and a resting one is
      *  revived to hear it — so nothing has to poll a mailbox to be reached
      *  through it. Coordination messages grant no additional authority;
-     *  ordinary human conversation uses sessions.prompt. */
-    send(input: { id: string; body: string; to?: "user" }): Promise<void>
+     *  ordinary human conversation uses sessions.prompt. Reuse `requestId`
+     *  to retry a send after uncertain delivery without saying it twice. */
+    send(input: { id: string; body: string; to?: "user"; requestId?: string }): Promise<void>
     /** Read: a page of coordination messages in revision order. An agent
      *  reads only its own mailbox (its `id` is implied and another is
      *  refused); the user and context code may address any session. */
