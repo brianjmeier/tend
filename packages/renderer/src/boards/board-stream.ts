@@ -214,7 +214,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
-    ["conversation", "createdAt", "lastActiveAt", "parentId", "desk", "subtitle", "refs"],
+    ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -225,6 +225,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   expectExactKeys(mail, ["revision", "count"], `${where}.mail`)
   return {
     id: expectString(record.id, `${where}.id`),
+    ...(Object.hasOwn(record, "inputRevision") ? { inputRevision: expectRevision(record.inputRevision, `${where}.inputRevision`) } : {}),
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle, `${where}.subtitle`) } : {}),
     ...(Object.hasOwn(record, "refs") ? { refs: decodeSessionRefs(record.refs, `${where}.refs`, refuse) } : {}),

@@ -710,6 +710,20 @@ describe("createBoardStreamConsumer", () => {
     expect(world.failures[1]).toContain('contexts[0].sessions[0].refs[0].target carries an unknown key "tab"')
   })
 
+  test("a session's input revision reaches views, while an invalid one refuses the frame", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const changed = wireContext()
+    ;(changed.sessions[0] as Record<string, unknown>).inputRevision = 4
+    consumer.receive(snapshotLine({ revision: 1, contexts: [changed] }, 2))
+    expect(world.snapshots[0]?.contexts[0]?.sessions[0]?.inputRevision).toBe(4)
+    const invalid = wireContext()
+    ;(invalid.sessions[0] as Record<string, unknown>).inputRevision = -1
+    consumer.receive(snapshotLine({ revision: 2, contexts: [invalid] }, 3))
+    expect(world.failures[0]).toContain("inputRevision must be a non-negative integer")
+  })
+
   test("draw and both card slots are exempt — any JSON shape rides through", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

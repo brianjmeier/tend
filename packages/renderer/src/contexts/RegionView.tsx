@@ -322,6 +322,7 @@ export const regionPropsOf = (
   draw: context.draw ?? null,
   sessions: context.sessions.map((session) => ({
     id: session.id,
+    ...(session.inputRevision === undefined ? {} : { inputRevision: session.inputRevision }),
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     ...(session.refs === undefined ? {} : { refs: session.refs.map((ref) => ({ ...ref, ...(ref.target === undefined ? {} : { target: { ...ref.target } }) })) }),

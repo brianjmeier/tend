@@ -71,6 +71,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
   draw: Region | null
   sessions: Array<{
     id: string
+    inputRevision?: number
     displayName: string
     subtitle?: string
     /** What the session is on: `{kind, id, url?, target?}` chips. */
