@@ -36,3 +36,12 @@ and remote update code has not had a signed public N→N+1 release proof.
   a disposable machine proof precede touching the daily-driver devbox.
 
 ## Comments
+
+2026-09-27 — A [source and proof audit](../evidence/2026-09-27-al07-remote-update-audit.md)
+found the machine-specific forced hold, durable active-turn interruption,
+idle-session rule, exact candidate health validation and rollback/recovery
+paths already implemented with focused tests. The remaining gate is their
+combined host N→N+1 proof on a disposable Linux service, followed by signed
+public artifact, offline-convergence and client-reconnection evidence. The
+alpha.47→48 helper is pinned to that one historical cutover and should not be
+treated as a general release owner. This ticket stays open.
