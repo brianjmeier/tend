@@ -45,3 +45,10 @@ combined host N→N+1 proof on a disposable Linux service, followed by signed
 public artifact, offline-convergence and client-reconnection evidence. The
 alpha.47→48 helper is pinned to that one historical cutover and should not be
 treated as a general release owner. This ticket stays open.
+
+2026-09-27 — A [local Linux provisioner gate](../evidence/2026-09-27-al07-local-linux-gate.md)
+now exercises the production deployment shell and a disposable service
+fixture. Exact bytes and health succeed; wrong candidate health retains
+predecessor custody; a refused forced hold prevents service stop. It does not
+close active-turn/mail, offline convergence, signed artifact, or client
+reconnection acceptance. This ticket remains open.
