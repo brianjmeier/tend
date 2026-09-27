@@ -19,7 +19,7 @@ const fixture = (shapes: readonly Shape[] = [plan, note]) => {
 	const patches: BoardPatchInput[] = [];
 	const tend = {
 		board: {
-			read: async () => ({ boards: { sheet: { revision: 7, shapes: [...shapes] } } }),
+			read: async () => ({ owner: { session: "session-1" }, boards: { sheet: { revision: 7, shapes: [...shapes] } } }),
 			patch: async (patch: BoardPatchInput) => { patches.push(patch); return { revision: 8 }; },
 		},
 	} as unknown as Pick<Tend, "board">;
@@ -267,7 +267,7 @@ test("boardConvertLegacy reports a concurrent writer refusal as stale and keeps 
 	const { tend, ctx } = fixture([legacy]);
 	let reads = 0;
 	tend.board.patch = async () => { throw new Error('The board "sheet" is at revision 8, not expected revision 7.'); };
-	tend.board.read = async () => ({ boards: { sheet: { revision: ++reads === 1 ? 7 : 8, shapes: [legacy] } } });
+	tend.board.read = async () => ({ owner: { session: "session-1" }, boards: { sheet: { revision: ++reads === 1 ? 7 : 8, shapes: [legacy] } } });
 	const answer = await boardActions.boardConvertLegacy.run(tend, { board: "sheet", id: "old", expectedRevision: 7 }, ctx);
 	expect(answer).toMatchObject({ status: "stale", currentRevision: 8, reason: "The board changed during conversion; the original block was left untouched. Read it again before retrying." });
 });
