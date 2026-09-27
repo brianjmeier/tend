@@ -1,13 +1,18 @@
-import { randomUUID } from "node:crypto"
-import { lstat } from "node:fs/promises"
-import { writeOwnerFile } from "../state/owner-file"
+import { createHash, randomUUID } from "node:crypto"
+import { lstat, mkdir, readdir } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 
-const MAX_DOCUMENT_BYTES = 1024 * 1024
-const MAX_ENTRIES = 2_000
+// Legacy bounds remain for validating existing files; history has no admission cap.
+const MAX_LEGACY_BYTES = 1024 * 1024
+const MAX_LEGACY_ENTRIES = 2_000
+const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
 const MAX_LABEL_LENGTH = 256
 const VERSION = 1
+const CALL_FILE = /^([0-9]{16})-([0-9a-f]{64})\.json$/u
+const TEMP_FILE = /^[0-9]{16}-[0-9a-f]{64}\.json\.[0-9a-f-]{36}\.tmp$/u
 
 export type GrantCallOutcome = "admitted" | "succeeded" | "refused" | "unknown"
 export type GrantCall = {
@@ -30,46 +35,85 @@ const exactKeys = (value: Record<string, unknown>, keys: string[]): boolean => O
 const validInput = (value: unknown): boolean => {
   try { return Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_INPUT_BYTES } catch { return false }
 }
-
-const decode = (text: string): Document => {
-  let value: unknown
-  try { value = JSON.parse(text) } catch { throw invalid() }
-  if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value as Record<string, unknown>, ["version", "calls"])) throw invalid()
-  const document = value as Record<string, unknown>
-  if (document.version !== VERSION || !Array.isArray(document.calls) || document.calls.length > MAX_ENTRIES) throw invalid()
-  const ids = new Set<string>()
-  const calls = document.calls.map((entry): GrantCall => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalid()
-    const call = entry as Record<string, unknown>
-    if (!exactKeys(call, ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]) ||
-      !validLabel(call.id) || ids.has(call.id) || !validLabel(call.grantId) || !validLabel(call.sessionId) ||
-      !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
-      (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
-    ids.add(call.id)
-    return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome }
-  })
-  return { version: VERSION, calls }
+const parse = (text: string): unknown => {
+  try { return JSON.parse(text) as unknown } catch { throw invalid() }
 }
-
-const load = async (path: string): Promise<Document> => {
+const decodeCall = (entry: unknown): GrantCall => {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalid()
+  const call = entry as Record<string, unknown>
+  if (!exactKeys(call, ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]) ||
+    !validLabel(call.id) || !validLabel(call.grantId) || !validLabel(call.sessionId) ||
+    !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
+    (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
+  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome }
+}
+const privateFile = async (path: string, maximumSize: number): Promise<string> => {
+  const bytes = await readStableRegularFile({ path, maximumSize,
+    accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused: invalid })
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes) } catch { throw invalid() }
+}
+const loadLegacy = async (path: string): Promise<Document> => {
   try { await lstat(path) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: VERSION, calls: [] }
     throw error
   }
-  const bytes = await readStableRegularFile({ path, maximumSize: MAX_DOCUMENT_BYTES,
-    accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused: invalid })
-  return decode(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+  const value = parse(await privateFile(path, MAX_LEGACY_BYTES))
+  if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value as Record<string, unknown>, ["version", "calls"])) throw invalid()
+  const document = value as Record<string, unknown>
+  if (document.version !== VERSION || !Array.isArray(document.calls) || document.calls.length > MAX_LEGACY_ENTRIES) throw invalid()
+  const calls = document.calls.map(decodeCall)
+  if (new Set(calls.map((call) => call.id)).size !== calls.length) throw invalid()
+  return { version: VERSION, calls }
+}
+const callName = (sequence: number, id: string): string =>
+  `${String(sequence).padStart(16, "0")}-${createHash("sha256").update(id).digest("hex")}.json`
+const privateDirectory = async (path: string): Promise<boolean> => {
+  let stat
+  try { stat = await lstat(path) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw error
+  }
+  if (!stat.isDirectory() || (stat.mode & 0o777) !== 0o700 ||
+    (typeof process.getuid === "function" && stat.uid !== process.getuid())) throw invalid()
+  return true
+}
+const loadCalls = async (directory: string): Promise<{ calls: GrantCall[]; paths: string[] }> => {
+  if (!await privateDirectory(directory)) return { calls: [], paths: [] }
+  // An interrupted atomic replacement can leave its uncommitted temp behind.
+  const names = (await readdir(directory)).filter((name) => !TEMP_FILE.test(name)).sort()
+  const calls: GrantCall[] = []
+  const paths: string[] = []
+  for (const [index, name] of names.entries()) {
+    const match = CALL_FILE.exec(name)
+    if (!match || Number(match[1]) !== index) throw invalid()
+    const path = join(directory, name)
+    const call = decodeCall(parse(await privateFile(path, MAX_CALL_BYTES)))
+    if (callName(index, call.id) !== name) throw invalid()
+    calls.push(call)
+    paths.push(path)
+  }
+  return { calls, paths }
 }
 
 /** Serial, private daemon journal. An admission is committed before it is returned. */
 export const openGrantJournal = async (options: JournalOptions) => {
-  let document = await load(options.path)
-  const pending = document.calls.filter((call) => call.outcome === "admitted")
-  if (pending.length) {
-    document = { version: VERSION, calls: document.calls.map((call) => call.outcome === "admitted" ? { ...call, outcome: "unknown" } : call) }
-    const text = JSON.stringify(document)
-    await (options.write ?? writeOwnerFile)(options.path, text, 0o600)
+  const directory = `${options.path}.calls`
+  const legacy = await loadLegacy(options.path)
+  const stored = await loadCalls(directory)
+  const calls = [...legacy.calls, ...stored.calls]
+  const ids = new Set(calls.map((call) => call.id))
+  if (ids.size !== calls.length) throw invalid()
+  const paths = [...legacy.calls.map(() => options.path), ...stored.paths]
+  const write = options.write ?? writeOwnerFile
+  // A crash after admission may have run the action; persist unknown before serving reads.
+  const recovered = calls.map((call) => call.outcome === "admitted" ? { ...call, outcome: "unknown" as const } : call)
+  if (legacy.calls.some((call) => call.outcome === "admitted")) {
+    await write(options.path, JSON.stringify({ version: VERSION, calls: recovered.slice(0, legacy.calls.length) }), 0o600)
   }
+  for (let index = legacy.calls.length; index < calls.length; index++) {
+    if (calls[index]!.outcome === "admitted") await write(paths[index]!, JSON.stringify(recovered[index]), 0o600)
+  }
+  const history = recovered
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
@@ -77,33 +121,49 @@ export const openGrantJournal = async (options: JournalOptions) => {
     tail = result.then(() => undefined, () => undefined)
     return result
   }
-  const save = async (next: Document): Promise<void> => {
-    const text = JSON.stringify(next)
-    if (Buffer.byteLength(text, "utf8") > MAX_DOCUMENT_BYTES || next.calls.length > MAX_ENTRIES) throw new Error("The grant invocation journal is full.")
-    try { await (options.write ?? writeOwnerFile)(options.path, text, 0o600) }
+  const save = async (path: string, text: string): Promise<void> => {
+    try { await write(path, text, 0o600) }
     catch (error) { fenced = true; throw error }
-    document = next
   }
   return {
     admit: (input: Admission): Promise<GrantCall> => serialize(async () => {
       if (fenced) throw invalid()
       if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input)) throw new Error("Invalid grant invocation.")
       const id = options.id?.() ?? randomUUID()
-      if (!validLabel(id) || document.calls.some((call) => call.id === id)) throw new Error("Invocation id must be fresh.")
+      if (!validLabel(id) || ids.has(id)) throw new Error("Invocation id must be fresh.")
       const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome: "admitted" }
-      await save({ version: VERSION, calls: [...document.calls, call] })
+      const text = JSON.stringify(call)
+      if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
+      try {
+        if (!await privateDirectory(directory)) {
+          await mkdir(directory, { mode: 0o700 })
+          await syncOwnerDirectory(dirname(directory))
+        }
+      } catch (error) { fenced = true; throw error }
+      const path = join(directory, callName(stored.paths.length, id))
+      await save(path, text)
+      stored.paths.push(path)
+      paths.push(path)
+      ids.add(id)
+      history.push(call)
       return call
     }),
     finish: (id: string, outcome: Exclude<GrantCallOutcome, "admitted">): Promise<void> => serialize(async () => {
       if (fenced) throw invalid()
-      const index = document.calls.findIndex((call) => call.id === id)
-      if (index < 0 || document.calls[index]!.outcome !== "admitted") throw new Error("Invocation is not unfinished.")
-      const calls = document.calls.map((call, i) => i === index ? { ...call, outcome } : call)
-      await save({ version: VERSION, calls })
+      const index = history.findIndex((call) => call.id === id)
+      if (index < 0 || history[index]!.outcome !== "admitted") throw new Error("Invocation is not unfinished.")
+      const call = { ...history[index]!, outcome }
+      if (index < legacy.calls.length) {
+        const next = history.slice(0, legacy.calls.length).map((entry, i) => i === index ? call : entry)
+        await save(options.path, JSON.stringify({ version: VERSION, calls: next }))
+      } else {
+        await save(paths[index]!, JSON.stringify(call))
+      }
+      history[index] = call
     }),
     list: (): Promise<GrantCall[]> => serialize(async () => {
       if (fenced) throw invalid()
-      return JSON.parse(JSON.stringify(document.calls)) as GrantCall[]
+      return JSON.parse(JSON.stringify(history)) as GrantCall[]
     }),
   }
 }
