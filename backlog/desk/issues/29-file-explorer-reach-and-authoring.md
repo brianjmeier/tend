@@ -70,6 +70,72 @@ design pass:
    semantics, expanded state, keyboard arrows, labels, and focus restoration
    when a file or folder moves.
 
+## Code audit and authority proposal (2026-09-27)
+
+The current authority chain is in `examples/contexts/brian/lib/desk-backend.ts`:
+`sessionAuthority` requires the addressed session to be present on the current
+context machine, `rootsOf` asks the trusted Workers configuration for that
+session's roots, and `configuredFor` admits only a named root returned there.
+`openRoots` in `lib/file-authoring/rooted-read.ts` opens and holds every root
+component without following symlinks, then binds each traversal to the held
+directory identities. `filesRead` and `filesSave` share this authority; save
+also requires a prior revision. All human file actions are `access: "user"`.
+The only agent-facing filesystem affordances are its own `filesReveal` cue and
+`filesMoved` notification; neither grants reading, listing, or writing. Remote
+contexts run the same checks on their execution machine and reject a request
+whose session or declared machine differs.
+
+Do not implement arbitrary absolute paths by adding a root name supplied by
+the caller, broadening `rootFor`, or making the existing actions agent-facing.
+That would turn a user navigation request into persistent agent authority.
+Recommended design: keep workspace roots as the default authority and add a
+separate, explicit user-only filesystem grant flow. The user chooses a machine
+and directory through a native picker or equivalent trusted UI; Tend displays
+the canonical machine and location before admitting the operation. The
+grant is bound to the selected session/context activation and canonical
+directory identity, and is revoked with that binding. A user action can then
+use the granted root through the same held-descriptor/no-follow proof. Agents
+continue to receive no grant token or absolute-path procedure. Whether grants
+should persist across activation/restart, and whether grant roots are shared
+among sessions, requires a product decision before implementing that flow.
+
+Safe first implementation after that decision is a scoped tree index result
+that includes directories as well as files, with typed rows and explicit
+partial reasons. Today `filesIndex` returns only `string[]`; in repositories
+it is a Git file list, while non-repository traversal is capped at depth 12,
+500 entries per listing, and 600 KiB, with only a boolean `truncated`. It
+cannot satisfy arbitrary-depth folder search or explain a permission boundary.
+Do not claim the criterion is met by exposing inferred folders from Git paths:
+that misses empty and ignored folders and does not remove the traversal cap.
+
+Exact behavior-first tests required before enabling path grants or
+create/rename:
+
+- A session may browse/read/save only its configured root; an absolute path
+  outside it fails before filesystem access unless a matching human grant is
+  present. Agent credentials cannot list, read, create, rename, or use a human
+  grant, including by supplying another session or machine.
+- Grant admission displays and binds the canonical machine, root path, and
+  directory identity; stale/revoked grants and a replaced root directory
+  refuse. Cross-machine and cross-context/activation requests refuse.
+- Absolute paths inside and outside the named root resolve to file/directory
+  distinctly; traversal components, NULs, symlink ancestors, symlink swaps,
+  and final symlinks refuse without touching the target.
+- Create/save/rename reject invalid names, existing destinations, stale
+  source revisions, changed parent identity, permission failures, and races;
+  failures preserve the source and unsaved editor buffer. Success keeps file
+  handles/tabs/references coherent after rename.
+- Deep indexing includes folders and files at all admitted depths, cancels
+  superseded queries, enforces time/entry/byte bounds, and reports which
+  boundary caused partial results. Denied subtrees and unreadable entries
+  must not be reported as complete results.
+
+No implementation change is made in this audit slice: adding filesystem
+authority or mutating path operations before the grant lifetime and sharing
+policy are decided would cross the current root-binding contract. Keep DK-29
+open; the requested installed-app walkthrough remains a separate visual and
+accessibility gate.
+
 The 2026-09-26 computer-use pass confirmed the installed Workers and Shells
 navigation, but automatic approval review rejected opening an unrelated
 private Worker to inspect its file pane. The live file-explorer step remains
