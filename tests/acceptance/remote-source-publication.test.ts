@@ -47,6 +47,7 @@ import {createRemoteContextCoordinator} from ${module("machines/remote-contexts.
 import {openSourcePublicationAuthority,createSourcePublicationRelay} from ${module("machines/remote-source-publication-relay.ts")};
 import {createSnapshotMerger} from ${module("state/snapshot-merge.ts")};
 import {createDaemonChannelClient} from ${module("transport/daemon-channel-client.ts")};
+import {isMachineUnavailable} from ${module("machines/machine-failures.ts")};
 import {startDaemonServer} from ${module("transport/daemon-server.ts")};
 import {buildProcedures,makeActionProcedureResolver} from ${module("transport/procedures.ts")};
 import {reconcileDaemonBeforeServing} from ${module("bootstrap/daemon-boot.ts")};
@@ -75,8 +76,12 @@ await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosti
 const procedures={...buildProcedures({sessions,loadContext:input=>loads.load({kind:"user"},input),drawContext:hosting.drawContext,actionTools:hosting.actionTools,reloadContext:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
 "test.publication-generations":async input=>{const count=input.count,startOrdinal=input.startOrdinal,directory=join(paths.state,"generation-source"),started=Date.now();await mkdir(directory,{recursive:true});
 for(let ordinal=startOrdinal;ordinal<startOrdinal+count;ordinal++){const source=${JSON.stringify(childSource.replace("published-child", "generation-cycle"))}.replace("captured-before-offline","generation-"+ordinal);await writeFile(join(directory,"tend.context.ts"),source);await Bun.sleep(2);
-const snapshot=await collectContextTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")),generationDeadline=Date.now()+15000;let synced=false;for(let attempt=0;!synced&&Date.now()<generationDeadline;attempt++){try{await remote.syncContext({directoryName:"generation-cycle",directory,contextId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",fingerprint:snapshot.fingerprint.whole});synced=true}catch(error){if(!transient(error))throw new Error('generation '+ordinal+': '+(error instanceof Error?error.message:String(error)));await Bun.sleep(20)}}
-if(!synced)throw new Error('generation '+ordinal+' did not recover publication capacity within 15 seconds');let activated;for(let attempt=0;!activated&&Date.now()<generationDeadline;attempt++){try{activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await Bun.sleep(20)}}if(!activated)throw new Error('generation '+ordinal+' did not acquire activation admission within 15 seconds');if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,elapsedMs:Date.now()-started}));}
+/* A channel deadline can leave a committed activation with its answer retained.
+   Repeat the same invocation ID; sync may itself return after a channel loss,
+   in which case publicationReceipt reports that no update is ready yet. */
+const snapshot=await collectContextTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")||error.message==='The context "generation-cycle" has no update ready to reload.'||isMachineUnavailable(error,${JSON.stringify(peer)}));
+await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"started"}));let activated;while(!activated){try{await remote.syncContext({directoryName:"generation-cycle",directory,contextId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",fingerprint:snapshot.fingerprint.whole});activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"retrying",reason:error.message,connectionReason:error.reason}));await Bun.sleep(20)}}
+if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"activated",elapsedMs:Date.now()-started}));}
 return {...authority.inspect(),activations:count,elapsedMs:Date.now()-started}}};
 await relay.pollOnce().catch(()=>{});
 const server=await startDaemonServer({scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
@@ -299,8 +304,18 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const batchSize = Math.min(10, Math.ceil(generationCount / 2))
     for (let startOrdinal = 1; startOrdinal <= generationCount; startOrdinal += batchSize) {
       const batchCount = Math.min(batchSize, generationCount - startOrdinal + 1)
-      generations = await rpc("test.publication-generations", { count: batchCount, startOrdinal }, {}, macSocket)
+      try {
+        generations = await Promise.race([
+          rpc("test.publication-generations", { count: batchCount, startOrdinal }, {}, macSocket),
+          devbox.child.exited.then(async code => { throw new Error(`devbox exited ${code} during generation batch:\n${await devbox.errors}`) }),
+          mac.child.exited.then(async code => { throw new Error(`mac exited ${code} during generation batch:\n${await mac.errors}`) }),
+        ])
+      } catch (error) {
+        const progress = await readFile(join(macState, "generation-progress"), "utf8").catch(() => "no generation started")
+        throw new Error(`generation batch ${startOrdinal} stopped at ${progress}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+      }
       expect(generations.status, `generation batch ${startOrdinal}: ${generations.text}`).toBe(200)
+      expect(JSON.parse(await readFile(join(macState, "generation-progress"), "utf8"))).toMatchObject({ ordinal: startOrdinal + batchCount - 1, stage: "activated" })
       activations += generations.value.activations
       if (startOrdinal === 1) {
         liveSession = await rpc("sessions.spawn", { contextId: "session-holder", displayName: "Live through generations", launch: { executable: "/bin/true", args: [] } }, {}, macSocket)
