@@ -59,6 +59,7 @@ export type TendReadName =
   | "stations.source"
   | "stations.history"
   | "requests.list"
+  | "grants.calls"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -968,6 +969,21 @@ export const TEND_TOOL_DEFINITIONS = [
       additionalProperties: false,
       required: ["id"],
       properties: { id: requestIdToolSchema },
+    },
+  },
+  {
+    name: "grants.calls",
+    kind: "read",
+    user: false,
+    description: "Read bounded, redacted daemon journal entries for grants issued by this trusted context, including revoked grants. Never available as an agent tool.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        after: requestIdToolSchema,
+        limit: { type: "number" },
+      },
     },
   },
 ] as const satisfies readonly TendToolDefinition[]

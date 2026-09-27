@@ -715,7 +715,7 @@ describe("the request procedures", () => {
   })
 })
 
-test("grant verbs are catalogue paths for trusted station code, never direct user or agent tools", async () => {
+test("the app and agents cannot mint, revoke, or inspect session grants", async () => {
   const { writer, procedures } = await openWorld()
   try {
     const user = await procedures.tools!({}) as { tools: Array<{ name: string }> }
@@ -725,6 +725,7 @@ test("grant verbs are catalogue paths for trusted station code, never direct use
     const input = { sessionId: "s-1", for: "user", resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
     await expect(procedures["grants.mint"]!(input)).rejects.toThrow("only by trusted context code")
     await expect(procedures["grants.revoke"]!({ id: "grant-one" })).rejects.toThrow("only by trusted context code")
+    await expect(procedures["grants.calls"]!({})).rejects.toThrow("only by trusted context code")
   } finally { await writer.close() }
 })
 

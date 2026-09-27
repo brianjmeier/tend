@@ -147,6 +147,21 @@ export type GrantMintInput = {
 
 export type GrantMintAnswer = { id: string }
 export type GrantRevokeInput = { id: string }
+export type GrantCallsInput = { after?: string; limit?: number }
+/** A safe issuer-only projection. Raw action inputs stay in the daemon's
+ * private journal; the hash lets an authored workflow compare exact bytes. */
+export type GrantCallSummary = {
+  id: string
+  grantId: string
+  epoch: string
+  sessionId: string
+  operation: string
+  resource: string
+  at: string
+  outcome: "admitted" | "succeeded" | "refused" | "unknown"
+  inputHash: string
+}
+export type GrantCallsAnswer = { calls: GrantCallSummary[]; next: string | null }
 
 /** What a coordination-message wait answers when it stops parking (§5). */
 export type SessionAwaitAnswer =
@@ -559,6 +574,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: revoke a grant issued by this context. Agents never receive
      *  this verb, and cannot choose an issuer identity. */
     revoke(input: GrantRevokeInput): Promise<void>
+    /** Read: bounded daemon journal entries for grants this trusted context
+     * issued, including revoked grants. No raw action input leaves core. */
+    calls(input?: GrantCallsInput): Promise<GrantCallsAnswer>
   }
 
   board: {

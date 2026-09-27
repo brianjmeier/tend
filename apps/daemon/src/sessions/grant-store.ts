@@ -125,6 +125,12 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       const grants = document.grants.map((grant, i) => i === index ? { ...grant, state: "revoked" as const } : grant)
       await save({ version: VERSION, grants })
     }),
+    /** Internal metadata for an issuer-scoped journal projection. Revoked
+     * records remain visible so old calls retain their epoch identity. */
+    list: (): Promise<SessionGrant[]> => serialize(async () => {
+      if (fenced) throw refused()
+      return document.grants.map((grant) => ({ ...grant, resources: [...grant.resources], operations: [...grant.operations] }))
+    }),
     resolve,
     authorize: async (use: GrantUse): Promise<boolean> => (await resolve(use)) !== undefined,
   }

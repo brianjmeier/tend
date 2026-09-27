@@ -169,6 +169,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "requests.list",
     "grants.mint",
     "grants.revoke",
+    "grants.calls",
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
@@ -182,7 +183,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty writes and ten reads, each wearing its kind", () => {
+test("the catalogue is thirty writes and eleven reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
@@ -203,16 +204,20 @@ test("the catalogue is thirty writes and ten reads, each wearing its kind", () =
     "stations.source",
     "stations.history",
     "requests.list",
+    "grants.calls",
   ])
 })
 
 test("generic grant calls are context-only and carry exact opaque scopes", () => {
   const mint = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "grants.mint")!
   const revoke = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "grants.revoke")!
+  const calls = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "grants.calls")!
   expect(mint.kind).toBe("verb")
   expect(revoke.kind).toBe("verb")
+  expect(calls.kind).toBe("read")
   expect(mint).not.toHaveProperty("agent")
   expect(revoke).not.toHaveProperty("agent")
+  expect(calls).not.toHaveProperty("agent")
 
   const grant = {
     sessionId: "session-1",

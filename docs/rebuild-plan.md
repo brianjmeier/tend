@@ -55,7 +55,7 @@ exactly.
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
 - **Verb** — one of the thirty SDK write operations (§4). The only writes
-  Tend can do. The handle also carries ten reads, which change nothing.
+  Tend can do. The handle also carries eleven reads, which change nothing.
 - **SDK / the `tend` handle** — the object passed into every closure
   Tend calls. It holds the thirty verbs, the reads, and `manage`, the
   public lifecycle boundary for activation-owned asynchronous work.
@@ -285,7 +285,7 @@ amendment, 2026-09-03):
 - mint and revoke a generic session grant (amendment, 2026-09-27; ADR
   `2026-09-27-generic-session-grants.md`)
 
-Beside the verbs, the catalogue carries ten reads, which change nothing and
+Beside the verbs, the catalogue carries eleven reads, which change nothing and
 are projected with the same one-list discipline. `grants.mint` and
 `grants.revoke` are trusted-context verbs with no direct agent-tool projection.
 Their inputs contain no issuer field: the daemon derives it from the caller's
@@ -301,7 +301,12 @@ input field. Core matches its validated value and the exact action path
 against a current grant issued by the agent session's current owner. A grant
 can admit an opted-in action in another context while the authenticated
 caller remains the agent; that context's own handle performs any nested work.
-Direct agent conversation verbs stay closed. See the [generic grant ADR](adr/2026-09-27-generic-session-grants.md).
+Direct agent conversation verbs stay closed. `grants.calls` is a trusted-context
+read, added for the issuing context to inspect bounded, redacted daemon journal
+entries even after a grant is revoked; it is absent from user and agent RPC
+tools. The daemon derives the issuer, joins calls to durable grant records, and
+never returns raw action inputs through this read. See the [generic grant
+ADR](adr/2026-09-27-generic-session-grants.md).
 
 `tend.manage` is public lifecycle machinery, not a verb, tool, or wire
 procedure. It lets context code register an operation synchronously so hosting

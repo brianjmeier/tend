@@ -55,6 +55,7 @@ import type {
 import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
 import type { GrantJournal } from "./grant-journal"
+import { issuedGrantCalls } from "./grant-call-projection"
 import { clampDetail } from "../contexts/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../contexts/program-preflight"
 import { realTimers, type Timers } from "../runtime/timers"
@@ -85,6 +86,7 @@ import type {
   ConversationContentAnswer,
   ConversationTransport,
   GrantMintInput,
+  GrantCallsInput,
   Launch,
   UploadedFile,
   SessionIdentity,
@@ -719,6 +721,18 @@ export const createSessionHost = (options: {
       throw error
     }
     return grant
+  }
+
+  const readGrantCalls = async (contextId: string, input: GrantCallsInput = {}, lease?: MutationLease) => {
+    lease?.assertLive()
+    const decoded = decodeTendToolInput("grants.calls", input)
+    const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
+    /* Read journal first: every call in that snapshot already had a durable
+     * grant, which the later grant snapshot must include. */
+    const calls = await journal.list()
+    const grants = await grantsOr().list()
+    lease?.assertLive()
+    return issuedGrantCalls(grants, calls, contextId, { after: decoded.after as string | undefined, limit: decoded.limit as number | undefined })
   }
 
   /** Move's one wider door: a context also moves the sessions of a context
@@ -2906,6 +2920,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         lease?.assertLive()
         await grantsOr().revoke({ issuer: contextId, id: input.id })
       },
+      grantCalls: (input) => readGrantCalls(contextId, input, lease),
       spawn: (input) => spawnInto(contextId, input, lease),
       kill: (id) => killSession(id, contextId, lease),
       revive: (id) => reviveSession(id, contextId, lease),

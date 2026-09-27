@@ -477,6 +477,7 @@ export const buildProcedures = (options: {
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
+    "grants.calls": async () => speakably("Grant calls are read only by trusted context code."),
     "sessions.messages": async (input, execution) =>
       options.sessions.mail.messages(input, callerOf(execution)),
     "board.read": async (input, execution) =>

@@ -10,6 +10,15 @@ but have no direct agent-tool projection. An authored action may choose to
 expose its own behavior to a granted agent; the grant verbs themselves cannot
 be delegated.
 
+The issuing context also has one SDK read, `grants.calls`. It pages the
+daemon's invocation journal in admission order and includes calls under
+revoked grants. The daemon derives the issuer and joins each call to its
+durable grant record. Raw action inputs remain in the private journal; the
+read returns a digest and outcome, enough to distinguish a daemon-observed
+call from a model-supplied decision. This read is absent from user and agent
+RPC tools. The current bounded journal is not yet an archive for past days;
+retention must be settled before a long-history UI claims completeness.
+
 Mint takes `{ sessionId, for: "user", resources, operations, epoch }` and
 returns `{ id }`. The daemon derives `issuer` from the authenticated context
 and verifies that the target session is owned by it. Input cannot choose an
@@ -57,6 +66,8 @@ act outside Tend's authenticated procedure boundary.
 - The generic SDK contract changes, while workflow-specific resource and
   operation meaning stays with authored code.
 - Grant verbs are catalogue writes but never direct agent tools.
+- The issuer-only journal read is catalogue data but never a direct user or
+  agent tool.
 - A tool palette is descriptive only; admission is decided from current
   daemon grant state on every call.
 - Each invocation journal entry is a daemon fact, not agent-supplied state.

@@ -31,6 +31,7 @@ test("mint reuses an identical epoch after retry and a new epoch gets a fresh gr
   expect(await restarted.authorize({ sessionId: "session-b", issuer: "context-a", operation: "answer", resource: "ticket:7" })).toBe(false)
   await expect(restarted.mint({ issuer: "context-a", sessionId: "session-a", for: "user", resources: ["another"], operations: ["answer"], epoch: "epoch-1" })).rejects.toThrow("different scope")
   await restarted.revoke({ issuer: "context-a", id: first.id })
+  expect(await restarted.list()).toMatchObject([{ id: first.id, state: "revoked", epoch: "epoch-1" }, { id: later.id, state: "active", epoch: "epoch-2" }])
   await expect(restarted.mint({ issuer: "context-a", sessionId: "session-a", for: "user", resources: ["ticket:7"], operations: ["answer"], epoch: "epoch-1" })).rejects.toThrow("revoked")
 })
 

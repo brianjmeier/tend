@@ -29,6 +29,7 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
 import { openSessionGrantStore } from "./grant-store"
+import { openGrantJournal } from "./grant-journal"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
 import type { Report } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
@@ -145,16 +146,18 @@ const openWorld = async (
   }))
   const fake = fakeTerminal()
   const grantStore = options.grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
+  const grantJournal = options.grants ? await openGrantJournal({ path: join(directory, "grant-calls.json") }) : undefined
   const { grants: _grants, ...hostOptions } = options
   const host = sessionHost({
     writer,
     report: reports.report,
     ...hostOptions,
     ...(grantStore === undefined ? {} : { grantStore }),
+    ...(grantJournal === undefined ? {} : { grantJournal }),
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
-  return { writer, host, fake, reports, grantStore }
+  return { writer, host, fake, reports, grantStore, grantJournal }
 }
 
 test("a context can grant only its own session, and a foreign context cannot revoke it", async () => {
@@ -169,6 +172,28 @@ test("a context can grant only its own session, and a foreign context cannot rev
   expect(await grantStore!.authorize(use)).toBe(true)
   await host.verbsFor("workers").revokeGrant!({ id: grant.id })
   expect(await grantStore!.authorize(use)).toBe(false)
+})
+
+test("a context reviews its delegates' calls after Back without seeing another context or raw answers", async () => {
+  const { writer, host, grantJournal } = await openWorld({ grants: true })
+  const workers = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const planner = makeTendHandle({ contextId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const double = await workers.sessions.spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
+  const grant = await workers.grants.mint({ sessionId: double.id, for: "user", resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" })
+  const first = await grantJournal!.admit({ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: "worker-one", input: { answer: "private words" }, at: "2026-09-21T12:01:00Z" })
+  await grantJournal!.finish(first.id, "succeeded")
+  const second = await grantJournal!.admit({ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: "worker-one", input: { answer: "more private words" }, at: "2026-09-21T12:02:00Z" })
+  await grantJournal!.finish(second.id, "unknown")
+  await workers.grants.revoke({ id: grant.id })
+
+  const page = await workers.grants.calls({ limit: 1 })
+  expect(page.calls).toMatchObject([{ operation: "actions.workers.answer", outcome: "succeeded", epoch: "afk-one" }])
+  expect(page.next).toBe(first.id)
+  expect((await workers.grants.calls({ after: page.next!, limit: 1 })).calls).toMatchObject([{ outcome: "unknown" }])
+  expect((await planner.grants.calls()).calls).toEqual([])
+  await expect(planner.grants.calls({ after: first.id })).rejects.toThrow("unknown grant-call cursor")
+  await expect(workers.grants.calls({ limit: 101 })).rejects.toThrow("limit from 1 to 100")
+  expect(JSON.stringify(page)).not.toContain("private words")
 })
 
 /** The hosting port, with the parts a test does not speak about answering

@@ -38,6 +38,8 @@ import type {
   GrantMintInput,
   GrantMintAnswer,
   GrantRevokeInput,
+  GrantCallsInput,
+  GrantCallsAnswer,
   RequestForgetInput,
   RequestListAnswer,
   RequestListInput,
@@ -119,6 +121,7 @@ export type SessionVerbs = {
   /** Trusted context grant verbs; absent only from hosts without a grant store. */
   mintGrant?(input: GrantMintInput): Promise<GrantMintAnswer>
   revokeGrant?(input: GrantRevokeInput): Promise<void>
+  grantCalls?(input?: GrantCallsInput): Promise<GrantCallsAnswer>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -372,6 +375,12 @@ export const makeTendHandle = (options: {
         assertGrantIssuer()
         if (sessionVerbs.revokeGrant === undefined) throw new Error("Session grants are unavailable on this daemon.")
         return sessionVerbs.revokeGrant(input)
+      },
+      calls: async (input) => {
+        assertLive()
+        assertGrantIssuer()
+        if (sessionVerbs.grantCalls === undefined) throw new Error("Session grants are unavailable on this daemon.")
+        return sessionVerbs.grantCalls(input)
       },
     },
     board: {
