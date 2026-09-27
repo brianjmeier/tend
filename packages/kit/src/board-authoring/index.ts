@@ -10,6 +10,7 @@ export {
   mermaidRoute,
   readDestination,
 } from "./board-actions"
+export { planLegacyConversion, type LegacyConversionInput } from "./legacy-conversion"
 export {
   placeBeside,
   relativePlacement,
