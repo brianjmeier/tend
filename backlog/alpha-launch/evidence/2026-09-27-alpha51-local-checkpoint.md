@@ -1,0 +1,53 @@
+# Alpha.51 local checkpoint, 2026-09-27
+
+This is an installed daily-driver smoke, not the signed public N→N+1 or
+Mac↔Linux update proof. Main `3b195b4f1` was built as `0.0.1-alpha.51` and
+installed at `/Applications/Tend.app` after the reviewed code slices.
+
+## Exact-source local gates
+
+- `bun run check-types` and `bun run check-deps` passed.
+- The complete ordinary five-shard `bun run test` passed: 9,504 pass, 139
+  skip, 18 todo, zero fail, 9,661 tests in 632 files. It took 694.2 seconds;
+  REL-02's separate under-seven-minute target remains open. The ordinary
+  sandbox denied disposable Unix-socket binds, so the passing run used the
+  authorized local socket permission; its log is outside the repo.
+- `bun run tauri:build` succeeded. The installed bundle's version is
+  `0.0.1-alpha.51`, and strict deep code-signature verification passed. This
+  local bundle is ad hoc signed and has no public update channel.
+- Packaged `bun run test:gate` passed: 169 pass, eight expected skips, zero
+  fail across 177 tests. The loopback OpenSSH fault harness is among the
+  skipped cases because this Mac has no loopback SSH server.
+
+## Backup and install
+
+Before stopping alpha.50, private archives of the app-support, Tend config and
+Tend state roots were created and checked by file count and SHA-256. After
+quitting the app and stopping its launch agent, exact stopped-state archives
+were created and checked. The old app was copied and signature verified before
+replacement; a second copy remains under `/Applications/.tend-install.alpha51.HZr6fR/`.
+The private receipt is `/private/tmp/tend-alpha51-rollback.HZr6fR/`; it is not
+committed. Archives exclude only the live Unix socket.
+
+`~/.config/tend/contexts` is a symlink into the ai-sharing checkout. Its target
+is not contained inside the config archive. The four reviewed Workers source
+files synced for this smoke were clean at ai-sharing HEAD `4acca194a`; their
+previous bytes were separately archived from that commit. The entire station
+target was privately archived after the sync. Workers `settings.json`, other
+stations and the unfinished Day station were not changed by this overlay.
+
+The installed daemon returned `ready` with build ID `0.0.1-alpha.51`. The app
+opened through computer use, Settings → Updates showed that version and no
+update channel, and Workers rendered `Work · Local · 0 workers` without the
+former hardcoded Devbox subtitle or roster validation refusal.
+
+## Open proof
+
+- The one-turn OpenCode Go Worker smoke and restoration of Workers to dev-brian
+  are pending the required computer-use action-time confirmation.
+- Dev-brian's Google Cloud IAP credential still requires interactive human
+  reauthentication. The new typed `auth-required` diagnostic has synthetic
+  test coverage but has not yet been observed in the installed UI.
+- AL-01's portable three-station first-run proof, BD-57's physical iPad
+  check, BD-61's selected-shape conversion UI/Undo path, REL-01/04 signed OTA,
+  AL-07 remote update, and AL-06 loaded reconnect proof remain open.
