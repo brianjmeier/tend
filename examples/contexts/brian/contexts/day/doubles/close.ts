@@ -1,0 +1,45 @@
+import type { SessionSummary } from "tend"
+
+import type { DoubleClaimBook, DoubleSignal } from "./claims"
+import { doubleFor } from "./dispatch"
+
+type ClosePorts = {
+  readonly sessions: readonly SessionSummary[]
+  isOpen(epoch: string): Promise<boolean>
+  wasSent(doubleId: string, claim: DoubleSignal): Promise<boolean>
+  revoke(doubleId: string, epoch: string): Promise<void>
+  markClosed(workerId: string, epoch: string): Promise<void>
+}
+
+const epochKey = (workerId: string, epoch: string): string => JSON.stringify([workerId, epoch])
+
+const hasUnfinishedMail = async (
+  ports: ClosePorts,
+  doubleId: string | undefined,
+  claims: readonly DoubleSignal[],
+  decided: ReadonlySet<string>,
+): Promise<boolean> => {
+  if (doubleId === undefined) return false
+  for (const claim of claims) {
+    if (!decided.has(claim.id) && await ports.wasSent(doubleId, claim)) return true
+  }
+  return false
+}
+
+/** Back admits no new claim. A delivered claim keeps its grant until its
+ * double files a handover; unsent claims never hold authority open. */
+export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook): Promise<void> => {
+  const decided = new Set(book.decisions.map((decision) => decision.claimId))
+  const closed = new Set(book.closedEpochs.map((entry) => epochKey(entry.workerId, entry.epoch)))
+  const visited = new Set<string>()
+  for (const claim of book.claims) {
+    const key = epochKey(claim.sessionId, claim.epoch)
+    if (visited.has(key) || closed.has(key) || await ports.isOpen(claim.epoch)) continue
+    visited.add(key)
+    const double = doubleFor(ports.sessions, claim.sessionId)
+    const siblings = book.claims.filter((entry) => entry.sessionId === claim.sessionId && entry.epoch === claim.epoch)
+    if (await hasUnfinishedMail(ports, double?.id, siblings, decided)) continue
+    if (double !== undefined) await ports.revoke(double.id, claim.epoch)
+    await ports.markClosed(claim.sessionId, claim.epoch)
+  }
+}

@@ -33,9 +33,11 @@ export type DoubleClaimBook = {
   readonly claims: readonly DoubleSignal[]
   readonly retiredSlots: readonly string[]
   readonly decisions: readonly DoubleDecision[]
+  /** Saved only after the daemon confirms that worker's epoch is revoked. */
+  readonly closedEpochs: readonly { workerId: string; epoch: string }[]
 }
 
-export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [] }
+export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [], closedEpochs: [] }
 
 const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
   facts.flatMap((fact) => [fact, ...flattened(fact.children)])
@@ -47,8 +49,8 @@ export const doubleSignalId = (signal: Pick<DoubleSignal, "epoch" | "sessionId" 
 
 const claimKey = (claim: DoubleSignal): string => claim.id
 
-const mailBodyFor = (signal: Pick<DoubleSignal, "sessionId" | "lifecycle" | "signalAt">): string =>
-  `Worker ${signal.sessionId} became ${signal.lifecycle} at ${signal.signalAt}. Read what changed, decide under your mandate, and file one decision for this signal.`
+const mailBodyFor = (signal: Pick<DoubleSignal, "id" | "sessionId" | "lifecycle" | "signalAt">): string =>
+  `Claim ${signal.id}: Worker ${signal.sessionId} became ${signal.lifecycle} at ${signal.signalAt}. Read what changed, decide under your mandate, and file one decision for this claim.`
 
 /** Pure claim transition. Publication freshness, AFK epoch, and signal time
  * gate claims; durable state suppresses repeated ticks and survives restarts. */
@@ -82,7 +84,8 @@ const signalOf = (worker: DayWorkerLifecycleFact, window: Pick<AfkWindow, "epoch
   const signalTime = Date.parse(worker.signalAt)
   if (!Number.isFinite(signalTime) || signalTime <= window.from) return undefined
   const signal = { epoch: window.epoch, slot: worker.slot, sessionId: worker.sessionId, lifecycle: worker.lifecycle, signalAt: worker.signalAt }
-  return { ...signal, id: doubleSignalId(signal), mailBody: mailBodyFor(signal) }
+  const id = doubleSignalId(signal)
+  return { ...signal, id, mailBody: mailBodyFor({ ...signal, id }) }
 }
 
 const decisionIsBounded = (decision: DoubleDecisionInput): boolean =>
@@ -114,6 +117,12 @@ export const settleClaim = (book: DoubleClaimBook, input: DoubleDecisionInput, d
   return { ...book, decisions: [...book.decisions, { ...input, doubleId, recordedAt }] }
 }
 
+export const markDoubleEpochClosed = (book: DoubleClaimBook, workerId: string, epoch: string): DoubleClaimBook => {
+  if (!book.claims.some((claim) => claim.sessionId === workerId && claim.epoch === epoch)) throw new Error("Day has no double claim for that Worker epoch.")
+  if (book.closedEpochs.some((entry) => entry.workerId === workerId && entry.epoch === epoch)) return book
+  return { ...book, closedEpochs: [...book.closedEpochs, { workerId, epoch }] }
+}
+
 const claimEpochOf = (value: unknown): string => {
   if (typeof value === "string" && value.length > 0 && value.length <= 128) return value
   if (typeof value === "number" && Number.isFinite(value)) return `legacy-${value.toString(36)}`
@@ -140,7 +149,7 @@ const decodeSignal = (value: unknown): DoubleSignal => {
     lifecycle: value.lifecycle, signalAt: value.signalAt }
   const id = doubleSignalId(signal)
   if (value.id !== undefined && value.id !== id) throw malformedBook()
-  return { ...signal, id, mailBody: value.mailBody ?? mailBodyFor(signal) }
+  return { ...signal, id, mailBody: value.mailBody ?? mailBodyFor({ ...signal, id }) }
 }
 
 const decodeDecision = (value: unknown, claims: readonly DoubleSignal[]): DoubleDecision => {
@@ -159,14 +168,23 @@ const decodeDecision = (value: unknown, claims: readonly DoubleSignal[]): Double
   return decision
 }
 
+const decodeClosedEpoch = (value: unknown, claims: readonly DoubleSignal[]): { workerId: string; epoch: string } => {
+  if (!isRecord(value) || !isText(value.workerId, 200) || !isText(value.epoch, 128) ||
+      !claims.some((claim) => claim.sessionId === value.workerId && claim.epoch === value.epoch)) throw malformedBook()
+  return { workerId: value.workerId, epoch: value.epoch }
+}
+
 export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
   if (!isRecord(value) || !Array.isArray(value.claims) || !Array.isArray(value.retiredSlots) ||
       !value.retiredSlots.every((slot: unknown) => isText(slot, 200))) throw malformedBook()
   const claims = value.claims.map(decodeSignal)
   const rawDecisions = value.decisions ?? []
-  if (!Array.isArray(rawDecisions)) throw malformedBook()
+  const rawClosed = value.closedEpochs ?? []
+  if (!Array.isArray(rawDecisions) || !Array.isArray(rawClosed)) throw malformedBook()
   const decisions = rawDecisions.map((entry) => decodeDecision(entry, claims))
+  const closedEpochs = rawClosed.map((entry) => decodeClosedEpoch(entry, claims))
   if (new Set(claims.map((claim) => claim.id)).size !== claims.length ||
-      new Set(decisions.map((entry) => entry.claimId)).size !== decisions.length) throw malformedBook()
-  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions }
+      new Set(decisions.map((entry) => entry.claimId)).size !== decisions.length ||
+      new Set(closedEpochs.map((entry) => JSON.stringify([entry.workerId, entry.epoch]))).size !== closedEpochs.length) throw malformedBook()
+  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs }
 }

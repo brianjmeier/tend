@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "../lib/private-state"
-import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, settleClaim, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
+import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, markDoubleEpochClosed, settleClaim, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
 
@@ -55,4 +55,11 @@ export const recordDoubleDecision = (root: string, input: DoubleDecisionInput, d
   updateBook(root, (book) => {
     const settled = settleClaim(book, input, doubleId, recordedAt)
     return { book: settled, answer: settled }
+  })
+
+/** Called only after the daemon has confirmed epoch revocation. */
+export const closeDoubleEpoch = (root: string, workerId: string, epoch: string) =>
+  updateBook(root, (book) => {
+    const closed = markDoubleEpochClosed(book, workerId, epoch)
+    return { book: closed, answer: closed }
   })

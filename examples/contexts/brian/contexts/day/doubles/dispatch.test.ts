@@ -3,12 +3,12 @@ import { expect, test } from "bun:test"
 import type { SessionSummary } from "tend"
 
 import type { DoubleClaimBook, DoubleSignal } from "./claims"
-import { doubleSignalId, settleClaim } from "./claims"
+import { doubleSignalId, markDoubleEpochClosed, settleClaim } from "./claims"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./dispatch"
 
 const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
 const claim: DoubleSignal = { ...firstSignal, id: doubleSignalId(firstSignal) }
-const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlots: [], decisions: [] })
+const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlots: [], decisions: [], closedEpochs: [] })
 
 test("a committed double is adopted after restart and each claim mail keeps identical retry bytes", async () => {
   const sessions: SessionSummary[] = []
@@ -72,6 +72,19 @@ test("Back after grant mint sends no claim to the double", async () => {
   expect(sent).toEqual([])
 })
 
+test("Back while a double starts never mints authority for it", async () => {
+  let open = true
+  let minted = false
+  await dispatchDoubleClaims({
+    dayId: "day", workersId: "workers", sessions: [],
+    spawn: async () => { open = false; return { id: "double-one" } },
+    mint: async () => { minted = true; return { id: "grant-one" } },
+    sendWhileOpen: async () => { throw new Error("Back already won") },
+    isOpen: async () => open,
+  }, book([claim]), claim.epoch)
+  expect(minted).toBe(false)
+})
+
 test("two claims for one Worker use one double in the same pass", async () => {
   let spawns = 0
   const sent: string[] = []
@@ -103,5 +116,7 @@ test("a new AFK epoch waits for the old claim to settle before reusing its doubl
   expect(sent).toEqual([])
   const decided = settleClaim(waiting, { claimId: claim.id, workerId: claim.sessionId, outcome: "nothing needed", question: "", options: [], answer: "", reason: "Nothing asked.", undo: "", reach: "local" }, "double-one", "2026-09-21T12:05:00Z")
   await dispatchDoubleClaims(ports, decided, "afk-two")
+  expect(sent).toEqual([])
+  await dispatchDoubleClaims(ports, markDoubleEpochClosed(decided, claim.sessionId, claim.epoch), "afk-two")
   expect(sent).toContain(newer.id)
 })

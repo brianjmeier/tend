@@ -24,7 +24,7 @@ type DoublePorts = {
 const requestIdOf = (kind: string, parts: readonly string[]): string =>
   `double-${kind}-${createHash("sha256").update(JSON.stringify(parts)).digest("hex")}`
 
-const doubleFor = (sessions: readonly SessionSummary[], workerId: string): SessionSummary | undefined => {
+export const doubleFor = (sessions: readonly SessionSummary[], workerId: string): SessionSummary | undefined => {
   const found = sessions.filter((session) => session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND && ref.id === workerId))
   if (found.length > 1) throw new Error(`Day has more than one double for Worker ${workerId}.`)
   return found[0]
@@ -56,12 +56,14 @@ export const dispatchDoubleClaims = async (
 ): Promise<void> => {
   const sessions = [...ports.sessions]
   const settled = new Set(book.decisions.map((decision) => decision.claimId))
+  const closed = new Set(book.closedEpochs.map((entry) => JSON.stringify([entry.workerId, entry.epoch])))
   for (const claim of book.claims.filter((entry) => entry.epoch === epoch && !settled.has(entry.id))) {
-    if (book.claims.some((older) => older.sessionId === claim.sessionId && older.epoch !== epoch && !settled.has(older.id))) continue
+    if (book.claims.some((older) => older.sessionId === claim.sessionId && older.epoch !== epoch && !closed.has(JSON.stringify([older.sessionId, older.epoch])))) continue
     if (!(await ports.isOpen(epoch))) return
     const existing = doubleFor(sessions, claim.sessionId)
     const double = existing ?? await ports.spawn(claim.sessionId)
     if (existing === undefined) sessions.push({ ...double, displayName: `Double for ${claim.sessionId}`, alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
+    if (!(await ports.isOpen(epoch))) return
     await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, operations: operationsFor(ports) })
     const mandate = mandateFor(ports, claim.sessionId)
     if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: mandate, requestId: requestIdOf("mandate", [claim.sessionId, mandate]) }))) return
