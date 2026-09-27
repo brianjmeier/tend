@@ -52,3 +52,11 @@ documents modern/legacy negotiation. MCP resources, prompts and a remotely
 exposed HTTP server can follow alpha.
 
 ## Comments
+
+2026-09-27 — A [launch-local MCP probe](../evidence/2026-09-27-al05-mcp-probe.md)
+records the installed Pi, Claude Code, Codex and OpenCode registration
+surfaces without reading credentials. Claude Code, Codex and OpenCode expose
+local stdio registration; Pi's installed package says MCP is extension based.
+No real client revision negotiation or Tend server call was run. The memo
+maps the daemon's dynamic authorized catalogue to a fail-closed stdio bridge
+and keeps A-06's remote endpoint scope unapproved. This ticket stays open.
