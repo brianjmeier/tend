@@ -20,7 +20,11 @@ import { createConnection } from "node:net"
 import { sshHostResolutionMessage } from "../runtime/product-copy"
 import { MachineUnavailable } from "./machine-failures"
 import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
-import { DEFAULT_HEARTBEAT_POLICY, type HeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
+import {
+  DEFAULT_HEARTBEAT_POLICY,
+  type ConnectionFailureReason,
+  type HeartbeatPolicy,
+} from "../../../../packages/protocol/src/connection-state"
 
 export type SshCommandResult = {
   readonly exitCode: number
@@ -41,6 +45,9 @@ export type SshCommandRunner = {
 export type SshProcess = {
   /** Settles only after the underlying operating-system process has exited. */
   readonly exited: Promise<number>
+  /** Present only for the SSH master diagnostic pipe; callers must classify
+   *  it locally and must never retain or report its contents. */
+  readonly stderr?: ReadableStream<Uint8Array>
   /** Present only on a process spawned with held-open stdin. */
   readonly releaseStdin?: () => void
   kill(signal?: "SIGTERM" | "SIGKILL"): void
@@ -55,8 +62,74 @@ export type SshCustodyProcess = SshProcess & {
 export type SshProcessRunner = SshCommandRunner & {
   spawn(
     argv: readonly string[],
-    options?: { readonly holdStdinOpen?: true },
+    options?: { readonly holdStdinOpen?: true; readonly captureStderr?: true },
   ): SshProcess
+}
+
+const SSH_MASTER_DIAGNOSTIC_LIMIT_BYTES = 16 * 1024
+const IAP_INTERACTIVE_REAUTHENTICATION = /^ERROR: \(gcloud\.compute\.start-iap-tunnel\) There was a problem refreshing your current auth tokens: Reauthentication failed\. cannot prompt during non-interactive execution\.$/m
+
+/** Recognize only the observed non-interactive gcloud IAP reauthentication
+ *  failure. The raw diagnostic remains ephemeral and is never surfaced. */
+export const classifySshMasterFailure = (
+  stderr: string,
+): ConnectionFailureReason | undefined =>
+  IAP_INTERACTIVE_REAUTHENTICATION.test(stderr)
+    ? "auth-required"
+    : undefined
+
+const readSshMasterFailure = async (
+  stderr: ReadableStream<Uint8Array> | undefined,
+  masterExited: Promise<unknown>,
+): Promise<ConnectionFailureReason | undefined> => {
+  if (stderr === undefined) return undefined
+  const reader = stderr.getReader()
+  const chunks: Uint8Array[] = []
+  let retained = 0
+  let exitTimer: ReturnType<typeof setTimeout> | undefined
+  try {
+    let nextRead = reader.read()
+    let exitObserved = false
+    const exit = masterExited.then(() => { exitObserved = true }, () => { exitObserved = true })
+    let exitDrain: Promise<{ readonly kind: "timeout" }> | undefined
+    for (;;) {
+      const outcome = exitObserved
+        ? await Promise.race([
+            nextRead.then(value => ({ kind: "read" as const, value })),
+            exitDrain ??= new Promise(resolve => {
+              exitTimer = setTimeout(() => resolve({ kind: "timeout" }), 50)
+            }),
+          ])
+        : await Promise.race([
+            nextRead.then(value => ({ kind: "read" as const, value })),
+            exit.then(() => ({ kind: "exited" as const })),
+      ])
+      if (outcome.kind === "timeout") {
+        await Promise.race([reader.cancel().catch(() => undefined), Bun.sleep(0)])
+        await nextRead.catch(() => ({ done: true, value: undefined }))
+        break
+      }
+      if (outcome.kind === "exited") continue
+      const { value, done } = outcome.value
+      if (done) break
+      nextRead = reader.read()
+      const remaining = SSH_MASTER_DIAGNOSTIC_LIMIT_BYTES - retained
+      if (remaining <= 0) continue
+      const piece = value.subarray(0, remaining)
+      chunks.push(piece.slice())
+      retained += piece.byteLength
+    }
+  } finally {
+    if (exitTimer !== undefined) clearTimeout(exitTimer)
+    reader.releaseLock()
+  }
+  const bytes = new Uint8Array(retained)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return classifySshMasterFailure(new TextDecoder().decode(bytes))
 }
 
 /** Build one idempotent custody boundary for SSH children. Retirement is not
@@ -210,10 +283,11 @@ export const createBunSshProcessRunner = (options?: {
     },
     spawn: (argv, spawnOptions) => {
       const holdStdinOpen = spawnOptions?.holdStdinOpen === true
+      const captureStderr = spawnOptions?.captureStderr === true
       const child = Bun.spawn([...argv], {
         stdin: holdStdinOpen ? "pipe" : "ignore",
         stdout: "ignore",
-        stderr: "ignore",
+        stderr: captureStderr ? "pipe" : "ignore",
       })
       let custodyInput = holdStdinOpen ? child.stdin : undefined
       const releaseCustodyInput = (): void => {
@@ -227,6 +301,7 @@ export const createBunSshProcessRunner = (options?: {
       }
       return {
         exited: child.exited.finally(releaseCustodyInput),
+        ...(captureStderr && child.stderr != null ? { stderr: child.stderr } : {}),
         releaseStdin: releaseCustodyInput,
         kill: (signal = "SIGTERM") => {
           try {
@@ -925,7 +1000,9 @@ export const createSshConnectionPool = (options: {
         controlPath,
         "--",
         host,
-      ]))
+      ], { captureStderr: true }))
+      const masterFailure = readSshMasterFailure(spawned.stderr, spawned.exited)
+        .catch(() => undefined)
       const nextGeneration = masterGeneration + 1
       child = spawned
       let masterExited = false
@@ -1008,6 +1085,10 @@ export const createSshConnectionPool = (options: {
         await retireOwnedProcess(spawned)
         if (forwardInstallationFailed && !closed) {
           scheduleReconnect()
+        }
+        const reason = await masterFailure
+        if (reason !== undefined && error instanceof MachineUnavailable) {
+          throw new MachineUnavailable({ machineId: id, reason })
         }
         throw error
       }

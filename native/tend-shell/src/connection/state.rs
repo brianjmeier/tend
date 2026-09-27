@@ -17,6 +17,7 @@ pub enum FailureReason {
     Deadline,
     Refused,
     Skew,
+    AuthRequired,
     Local,
     DaemonNotRunning,
 }
@@ -29,6 +30,7 @@ impl FailureReason {
             FailureReason::Deadline => "the connection went silent past its deadline",
             FailureReason::Refused => "the daemon refused the connection",
             FailureReason::Skew => "the daemon is another Tend build",
+            FailureReason::AuthRequired => "SSH credentials need interactive reauthentication",
             FailureReason::Local => "this side failed before reaching it",
             FailureReason::DaemonNotRunning => "no Tend daemon is running there",
         }
