@@ -107,7 +107,7 @@ export type SessionVerbs = {
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
-  send(input: { id: string; body: string; requestId?: string }): Promise<void>
+  send(input: { id: string; body: string; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true }): Promise<void>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
     input: SessionAwaitInput,

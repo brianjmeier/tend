@@ -243,6 +243,46 @@ describe("send", () => {
     expect(sessionRecord(world, id)!.mail?.messages).toHaveLength(2)
   })
 
+  test("a conditional send checks input revision in the writer and an exact retry survives an advance", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const author = { kind: "context", contextId: "workers" } as const
+    const input = { id, body: "Fallback", requestId: "fallback-1", expectedInputRevision: 0 }
+    await world.host.mail.send(input, author)
+    await world.host.mail.send({ id, body: "Human answer", requestId: "answer-1", advanceInputRevision: true }, author)
+    expect(sessionRecord(world, id)!.inputRevision).toBe(1)
+    expect(wireSession(world, id)!.inputRevision).toBe(1)
+    await world.host.mail.send(input, author)
+    expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(2)
+    await expect(world.host.mail.send({ ...input, body: "Changed" }, author)).rejects.toThrow("changed on retry")
+    await expect(world.host.mail.send({ id, body: "Late", requestId: "fallback-2", expectedInputRevision: 0 }, author)).rejects.toThrow("input revision changed")
+  })
+
+  test("user mail advances input revision before a fallback can commit, and exact retry advances once", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const userInput = { id, body: "Please change course", requestId: "user-input-1" }
+    await world.host.mail.send(userInput, asUser)
+    expect(sessionRecord(world, id)!.inputRevision).toBe(1)
+    await expect(world.host.mail.send({
+      id, body: "Stale fallback", requestId: "fallback-after-user", expectedInputRevision: 0,
+    }, { kind: "context", contextId: "workers" })).rejects.toThrow("input revision changed")
+    await world.host.mail.send(userInput, asUser)
+    expect(sessionRecord(world, id)!.inputRevision).toBe(1)
+    expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
+  })
+
+  test("only a trusted context may mark a human answer delivery", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await expect(world.host.mail.send({ id, body: "forged", advanceInputRevision: true },
+      { kind: "agent", sessionId: id })).rejects.toThrow("Only trusted context code")
+    await expect(world.host.mail.send({ id, body: "forged", advanceInputRevision: true },
+      asUser)).rejects.toThrow("Only trusted context code")
+    expect(sessionRecord(world, id)!.mail).toBeUndefined()
+    expect(sessionRecord(world, id)!.inputRevision ?? 0).toBe(0)
+  })
+
   test("the author is stamped at the boundary — a body cannot forge one", async () => {
     const world = await openWorld()
     const id = await spawn(world)
@@ -900,7 +940,10 @@ describe("the mailbox rides its session's life", () => {
     const { id } = await host
       .verbsFor("workers")
       .spawn({ displayName: "Worker", launch: { executable: "pi" } })
-    await host.mail.send({ id, body: "durable", requestId: "before-restart" }, asUser)
+    const author = { kind: "context", contextId: "workers" } as const
+    const input = { id, body: "durable", requestId: "before-restart", expectedInputRevision: 0 }
+    await host.mail.send(input, author)
+    await host.mail.send({ id, body: "answer", requestId: "answer-before-restart", advanceInputRevision: true }, author)
     await host.stop()
     await writer.close()
 
@@ -910,12 +953,12 @@ describe("the mailbox rides its session's life", () => {
       .contexts.flatMap((context) => context.sessions)
       .find((candidate) => candidate.id === id)!
 
-    expect(session.mail!.messages.map((message) => message.body)).toEqual([
-      "durable",
-    ])
+    expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
+    expect(session.inputRevision).toBe(1)
     const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored })
-    await restoredMail.send({ id, body: "durable", requestId: "before-restart" }, asUser)
-    expect(restored.current().contexts[0]!.sessions[0]!.mail!.revision).toBe(1)
+    await restoredMail.send(input, author)
+    expect(restored.current().contexts[0]!.sessions[0]!.mail!.revision).toBe(2)
+    await expect(restoredMail.send({ ...input, expectedInputRevision: 1 }, author)).rejects.toThrow("changed on retry")
     await restored.close()
   })
 })

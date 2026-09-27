@@ -453,7 +453,7 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: send a message to a session's mailbox. The author is stamped
      *  from the caller's credential, never from input. The send ends at the
      *  commit; the daemon then delivers the message to the recipient. */
-    send(input: { id: string; body: string }): Promise<void>
+    send(input: { id: string; body: string; to?: "user"; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true }): Promise<void>
     /** Read: a mailbox page in revision order. An agent reads only its own
      *  inbox (its `id` is implied and another is refused); the user and
      *  context code may address any session. */
@@ -578,6 +578,18 @@ export type ManagedWork<T> = {
   parks without polling or holding the writer, wakes on mail, lifecycle
   change, timeout (default 10 minutes, at most 2 hours per call —
   re-awaiting is ordinary), cancellation, or shutdown drain.
+- **Input admission revision** (amendment, 2026-09-27). Each session keeps a
+  durable `inputRevision`, zero for an older record. Every conversation
+  prompt or dialog response, and a person's direct mail, advances it before
+  the program receives that input. Trusted context code may mark an answer
+  it delivers by mail with `advanceInputRevision: true`; an agent may not.
+  A send may name
+  `expectedInputRevision`: the one state writer checks it with the mailbox
+  append. An exact `requestId` retry returns the earlier send before checking
+  the revision again; changed bytes under that id refuse. A program-side
+  refusal after input admission may leave the revision advanced, conservatively
+  preventing a conditional send based on an earlier view. Context props and
+  the snapshot expose the revision, without interpreting why an input arrived.
 - **Requests are durable, addressed asks** (amendment, 2026-09-23;
   SDK-08). `requests.open` commits through the one writer and is durable at
   that commit, so a request survives a daemon restart between open and

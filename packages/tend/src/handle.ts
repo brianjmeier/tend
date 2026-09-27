@@ -64,6 +64,10 @@ export type SessionMessage = {
   /** Who the message is for. Absent = the session itself; `{ kind: "user" }`
    *  addresses the person. The addressee remains durable message metadata. */
   to?: MessageAddressee
+  /** Durable send precondition, retained for exact requestId retries. */
+  expectedInputRevision?: number
+  /** Trusted context's human-answer delivery marker. */
+  advanceInputRevision?: true
 }
 
 export type MessageAddressee = { kind: "user" }
@@ -685,7 +689,7 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  through it. Coordination messages grant no additional authority;
      *  ordinary human conversation uses sessions.prompt. Reuse `requestId`
      *  to retry a send after uncertain delivery without saying it twice. */
-    send(input: { id: string; body: string; to?: "user"; requestId?: string }): Promise<void>
+    send(input: { id: string; body: string; to?: "user"; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true }): Promise<void>
     /** Read: a page of coordination messages in revision order. An agent
      *  reads only its own mailbox (its `id` is implied and another is
      *  refused); the user and context code may address any session. */
@@ -956,6 +960,7 @@ export type StationProps = {
   title: string
   sessions: Array<{
     id: string
+    inputRevision?: number
     /** Immutable execution machine recorded at spawn, never a caller hint. */
     machine: string
     displayName: string

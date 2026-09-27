@@ -557,6 +557,19 @@ describe("the mail procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the wire carries conditional sends but refuses a revision marker from user or agent", async () => {
+    const { writer, procedures } = await openWorld()
+    const id = await spawned(procedures, "Worker")
+    await procedures["sessions.send"]({ id, body: "first", requestId: "wire-first", expectedInputRevision: 0 })
+    await procedures["sessions.send"]({ id, body: "first", requestId: "wire-first", expectedInputRevision: 0 })
+    expect(writer.current().contexts[0]!.sessions[0]!.mail!.revision).toBe(1)
+    await expect(procedures["sessions.send"]({ id, body: "answer", advanceInputRevision: true }))
+      .rejects.toThrow("Only trusted context code")
+    await expect(procedures["sessions.send"]({ id, body: "answer", advanceInputRevision: true }, agentCaller(id)))
+      .rejects.toThrow('does not know the key "advanceInputRevision"')
+    await runtime.dispose(); await writer.close()
+  })
+
   test("an agent's inbox read needs no id and refuses another's", async () => {
     const { writer, procedures } = await openWorld()
     const mine = await spawned(procedures, "Mine")

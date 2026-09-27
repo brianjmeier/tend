@@ -348,6 +348,8 @@ type SessionRecordCommon = {
    *  carries nothing, and every document written before mail existed
    *  restores unchanged. */
   mail?: MailboxRecord
+  /** Inbound interaction admitted for this session. Absent in older records = zero. */
+  inputRevision?: number
   /** The context recorded at spawn when it declared a `sessionLifecycle`
    *  section (§6) — the durable dispatch address archive, kill and restore
    *  reach. Absent means no owner: those verbs behave as they always did.
@@ -622,6 +624,7 @@ export type WireConversationSummary = ConversationSummary & {
 
 export type WireSession = {
   id: string
+  inputRevision?: number
   displayName: string
   subtitle?: string
   refs?: WireSessionRef[]
@@ -786,6 +789,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
   ...(context.ownerSessionId === undefined ? {} : { ownerSessionId: context.ownerSessionId }),
   sessions: context.sessions.map((session) => ({
     id: session.id,
+    inputRevision: session.inputRevision ?? 0,
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
@@ -1019,7 +1023,7 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
   expectKeys(
     record,
     ["id", "revision", "from", "body", "createdAt"],
-    ["to"],
+    ["to", "expectedInputRevision", "advanceInputRevision"],
     where,
   )
   const revision = expectRevision(record.revision, `${where}.revision`)
@@ -1036,6 +1040,14 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
     body: expectString(record.body, `${where}.body`),
     createdAt: expectString(record.createdAt, `${where}.createdAt`),
     ...(Object.hasOwn(record, "to") ? { to: { kind: "user" as const } } : {}),
+    ...(Object.hasOwn(record, "expectedInputRevision")
+      ? { expectedInputRevision: expectRevision(record.expectedInputRevision, `${where}.expectedInputRevision`) }
+      : {}),
+    ...(Object.hasOwn(record, "advanceInputRevision")
+      ? record.advanceInputRevision === true
+        ? { advanceInputRevision: true as const }
+        : refuse(`${where}.advanceInputRevision must be true`)
+      : {}),
   }
 }
 
@@ -1440,6 +1452,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     ],
     [
       "mail",
+      "inputRevision",
       "lifecycleOwner",
       "run",
       "createdAt",
@@ -1471,6 +1484,9 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     card: decodeCard(record.card, `${where}.card`),
     ...(Object.hasOwn(record, "mail")
       ? { mail: decodeMailbox(record.mail, `${where}.mail`) }
+      : {}),
+    ...(Object.hasOwn(record, "inputRevision")
+      ? { inputRevision: expectRevision(record.inputRevision, `${where}.inputRevision`) }
       : {}),
     ...(Object.hasOwn(record, "lifecycleOwner")
       ? {

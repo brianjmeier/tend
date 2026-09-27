@@ -73,7 +73,7 @@ export type MailCaller = Caller
 export type SessionMail = {
   /** Verb: commit one message to a session's mailbox. */
   send(
-    input: { id: string; body: string; to?: "user"; requestId?: string },
+    input: { id: string; body: string; to?: "user"; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true },
     author: MessageAuthor,
     options?: { assertLive?: () => void },
   ): Promise<void>
@@ -126,7 +126,10 @@ const copyAuthor = (from: MessageAuthor): MessageAuthor =>
       : { kind: "user" }
 
 const copyMessage = (message: SessionMessage): SessionMessage => ({
-  ...message,
+  id: message.id,
+  revision: message.revision,
+  body: message.body,
+  createdAt: message.createdAt,
   from: copyAuthor(message.from),
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
 })
@@ -153,7 +156,9 @@ const isSameSend = (
     (previous.from.kind === "context" &&
       next.from.kind === "context" &&
       previous.from.contextId === next.from.contextId)) &&
-  previous.to?.kind === next.to?.kind
+  previous.to?.kind === next.to?.kind &&
+  previous.expectedInputRevision === next.expectedInputRevision &&
+  previous.advanceInputRevision === next.advanceInputRevision
 
 /** The pure mailbox update — bounds and revision live here so the writer's
  *  serialized queue is what makes revisions monotonic. */
@@ -265,6 +270,16 @@ export const createSessionMail = (options: {
 
   const send: SessionMail["send"] = async (input, author, callOptions) => {
     const decoded = decodeTendToolInput("sessions.send", input)
+    if (decoded.expectedInputRevision !== undefined &&
+      (!Number.isSafeInteger(decoded.expectedInputRevision) || (decoded.expectedInputRevision as number) < 0)) {
+      speakably("expectedInputRevision must be a nonnegative safe integer.")
+    }
+    if (decoded.advanceInputRevision !== undefined && decoded.advanceInputRevision !== true) {
+      speakably("advanceInputRevision must be true when supplied.")
+    }
+    if (decoded.advanceInputRevision === true && author.kind !== "context") {
+      speakably("Only trusted context code can advance a session's input revision through sessions.send.")
+    }
     const id = decoded.id as string
     const body = decoded.body as string
     const bytes = messageBodyBytes(body)
@@ -282,6 +297,10 @@ export const createSessionMail = (options: {
       createdAt: now().toISOString(),
       /* Addressed to the person: durable metadata on the message (rulings 2). */
       ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
+      ...(decoded.expectedInputRevision === undefined ? {} : { expectedInputRevision: decoded.expectedInputRevision as number }),
+      ...(decoded.advanceInputRevision === true || author.kind === "user"
+        ? { advanceInputRevision: true as const }
+        : {}),
     }
     await writer.writeIfChanged((document: StateDocument) => {
       callOptions?.assertLive?.()
@@ -301,7 +320,23 @@ export const createSessionMail = (options: {
         }
         return undefined
       }
-      return withMailTo(document, id, message)
+      const current = session.inputRevision ?? 0
+      if (message.expectedInputRevision !== undefined && message.expectedInputRevision !== current) {
+        speakably(`The session "${id}" input revision changed; expected ${message.expectedInputRevision}, current ${current}.`)
+      }
+      if (message.advanceInputRevision === true && current >= Number.MAX_SAFE_INTEGER) {
+        speakably(`The session "${id}" input revision cannot advance further.`)
+      }
+      const appended = withMailTo(document, id, message)
+      if (message.advanceInputRevision !== true) return appended
+      return {
+        ...appended,
+        contexts: appended.contexts.map(context => ({
+          ...context,
+          sessions: context.sessions.map(candidate =>
+            candidate.id === id ? { ...candidate, inputRevision: current + 1 } : candidate),
+        })),
+      }
     })
   }
 

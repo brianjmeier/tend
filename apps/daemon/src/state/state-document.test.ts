@@ -187,6 +187,7 @@ describe("projectSnapshot", () => {
           sessions: [
             {
               id: "sess-a1",
+              inputRevision: 0,
               displayName: "PR #15",
               subtitle: "Review the parser",
               refs: [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { context: "prs", desk: "15" } }],
@@ -224,6 +225,17 @@ describe("the snapshot's request counts", () => {
 })
 
 describe("decodeStateDocument", () => {
+  test("an old session has revision zero; a stored input revision is a nonnegative integer", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    const session = raw.contexts[0].sessions[0]
+    expect(decodeStateDocument(raw).contexts[0]!.sessions[0]!.inputRevision ?? 0).toBe(0)
+    session.inputRevision = 3
+    expect(decodeStateDocument(raw).contexts[0]!.sessions[0]!.inputRevision).toBe(3)
+    session.inputRevision = -1
+    expect(() => decodeStateDocument(raw)).toThrow(/inputRevision/)
+    session.inputRevision = 1.5
+    expect(() => decodeStateDocument(raw)).toThrow(/inputRevision/)
+  })
   test("a valid document round-trips through its own JSON", () => {
     const document = populatedDocument()
     expect(decodeStateDocument(JSON.parse(JSON.stringify(document)))).toEqual(

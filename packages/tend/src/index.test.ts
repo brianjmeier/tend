@@ -380,9 +380,11 @@ test("coordination messages are served to agents with nothing implied away", () 
 
   expect(messageEntries).toHaveLength(3)
   for (const entry of messageEntries) {
-    /* An agent may speak to any session and must hear its own refusal for
-       another's inbox — so nothing is omitted from the served schema. */
-    expect("agent" in entry && entry.agent.omit).toEqual([])
+    /* An agent may speak to any session, but only trusted context code
+       marks a human answer as an input-revision advance. */
+    expect("agent" in entry && entry.agent.omit).toEqual(
+      entry.name === "sessions.send" ? ["advanceInputRevision"] : [],
+    )
   }
 
   /* Delivery is the daemon's, and it reaches a recipient that never

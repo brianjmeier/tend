@@ -962,15 +962,43 @@ export const createSessionHost = (options: {
     return { ...found, run: found.session.run }
   }
 
+  const advanceInputRevision = async (
+    id: string,
+    withinContextId: string | undefined,
+    clause: string,
+  ): Promise<void> => {
+    await writer.writeIfChanged((document) => {
+      const context = document.contexts.find(candidate =>
+        candidate.sessions.some(session => session.id === id))
+      if (context === undefined) speakably(`The session "${id}" does not exist.`)
+      requireOwnership(id, context.id, withinContextId, clause)
+      const session = context.sessions.find(candidate => candidate.id === id)!
+      if (session.run?.kind !== "conversation") speakably(`The session "${id}" is not a conversation.`)
+      if ((session.inputRevision ?? 0) >= Number.MAX_SAFE_INTEGER) {
+        speakably(`The session "${id}" input revision cannot advance further.`)
+      }
+      return {
+        ...document,
+        contexts: document.contexts.map(candidate => candidate.id === context.id
+          ? { ...candidate, sessions: candidate.sessions.map(held => held.id === id
+            ? { ...held, inputRevision: (held.inputRevision ?? 0) + 1 }
+            : held) }
+          : candidate),
+      }
+    })
+  }
+
   const conversationPrompt = async (
     input: ConversationPromptInput,
     withinContextId?: string,
   ): Promise<void> => {
+    const clause = "a context prompts only its own sessions"
     requireOwnedConversation(
       input.id,
       withinContextId,
-      "a context prompts only its own sessions",
+      clause,
     )
+    await advanceInputRevision(input.id, withinContextId, clause)
     await conversationsOr().prompt(input.id, {
       message: input.message,
       ...(input.attachments === undefined
@@ -1062,15 +1090,18 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     input: ConversationRespondInput,
     withinContextId?: string,
   ): Promise<void> => {
+    const clause = "a context answers only its own sessions' dialogs"
     requireOwnedConversation(
       input.id,
       withinContextId,
-      "a context answers only its own sessions' dialogs",
+      clause,
     )
+    const answer = decodeAnswer(input.answer)
+    await advanceInputRevision(input.id, withinContextId, clause)
     await conversationsOr().respond(
       input.id,
       input.requestId,
-      decodeAnswer(input.answer),
+      answer,
     )
   }
 

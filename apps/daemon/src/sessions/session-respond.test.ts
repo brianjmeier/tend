@@ -45,7 +45,7 @@ const world = async () => {
       return Promise.resolve()
     },
   } as unknown as ConversationCustody)
-  return { host, relayed }
+  return { host, relayed, writer }
 }
 
 test("a grouped answer crosses the wire whole, each question keeping its own answer", async () => {
@@ -56,6 +56,35 @@ test("a grouped answer crosses the wire whole, each question keeping its own ans
   ] }
   await host.userVerbs().respond({ id: "sess-conversation", requestId: "group-1", answer })
   expect(relayed).toEqual([{ id: "sess-conversation", requestId: "group-1", answer }])
+})
+
+test("a dialog answer advances input revision before crossing the program boundary", async () => {
+  const { host, writer } = await world()
+  let observed = -1
+  host.wireConversations({
+    respond: async () => {
+      observed = writer.current().contexts[0]!.sessions[0]!.inputRevision ?? 0
+      await expect(host.mail.send({
+        id: "sess-conversation", body: "stale fallback", expectedInputRevision: 0,
+      }, { kind: "context", contextId: "workers" })).rejects.toThrow("input revision changed")
+    },
+  } as unknown as ConversationCustody)
+  await host.userVerbs().respond({
+    id: "sess-conversation", requestId: "group-1", answer: { kind: "choice", value: "yes" },
+  })
+  expect(observed).toBe(1)
+})
+
+test("a prompt advances input revision before crossing the program boundary", async () => {
+  const { host, writer } = await world()
+  let observed = -1
+  host.wireConversations({
+    prompt: async () => {
+      observed = writer.current().contexts[0]!.sessions[0]!.inputRevision ?? 0
+    },
+  } as unknown as ConversationCustody)
+  await host.userVerbs().prompt({ id: "sess-conversation", message: "Human input" })
+  expect(observed).toBe(1)
 })
 
 test("a grouped answer with a stray key, or a leaf that cancels, is refused before it is relayed", async () => {

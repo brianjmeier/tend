@@ -157,6 +157,7 @@ export interface TendBoardPresencePort {
 
 export interface TendBoardSession {
   readonly id: string
+  readonly inputRevision?: number
   readonly displayName: string
   readonly subtitle?: string
   /** What the session is on: chips beside its name, each a desk to open. */

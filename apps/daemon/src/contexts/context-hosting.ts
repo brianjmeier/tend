@@ -787,6 +787,7 @@ export const startContextHosting = (options: {
       machine: machineId,
       sessions: (record?.sessions ?? []).map((session) => ({
         id: session.id,
+        inputRevision: session.inputRevision ?? 0,
         machine: session.machine,
         displayName: session.displayName,
         ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),

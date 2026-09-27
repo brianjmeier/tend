@@ -395,7 +395,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. expectedInputRevision checks the session's current input-admission counter when the message commits; the same requestId recovers an exact prior send. Trusted context code may set advanceInputRevision to true when delivering a human answer. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -406,11 +406,13 @@ export const TEND_TOOL_DEFINITIONS = [
         /* Addressed to the person; retained as durable message metadata. */
         to: { type: "string", enum: ["user"] },
         requestId: requestIdToolSchema,
+        expectedInputRevision: { type: "number" },
+        advanceInputRevision: { type: "boolean" },
       },
     },
     /* The target stays explicit: an agent may speak to any session on its
        hosting daemon, so nothing here is implied by the credential. */
-    agent: { omit: [] },
+    agent: { omit: ["advanceInputRevision"] },
   },
   {
     name: "sessions.prompt",
