@@ -2,6 +2,7 @@ import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "../lib/private-state"
 import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, type DoubleClaimBook } from "./claims"
+import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
 
 const FILE = "double-claims.json"
@@ -24,7 +25,7 @@ export const saveDoubleClaimBook = async (root: string, book: DoubleClaimBook): 
 }
 
 /** Persist newly claimed signals before returning them to any work scheduler. */
-export const claimAndSave = async (root: string, feed: DayWorkerFeed, openEpoch: number | undefined) => {
+export const claimAndSave = async (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined) => {
   const previous = queues.get(root) ?? Promise.resolve()
   let release!: () => void
   const turn = new Promise<void>((resolve) => { release = resolve })
@@ -33,7 +34,7 @@ export const claimAndSave = async (root: string, feed: DayWorkerFeed, openEpoch:
   await previous
   try {
     const before = await readDoubleClaimBook(root)
-    const result = claimSignals(before, feed, openEpoch)
+    const result = claimSignals(before, feed, openWindow)
     if (result.book !== before) await saveDoubleClaimBook(root, result.book)
     return result
   } finally {

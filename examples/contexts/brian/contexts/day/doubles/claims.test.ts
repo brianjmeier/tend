@@ -7,21 +7,22 @@ import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-fe
 import { claimSignals, EMPTY_DOUBLE_CLAIMS } from "./claims"
 import { claimAndSave, dayDoubleRoot, readDoubleClaimBook } from "./store"
 
-const epoch = Date.parse("2026-09-21T12:00:00Z")
+const openedAt = Date.parse("2026-09-21T12:00:00Z")
+const window = { epoch: "afk-first", from: openedAt }
 const worker = (lifecycle: DayWorkerLifecycleFact["lifecycle"], signalAt?: string, changes: Partial<DayWorkerLifecycleFact> = {}): DayWorkerLifecycleFact => ({
   slot: "w-1", sessionId: "s-1", title: "Review", work: "working", ownNeeds: false, word: "working", hand: "", at: null,
   lifecycle, ...(signalAt === undefined ? {} : { signalAt }), children: [], ...changes,
 })
-const feed = (status: DayWorkerFeed["status"], workers: DayWorkerLifecycleFact[]): DayWorkerFeed => ({ status, at: epoch + 30_000, workers })
+const feed = (status: DayWorkerFeed["status"], workers: DayWorkerLifecycleFact[]): DayWorkerFeed => ({ status, at: openedAt + 30_000, workers })
 
 test("fresh rest claims once across repeated ticks and restart, then claims a later rest", async () => {
   const root = await mkdtemp(join(tmpdir(), "day-double-claims-"))
   const first = feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")])
   try {
-    expect((await claimAndSave(root, first, epoch)).added).toHaveLength(1)
-    expect((await claimAndSave(root, first, epoch)).added).toEqual([])
+    expect((await claimAndSave(root, first, window)).added).toHaveLength(1)
+    expect((await claimAndSave(root, first, window)).added).toEqual([])
     const reloaded = await readDoubleClaimBook(root)
-    expect(claimSignals(reloaded, feed("fresh", [worker("resting", "2026-09-21T12:02:00Z")]), epoch).added).toHaveLength(1)
+    expect(claimSignals(reloaded, feed("fresh", [worker("resting", "2026-09-21T12:02:00Z")]), window).added).toHaveLength(1)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -29,8 +30,8 @@ test("overlapping ticks serialize the durable claim", async () => {
   const root = await mkdtemp(join(tmpdir(), "day-double-race-"))
   try {
     const results = await Promise.all([
-      claimAndSave(root, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), epoch),
-      claimAndSave(root, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), epoch),
+      claimAndSave(root, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window),
+      claimAndSave(root, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window),
     ])
     expect(results.flatMap((result) => result.added)).toHaveLength(1)
     expect((await readDoubleClaimBook(root)).claims).toHaveLength(1)
@@ -39,20 +40,27 @@ test("overlapping ticks serialize the durable claim", async () => {
 
 test("dialog wait is claimable; stale and missing feeds never claim", () => {
   const dialog = feed("fresh", [worker("dialog-waiting", "2026-09-21T12:01:00Z")])
-  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, dialog, epoch).added[0]?.lifecycle).toBe("dialog-waiting")
-  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, { ...dialog, status: "stale" }, epoch).added).toEqual([])
-  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, { ...dialog, status: "missing", workers: [] }, epoch).added).toEqual([])
+  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, dialog, window).added[0]?.lifecycle).toBe("dialog-waiting")
+  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, { ...dialog, status: "stale" }, window).added).toEqual([])
+  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, { ...dialog, status: "missing", workers: [] }, window).added).toEqual([])
 })
 
 test("retirement tombstones the slot and prevents a later signal claim", () => {
-  const active = claimSignals(EMPTY_DOUBLE_CLAIMS, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), epoch).book
-  const retired = claimSignals(active, feed("fresh", [worker("retired", undefined, { retirement: { kind: "archived" } })]), epoch).book
+  const active = claimSignals(EMPTY_DOUBLE_CLAIMS, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window).book
+  const retired = claimSignals(active, feed("fresh", [worker("retired", undefined, { retirement: { kind: "archived" } })]), window).book
   expect(retired.retiredSlots).toEqual(["w-1"])
-  expect(claimSignals(retired, feed("fresh", [worker("resting", "2026-09-21T12:02:00Z")]), epoch).added).toEqual([])
+  expect(claimSignals(retired, feed("fresh", [worker("resting", "2026-09-21T12:02:00Z")]), window).added).toEqual([])
 })
 
 test("a pre-window activity stamp and a session without a stamp are ignored", () => {
-  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, feed("fresh", [worker("resting", "2026-09-21T11:59:00Z"), worker("resting", undefined, { slot: "w-2", sessionId: "s-2" })]), epoch).added).toEqual([])
+  expect(claimSignals(EMPTY_DOUBLE_CLAIMS, feed("fresh", [worker("resting", "2026-09-21T11:59:00Z"), worker("resting", undefined, { slot: "w-2", sessionId: "s-2" })]), window).added).toEqual([])
+})
+
+test("two authority epochs at the same instant can each claim a new rest", () => {
+  const resting = feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")])
+  const first = claimSignals(EMPTY_DOUBLE_CLAIMS, resting, window)
+  const second = claimSignals(first.book, resting, { epoch: "afk-second", from: openedAt })
+  expect(second.added).toMatchObject([{ epoch: "afk-second", sessionId: "s-1" }])
 })
 
 test("private store uses the doubles namespace", () => {

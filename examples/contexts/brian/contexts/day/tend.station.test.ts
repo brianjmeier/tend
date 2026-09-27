@@ -1911,12 +1911,12 @@ describe("the AFK rail (A13)", () => {
     const on = await run("afk")
     expect(on.afk).toBe("on")
     expect(on.doubled.headline).toBe("AFK on since 12:00 · Back ends it")
-    expect((await createDayStore(path).load()).afk).toEqual([{ from: utc("2026-09-21T15:00:00Z"), startedBy: "press" }])
+    expect((await createDayStore(path).load()).afk).toMatchObject([{ from: utc("2026-09-21T15:00:00Z"), startedBy: "press" }])
     clock.at = utc("2026-09-21T16:34:00Z")
     const off = await run("back")
     expect(off.afk).toBe("off")
     const stored = await createDayStore(path).load()
-    expect(stored.afk).toEqual([{ from: utc("2026-09-21T15:00:00Z"), to: utc("2026-09-21T16:34:00Z"), startedBy: "press" }])
+    expect(stored.afk).toMatchObject([{ from: utc("2026-09-21T15:00:00Z"), to: utc("2026-09-21T16:34:00Z"), startedBy: "press" }])
     expect(stored.log.map((line) => line.what)).toEqual(["AFK on", "back"])
   })
 
@@ -1927,7 +1927,7 @@ describe("the AFK rail (A13)", () => {
     clock.at = utc("2026-09-21T16:35:00Z")
     const later = await run("refresh")
     expect(later.doubled.span).toEqual({ start: utc("2026-09-21T15:00:00Z"), end: clock.at })
-    expect((await createDayStore(path).load()).afk[0]).toEqual({ from: utc("2026-09-21T15:00:00Z"), startedBy: "press", name: "Huddle with Jake" })
+    expect((await createDayStore(path).load()).afk[0]).toMatchObject({ from: utc("2026-09-21T15:00:00Z"), startedBy: "press", name: "Huddle with Jake" })
   })
 
   test("a scheduled AFK event keeps its planned end while live AFK overruns until Back", async () => {

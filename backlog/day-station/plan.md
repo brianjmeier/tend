@@ -327,12 +327,10 @@ As Brian, I want a report that sweeps every running agent and proposes the ticke
 
 ### Epic C — The calendar and the prompt (slice 3: both ways, AFK on the page, still routing nothing)
 
-**C1. Google Calendar sync on dev-brian**
-As Brian, I want Day to sync my calendars incrementally with OAuth kept on the devbox, so that the page is the calendar and the Mac holds no token.
-- [ ] Consent flow, refresh token and the sync loop live on dev-brian. **CFG-05 is built first** (Brian's ruling), and it is **not** secret settings — that was my error: CFG-05 specifies `tend.credentials.read(name)` on the handle, `defineStation({ credentials: [...] })`, and a daemon store (`backlog/configuration/issues/05-provider-credentials.md:35-58`). `setting.secret` is a separate dead end: the field builds fine (`settings.ts:92-95`) and `settingsOf` refuses it at activation (`:193-195`). CFG-05c (2026-09-23) removed it from the SDK.
-- [ ] **Its two open decisions, ruled by Brian:** storage is a **0600 file now, with a seam for the macOS keychain later**; a credential is **per host and never crosses the link** — Day's token is minted on dev-brian by a consent flow that runs there, and stays there.
-- [ ] **CFG-05 grows a write, declared per credential** (Brian's ruling, 2026-09-23). A Google refresh token rotates and nothing in the ticket lets a station store one back, so slice 3 would stall the first time Google rotates. The write is **configurable, not universal**: a credential declares whether the station holding it may write it back (`writable: true`) — a pasted API key or a token someone else mints declares nothing and stays read-only — and only the station the credential names may write it. Name it in CFG-05 before building.
-- [ ] Day is CFG-05's first customer; the ticket's migration (ST-16's key, `PRS_*`, the Workers gcloud sign-in) is not Day's work and must not block it.
+**C1. Google Calendar sync on Day's machine**
+As Brian, I want Day to sync my calendars with OAuth kept on the machine hosting Day, so that the page is the calendar and the desktop holds no refresh token.
+- [ ] Use the `gog` Google Workspace CLI as Day's Calendar adapter. `gog` owns its OAuth client and refresh token on Day's machine; Day invokes only Calendar commands. This supersedes the earlier CFG-05 dependency for Day. CFG-05 remains independent configuration work, not a prerequisite for Calendar sync.
+- [ ] The connection UI opens Google's consent page in the desktop browser even when Day runs remotely. The OAuth client, code exchange, and refresh token stay on Day's machine. A transient authorization redirect may travel over Tend's sealed connection; no token is saved on the desktop. The local Mac test uses this same flow, without making desktop-local authentication a product assumption. `gog auth add --remote --step 1/2` provides the split exchange; Day presents and completes it through its UI instead of a terminal copy/paste step.
 - [ ] Incremental sync with persisted tokens; a sync generation commits before its token advances.
 - [ ] Occurrence identity = iCal UID + original start (a recurrence shares one UID); each event's start converts once on the way in and is stored as an instant.
 - [ ] The tick wakes at the next edge, so the poll tightens near a known start; push is a later optimisation.

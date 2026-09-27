@@ -89,8 +89,12 @@ const rulesPutBack = (standing: Readonly<Record<string, PlanningDay>>, sides: Si
 }
 
 const afkPutBack = (standing: readonly AfkWindow[], sides: Sides<AfkWindow>, to: readonly AfkWindow[]): AfkWindow[] => {
-  const touched = new Set([...sides.before, ...sides.after].map((window) => window.from))
-  return [...standing.filter((window) => !touched.has(window.from)), ...to]
+  const touched = new Set([...sides.before, ...sides.after].map((window) => window.id))
+  const current = new Map(standing.map((window) => [window.id, window]))
+  const putBack = to.map((window) => window.to === undefined
+    ? { ...window, epoch: crypto.randomUUID() }
+    : { ...window, epoch: current.get(window.id)?.epoch ?? window.epoch })
+  return [...standing.filter((window) => !touched.has(window.id)), ...putBack]
 }
 
 const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(blocks, step.entry, step.to)
