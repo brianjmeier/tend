@@ -46,8 +46,15 @@ matching the direct IAP refusal instead of calling it a dropped connection.
 
 ## Open proof
 
-- The one-turn OpenCode Go Worker smoke and restoration of Workers to dev-brian
-  are pending the required computer-use action-time confirmation.
+- Brian approved one disposable Mac-local Worker through computer use. The
+  installed intake selected OpenCode and explicit
+  `opencode-go/gpt-5.6-luna`, then accepted a one-sentence, no-file prompt in
+  a fresh Tend clone. No turn started: the durable Workers launch failure was
+  `The conversation refused its configuration: "Method not found":
+  session/set_config_option.` The row showed `launch failed` without this
+  reason. The failed record was kept for diagnosis. OpenCode ACP compatibility
+  is under isolated review; a successful live turn and restoration of Workers
+  to dev-brian remain open.
 - Dev-brian's Google Cloud IAP credential still requires interactive human
   reauthentication. The installed reason is proven, but loaded recovery and
   remote daemon update are not.
