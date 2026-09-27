@@ -3,6 +3,7 @@ import {
 	IntakeChoice,
 	IntakeField,
 	IntakeGrid,
+	IntakeInput,
 	type IntakePrefill,
 	IntakeText,
 	Loader,
@@ -49,9 +50,9 @@ export function NewWorker({
 	const context = useContextView();
 	const region = context.draw as WorkerRegion | null;
 	const repositories = region?.repositories ?? [];
-	const modelLabel = context.defaults?.model?.modelId ?? "default";
 	const where = region?.machine ?? "the context's machine";
 	const [goal, setGoal] = useState("");
+	const [model, setModel] = useState("");
 	const [repository, setRepository] = useState<string>(region?.defaultRepository ?? repositories[0] ?? "");
 	const [mode, setMode] = useState<"isolated" | "shared">("isolated");
 	/* Delegate… from a shape (h4): the goal is the box's text and the shape
@@ -71,13 +72,16 @@ export function NewWorker({
 			onRequest={onRequest}
 			onSubmit={() => {
 				const sent = goal.trim();
+				const modelRoute = model.trim();
 				return dispatch("delegate", {
 					role: "frontline",
 					goal: sent,
 					workspace: { mode, repository, branch: "main" },
+					...(modelRoute.length === 0 ? {} : { model: modelRoute }),
 					...(link === undefined ? {} : { link }),
 				}).then(() => {
 					setGoal("");
+					setModel("");
 					setLink(undefined);
 					onSent(sent);
 				});
@@ -106,7 +110,12 @@ export function NewWorker({
 					/>
 				</IntakeField>
 				<IntakeField label="Model">
-					<IntakeChoice value={modelLabel} options={[{ label: modelLabel, value: modelLabel }]} onChoose={() => {}} />
+					<IntakeInput
+						value={model}
+						placeholder="provider/model · blank uses selected program default"
+						mono
+						onInput={setModel}
+					/>
 				</IntakeField>
 				<IntakeField label="Where">
 					<IntakeChoice value={where} options={[{ label: where, value: where }]} onChoose={() => {}} />
