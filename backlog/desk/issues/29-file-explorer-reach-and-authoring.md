@@ -136,6 +136,17 @@ policy are decided would cross the current root-binding contract. Keep DK-29
 open; the requested installed-app walkthrough remains a separate visual and
 accessibility gate.
 
+2026-09-27 — `3c36fd281` landed a bounded file-and-folder index within the
+existing named-root authority. It walks only through the held no-follow root
+lister, includes empty and ignored folders, keeps a file-only compatibility
+projection, and reports typed partial reasons for directory-list, depth, row
+and response-byte limits. A partial search with no match does not claim the
+file is absent; selecting a deep folder loads its ancestor chain. Review and
+119 focused tests pass, as do types, dependency checks and the full examples
+shard (2,126 pass, five skip, zero fail). This is an indexing slice only:
+production query cancellation, permission-denied partial results, explicit
+full-path grants, create/rename, and installed computer-use proof remain open.
+
 The 2026-09-26 computer-use pass confirmed the installed Workers and Shells
 navigation, but automatic approval review rejected opening an unrelated
 private Worker to inspect its file pane. The live file-explorer step remains
