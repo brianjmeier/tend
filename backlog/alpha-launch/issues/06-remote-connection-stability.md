@@ -40,3 +40,12 @@ cannot be treated as cosmetic.
   refactors.
 
 ## Comments
+
+2026-09-27 — The alpha.50 local smoke captured a distinct remote failure:
+`ssh dev-brian true` through the configured Google Cloud IAP route refused
+because its credential needs interactive reauthentication. The local Tend
+daemon stayed ready while remote stations repeatedly said reconnecting. CS-09
+is on main, but its `resource-busy` correction cannot repair this auth case.
+The remaining work is to carry this reason through the connection UI, restore
+the IAP login through the normal human sign-in, and then prove loaded recovery.
+See [alpha.50 local smoke](../../alpha-launch/evidence/2026-09-27-alpha50-local-smoke.md).

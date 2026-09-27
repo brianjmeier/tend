@@ -73,6 +73,16 @@ The daemon owns the choice. The station author sees nothing change.
 
 ## Comments
 
+2026-09-27 — `f68d2415c` adds `settings.json` bytes to the controller
+activation fingerprint. A settings-only change now rebuilds the inlined
+`tend/settings` module, and focused hosting tests cover the running action,
+pin restart, and local-to-remote declaration. The local alpha.50 install
+showed a settings save as `outdated` and Settings → Stations → Reload Workers
+then `active`. The exact fresh-world Workers intake screenshot and an actual
+new Worker on the moved remote machine remain open; dev-brian's IAP credential
+requires interactive reauthentication. See
+[alpha.50 local smoke](../../alpha-launch/evidence/2026-09-27-alpha50-local-smoke.md).
+
 2026-09-23 — live check (main 615df5b3, alpha.46): **the same root cause also strands a station on
 the wrong machine.** Filed here rather than as a new ticket.
 

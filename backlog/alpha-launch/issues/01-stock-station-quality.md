@@ -44,3 +44,11 @@ This is not a clean first install or an honest example to customize.
   the stock bundle.
 
 ## Comments
+
+2026-09-27 — The installed alpha.50 profile displayed `Shipped 0` and six
+owned stations. Tunnels rendered locally but reported missing `WORK_USER` and
+a sample DNS failure. This existing-profile observation does not replace the
+fresh-profile proof required above. The New worker intake exposed OpenCode as
+an installed program but offered only a one-option `default` model control;
+no turn was sent from that control. See
+[alpha.50 local smoke](../../alpha-launch/evidence/2026-09-27-alpha50-local-smoke.md).
