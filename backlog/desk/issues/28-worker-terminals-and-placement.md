@@ -120,3 +120,64 @@ by Brian's 2026-09-26 request. DK-25 owns the `⌘T` shortcut decision.
   bounds, cancellation, exit reporting, and daemon restart/reconnect behavior
   before claiming the outcome. Keep A-13 open: prototype both the Worker
   region and Shells station doors; Brian chooses placement after comparison.
+
+- 2026-09-27 — Staged `openTerminal` review: **NO-GO for publishing the action**.
+  The isolated `codex/dk28-open-terminal` branch tried the bounded context
+  action above, then reverted it after review. The reverted action is not in
+  the branch's final tree. The proposed action correctly used context access,
+  the authenticated caller, the rostered Worker and the existing spawn verb;
+  those checks alone do not establish the two custody invariants below.
+
+  **Workspace identity across launch.** `Launch.cwd` and `Terminal.spawn` pass
+  a path string to the terminal adapter. An authored `lstat`/`realpath` check
+  before `sessions.spawn` is a check-then-use race: the checkout can be
+  replaced with a symlink or a different directory before the adapter's
+  process changes directory. The current terminal contract has no pinned
+  directory identity, and the zellij path is handed to another process. Even
+  if all processes on this machine run as the same trusted user, the result
+  may execute in a different cwd from the Worker's recorded workspace. A
+  same-user trust ruling would need to state that weaker guarantee explicitly;
+  it would not prove the requested same-workspace invariant. A symlinked
+  ancestor alias can also make a strict canonical-path check refuse a valid
+  workspace. Do not relax that check in isolation: automatic approval review
+  rejected that change because it could redirect execution outside the
+  recorded workspace.
+
+  **Child custody through Worker end and restart.** `parentId` is generic
+  lineage only. Worker removal cascades through *rostered background Workers*
+  (`worker-lifecycle.ts`), while clone-in-use checks count rostered workspaces
+  and the PRs sibling roster (`clone-in-use.ts`, `profile-workers.ts`). A
+  generic terminal child is in neither set. Therefore archiving a Worker may
+  reclaim its managed clone while that terminal is alive. Moving the child
+  clears `parentId` (`session-host.ts`), and a child can be revived later from
+  the recorded cwd after the clone has gone. The Worker's `sessionLifecycle`
+  also dispatches for this child but finds no roster entry to clean up. A
+  private in-memory child map cannot repair this after daemon restart.
+
+  **Contract to resolve before restoring the action.** Keep the single
+  `sessions.spawn` verb and existing terminal custody, but define an
+  adapter-level way to bind a launch to the approved directory identity at
+  the instant the child actually starts, or explicitly approve and test a
+  weaker same-user path policy. Define durable child ownership before spawn
+  admission, including concurrent spawn/archive ordering. Worker archive,
+  cleanup, move and revive must either stop all live children and prove their
+  custody ended before deleting a clone, or retain the clone with a visible
+  reason until the children have gone. A moved child must keep enough durable
+  workspace ownership to prevent cleanup or have its process stopped first.
+  On restart, reconcile child sessions and outstanding launch/removal intents
+  before reclaiming a clone; a failed or interrupted spawn must leave no
+  child or leaked hold. Do not treat generic `parentId` as this ownership
+  contract or add a Worker-specific process manager in Tend core.
+
+  **Required behavior tests.** With a fake terminal that pauses between cwd
+  admission and materialization, replace the path and prove the child cannot
+  start in the substituted directory; repeat with a symlinked ancestor.
+  Start two long-running children and archive the Worker while both remain
+  alive: prove either both stop before clone deletion or the clone is durably
+  retained. Interleave spawn with archive and with activation replacement;
+  restart the daemon with a live child and cleanup intent; move and revive a
+  child; fail spawn before and after process materialization. In every case,
+  assert the recorded child IDs, process liveness and clone custody together.
+  Existing `session-host.test.ts` covers generic spawn orphan retirement on
+  refused publication and timeout, but does not prove these Worker-specific
+  cwd and clone invariants.
