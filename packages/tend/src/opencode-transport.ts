@@ -757,6 +757,13 @@ const decodeResponse = (memo: OpencodeMemo, frame: Record<string, unknown>, pars
       }
       const sessionId = stringOf(result?.sessionId) ?? next.facts.sessionId
       const configOptions = configOptionsOf(result?.configOptions)
+      if (configOptions === undefined && isRecord(result?.models)) {
+        const version = next.facts.version
+        return {
+          events: [{ kind: "refused", commandId, message: `OpenCode ${version === undefined ? "" : `${version} `}uses the older ACP model API. Tend requires session/set_config_option and the configOptions session response (OpenCode 1.18 or newer).` }],
+          memo: { ...next, loading: false },
+        }
+      }
       next = { ...next, status: "idle", facts: { ...next.facts, ...(sessionId === undefined ? {} : { sessionId }), ...(configOptions === undefined ? {} : { configOptions }) } }
       if (sessionId !== undefined && sessionId !== memo.facts.sessionId) events.push({ kind: "resume", resume: { sessionId } })
       events.push({ kind: "described", program: descriptionOf(next), commandId }, { kind: "accepted", commandId })
