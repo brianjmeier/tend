@@ -1,4 +1,4 @@
-// wrap-up.ts — the day's end, once per planning day, on Brian's press or at the Wrap up time. What is left over today — not done, and no worker asked for or running — leaves the day for Later, a row each; what finished is filed to the Log, a line each, and stays drawn where it stood; running work stays where it is, and the north is not moved. One press is one entry in the edit history. The planning day keys it: once it ran, nothing runs it again that day, an undo included. Skip tonight skips that evening's run and leaves the press. When the evening run is due: from the instant the Wrap up time is today (a time the clocks skip shifts forward) until it ran or was skipped. Merged blocks join what finished once Day reads review states (B4). Imports block, later, log, memory, names, start, undo; types from lib/published-items and time. No Tend import; nothing here reaches node.
+// wrap-up.ts — the day's end, once per planning day, on Brian's press or in the hour after the scheduled Wrap up time. A later return leaves the choice to Brian on Day. Unfinished blocks without a running Worker go to Later; running work stays. No Tend import.
 
 import { isNameDone, overlaps, titleOf, type Block } from "./block"
 import { laterRowOf } from "./later"
@@ -22,7 +22,7 @@ export const NO_WRAP_UP_LINE: LogLine = lineOf(0, "")
 
 /** The Log line Wrap up wrote on a planning day, or none. */
 export const wrapUpLineOf = (state: State, clock: PlanningClock, day: PlanningDay): LogLine =>
-  state.log.find((line) => line.what.startsWith(`${WRAPPED_UP} · `) && clock.dayOf(line.at) === day) ?? NO_WRAP_UP_LINE
+  state.log.filter((line) => line.what.startsWith(`${WRAPPED_UP} · `) && clock.dayOf(line.at) === day).at(-1) ?? NO_WRAP_UP_LINE
 
 export const wrappedUpReasonOf = (clock: PlanningClock, line: LogLine): string => `The day is already wrapped up: it ran at ${clock.timeOf(line.at)}.`
 
@@ -32,12 +32,12 @@ const refuseWrappedUp = (state: State, clock: PlanningClock, day: PlanningDay): 
 
 export const wrapUp = (state: State, clock: PlanningClock, items: Items, at: Instant): WrappedUp => {
   const day = clock.dayOf(at)
-  refuseWrappedUp(state, clock, day)
   const bounds = clock.boundsOf(day)
   const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end))
   const isDone = (block: Block): boolean => isNameDone(latestName(block.name, items))
   const isRunning = (block: Block): boolean => isStarting(startOf(state.starts, block.id))
-  const finished = today.filter(isDone)
+  const previouslyLogged = new Set(state.log.filter((line) => line.what.startsWith("done · ") && line.refers.kind === "block" && clock.dayOf(line.at) === day).map((line) => line.refers.id))
+  const finished = today.filter((block) => isDone(block) && !previouslyLogged.has(block.id))
   const leftovers = today.filter((block) => !isDone(block) && !isRunning(block))
   const rows = leftovers.map((block) => laterRowOf(block, at, false))
   const leaving = new Set(leftovers.map((block) => block.id))
@@ -57,7 +57,9 @@ export const skipTonight = (state: State, clock: PlanningClock, at: Instant): St
   const day = clock.dayOf(at)
   refuseWrappedUp(state, clock, day)
   if (isSkippedOn(state, day)) throw new Error(SKIPPED_REASON)
-  return ranOn({ ...state, log: [...state.log, lineOf(at, "Wrap up skipped tonight")] }, SKIPPED_TONIGHT, day)
+  const before = state.ran[SKIPPED_TONIGHT]
+  const skipped = ranOn({ ...state, log: [...state.log, lineOf(at, "Wrap up skipped tonight")] }, SKIPPED_TONIGHT, day)
+  return acted(state, skipped, { what: "skipped tonight's Wrap up", before: [], after: [], rules: { before: before === undefined ? [] : [{ rule: SKIPPED_TONIGHT, day: before }], after: [{ rule: SKIPPED_TONIGHT, day }] } }, at)
 }
 
 export const isSkippedOn = (state: State, day: PlanningDay): boolean => hasRunOn(state, SKIPPED_TONIGHT, day)
@@ -67,5 +69,6 @@ export const isWrappedUpOn = (state: State, day: PlanningDay): boolean => hasRun
 export const isWrapUpDue = (state: State, clock: PlanningClock, time: LocalTime, now: Instant): boolean => {
   const day = clock.dayOf(now)
   if (isWrappedUpOn(state, day) || isSkippedOn(state, day)) return false
-  return now >= clock.timerAt(day, time)
+  const due = clock.timerAt(day, time)
+  return now >= due && now <= due + 60 * 60 * 1000
 }

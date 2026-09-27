@@ -165,24 +165,36 @@ impl SettingsStore {
 
     pub fn load_or_create(&self) -> Result<TendSettings, SettingsIssue> {
         let _save_guard = self.save_lock.lock().map_err(|_| settings_unavailable())?;
+        let existing = self.read_existing()?;
         if let Some(initial_sources) = &self.initial_sources {
-            initial_sources.initialize(&self.path, Path::new(&self.defaults.contexts_directory));
+            let contexts = existing.as_ref().unwrap_or(&self.defaults);
+            initial_sources.initialize(&self.path, Path::new(&contexts.contexts_directory));
         }
+        let settings = match existing {
+            Some(settings) => settings,
+            None => match self.read_existing()? {
+                Some(settings) => settings,
+                None => {
+                    self.save_unlocked(&self.defaults)?;
+                    self.defaults.clone()
+                }
+            },
+        };
+        self.ensure_default_contexts_directory(&settings)?;
+        Ok(settings)
+    }
+
+    fn read_existing(&self) -> Result<Option<TendSettings>, SettingsIssue> {
         match fs::metadata(&self.path) {
             Ok(metadata) if metadata.len() <= MAX_SETTINGS_BYTES && metadata.is_file() => {
                 let bytes = fs::read(&self.path).map_err(|_| settings_unavailable())?;
                 let settings: TendSettings =
                     serde_json::from_slice(&bytes).map_err(|_| settings_invalid())?;
                 validate_settings(&settings).map_err(|_| settings_invalid())?;
-                self.ensure_default_contexts_directory(&settings)?;
-                Ok(settings)
+                Ok(Some(settings))
             }
             Ok(_) => Err(settings_invalid()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                self.save_unlocked(&self.defaults)?;
-                self.ensure_default_contexts_directory(&self.defaults)?;
-                Ok(self.defaults.clone())
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err(settings_unavailable()),
         }
     }

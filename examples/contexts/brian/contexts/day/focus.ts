@@ -1,11 +1,12 @@
 // focus.ts — whether a running block is in today's plan or has left its focus. Back-burner on a block whose worker Workers accepted stamps it `back-burner` with the instant it left focus; Bring back takes the stamp away, and a block with no stamp is planned. Each press is one entry in the edit history; the block, its worker and its span stay as they were. A back-burner block past one day stands on the closure list, in the order each left focus, kept in the store for the planner to word — the list is a rule, never a model's. Imports block, lib/decode, log, start, time, undo; types from memory. No Tend import; nothing here reaches node.
 
 import { titleOf, type Block } from "./block"
+import { cutByPlus, hasLength, type Span } from "./cutting"
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
 import { lineOf, logged, refersTo } from "./log"
 import type { State } from "./memory"
 import { startOf } from "./start"
-import { writtenOf, type Instant } from "./time"
+import { writtenOf, type Instant, type PlanningClock } from "./time"
 import { acted } from "./undo"
 
 export type FocusState = "planned" | "back-burner"
@@ -40,13 +41,21 @@ export const backBurner = (state: State, id: string, at: Instant): State => {
   return acted(state, burned, { what: `back-burnered ${title}`, before: [], after: [], focus: { before: [], after: [stamp] } }, at)
 }
 
-export const bringBack = (state: State, id: string, at: Instant): State => {
+export const bringBack = (state: State, id: string, clock: PlanningClock, rail: Span, at: Instant): State => {
   const block = blockIn(state, id)
   const title = titleOf(block.name)
   const stamp = focusOf(state.focus, id)
   if (!isBackBurner(stamp)) throw new Error(`${title} is not on the back burner.`)
-  const brought = { ...state, focus: state.focus.filter((each) => each.block !== id), log: logged(state, at, `brought back · ${title}`, id) }
-  return closedState(acted(state, brought, { what: `brought back ${title}`, before: [], after: [], focus: { before: [stamp], after: [] } }, at), at)
+  const hasPassed = block.end <= at
+  const planned = state.blocks.filter((each) => each.id !== id && !isBackBurner(focusOf(state.focus, each.id)))
+  const span = hasPassed ? cutByPlus(planned, rail, at) : { start: block.start, end: block.end }
+  if (!hasLength(span)) throw new Error(`${title} stays on the back burner: no empty time remains today.`)
+  const next = hasPassed ? { ...block, start: span.start, end: span.end } : block
+  const oldTime = `${clock.timeOf(block.start)} – ${clock.timeOf(block.end)}`
+  const newTime = `${clock.timeOf(next.start)} – ${clock.timeOf(next.end)}`
+  const words = `brought back · ${title}${hasPassed ? ` · ${oldTime} → ${newTime}` : ""}`
+  const brought = { ...state, blocks: state.blocks.map((each) => each.id === id ? next : each), focus: state.focus.filter((each) => each.block !== id), log: logged(state, at, words, id) }
+  return closedState(acted(state, brought, { what: `brought back ${title}`, before: hasPassed ? [block] : [], after: hasPassed ? [next] : [], focus: { before: [stamp], after: [] } }, at), at)
 }
 
 const byLeavingFocus = (left: FocusStamp, right: FocusStamp): number => left.leftFocusAt - right.leftFocusAt || (left.block < right.block ? -1 : 1)

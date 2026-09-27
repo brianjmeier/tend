@@ -12,6 +12,8 @@ import { REPOSITORY_NOT_CONFIGURED } from "./workflow-settings";
 import type { WorkerLaunchLink, WorkerLaunchRef, WorkerOrigin, WorkerRole } from "./worker-roster";
 
 export type WorkspaceChoice =
+	/** A conversation with no checkout or repository. */
+	| { mode: "conversation" }
 	| { mode: "shared"; repository?: ManagedRepository; branch?: string }
 	| { mode: "isolated"; repository?: ManagedRepository; branch?: string }
 	/** A checkout the delegating context already prepared and still owns — the
@@ -149,8 +151,14 @@ export const validWorkspaceChoice = (
 			cwd: boundedText(choice.cwd, "attached workspace path", 1_000),
 		};
 	}
+	if (choice.mode === "conversation") {
+		if ("repository" in choice || "branch" in choice || "cwd" in choice) {
+			throw new Error("A conversation-only Worker cannot name a repository, branch, or workspace path.");
+		}
+		return { mode: "conversation" };
+	}
 	if (choice.mode !== "shared" && choice.mode !== "isolated") {
-		throw new Error("The worker workspace mode must be shared or isolated.");
+		throw new Error("The worker workspace mode must be conversation, shared, or isolated.");
 	}
 	if (choice.repository !== undefined && !isManagedRepository(choice.repository, catalog)) {
 		throw new Error("The managed workspace repository is invalid.");
@@ -173,15 +181,17 @@ export type WorkerAdmissionPolicy = {
 	resolveModel(requested?: string): string | undefined;
 };
 
-/** The repository a workspace choice resolves to — its own, else the policy's
- *  default — or the refusal naming the setting that would supply one. */
+/** An omitted managed repository resolves only when there is exactly one. */
 export const admittedRepositoryOf = (
 	choice: { repository?: ManagedRepository },
 	policy: WorkerAdmissionPolicy,
 ): ManagedRepository => {
-	const repository = choice.repository ?? policy.defaultRepository;
-	if (repository === undefined) throw new Error(REPOSITORY_NOT_CONFIGURED);
-	return repository;
+	if (choice.repository !== undefined) return choice.repository;
+	if (policy.allowedRepositories.length === 0) throw new Error(REPOSITORY_NOT_CONFIGURED);
+	if (policy.allowedRepositories.length > 1) {
+		throw new Error("Choose a repository for this Worker; several managed repositories are configured.");
+	}
+	return policy.allowedRepositories[0]!;
 };
 
 /** The policy's door, checked once when the delegation is made: the routes
@@ -218,7 +228,7 @@ export const admissionOf = (policy: WorkerAdmissionPolicy) => {
 	};
 
 	const assertAllowedRepository = (choice: WorkspaceChoice): void => {
-		if (choice.mode === "attached") return;
+		if (choice.mode === "attached" || choice.mode === "conversation") return;
 		const repository = admittedRepositoryOf(choice, policy);
 		if (!policy.allowedRepositories.includes(repository)) {
 			throw new Error("The managed workspace repository is not allowed.");

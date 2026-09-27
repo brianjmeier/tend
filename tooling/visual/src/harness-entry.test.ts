@@ -36,6 +36,7 @@ const importedUrls = (code: string): string[] => [
   ...[...code.matchAll(/(?:^|[;\s])import\s+(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']/gm)].map((match) => match[1]!),
   ...[...code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]!),
 ]
+const mightNameEntry = (url: string): boolean => /\/visual\.tsx(?:\?|$)/.test(url)
 
 /** Every URL by which the browser, loading `page` from `server`, fetches
  *  the harness entry — from the page itself and from the entry's own
@@ -53,13 +54,13 @@ const entryUrlsReached = async (server: ViteDevServer, page: string): Promise<st
     const module = await client.moduleGraph.getModuleByUrl(url)
     const isEntry = module?.file === entryFile
     if (isEntry) reached.add(url)
-    /* Only the page's own modules are followed: the inline script Vite
-       lifts out of the page, and the entry, whose footer names itself. */
-    if (isEntry || url.includes("html-proxy")) {
-      for (const next of importedUrls(served.code)) await visit(next)
-    }
+    /* The page proxy can name the entry. The entry's Refresh footer can
+       name it again; its thousands of other imports cannot. */
+    const imports = importedUrls(served.code)
+    if (url.includes("html-proxy")) for (const next of imports) await visit(next)
+    if (isEntry) for (const next of imports.filter(mightNameEntry)) await visit(next)
   }
-  for (const url of scriptUrls(html)) await visit(url)
+  for (const url of scriptUrls(html).filter((url) => url.includes("html-proxy") || mightNameEntry(url))) await visit(url)
   return [...reached]
 }
 
@@ -77,6 +78,7 @@ describe("the visual harness entry", () => {
       /* The one URL is the file's own, not an alias that could drift from it. */
       expect(urls[0]).toBe(`/@fs${entryFile}`)
     } finally {
+      await server.environments.client.waitForRequestsIdle()
       await server.close()
     }
   })

@@ -12,7 +12,7 @@ import { describe, expect, test } from "bun:test"
 import type { Asked } from "./asked"
 import type { Block, BlockName } from "./block"
 import { FILE_TICKET, type Items } from "./lib/published-items"
-import { EMPTY_STATE, type State } from "./memory"
+import { decodeState, EMPTY_STATE, encodeState, type State } from "./memory"
 import { agreeNorth } from "./north"
 import { agreedProposalState, decodeProposal, dismissedState, encodeProposal, NO_TICKET, proposedState, stampedBlockOf, ticketAskedState, ticketsFiledState, type NorthProposal, type Seat } from "./proposal"
 import type { WorkerStart } from "./start"
@@ -144,6 +144,19 @@ describe("Brian agrees, edits or dismisses", () => {
 
 describe("the ticket a proposal suggests is filed only on Brian's press", () => {
   const SUGGESTED = proposalOf({ ticket: { title: "Fold the intake notes into the flow", filing: "suggested", note: "" } })
+
+  test("approving the goal leaves its ticket suggestion on Day until Brian files or dismisses it", () => {
+    const approved = agreedProposalState(dayOf({ proposals: [SUGGESTED] }), "p-1", "", at("10:45"))
+    expect(approved.norths).toHaveLength(1)
+    expect(approved.proposals).toEqual([{ ...SUGGESTED, approvedAt: at("10:45") }])
+    expect(decodeState(JSON.parse(JSON.stringify(encodeState(approved)))).proposals).toEqual(approved.proposals)
+    const asked = ticketAskedState(approved, "p-1", at("10:46"))
+    expect(asked.state.proposals[0]!.ticket.filing).toBe("asked")
+    const filed = ticketsFiledState(asked.state, new Map([["file-p-1", { state: "settled", result: { item: { kind: "ticket", id: "t-12", key: "ONE-12", title: SUGGESTED.ticket.title, isDone: false, url: "", repository: "" }, source: "Tracker · ONE" }, at: "2026-09-21T13:47:00.000Z" }]]), at("10:47"))
+    expect(filed.proposals).toEqual([])
+    expect(dismissedState(approved, "p-1", at("10:48")).proposals).toEqual([])
+    expect(() => dismissedState(asked.state, "p-1", at("10:48"))).toThrow("The ticket is being filed; wait for Backlog's answer before dismissing it.")
+  })
 
   test("the press describes one file-ticket request with the suggested words, and the ticket says it is filing", () => {
     const asked = ticketAskedState(dayOf({ proposals: [SUGGESTED] }), "p-1", at("10:45"))

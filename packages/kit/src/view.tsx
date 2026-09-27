@@ -171,6 +171,9 @@ export type CommandCenterItem = {
 }
 
 export type RegionStage = {
+  /** Supply a context page's command mode while it is mounted. The shell
+   * opens it on ⌘K when that page is the focused pane. */
+  readonly registerCommandCenter?: (mode: () => CommandCenterMode) => () => void
   /** Open the shared command center with an authored mode. Dispose when the
    * supplying view unmounts; disposal only closes this particular opening. */
   readonly openCommandCenter?: (mode: CommandCenterMode) => () => void
@@ -510,7 +513,7 @@ export const useControls = (dispatch: (action: string, input: object) => Promise
 }
 
 export function Refusal({ text }: { readonly text?: string | undefined }) {
-  return text === undefined ? null : (
+  return text === undefined || text.trim() === "" ? null : (
     <div className="type-mono-copy text-red" role="alert">
       {text}
     </div>

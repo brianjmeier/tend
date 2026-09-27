@@ -74,6 +74,19 @@ test("a key the roster never knew is still refused", async () => {
   await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow()
 })
 
+test("a conversation-only Worker recipe and workspace survive roster decoding without acquiring checkout fields", async () => {
+  const root = rosterHolding({
+    ...lane,
+    workspace: { mode: "conversation" },
+    launch: { workspace: { mode: "conversation" } },
+  })
+  const [entry] = await createWorkerRoster({ root, catalog }).entries()
+  expect(entry?.workspace).toEqual({ mode: "conversation" })
+  expect(entry?.launch?.workspace).toEqual({ mode: "conversation" })
+  const invalid = rosterHolding({ ...lane, workspace: { mode: "conversation", cwd: "/tmp/clone" } })
+  await expect(createWorkerRoster({ root: invalid, catalog }).entries()).rejects.toThrow()
+})
+
 test("a Worker's done word is kept whole — its sentence, its PR or none — and a PR that is not a number is refused", async () => {
   const said = await createWorkerRoster({ catalog, root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 } }) }).entries()
   expect(said[0]!.done).toEqual({ at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 })

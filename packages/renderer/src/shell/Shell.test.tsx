@@ -346,6 +346,29 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
   })
 
+  test("a wide iPad can keep its context page beside the Worker desk", () => {
+    setScreenWidth(1024)
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () => box(0, 0, 1024, 900)
+    fireEvent.click(view.getByRole("button", { name: "Sidebar" }))
+    fireEvent.contextMenu(rowOf(view, "Extract Sprint"))
+    fireEvent.click(view.getByRole("menuitem", { name: /Open beside/ }))
+    expect(panes(view)).toBe(2)
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
+  })
+
+  test("a narrow iPad keeps one pane and opens the Worker through its tab trail", () => {
+    setScreenWidth(834)
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    fireEvent.click(view.getByRole("button", { name: "Sidebar" }))
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    expect(panes(view)).toBe(1)
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
+    expect(tabIds(view)).toContain("workers")
+  })
+
   /* ————— L1: what a session is on ————— */
 
   test("a session on a subject wears its chip; pressing it opens that subject's desk in another context, beside on ⌘", () => {

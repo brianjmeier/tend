@@ -1,8 +1,9 @@
 // later.ts — what is on Brian's radar but not today, and never running — a block with a worker asked for or running is refused, pointed at Back-burner: a row is an item the publisher published (a ticket, a project) or a line of text — an idea — stamped with when it came here, `parked` when Park set it aside. The acts over it and the day, each one entry in the edit history: Later takes a block out of today, Park sets aside the block in progress, Plan puts a row back into today at the first empty time from now (the rule `+` cuts by), Drop takes a block or a row away. Filing an idea as a ticket is a durable `file-ticket` request to the publisher (tend.requests, keyed by the row's id), opened on Brian's press and read back off what Day asked on a later tick — the tracker is the publisher's business, never Day's. Imports block, cutting, lib/decode, lib/published-items, log, names, start, time, undo; types from asked, lib/request-pass and memory. No Tend import; nothing here reaches node.
 
 import type { Asked, Opening } from "./asked"
+import { afkBlockOf } from "./afk"
 import { decodeName, encodeName, isInProgress, titleOf, type Block, type BlockName } from "./block"
-import { cutByPlus, hasLength, type Span } from "./cutting"
+import { cutByPlus, emptyTimeAt, hasLength, NO_SPAN, type Span } from "./cutting"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import { decodeResolved, FILE_TICKET, type FileTicket } from "./lib/published-items"
 import type { Outcome } from "./lib/request-pass"
@@ -14,7 +15,7 @@ import { writtenOf, type Instant, type PlanningClock } from "./time"
 import { acted, LATER_UNTOUCHED } from "./undo"
 
 /** `at` is when the row came into Later, or when Park last set it aside; `isFiling` while the publisher has not answered a press to file it, and `reason` what it answered when it refused. */
-export type LaterRow = { id: string; name: BlockName; at: Instant; isParked: boolean; isFiling: boolean; reason: string }
+export type LaterRow = { id: string; name: BlockName; at: Instant; isParked: boolean; isFiling: boolean; reason: string; repository?: string; purpose?: "afk"; durationMs?: number; goalId?: string }
 
 /** What an act took out of the day: the blocks the calendar is to drop. */
 export type Moved = { state: State; dropped: Block[] }
@@ -38,10 +39,17 @@ const rowIn = (state: State, id: string): LaterRow => {
   return row
 }
 
-export const laterRowOf = (block: Block, at: Instant, isParked: boolean): LaterRow => ({ id: block.id, name: block.name, at, isParked, isFiling: false, reason: "" })
+export const laterRowOf = (block: Block, at: Instant, isParked: boolean): LaterRow => ({
+  id: block.id, name: block.name, at, isParked, isFiling: false, reason: "",
+  ...(block.repository ? { repository: block.repository } : {}),
+  ...(block.purpose === undefined ? {} : { purpose: block.purpose }),
+  ...(block.purpose === "afk" ? { durationMs: block.end - block.start } : {}),
+  ...(block.goalId === undefined ? {} : { goalId: block.goalId }),
+})
 
 /** A block out of today into Later, as a row: one act, the block and the row in one entry. A block with a worker asked for or running never goes. */
 const intoLater = (state: State, block: Block, row: LaterRow, words: { what: string; log: string }, at: Instant): Moved => {
+  if (afkBlockOf(state.afk) === block.id) throw new Error("Back from AFK before moving this planned break.")
   if (isStarting(startOf(state.starts, block.id))) throw new Error(`${titleOf(block.name)} has a worker: Later holds only work that is not running; Back-burner sets it beside the plan.`)
   const moved = { ...state, blocks: state.blocks.filter((each) => each.id !== block.id), later: [...state.later, row], log: logged(state, at, words.log, block.id) }
   return { state: acted(state, moved, { what: words.what, before: [block], after: [], later: { before: [], after: [row] } }, at), dropped: [block] }
@@ -73,16 +81,32 @@ export const parkRow = (state: State, id: string, at: Instant): State => {
 export const planRow = (state: State, id: string, rail: Span, clock: PlanningClock, at: Instant): Planned => {
   const row = rowIn(state, id)
   const title = titleOf(row.name)
-  const span = cutByPlus(state.blocks, rail, at)
-  if (!hasLength(span)) throw new Error(`There is no empty time left today to plan ${title} into.`)
-  const block: Block = { id: row.id, name: row.name, start: span.start, end: span.end, reason: "", repository: "" }
+  const span = row.purpose === "afk" && row.durationMs !== undefined
+    ? freeForDuration(state.blocks, rail, at, row.durationMs)
+    : cutByPlus(state.blocks, rail, at)
+  if (!hasLength(span)) throw new Error(row.purpose === "afk" ? `There is no free span long enough today to plan ${title} into.` : `There is no empty time left today to plan ${title} into.`)
+  const block: Block = { id: row.id, name: row.name, start: span.start, end: span.end, reason: "", repository: row.repository ?? "", ...(row.purpose === undefined ? {} : { purpose: row.purpose }), ...(row.goalId === undefined ? {} : { goalId: row.goalId }) }
   const label = `${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}`
   const planned = { ...state, blocks: [...state.blocks, block], later: state.later.filter((each) => each.id !== id), log: logged(state, at, `planned · ${title} · ${label}`, id) }
   return { state: acted(state, planned, { what: `planned ${title} ${label}`, before: [], after: [block], later: { before: [row], after: [] } }, at), cut: [block] }
 }
 
+/** A planned break keeps its duration after Later; skip short gaps rather than quietly shorten it. */
+const freeForDuration = (blocks: readonly Block[], rail: Span, at: Instant, durationMs: number): Span => {
+  let cursor = at
+  while (cursor < rail.end) {
+    const first = cutByPlus(blocks, rail, cursor)
+    if (!hasLength(first)) return NO_SPAN
+    const empty = emptyTimeAt(first.start, blocks, rail)
+    if (empty.end - first.start >= durationMs) return { start: first.start, end: first.start + durationMs }
+    cursor = empty.end
+  }
+  return NO_SPAN
+}
+
 export const dropBlock = (state: State, id: string, at: Instant): Moved => {
   const block = blockIn(state, id)
+  if (afkBlockOf(state.afk) === block.id) throw new Error("Back from AFK before dropping this planned break.")
   const title = titleOf(block.name)
   const dropped = { ...state, blocks: state.blocks.filter((each) => each.id !== id), log: logged(state, at, `block dropped · ${title}`, id) }
   return { state: acted(state, dropped, { what: `dropped ${title}`, before: [block], after: [], later: LATER_UNTOUCHED }, at), dropped: [block] }
@@ -98,6 +122,7 @@ export const dropRow = (state: State, id: string, at: Instant): State => {
 /** Brian's press to file an idea: the request to open with the publisher, and the row filing until it answers. A request to another station, not an edit of the day: no entry in the edit history. Open `request`, then save `state`. */
 export const fileRow = (state: State, id: string, at: Instant): { state: State; request: Opening } => {
   const row = rowIn(state, id)
+  if (row.purpose === "afk") throw new Error("An AFK break is not a ticket idea.")
   const title = titleOf(row.name)
   if (row.name.kind !== "text") throw new Error(`${title} is already a ticket or a project; only an idea is filed.`)
   return {
@@ -138,10 +163,10 @@ export const isKeptForRow = (state: State, requestId: string): boolean =>
 
 export const encodeLaterRow = (row: LaterRow) => ({ ...row, name: encodeName(row.name), at: writtenOf(row.at) })
 
-const isLaterRow = (value: unknown): value is Record<string, unknown> & { id: string; at: string; isParked: boolean; isFiling: boolean; reason: string } =>
-  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isTimestamp(value.at) && typeof value.isParked === "boolean" && typeof value.isFiling === "boolean" && isString(value.reason)
+const isLaterRow = (value: unknown): value is Record<string, unknown> & { id: string; at: string; isParked: boolean; isFiling: boolean; reason: string; repository?: string; purpose?: "afk"; durationMs?: number; goalId?: string } =>
+  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isTimestamp(value.at) && typeof value.isParked === "boolean" && typeof value.isFiling === "boolean" && isString(value.reason) && (value.repository === undefined || boundedLine(value.repository, ID_AT_MOST)) && (value.purpose === undefined || value.purpose === "afk") && (value.durationMs === undefined || (Number.isSafeInteger(value.durationMs) && (value.durationMs as number) > 0)) && (value.goalId === undefined || boundedLine(value.goalId, ID_AT_MOST))
 
 export const decodeLaterRow = (value: unknown): LaterRow => {
   if (!isLaterRow(value)) throw new Error(`A row in Later in ${STORE} is not one: an id, a name, a UTC instant, and whether it is parked or filing.`)
-  return { id: value.id, name: decodeName(value.name), at: Date.parse(value.at), isParked: value.isParked, isFiling: value.isFiling, reason: value.reason }
+  return { id: value.id, name: decodeName(value.name), at: Date.parse(value.at), isParked: value.isParked, isFiling: value.isFiling, reason: value.reason, ...(value.repository ? { repository: value.repository } : {}), ...(value.purpose === undefined ? {} : { purpose: value.purpose }), ...(value.durationMs === undefined ? {} : { durationMs: value.durationMs }), ...(value.goalId === undefined ? {} : { goalId: value.goalId }) }
 }

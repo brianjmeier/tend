@@ -2,6 +2,7 @@
 
 import type { ContextPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
+import type { CalendarScreen } from "./calendar/screen"
 import { countWord } from "./lib/text"
 import type { Scope } from "./north"
 import type { LaneRow } from "./ordering"
@@ -14,7 +15,7 @@ export type DrawnPress = { readonly action: string; readonly label: string; read
 /** A choice a ⋯ entry makes in place: the input field the value chosen goes under, and the values with the word each wears. */
 export type DrawnChoice = { readonly field: string; readonly options: readonly { readonly value: string; readonly label: string }[] }
 /** Something on the page a ⋯ entry brings into view: a block in the day or on the back burner, a row of Later, a north by its scope. */
-export type DrawnTarget = { readonly kind: "block" | "later" | "north"; readonly id: string }
+export type DrawnTarget = { readonly kind: "block" | "later" | "north" | "goal" | "report"; readonly id: string }
 /** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen, or — with `opens` — that thing on the page selected and brought into view, the daemon asked nothing; with `reason`, drawn disabled, the reason naming what is missing. */
 export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly opens?: DrawnTarget; readonly reason?: string }
 
@@ -39,6 +40,7 @@ type DrawnRow = {
 
 /** A block in Brian's lane, positioned on the clock; its tickets are its children. */
 export type DrawnBlock = DrawnRow & {
+  readonly purpose?: "afk"
   readonly span: { readonly start: number; readonly end: number }
   readonly children: readonly DrawnChild[]
 }
@@ -47,8 +49,12 @@ export type DrawnChild = { readonly id: string; readonly title: string; readonly
 /** A row of Later: on the radar, not today, never placed on the clock. */
 export type DrawnLater = DrawnRow & { readonly span: null }
 
-/** A row in the workers' lane: what the comparator reads (`LaneRow`) with what the page prints; its workers are its children. */
-export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & { readonly children: DrawnWorker[] }
+/** A Worker row: its session opens in the shell, and a block id, when known, nests it under Day's own block instead of drawing that block twice. */
+export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & {
+  readonly sessionId?: string
+  readonly blockId?: string
+  readonly children: DrawnWorker[]
+}
 
 /** An item another station published, as the name field lists it: its kind and opaque id, the key and title it is matched on, and what leads its row — its key, or `Project · <source>`. */
 export type DrawnName = { readonly kind: "ticket" | "project"; readonly id: string; readonly key: string; readonly title: string; readonly lead: string }
@@ -69,12 +75,12 @@ export type DrawnWrapUp = {
   readonly menu: readonly DrawnMenuItem[]
 }
 
-/** The band while AFK is on: when it started in Day's zone, its headline, Back as its worded pill, and its ⋯. Off, there is none. */
-export type DrawnDoubled = { readonly fromLabel: string; readonly headline: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[] }
+/** The band while AFK is on: its actual open span grows to now; Back is the sole end. Off, there is none. */
+export type DrawnDoubled = { readonly title: string; readonly fromLabel: string; readonly span: { readonly start: number; readonly end: number } | null; readonly headline: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[] }
 
 export const BACK_PRESS: DrawnPress = { action: "back", label: "Back", icon: "home" }
 
-export const NOT_DOUBLED: DrawnDoubled = { fromLabel: "", headline: "", press: BACK_PRESS, menu: [] }
+export const NOT_DOUBLED: DrawnDoubled = { title: "", fromLabel: "", span: null, headline: "", press: BACK_PRESS, menu: [] }
 
 export const LOG_FILTERS = ["all", "answered", "held", "declined", "nothing needed"] as const
 export type LogFilter = (typeof LOG_FILTERS)[number]
@@ -100,12 +106,34 @@ export type DrawnLog = {
 
 /** A north under the title: its scope, its line, `agreed 09:05` in Day's zone, and the revision an edit builds on. */
 export type DrawnNorth = { readonly scope: Scope; readonly line: string; readonly agreedLabel: string; readonly revision: number }
+/** An independent Goal: its own id and revision; a repository is optional context, never its key. */
+export type DrawnGoal = { readonly id: string; readonly line: string; readonly repository?: string; readonly agreedLabel: string; readonly revision: number }
 
 /** A ticket a proposal suggests: its words and the word beside them — suggested, filing…, filed with its key, or not filed with the reason; none, all empty. */
 export type DrawnTicket = { readonly title: string; readonly word: string; readonly tone: Tone }
 export const NO_DRAWN_TICKET: DrawnTicket = { title: "", word: "", tone: "none" }
 /** A north a worker proposed, under the norths: its scope, its line, when it came and from which block, the ticket it suggests, ✓ to agree and its ⋯ — Edit, filing the ticket, Dismiss. */
-export type DrawnProposal = { readonly id: string; readonly scope: Scope; readonly line: string; readonly facts: string; readonly ticket: DrawnTicket; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[] }
+export type DrawnProposal = { readonly id: string; readonly scope: Scope; readonly line: string; readonly facts: string; readonly ticket: DrawnTicket; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[]; readonly kind?: "ticket" }
+
+/** A durable Worker Goal proposal. Pending rows retain the Worker intent and source block for an explicit approval decision; approved rows remain until their suggested ticket is filed or dismissed. */
+export type DrawnGoalTarget = { readonly kind: "new"; readonly repository?: string } | { readonly kind: "existing"; readonly goalId: string }
+export type DrawnGoalProposal =
+  | {
+      readonly id: string
+      readonly status: "pending"
+      readonly line: string
+      readonly sourceBlock: string
+      readonly target: DrawnGoalTarget
+      readonly ticket: DrawnTicket | null
+    }
+  | {
+      readonly id: string
+      readonly status: "approved"
+      readonly line: string
+      readonly sourceBlock: string
+      readonly attachedToBlock: boolean
+      readonly ticket: DrawnTicket
+    }
 
 export type DayDrawLike = {
   readonly day: {
@@ -118,10 +146,17 @@ export type DayDrawLike = {
     readonly hours: readonly string[]
   }
   readonly zone: string
+  readonly calendar: CalendarScreen
+  /** Workers' managed repository names, offered as optional Goal context. */
+  readonly repositories: readonly string[]
+  /** Independent Goals; any number may share one repository. */
+  readonly goals: readonly DrawnGoal[]
   /** One per scope, in the order each was first agreed. */
   readonly norths: readonly DrawnNorth[]
   /** The norths workers proposed, in the order they came. */
   readonly proposals: readonly DrawnProposal[]
+  /** Durable Worker Goal proposals, pending approval or approved with a ticket to resolve. */
+  readonly goalProposals: readonly DrawnGoalProposal[]
   /** Each source by the label it published, its age once it is old. */
   readonly sources: readonly string[]
   /** What a block, or a project's north, can be named by: every item published, in the published order. */
@@ -163,7 +198,7 @@ const workersHeaderOf = (workers: readonly DrawnWorker[]): string[] => {
 export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly lanes: { readonly you: string[]; readonly workers: string[] } } => {
   const counts = laneCountsOf(draw.workers)
   return {
-    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(counts.needYou)].join(" · "),
+    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(counts.needYou + draw.proposals.length + draw.goalProposals.length)].join(" · "),
     lanes: { you: [String(draw.blocks.length)], workers: workersHeaderOf(draw.workers) },
   }
 }

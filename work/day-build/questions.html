@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Day decisions · focused review</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f7f6f3; --paper:#fff; --ink:#21211f; --muted:#65645f; --line:#dcdad4; --soft:#efeee9; --accent:#72531a; --accent-bg:#f7edcf; --link:#2f5c8d; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#191a1b; --paper:#232527; --ink:#eeeae3; --muted:#b0ada6; --line:#454744; --soft:#2d302f; --accent:#e0bd73; --accent-bg:#3b3426; --link:#92baf0; } }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    a { color:var(--link); }
+    button,textarea { font:inherit; }
+    .shell { max-width:1160px; margin:auto; display:grid; grid-template-columns:220px minmax(0,1fr); gap:32px; padding:28px 24px 90px; }
+    aside { position:sticky; top:24px; align-self:start; }
+    .brand { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
+    nav { display:grid; gap:4px; margin:22px 0; }
+    nav a { display:block; padding:8px 10px; border-radius:8px; color:var(--muted); text-decoration:none; }
+    nav a:hover,nav a:focus-visible { background:var(--soft); color:var(--ink); }
+    .minor { font-size:12px; color:var(--muted); }
+    .export { width:100%; border:1px solid var(--line); background:var(--paper); color:var(--ink); padding:9px 12px; border-radius:8px; cursor:pointer; text-align:left; }
+    .export:hover { border-color:var(--accent); }
+    h1 { font-size:33px; line-height:1.15; margin:2px 0 12px; letter-spacing:-.035em; }
+    h2 { font-size:23px; line-height:1.2; margin:0 0 8px; letter-spacing:-.02em; }
+    h3 { font-size:16px; line-height:1.3; margin:0; }
+    p { margin:0 0 12px; }
+    .intro { max-width:730px; color:var(--muted); font-size:16px; }
+    .status { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 34px; }
+    .pill { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:100px; padding:5px 10px; font-size:12px; color:var(--muted); background:var(--paper); }
+    section { scroll-margin-top:24px; margin:0 0 48px; }
+    .section-head { border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:16px; }
+    .section-head p { color:var(--muted); margin:5px 0 0; }
+    .cards { display:grid; gap:13px; }
+    .card { border:1px solid var(--line); border-radius:12px; background:var(--paper); padding:19px 20px 17px; box-shadow:0 2px 7px #00000009; }
+    .card-top { display:flex; justify-content:space-between; align-items:start; gap:16px; }
+    .qid { flex:none; color:var(--accent); background:var(--accent-bg); border-radius:100px; padding:3px 9px; font-size:12px; font-weight:700; white-space:nowrap; }
+    .detail { color:var(--muted); margin:8px 0 14px; }
+    .choices { display:grid; gap:7px; }
+    .choice { display:flex; align-items:start; gap:10px; border:1px solid var(--line); border-radius:8px; padding:10px 11px; cursor:pointer; }
+    .choice:hover { border-color:var(--accent); }
+    .choice:has(input:checked) { border-color:var(--accent); background:var(--accent-bg); }
+    .choice input { margin:3px 0 0; accent-color:var(--accent); }
+    .choice-main { display:grid; gap:1px; }
+    .choice-title { font-weight:600; }
+    .choice-detail { font-size:12px; color:var(--muted); }
+    .recommend { font-size:11px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--accent); margin-left:6px; }
+    .note { display:block; width:100%; margin:12px 0 0; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink); min-height:42px; max-height:180px; resize:vertical; padding:9px 11px; }
+    .saved { min-height:18px; margin-top:6px; color:var(--muted); font-size:11px; }
+    .links { margin:12px 0 0; font-size:12px; }
+    .links a { margin-right:12px; }
+    .preview { margin-top:16px; border-top:1px solid var(--line); padding-top:13px; }
+    .preview-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+    .preview-label { color:var(--muted); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+    .preview-tabs { display:flex; gap:5px; flex-wrap:wrap; }
+    .preview-tab { border:1px solid transparent; border-radius:6px; background:transparent; color:var(--muted); font-size:12px; padding:4px 7px; cursor:pointer; }
+    .preview-tab[aria-pressed="true"] { border-color:var(--line); background:var(--soft); color:var(--ink); }
+    .diagram-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    .diagram-title { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px; }
+    .flow { display:flex; align-items:center; flex-wrap:wrap; gap:5px; min-height:34px; }
+    .flow-node { display:inline-flex; align-items:center; min-height:28px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--soft); font-size:12px; line-height:1.25; }
+    .flow-node:last-child { border-color:var(--accent); color:var(--ink); }
+    .flow-arrow { color:var(--accent); font-size:15px; font-weight:700; }
+    .diagram-caption { color:var(--muted); font-size:12px; line-height:1.4; margin:7px 0 0; }
+    .device-strip { grid-column:1/-1; display:flex; align-items:stretch; gap:12px; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:12px; }
+    .device { display:flex; align-items:center; gap:9px; flex:1 1 210px; min-width:0; }
+    .device-frame { flex:none; display:grid; place-content:center; padding:5px; border:2px solid var(--muted); border-radius:7px; background:var(--soft); font-size:10px; text-align:center; line-height:1.15; }
+    .device-frame.phone { width:29px; height:48px; }
+    .device-frame.ipad { width:58px; height:40px; }
+    .device-copy { display:grid; gap:1px; font-size:12px; }
+    .device-copy strong { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+    .mock-clock { display:grid; grid-template-columns:45px 1fr; gap:4px 8px; margin:3px 0; font-size:11px; }
+    .mock-hour { font-family:ui-monospace,SFMono-Regular,monospace; color:var(--muted); align-self:center; }
+    .mock-bar { border-radius:5px; background:var(--soft); border:1px solid var(--line); padding:4px 7px; }
+    .mock-bar.ask { background:var(--accent-bg); border-color:var(--accent); }
+    .mock-bar.wrap { border-top:2px solid var(--accent); }
+    .mock-bar.gap { border-style:dashed; color:var(--muted); }
+    .summary { border:1px solid var(--line); border-radius:12px; background:var(--paper); padding:18px 20px; }
+    .summary ul { margin:8px 0 0; padding-left:21px; }
+    .summary li { margin:7px 0; }
+    details > summary { cursor:pointer; font-weight:600; padding:9px 0; }
+    details .cards { margin-top:10px; }
+    code { background:var(--soft); padding:1px 4px; border-radius:4px; font-size:.9em; }
+    @media (max-width:760px) { .shell { display:block; padding:20px 14px 80px; } aside { position:static; margin-bottom:28px; } nav { display:flex; overflow:auto; white-space:nowrap; margin:12px 0; } nav a { flex:none; } h1 { font-size:27px; } .card { padding:15px; } .diagram-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand">Tend · Day</div>
+      <nav aria-label="Topics">
+        <a href="#now">Review now · 8</a>
+        <a href="#goals">Goals & proposals · 5</a>
+        <a href="#platform">Platform · 4</a>
+        <a href="#log">Log across devices · 1</a>
+        <a href="#polish">Optional UI polish · 10</a>
+        <a href="#agent">Agent-owned follow-through</a>
+        <a href="#settled">Already settled</a>
+      </nav>
+      <button class="export" id="export" type="button">Download my answers ↓</button>
+      <p class="minor" id="storage-note" style="margin-top:10px">Selections and notes save in this browser. Your saved answers and the later iPad decision are shown. The original <a href="https://claude.ai/code/artifact/bbd28152-4e86-4223-a7c5-9e9b3879f9aa">Day Rulings artifact</a> and its 63 answers are untouched.</p>
+    </aside>
+    <main>
+      <div class="brand">Focused review · 26 Sep 2026</div>
+      <h1>Day decisions to review</h1>
+      <p class="intro">This is the earlier visual comparison of the 33 cards once marked open. Brian's later choices are recorded in the <a href="./answers-2026-09-27.md">current answer ledger</a>; some cards here are now decided and remain only for comparing the alternatives.</p>
+      <div class="status"><span class="pill"><strong id="progress">0 of 7</strong> now decided</span><span class="pill">Original question IDs retained</span><span class="pill">Answers here stay separate from the original</span></div>
+      <section id="now"><div class="section-head"><h2>Review now</h2><p>These choices change the Day and Worker behavior you can see in the current build.</p></div><div class="cards" data-cards="now"></div></section>
+      <section id="goals"><div class="section-head"><h2>Goals & proposals</h2><p>You chose “Goal” as the name. These decisions can be reviewed alongside the visual options now and finalized when the independent model is built.</p></div><div class="cards" data-cards="goals"></div></section>
+      <section id="platform"><div class="section-head"><h2>Platform decisions</h2><p>These belong with their platform tickets. They do not block reviewing Day’s layout.</p></div><div class="cards" data-cards="platform"></div></section>
+      <section id="log"><div class="section-head"><h2>Log across devices</h2><p>One behavior choice remains after the simpler Log presentation defaults.</p></div><div class="cards" data-cards="log"></div></section>
+      <section id="polish"><div class="section-head"><h2>Optional UI polish</h2><p>Smaller choices from the original artifact, grouped here so they do not obscure the core Day decisions. The preview lets you compare them; you can leave them for implementation review.</p></div><details><summary>Compare 10 presentation choices</summary><div class="cards" data-cards="polish"></div></details></section>
+      <section id="agent"><div class="section-head"><h2>Agent-owned follow-through</h2><p>These do not need a product ruling before work continues.</p></div><div class="summary"><ul>
+        <li><strong>q65 + q96 · Tests:</strong> fix the Workers desk timing flake and full-suite instability; report evidence rather than asking you to choose whether tests should be stable.</li>
+        <li><strong>q66 · Wrap up:</strong> retain its one-entry Undo, as the plan already requires.</li>
+        <li><strong>Answered PR #338 · Repositories:</strong> Day must read Workers’ repository list; preserve explicit attachment through Later; show Change and chips only when informative. Some of this still needs implementation.</li>
+      </ul></div></section>
+      <section id="settled"><div class="section-head"><h2>Already settled</h2><p>Recorded here so these do not turn back into questions.</p></div><div class="summary"><ul>
+        <li><strong>q45–q50:</strong> your six repository answers remain in the original artifact.</li>
+        <li><strong>q69:</strong> auto Wrap up within one hour of the scheduled time; after that, on the same day, ask you.</li>
+        <li><strong>Goal model:</strong> independent named Goals, several per repository, reusable by blocks and Workers, at most one attached to a block. “Goal” is the chosen name.</li>
+        <li><strong>Idea to Worker:</strong> conversation-only is allowed without Git. Use a sole managed repository where needed; ask when several are available.</li>
+        <li><strong>Day layout:</strong> one proportional clock for personal and Worker blocks; Worker desks open beside Day; Needs you stands out and appears in Day’s ⌘K.</li>
+        <li><strong>Backlog:</strong> team-wide grooming, sprint planning and expected ticket dates are later work, not decisions to make for this Day build.</li>
+      </ul></div></section>
+    </main>
+  </div>
+  <script>
+    const questions = [
+      { group:'now', ids:'new · naming', title:'Goal or North?', detail:'What should we call the independent named object across Day, Worker briefs and proposals?', options:[['goal','Goal everywhere','Keep North only as a migration name for old data.'],['north','North everywhere','Keep the existing product word.'],['different','A different name','Write the name in the note.']], recommend:'goal' },
+      { group:'now', ids:'q64', title:'Bring back after its old time passed', detail:'A back-burner block may return after its previous scheduled hours. Where should it go?', options:[['free','First free time today','Keep the previous span in Log. If none is free, leave it beside the plan.'],['old','Restore its old span','The block can appear in the past.'],['manual','Leave it beside the plan','You place it manually.']], recommend:'free' },
+      { group:'now', ids:'q68 + q82', title:'Crowded clock and Wrap up', detail:'The old cards assume separate You and Workers columns. In the current build both kinds of blocks share one proportional clock. What should happen when it fills up?', options:[['scaled','Keep the built behavior','Grow hour spacing for content, move an overlapping Wrap up below the rail, and keep Later and Log after the plan.'],['overflow','Fixed clock, overflow below','Keep 64 px hours and put excess content in a separate section.'],['change','Change this layout','Describe the placement you want in the note.']], recommend:'scaled', links:[['Crowded Day','./crowded.png'],['Lower page','./lower.png'],['Worker beside Day','./beside.png']] },
+      { group:'now', ids:'new · devices', title:'How should Day and a Worker share phone and iPad?', detail:'Decided after the first review: phone navigates, while an iPad splits when two readable panes fit. The shell now uses a 960 px width gate.', options:[['responsive','Phone navigates; wide iPad splits','On phone, Back returns to Day. On an iPad wide enough for two readable panes, keep Day and Worker together; narrow/portrait iPad uses tabs.'],['onepane','One pane on both','Open the Worker over Day, then use Back or tabs.']], recommend:'responsive', decided:'responsive' },
+      { group:'now', ids:'q83 · q84 · q85', title:'Needs you in a block with several Workers', detail:'How much attention detail should stay visible on the Worker and parent rows?', options:[['explicit','Explicit Worker need + parent summary','Keep “needs you” on the waiting Worker; parent shows count and oldest wait; amber on the waiting row.'],['quiet','Quieter parent only','Show the parent count; child row has a dot without the words.'],['change','Different emphasis','Describe it in the note.']], recommend:'explicit', links:[['Current attention list','./crowded.png'],['Day commands','./commands.png']] },
+      { group:'now', ids:'q67', title:'What enters Wrap up’s closure count?', detail:'Today the count includes back-burner blocks older than a day. Later can also hold old work.', options:[['both','Include old Later items','Show separate counts for Later and back-burner so the total is clear.'],['burner','Back-burner only','Keep Later outside the closure count.']], recommend:'both' },
+      { group:'now', ids:'q70', title:'How do I reverse Skip tonight?', detail:'Skipping currently disables the scheduled run for the day.', options:[['undo','⌘Z reverses Skip','Treat Skip as one ordinary Day edit.'],['action','Separate Un-skip action','Keep Skip out of Undo.'],['none','No reversal','A mistaken Skip lasts until tomorrow.']], recommend:'undo' },
+      { group:'now', ids:'q71', title:'Can Wrap up run twice in one day?', detail:'Suppose Wrap up ran at 17:00, then you add more work after it.', options:[['once','Once per planning day','The new work stays visible and can be planned tomorrow.'],['repeat','Manual press can run again','Only the automatic timer is once per day.']], recommend:'once' },
+      { group:'goals', ids:'q91', title:'Goal history or Day Undo?', detail:'When you approve or edit a Goal, how should an earlier version be restored?', options:[['history','Goal revision history','Give Goal its own Restore revision action.'],['undo','Day ⌘Z','Put Goal approval in Day’s Undo stack.']], recommend:'history' },
+      { group:'goals', ids:'q92', title:'What can a Worker on a text block propose?', detail:'A text block starts with no Goal. Approval should not silently change unrelated work.', options:[['suggest','Suggest a new or existing Goal','You explicitly choose the Goal and where it attaches.'],['new','New Goal only','The Worker cannot suggest attaching an existing Goal.'],['restricted','Require a Goal before starting','The Worker cannot propose one from an unscoped block.']], recommend:'suggest' },
+      { group:'goals', ids:'q93', title:'Keep a suggested ticket after Goal approval?', detail:'You chose to keep it. The remaining flow question is whether the Worker offers it in chat, Day, or both.', options:[['keep','Keep it available','The order of Approve and File cannot lose the suggestion.'],['before','File before approval','Approval dismisses the unfiled suggestion.']], recommend:'keep', links:[['Compare the three flows','./ticket-suggestion-flow.html']] },
+      { group:'goals', ids:'q94', title:'Where should a Goal proposal be reviewed?', detail:'Replace the old North wording with a proposal you can judge beside your plan.', options:[['inline','Inline on Day + Needs-you link','Show proposed Goal and suggested ticket together, with Approve and File visible.'],['side','Needs-you item opens a side detail','Keep Day compact; review the proposal in a dedicated side surface.']], recommend:'inline' },
+      { group:'goals', ids:'q95', title:'Does a Goal proposal count as Needs you?', detail:'The proposal needs your approval and should lead to the exact proposal.', options:[['count','Count it as Needs you','Open the proposal directly from the attention list.'],['drawn','Page row is enough','Do not count it in the attention total.']], recommend:'count' },
+      { group:'platform', ids:'q73 · CFG-06', title:'One planning zone or one per host?', detail:'A daemon timer needs a stable IANA zone even when no client is open. Mac, phone, tablet or Linux may be the device you set it from.', options:[['mac','One zone from your chosen device','Every daemon shares the same planning day.'],['host','One zone per host','Settings shows when hosts differ.']], recommend:'mac' },
+      { group:'platform', ids:'q74 · WC-14', title:'Where do non-secret PRS settings live?', detail:'The seven PRS_* values do not contain secrets.', options:[['settings','Station settings','Credentials hold only secrets.'],['credentials','Credentials','Keep the ticket’s earlier proposal.'],['split','Split them','Describe which values belong where.']], recommend:'settings' },
+      { group:'platform', ids:'q75 · WC-15', title:'Where should Workers’ gcloud token stay?', detail:'Workers currently uses gcloud’s own sign-in store.', options:[['gcloud','Leave it in gcloud','Document why CFG-05 does not own this token.'],['credential','Writable Workers credential','Move custody into Tend.']], recommend:'gcloud' },
+      { group:'platform', ids:'q76 · ST-21', title:'Does Tend need a separate inference key?', detail:'Current Workers run agent programs with their own provider setup. ST-16 is a parked proposal for an additional daemon inference endpoint; no Tend inference key exists today.', options:[['noendpoint','Keep the current agent-program model','No new Tend inference key unless ST-16 is separately approved.'],['callers','Build ST-16; each caller declares a key','The original artifact’s lean if the endpoint is built.'],['inference','Build ST-16 through one inference station','Other stations ask it through requests.'],['daemon','Build ST-16 with a daemon-owned key','A new daemon service owns provider access.']], recommend:'noendpoint' },
+      { group:'log', ids:'q80', title:'Should Log paging move every viewer?', detail:'If you open Tuesday’s Log on Mac, should the phone also jump to Tuesday?', options:[['local','Each viewer pages alone','A history browse does not move another device.'],['shared','Share the shown day','All open clients show the same Log day.']], recommend:'local' },
+      { group:'polish', ids:'q72', title:'Where does a grouped block’s drag preview appear?', detail:'While dragging a block edge, the preview can stay on the clock or inside the group row.', options:[['clock','At its own hours','Match the block’s eventual time position.'],['row','Inside the group row','Keep the preview next to the row being dragged.']], recommend:'clock' },
+      { group:'polish', ids:'q77', title:'Does a Log row need a menu of one?', detail:'Until later Log features arrive, its ⋯ contains only “Open what it refers to”.', options:[['direct','Open directly','Click or Enter opens the reference; add ⋯ when more actions exist.'],['menu','Keep ⋯ of one','Preserve the current menu.']], recommend:'direct' },
+      { group:'polish', ids:'q78', title:'Show future-only Log filters now?', detail:'Answered, held, declined and nothing needed will have data only after the double is built.', options:[['hide','Hide until populated','Show All now; reveal new filters with the feature.'],['zero','Show all at zero','Expose their empty states early.']], recommend:'hide' },
+      { group:'polish', ids:'q79', title:'How does Earlier day step?', detail:'Empty days can be skipped or shown one at a time.', options:[['nearest','Nearest day with entries','A press always lands on something to read.'],['calendar','One calendar day','The date changes predictably even when Log is empty.']], recommend:'nearest' },
+      { group:'polish', ids:'q81', title:'Keep Log’s empty-state words?', detail:'For example, “Nothing held on Mon 21 Sep.” and “Earlier day · Sun 20 Sep”.', options:[['keep','Keep the wording','Review copy again with real doubled entries.'],['change','Change the wording','Write preferred words in the note.']], recommend:'keep' },
+      { group:'polish', ids:'q86', title:'Should AFK On and Back be undoable?', detail:'Back is the explicit way to stop AFK.', options:[['keep','Back is the only reversal','Keep AFK changes out of Day Undo.'],['undo','Allow Day Undo','⌘Z could reverse an AFK transition.']], recommend:'undo' },
+      { group:'polish', ids:'q87', title:'Where does hand-started AFK appear?', detail:'You chose the rail and named AFK periods. An unscheduled span grows until Back. A planned event has fixed planned hours while live AFK may overrun.', options:[['above','Band above the plan','Keep a persistent state banner above the clock.'],['rail','Band from start time to now','Use the clock like a meeting span.']], recommend:'rail', links:[['Named AFK block flow','./afk-block-flow.html']] },
+      { group:'polish', ids:'q88', title:'Keep the label “AFK on”?', detail:'The band also shows when it started and what doubling means.', options:[['keep','Keep “AFK on”','Short state label with the explanation below.'],['change','Change the label','Write the preferred wording in the note.']], recommend:'keep' },
+      { group:'polish', ids:'q89', title:'What icon should Back use?', detail:'The current icon set has a home glyph but no return arrow.', options:[['home','Use home','Keep the existing kit icon.'],['return','Add a return arrow','Requires a new kit icon and alpha.']], recommend:'home' },
+      { group:'polish', ids:'q90', title:'Show an unavailable meeting action?', detail:'When AFK began by hand, no meeting exists to open.', options:[['omit','Omit the action','Show Open the meeting only when a meeting exists.'],['disabled','Show it disabled','Keep the menu shape but explain why it cannot open.']], recommend:'omit' },
+    ];
+    const previews = {
+      'new · naming': {
+        goal:{ui:['Day · Goal','Worker · Goal','Proposal · Goal'],uiText:'One familiar name follows the object across the three surfaces.',system:['Goal record','goalId reference','legacy North migration'],systemText:'The data migration keeps existing North records while new code and copy use Goal.'},
+        north:{ui:['Day · North','Worker · North','Proposal · North'],uiText:'The existing word remains on every surface.',system:['North record','scope links','no naming migration'],systemText:'Less migration work, but the name still suggests a direction tied to one scope.'},
+      },
+      q64: {
+        free:{ui:['13:00 past','Bring back','14:00 free block'],uiText:'The returned work lands where you can still act on it today.',system:['saved old span','find next gap','new span + Log'],systemText:'Day needs a gap-finding step; the original time remains in history.'},
+        old:{ui:['13:00 past','Bring back','13:00 past block'],uiText:'The block returns to its previous place, even after that time passed.',system:['focus stamp','restore old span','no new scheduling'],systemText:'Simpler write path; the plan can show unfinished work in the past.'},
+        manual:{ui:['Bring back','Beside the plan','place it'],uiText:'The block waits for you to assign a new time.',system:['clear back-burner','unplaced state','manual arrange'],systemText:'Day needs an explicit unplaced state and placement action.'},
+      },
+      'q68 + q82': {
+        scaled:{clock:[['09:00','Mine + Worker',''],['11:40','Worker needs you','ask'],['16:00','Wrap up after work','wrap'],['Below','Later · Log','']],uiText:'Hour spacing stretches, preserving time order and keeping every row visible.',system:['measure row content','scale hour height','push later sections'],systemText:'The rail geometry changes with content; pointer-to-time math uses the same scale.',phone:'One tall scrollable Day; Needs you remains at the top.',ipad:'More width reduces wrapping; wide split could keep the Worker desk visible.'},
+        overflow:{clock:[['09:00','Clock blocks',''],['16:00','Wrap up','wrap'],['Below','Overflowing Worker rows','gap'],['Then','Later · Log','']],uiText:'Hours keep fixed size, but some planned work moves out of its time position.',system:['fixed rail','overflow list','separate placement rules'],systemText:'Day maintains two placements for scheduled rows and must keep them in sync.',phone:'Shorter clock, then a long overflow list.',ipad:'Fixed clock and overflow list share the Day pane.'},
+      },
+      'new · devices': {
+        responsive:{ui:['Phone · Day','Worker full screen','Back to Day'],uiText:'The phone uses one clear screen at a time; a wide iPad shows two readable panes.',system:['screen width','readable-pane threshold','split or replace'],systemText:'Tablet stops being always one-pane; shell uses available width, not just device name.',phone:'Day → Worker → Back, with no cramped split.',ipad:'Landscape when wide: Day │ Worker. Portrait or narrow: one pane.'},
+        onepane:{ui:['Day','Open Worker','Day hidden'],uiText:'Both mobile devices navigate away from Day to review a Worker.',system:['phone/tablet onePane','replace tab','Back trail'],systemText:'Keeps the current shell rule and needs no split-layout change.',phone:'Day → Worker → Back.',ipad:'Day → Worker → Back; no simultaneous view.'},
+      },
+      'q83 · q84 · q85': {
+        explicit:{clock:[['Parent','4 Workers · 1 needs you · 3h',''],['Worker','● needs you · decide layout','ask'],['Top','Review one by one','wrap']],uiText:'The question is visible in the block and in the top attention list.',system:['Worker own need + age','aggregate parent','single Needs-you list'],systemText:'Workers publishes one need; Day derives both summaries from it.',phone:'Top Needs-you list avoids searching a long clock.',ipad:'The list stays on Day while the Worker desk can open beside it if width allows.'},
+        quiet:{clock:[['Parent','4 Workers · 1 needs you',''],['Worker','● decide layout',''],['Top','Review one by one','wrap']],uiText:'Less row text, but the child’s reason is easier to miss while scanning.',system:['Worker own need','parent count only','top list'],systemText:'No oldest-wait aggregation; fewer words in the drawn row.'},
+      },
+      q67: {
+        both:{ui:['Wrap up','Back-burner 1 + Later 2','3 to review'],uiText:'The band names both sources instead of hiding old Later work.',system:['read back-burner','read aged Later','compose count'],systemText:'The same closure pass joins two existing Day collections; no tracker read is needed.'},
+        burner:{ui:['Wrap up','Back-burner 1','Later 2 stay separate'],uiText:'The band stays shorter, but old Later work is absent from the closure cue.',system:['read back-burner','compose count'],systemText:'No additional aggregation; the Later plate remains the only place to find those items.'},
+      },
+      q71: {
+        once:{ui:['17:00 Wrap up','new 18:00 block','tomorrow’s plan'],uiText:'A second press does not repeat the closure pass today.',system:['day-keyed run stamp','reject repeat','retain new block'],systemText:'One idempotent run per planning day; Undo has a clear boundary.'},
+        repeat:{ui:['17:00 Wrap up','new 18:00 block','Wrap up again'],uiText:'You can run a second manual closure on later work.',system:['run history per day','second closure diff','multiple Log entries'],systemText:'The run marker must support several passes and avoid moving the same work twice.'},
+      },
+      q91: {
+        history:{ui:['Goal v1','Approve v2','Restore v1'],uiText:'You inspect and restore a named Goal revision in its own history.',system:['Goal revisions','approval record','restore revision'],systemText:'Goal changes remain durable independent of the Day edit cursor.'},
+        undo:{ui:['Goal v1','Approve v2','⌘Z on Day'],uiText:'Undo depends on what other Day actions happened after approval.',system:['Day edit stack','Goal snapshot','cross-surface rollback'],systemText:'Day’s Undo stack must own Goal writes made from other surfaces.'},
+      },
+      q92: {
+        suggest:{ui:['Text block','Worker suggests Goal','you choose attachment'],uiText:'A suggestion never silently changes unrelated work.',system:['proposal','Goal approval','explicit block link'],systemText:'Creating the Goal and attaching it are distinct durable decisions.'},
+        new:{ui:['Text block','Worker proposes new Goal','you approve'],uiText:'The Worker cannot point you to an already useful Goal.',system:['new-Goal proposal','approval','optional link'],systemText:'A narrower proposal shape with less reuse.'},
+        restricted:{ui:['Name Goal first','Start Worker','no Goal proposal'],uiText:'Starting quick work from an Idea gains a prerequisite.',system:['required goalId','admission check','launch'],systemText:'Worker admission must reject or pause unscoped starts.'},
+      },
+      q93: {
+        keep:{ui:['Approve Goal','Ticket suggestion remains','File later'],uiText:'Approval order cannot make the suggested ticket disappear.',system:['proposal approval','retain ticket draft','Backlog filing'],systemText:'The ticket suggestion needs its own lifetime after Goal approval.'},
+        before:{ui:['File ticket first','Approve Goal','proposal disappears'],uiText:'The person must remember the correct order of presses.',system:['single proposal record','delete on approval'],systemText:'Simpler proposal storage, with a lost-suggestion risk.'},
+      },
+      q94: {
+        inline:{clock:[['Day','Proposed Goal · improve intake',''],['Under','Ticket suggestion · File',''],['Action','Approve Goal','ask']],uiText:'You can read the Goal, its suggested ticket and both actions without leaving Day.',system:['proposal record','Goal approval','ticket draft retained'],systemText:'One Day draw composes the proposal; approval and filing are separate actions.',phone:'A compact proposal card expands in Day.',ipad:'Proposal remains visible in Day beside the Worker conversation.'},
+        side:{clock:[['Day','Needs you · Goal proposal','ask'],['Beside','Proposal detail',''],['Action','Approve / File','']],uiText:'Day stays shorter, but reviewing a proposal takes a side opening.',system:['attention item','proposal detail surface','Goal + ticket actions'],systemText:'A new detail surface and navigation state own the review.'},
+      },
+      q95: {
+        count:{ui:['Needs you · 3','Goal proposal','open proposal'],uiText:'Approval work joins the same one-by-one attention route.',system:['pending proposal','attention projection','deep link'],systemText:'Day’s attention count includes proposals as a distinct source.'},
+        drawn:{ui:['Needs you · 2','proposal lower on page','find it'],uiText:'The proposal is present but absent from the top queue.',system:['proposal row only','Worker-only count'],systemText:'No aggregation change; approvals rely on browsing the page.'},
+      },
+      'q73 · CFG-06': {
+        mac:{ui:['Device zone · Madrid','Day on devbox · Madrid','one date'],uiText:'All Day surfaces and timers agree on the same planning date.',system:['chosen device setting','daemon A + daemon B','IANA conversion'],systemText:'A chosen device distributes one zone; remote daemon timers use it even with no client open.',phone:'A phone can be the device that sets the shared zone.',ipad:'An iPad can be the device that sets the shared zone.'},
+        host:{ui:['Mac · Madrid','devbox · UTC','two dates'],uiText:'Different hosts can show a different today.',system:['host A setting','host B setting','separate timer keys'],systemText:'Each daemon owns a zone and Settings must reveal disagreements.'},
+      },
+      'q74 · WC-14': {
+        settings:{ui:['Workers Settings','PRS_* visible/editable','Apply'],uiText:'Non-secret configuration is managed with other station settings.',system:['station schema','settings file','PRs adapter'],systemText:'Credential storage remains for secrets only.'},
+        credentials:{ui:['Credential form','seven PRS_* entries','Apply'],uiText:'Ordinary configuration appears alongside secrets.',system:['credential declarations','secure store','PRs adapter'],systemText:'The credential API carries values that do not need secret custody.'},
+        split:{ui:['Settings + Credentials','choose by field','Apply'],uiText:'Two setup surfaces must be understood and maintained.',system:['classification per field','two stores','PRs adapter'],systemText:'Adds per-value migration and documentation work.'},
+      },
+      'q75 · WC-15': {
+        gcloud:{ui:['Sign in with gcloud','Workers uses token','gcloud refreshes'],uiText:'The familiar gcloud sign-in flow stays intact.',system:['gcloud store','Workers adapter','document custody'],systemText:'Tend records why this token is outside its credential store.'},
+        credential:{ui:['Sign in','Tend credential','Workers uses token'],uiText:'The token moves into Tend’s credential management.',system:['OAuth handoff','writable credential','refresh path'],systemText:'Tend must own rotation, migration and failure recovery.'},
+      },
+      'q76 · ST-21': {
+        noendpoint:{ui:['Day / Workers','agent program','provider setup on host'],uiText:'This is the current system; Tend handles sessions, not a separate inference API key.',system:['AgentProgram adapter','pi / Codex / Claude Code','provider'],systemText:'ST-16 and ST-21 remain parked; no new credential surface exists.'},
+        callers:{ui:['Day calls model','Workers calls model','each owns access'],uiText:'Each station can use inference directly.',system:['Day credential','Workers credential','provider'],systemText:'Declarations and access policy exist at every calling station.'},
+        inference:{ui:['Day asks inference','Inference station calls model','answer returns'],uiText:'One shared inference route adds a request boundary.',system:['caller request','inference station + key','provider'],systemText:'One owner holds the key, but routing and lifecycle become shared infrastructure.'},
+        daemon:{ui:['Day / Workers','daemon inference API','provider'],uiText:'Stations share an implicit daemon service.',system:['daemon-owned key','core API','provider'],systemText:'This expands core responsibility and the credential authority model.'},
+      },
+      q80: {
+        local:{ui:['Mac · Tuesday','Phone · Today','independent'],uiText:'Browsing history on one device does not move another.',system:['shared Log entries','viewer-local day cursor'],systemText:'The daemon serves requested days; each client keeps its own page position.',phone:'The phone keeps Today while the iPad or desktop browses history.',ipad:'The iPad can inspect Tuesday without moving the phone.'},
+        shared:{ui:['Mac · Tuesday','Phone jumps Tuesday','synchronized'],uiText:'The phone moves when the Mac browses an earlier day.',system:['daemon day cursor','broadcast draw','all clients'],systemText:'Paging changes shared state and triggers updates for every viewer.'},
+      },
+      q72: {
+        clock:{clock:[['13:00','Grouped block',''],['14:30','Dragged edge preview','ask'],['15:00','New end','']],uiText:'The preview stays at the exact time the edge would land.',system:['pointer position','quarter-hour snap','rail overlay'],systemText:'The group stays intact until the daemon accepts the new span.'},
+        row:{clock:[['13:00','Group row',''],['Inside','Edge preview here','ask'],['15:00','Time shown in text','']],uiText:'The changing row stays nearby, but its geometry does not show the eventual position.',system:['pointer position','group-local ghost','span update'],systemText:'A second preview placement must translate pointer movement into time.'},
+      },
+      q77: {
+        direct:{ui:['Log line','Enter or click','open referenced block'],uiText:'One action needs one press; no menu step.',system:['Log reference','resolve target','navigate'],systemText:'Add a menu later only when Log has more than one action.'},
+        menu:{ui:['Log line','⋯ menu','Open reference'],uiText:'The extra menu step remains for consistency with other rows.',system:['Log reference','one-item menu','navigate'],systemText:'The current menu component stays mounted.'},
+      },
+      q78: {
+        hide:{clock:[['Now','All 6',''],['Slice 4','Answered · Held · Declined','ask']],uiText:'Only useful filters appear at each stage.',system:['Log entries now','double entries later','reveal filters'],systemText:'The filter list is derived from supported settlement types.'},
+        zero:{clock:[['Now','All 6 · Answered 0 · Held 0',''],['Click','Nothing held today','gap']],uiText:'The future controls are visible but empty.',system:['all filter definitions','zero counts','empty states'],systemText:'The page exposes categories before anything can populate them.'},
+      },
+      q79: {
+        nearest:{ui:['Mon · 6 lines','Earlier','Sat · 2 lines'],uiText:'An Earlier press skips Sunday when Sunday has no entries.',system:['indexed Log days','find previous nonempty','read page'],systemText:'The daemon finds the nearest day with stored lines.'},
+        calendar:{ui:['Mon · 6 lines','Earlier','Sun · 0 lines'],uiText:'Every press moves exactly one date, including empty days.',system:['date - 1','read empty page','repeat'],systemText:'Simpler date arithmetic, more presses to reach activity.'},
+      },
+      q87: {
+        above:{clock:[['Top','AFK on since 12:00','ask'],['12:00','Planned blocks','']],uiText:'The always-on state stays visible before the plan.',system:['AFK window','banner state','planned rail'],systemText:'AFK has a persistent page-level indicator independent of clock geometry.'},
+        rail:{clock:[['12:00','AFK starts','ask'],['Now','AFK band grows','wrap']],uiText:'The band occupies the time since AFK began and may meet planned blocks.',system:['AFK start + now','live span','collision placement'],systemText:'Every tick updates the band height and its overlap rules.'},
+      },
+      q89: {
+        home:{ui:['AFK on','⌂ Back','return to Day'],uiText:'The existing home symbol represents returning to the desk.',system:['kit home icon','Back action'],systemText:'No kit export or installed-alpha change.'},
+        return:{ui:['AFK on','↩ Back','return to Day'],uiText:'A return arrow may describe the action more literally.',system:['new kit icon','view bundle','alpha rollout'],systemText:'The icon must ship in the installed kit before the mirrored Day view uses it.'},
+      },
+      q90: {
+        omit:{ui:['AFK menu','Show handovers · Record','no meeting item'],uiText:'The menu contains only things that exist.',system:['meetingId absent','omit item','render menu'],systemText:'The draw conditions the action on a real meeting link.'},
+        disabled:{ui:['AFK menu','Open meeting (disabled)','reason tooltip'],uiText:'The unavailable action stays visible but adds noise.',system:['meetingId absent','disabled item','render menu'],systemText:'The page still carries a menu item and a refusal reason.'},
+      },
+    };
+    const prefix = 'tend-day-review-v2:';
+    const memory = new Map();
+    let persistent=true;
+    try { localStorage.setItem(prefix+'test','1'); localStorage.removeItem(prefix+'test'); } catch { persistent=false; }
+    if(!persistent) document.getElementById('storage-note').prepend('Browser storage is unavailable for this file. Download your answers before closing. ');
+    const read = id => { if(!persistent) return memory.get(id) || {}; try { return JSON.parse(localStorage.getItem(prefix + id) || '{}'); } catch { return memory.get(id) || {}; } };
+    const write = (id, value) => { memory.set(id,value); if(persistent) try { localStorage.setItem(prefix + id, JSON.stringify(value)); } catch { persistent=false; } updateProgress(); };
+    const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className=cls; if (text !== undefined) node.textContent=text; return node; };
+    function flowOf(steps) {
+      const flow=el('div','flow');
+      steps.forEach((step,index)=>{if(index) flow.append(el('span','flow-arrow','→')); flow.append(el('span','flow-node',step));});
+      return flow;
+    }
+    function previewOf(q, initial) {
+      const available=previews[q.ids]; if(!available) return null;
+      const box=el('div','preview'); const head=el('div','preview-head'); head.append(el('span','preview-label','Compare outcomes'));
+      const tabs=el('div','preview-tabs'); const content=el('div','diagram-grid'); content.setAttribute('aria-live','polite');
+      const controls=[];
+      const show=value=>{
+        const data=available[value];
+        controls.forEach(([key,button])=>button.setAttribute('aria-pressed',String(key===value)));
+        if(!data){const surface=el('div'); surface.append(el('div','diagram-title','Your alternative'),flowOf(['Write your note','Review the flow','See a revised preview']),el('p','diagram-caption','The flow depends on the change you describe.')); const architecture=el('div'); architecture.append(el('div','diagram-title','Architecture'),flowOf(['Clarify decision','Map affected owners','Implement']),el('p','diagram-caption','I will identify the affected context and data boundary from your note.')); content.replaceChildren(surface,architecture); return;}
+        const surface=el('div'); surface.append(el('div','diagram-title','Interface and user flow'));
+        if(data.clock){const clock=el('div','mock-clock'); for(const [at,label,kind] of data.clock){clock.append(el('span','mock-hour',at),el('span','mock-bar '+kind,label));} surface.append(clock);}
+        else surface.append(flowOf(data.ui));
+        surface.append(el('p','diagram-caption',data.uiText));
+        const architecture=el('div'); architecture.append(el('div','diagram-title','Architecture and data flow'),flowOf(data.system),el('p','diagram-caption',data.systemText));
+        content.replaceChildren(surface,architecture);
+        if(data.phone||data.ipad){const strip=el('div','device-strip'); for(const [kind,label,note] of [['phone','Phone',data.phone],['ipad','iPad',data.ipad]]){const device=el('div','device'); const frame=el('div','device-frame '+kind,kind==='phone'?'DAY':'DAY │ WORK'); const copy=el('div','device-copy'); copy.append(el('strong','',label),el('span','',note||'The same decision applies here.')); device.append(frame,copy); strip.append(device);} content.append(strip);}
+      };
+      for(const [value,label] of q.options){if(!available[value]) continue; const button=el('button','preview-tab',label); button.type='button'; button.setAttribute('aria-label','Preview '+label); button.addEventListener('click',()=>show(value)); controls.push([value,button]); tabs.append(button);}
+      head.append(tabs); box.append(head,content); show(initial||q.recommend);
+      return {box,show};
+    }
+    function renderCard(q) {
+      const card=el('article','card'); card.id='question-' + q.ids.replace(/[^a-z0-9]+/gi,'-').toLowerCase();
+      const top=el('div','card-top'); top.append(el('h3','',q.title),el('span','qid',q.ids)); card.append(top,el('p','detail',q.detail));
+      const choices=el('div','choices'); const current=read(q.ids); let preview=null;
+      for (const [value,label,detail] of q.options) {
+        const row=el('label','choice'); const radio=el('input'); radio.type='radio'; radio.name=q.ids; radio.value=value; radio.checked=current.choice===value||(!current.choice&&q.decided===value);
+        radio.addEventListener('change',()=>{write(q.ids,{...read(q.ids),choice:value}); saved.textContent=persistent?'Saved in this browser':'Kept until page closes — download answers'; if(preview) preview.show(value);});
+        const words=el('span','choice-main'); const name=el('span','choice-title',label); if(value===q.recommend) name.append(el('span','recommend','Recommended'));
+        words.append(name,el('span','choice-detail',detail)); row.append(radio,words); choices.append(row);
+      }
+      card.append(choices);
+      preview=previewOf(q,current.choice||q.decided); if(preview) card.append(preview.box);
+      const note=el('textarea','note'); note.placeholder='Add a note if the choices miss what you mean'; note.setAttribute('aria-label','Note for '+q.ids); note.value=current.note||'';
+      note.addEventListener('input',()=>{write(q.ids,{...read(q.ids),note:note.value}); saved.textContent=persistent?'Saved in this browser':'Kept until page closes — download answers';}); card.append(note);
+      const saved=el('div','saved',current.choice||current.note?(persistent?'Saved in this browser':'Kept until page closes — download answers'):q.decided?'Decided in conversation':'No choice saved yet'); card.append(saved);
+      if(q.links){const links=el('div','links'); for(const [label,href] of q.links){const link=el('a','',label+' ↗'); link.href=href; link.target='_blank'; links.append(link);} card.append(links);}
+      return card;
+    }
+    for(const q of questions) document.querySelector('[data-cards="'+q.group+'"]').append(renderCard(q));
+    function updateProgress(){const now=questions.filter(q=>q.group==='now'); document.getElementById('progress').textContent=now.filter(q=>read(q.ids).choice||q.decided).length+' of '+now.length;}
+    updateProgress();
+    document.getElementById('export').addEventListener('click',()=>{const payload={title:'Day decisions to review',version:2,exportedAt:new Date().toISOString(),answers:Object.fromEntries(questions.map(q=>{const held=read(q.ids);return [q.ids,held.choice||!q.decided?held:{...held,choice:q.decided,source:'conversation'}]}).filter(([,answer])=>answer.choice||answer.note))}; const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='day-decisions-answers.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);});
+  </script>
+</body>
+</html>

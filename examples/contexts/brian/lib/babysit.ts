@@ -311,7 +311,7 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRef
 	const roots = [defaultRosterRoot(process.env, source), defaultRosterRoot(process.env, "prs")];
 	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
-	if (entry?.workspace === undefined || entry.workspace.mode === "foreign") throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
+	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
 	const checkout = entry.workspace.cwd;
 	const runner = createManagedCommandRunner(tend);
 	const branch = (await runChecked(runner, ["git", "-C", checkout, "branch", "--show-current"])).trim();

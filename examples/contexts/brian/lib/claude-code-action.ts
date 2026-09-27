@@ -48,7 +48,7 @@ export const createClaudeCodeAction = <Region, Card>(
       if (session === undefined) throw new Error("The calling session is not on this board's machine.");
       const entry = (await roster.entries()).find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true && candidate.departed !== true);
       if (generation !== (state.generation.get(sessionId) ?? 0)) throw new Error("Claude Code was cancelled.");
-      if (entry?.workspace === undefined || entry.workspace.mode === "foreign") throw new Error("Claude Code requires the calling session's recorded checkout.");
+      if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Claude Code requires the calling session's recorded checkout.");
       if (options.onlyIsolated === true && entry.workspace.mode !== "isolated") throw new Error("Claude Code here requires a PRs-owned reviewer checkout, not a handed-over Worker's checkout.");
       const fence = state.closing.get(sessionId);
       if (fence !== undefined) {

@@ -72,7 +72,7 @@ export const workerRoot = (
 	worker: Pick<WorkerSummary | RosterEntry, "slot" | "workspace">,
 ): DeskRoot | null => {
 	const workspace = worker.workspace;
-	if (workspace === undefined || workspace.mode === "foreign") return null;
+	if (workspace === undefined || workspace.mode === "foreign" || workspace.mode === "conversation") return null;
 	return {
 		name: rootNameOf(worker.slot),
 		label: workspace.mode === "isolated" ? `${workspace.repository} · ${workspace.branch}` : `${basename(workspace.cwd)} · shared`,

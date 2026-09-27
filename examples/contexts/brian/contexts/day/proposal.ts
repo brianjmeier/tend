@@ -14,7 +14,7 @@ import { writtenOf, type Instant } from "./time"
 
 /** The ticket a proposal suggests: its words, and where filing it stands — suggested until Brian presses, asked of the publisher, filed (`note` the key it printed) or refused (`note` the reason). */
 export type SuggestedTicket = { title: string; filing: "suggested" | "asked" | "filed" | "refused"; note: string }
-export type NorthProposal = { id: string; scope: Scope; line: string; proposedBy: string; block: string; at: Instant; ticket: SuggestedTicket }
+export type NorthProposal = { id: string; scope: Scope; line: string; proposedBy: string; block: string; at: Instant; ticket: SuggestedTicket; approvedAt?: Instant }
 /** What a worker hands over: the scope, the line, and the words of a ticket it suggests. */
 export type Proposing = { scope: Scope; line: string; ticket?: string }
 /** A worker as Workers' roster places it: its slot, its session once it has one, the request it was asked by. */
@@ -60,7 +60,7 @@ const scopeOfBlock = (state: State, blockId: string, items: Items): { id: string
 const isOtherScope = (owned: { id: string }, scope: Scope): boolean => owned.id !== "" && (scope.kind !== "project" || scope.id !== owned.id)
 
 const isSameProposal = (scope: Scope, proposedBy: string) => (proposal: NorthProposal): boolean =>
-  proposal.proposedBy === proposedBy && proposal.scope.kind === scope.kind && proposal.scope.id === scope.id
+  proposal.approvedAt === undefined && proposal.proposedBy === proposedBy && proposal.scope.kind === scope.kind && proposal.scope.id === scope.id
 
 /** A worker's proposal: refused unless Day stamped the caller into a block, for its block's scope and in one line; its own earlier proposal for that scope replaced. */
 export const proposedState = (state: State, caller: Caller, proposing: Proposing, seats: readonly Seat[], items: Items, at: Instant): State => {
@@ -89,9 +89,12 @@ const withoutProposal = (state: State, id: string): NorthProposal[] => state.pro
 /** Brian's agree: the proposed line — or, edited, his own — written through agreeNorth as a new revision, whose proposal it was kept in the history; the proposal gone. */
 export const agreedProposalState = (state: State, id: string, edited: string, at: Instant): State => {
   const proposal = proposalIn(state, id)
+  if (proposal.approvedAt !== undefined) return refuse("This goal proposal was already approved; its ticket suggestion remains until filed or dismissed.")
   const line = edited === "" ? proposal.line : edited
   const agreed = agreeNorth(state.norths, { scope: proposal.scope, line, steer: [], approver: { kind: "user" }, at, proposedBy: proposal.proposedBy })
-  const proposals = withoutProposal(state, id)
+  const proposals = hasTicket(proposal) && proposal.ticket.filing !== "filed"
+    ? state.proposals.map((each) => each.id === id ? { ...each, approvedAt: at } : each)
+    : withoutProposal(state, id)
   if (agreed.approval === null) return { ...state, proposals }
   return {
     ...state,
@@ -104,7 +107,11 @@ export const agreedProposalState = (state: State, id: string, edited: string, at
 
 export const dismissedState = (state: State, id: string, at: Instant): State => {
   const proposal = proposalIn(state, id)
-  return { ...state, proposals: withoutProposal(state, id), log: [...state.log, lineOf(at, `north proposal dismissed · ${proposal.scope.name} · ${proposal.line}`)] }
+  if (proposal.ticket.filing === "asked") return refuse("The ticket is being filed; wait for Backlog's answer before dismissing it.")
+  const words = proposal.approvedAt === undefined
+    ? `north proposal dismissed · ${proposal.scope.name} · ${proposal.line}`
+    : `ticket suggestion dismissed · ${proposal.ticket.title}`
+  return { ...state, proposals: withoutProposal(state, id), log: [...state.log, lineOf(at, words)] }
 }
 
 const withTicket = (state: State, id: string, ticket: SuggestedTicket): NorthProposal[] => state.proposals.map((proposal) => (proposal.id === id ? { ...proposal, ticket } : proposal))
@@ -140,7 +147,10 @@ export const ticketsFiledState = (state: State, asked: Asked, at: Instant): Stat
   })
   if (answers.length === 0) return state
   const byId = new Map(answers.map((answer) => [answer.id, answer.ticket]))
-  return { ...state, proposals: state.proposals.map((proposal) => ({ ...proposal, ticket: byId.get(proposal.id) ?? proposal.ticket })), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log))] }
+  return { ...state, proposals: state.proposals.flatMap((proposal) => {
+    const ticket = byId.get(proposal.id) ?? proposal.ticket
+    return proposal.approvedAt !== undefined && ticket.filing === "filed" ? [] : [{ ...proposal, ticket }]
+  }), log: [...state.log, ...answers.map((answer) => lineOf(at, answer.log))] }
 }
 
 /** The words a block's title gives a proposal row: whose block it came from. */
@@ -149,14 +159,18 @@ export const blockTitleOf = (state: State, proposal: NorthProposal): string => {
   return block === undefined ? "" : titleOf(block.name)
 }
 
-export const encodeProposal = (proposal: NorthProposal) => ({ ...proposal, scope: { ...proposal.scope }, at: writtenOf(proposal.at), ticket: { ...proposal.ticket } })
+export const encodeProposal = (proposal: NorthProposal) => ({
+  id: proposal.id, scope: { ...proposal.scope }, line: proposal.line, proposedBy: proposal.proposedBy,
+  block: proposal.block, at: writtenOf(proposal.at), ticket: { ...proposal.ticket },
+  ...(proposal.approvedAt === undefined ? {} : { approvedAt: writtenOf(proposal.approvedAt) }),
+})
 
 const isTicket = (value: unknown): value is SuggestedTicket =>
   isRecord(value) && isString(value.title) && FILINGS.includes(value.filing as SuggestedTicket["filing"]) && isString(value.note)
 
 const isWrittenProposal = (value: unknown): value is ReturnType<typeof encodeProposal> =>
   isRecord(value) && boundedLine(value.id, LINE_AT_MOST) && isScope(value.scope) && boundedLine(value.line, LINE_AT_MOST) &&
-  boundedLine(value.proposedBy, LINE_AT_MOST) && boundedLine(value.block, LINE_AT_MOST) && isTimestamp(value.at) && isTicket(value.ticket)
+  boundedLine(value.proposedBy, LINE_AT_MOST) && boundedLine(value.block, LINE_AT_MOST) && isTimestamp(value.at) && (value.approvedAt === undefined || isTimestamp(value.approvedAt)) && isTicket(value.ticket)
 
 export const decodeProposal = (value: unknown): NorthProposal => {
   if (!isWrittenProposal(value)) return refuse(`A north proposal in ${STORE} is not one: an id, a scope, one line, who proposed it from which block, a UTC instant and the ticket it suggests.`)
@@ -167,6 +181,7 @@ export const decodeProposal = (value: unknown): NorthProposal => {
     proposedBy: value.proposedBy,
     block: value.block,
     at: Date.parse(value.at),
+    ...(value.approvedAt === undefined ? {} : { approvedAt: Date.parse(value.approvedAt) }),
     ticket: { title: value.ticket.title, filing: value.ticket.filing, note: value.ticket.note },
   }
 }

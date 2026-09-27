@@ -15,6 +15,7 @@ export type WorkerOrigin =
 	| { kind: "context"; contextId: string; goal: string };
 
 export type WorkerWorkspace =
+	| { mode: "conversation" }
 	| { mode: "shared"; cwd: string }
 	| { mode: "isolated"; cwd: string; repository: string; branch: string }
 	/** A session adopted from elsewhere (dragged in): it works in a checkout
@@ -25,6 +26,7 @@ export type WorkerWorkspace =
  * paths belong in `workspace`; this shape contains only caller intent, so an
  * accepted delegation can survive a reload while cloning is still underway. */
 export type WorkerLaunchWorkspace =
+	| { mode: "conversation" }
 	| {
 			mode: "shared" | "isolated";
 			repository?: ManagedRepository;

@@ -52,8 +52,8 @@ export function NewWorker({
 	const modelLabel = context.defaults?.model?.modelId ?? "default";
 	const where = region?.machine ?? "the context's machine";
 	const [goal, setGoal] = useState("");
-	const [repository, setRepository] = useState<string>(region?.defaultRepository ?? repositories[0] ?? "");
-	const [mode, setMode] = useState<"isolated" | "shared">("isolated");
+	const [repository, setRepository] = useState<string>(repositories.length === 1 ? repositories[0]! : "");
+	const [mode, setMode] = useState<"conversation" | "isolated" | "shared">(repositories.length === 0 ? "conversation" : "isolated");
 	/* Delegate… from a shape (h4): the goal is the box's text and the shape
 	   links at spawn — the daemon's SpawnLink rides the action's input. */
 	const [link, setLink] = useState<IntakePrefill["link"]>();
@@ -66,7 +66,7 @@ export function NewWorker({
 			label="New worker"
 			submitLabel="Start worker"
 			submitIcon="bolt"
-			canSubmit={goal.trim().length > 0}
+			canSubmit={goal.trim().length > 0 && (mode === "conversation" || repository !== "")}
 			openRequest={openRequest}
 			onRequest={onRequest}
 			onSubmit={() => {
@@ -74,7 +74,7 @@ export function NewWorker({
 				return dispatch("delegate", {
 					role: "frontline",
 					goal: sent,
-					workspace: { mode, repository, branch: "main" },
+					workspace: mode === "conversation" ? { mode: "conversation" } : { mode, repository, branch: "main" },
 					...(link === undefined ? {} : { link }),
 				}).then(() => {
 					setGoal("");
@@ -87,24 +87,27 @@ export function NewWorker({
 				<IntakeText value={goal} autoFocus onInput={setGoal} />
 			</IntakeField>
 			<IntakeGrid>
-				<IntakeField label="Repository">
+				<IntakeField label="Workspace">
 					<IntakeChoice
-						value={repository}
-						icon="git"
-						options={repositories.map((name) => ({ label: name, value: name }))}
-						onChoose={setRepository}
-					/>
-				</IntakeField>
-				<IntakeField label="Branch">
-					<IntakeChoice
-						value={mode === "isolated" ? "main · fresh clone" : "main · shared checkout"}
+						value={mode === "conversation" ? "Conversation · no checkout" : mode === "isolated" ? "Main · fresh clone" : "Main · shared checkout"}
 						options={[
-							{ label: "main · fresh clone", value: "isolated" },
-							{ label: "main · shared checkout", value: "shared" },
+							{ label: "Conversation · no checkout", value: "conversation" },
+							...(repositories.length === 0 ? [] : [
+								{ label: "Main · fresh clone", value: "isolated" },
+								{ label: "Main · shared checkout", value: "shared" },
+							]),
 						]}
-						onChoose={(value) => setMode(value === "shared" ? "shared" : "isolated")}
+						onChoose={(value) => setMode(value === "shared" || value === "isolated" ? value : "conversation")}
 					/>
 				</IntakeField>
+				{mode === "conversation" ? null : <IntakeField label="Repository">
+				<IntakeChoice
+					value={repository || "Choose repository"}
+					icon="git"
+					options={repositories.map((name) => ({ label: name, value: name }))}
+					onChoose={setRepository}
+				/>
+				</IntakeField>}
 				<IntakeField label="Model">
 					<IntakeChoice value={modelLabel} options={[{ label: modelLabel, value: modelLabel }]} onChoose={() => {}} />
 				</IntakeField>

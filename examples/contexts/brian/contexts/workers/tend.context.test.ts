@@ -294,6 +294,24 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "context")).toHaveLength(1)
 })
 
+test("a Day request for a conversation-only Worker is admitted with no configured repository", async () => {
+  process.env.XDG_STATE_HOME = temp("tend-state-")
+  const profile = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: [] }))
+  const workers = createWorkersContext(profile)
+  const requests = requestTestKit({ contexts: ["day", "workers"] })
+  await requests.handle("day").open({ to: "workers", kind: "delegate", id: "start-talk", input: {
+    role: "frontline", goal: "Talk through the plan", refs: [], workspace: { mode: "conversation" },
+  } })
+  const kit = conversationTestKit()
+  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: kit.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  await workers.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], ...requests.props("workers") })
+  const outcome = requests.props("day").asked[0]!.outcome
+  expect(outcome.state).toBe("settled")
+  const slot = (outcome as { result: { slot: string } }).result.slot
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  expect((await roster.entries()).find((entry) => entry.slot === slot)?.launch?.workspace).toEqual({ mode: "conversation" })
+})
+
 test("a delegate request Workers admitted but never answered — the process dropped before the answer reached the daemon — is answered on the next activation's loop with the slot it already started, never a second Worker (WC-13)", async () => {
   const f = await fixture()
   const requests = requestTestKit({ contexts: ["day", "workers"] })

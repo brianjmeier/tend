@@ -1,18 +1,20 @@
 // undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. Types from block, focus, later, memory and time. Imports log. No Tend import; nothing here reaches node.
 
 import type { Block, BlockName } from "./block"
+import type { AfkWindow } from "./afk"
 import type { FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
 import { lineOf, NO_REFERENCE, refersTo, type Refers } from "./log"
 import type { State } from "./memory"
-import type { Instant } from "./time"
+import type { Instant, PlanningDay } from "./time"
 
 /** What an act did to one collection: each thing it touched as it stood before and as it stood after — absent from one side, it was added or taken away. */
 export type Sides<T> = { before: T[]; after: T[] }
 /** One act: the words the corner names it by, every block it touched before and after, every row of Later, and every back-burner stamp. */
-export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp> }
+export type RuleStamp = { rule: string; day: PlanningDay }
+export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow> }
 /** An act as its author hands it over: the collections it left alone may go unsaid. */
-export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp> }
+export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow> }
 
 export const LATER_UNTOUCHED: Sides<LaterRow> = { before: [], after: [] }
 export const FOCUS_UNTOUCHED: Sides<FocusStamp> = { before: [], after: [] }
@@ -39,7 +41,7 @@ const idsIn = (sides: Sides<{ id: string }>): string[] => [...new Set([...sides.
 const stampedIn = (sides: Sides<FocusStamp>): string[] => [...sides.before, ...sides.after].map((stamp) => stamp.block)
 const idsOf = (entry: Entry): string[] => [...new Set([...idsIn(entry), ...idsIn(entry.later), ...stampedIn(entry.focus)])]
 
-const entryOf = (act: Act): Entry => ({ what: act.what, before: act.before, after: act.after, later: act.later ?? LATER_UNTOUCHED, focus: act.focus ?? FOCUS_UNTOUCHED })
+const entryOf = (act: Act): Entry => ({ what: act.what, before: act.before, after: act.after, later: act.later ?? LATER_UNTOUCHED, focus: act.focus ?? FOCUS_UNTOUCHED, ...(act.rules === undefined ? {} : { rules: act.rules }), ...(act.afk === undefined ? {} : { afk: act.afk }) })
 
 /** The day after an act, its entry pushed at the position: everything ahead of the position dropped, the oldest entry past the height fallen off. */
 export const acted = (before: State, after: State, act: Act, at: Instant): State => {
@@ -79,6 +81,18 @@ const stampsPutBack = (standing: readonly FocusStamp[], sides: Sides<FocusStamp>
   return [...standing.filter((stamp) => !touched.has(stamp.block)), ...to]
 }
 
+const rulesPutBack = (standing: Readonly<Record<string, PlanningDay>>, sides: Sides<RuleStamp>, to: readonly RuleStamp[]): Record<string, PlanningDay> => {
+  const next = { ...standing }
+  for (const { rule } of [...sides.before, ...sides.after]) delete next[rule]
+  for (const { rule, day } of to) next[rule] = day
+  return next
+}
+
+const afkPutBack = (standing: readonly AfkWindow[], sides: Sides<AfkWindow>, to: readonly AfkWindow[]): AfkWindow[] => {
+  const touched = new Set([...sides.before, ...sides.after].map((window) => window.from))
+  return [...standing.filter((window) => !touched.has(window.from)), ...to]
+}
+
 const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(blocks, step.entry, step.to)
 
 export const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
@@ -96,6 +110,8 @@ export const steppedState = (state: State, step: Step, at: Instant): State => {
     blocks: blocksAfter(state.blocks, step),
     later: putBack(state.later, step.entry.later, step.laterTo),
     focus: stampsPutBack(state.focus, step.entry.focus, step.focusTo),
+    ...(step.entry.rules === undefined ? {} : { ran: rulesPutBack(state.ran, step.entry.rules, step.direction === "undo" ? step.entry.rules.before : step.entry.rules.after) }),
+    ...(step.entry.afk === undefined ? {} : { afk: afkPutBack(state.afk, step.entry.afk, step.direction === "undo" ? step.entry.afk.before : step.entry.afk.after) }),
     log: [...state.log, lineOf(at, `${PAST[step.direction]} · ${step.entry.what}`, refersOfEntry(step.entry))],
     undo: { ...state.undo, position: step.position, last: { kind: step.direction, isRefused: false, what: step.entry.what, reason: "", ids: idsOf(step.entry), at } },
   }

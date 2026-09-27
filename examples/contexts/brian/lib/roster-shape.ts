@@ -78,6 +78,10 @@ const exactOrigin = (value: unknown): WorkerOrigin => {
 
 const exactWorkspace = (value: unknown): WorkerWorkspace => {
 	const record = exactly(value, ["mode"], ["cwd", "repository", "branch"]);
+	if (record.mode === "conversation") {
+		exactly(value, ["mode"]);
+		return { mode: "conversation" };
+	}
 	if (record.mode === "foreign") {
 		exactly(value, ["mode"]);
 		return { mode: "foreign" };
@@ -103,6 +107,10 @@ const managedRepository = (value: unknown, catalog: ManagedRepositories): Manage
 
 const exactLaunchWorkspace = (value: unknown, catalog: ManagedRepositories): WorkerLaunchWorkspace => {
 	const record = exactly(value, ["mode"], ["repository", "branch", "cwd"]);
+	if (record.mode === "conversation") {
+		exactly(value, ["mode"]);
+		return { mode: "conversation" };
+	}
 	if (record.mode === "attached") {
 		exactly(value, ["mode", "cwd"]);
 		return { mode: "attached", cwd: text(record.cwd) };

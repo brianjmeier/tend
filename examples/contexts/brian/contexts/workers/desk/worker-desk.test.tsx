@@ -2380,6 +2380,7 @@ describe("at 390px", () => {
 
 describe("the desk over an owner's per-session facts", () => {
   test("a session without a files entry has no Files — said in the Files region, the board and the chat still standing — and nothing is listed for it", async () => {
+    expect(NO_FILES).toBe("This Worker has no Files to pair on.")
     const daemon = fakeDaemon()
     const view = render(
       <WorkerDesk

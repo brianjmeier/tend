@@ -201,6 +201,27 @@ test.each(["native", "enrollment", "relay-cleanup"] as const)("paired %s failure
   if (failure === "relay-cleanup") expect(report.cleanupErrors).toEqual(["Relay shutdown: relay cleanup failed"])
 })
 
+type NativeFixtureState = { parent: number; cleanup: number | null }
+const waitForNativeFixtureState = async (path: string, outcome: Promise<{ report: DaemonProbeReport } | undefined>): Promise<NativeFixtureState> => {
+  while (true) {
+    try { return JSON.parse(await readFile(path, "utf8")) as NativeFixtureState }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+    const next = await Promise.race([
+      outcome.then(result => ({ kind: "finished" as const, result })),
+      Bun.sleep(10).then(() => ({ kind: "pending" as const })),
+    ])
+    if (next.kind === "finished") throw new Error(`Daemon probe ended before native fixture started: ${next.result?.report.primaryError ?? "probe completed without starting the exercise."}`)
+  }
+}
+
+test("native fixture state wait reports an early daemon probe failure", async () => {
+  const root = await mkdtemp("/private/tmp/tend-native-early-exit-"); directories.push(root)
+  const outcome = Promise.resolve({ report: { primaryError: "Daemon exited before readiness." } as DaemonProbeReport })
+  await expect(waitForNativeFixtureState(join(root, "missing-state.json"), outcome)).rejects.toThrow(
+    "Daemon probe ended before native fixture started: Daemon exited before readiness.",
+  )
+})
+
 
 test("native cancellation joins owned cleanup before the enclosing daemon shuts down", async () => {
   const { runNativeStage } = await import("./native-ui/paired-fixture")
@@ -232,15 +253,9 @@ setInterval(() => {}, 1000)
   })
   // Attach the rejection handler immediately; cancellation remains the expected primary outcome.
   const outcome = exercise.then(() => undefined, error => error as { report: DaemonProbeReport })
-  let state: { parent: number; cleanup: number | null } | undefined
+  let state: NativeFixtureState | undefined
   try {
-    while (!state) {
-      try { state = JSON.parse(await readFile(statePath, "utf8")) }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
-        await Bun.sleep(10)
-      }
-    }
+    state = await waitForNativeFixtureState(statePath, outcome)
     abort.abort()
     const error = await outcome
     state = JSON.parse(await readFile(statePath, "utf8"))

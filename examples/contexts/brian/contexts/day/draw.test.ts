@@ -1,15 +1,19 @@
 import { describe, expect, test } from "bun:test"
 
 import { back, turnAfkOn } from "./afk"
+import { enqueueCalendarWrites } from "./calendar/outbox"
 import { dayDrawOf } from "./draw"
+import { createGoal } from "./goal"
+import { approveGoalProposal, proposeGoal } from "./goal-proposal"
 import { crumbOf, NOT_DOUBLED } from "./presentation"
 import { NO_ITEMS, type Items } from "./lib/published-items"
 import type { LaterRow } from "./later"
-import { lineOf, refersTo, refersToNorth } from "./log"
+import { lineOf, refersTo, refersToGoal, refersToNorth, refersToReport } from "./log"
 import { EMPTY_STATE, type State } from "./memory"
 import type { NorthProposal } from "./proposal"
 import { repositoriesOf } from "./lib/managed-repositories"
 import type { DayRepositories } from "./repository"
+import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { planningClockOf } from "./time"
 import { skipTonight, wrapUp } from "./wrap-up"
 
@@ -20,6 +24,9 @@ const HOURS = { from: "09:00", to: "17:00" }
 const REPOS: DayRepositories = { catalog: repositoriesOf(["brianjmeier/tend", "example-org/monorepo"]), fallback: "" }
 /** Monday 21 September 2026, 10:12 in Buenos Aires. */
 const NOW = utc("2026-09-21T13:12:00Z")
+const unknownOf = (fact: DayWorkerFact): DayWorkerLifecycleFact => ({ ...fact, lifecycle: "unknown", children: fact.children.map(unknownOf) })
+const workerFeed = (status: DayWorkerFeed["status"], workers: readonly DayWorkerLifecycleFact[]): DayWorkerFeed => ({ status, at: status === "missing" ? null : NOW, workers })
+const legacyFeed = (workers: readonly DayWorkerFact[]): DayWorkerFeed => workerFeed("fresh", workers.map(unknownOf))
 
 const state: State = {
   ...EMPTY_STATE,
@@ -31,6 +38,93 @@ const state: State = {
 }
 
 describe("the day as the daemon draws it", () => {
+  test("a failed calendar write stays visible in Day's header until it syncs", () => {
+    const calendarOutbox = enqueueCalendarWrites(EMPTY_STATE.calendarOutbox, [{ kind: "blockMoved", block: state.blocks[1]! }], NOW)
+    const waiting = dayDrawOf({ ...state, calendarOutbox }, clock, HOURS, NOW, NO_ITEMS, REPOS)
+    expect(waiting.sources).toContain("Calendar 1 change waiting to sync")
+    expect(dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).sources).not.toContain("Calendar 1 change waiting to sync")
+  })
+
+  test("durable Goal proposals show their source, approval target, attachment decision, and ticket state", () => {
+    const staffed = {
+      ...state,
+      starts: [{ state: "accepted" as const, requestId: "request-one", slot: "slot-one", block: "b-loop", at: NOW }],
+    }
+    const proposed = proposeGoal(staffed, "worker-one", [{ sessionId: "worker-one", slot: "slot-one", requestId: "request-one" }], {
+      id: "goal-proposal-one", intent: { kind: "new", line: "Make Day useful" }, ticket: "Write the quick-start guide",
+    }, NOW)
+    const pending = dayDrawOf(proposed, clock, HOURS, NOW, NO_ITEMS, REPOS).goalProposals[0]!
+    expect(pending).toMatchObject({
+      id: "goal-proposal-one", status: "pending", line: "Make Day useful", sourceBlock: "Close the loop",
+      target: { kind: "new" }, ticket: { title: "Write the quick-start guide", word: "suggested" },
+    })
+
+    const approved = approveGoalProposal(proposed, "goal-proposal-one", { target: { kind: "new", id: "g-one" }, attachToBlock: true }, NOW + 1)
+    expect(dayDrawOf(approved, clock, HOURS, NOW, NO_ITEMS, REPOS).goalProposals[0]).toMatchObject({
+      id: "goal-proposal-one", status: "approved", line: "Make Day useful", sourceBlock: "Close the loop",
+      attachedToBlock: true, ticket: { title: "Write the quick-start guide", word: "suggested" },
+    })
+  })
+
+  test("independent Goals are listed by id and a block can attach one without inheriting another by repository", () => {
+    const goals = createGoal(createGoal([], { id: "g-one", line: "Make Day useful", repository: "tend", at: NOW - 60_000 }), { id: "g-two", line: "Reduce review time", repository: "tend", at: NOW })
+    const free = dayDrawOf({ ...state, goals, blocks: [{ ...state.blocks[1]!, repository: "tend" }] }, clock, HOURS, NOW, NO_ITEMS, REPOS)
+    expect(free.goals.map((goal) => [goal.id, goal.line, goal.revision])).toEqual([["g-one", "Make Day useful", 1], ["g-two", "Reduce review time", 1]])
+    expect(free.blocks[0]!.chips).not.toContain("Goal · Make Day useful")
+    expect(free.blocks[0]!.menu.find((item) => item.action === "attachGoal")).toEqual({ label: "Attach a Goal", action: "attachGoal", choice: { field: "goalId", options: [{ value: "g-one", label: "Make Day useful" }, { value: "g-two", label: "Reduce review time" }] } })
+    const attached = dayDrawOf({ ...state, goals, blocks: [{ ...state.blocks[1]!, goalId: "g-one" }] }, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks[0]!
+    expect(attached.chips).toContain("Goal · Make Day useful")
+    expect(attached.menu.find((item) => item.action === "attachGoal")?.choice?.options).toEqual([{ value: "", label: "No Goal" }, { value: "g-two", label: "Reduce review time" }])
+  })
+
+  test("a Goal's Log line opens that Goal by its independent id", () => {
+    const goals = createGoal([], { id: "g-one", line: "Make Day useful", at: NOW })
+    const drawn = dayDrawOf({ ...state, goals, log: [lineOf(NOW, "Goal agreed · Make Day useful", refersToGoal("g-one"))] }, clock, HOURS, NOW, NO_ITEMS, REPOS)
+    expect(drawn.log.lines[0]!.menu[0]).toEqual({ label: "Open what it refers to", action: "openRefers", opens: { kind: "goal", id: "g-one" } })
+  })
+  test("a report Log line opens the saved draft by id", () => {
+    const drawn = dayDrawOf({ ...state, log: [lineOf(NOW, "report · Day", refersToReport("report-one"))] }, clock, HOURS, NOW, NO_ITEMS, REPOS)
+    expect(drawn.log.lines[0]?.menu[0]).toEqual({ label: "Open report", action: "showReport", opens: { kind: "report", id: "report-one" } })
+  })
+  test("an accepted Worker is placed inside its Day block with its desk and own need", () => {
+    const linked: State = { ...state, starts: [{ state: "accepted", requestId: "start-1", slot: "w-1", block: "b-day", at: NOW }] }
+    const fact: DayWorkerFact = { slot: "w-1", sessionId: "s-1", title: "Build Day", work: "needs", ownNeeds: true, word: "needs you", hand: "Choose a layout", at: "2026-09-21T13:10:00Z", children: [] }
+    const drawn = dayDrawOf(linked, clock, HOURS, NOW, NO_ITEMS, REPOS, undefined, "", legacyFeed([fact]))
+    expect(drawn.workers).toMatchObject([{ id: "w-1", blockId: "b-day", sessionId: "s-1", needsYou: true, state: "needs", headline: "Choose a layout", span: state.blocks[0] && { start: state.blocks[0].start, end: state.blocks[0].end } }])
+  })
+
+  test("a parent Worker summarizes a child's need and longest wait without an amber headline", () => {
+    const linked: State = { ...state, starts: [{ state: "accepted", requestId: "start-1", slot: "w-parent", block: "b-day", at: NOW }] }
+    const child: DayWorkerFact = { slot: "w-child", sessionId: "s-child", title: "Review layout", work: "needs", ownNeeds: true, word: "needs you", hand: "Choose the layout", at: new Date(NOW - 3 * 3_600_000).toISOString(), children: [] }
+    const parent: DayWorkerFact = { slot: "w-parent", sessionId: "s-parent", title: "Build Day", work: "needs", ownNeeds: false, word: "working", hand: "Building", at: new Date(NOW).toISOString(), children: [child] }
+    const [row] = dayDrawOf(linked, clock, HOURS, NOW, NO_ITEMS, REPOS, undefined, "", legacyFeed([parent])).workers
+    expect(row).toMatchObject({ id: "w-parent", headline: "Building · 1 needs you · oldest 3h", headlineTone: "none", children: [{ id: "w-child", word: "needs you", state: "needs", age: "3h" }] })
+  })
+  test("a persisted started Worker stays in its block and becomes unknown when Workers' readout is unavailable", () => {
+    const started: State = { ...state, starts: [{ state: "started", requestId: "start-1", slot: "w-1", sessionId: "s-1", via: "delegate", block: "b-day", at: NOW }] }
+    const fact: DayWorkerLifecycleFact = { slot: "w-1", sessionId: "s-1", title: "Build Day", work: "working", ownNeeds: false, word: "working", hand: "Building", at: null, children: [], lifecycle: "running" }
+    const fresh = dayDrawOf(started, clock, HOURS, NOW, NO_ITEMS, REPOS, undefined, "", workerFeed("fresh", [fact]))
+    expect(fresh.workers).toMatchObject([{ id: "w-1", blockId: "b-day", sessionId: "s-1", word: "working" }])
+    expect(fresh.blocks[0]!.headline).toContain("Building · 1 worker")
+    for (const status of ["stale", "missing"] as const) {
+      const draw = dayDrawOf(started, clock, HOURS, NOW, NO_ITEMS, REPOS, undefined, "", workerFeed(status, [fact]))
+      expect(draw.workers).toMatchObject([{ id: "w-1", blockId: "b-day", sessionId: "s-1", word: "unknown" }])
+      expect(draw.blocks[0]!.headline).toContain("Worker status unknown")
+    }
+    const burning: State = { ...started, focus: [{ block: "b-day", focusState: "back-burner", leftFocusAt: NOW }] }
+    expect(dayDrawOf(burning, clock, HOURS, NOW, NO_ITEMS, REPOS, undefined, "", workerFeed("stale", [fact])).workers[0]).toMatchObject({ id: "b-day", state: "resting", word: "unknown" })
+  })
+
+  test("a failed launch offers Retry, while an explicit retirement ends the back-burner's live dot", () => {
+    const failed: State = { ...state, starts: [{ state: "failed", requestId: "start-1", slot: "w-1", block: "b-day", why: "Clone failed", at: NOW }] }
+    const drawn = dayDrawOf(failed, clock, HOURS, NOW, NO_ITEMS, REPOS)
+    expect(drawn.blocks[0]).toMatchObject({ headline: expect.stringContaining("Start failed · Clone failed"), press: { action: "start", label: "Retry" } })
+    expect(drawn.workers).toEqual([])
+    const retired: State = { ...state, starts: [{ state: "retired", requestId: "start-1", slot: "w-1", sessionId: "s-1", block: "b-day", reason: "archived", at: NOW }] }
+    expect(dayDrawOf(retired, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks[0]!.headline).toContain("Worker retired · archived")
+    const burning = { ...retired, focus: [{ block: "b-day", focusState: "back-burner" as const, leftFocusAt: NOW }] }
+    expect(dayDrawOf(burning, clock, HOURS, NOW, NO_ITEMS, REPOS).workers[0]).toMatchObject({ id: "b-day", state: "gone", word: "retired", children: [] })
+  })
   test("the rail runs the working hours of now's planning day, labelled in Day's zone, the now-line stamped", () => {
     const drawn = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS)
     expect(drawn.day).toEqual({
@@ -59,7 +153,7 @@ describe("the day as the daemon draws it", () => {
     expect(dayDrawOf({ ...state, blocks: [done] }, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks[0]).toMatchObject({ headline: "Done · 1 of 1 tickets done", press: null })
   })
 
-  test("every block's ⋯ holds the audit's six in its order — Later, Re-plan and Open in Calendar disabled naming what is missing, Delegate live once the workspace resolves, Drop last; Open the ticket only where the source gave a link", () => {
+  test("every block's ⋯ keeps the actions in order, including a meaningful repository change and a ticket link where available", () => {
     const ticket = { id: "b-10", name: { kind: "ticket" as const, id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }, start: utc("2026-09-21T18:00:00Z"), end: utc("2026-09-21T19:00:00Z"), reason: "", repository: "" }
     const items: Items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "https://tracker.example/ONE-10", repository: "tend" }] }
     const [text, linked] = dayDrawOf({ ...state, blocks: [state.blocks[1]!, ticket] }, clock, HOURS, NOW, items, REPOS).blocks
@@ -67,18 +161,19 @@ describe("the day as the daemon draws it", () => {
       { label: "Later", action: "later" },
       { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." },
       { label: "Delegate to a worker", action: "delegate" },
+      { label: "Change repository", action: "attach", choice: { field: "repository", options: [{ value: "monorepo", label: "monorepo" }] } },
       { label: "Open in Calendar", action: "openCalendar", reason: "The calendar is not built yet (slice 3)." },
       { label: "Drop", action: "drop", danger: true },
     ])
-    expect(linked!.menu.map((item) => item.label)).toEqual(["Later", "Re-plan", "Delegate to a worker", "Open the ticket", "Open in Calendar", "Drop"])
-    expect(linked!.menu[3]).toEqual({ label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" })
+    expect(linked!.menu.map((item) => item.label)).toEqual(["Later", "Re-plan", "Delegate to a worker", "Change repository", "Open the ticket", "Open in Calendar", "Drop"])
+    expect(linked!.menu[4]).toEqual({ label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" })
   })
 
   test("each block wears its name's words: a project its chip and its tickets counted, a line of text its reason after the dot", () => {
     const [project, text] = dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).blocks
     expect(project).toMatchObject({ chips: ["Project · Tracker · ONE"], state: "working", headline: "In progress · 1 of 3 tickets done" })
     expect(project!.children.map((child) => [child.id, child.state])).toEqual([["ONE-1", "settled"], ["ONE-2", "resting"], ["ONE-3", "resting"]])
-    expect(text).toMatchObject({ title: "Close the loop", chips: [], state: "resting", headline: "Not started · stop at useful", children: [] })
+    expect(text).toMatchObject({ title: "Close the loop", chips: ["tend"], state: "resting", headline: "Not started · stop at useful", children: [] })
   })
 
   test("before the projection there are no workers, no sources, nothing to name a block by, and the rail is off", () => {
@@ -115,13 +210,18 @@ describe("the day as the daemon draws it", () => {
     test("a suggested ticket is shown and filing it is its own press in ⋯, waiting once it is asked or filed", () => {
       const ticket = (filing: "suggested" | "asked" | "filed" | "refused", note = "") => ({ title: "Fold the intake notes into the flow", filing, note })
       expect(drawnOf({ ticket: ticket("suggested") })[0]).toMatchObject({ ticket: { title: "Fold the intake notes into the flow", word: "suggested", tone: "none" }, menu: [EDIT, FILE, DISMISS] })
-      expect(drawnOf({ ticket: ticket("asked") })[0]).toMatchObject({ ticket: { word: "filing…", tone: "none" }, menu: [EDIT, { ...FILE, reason: "The ticket is being filed." }, DISMISS] })
+      expect(drawnOf({ ticket: ticket("asked") })[0]).toMatchObject({ ticket: { word: "filing…", tone: "none" }, menu: [EDIT, { ...FILE, reason: "The ticket is being filed." }, { ...DISMISS, reason: "The ticket is being filed; wait for Backlog's answer." }] })
       expect(drawnOf({ ticket: ticket("filed", "ONE-12") })[0]).toMatchObject({ ticket: { word: "filed ONE-12", tone: "ok" }, menu: [EDIT, { ...FILE, reason: "Filed as ONE-12." }, DISMISS] })
       expect(drawnOf({ ticket: ticket("refused", "The source is down.") })[0]).toMatchObject({ ticket: { word: "not filed · The source is down.", tone: "warn" }, menu: [EDIT, FILE, DISMISS] })
     })
 
     test("one from an earlier day wears its date, and one whose block is gone names none", () => {
       expect(drawnOf({ at: utc("2026-09-20T21:30:00Z"), block: "b-gone" })[0]!.facts).toBe("proposed Sun 20 Sep")
+    })
+
+    test("after goal approval, an unfiled ticket is a separate actionable Day suggestion", () => {
+      const [suggestion] = drawnOf({ approvedAt: utc("2026-09-21T13:45:00Z"), ticket: { title: "Fold the notes", filing: "suggested", note: "" } })
+      expect(suggestion).toMatchObject({ kind: "ticket", line: "Fold the notes", facts: "goal approved 10:45 · suggested", press: { action: "fileProposalTicket", label: "Create ticket" }, menu: [DISMISS] })
     })
   })
 
@@ -170,9 +270,24 @@ describe("the day as the daemon draws it", () => {
       expect(drawnOf([done])[0]!.menu.map((item) => item.label)).not.toContain("Attach a repository")
     })
 
-    test("with no repository managed there is nothing to attach: the item says so", () => {
+    test("with no repository managed an Idea can start a conversation-only Worker", () => {
       const [free] = drawnOf([text], { catalog: {}, fallback: "" })
-      expect(free!.menu[3]).toEqual({ label: "Attach a repository", action: "attach", reason: "Workers manages no repository to attach." })
+      expect(free!.press).toEqual({ action: "start", label: "Start", icon: "bolt" })
+      expect(free!.headline).toBe("Not started")
+      expect(free!.menu.map((item) => item.label)).not.toContain("Attach a repository")
+    })
+
+    test("with one managed repository an Idea can start without a chooser or redundant chip", () => {
+      const [free] = drawnOf([text], { catalog: repositoriesOf(["brianjmeier/tend"]), fallback: "" })
+      expect(free!.press).toEqual({ action: "start", label: "Start", icon: "bolt" })
+      expect(free!.chips).toEqual([])
+      expect(free!.menu.map((item) => item.label)).not.toContain("Change repository")
+    })
+
+    test("with several repositories the chosen one is visible and can be changed", () => {
+      const [free] = drawnOf([{ ...text, repository: "tend" }])
+      expect(free!.chips).toContain("tend")
+      expect(free!.menu.find((item) => item.label === "Change repository")).toEqual({ label: "Change repository", action: "attach", choice: { field: "repository", options: [{ value: "monorepo", label: "monorepo" }] } })
     })
   })
 
@@ -234,6 +349,11 @@ describe("the day as the daemon draws it", () => {
         { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" },
       ])
       expect(row!.chips).toEqual(["ONE-10"])
+    })
+
+    test("past the last free hour Bring back waits with a reason instead of moving work into the past", () => {
+      const row = drawnAt(utc("2026-09-21T20:00:00Z")).workers[0]!
+      expect(row.press).toEqual({ action: "bringBack", label: "Bring back", icon: "arrow_ur", reason: "No empty time remains today; the block stays beside the plan." })
     })
 
     test("the lane header counts it apart", () => {
@@ -321,6 +441,15 @@ describe("Later, under the timeline", () => {
     const [drawnTicket] = dayDrawOf({ ...EMPTY_STATE, later: [ticket] }, clock, HOURS, NOW, placed, REPOS).later
     expect(drawnTicket!.menu[1]).toEqual({ label: "Plan with a worker", action: "planWithWorker" })
     expect(later([idea])[0]!.menu[1]).toEqual(NO_WORKER_HERE)
+  })
+
+  test("Plan with a worker uses a repository attached before the block moved to Later", () => {
+    expect(later([{ ...idea, repository: "tend" }])[0]!.menu[1]).toEqual({ label: "Plan with a worker", action: "planWithWorker" })
+  })
+
+  test("a planned AFK event in Later can return to the clock without worker or ticket actions", () => {
+    const [coffee] = later([{ ...idea, purpose: "afk", name: { kind: "text", line: "Coffee break", isResolving: false } }])
+    expect(coffee!.menu.map((item) => item.label)).toEqual(["Park", "Drop"])
   })
 
   test("an idea's ⋯ offers to file it as a ticket; while the publisher has not answered the row says filing, and a refusal stands on the row", () => {
@@ -417,6 +546,12 @@ describe("the Wrap up band (A9)", () => {
     expect(bandOf(state).headline).toBe("writes the log")
   })
 
+  test("its closure count includes old Later rows and names the two sources separately", () => {
+    const oldLater = { id: "l-old", name: { kind: "text" as const, line: "Old idea", isResolving: false }, at: utc("2026-09-18T12:00:00Z"), isParked: false, isFiling: false, reason: "" }
+    const yesterday = { ...oldLater, id: "l-yesterday", at: utc("2026-09-20T12:00:00Z") }
+    expect(bandOf({ ...burned, later: [oldLater, yesterday] }).headline).toBe("2 to close · 1 on the back burner, 3 days · 1 old in Later · writes the log")
+  })
+
   test("tonight's report is named only once a report is wired to run (B9)", () => {
     expect(bandOf(burned, NOW, { time: "16:00", isReportWired: true }).headline).toBe("1 to close · 1 on the back burner, 3 days · writes the log · writes tonight's report")
   })
@@ -439,11 +574,11 @@ describe("the Wrap up band (A9)", () => {
     expect(band.menu[0]).toEqual({ label: "Skip tonight", action: "skipTonight", reason: "Tonight's Wrap up is already skipped." })
   })
 
-  test("once the day is wrapped up it says what it did and when, settled; the press and Skip tonight wait on tomorrow", () => {
+  test("once the day is wrapped up it says what it did and when; the timer is done but manual Wrap up remains available", () => {
     const wrapped = wrapUp({ ...state, blocks: state.blocks.slice(0, 2) }, clock, NO_ITEMS, FIVE).state
     const band = bandOf(wrapped, FIVE + 60_000)
     expect(band).toMatchObject({ state: "settled", headline: "Wrapped up 17:00 · 2 to Later · 0 to the log" })
-    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon", reason: "The day is already wrapped up: it ran at 17:00." })
+    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon" })
     expect(band.menu[0]).toEqual({ label: "Skip tonight", action: "skipTonight", reason: "The day is already wrapped up: it ran at 17:00." })
   })
 
@@ -527,6 +662,7 @@ describe("Log, the record (A10)", () => {
 
 describe("the AFK rail and its band (A13)", () => {
   const on = turnAfkOn(state, clock, utc("2026-09-21T15:00:00Z"))
+  const coffee = { id: "b-coffee", purpose: "afk" as const, name: { kind: "text" as const, line: "Coffee break", isResolving: false }, start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T17:20:00Z"), reason: "", repository: "" }
 
   test("the rail reads off until it is flipped, and on while a window is open", () => {
     expect(dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).afk).toBe("off")
@@ -536,18 +672,46 @@ describe("the AFK rail and its band (A13)", () => {
 
   test("while on, the band reads when it started in Day's zone, leads with Back, and its ⋯ waits on the stories that fill it", () => {
     expect(dayDrawOf(on, clock, HOURS, utc("2026-09-21T15:30:00Z"), NO_ITEMS, REPOS).doubled).toEqual({
+      title: "AFK on",
       fromLabel: "12:00",
-      headline: "Doubled from 12:00 · questions go to each worker's double · only Back ends it",
+      span: { start: utc("2026-09-21T15:00:00Z"), end: utc("2026-09-21T15:30:00Z") },
+      headline: "AFK on since 12:00 · Back ends it",
       press: { action: "back", label: "Back", icon: "home" },
       menu: [
         { label: "Show every handover", action: "showHandovers", reason: "Handovers are not built yet (slice 4)." },
         { label: "Show the record", action: "showRecord", reason: "The record of what doubles did is not built yet (slice 4)." },
-        { label: "Open the meeting", action: "openMeeting", reason: "No meeting started this: the rail did." },
       ],
     })
   })
 
   test("off, there is no band", () => {
     expect(dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).doubled).toEqual(NOT_DOUBLED)
+  })
+
+  test("the live AFK span grows to now instead of borrowing a planned end", () => {
+    const early = dayDrawOf(on, clock, HOURS, utc("2026-09-21T15:10:00Z"), NO_ITEMS, REPOS).doubled.span
+    const late = dayDrawOf(on, clock, HOURS, utc("2026-09-21T16:40:00Z"), NO_ITEMS, REPOS).doubled.span
+    expect(early).toEqual({ start: utc("2026-09-21T15:00:00Z"), end: utc("2026-09-21T15:10:00Z") })
+    expect(late).toEqual({ start: early!.start, end: utc("2026-09-21T16:40:00Z") })
+  })
+
+  test("a named ad hoc AFK period shows its name and still grows to now", () => {
+    const named = turnAfkOn(state, clock, utc("2026-09-21T15:00:00Z"), "Huddle with Jake")
+    const drawn = dayDrawOf(named, clock, HOURS, utc("2026-09-21T15:45:00Z"), NO_ITEMS, REPOS).doubled
+    expect(drawn.title).toBe("Huddle with Jake")
+    expect(drawn.span).toEqual({ start: utc("2026-09-21T15:00:00Z"), end: utc("2026-09-21T15:45:00Z") })
+  })
+
+  test("a planned AFK block keeps its fixed hours while its linked live span can overrun", () => {
+    const planned = { ...state, blocks: [coffee] }
+    const before = dayDrawOf(planned, clock, HOURS, utc("2026-09-21T16:30:00Z"), NO_ITEMS, REPOS)
+    expect(before.blocks[0]).toMatchObject({ title: "Coffee break", span: { start: coffee.start, end: coffee.end }, press: { action: "afk", label: "Start AFK" }, chips: ["AFK"] })
+    expect(before.blocks[0]!.menu.map((item) => item.label)).not.toContain("Delegate to a worker")
+    const live = turnAfkOn(planned, clock, coffee.start, "Coffee break", coffee.id)
+    const after = dayDrawOf(live, clock, HOURS, utc("2026-09-21T17:35:00Z"), NO_ITEMS, REPOS)
+    expect(after.blocks[0]!.span).toEqual({ start: coffee.start, end: coffee.end })
+    expect(after.blocks[0]!.headline).toContain("planned end passed")
+    expect(after.doubled.span).toEqual({ start: coffee.start, end: utc("2026-09-21T17:35:00Z") })
+    expect(after.blocks[0]!.press).toEqual({ action: "back", label: "Back", icon: "home" })
   })
 })

@@ -1,15 +1,17 @@
 /**
  * The AFK rail is the state: `off · on`. Flipping it on stamps a window
- * `{ from, startedBy: "press" }` and logs `doubled`; Back is the one way off,
- * ending the window with `to` and logging `back`. Neither is an entry in the
- * edit history. Every time in a window is an instant.
+ * `{ from, startedBy: "press" }` and logs `AFK on`; Back is the one way off,
+ * ending the window with `to` and logging `back`. Both are undoable.
+ * Every time in a window is an instant.
  */
 
 import { describe, expect, test } from "bun:test"
 
-import { back, decodeWindow, doubledFrom, encodeWindow, isAfkOn, turnAfkOn } from "./afk"
+import { back, decodeWindow, doubledFrom, encodeWindow, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
+import { occurrenceKeyOf } from "./calendar/occurrence"
 import { decodeState, EMPTY_STATE, encodeState } from "./memory"
 import { planningClockOf } from "./time"
+import { stepOf, steppedState } from "./undo"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
@@ -17,19 +19,37 @@ const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
 describe("flipping the rail on", () => {
   const on = turnAfkOn(EMPTY_STATE, clock, at("12:00"))
 
-  test("stamps a window from the press, started by it, and logs doubled", () => {
+  test("stamps a window from the press, started by it, and logs AFK on", () => {
     expect(on.afk).toEqual([{ from: at("12:00"), startedBy: "press" }])
-    expect(on.log).toEqual([{ at: at("12:00"), what: "doubled", refers: { kind: "none", id: "" } }])
+    expect(on.log).toEqual([{ at: at("12:00"), what: "AFK on", refers: { kind: "none", id: "" } }])
     expect(isAfkOn(on.afk)).toBe(true)
     expect(doubledFrom(on.afk)).toBe(at("12:00"))
   })
 
-  test("is not an entry in the edit history", () => {
-    expect(on.undo).toEqual(EMPTY_STATE.undo)
+  test("is one undo entry: ⌘Z turns AFK off and redo restores the window", () => {
+    expect(on.undo.entries).toHaveLength(1)
+    const undone = steppedState(on, stepOf(on.undo, "undo"), at("12:05"))
+    expect(isAfkOn(undone.afk)).toBe(false)
+    expect(steppedState(undone, stepOf(undone.undo, "redo"), at("12:06")).afk).toEqual(on.afk)
   })
 
   test("while on, flipping it on again is refused with when it started", () => {
-    expect(() => turnAfkOn(on, clock, at("12:30"))).toThrow("AFK is already on: doubled from 12:00. Only Back ends it.")
+    expect(() => turnAfkOn(on, clock, at("12:30"))).toThrow("AFK is already on since 12:00. Only Back ends it.")
+  })
+
+  test("an ad hoc AFK period can have a name and still has no planned end", () => {
+    const named = turnAfkOn(EMPTY_STATE, clock, at("12:00"), "Huddle with Jake")
+    expect(named.afk).toEqual([{ from: at("12:00"), startedBy: "press", name: "Huddle with Jake" }])
+    expect(decodeState(JSON.parse(JSON.stringify(encodeState(named)))).afk).toEqual(named.afk)
+    expect(back(named, at("12:42")).afk).toEqual([{ from: at("12:00"), to: at("12:42"), startedBy: "press", name: "Huddle with Jake" }])
+  })
+
+  test("a meeting opens an undoable AFK window with its full occurrence key until Back", () => {
+    const occurrence = occurrenceKeyOf({ uid: "m".repeat(220), originalStart: at("12:00") })
+    const on = turnAfkOnFromMeeting(EMPTY_STATE, clock, at("12:00"), occurrence, "Product sync", true)
+    expect(on.afk).toEqual([{ from: at("12:00"), startedBy: "meeting, unrefused", occurrence, calendarStale: true, name: "Product sync" }])
+    expect(decodeState(encodeState(on)).afk).toEqual(on.afk)
+    expect(back(on, at("13:42")).afk[0]).toMatchObject({ to: at("13:42"), occurrence })
   })
 })
 
@@ -43,8 +63,11 @@ describe("Back is the one way off", () => {
     expect(isAfkOn(backed.afk)).toBe(false)
   })
 
-  test("is not an entry in the edit history", () => {
-    expect(backed.undo).toEqual(EMPTY_STATE.undo)
+  test("is another undo entry: ⌘Z reopens AFK and redo ends it again", () => {
+    expect(backed.undo.entries).toHaveLength(2)
+    const undone = steppedState(backed, stepOf(backed.undo, "undo"), at("13:35"))
+    expect(isAfkOn(undone.afk)).toBe(true)
+    expect(steppedState(undone, stepOf(undone.undo, "redo"), at("13:36")).afk).toEqual(backed.afk)
   })
 
   test("with AFK off there is nothing to come back from", () => {
@@ -61,8 +84,9 @@ describe("Back is the one way off", () => {
 
 describe("a window on disk", () => {
   test("is written as UTC instants and read back the same, its optional fields kept only when present", () => {
-    const window = { from: at("12:00"), to: at("13:34"), startedBy: "meeting, unrefused" as const, occurrence: "evt-1", calendarStale: true }
-    expect(encodeWindow(window)).toEqual({ from: "2026-09-21T15:00:00.000Z", to: "2026-09-21T16:34:00.000Z", startedBy: "meeting, unrefused", occurrence: "evt-1", calendarStale: true })
+    const occurrence = occurrenceKeyOf({ uid: "evt-1", originalStart: at("12:00") })
+    const window = { from: at("12:00"), to: at("13:34"), startedBy: "meeting, unrefused" as const, occurrence, calendarStale: true }
+    expect(encodeWindow(window)).toEqual({ from: "2026-09-21T15:00:00.000Z", to: "2026-09-21T16:34:00.000Z", startedBy: "meeting, unrefused", occurrence, calendarStale: true })
     expect(decodeWindow(JSON.parse(JSON.stringify(encodeWindow(window))))).toEqual(window)
     expect(encodeWindow({ from: at("12:00"), startedBy: "press" })).toEqual({ from: "2026-09-21T15:00:00.000Z", startedBy: "press" })
   })

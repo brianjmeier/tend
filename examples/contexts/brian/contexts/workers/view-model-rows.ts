@@ -10,11 +10,11 @@ import {
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
-import { DAYS_FROM_HOURS, clip } from "./lib/text";
+import { ageOf, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./desk/worker-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
-import { nodeLife, unitLife, type UnitLife } from "./workflows/workflow-panel";
+import { nodeLife, unitLife, type UnitLife } from "./workflows/workflow-life";
 import { workflowName } from "./workflows/workflow-plan";
 import type { WorkflowNode, WorkflowRecord } from "./workflows/workflow-record";
 import type { ConversationAsk, LifeState } from "tend/kit";
@@ -145,17 +145,7 @@ export type WorkerPlate = {
 /** The one place a Worker sits when it has been filed nowhere. */
 export const UNFILED = "unfiled";
 
-/** '14m' · '2h' · '2d' — the age a row prints beside its word. */
-export const ageOf = (iso: string | null, now: number): string => {
-	if (iso === null) return "";
-	const then = Date.parse(iso);
-	if (Number.isNaN(then)) return "";
-	const minutes = Math.max(0, Math.round((now - then) / 60_000));
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.round(minutes / 60);
-	if (hours < DAYS_FROM_HOURS) return `${hours}h`;
-	return `${Math.max(1, Math.round(hours / 24))}d`;
-};
+export { ageOf } from "./lib/text";
 
 /** The facts the work rule reads: the row's life (the process, already
  *  folded with the roster's state), the roster's state, the lane's coarse

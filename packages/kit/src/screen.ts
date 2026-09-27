@@ -4,8 +4,8 @@
  * ONE code path (h7, ledger 178): desktop, tablet, phone, iOS and Android
  * render the same component tree; what differs is a WIDTH rule read here.
  * `kind`: phone under 700px (one screen at a time, stack navigation, the
- * sheet full screen), tablet 700–1099 (the sidebar as a slide-over, one
- * pane), desktop from 1100 (the sidebar beside N panes). `compact`: under
+ * sheet full screen), tablet 700–1099 (the sidebar as a slide-over, two
+ * panes when they fit), desktop from 1100 (the sidebar beside N panes). `compact`: under
  * 1280 the sidebar folds to the rail while a session pane is open (T1: the
  * tablet landscape at 1180) — a desktop window that narrow does the same.
  *
@@ -20,15 +20,23 @@ import { useSyncExternalStore } from "react"
 export const PHONE_MAX_WIDTH_PX = 699
 export const TABLET_MAX_WIDTH_PX = 1099
 export const COMPACT_MAX_WIDTH_PX = 1279
+/** The renderer's two 480px pane floors; the actual pane still measures its
+ * box before splitting. */
+export const SPLIT_MIN_WIDTH_PX = 960
+export const canSplitAt = (width: number): boolean => width >= SPLIT_MIN_WIDTH_PX
 
 const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH_PX}px)`
 const TABLET_QUERY = `(max-width: ${TABLET_MAX_WIDTH_PX}px)`
 const COMPACT_QUERY = `(max-width: ${COMPACT_MAX_WIDTH_PX}px)`
+const SPLIT_QUERY = `(min-width: ${SPLIT_MIN_WIDTH_PX}px)`
 
 export type ScreenKind = "desktop" | "phone" | "tablet"
 
 export interface Screen {
   readonly kind: ScreenKind
+  /** The screen has room for two pane floors; the pane itself is measured
+   * again before a particular split. */
+  readonly canSplit: boolean
   /** A finger reads this screen — a phone's or an iPad's. The JS twin of the
    *  stylesheet's `touch:` variant (design-system.css), spelled here once so
    *  a component never re-derives it from `kind`. */
@@ -91,7 +99,7 @@ const subscribeTo =
   }
 
 const subscribeScreen = (listener: () => void): (() => void) => {
-  const stops = [PHONE_QUERY, TABLET_QUERY, COMPACT_QUERY].map((query) => subscribeTo(query)(listener))
+  const stops = [PHONE_QUERY, TABLET_QUERY, COMPACT_QUERY, SPLIT_QUERY].map((query) => subscribeTo(query)(listener))
   return () => {
     for (const stop of stops) stop()
   }
@@ -103,11 +111,11 @@ const subscribeScreen = (listener: () => void): (() => void) => {
    There is only ever one live answer, so the last one is the whole cache —
    no key to build, no table to grow with the next field. A phone or a
    tablet is always compact; only a desktop window narrows. */
-const DESKTOP: Screen = Object.freeze({ kind: "desktop", touch: false, compact: false })
+const DESKTOP: Screen = Object.freeze({ kind: "desktop", touch: false, compact: false, canSplit: true })
 let last: Screen = DESKTOP
-const screenOf = (kind: ScreenKind, compact: boolean): Screen => {
-  if (last.kind === kind && last.compact === compact) return last
-  last = Object.freeze({ kind, touch: kind !== "desktop", compact })
+const screenOf = (kind: ScreenKind, compact: boolean, canSplit: boolean): Screen => {
+  if (last.kind === kind && last.compact === compact && last.canSplit === canSplit) return last
+  last = Object.freeze({ kind, touch: kind !== "desktop", compact, canSplit })
   return last
 }
 
@@ -124,9 +132,9 @@ export const subscribeReducedMotion = subscribeTo(REDUCED_MOTION_QUERY)
 
 export const readScreen = (): Screen => {
   const matches = (query: string): boolean => mediaQuery(query)?.matches === true
-  if (matches(PHONE_QUERY)) return screenOf("phone", true)
-  if (matches(TABLET_QUERY)) return screenOf("tablet", true)
-  return screenOf("desktop", matches(COMPACT_QUERY))
+  if (matches(PHONE_QUERY)) return screenOf("phone", true, false)
+  if (matches(TABLET_QUERY)) return screenOf("tablet", true, matches(SPLIT_QUERY))
+  return screenOf("desktop", matches(COMPACT_QUERY), true)
 }
 
 export const useScreen = (): Screen =>

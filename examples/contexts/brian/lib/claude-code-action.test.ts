@@ -38,6 +38,12 @@ test("an agent runs Claude Code only in its own rostered workspace", async () =>
   expect(f.calls).toHaveLength(1);
 });
 
+test("a conversation-only Worker cannot run a checkout-scoped command", async () => {
+  const f = fixture([entry("reviewer", { mode: "conversation" })]);
+  await expect(f.invoke({ kind: "agent", sessionId: "reviewer" })).rejects.toThrow("recorded checkout");
+  expect(f.calls).toEqual([]);
+});
+
 test("a production action with no verified Team route skips before any command starts", async () => {
   const roster = { entries: async () => [entry("reviewer", { mode: "isolated", cwd: "/clones/reviewer", repository: "tend", branch: "review" })] };
   let started = false;

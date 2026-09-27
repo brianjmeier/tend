@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { companionOf, PHONE_MAX_WIDTH_PX, screenKindOf, TABLET_MAX_WIDTH_PX } from "./screen"
+import { companionOf, PHONE_MAX_WIDTH_PX, screenKindOf, TABLET_MAX_WIDTH_PX, canSplitAt } from "./screen"
 
 describe("the screen's width rules (h7, ledger 178)", () => {
   test("the kind a width falls in: phone under 700, tablet to 1099, desktop from 1100", () => {
@@ -20,5 +20,12 @@ describe("the screen's width rules (h7, ledger 178)", () => {
     expect(companionOf({ width: 1180, height: 820 })).toBe("tablet")
     /* Square: landscape's palette. */
     expect(companionOf({ width: 900, height: 900 })).toBe("tablet")
+  })
+
+  test("two readable panes fit a wide tablet but not a phone or narrow tablet", () => {
+    expect(canSplitAt(390)).toBe(false)
+    expect(canSplitAt(834)).toBe(false)
+    expect(canSplitAt(1024)).toBe(true)
+    expect(canSplitAt(1440)).toBe(true)
   })
 })

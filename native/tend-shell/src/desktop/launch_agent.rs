@@ -8,7 +8,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-const LABEL: &str = "dev.michiadas.tend.daemon";
 use crate::desktop::daemon::{DAEMON_PATH, current_uid};
 
 /// launchd's own escalation: after a `bootout` it sends SIGTERM and, in its
@@ -119,8 +118,8 @@ fn read_job(print_output: Option<&str>) -> JobAfterBootout {
 }
 
 impl LaunchAgent {
-    pub fn new(home_directory: &Path) -> Self {
-        Self::new_named(home_directory, LABEL)
+    pub fn new(home_directory: &Path, bundle_identifier: &str) -> Self {
+        Self::new_named(home_directory, &format!("{bundle_identifier}.daemon"))
     }
 
     fn new_named(home_directory: &Path, label: &str) -> Self {
@@ -394,9 +393,19 @@ mod tests {
     }
 
     #[test]
+    fn each_bundle_identifier_owns_a_distinct_daemon_job() {
+        let home = Path::new("/Users/test");
+        let daily = LaunchAgent::new(home, "dev.michiadas.tend");
+        let preview = LaunchAgent::new(home, "dev.michiadas.tend.daypreview44baa1");
+        assert_eq!(daily.label, "dev.michiadas.tend.daemon");
+        assert_eq!(preview.label, "dev.michiadas.tend.daypreview44baa1.daemon");
+        assert_ne!(daily.path, preview.path);
+    }
+
+    #[test]
     fn launch_agent_runs_the_daemon_directly_and_escapes_configured_paths() {
         let plist = document(
-            super::LABEL,
+            "dev.michiadas.tend.daemon",
             Path::new("/Applications/Tend & Tools/tend-daemon"),
             &["--repository-path".into(), "/Users/test/<repo>".into()],
             Path::new("/Users/test/Library/Application Support/dev.michiadas.tend/daemon.log"),
@@ -636,7 +645,7 @@ mod tests {
             .expect("wall clock after epoch")
             .as_nanos();
         let label = format!("dev.michiadas.tend.test.{}.{}", std::process::id(), nonce);
-        assert_ne!(label, super::LABEL);
+        assert_ne!(label, "dev.michiadas.tend.daemon");
         let home = fixture_directory("launchctl-integration");
         let agent = LaunchAgent::new_named(&home, &label);
         let service = format!("gui/{}/{label}", crate::desktop::daemon::current_uid());

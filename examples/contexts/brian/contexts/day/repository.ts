@@ -27,11 +27,17 @@ const publishedFor = (name: BlockName, items: Items): string[] => {
   return [...own, ...holding]
 }
 
-const candidatesOf = (block: Block, items: Items, fallback: string): string[] =>
-  block.name.kind === "text" ? [block.repository] : [block.repository, ...publishedFor(block.name, items), fallback]
+const candidatesOf = (block: Block, items: Items, repositories: DayRepositories): string[] => {
+  const names = Object.keys(repositories.catalog)
+  const sole = names.length === 1 ? names[0]! : ""
+  return block.name.kind === "text"
+    ? [block.repository, sole]
+    : [block.repository, ...publishedFor(block.name, items), repositories.fallback, sole]
+}
 
 export const workspaceOf = (block: Block, items: Items, repositories: DayRepositories): Workspace => {
-  const repository = candidatesOf(block, items, repositories.fallback).find((candidate) => isManagedRepository(candidate, repositories.catalog))
+  if (Object.keys(repositories.catalog).length === 0) return { mode: "conversation" }
+  const repository = candidatesOf(block, items, repositories).find((candidate) => isManagedRepository(candidate, repositories.catalog))
   if (repository === undefined) return NO_WORKSPACE
   return { mode: "isolated", repository, branch: managedDefaultBranch(repository, repositories.catalog) }
 }
@@ -40,6 +46,7 @@ export const attachRepository = (state: State, id: string, repository: string, c
   if (!isManagedRepository(repository, catalog)) throw new Error(`A block's repository is one Workers manages: ${Object.keys(catalog).join(", ")}.`)
   const block = state.blocks.find((each) => each.id === id)
   if (block === undefined) throw new Error(`There is no block ${id} in the day to attach a repository to.`)
+  if (block.purpose === "afk") throw new Error("An AFK event has no Worker repository.")
   const attached = { ...block, repository }
   const title = titleOf(block.name)
   const next = { ...state, blocks: state.blocks.map((each) => (each.id === id ? attached : each)), log: [...state.log, lineOf(at, `repository attached · ${title} · ${repository}`, refersTo(id))] }

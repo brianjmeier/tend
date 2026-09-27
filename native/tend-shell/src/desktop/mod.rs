@@ -243,7 +243,7 @@ impl NativeState {
                 .join("native"),
             daemon: DaemonCoordinator::default(),
             daemon_lifecycle: LifecycleGate::default(),
-            launch_agent: LaunchAgent::new(&home_directory),
+            launch_agent: LaunchAgent::new(&home_directory, &app.config().identifier),
             attachments: AttachmentManager::new(),
             board_stream_cancellation: StreamSlots::default(),
             conversation_stream_cancellation: StreamSlots::default(),

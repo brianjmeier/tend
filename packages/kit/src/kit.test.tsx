@@ -36,6 +36,7 @@ import {
   Plate,
   PrRow,
   Press,
+  Refusal,
   Row,
   LandingBar,
   LandingLegend,
@@ -51,6 +52,13 @@ import { LONG_PRESS_MS } from "./rows"
 import { useDismiss } from "./use-dismiss"
 
 afterEach(cleanup)
+
+test("an empty refusal announces nothing; a real refusal announces its reason", () => {
+  const view = render(<Refusal text="" />)
+  expect(view.queryByRole("alert")).toBeNull()
+  view.rerender(<Refusal text="Calendar could not sync." />)
+  expect(view.getByRole("alert").textContent).toBe("Calendar could not sync.")
+})
 
 test("session subtitles print separately from names, status and metadata across kit surfaces", () => {
   const view = render(<>
@@ -1307,6 +1315,17 @@ describe("floating menus and rows with a menu open (ledger 270)", () => {
 
 describe("a phone's worker row (ledger 268 a)", () => {
   afterEach(() => setScreenWidth(1440))
+
+  test("a primary lead stays visible and tappable without opening the row", () => {
+    setScreenWidth(390)
+    const ran: string[] = []
+    const view = render(<Row name="Coffee break" state="working" word="AFK" age="" onOpen={() => ran.push("open")} lead={<IconButton name="home" label="Back" box={24} onClick={() => ran.push("back")} />} />)
+    const row = view.getByRole("button", { name: /Coffee break/ })
+    const back = within(row).getByRole("button", { name: "Back" })
+    fireEvent.click(back)
+    expect(ran).toEqual(["back"])
+    expect(row.className).toContain("grid-cols-[14px_minmax(0,1fr)_auto_44px]")
+  })
 
   test("the row is dot · name · word · age · chevron — no ⋯ in the line; a long press is the row's menu and its click tail never opens; a short press opens", async () => {
     setScreenWidth(390)

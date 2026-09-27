@@ -143,14 +143,14 @@ const settingsStage = (
 })
 
 describe("a station's own setup", () => {
-  test("with no repositories the setup surface stands above the roster with its lead", () => {
+  test("with no repositories the page leaves conversation-only Workers available and keeps setup folded", () => {
     const view = render(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: [] })} />
       </TendViewProvider>,
     )
-    expect(view.getByText("Add a repository and your GitHub login to delegate.")).toBeDefined()
-    expect(view.getByRole("dialog", { name: "Configure Workers" })).toBeDefined()
+    expect(view.queryByText("Add a repository and your GitHub login to delegate.")).toBeNull()
+    expect(view.queryByRole("dialog", { name: "Configure Workers" })).toBeNull()
     expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
   })
 
@@ -173,12 +173,11 @@ describe("a station's own setup", () => {
     const saved: Readonly<Record<string, unknown>>[] = []
     const view = render(
       <TendViewProvider runtime={runtime}>
-        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: [] }, (next) => saved.push(next))} />
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: ["org/repo"] }, (next) => saved.push(next))} />
       </TendViewProvider>,
     )
     const sheet = view.getByRole("dialog", { name: "Configure Workers" })
     fireEvent.input(within(sheet).getByLabelText("GitHub login"), { target: { value: "me" } })
-    fireEvent.input(within(sheet).getByLabelText("Repositories"), { target: { value: "org/repo" } })
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(saved).toEqual([{ machine: "local", login: "me", repositories: ["org/repo"] }]))
   })
@@ -187,7 +186,7 @@ describe("a station's own setup", () => {
     let fixes = 0
     const view = render(
       <TendViewProvider runtime={runtime}>
-        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: [] }, () => {}, () => { fixes += 1 })} />
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: ["org/repo"] }, () => {}, () => { fixes += 1 })} />
       </TendViewProvider>,
     )
     fireEvent.click(view.getByRole("button", { name: "Fix with an agent" }))

@@ -18,3 +18,15 @@ export const countWord = (count: number, one: string, many = `${one}s`): string 
 
 /** The shared boundary at which rows show days instead of hours. */
 export const DAYS_FROM_HOURS = 24;
+
+/** The age a Worker row prints beside its state. */
+export const ageOf = (iso: string | null, now: number): string => {
+	if (iso === null) return "";
+	const then = Date.parse(iso);
+	if (Number.isNaN(then)) return "";
+	const minutes = Math.max(0, Math.round((now - then) / 60_000));
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.round(minutes / 60);
+	if (hours < DAYS_FROM_HOURS) return `${hours}h`;
+	return `${Math.max(1, Math.round(hours / 24))}d`;
+};

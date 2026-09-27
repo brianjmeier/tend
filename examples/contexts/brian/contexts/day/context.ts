@@ -4,12 +4,20 @@ import { randomUUID } from "node:crypto"
 
 import { defineStation, type ActionProps, type ContextRequest, type InferActionInput, type ManagedWork, type Tend } from "tend"
 
-import { back, turnAfkOn } from "./afk"
+import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import type { Asked, Opening } from "./asked"
-import { arrangeBlock, cutBlock, readName, type Block } from "./block"
+import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
+import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
+import { receiveCalendarSnapshot, selectCalendars, stepCalendar } from "./calendar/state"
+import { eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
+import type { MeetingPromptAction, MeetingPromptStep } from "./calendar/prompt"
 import { dropBlock, dropRow, filedState, fileRow, isKeptForRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
-import { dayDrawOf, railOf } from "./draw"
+import { dayDrawOf, dayLogOf, railOf } from "./draw"
 import { backBurner, bringBack, closedState } from "./focus"
+import { attachGoal as attachedGoalState, createGoal as createGoalRecord, goalOf, reviseGoal as reviseGoalRecord } from "./goal"
+import { approveGoalProposal, askGoalTicket, dismissGoalProposal, hearGoalTicketAnswers, proposeGoal as proposeGoalRecord, type GoalApproval, type WorkerSeat } from "./goal-proposal"
+import { migrateLegacyGoals } from "./goal-migration"
+import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { messageOf, quietly } from "./lib/errors"
@@ -19,7 +27,8 @@ import { FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, type Item, type Items 
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
-import { lineOf, refersToNorth } from "./log"
+import { dayWorkerFeedRoot, readDayWorkerFeed, type DayWorkerFeed } from "./lib/day-worker-feed"
+import { lineOf, refersTo, refersToGoal, refersToNorth, refersToReport } from "./log"
 import { pickedName, textNameOf } from "./names"
 import { agreeNorth, SCOPE_KINDS } from "./north"
 import { agreedProposalState, dismissedState, proposedState, ticketAskedState, ticketsFiledState, type Seat } from "./proposal"
@@ -27,6 +36,8 @@ import type { DayDrawLike } from "./presentation"
 import type { State } from "./memory"
 import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
+import { claimReport, editReportDraft as editedReportDraft, finishReport, isStandupTitle, proposedChangesOf, reportInputsOf, resumeReport, withSweepSession, type ProposedBacklogChange, type ReportBook, type ReportDraft, type ReportInputs, type ReportRun, type ReportSignal, type ReportTrigger } from "./report"
+import { dayReportRoot, readReportBook, saveReportBook } from "./report-store"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
 import { askStart, delegationOf, heardStarts, refusedAgain, type StartAsk } from "./start"
 import { createDayStore } from "./store"
@@ -35,6 +46,39 @@ import { outboundOf, refusedStep, stepOf, steppedState, NO_STEP, type Direction,
 import { isWrapUpDue, skipTonight, wrapUp } from "./wrap-up"
 
 export type DayDraw = DayDrawLike
+
+const createGoalInput = {
+  line: { type: "string", description: "The Goal's name, one line. Its id and revision history are independent of any repository or block." },
+  repository: { type: "string", optional: true, description: "An optional repository Workers manages; several Goals may use the same one." },
+} as const
+
+const reviseGoalInput = {
+  id: { type: "string", description: "The Goal's independent id." },
+  line: { type: "string", description: "The Goal's revised name, one line." },
+} as const
+
+const attachGoalInput = {
+  id: { type: "string", description: "The Day block to attach a Goal to or detach from." },
+  goalId: { type: "string", optional: true, description: "A standing Goal's id; omitted to leave the block with no Goal." },
+} as const
+
+const proposeGoalInput = {
+  kind: { type: "string", enum: ["new", "existing"], description: "Suggest a new Goal or a revision/attachment of an existing one." },
+  line: { type: "string", optional: true, description: "One proposed Goal line; required for a new Goal, optional for attaching an existing Goal." },
+  goalId: { type: "string", optional: true, description: "The existing Goal's id when kind is existing." },
+  repository: { type: "string", optional: true, description: "An optional repository suggestion for a new Goal." },
+  ticket: { type: "string", optional: true, description: "An optional ticket title Brian may file after approving." },
+} as const
+
+const approveGoalInput = {
+  id: { type: "string", description: "The durable Goal suggestion to review." },
+  targetKind: { type: "string", enum: ["new", "existing"], description: "Create a new Goal or use a chosen existing Goal." },
+  goalId: { type: "string", optional: true, description: "The chosen existing Goal's id." },
+  expectedRevision: { type: "number", optional: true, description: "The revision of the chosen existing Goal shown during review." },
+  attachToBlock: { type: "boolean", description: "Whether to attach the source block to the chosen Goal." },
+  line: { type: "string", optional: true, description: "Brian's edited Goal line, if any." },
+  repository: { type: "string", optional: true, description: "A managed repository for a new Goal, if any." },
+} as const
 
 const agreeNorthInput = {
   scope: {
@@ -66,6 +110,7 @@ const agreeProposalInput = {
 } as const
 
 const PROPOSED = "Proposed to Brian. He agrees it, edits it or dismisses it on Day; read the north again once he has."
+const GOAL_PROPOSED = "Suggested to Brian on Day. The Goal and its ticket stay suggestions until Brian chooses what to do."
 
 const ITEM_KINDS: readonly Item["kind"][] = ["ticket", "project"]
 
@@ -73,6 +118,7 @@ const cutInput = {
   start: { type: "number", description: "Where the block starts: an instant, milliseconds since the epoch." },
   end: { type: "number", description: "Where it ends: an instant after the start." },
   name: { type: "string", description: "The words typed in the name field, one line." },
+  purpose: { type: "string", enum: ["afk"], optional: true, description: "Plan a named AFK event at these fixed hours. Live AFK still ends only on Back." },
   item: {
     type: "object",
     optional: true,
@@ -82,7 +128,7 @@ const cutInput = {
 } as const
 
 /** What an act left: the day after it, the blocks it cut into the day and the ones it took out. */
-type Done = { state: State; cut: Block[]; dropped: Block[] }
+type Done = { state: State; cut: Block[]; dropped: Block[]; moved?: Block[] }
 
 const outOfTheDay = (moved: Moved): Done => ({ ...moved, cut: [] })
 const intoTheDay = (planned: Planned): Done => ({ ...planned, dropped: [] })
@@ -117,15 +163,59 @@ const logDayInput = {
   day: { type: "string", description: "The planning day of the log to draw, YYYY-MM-DD in Day's zone; today's, or a later one, draws today." },
 } as const
 
+const afkInput = {
+  name: { type: "string", optional: true, description: "An optional name for this open AFK period, such as Huddle with Jake. It has no planned end; Back closes it." },
+  id: { type: "string", optional: true, description: "A planned AFK block to start. Its planned span remains fixed while actual AFK runs until Back." },
+} as const
+
+const selectCalendarsInput = {
+  calendarIds: { type: "array", items: "string", description: "The calendars Day may watch for meeting starts; an empty list watches none." },
+} as const
+
+const skipMeetingInput = {
+  key: { type: "string", description: "The UID and original-start key of the meeting to skip." },
+} as const
+
+const takeOverMeetingInput = {
+  key: { type: "string", optional: true, description: "The selected meeting's occurrence key; omitted for the currently open prompt." },
+} as const
+
+const reportRunInput = { id: { type: "string", description: "A stable id for this press, reused if its response is retried." } } as const
+const reportDraftInput = { id: { type: "string", description: "The durable report draft to open." } } as const
+const reportEditInput = {
+  id: { type: "string", description: "The durable report draft to edit." },
+  expectedRevision: { type: "number", description: "The report revision shown when editing began; Day refuses a stale save." },
+  recap: { type: "string", description: "The edited plain-language recap." },
+  changes: { type: "array", description: "The edited Backlog proposals; nothing applies until a later explicit Backlog action.", items: {
+    type: "object", properties: {
+      id: "string", kind: { type: "string", enum: ["status", "close", "estimate", "comment"] as const },
+      itemId: "string", reason: "string", value: { type: "string", optional: true }, body: { type: "string", optional: true },
+    },
+  } },
+} as const
+
 /** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the publisher through tend.requests. */
 export type DayNames = { read: () => Promise<Items> }
 /** The calendar Day owns (`Tend · Day`). Until the calendar slice fills it, a cut, a move or a drop is written nowhere else. An undo or a redo goes out through the same three verbs. */
-export type DayCalendar = { blockCut: (block: Block) => Promise<void>; blockMoved: (block: Block) => Promise<void>; blockDropped: (block: Block) => Promise<void> }
+export type DayCalendar = {
+  /** Upsert/delete by `block.id`; replaying a `write.id` must have no second
+   * external effect after a crash between provider success and Day's save. */
+  blockCut: (block: Block, write: CalendarWrite) => Promise<void>
+  blockMoved: (block: Block, write: CalendarWrite) => Promise<void>
+  blockDropped: (block: Block, write: CalendarWrite) => Promise<void>
+  /** A complete snapshot from the chosen calendar provider, when connected. */
+  meetings?: () => Promise<{ occurrences: readonly CalendarOccurrence[]; syncedAt: Instant; checkpoint?: unknown }>
+  /** Advance a provider cursor only after Day's snapshot is durable. */
+  acknowledge?: (checkpoint: unknown) => Promise<void>
+}
 
 const NO_CALENDAR: DayCalendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {} }
 
 /** The evening report Wrap up triggers (B9). Until it is built none is wired, and the band does not promise one. */
 export type DayReport = { isWired: boolean; evening: (day: PlanningDay) => Promise<void> }
+/** A real sweep owns the interpretation of transcripts and returns words and
+ * proposals. Its `run.key` must resolve to the same sweep session on retry. */
+export type DayReportSweep = { run: (input: { run: ReportRun; inputs: ReportInputs }) => Promise<{ sessionId: string; recap: string; changes: readonly ProposedBacklogChange[] }> }
 
 const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
 
@@ -138,7 +228,7 @@ const sleepFor = (ms: number): ManagedWork<void> => {
 }
 
 /** The seams a test stands in for: time, ids, published names, Workers' roster, the calendar, the evening report and timer. */
-export type DaySeams = { now?: () => Instant; newId?: () => string; names?: DayNames; seats?: () => Promise<readonly Seat[]>; calendar?: DayCalendar; report?: DayReport; sleep?: (ms: number) => ManagedWork<void> }
+export type DaySeams = { now?: () => Instant; newId?: () => string; newGoalId?: () => string; names?: DayNames; seats?: () => Promise<readonly Seat[]>; workerFeed?: () => Promise<DayWorkerFeed>; calendar?: DayCalendar; report?: DayReport; sweep?: DayReportSweep; sleep?: (ms: number) => ManagedWork<void> }
 
 /** The kinds Day asks the publisher; it reads no request of its own. */
 const ASKS: readonly string[] = [RESOLVE_NAME, FILE_TICKET]
@@ -148,39 +238,229 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const store = createDayStore(settings.statePath)
   const now = seams.now ?? Date.now
   const newId = seams.newId ?? (() => `b-${randomUUID()}`)
+  const newGoalId = seams.newGoalId ?? (() => `g-${randomUUID()}`)
   const dayId = profile.state.contextId("day")
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
   const calendar = seams.calendar ?? NO_CALENDAR
+  const calendarEnabled = seams.calendar !== undefined
   const report = seams.report ?? NO_REPORT
+  const sweep = seams.sweep
+  const reportRoot = dayReportRoot(process.env, profile.state.namespace("day"))
   const sleep = seams.sleep ?? sleepFor
-  const evening = { time: settings.wrapUp, isReportWired: report.isWired }
+  const evening = { time: settings.wrapUp, isReportWired: report.isWired || sweep !== undefined }
   const delegated = delegations(profile.state.contextId("workers"))
   const catalog = profile.repositories.catalog
   const seats = seams.seats ?? (() => createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog }).entries())
+  const proposalSeats = async (): Promise<WorkerSeat[]> => (await seats()).flatMap((seat) =>
+    seat.sessionId === undefined ? [] : [{ slot: seat.slot, sessionId: seat.sessionId, ...(seat.requestId === undefined ? {} : { requestId: seat.requestId }) }])
+  const workerFeed = seams.workerFeed ?? (() => readDayWorkerFeed(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), now()))
+  const currentWorkers = async (): Promise<DayWorkerFeed> => (await quietly(workerFeed())) ?? { status: "missing", at: null, workers: [] }
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
-  let logDay: PlanningDay | "" = ""
+  const goalApproval = (input: InferActionInput<typeof approveGoalInput>, state: State): GoalApproval => {
+    if (input.targetKind === "existing") {
+      return { target: { kind: "existing", id: input.goalId ?? "", expectedRevision: input.expectedRevision ?? 0 }, attachToBlock: input.attachToBlock, ...(input.line === undefined ? {} : { editedLine: input.line }) }
+    }
+    const proposal = state.goalProposals.find((entry) => entry.id === input.id)
+    const suggested = proposal?.intent.kind === "new" ? proposal.intent.repository : undefined
+    const repository = input.repository || suggested
+    const managed = repository === undefined ? undefined : managedRepositoryOf(repository, "Goal repository", catalog)
+    return { target: { kind: "new", id: newGoalId(), ...(managed === undefined ? {} : { repository: managed }) }, attachToBlock: input.attachToBlock, ...(input.line === undefined ? {} : { editedLine: input.line }) }
+  }
   let turn: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = turn.then(run, run)
     turn = quietly(next)
     return next
   }
-  const drawn = async (tend: Tend<DayDraw>): Promise<void> => {
-    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories, evening, logDay))
+  const reportWords: Record<ReportTrigger, string> = { "wrap-up": "Wrap up report", morning: "08:00 report", standup: "Standup report", "on-demand": "On-demand report" }
+  /** A finished report and its Log line live in separate durable files. A
+   * restart repairs the line if it stopped between those two saves. */
+  const recordFinishedReportLogs = async (book: ReportBook): Promise<void> => {
+    const state = await store.load()
+    const missing = book.runs.filter((run) => run.status === "finished" && !state.log.some((line) =>
+      line.at === run.finishedAt && line.what === reportWords[run.trigger] && line.refers.kind === "report" && line.refers.id === run.draftId))
+    if (missing.length === 0) return
+    await store.save({ ...state, log: [...state.log, ...missing.map((run) => lineOf(run.finishedAt!, reportWords[run.trigger], refersToReport(run.draftId)))] })
   }
+  const recoverReportLogs = (): Promise<void> => inTurn(async () => {
+    if (sweep !== undefined) await recordFinishedReportLogs(await readReportBook(reportRoot))
+  })
+  type ReportRequest = ReportSignal | { kind: "resume"; key: string }
+  const collectReport = async (signal: ReportRequest): Promise<ReportDraft | null> => {
+    if (sweep === undefined) return null
+    const claim = await inTurn(async () => {
+      const book = await readReportBook(reportRoot)
+      const decision = signal.kind === "resume" ? resumeReport(book, signal.key) : claimReport(book, clock, now(), signal)
+      if (decision.kind === "start") await saveReportBook(reportRoot, decision.book)
+      return decision
+    })
+    if (claim.kind === "wait") return null
+    if (claim.kind === "done") {
+      await recoverReportLogs()
+      return claim.book.drafts.find((draft) => draft.id === claim.run.draftId) ?? null
+    }
+    const inputs = reportInputsOf(await currentWorkers(), await names.read())
+    const supplied = await sweep.run({ run: claim.run, inputs })
+    return inTurn(async () => {
+      const book = await readReportBook(reportRoot)
+      const attached = withSweepSession(book, claim.run.key, supplied.sessionId)
+      if (attached !== book) await saveReportBook(reportRoot, attached)
+      const finished = finishReport(attached, claim.run.key, now(), { recap: supplied.recap, changes: supplied.changes, inputs })
+      if (finished.book !== attached) await saveReportBook(reportRoot, finished.book)
+      await recordFinishedReportLogs(finished.book)
+      return finished.draft
+    })
+  }
+  let reportTurn: Promise<unknown> = Promise.resolve()
+  const runReport = (signal: ReportRequest): Promise<ReportDraft | null> => {
+    const next = reportTurn.then(() => collectReport(signal), () => collectReport(signal))
+    reportTurn = quietly(next)
+    return next
+  }
+  const noPendingCalendarStep = (state: State): void => {
+    if (state.calendarOutbox.step !== null) throw new Error("An undo or redo is waiting for Calendar; Day will retry it on the next tick.")
+  }
+  const calendarFailure = (error: unknown): string => messageOf(error).replace(/\s+/g, " ").trim().slice(0, 200) || "Calendar write failed."
+  const finishCalendarStep = async (state: State): Promise<void> => {
+    const pending = state.calendarOutbox.step!
+    if (state.undo.position !== pending.position) throw new Error("A pending Calendar step no longer matches Day's edit history.")
+    const walked = stepOf(state.undo, pending.direction)
+    if (walked === NO_STEP) throw new Error("A pending Calendar step has no Day edit to finish.")
+    await store.save(steppedState({ ...state, calendarOutbox: clearCalendarStep(state.calendarOutbox) }, walked, now()))
+  }
+  const recordCalendarFailure = async (state: State, write: CalendarWrite, error: unknown): Promise<void> => {
+    const at = now()
+    const reason = calendarFailure(error)
+    const outbox = state.calendarOutbox
+    let next: State = { ...state, calendarOutbox: failedCalendarWrite(outbox, write.id, reason, at) }
+    if (outbox.step?.writeIds.includes(write.id)) {
+      const walked = stepOf(state.undo, outbox.step.direction)
+      if (walked !== NO_STEP) next = refusedStep(next, walked, reason, at)
+    } else if (write.lastError !== reason) {
+      next = { ...next, log: [...next.log, lineOf(at, `Calendar write waiting · ${write.blockId} · ${reason}`, refersTo(write.blockId))] }
+    }
+    await store.save(next)
+  }
+  /** A persisted write may be replayed after an uncertain crash. The provider
+   * uses the block identity and operation token to make that replay harmless. */
+  const drainCalendar = async (): Promise<void> => {
+    if (!calendarEnabled) return
+    while (true) {
+      const state = await store.load()
+      const outbox = state.calendarOutbox
+      const write = outbox.writes[0]
+      if (write === undefined) {
+        if (!calendarStepReady(outbox)) return
+        await finishCalendarStep(state)
+        continue
+      }
+      try { await calendar[write.kind](write.block, write) }
+      catch (error) {
+        await recordCalendarFailure(state, write, error)
+        return
+      }
+      const retried = write.lastError !== undefined && !outbox.step?.writeIds.includes(write.id)
+      await store.save({
+        ...state,
+        calendarOutbox: sentCalendarWrite(outbox, write.id),
+        ...(retried ? { log: [...state.log, lineOf(now(), `Calendar synced · ${write.blockId}`, refersTo(write.blockId))] } : {}),
+      })
+    }
+  }
+  const saveWithCalendar = async (state: State, calls: readonly Outbound[], at: Instant): Promise<void> => {
+    const hasUnsentCalendarWork = state.calendarOutbox.writes.length > 0
+    const next = calendarEnabled || hasUnsentCalendarWork ? { ...state, calendarOutbox: enqueueCalendarWrites(state.calendarOutbox, calls, at) } : state
+    await store.save(next)
+    await drainCalendar()
+  }
+  const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {
+    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories, evening, "", workers ?? await currentWorkers()))
+  }
+  /** A fresh Workers publication moves only stamps it explicitly accounts for. */
+  const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
+    const workers = await currentWorkers()
+    const state = await store.load()
+    const advanced = advanceWorkerStarts(state, workers, now())
+    if (advanced.state !== state) await store.save(advanced.state)
+    return workers
+  })
+  const migrateGoals = (): Promise<void> => inTurn(async () => {
+    const state = await store.load()
+    const migrated = migrateLegacyGoals(state, await names.read())
+    if (migrated !== state) await store.save(migrated)
+  })
   /** Wrap up in its turn: the day after it saved, what it took out of the day told to the calendar, the evening report triggered, the day drawn again. */
   const wrappingUp = async (tend: Tend<DayDraw>, at: Instant): Promise<void> => {
-    const wrapped = wrapUp(await store.load(), clock, await names.read(), at)
-    await store.save(wrapped.state)
-    for (const block of wrapped.dropped) await calendar.blockDropped(block)
+    const state = await store.load()
+    noPendingCalendarStep(state)
+    const wrapped = wrapUp(state, clock, await names.read(), at)
+    await saveWithCalendar(wrapped.state, wrapped.dropped.map((block) => ({ kind: "blockDropped", block })), at)
     await quietly(report.evening(clock.dayOf(at)))
     await drawn(tend)
   }
-  const wrapUpIfDue = (tend: Tend<DayDraw>): Promise<void> => inTurn(async () => {
+  const wrapUpIfDue = async (tend: Tend<DayDraw>): Promise<void> => {
+    const wrapped = await inTurn(async () => {
+      const at = now()
+      const state = await store.load()
+      if (state.calendarOutbox.step !== null || !isWrapUpDue(state, clock, settings.wrapUp, at)) return false
+      await wrappingUp(tend, at)
+      return true
+    })
+    if (wrapped && sweep !== undefined) {
+      await quietly(runReport({ kind: "wrap-up" }))
+      await drawn(tend)
+    }
+  }
+  const withMeetingStep = (state: State, step: ReturnType<typeof stepCalendar>, at: Instant): State => {
+    const calendared = { ...state, calendar: step.calendar }
+    if (step.requestAfkOn === undefined) return calendared
+    const title = eligibleMeetings(state.calendar.occurrences, state.calendar.selectedCalendarIds, [])
+      .find((meeting) => occurrenceKeyOf(meeting) === step.requestAfkOn?.occurrence)?.title ?? state.calendar.prompt.pending?.title ?? "Meeting"
+    return turnAfkOnFromMeeting(calendared, clock, at, step.requestAfkOn.occurrence, title, step.requestAfkOn.calendarStale)
+  }
+  const saveMeetingChange = async (state: State, step: ReturnType<typeof stepCalendar>, at: Instant): Promise<void> => {
+    const next = withMeetingStep(state, step, at)
+    if (JSON.stringify(next.calendar) !== JSON.stringify(state.calendar) || next.afk !== state.afk) await store.save(next)
+  }
+  const meetingChoice = (tend: Tend<DayDraw>, action: MeetingPromptAction): Promise<Record<string, never>> => inTurn(async () => {
     const at = now()
-    if (isWrapUpDue(await store.load(), clock, settings.wrapUp, at)) await wrappingUp(tend, at)
+    const state = await store.load()
+    if (action.kind === "take-over-now") noPendingCalendarStep(state)
+    // An elapsed countdown during a pending undo becomes the ordinary
+    // missed-countdown prompt; it must not add an AFK act ahead of the step.
+    const heldExpiry = action.kind === "expire" && state.calendarOutbox.step !== null
+    const step = stepCalendar(state.calendar, { now: at, afkOn: isAfkOn(state.afk), ...(heldExpiry ? {} : { action }) })
+    if (action.kind === "take-over-now" && step.requestAfkOn === undefined) throw new Error("That meeting is no longer available for Take over.")
+    await saveMeetingChange(state, step, at)
+    await drawn(tend)
+    return {}
   })
+  let armedMeeting = ""
+  const armMeeting = (tend: Tend<DayDraw>, prompt: MeetingPromptStep["prompt"]): void => {
+    if (prompt?.mode !== "countdown") return
+    const token = `${prompt.key}:${prompt.expiresAt}`
+    if (armedMeeting === token) return
+    armedMeeting = token
+    void tend.manage(() => sleep(Math.max(0, prompt.expiresAt - now()))).then(
+      () => quietly(meetingChoice(tend, { kind: "expire", key: prompt.key, expiresAt: prompt.expiresAt })),
+      () => undefined,
+    )
+  }
+  /** A reconnect only ticks: it never manufactures a consent timer from an elapsed deadline. */
+  const observeMeetings = async (tend: Tend<DayDraw>): Promise<void> => {
+    const snapshot = calendar.meetings === undefined ? undefined : await quietly(calendar.meetings())
+    const prompt = await inTurn(async () => {
+      const at = now()
+      const state = await store.load()
+      const current = snapshot === undefined ? state.calendar : receiveCalendarSnapshot(state.calendar, snapshot.occurrences, snapshot.syncedAt)
+      const step = stepCalendar(current, { now: at, afkOn: isAfkOn(state.afk) })
+      await saveMeetingChange(state, step, at)
+      if (snapshot?.checkpoint !== undefined && current !== state.calendar) await calendar.acknowledge?.(snapshot.checkpoint)
+      return step.prompt
+    })
+    armMeeting(tend, prompt)
+  }
   let armedFor: Instant = 0
   /** Today's Wrap up time as an instant, waited on as managed work so the activation's end lets it go; armed once, and none once the time has passed. */
   const armWrapUp = (tend: Tend<DayDraw>): void => {
@@ -203,22 +483,31 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     if (answered.length === 0) return resolved.open
     const filed = filedState(resolved.state, asked, now())
     const tickets = ticketsFiledState(filed.state, asked, now())
-    await store.save(tickets)
+    const goals = hearGoalTicketAnswers(tickets, asked, now())
+    await store.save(goals)
     const kept = (request: ContextRequest) => request.kind === FILE_TICKET && (
       (!filed.heard.includes(request.id) && isKeptForRow(resolved.state, request.id)) ||
-      tickets.proposals.some((proposal) => request.id === `file-${proposal.id}` && proposal.ticket.filing === "suggested")
+      goals.proposals.some((proposal) => request.id === `file-${proposal.id}` && proposal.ticket.filing === "suggested")
     )
     for (const request of answered) if (!kept(request)) await pass.tend.requests.forget({ id: request.id })
     return resolved.open
   })
   const ask = async (pass: RequestPass, open: readonly Opening[]): Promise<void> => {
-    for (const request of open) await pass.tend.requests.open({ to: backlogId, ...request })
+    for (const request of open) {
+      try { await pass.tend.requests.open({ to: backlogId, ...request }) }
+      catch (error) {
+        // A source context may be installed after Day. The unresolved name
+        // stays in the store and this same request is retried next tick.
+        if (messageOf(error).startsWith(`No context ${backlogId} on this daemon;`)) return
+        throw error
+      }
+    }
   }
   /** One tick's reading of Workers' answers for each block's worker: the state they made saved, each answered request forgotten, then each request Workers never got asked again — one Workers cannot take refuses its stamp. */
   const hearStarts = (pass: RequestPass) => inTurn(async () => {
     const state = await store.load()
     const items = await names.read()
-    const heard = heardStarts(state, delegated.standing(pass, []), (block) => delegationOf(block, items, state.norths, repositories), now())
+    const heard = heardStarts(state, delegated.standing(pass, []), (block) => delegationOf(block, items, state.norths, repositories, state.goals), now())
     if (heard.state !== state) await store.save(heard.state)
     for (const id of heard.answered) await delegated.forget(pass, id)
     for (const request of heard.again) {
@@ -237,8 +526,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   })
   /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers is asked again on the tick. */
   const askWorkers = async (tend: Tend<DayDraw>, ctx: ActionProps, ask: StartAsk, cut: readonly Block[] = []): Promise<Record<string, never>> => {
-    await store.save(ask.state)
-    for (const block of cut) await calendar.blockCut(block)
+    if (cut.length > 0) noPendingCalendarStep(await store.load())
+    await saveWithCalendar(ask.state, cut.map((block) => ({ kind: "blockCut", block })), now())
     for (const request of ask.requests) await delegated.open({ tend, ctx }, request.id, request.delegation)
     await drawn(tend)
     return {}
@@ -246,31 +535,52 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const startWorker = (tend: Tend<DayDraw>, ctx: ActionProps, id: string): Promise<Record<string, never>> => inTurn(async () => askWorkers(tend, ctx, askStart(await store.load(), id, await names.read(), repositories, now())))
   /** An act of Brian's over the store: the day after it saved, what it cut or took out of the day told to the calendar, the day drawn again. */
   const acting = (tend: Tend<DayDraw>, act: (state: State, at: Instant) => Done): Promise<Record<string, never>> => inTurn(async () => {
-    const done = act(await store.load(), now())
-    await store.save(done.state)
-    for (const block of done.cut) await calendar.blockCut(block)
-    for (const block of done.dropped) await calendar.blockDropped(block)
+    const state = await store.load()
+    noPendingCalendarStep(state)
+    const at = now()
+    const done = act(state, at)
+    const calls: Outbound[] = [
+      ...done.cut.map((block) => ({ kind: "blockCut" as const, block })),
+      ...done.dropped.map((block) => ({ kind: "blockDropped" as const, block })),
+      ...(done.moved ?? []).map((block) => ({ kind: "blockMoved" as const, block })),
+    ]
+    await saveWithCalendar(done.state, calls, at)
     await drawn(tend)
     return {}
   })
-  const refusalOf = async (calls: readonly Outbound[]): Promise<string> => {
-    try {
-      for (const call of calls) await calendar[call.kind](call.block)
-      return ""
-    } catch (error) {
-      return messageOf(error)
-    }
-  }
   const step = (tend: Tend<DayDraw>, direction: Direction): Promise<Record<string, never>> => inTurn(async () => {
+    await drainCalendar()
     const state = await store.load()
     const walked = stepOf(state.undo, direction)
     if (walked === NO_STEP) return {}
-    const refusal = await refusalOf(outboundOf(state.blocks, walked))
     const at = now()
-    await store.save(refusal === "" ? steppedState(state, walked, at) : refusedStep(state, walked, refusal, at))
+    if (state.calendarOutbox.writes.length > 0 || state.calendarOutbox.step !== null) {
+      await store.save(refusedStep(state, walked, "Calendar changes are waiting to sync.", at))
+    } else {
+      const calls = outboundOf(state.blocks, walked)
+      if (!calendarEnabled || calls.length === 0) await store.save(steppedState(state, walked, at))
+      else {
+        await store.save({ ...state, calendarOutbox: beginCalendarStep(state.calendarOutbox, calls, direction, state.undo.position, at) })
+        await drainCalendar()
+      }
+    }
     await drawn(tend)
     return {}
   })
+  let openingReport = true
+  const scheduledReports = async (): Promise<void> => {
+    if (sweep === undefined) return
+    await recoverReportLogs()
+    const claimed = (await readReportBook(reportRoot)).runs.filter((run) => run.status === "claimed")
+    for (const run of claimed) await quietly(runReport({ kind: "resume", key: run.key }))
+    await quietly(runReport({ kind: "morning", opening: openingReport }))
+    openingReport = false
+    const state = await store.load()
+    const meetings = eligibleMeetings(state.calendar.occurrences, state.calendar.selectedCalendarIds, [])
+    for (const meeting of meetings.filter((entry) => isStandupTitle(entry.title))) {
+      await quietly(runReport({ kind: "standup", occurrence: { id: occurrenceKeyOf(meeting), title: meeting.title, start: meeting.start } }))
+    }
+  }
   return defineStation<DayDraw>({
     id: dayId,
     title: "Day",
@@ -280,16 +590,21 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     loop: {
       every: "30s",
       run: async (tend, ctx) => {
+        await migrateGoals()
+        await inTurn(drainCalendar)
         /* What Day asked on the old on-disk queue is re-opened through the
            verb, answered ones included (SDK-08 carry-over); the rest of the
            pass reads it among what Day asked. */
         const pass: RequestPass = { tend, ctx: await carryOld(tend, ctx) }
         const open = await heard(pass)
         await quietly(hearStarts(pass))
+        const workers = await observeWorkers()
+        await observeMeetings(tend)
         await listClosures()
+        await scheduledReports()
         await wrapUpIfDue(tend)
         armWrapUp(tend)
-        await drawn(tend)
+        await drawn(tend, workers)
         /* Day reads no request: one addressed to it is refused, saying so. */
         await quietly(refuseUnread(pass, [], "Day"))
         await ask(pass, open)
@@ -300,9 +615,177 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         description: "Draw the day again now.",
         input: {}, title: "Refresh day", access: "user",
         run: async (tend) => {
-          await drawn(tend)
+          await migrateGoals()
+          await inTurn(drainCalendar)
+          await observeMeetings(tend)
+          await drawn(tend, await observeWorkers())
           return {}
         },
+      },
+      runReport: {
+        description: "Run a fresh Worker sweep on Brian's press; the stable id keeps a retried press on the same report.",
+        input: reportRunInput, title: "Run a report", access: "user",
+        run: async (tend, input: InferActionInput<typeof reportRunInput>) => {
+          if (sweep === undefined) throw new Error("Day has no report sweep configured.")
+          const draft = await runReport({ kind: "on-demand", requestId: input.id })
+          if (draft === null) throw new Error("The report did not produce a draft.")
+          await drawn(tend)
+          return { id: draft.id }
+        },
+      },
+      showReport: {
+        description: "Open one saved report draft and its proposed Backlog changes.",
+        input: reportDraftInput, title: "Show a report", access: "user",
+        run: async (_tend, input: InferActionInput<typeof reportDraftInput>) => {
+          const draft = (await readReportBook(reportRoot)).drafts.find((entry) => entry.id === input.id)
+          if (draft === undefined) throw new Error(`No report draft ${input.id}.`)
+          return { draft }
+        },
+      },
+      editReportDraft: {
+        description: "Edit the saved recap and proposed changes; nothing is sent to Backlog.",
+        input: reportEditInput, title: "Edit a report", access: "user",
+        run: (tend, input: InferActionInput<typeof reportEditInput>) => inTurn(async () => {
+          const book = await readReportBook(reportRoot)
+          const inputs = reportInputsOf(await currentWorkers(), await names.read())
+          const edited = editedReportDraft(book, input.id, input.expectedRevision, now(), { recap: input.recap, changes: proposedChangesOf(input.changes), inputs })
+          await saveReportBook(reportRoot, edited)
+          await drawn(tend)
+          return { draft: edited.drafts.find((draft) => draft.id === input.id)! }
+        }),
+      },
+      read: {
+        description: "Read the current instant and, for a Worker Day started, only that Worker's attached Goal and block. An outside agent gets the instant alone.",
+        input: {}, title: "Read Day", access: "all",
+        run: async (_tend, _input, ctx) => {
+          const at = now()
+          const caller = callerOf(ctx.caller)
+          if (caller.kind === "user") return { now: at }
+          const state = await store.load()
+          const seat = (await seats()).find((entry) => entry.sessionId === caller.sessionId)
+          const start = seat === undefined ? undefined : state.starts.filter((entry) => (entry.state === "accepted" || entry.state === "started") && (entry.requestId === seat.requestId || entry.slot === seat.slot)).at(-1)
+          const block = start === undefined ? undefined : state.blocks.find((entry) => entry.id === start.block)
+          if (start === undefined || block === undefined) return { now: at }
+          const goal = goalOf(state.goals, start.goalId ?? block.goalId ?? "")
+          return {
+            now: at,
+            goal: goal === null ? null : { id: goal.id, line: goal.line, revision: goal.revision, agreedAt: goal.agreedAt },
+            mine: { block: { id: block.id, title: titleOf(block.name), from: block.start, to: block.end } },
+          }
+        },
+      },
+      createGoal: {
+        description: "Create an independent named Goal. Several Goals may share a repository; none is attached to a block without a separate press.",
+        input: createGoalInput, title: "Create a Goal", access: "user",
+        run: (tend, input: InferActionInput<typeof createGoalInput>) => inTurn(async () => {
+          const at = now()
+          const state = await store.load()
+          const id = newGoalId()
+          const repository = input.repository === undefined ? undefined : managedRepositoryOf(input.repository, "Goal repository", catalog)
+          const goals = createGoalRecord(state.goals, { id, line: input.line, ...(repository === undefined ? {} : { repository }), at })
+          await store.save({ ...state, goals, log: [...state.log, lineOf(at, `Goal agreed · ${input.line}`, refersToGoal(id))] })
+          await drawn(tend)
+          return { id, revision: 1 }
+        }),
+      },
+      reviseGoal: {
+        description: "Revise one Goal by id, keeping its own history; the Day undo stack does not rewrite Goal history.",
+        input: reviseGoalInput, title: "Revise a Goal", access: "user",
+        run: (tend, input: InferActionInput<typeof reviseGoalInput>) => inTurn(async () => {
+          const state = await store.load()
+          const goals = reviseGoalRecord(state.goals, input.id, input.line, now())
+          const before = goalOf(state.goals, input.id)!
+          const after = goalOf(goals, input.id)!
+          if (before.revision === after.revision) return { revision: before.revision }
+          await store.save({ ...state, goals, log: [...state.log, lineOf(after.agreedAt, `Goal revised · ${after.line}`, refersToGoal(input.id))] })
+          await drawn(tend)
+          return { revision: after.revision }
+        }),
+      },
+      attachGoal: {
+        description: "Attach one Goal to a Day block by id, or remove its attachment; this Day edit is undoable.",
+        input: attachGoalInput, title: "Attach a Goal", access: "user",
+        run: (tend, input: InferActionInput<typeof attachGoalInput>) => acting(tend, (state, at) => withinDay(attachedGoalState(state, input.id, input.goalId || null, at))),
+      },
+      selectCalendars: {
+        description: "Choose which calendars Day watches for meeting starts; an empty list turns meeting prompts off.",
+        input: selectCalendarsInput, title: "Choose Day calendars", access: "user",
+        run: (tend, input: InferActionInput<typeof selectCalendarsInput>) => inTurn(async () => {
+          const state = await store.load()
+          await store.save({ ...state, calendar: selectCalendars(state.calendar, input.calendarIds) })
+          await drawn(tend)
+          return {}
+        }),
+      },
+      skipMeeting: {
+        description: "Skip one upcoming meeting's AFK prompt.",
+        input: skipMeetingInput, title: "Skip meeting AFK", access: "user",
+        run: (tend, input: InferActionInput<typeof skipMeetingInput>) => meetingChoice(tend, { kind: "skip", key: input.key }),
+      },
+      takeOverMeeting: {
+        description: "Start AFK for the meeting currently asking, until Back.",
+        input: takeOverMeetingInput, title: "Take over meeting", access: "user",
+        run: (tend, input: InferActionInput<typeof takeOverMeetingInput>) => meetingChoice(tend, { kind: "take-over-now", ...(input.key === undefined ? {} : { key: input.key }) }),
+      },
+      notNowMeeting: {
+        description: "Decline this meeting's AFK prompt without turning AFK on.",
+        input: {}, title: "Not now", access: "user",
+        run: (tend) => meetingChoice(tend, { kind: "not-now" }),
+      },
+      proposeGoal: {
+        description: "Suggest a new Goal, an existing Goal revision or attachment, and optionally a ticket. Day stamps the authenticated Worker and its source block; only Brian can approve.",
+        input: proposeGoalInput, title: "Suggest a Goal", access: "all",
+        run: (tend, input: InferActionInput<typeof proposeGoalInput>, ctx) => inTurn(async () => {
+          const caller = callerOf(ctx.caller)
+          if (caller.kind === "user") throw new Error("Create or revise your Goal directly; suggestions come from Workers.")
+          const state = await store.load()
+          const at = now()
+          const id = `gp-${randomUUID()}`
+          const intent = input.kind === "new"
+            ? { kind: "new" as const, line: input.line ?? "", ...(input.repository === undefined ? {} : { repository: input.repository }) }
+            : { kind: "existing" as const, goalId: input.goalId ?? "", ...(input.line === undefined ? {} : { line: input.line }) }
+          const proposed = proposeGoalRecord(state, caller.sessionId, await proposalSeats(), { id, intent, ...(input.ticket === undefined ? {} : { ticket: input.ticket }) }, at)
+          await store.save({ ...proposed, log: [...proposed.log, lineOf(at, `Goal suggested · ${input.line ?? input.goalId ?? ""}`)] })
+          await drawn(tend)
+          return { id, proposed: GOAL_PROPOSED }
+        }),
+      },
+      approveGoalProposal: {
+        description: "Review a Worker's Goal suggestion: explicitly choose a new or existing Goal and whether its source block attaches. A suggested ticket remains separate.",
+        input: approveGoalInput, title: "Approve Goal suggestion", access: "user",
+        run: (tend, input: InferActionInput<typeof approveGoalInput>) => inTurn(async () => {
+          const state = await store.load()
+          const at = now()
+          const decision = goalApproval(input, state)
+          if (decision.attachToBlock) noPendingCalendarStep(state)
+          const approved = approveGoalProposal(state, input.id, decision, at)
+          const goal = goalOf(approved.goals, decision.target.id)
+          await store.save({ ...approved, log: [...approved.log, lineOf(at, `Goal suggestion approved · ${goal?.line ?? input.id}`)] })
+          await drawn(tend)
+          return { goalId: goal?.id ?? "", revision: goal?.revision ?? 0 }
+        }),
+      },
+      dismissGoalProposal: {
+        description: "Dismiss a pending Goal suggestion or an approved ticket suggestion; a filing in progress must finish first.",
+        input: proposalInput, title: "Dismiss Goal suggestion", access: "user",
+        run: (tend, input: InferActionInput<typeof proposalInput>) => inTurn(async () => {
+          const at = now()
+          const dismissed = dismissGoalProposal(await store.load(), input.id)
+          await store.save({ ...dismissed, log: [...dismissed.log, lineOf(at, `Goal suggestion dismissed · ${input.id}`)] })
+          await drawn(tend)
+          return {}
+        }),
+      },
+      fileGoalTicket: {
+        description: "Ask Backlog to create the ticket an approved Goal suggestion carries. A refusal stays visible for retry.",
+        input: proposalInput, title: "Create suggested ticket", access: "user",
+        run: (tend, input: InferActionInput<typeof proposalInput>) => inTurn(async () => {
+          const asked = askGoalTicket(await store.load(), input.id)
+          await tend.requests.open({ to: backlogId, id: asked.request.id, kind: FILE_TICKET, input: { title: asked.request.title } })
+          await store.save({ ...asked.state, log: [...asked.state.log, lineOf(now(), `filing as a ticket · ${asked.request.title}`)] })
+          await drawn(tend)
+          return {}
+        }),
       },
       agreeNorth: {
         description: "Agree a scope's north: its one line, a new revision when it changed.",
@@ -365,11 +848,13 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof cutInput>) => inTurn(async () => {
           const words = readName(input.name)
           const items = await names.read()
-          const name = input.item === undefined ? textNameOf(words, items.items) : pickedName(items, input.item)
+          if (input.purpose === "afk" && input.item !== undefined) throw new Error("A planned AFK event is named by your own words.")
+          const name = input.purpose === "afk" ? { kind: "text" as const, line: words, isResolving: false } : input.item === undefined ? textNameOf(words, items.items) : pickedName(items, input.item)
           const state = await store.load()
-          const block: Block = { id: newId(), name, start: input.start, end: input.end, reason: "", repository: "" }
-          await store.save(cutBlock(state, block, clock, now()))
-          await calendar.blockCut(block)
+          noPendingCalendarStep(state)
+          const block: Block = { id: newId(), name, start: input.start, end: input.end, reason: "", repository: "", ...(input.purpose === undefined ? {} : { purpose: input.purpose }) }
+          const at = now()
+          await saveWithCalendar(cutBlock(state, block, clock, at), [{ kind: "blockCut", block }], at)
           await drawn(tend)
           return { id: block.id }
         }),
@@ -380,10 +865,14 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof arrangeInput>) => inTurn(async () => {
           const at = now()
           const rail = railOf(clock, clock.dayOf(at), settings.hours)
-          const arranged = arrangeBlock(await store.load(), input.id, { start: input.start, end: input.end }, rail, clock, at)
-          if (arranged.moved.length === 0) return {}
-          await store.save(arranged.state)
-          for (const block of arranged.moved) await calendar.blockMoved(block)
+          const state = await store.load()
+          noPendingCalendarStep(state)
+          const arranged = arrangeBlock(state, input.id, { start: input.start, end: input.end }, rail, clock, at)
+          if (arranged.moved.length === 0) {
+            await drainCalendar()
+            return {}
+          }
+          await saveWithCalendar(arranged.state, arranged.moved.map((block) => ({ kind: "blockMoved", block })), at)
           await drawn(tend)
           return {}
         }),
@@ -420,7 +909,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         }),
       },
       attach: {
-        description: "Attach a repository to a block that resolves none, so Start has one to ask Workers for; opens nothing.",
+        description: "Attach or change a block's repository from the ones Workers manages, so its next worker starts there; opens nothing.",
         input: attachInput, title: "Attach a repository", access: "user",
         run: (tend, input: InferActionInput<typeof attachInput>) => acting(tend, (state, at) => withinDay(attachRepository(state, input.id, input.repository, catalog, at))),
       },
@@ -449,17 +938,26 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(backBurner(state, input.id, at))),
       },
       bringBack: {
-        description: "Bring a back-burner block back into today's plan, where it stood.",
+        description: "Bring a back-burner block into today's first free time if its old time passed; otherwise restore its planned span.",
         input: rowInput, title: "Bring back", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => withinDay(bringBack(state, input.id, at))),
+        run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, (state, at) => {
+          const before = state.blocks.find((block) => block.id === input.id)
+          const next = bringBack(state, input.id, clock, railOf(clock, clock.dayOf(at), settings.hours), at)
+          const after = next.blocks.find((block) => block.id === input.id)
+          return { state: next, cut: [], dropped: [], moved: before !== undefined && after !== undefined && (before.start !== after.start || before.end !== after.end) ? [after] : [] }
+        }),
       },
       wrapUp: {
         description: "Wrap up the day: what is left over — not done, not running — moves to Later, what finished is filed to the log, the evening report is triggered. Once per planning day.",
         input: {}, title: "Wrap up", access: "user",
-        run: (tend) => inTurn(async () => {
-          await wrappingUp(tend, now())
+        run: async (tend) => {
+          await inTurn(() => wrappingUp(tend, now()))
+          if (sweep !== undefined) {
+            await quietly(runReport({ kind: "wrap-up" }))
+            await drawn(tend)
+          }
           return {}
-        }),
+        },
       },
       skipTonight: {
         description: "Skip tonight's Wrap up run; the press still wraps up.",
@@ -467,9 +965,12 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: (tend) => acting(tend, (state, at) => withinDay(skipTonight(state, clock, at))),
       },
       afk: {
-        description: "Flip the AFK rail on: a window opens from now, started by the press, and the log says doubled. Only Back ends it. Routes nothing and tells no worker.",
-        input: {}, title: "AFK on", access: "user",
-        run: (tend) => acting(tend, (state, at) => withinDay(turnAfkOn(state, clock, at))),
+        description: "Flip the AFK rail on: a window opens from now, optionally named, and the log says AFK on. Only Back ends it. Routes nothing and tells no worker.",
+        input: afkInput, title: "AFK on", access: "user",
+        run: (tend, input: InferActionInput<typeof afkInput>) => acting(tend, (state, at) => {
+          const planned = input.id === undefined ? undefined : state.blocks.find((block) => block.id === input.id && block.purpose === "afk")
+          return withinDay(turnAfkOn(state, clock, at, input.name ?? (planned === undefined ? "" : titleOf(planned.name)), input.id))
+        }),
       },
       back: {
         description: "Back: the one way AFK turns off — the open window ends now and the log says back.",
@@ -482,13 +983,11 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: (tend) => step(tend, "undo"),
       },
       showLogDay: {
-        description: "Draw one planning day of the log — a day behind today, or today again. What the page shows, not an act on the day: nothing is written.",
+        description: "Return one planning day of the log to this viewer without moving another viewer's page or changing the shared Day draw.",
         input: logDayInput, title: "Show a day of the log", access: "user",
-        run: async (tend, input: InferActionInput<typeof logDayInput>) => {
+        run: async (_tend, input: InferActionInput<typeof logDayInput>) => {
           if (!isPlanningDay(input.day)) throw new Error(`A day of the log is a planning day, YYYY-MM-DD — got ${JSON.stringify(input.day)}.`)
-          logDay = input.day
-          await drawn(tend)
-          return {}
+          return { log: dayLogOf(await store.load(), clock, now(), input.day) }
         },
       },
       redo: {

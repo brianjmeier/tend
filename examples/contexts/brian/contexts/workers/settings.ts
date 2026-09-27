@@ -3,7 +3,7 @@ import { setting, settingsOf, type SettingsOf } from "tend";
 export const WORKERS_SETTINGS = {
 	machine: setting.machine({ title: "Where workers run" }),
 	login: setting.text({ title: "GitHub login", optional: true }),
-	repositories: setting.list({ title: "Repositories — owner/name, the first is the default", default: [] }),
+	repositories: setting.list({ title: "Repositories — owner/name; choose when several", default: [] }),
 	namingModel: setting.text({ title: "Model that names conversations", optional: true }),
 	agentShell: setting.text({ title: "Command entering the dev shell before pi (empty for none)", optional: true }),
 	program: setting.text({ title: "Program workers start on: pi, claude-code, codex, opencode", optional: true }),

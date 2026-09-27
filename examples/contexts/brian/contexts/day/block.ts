@@ -16,7 +16,7 @@ export type BlockName =
   | ({ kind: "ticket" } & Ticket)
   | { kind: "project"; id: string; name: string; source: string; tickets: Ticket[] }
 /** `repository` is the one attached by hand, by the name Workers manages it under; empty when none was. */
-export type Block = { id: string; name: BlockName; start: Instant; end: Instant; reason: string; repository: string }
+export type Block = { id: string; name: BlockName; start: Instant; end: Instant; reason: string; repository: string; purpose?: "afk"; goalId?: string }
 
 export type BlockChild = { id: string; title: string; state: LifeState; word: string; age: string }
 export type BlockWords = { title: string; chips: string[]; state: LifeState; headline: string; children: BlockChild[] }

@@ -299,7 +299,7 @@ describe("the Day scenes", () => {
     const context = state.snapshot?.contexts.find((entry) => entry.id === "day")
     expect(context?.view?.href).toBe("/fixture-views/brian-day.js")
     expect(getVisualClientOptions(name)?.fetchViewBundle).toBeDefined()
-    return context!.draw as { day: { nowLabel: string; label: string; hours: string[] }; norths: { scope: { name: string }; line: string; agreedLabel: string }[]; blocks: { id: string }[]; workers: { id: string; standing: string; needsYou: boolean; children: { needsYou: boolean }[] }[] }
+    return context!.draw as { day: { nowLabel: string; label: string; hours: string[] }; norths: { scope: { name: string }; line: string; agreedLabel: string }[]; blocks: { id: string }[]; workers: { id: string; standing: string; needsYou: boolean; children: { needsYou: boolean }[] }[]; doubled: { title: string; span: { start: number; end: number } | null } }
   }
 
   test("day is the morning at 10:12 in Buenos Aires: two blocks of Brian's, two blocks of workers and two beside the plan on a 09:00 – 17:00 rail", () => {
@@ -318,6 +318,8 @@ describe("the Day scenes", () => {
     const positioned = draw.workers.filter((row) => row.standing === "working")
     expect(positioned).toHaveLength(3)
     expect(positioned.reduce((sum, row) => sum + row.children.length, 0) + (draw.workers.length - positioned.length)).toBe(11)
+    const sessions = getVisualState("day-crowded").snapshot?.contexts.find((context) => context.id === "workers")?.sessions ?? []
+    expect(sessions.map((session) => session.id)).toContain("day-THE-4402")
   })
 
   test("day-noon and day-back are the same day later: the now-line at 12:00 and at 13:34", () => {
@@ -499,11 +501,18 @@ describe("the Day scenes", () => {
     expect(proposals("day")).toEqual([])
     expect(proposals("day-proposed")).toMatchObject([{ id: "p-loop", scope: { name: "Tend" }, facts: "proposed 10:40 · Close the loop", ticket: { title: "Answer what came back from the intake review", word: "suggested" }, press: { action: "agreeProposal", icon: "check" } }])
     expect(proposals("day-proposed")[0]!.menu.map((item) => item.label)).toEqual(["Edit", "File the ticket", "Dismiss"])
-    expect(proposals("day-proposed-filing")[0]).toMatchObject({ ticket: { word: "filing…" }, menu: [{ label: "Edit" }, { label: "File the ticket", reason: "The ticket is being filed." }, { label: "Dismiss" }] })
-    expect(proposals("day-proposed-agreed")).toEqual([])
+    expect(proposals("day-proposed-filing")[0]).toMatchObject({ ticket: { word: "filing…" }, menu: [{ label: "Edit" }, { label: "File the ticket", reason: "The ticket is being filed." }, { label: "Dismiss", reason: "The ticket is being filed; wait for Backlog's answer." }] })
+    expect(proposals("day-proposed-agreed")).toMatchObject([{ kind: "ticket", line: "Answer what came back from the intake review", press: { action: "fileProposalTicket", icon: "plus" } }])
     expect(dayOf("day-proposed-agreed").norths).toMatchObject([{ line: proposals("day-proposed")[0]!.line, agreedLabel: "agreed 10:45", revision: 2 }])
     expect(getVisualState("day-proposed-dark").settings?.appearance).toBe("dark")
     expect(getVisualClientOptions("day-proposed-agreed")?.fetchViewBundle).toBeDefined()
+  })
+
+  test("the AFK review frame shows fixed coffee hours beside a growing actual span", () => {
+    const planned = dayOf("day-afk-planned")
+    expect(planned.blocks[0]).toMatchObject({ title: "Coffee break", spanLabel: "14:00 – 14:20", press: { action: "back" } })
+    expect(planned.doubled).toMatchObject({ title: "Coffee break", span: { start: Date.parse("2026-09-21T17:00:00Z"), end: Date.parse("2026-09-21T17:35:00Z") } })
+    expect(getVisualClientOptions("day-afk-planned")?.fetchViewBundle).toBeDefined()
   })
 
   test("day-empty is the first run: no north, no block, no worker", () => {

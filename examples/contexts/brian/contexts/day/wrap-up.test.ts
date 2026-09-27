@@ -96,18 +96,23 @@ describe("Wrap up files what finished and moves what is left over to Later", () 
 })
 
 describe("Wrap up is keyed by the planning day", () => {
-  test("once it ran, it does not run again that day — an undo does not re-arm it", () => {
+  test("the timer runs once, while a later manual press can process new work without logging old completions twice", () => {
     const wrapped = wrapUp(day, clock, NO_ITEMS, FIVE).state
     expect(hasRunOn(wrapped, "wrap-up", "2026-09-21")).toBe(true)
-    expect(() => wrapUp(wrapped, clock, NO_ITEMS, at("18:00"))).toThrow("The day is already wrapped up: it ran at 17:00.")
+    expect(isWrapUpDue(wrapped, clock, "17:00", at("17:30"))).toBe(false)
+    const newBlock = block("b-new", "Evening follow-up", "18:00", "19:00")
+    const repeated = wrapUp({ ...wrapped, blocks: [...wrapped.blocks, newBlock] }, clock, NO_ITEMS, at("18:30")).state
+    expect(repeated.later.map((row) => row.id)).toContain("b-new")
+    expect(repeated.log.filter((line) => line.what === "done · Wire the day cut")).toHaveLength(1)
+    expect(repeated.log.filter((line) => line.what.startsWith("wrapped up ·"))).toHaveLength(2)
     const undone = steppedState(wrapped, stepOf(wrapped.undo, "undo"), at("17:05"))
-    expect(() => wrapUp(undone, clock, NO_ITEMS, at("18:00"))).toThrow("The day is already wrapped up: it ran at 17:00.")
+    expect(wrapUp(undone, clock, NO_ITEMS, at("18:00")).state.later.map((row) => row.id)).toEqual(["b-loop", "b-notes"])
   })
 
   test("a 21:00 Wrap up in Buenos Aires is tonight's, though UTC has turned; the next planning day runs again", () => {
     const late = wrapUp(day, clock, NO_ITEMS, at("21:00")).state
     expect(late.ran["wrap-up"]).toBe("2026-09-21")
-    expect(() => wrapUp(late, clock, NO_ITEMS, at("23:59"))).toThrow("already wrapped up")
+    expect(wrapUp(late, clock, NO_ITEMS, at("23:59")).state.log.filter((line) => line.what === "done · Wire the day cut")).toHaveLength(1)
     expect(wrapUp(late, clock, NO_ITEMS, at("17:00", "2026-09-22")).state.ran["wrap-up"]).toBe("2026-09-22")
   })
 })
@@ -116,7 +121,8 @@ describe("the evening run is due at the Wrap up time", () => {
   test("not before the time, and from the time on until it ran", () => {
     expect(isWrapUpDue(day, clock, "17:00", at("16:59"))).toBe(false)
     expect(isWrapUpDue(day, clock, "17:00", FIVE)).toBe(true)
-    expect(isWrapUpDue(day, clock, "17:00", at("23:00"))).toBe(true)
+    expect(isWrapUpDue(day, clock, "17:00", at("17:59"))).toBe(true)
+    expect(isWrapUpDue(day, clock, "17:00", at("18:01"))).toBe(false)
     expect(isWrapUpDue(wrapUp(day, clock, NO_ITEMS, FIVE).state, clock, "17:00", at("17:01"))).toBe(false)
   })
 
@@ -135,6 +141,14 @@ describe("Skip tonight", () => {
     expect(hasRunOn(skipped, SKIPPED_TONIGHT, "2026-09-21")).toBe(true)
     expect(skipped.log).toEqual([{ at: at("15:00"), what: "Wrap up skipped tonight", refers: { kind: "none", id: "" } }])
     expect(skipped.blocks).toBe(day.blocks)
+  })
+
+  test("Skip is one undo entry; undo re-arms tonight and redo skips it again", () => {
+    expect(skipped.undo.entries).toHaveLength(1)
+    const undone = steppedState(skipped, stepOf(skipped.undo, "undo"), at("15:01"))
+    expect(isWrapUpDue(undone, clock, "17:00", FIVE)).toBe(true)
+    const redone = steppedState(undone, stepOf(undone.undo, "redo"), at("15:02"))
+    expect(isWrapUpDue(redone, clock, "17:00", FIVE)).toBe(false)
   })
 
   test("skips one evening only: the next day's run is due again", () => {

@@ -51,6 +51,8 @@ import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
+import { dayFactsOf } from "./day-feed";
+import { dayWorkerFeedRoot, publishDayWorkerFeed } from "./lib/day-worker-feed";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
@@ -113,6 +115,7 @@ export const createWorkersContext = (
 	steward: StewardRule = () => false,
 ) => {
 	const id = profile.state.contextId("workers");
+	const dayFeedRoot = dayWorkerFeedRoot(process.env, profile.state.namespace("workers"));
 	const machine = profile.execution.machine();
 	const prsId = profile.state.contextId("prs");
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile, {
@@ -268,6 +271,7 @@ export const createWorkersContext = (
 	/** Every draw of the region carries the pairing facts and the monitors. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
 		standing = projection;
+		await publishDayWorkerFeed(dayFeedRoot, dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now()));
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
 	/** The page again from the projection this activation last drew; reconciled afresh only before the first tick. */
@@ -302,7 +306,9 @@ export const createWorkersContext = (
 				role: request.input.role,
 				goal: request.input.goal,
 				origin: { kind: "context", contextId: request.from.kind === "context" ? request.from.contextId : id, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
-				workspace: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
+				workspace: request.input.workspace.mode === "conversation"
+					? { mode: "conversation" }
+					: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
 				refs: request.input.refs,
 				requestId: request.id,
 			});

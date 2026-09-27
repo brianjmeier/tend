@@ -1,14 +1,16 @@
-// afk.ts — the AFK rail, which is the state: `off · on`. On is an open window; flipping the rail on opens one started by the press and logs `doubled`; Back is the one way off, ending the window and logging `back`. Neither is an entry in the edit history. A window's shape is the whole of C6's; slice 1 only ever writes `press`. Routes nothing and tells no one. Imports lib/decode, log, time; types from memory. No Tend import; nothing here reaches node.
+// afk.ts — the AFK rail, which is the state: `off · on`. On opens a named or unnamed actual window from now; a scheduled AFK block may link to it but never supplies its actual end. Back closes the window. Both are undoable. Routing is not connected here. Imports lib/decode, log, time and undo; types from memory. No Tend import; nothing here reaches node.
 
 import { boundedLine, isRecord, isTimestamp } from "./lib/decode"
+import { isOccurrenceKey } from "./calendar/occurrence"
 import { lineOf } from "./log"
 import type { State } from "./memory"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
+import { acted } from "./undo"
 
 const STARTED_BY = ["press", "meeting, unrefused"] as const
 export type StartedBy = (typeof STARTED_BY)[number]
 /** One stretch of AFK: from the instant it turned on, to the instant Back ended it, what started it, and — once a meeting can — the occurrence and whether the calendar was stale. */
-export type AfkWindow = { from: Instant; to?: Instant; startedBy: StartedBy; occurrence?: string; calendarStale?: boolean }
+export type AfkWindow = { from: Instant; to?: Instant; startedBy: StartedBy; name?: string; blockId?: string; occurrence?: string; calendarStale?: boolean }
 
 const STORE = "day.json"
 const OCCURRENCE_AT_MOST = 200
@@ -23,32 +25,57 @@ export const isAfkOn = (windows: readonly AfkWindow[]): boolean => openWindowOf(
 /** The instant the open window started. */
 export const doubledFrom = (windows: readonly AfkWindow[]): Instant => openWindowOf(windows).from
 
-export const turnAfkOn = (state: State, clock: PlanningClock, at: Instant): State => {
-  if (isAfkOn(state.afk)) throw new Error(`AFK is already on: doubled from ${clock.timeOf(doubledFrom(state.afk))}. Only Back ends it.`)
-  return { ...state, afk: [...state.afk, { from: at, startedBy: "press" }], log: [...state.log, lineOf(at, "doubled")] }
+export const afkNameOf = (windows: readonly AfkWindow[]): string => openWindowOf(windows).name ?? ""
+export const afkBlockOf = (windows: readonly AfkWindow[]): string => openWindowOf(windows).blockId ?? ""
+
+export const turnAfkOn = (state: State, clock: PlanningClock, at: Instant, name = "", blockId = ""): State => {
+  if (isAfkOn(state.afk)) throw new Error(`AFK is already on since ${clock.timeOf(doubledFrom(state.afk))}. Only Back ends it.`)
+  if (blockId !== "" && !state.blocks.some((block) => block.id === blockId && block.purpose === "afk")) throw new Error(`There is no planned AFK block ${blockId} in the day.`)
+  const titled = name.trim()
+  if (titled !== "" && !boundedLine(titled, OCCURRENCE_AT_MOST)) throw new Error("An AFK name is one line of at most 200 characters.")
+  const opened: AfkWindow = { from: at, startedBy: "press", ...(titled === "" ? {} : { name: titled }), ...(blockId === "" ? {} : { blockId }) }
+  const next = { ...state, afk: [...state.afk, opened], log: [...state.log, lineOf(at, "AFK on")] }
+  return acted(state, next, { what: "turned AFK on", before: [], after: [], afk: { before: [], after: [opened] } }, at)
+}
+
+/** A meeting starts an actual AFK window; its calendar end never closes it. */
+export const turnAfkOnFromMeeting = (state: State, clock: PlanningClock, at: Instant, occurrence: string, title: string, calendarStale: boolean): State => {
+  if (isAfkOn(state.afk)) throw new Error(`AFK is already on since ${clock.timeOf(doubledFrom(state.afk))}. Only Back ends it.`)
+  if (!isOccurrenceKey(occurrence)) throw new Error("A meeting AFK window needs its occurrence key.")
+  const name = title.replace(/\s+/g, " ").trim().slice(0, OCCURRENCE_AT_MOST)
+  const opened: AfkWindow = { from: at, startedBy: "meeting, unrefused", occurrence, calendarStale, ...(name === "" ? {} : { name }) }
+  const next = { ...state, afk: [...state.afk, opened], log: [...state.log, lineOf(at, `AFK on · ${name || "meeting"}`)] }
+  return acted(state, next, { what: "turned AFK on for a meeting", before: [], after: [], afk: { before: [], after: [opened] } }, at)
 }
 
 export const back = (state: State, at: Instant): State => {
   if (!isAfkOn(state.afk)) throw new Error("AFK is off: there is nothing to come back from.")
-  return { ...state, afk: state.afk.map((window) => (isOpen(window) ? { ...window, to: at } : window)), log: [...state.log, lineOf(at, "back")] }
+  const opened = openWindowOf(state.afk)
+  const closed: AfkWindow = { ...opened, to: at }
+  const next = { ...state, afk: state.afk.map((window) => window === opened ? closed : window), log: [...state.log, lineOf(at, "back")] }
+  return acted(state, next, { what: "came back", before: [], after: [], afk: { before: [opened], after: [closed] } }, at)
 }
 
 export const encodeWindow = (window: AfkWindow) => ({
   from: writtenOf(window.from),
   ...(window.to === undefined ? {} : { to: writtenOf(window.to) }),
   startedBy: window.startedBy,
+  ...(window.name === undefined ? {} : { name: window.name }),
+  ...(window.blockId === undefined ? {} : { blockId: window.blockId }),
   ...(window.occurrence === undefined ? {} : { occurrence: window.occurrence }),
   ...(window.calendarStale === undefined ? {} : { calendarStale: window.calendarStale }),
 })
 
 const isEndAbsentOrAfter = (value: Record<string, unknown>): boolean => value.to === undefined || (isTimestamp(value.to) && Date.parse(value.to) >= Date.parse(value.from as string))
 
-const isWindow = (value: unknown): value is { from: string; to?: string; startedBy: StartedBy; occurrence?: string; calendarStale?: boolean } =>
+const isWindow = (value: unknown): value is { from: string; to?: string; startedBy: StartedBy; name?: string; blockId?: string; occurrence?: string; calendarStale?: boolean } =>
   isRecord(value) &&
   isTimestamp(value.from) &&
   isEndAbsentOrAfter(value) &&
   STARTED_BY.includes(value.startedBy as StartedBy) &&
-  (value.occurrence === undefined || boundedLine(value.occurrence, OCCURRENCE_AT_MOST)) &&
+  (value.name === undefined || boundedLine(value.name, OCCURRENCE_AT_MOST)) &&
+  (value.blockId === undefined || boundedLine(value.blockId, OCCURRENCE_AT_MOST)) &&
+  (value.occurrence === undefined || isOccurrenceKey(value.occurrence)) &&
   (value.calendarStale === undefined || typeof value.calendarStale === "boolean")
 
 export const decodeWindow = (value: unknown): AfkWindow => {
@@ -57,6 +84,8 @@ export const decodeWindow = (value: unknown): AfkWindow => {
     from: Date.parse(value.from),
     ...(value.to === undefined ? {} : { to: Date.parse(value.to) }),
     startedBy: value.startedBy,
+    ...(value.name === undefined ? {} : { name: value.name }),
+    ...(value.blockId === undefined ? {} : { blockId: value.blockId }),
     ...(value.occurrence === undefined ? {} : { occurrence: value.occurrence }),
     ...(value.calendarStale === undefined ? {} : { calendarStale: value.calendarStale }),
   }

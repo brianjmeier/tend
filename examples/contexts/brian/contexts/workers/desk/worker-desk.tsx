@@ -233,7 +233,7 @@ const said = (text: string, amber = false): FilesStatus => ({ text, amber })
 const openedFromCue = (path: string): FilesStatus => said(`Opened ${baseName(path)} from the cue.`)
 
 /** What a session without a `files` entry is told: no Files, and why. */
-export const NO_FILES = "No workspace to pair on: this Worker has none yet, or works in a checkout Tend never provisioned."
+export const NO_FILES = "This Worker has no Files to pair on."
 
 export function WorkerDesk(props: WorkerDeskProps) {
   /* The key is `session:<id>` (DK-09); a tab saved before that spelling

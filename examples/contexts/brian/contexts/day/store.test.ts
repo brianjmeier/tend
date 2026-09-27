@@ -42,3 +42,11 @@ test("a store that will not read refuses with the file's name and the reason", a
   await writeFile(path, JSON.stringify({ blocks: [{ id: "b1", title: "x", start: "10:00", end: "11:00" }], log: [], ran: {} }))
   await expect(createDayStore(path).load()).rejects.toThrow("day.json could not be read: A block in day.json is not one")
 })
+
+test("a failed durable save leaves the in-memory day at its last committed state", async () => {
+  const store = createDayStore(path)
+  expect(await store.load()).toBe(EMPTY_STATE)
+  await mkdir(path, { recursive: true })
+  await expect(store.save(withBlock)).rejects.toThrow()
+  expect(await store.load()).toBe(EMPTY_STATE)
+})

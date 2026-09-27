@@ -1,15 +1,18 @@
-// log.ts — the record: every line Day's own store writes, each an instant, what happened, and what it refers to (a block — the same id travels between the day and Later — or a north, or nothing), the line an act on a block appends, and the log as the page reads it one planning day at a time: that day's lines oldest first, today's count, and the nearest days either side that hold lines. Imports lib/decode and time. No Tend import; nothing here reaches node.
+// Day's durable Log lines and one planning-day page at a time. A line carries
+// its instant, words and an optional reference to what it recorded.
 
 import { isRecord, isString, isTimestamp } from "./lib/decode"
 import { writtenOf, type Instant, type PlanningClock, type PlanningDay } from "./time"
 
-const REFERS_KINDS = ["none", "block", "north"] as const
+const REFERS_KINDS = ["none", "block", "north", "goal", "report"] as const
 export type Refers = { kind: (typeof REFERS_KINDS)[number]; id: string }
 export type LogLine = { at: Instant; what: string; refers: Refers }
 
 export const NO_REFERENCE: Refers = { kind: "none", id: "" }
 
 export const refersTo = (id: string): Refers => ({ kind: "block", id })
+export const refersToGoal = (id: string): Refers => ({ kind: "goal", id })
+export const refersToReport = (id: string): Refers => ({ kind: "report", id })
 
 export const northKeyOf = (scope: { kind: string; id: string }): string => `${scope.kind}:${scope.id}`
 
@@ -27,7 +30,7 @@ const isRefers = (value: unknown): value is Refers => isRecord(value) && REFERS_
 
 const refersOf = (value: unknown): Refers => {
   if (value === undefined) return NO_REFERENCE
-  if (!isRefers(value)) throw new Error(`A log line in ${STORE} refers to something that is not a block or a north.`)
+  if (!isRefers(value)) throw new Error(`A log line in ${STORE} has an unknown reference.`)
   return { kind: value.kind, id: value.id }
 }
 

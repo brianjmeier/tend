@@ -15,8 +15,8 @@ export const createDayStore = (path: string): DayStore => {
     return state
   }
   const save = async (next: State): Promise<State> => {
-    state = next
     await saveDurableFile(path, encodeState(next))
+    state = next
     return next
   }
   return { load, save }

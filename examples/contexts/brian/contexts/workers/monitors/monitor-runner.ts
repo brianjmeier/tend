@@ -49,7 +49,7 @@ export const pausedMail = (record: Pick<MonitorRecord, "name">, reason: string):
 /** Where a Worker's commands run by default: its managed clone or shared
  *  checkout; nowhere in particular for a foreign or unprovisioned one. */
 export const workspaceCwdOf = (entry: Pick<RosterEntry, "workspace"> | undefined): string | undefined =>
-	entry?.workspace === undefined || entry.workspace.mode === "foreign" ? undefined : entry.workspace.cwd;
+	entry?.workspace === undefined || !("cwd" in entry.workspace) ? undefined : entry.workspace.cwd;
 
 /** Disabled and paused stand before what the last run said; a monitor that
  *  has not run yet is pending. */

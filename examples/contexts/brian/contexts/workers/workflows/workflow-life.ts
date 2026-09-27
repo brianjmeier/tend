@@ -6,7 +6,8 @@
  * reached a node and their lines, and what a session sees on arrival.
  */
 
-import { ageOf, type LifeState } from "tend/kit"
+import type { LifeState } from "tend/kit"
+import { ageOf } from "../lib/text"
 
 import { handoffSection, isFailure, isRunning, nodeState, shortModel, type NodeState } from "./workflow-plan"
 import type { Handoff, PassedEntry, WorkflowEdge, WorkflowNode, WorkflowRecord } from "./workflow-record"

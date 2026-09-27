@@ -52,6 +52,6 @@ describe("what a line refers to", () => {
   })
 
   test("a reference that is not one is refused", () => {
-    expect(() => decodeLogLine({ at: "2026-09-21T13:34:00.000Z", what: "north agreed", refers: { kind: "ticket", id: "x" } })).toThrow("A log line in day.json refers to something that is not a block or a north.")
+    expect(() => decodeLogLine({ at: "2026-09-21T13:34:00.000Z", what: "north agreed", refers: { kind: "ticket", id: "x" } })).toThrow("A log line in day.json has an unknown reference.")
   })
 })

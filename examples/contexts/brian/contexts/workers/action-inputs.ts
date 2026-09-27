@@ -97,14 +97,14 @@ export const delegateInput = (profile: WorkflowProfile) =>
 			type: "object",
 			optional: true,
 			description:
-				"Workspace choice. Both roles default to a private isolated shallow clone of this profile's default repository.",
+				"Workspace choice. With no managed repository, an omitted choice opens a conversation with no checkout. With one repository it defaults to an isolated shallow clone; with several, name one explicitly or choose conversation.",
 			properties: {
-				mode: { type: "string", enum: ["shared", "isolated"] },
+				mode: { type: "string", enum: ["conversation", "shared", "isolated"] },
 				repository: {
 					type: "string",
 					...(profile.repositories.allowed.length === 0 ? {} : { enum: [...profile.repositories.allowed] }),
 					optional: true,
-					description: "Repository to work in. Defaults to this profile's configured repository.",
+					description: "Repository to work in. May be omitted only when exactly one is managed.",
 				},
 				branch: {
 					type: "string",
@@ -262,11 +262,17 @@ export type DelegateInput = InferActionInput<ReturnType<typeof delegateInput>>;
 
 export const workspaceChoice = (
 	workspace: DelegateInput["workspace"],
-): WorkspaceChoice | undefined =>
-	workspace === undefined
-		? undefined
-		: {
+): WorkspaceChoice | undefined => {
+	if (workspace === undefined) return undefined;
+	if (workspace.mode === "conversation") {
+		if (workspace.repository !== undefined || workspace.branch !== undefined) {
+			throw new Error("A conversation-only Worker cannot name a repository or branch.");
+		}
+		return { mode: "conversation" };
+	}
+	return {
 				mode: workspace.mode,
 				...opt("repository", workspace.repository),
 				...opt("branch", workspace.branch),
-			};
+	};
+};

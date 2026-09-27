@@ -926,6 +926,27 @@ mod tests {
     }
 
     #[test]
+    fn existing_settings_are_never_looked_up_under_the_default_contexts_root() {
+        use crate::desktop::settings::{SettingsStore, TendSettings};
+        let (root, initial, settings, default_contexts) = fixture("custom-contexts");
+        let chosen = root.join("preview/contexts");
+        fs::create_dir_all(settings.parent().unwrap()).expect("settings parent");
+        fs::write(&settings, serde_json::to_vec(&serde_json::json!({
+            "contextsDirectory": chosen,
+        })).unwrap()).expect("preview settings");
+        let defaults = TendSettings {
+            contexts_directory: default_contexts.to_string_lossy().into_owned(),
+            ..TendSettings::defaults(&root.join("home"))
+        };
+        let store = SettingsStore::new(settings, defaults).with_initial_sources(initial.clone());
+        assert_eq!(store.load_or_create().unwrap().contexts_directory, chosen.to_string_lossy());
+        let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&initial.receipt_path).unwrap()).unwrap();
+        assert_eq!(receipt["contextsRoot"], chosen.to_string_lossy().as_ref());
+        assert!(!default_contexts.exists());
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
     fn settings_initialization_serializes_the_one_delivery() {
         use crate::desktop::settings::{SettingsStore, TendSettings};
         let (root, initial, settings, contexts) = fixture("serialized");

@@ -412,6 +412,18 @@ export function Row({
   /* The ⋯ at rest (R8) is the desktop's: read in JS the same way, so under
      the tablet width the glyph is back in the hover cluster, not gone. */
   const visibleActions = actionLayout === "visible"
+  const phoneLead = phone && lead !== undefined && lead !== null
+  const phoneColumns = phoneLead
+    ? grip === undefined
+      ? dotlessChild ? "grid-cols-[minmax(0,1fr)_auto_44px]" : "grid-cols-[14px_minmax(0,1fr)_auto_44px]"
+      : dotlessChild ? "grid-cols-[12px_minmax(0,1fr)_auto_44px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_44px]"
+    : grip === undefined
+      ? dotlessChild
+        ? visibleActions ? "grid-cols-[minmax(0,1fr)_auto_28px]" : "grid-cols-[minmax(0,1fr)_auto_14px]"
+        : visibleActions ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[14px_minmax(0,1fr)_auto_14px]"
+      : dotlessChild
+        ? visibleActions ? "grid-cols-[12px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_minmax(0,1fr)_auto_14px]"
+        : visibleActions ? "grid-cols-[12px_14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]"
   const moreAtRest = visibleActions || atRest === "more" && screen === "desktop"
   const more = (
     <IconButton
@@ -552,13 +564,7 @@ export function Row({
           lifted === true && "z-[var(--z-drag)] bg-surface shadow-pop",
           visibleActions && "@container/row",
           phone
-            ? cx(subtitle === undefined && "h-11", "gap-x-2 rounded-none pr-3", grip === undefined
-              ? dotlessChild
-                ? visibleActions ? "grid-cols-[minmax(0,1fr)_auto_28px]" : "grid-cols-[minmax(0,1fr)_auto_14px]"
-                : visibleActions ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[14px_minmax(0,1fr)_auto_14px]"
-              : dotlessChild
-                ? visibleActions ? "grid-cols-[12px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_minmax(0,1fr)_auto_14px]"
-                : visibleActions ? "grid-cols-[12px_14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
+            ? cx(subtitle === undefined && "h-11", "gap-x-2 rounded-none pr-3", phoneColumns)
             : /* Three tracks on every row (visual review 2.1 / 2.3): dot ·
                  the line · age. The line is a flex run — name · word · fold
                  · chips, then the hover verbs at its right end — so the name
@@ -640,8 +646,8 @@ export function Row({
             {nameCell}
             {wordCell}
             {/* The chevron says 'opens' (M2); the verbs are the long press. */}
-            <span className="text-faint" onClick={keep}>
-              {visibleActions && onMore !== undefined ? more : <Icon name="chevron_r" size={14} />}
+            <span className={cx("text-faint", phoneLead && "flex h-11 w-11 items-center justify-center [&>button]:min-h-11 [&>button]:min-w-11")} onClick={keep}>
+              {phoneLead ? lead : visibleActions && onMore !== undefined ? more : <Icon name="chevron_r" size={14} />}
             </span>
           </>
         ) : (

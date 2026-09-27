@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeState, EMPTY_STATE, encodeState, hasRunOn, ranOn, type State } from "./memory"
+import { EMPTY_CALENDAR } from "./calendar/state"
+import { EMPTY_CALENDAR_OUTBOX, enqueueCalendarWrites } from "./calendar/outbox"
 import { planningClockOf } from "./time"
 
 const utc = (iso: string): number => Date.parse(iso)
@@ -11,6 +13,10 @@ const STATE: State = {
   later: [{ ...IDEA, at: utc("2026-09-23T13:18:00Z") }],
   log: [{ at: utc("2026-09-23T12:05:00Z"), what: "north agreed", refers: { kind: "north", id: "project:p-tend" } }],
   ran: { "wrap-up": "2026-09-22" },
+  calendar: EMPTY_CALENDAR,
+  calendarOutbox: EMPTY_CALENDAR_OUTBOX,
+  goals: [],
+  goalProposals: [],
   norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: utc("2026-09-23T12:05:00Z"), revision: 2, history: [{ line: "The first flow.", at: utc("2026-09-22T12:05:00Z") }, { line: "One working station flow, end to end.", at: utc("2026-09-23T12:05:00Z"), proposedBy: "s-notes" }] }],
   approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: utc("2026-09-23T12:05:00Z") }],
   undo: {
@@ -36,6 +42,10 @@ describe("nothing in the store is a wall-clock string", () => {
       later: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }],
       log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed", refers: { kind: "north", id: "project:p-tend" } }],
       ran: { "wrap-up": "2026-09-22" },
+      calendar: { selectedCalendarIds: [], occurrences: [], syncedAt: null, prompt: { consumed: [], refused: [] } },
+      calendarOutbox: { next: 1, writes: [], step: null },
+      goals: [],
+      goalProposals: [],
       norths: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedAt: "2026-09-23T12:05:00.000Z", revision: 2, history: [{ line: "The first flow.", at: "2026-09-22T12:05:00.000Z" }, { line: "One working station flow, end to end.", at: "2026-09-23T12:05:00.000Z", proposedBy: "s-notes" }] }],
       approvals: [{ scope: { kind: "project", id: "p-tend", name: "Tend" }, revision: 1, steer: [], approver: { kind: "user" }, intents: [], at: "2026-09-23T12:05:00.000Z" }],
       undo: {
@@ -53,6 +63,13 @@ describe("nothing in the store is a wall-clock string", () => {
       proposals: [{ id: "p-1", scope: { kind: "repo", id: "tend", name: "tend" }, line: "Notes into the intake flow.", proposedBy: "s-notes", block: "b1", at: "2026-09-23T13:40:00.000Z", ticket: { title: "Fold the notes", filing: "asked", note: "" } }],
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
+  })
+
+  test("queued Calendar writes survive restart and an older Day store starts with an empty outbox", () => {
+    const queued = enqueueCalendarWrites(EMPTY_CALENDAR_OUTBOX, [{ kind: "blockMoved", block: STATE.blocks[0]! }], utc("2026-09-23T12:10:00Z"))
+    expect(decodeState(encodeState({ ...STATE, calendarOutbox: queued })).calendarOutbox).toEqual(queued)
+    const { calendarOutbox: _older, ...legacy } = encodeState(STATE)
+    expect(decodeState(legacy).calendarOutbox).toEqual(EMPTY_CALENDAR_OUTBOX)
   })
 
   test("a block edge written as a wall-clock time is refused", () => {
@@ -98,6 +115,30 @@ describe("nothing in the store is a wall-clock string", () => {
 
   test("a store written before norths existed reads as a day with none", () => {
     expect(decodeState({ blocks: [], log: [], ran: {} })).toEqual(EMPTY_STATE)
+  })
+
+  test("a store written before calendar import existed reads an empty calendar without changing its older fields", () => {
+    const { calendar: _, ...older } = encodeState(STATE)
+    const read = decodeState(older)
+    expect(read.calendar).toEqual(EMPTY_CALENDAR)
+    expect(read.blocks).toEqual(STATE.blocks)
+    expect(read.norths).toEqual(STATE.norths)
+  })
+
+  test("Goal suggestions are durable and older Day files start with none", () => {
+    const proposed = {
+      id: "suggestion-one", status: "pending" as const,
+      source: { worker: "session-one", slot: "slot-7", requestId: "start-b1-b", block: "b1" },
+      intent: { kind: "new" as const, line: "Make Day useful" },
+      at: utc("2026-09-23T13:00:00Z"),
+      ticket: { title: "A Day ticket", filing: "suggested" as const, note: "", attempts: 0 },
+    }
+    const state = { ...STATE, goalProposals: [proposed] }
+    expect(decodeState(encodeState(state)).goalProposals).toEqual([proposed])
+    const { goalProposals: _, ...older } = encodeState(state)
+    expect(decodeState(older).goalProposals).toEqual([])
+    const written = encodeState(state)
+    expect(() => decodeState({ ...written, goalProposals: [written.goalProposals[0], written.goalProposals[0]] })).toThrow("two Goal suggestions")
   })
 
   test("a store written before the edit history existed reads with an empty one", () => {

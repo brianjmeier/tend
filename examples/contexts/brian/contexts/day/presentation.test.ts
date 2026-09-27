@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { crumbOf, dayDrawOf, headerMenuOf, LEGEND, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnWorker } from "./presentation"
+import { NO_CALENDAR_SCREEN } from "./calendar/screen"
 import { laneCountsOf, myLaneOf, workersLaneOf } from "./page"
 
 const utc = (iso: string): number => Date.parse(iso)
@@ -29,8 +30,12 @@ const decoder = worker("decoder", { title: "Speed up the board decoder", standin
 const draw: DayDrawLike = {
   day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"] },
   zone: "America/Argentina/Buenos_Aires",
+  calendar: NO_CALENDAR_SCREEN,
+  repositories: [],
+  goals: [],
   norths: [],
   proposals: [],
+  goalProposals: [],
   sources: [],
   names: [],
   later: [],

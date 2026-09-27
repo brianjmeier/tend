@@ -130,6 +130,9 @@ export const createWorkerLaunches = ({
 		slot: string,
 		choice: WorkspaceChoice,
 	): Promise<Provisioned> => {
+		if (choice.mode === "conversation") {
+			return { workspace: { mode: "conversation" }, created: false, namespace: ISOLATED_NAMESPACE, slot };
+		}
 		if (choice.mode === "attached") {
 			return {
 				workspace: {
@@ -188,11 +191,13 @@ export const createWorkerLaunches = ({
 				: boundedText(input.thinkingLevel, "worker thinking level", 80);
 		// Frontline Workers are durable isolated peers; background Workers are
 		// ephemeral isolated collaborators. Either caller may ask for shared.
-		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? { mode: "isolated" }, policy.catalog);
+		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? {
+			mode: policy.allowedRepositories.length === 0 ? "conversation" : "isolated",
+		}, policy.catalog);
 		// Resolve the default when accepting the goal. A profile change before
 		// provisioning must not move an already accepted goal to another repo.
 		const choice: WorkspaceChoice =
-			requestedWorkspace.mode === "attached"
+			requestedWorkspace.mode === "attached" || requestedWorkspace.mode === "conversation"
 				? requestedWorkspace
 				: {
 						...requestedWorkspace,
@@ -359,8 +364,7 @@ export const createWorkerLaunches = ({
 		if (entry?.sessionId !== undefined) return { sessionId: entry.sessionId, slot };
 		if (entry?.launchFailure !== undefined) throw new Error(entry.launchFailure.message);
 		if (entry?.launch === undefined) throw new Error(`Worker ${slot} is no longer accepted.`);
-		/* Provisioning only ever yields a managed checkout; a foreign workspace
-		   belongs to an adopted session, which was never launched here. */
+		/* A foreign workspace belongs to an adopted session, never a launch. */
 		if (provisioned.workspace.mode === "foreign") {
 			throw new Error(`Worker ${slot} has no managed checkout to launch in.`);
 		}
@@ -368,7 +372,7 @@ export const createWorkerLaunches = ({
 		const session = await tend.sessions.spawn({
 			displayName: boundedDisplayName(workerIdentity(slot), goalTitle(entry.goal)),
 			subtitle: entry.goal,
-			conversation: conversationOf(entry, launch, provisioned.workspace.cwd, modelRoute),
+			conversation: conversationOf(entry, launch, "cwd" in provisioned.workspace ? provisioned.workspace.cwd : undefined, modelRoute),
 			...(launch.link === undefined ? {} : { link: launch.link }),
 			...(launch.refs === undefined ? {} : { refs: launch.refs }),
 			...(parent === undefined ? {} : { parent }),
@@ -392,10 +396,10 @@ export const createWorkerLaunches = ({
 	const conversationOf = (
 		entry: RosterEntry,
 		launch: WorkerLaunch,
-		cwd: string,
+		cwd: string | undefined,
 		modelRoute: string | undefined,
 	): Parameters<WorkerTend["sessions"]["spawn"]>[0]["conversation"] => ({
-		cwd,
+		...(cwd === undefined ? {} : { cwd }),
 		...(launch.interactive === true
 			? {}
 			: {

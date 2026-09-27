@@ -40,3 +40,25 @@ test("a view opens an arbitrary mode, old disposal cannot close a newer opening,
   await act(async () => client.publish({ ...state, snapshot: { revision: 2, contexts: [], machinePins: [] } }))
   await waitFor(() => expect(view.queryByRole("combobox", { name: "Document tools" })).toBeNull())
 })
+
+test("Cmd K uses the focused page's registered command mode and returns to global after it leaves", async () => {
+  const context = { id: "day", title: "Day", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/day/command-center", fingerprint: "command-center" } }
+  const state: TendClientState = { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp/contexts" }, snapshot: { revision: 1, contexts: [context], machinePins: [] } }
+  const client = createFakeTendClient(state, { fetchViewBundle: async () => `
+    const React = globalThis[Symbol.for("tend.view.react")];
+    export default function View({stage}) {
+      React.useEffect(() => stage.registerCommandCenter(() => ({title: "Day commands", search: () => [{label: "Needs you", rows: [{id: "review", title: "Review Workers", onSelect: () => undefined}]}]})), [stage.registerCommandCenter]);
+      return React.createElement("div", null, "Day page");
+    }
+  ` })
+  window.localStorage.setItem("tend.board", JSON.stringify({ workspace: { active: "day", tree: { kind: "tile", tabs: ["day"], active: "day" } } }))
+  reloadBoardPreferences()
+  const view = render(<TendApp client={client} />)
+  await view.findByText("Day page")
+  fireEvent.keyDown(window, { key: "k", metaKey: true })
+  expect(view.getByRole("combobox", { name: "Day commands" })).toBeDefined()
+  fireEvent.keyDown(view.getByRole("combobox", { name: "Day commands" }), { key: "Escape" })
+  await act(async () => client.publish({ ...state, snapshot: { revision: 2, contexts: [], machinePins: [] } }))
+  fireEvent.keyDown(window, { key: "k", metaKey: true })
+  expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
+})

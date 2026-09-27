@@ -12,9 +12,12 @@ import { textName, type Block } from "./block"
 import { backBurner, bringBack, closedState, decodeClosing, decodeFocus, encodeClosing, encodeFocus, focusOf, PLANNED } from "./focus"
 import { decodeState, EMPTY_STATE, encodeState, type State } from "./memory"
 import type { WorkerStart } from "./start"
+import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
 
 const at = (time: string, date = "2026-09-21"): number => Date.parse(`${date}T${time}:00-03:00`)
+const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
+const rail = { start: at("09:00"), end: at("17:00") }
 
 const INTAKE: Block = { id: "b-intake", name: textName("Backlog intake", false), start: at("11:00"), end: at("13:00"), reason: "", repository: "tend" }
 const LOOP: Block = { id: "b-loop", name: textName("Close the loop", false), start: at("13:00"), end: at("15:00"), reason: "", repository: "tend" }
@@ -65,7 +68,7 @@ describe("Back-burner sets a running block beside the plan", () => {
 
 describe("Bring back returns it to the plan", () => {
   const burned = backBurner(day, "b-intake", at("10:12"))
-  const brought = bringBack(burned, "b-intake", at("10:40"))
+  const brought = bringBack(burned, "b-intake", clock, rail, at("10:40"))
 
   test("the stamp goes and the block is planned again, where it stood, logged", () => {
     expect(brought.focus).toEqual([])
@@ -81,7 +84,21 @@ describe("Bring back returns it to the plan", () => {
   })
 
   test("a block not on the back burner is refused with the reason", () => {
-    expect(() => bringBack(day, "b-intake", at("10:40"))).toThrow("Backlog intake is not on the back burner.")
+    expect(() => bringBack(day, "b-intake", clock, rail, at("10:40"))).toThrow("Backlog intake is not on the back burner.")
+  })
+
+  test("after its old hours pass it lands in the first free hour, and Undo restores its old span and back-burner stamp", () => {
+    const late = bringBack(burned, "b-intake", clock, rail, at("14:00"))
+    expect(late.blocks.find((block) => block.id === "b-intake")).toMatchObject({ start: at("15:00"), end: at("16:00") })
+    expect(late.log.at(-1)?.what).toBe("brought back · Backlog intake · 11:00 – 13:00 → 15:00 – 16:00")
+    const undone = undo(late, "14:01")
+    expect(undone.blocks.find((block) => block.id === "b-intake")).toEqual(INTAKE)
+    expect(undone.focus).toEqual(burned.focus)
+  })
+
+  test("with no free time left it remains on the back burner", () => {
+    expect(() => bringBack(burned, "b-intake", clock, rail, at("17:00"))).toThrow("Backlog intake stays on the back burner: no empty time remains today.")
+    expect(burned.focus).toHaveLength(1)
   })
 })
 
@@ -109,7 +126,7 @@ describe("the closure list: a back-burner block past one day", () => {
 
   test("brought back, or dropped from the day, it leaves the list", () => {
     const listed = closedState(burned, at("12:00", "2026-09-22"))
-    expect(bringBack(listed, "b-intake", at("12:05", "2026-09-22")).closure).toEqual([])
+    expect(bringBack(listed, "b-intake", clock, { start: at("09:00", "2026-09-22"), end: at("17:00", "2026-09-22") }, at("12:05", "2026-09-22")).closure).toEqual([])
     expect(closedState({ ...listed, blocks: [LOOP] }, at("12:05", "2026-09-22")).closure).toEqual([])
   })
 })

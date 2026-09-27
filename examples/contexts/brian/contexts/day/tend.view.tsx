@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime } from "tend/kit";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
+import type { MeetingBand, MeetingPromptDraw } from "./calendar/screen";
 import { openOutside } from "./lib/open-outside";
+import { dayCommandCenter } from "./command-center";
+import { ReportDraftView } from "./report-view";
+import type { ReportDraft } from "./report";
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedBy, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
-import { type BlockGroup, myLaneOf, workersLaneOf } from "./page";
+import { needingYouOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
-/* The PAGE: the norths under the title, the norths workers proposed under them — ✓ agrees one, its ⋯ holds Edit in place, filing the ticket it suggests and Dismiss — with + at their foot for a scope that has none, then two lanes over one hour rail. Brian's lane is a clock — each block a band positioned by its span; the workers' lane is a list — rows stacked in the comparator's order (`page.ts`), each wearing its own span, the work never placed on the clock gathered at the foot. The two share the now-line and nothing else. The header's slot holds the AFK rail — live: its on stop asks the daemon to turn AFK on, its off stop is Back — ↻ and Day's own ⋯ — Settings opens the station's settings sheet in place, the kit's, on the stage's hand; Wrap up now asks the daemon as the band's pill does; the rest wait on their stories, disabled saying what is missing (the shell's ⋯ takes only daemon actions, so Day's stands beside ↻); the legend closes the page. A lead press or a ⋯ item that waits on its story is drawn in its place, disabled with the reason as its tooltip. A ⋯ item that is a choice (Attach a repository) gives way, where its menu stood, to its options; the one chosen goes to the daemon with the row. A block is cut by hand in my lane: `+` drafts an hour at the first empty time from now, a drag across empty time drafts the span it crossed (`cutting.ts`), and the draft asks for nothing but a name — the published items that match list under it (`names.ts`), ↑↓ move, ↵ takes the one selected or, with none, his own words — before it goes to the daemon. A block is carried by hand: a drag on it moves it whole, a drag on an edge the rail shows moves that edge by the pointer's travel, each to the quarter hour; it stands where it would land while carried and, dropped somewhere new, goes to the daemon as two instants. Blocks over the same time stand as one band over them all, each a row inside it carrying its own two edges, the band's none (`page.ts`); one dragged or resized out leaves the group when the daemon draws it apart. A block too short for two lines stands on one. Across both lanes at the Wrap up time stands its band: the time, the headline the daemon wrote, a worded pill with the moon (⌘⇧W too), and ⋯ holding Skip tonight, Change the time — the settings sheet again — and the report its story owns. While AFK is on, a band stands above the lanes: since when and what it means, Back as its worded pill, and ⋯ holding what slice 4 fills, each waiting with its reason. Under the rail stands Later, a plate that folds: each row leads with Plan and keeps Park, Plan with a worker, Open the ticket (a link opened outside, asking the daemon nothing), filing an idea and Drop behind its ⋯. Beside it stands Log, the record, folded: its chevron opens it in place into one list `time · what` for the day it shows, the filters across its top (the daemon counts each; the choice is the page's own) and the days either side one press away; a line has no lead press, and its ⋯ opens what it refers to — the block or the row selected where it stands, Later opened onto it, the daemon asked nothing. A click on a block, a row or a line only selects it; P then parks it and L moves a block to Later. ⌘Z walks the edit history back and ⌘⇧Z forward — anywhere on the page but in a field, whose ⌘Z is its own — and after each act or step the corner names it with the press that walks back from it, gone by itself; the keys live in the legend. The daemon decides every word; this file is kit pieces over the draw. */
+/* Day renders one timed plan: personal blocks and blocks with Workers share the clock. Worker desks open beside Day, and the shared command center supplies attention and planning actions. The drawn words and lifecycle facts come from the trusted contexts; this view keeps only selection, menus, and gestures. */
 
-const LANES = "grid gap-x-3 grid-cols-2";
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
 
 type Pressed = { readonly id: string; readonly menu: readonly DrawnMenuItem[]; readonly at: { readonly x: number; readonly y: number } };
@@ -30,7 +33,7 @@ const NO_CARRY: Carry = { id: "", title: "", state: "resting", span: NO_SPAN, ed
 const DRAG_SLOP_PX = 4;
 /** Two lines of a row and the band's border: a block shorter than this stands on one line. */
 const TWO_LINES_PX = 48;
-const OUTSIDE_EMPTY_TIME = "[data-block], [data-group], [data-draft], [data-carry], button, input";
+const OUTSIDE_EMPTY_TIME = "[data-block], [data-group], [data-planned-worker], [data-meeting], [data-draft], [data-carry], button, input";
 const OUTSIDE_A_CARRY = "button, input, [role='menu']";
 const EDGE = "absolute inset-x-0 z-10 h-[6px] cursor-ns-resize";
 const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
@@ -203,6 +206,99 @@ function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; r
 
 const northKeyOf = (north: DrawnNorth): string => `${north.scope.kind}:${north.scope.id}`;
 
+/** A Goal edits by its own id; the optional repository is context, not identity. */
+function GoalLine({ goal, controls }: { readonly goal: DrawnGoal; readonly controls: Controls }) {
+	const [draft, setDraft] = useState<string | null>(null);
+	const key = controlKey("reviseGoal", goal.id);
+	const saveRevision = (text: string) => {
+		const line = text.trim();
+		setDraft(null);
+		if (line === "" || line === goal.line) return;
+		controls.run(key, "reviseGoal", { id: goal.id, line });
+	};
+	const isEditing = draft !== null;
+	const eyebrow = goal.repository === undefined ? "Goal" : `Goal · ${goal.repository}`;
+	return (
+		<div data-goal={goal.id} className="border-b border-line px-[10px] py-[6px]">
+			<div className="flex min-h-7 items-center gap-[10px]">
+				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{eyebrow}</span>
+				{isEditing ? (
+					<input
+						aria-label="Goal"
+						autoFocus
+						className={cx(FIELD, "flex-1 font-medium")}
+						value={draft}
+						onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
+						onKeyDownCapture={keysOf(() => saveRevision(draft), () => setDraft(null))}
+						onBlur={() => setDraft(null)}
+					/>
+				) : (
+					<span data-goal-line="" className="min-w-0 truncate text-row-title font-medium text-ink" title={goal.line}>{goal.line}</span>
+				)}
+				{isEditing ? null : <span data-agreed="" className="shrink-0 font-mono text-fact text-muted">{goal.agreedLabel}</span>}
+				<span className="ml-auto flex shrink-0 items-center">
+					<IconButton name="pencil" label="Edit Goal" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setDraft(goal.line)} />
+				</span>
+			</div>
+			<Refusal text={controls.state(key).failure} />
+		</div>
+	);
+}
+
+function AddGoal({ controls, repositories }: { readonly controls: Controls; readonly repositories: readonly string[] }) {
+	const [isAdding, setIsAdding] = useState(false);
+	const [line, setLine] = useState("");
+	const [repository, setRepository] = useState("");
+	const key = controlKey("createGoal", "new");
+	const cancelAdding = () => {
+		setIsAdding(false);
+		setLine("");
+		setRepository("");
+	};
+	const createGoal = () => {
+		const written = line.trim();
+		if (written === "") return;
+		cancelAdding();
+		controls.run(key, "createGoal", { line: written, ...(repository === "" ? {} : { repository }) });
+	};
+	const cancelWhenFocusLeaves = (event: ReactFocusEvent<HTMLDivElement>) => {
+		if (!event.currentTarget.contains(event.relatedTarget as Node | null)) cancelAdding();
+	};
+	return (
+		<>
+			{isAdding ? (
+				<div data-goal-draft="" className="flex min-h-9 items-center gap-2 px-[10px]" onBlur={cancelWhenFocusLeaves}>
+					<input
+						aria-label="New Goal"
+						autoFocus
+						placeholder="Name a Goal"
+						className={cx(FIELD, "flex-1 font-medium")}
+						value={line}
+						onInput={(event) => setLine((event.target as HTMLInputElement).value)}
+						onKeyDownCapture={keysOf(createGoal, cancelAdding)}
+					/>
+					{repositories.length > 0 ? (
+						<select
+							aria-label="Goal repository"
+							className="max-w-32 rounded-press border border-line bg-paper px-2 py-1 text-note text-muted"
+							value={repository}
+							onChange={(event) => setRepository(event.target.value)}
+						>
+							<option value="">No repository</option>
+							{repositories.map((name) => <option key={name} value={name}>{name}</option>)}
+						</select>
+					) : null}
+				</div>
+			) : (
+				<div className="flex h-7 items-center px-1">
+					<IconButton name="plus" label="Add Goal" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setIsAdding(true)} />
+				</div>
+			)}
+			<Refusal text={controls.state(key).failure} />
+		</>
+	);
+}
+
 /** A scope's north: the scope in the eyebrow, the line, when it was agreed, and ✎ — the one act, which turns the line into its own field in place. ↵ agrees, esc or leaving puts the line back. */
 function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly controls: Controls }) {
 	const [draft, setDraft] = useState<string | null>(null);
@@ -264,7 +360,7 @@ function ProposalLine({ proposal, controls }: { readonly proposal: DrawnProposal
 	return (
 		<div data-proposal={proposal.id} className="border-b border-line px-[10px] py-[6px]">
 			<div className="flex min-h-7 items-center gap-[10px]">
-				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{`Proposed · ${proposal.scope.name}`}</span>
+				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">{`${proposal.kind === "ticket" ? "Ticket suggestion" : "Proposed"} · ${proposal.scope.name}`}</span>
 				{isEditing ? (
 					<input
 						aria-label={`The proposed north for ${proposal.scope.name}`}
@@ -280,11 +376,11 @@ function ProposalLine({ proposal, controls }: { readonly proposal: DrawnProposal
 				)}
 				{isEditing ? null : <span data-proposal-facts="" className="shrink-0 font-mono text-fact text-muted">{proposal.facts}</span>}
 				<span className="ml-auto flex shrink-0 items-center">
-					<IconButton name={proposal.press.icon} label={proposal.press.label} size={13} box={24} busy={controls.state(key).busy === true} onClick={() => run(proposal.press.action)} />
+					<IconButton name={proposal.press.icon} label={proposal.press.label} size={13} box={24} busy={controls.state(key).busy === true} disabled={proposal.press.reason !== undefined} reason={proposal.press.reason} onClick={() => run(proposal.press.action)} />
 					<IconButton name="dots" label="More" size={13} box={24} tone="faint" active={moreAt !== null} onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
 				</span>
 			</div>
-			{proposal.ticket.title === "" ? null : (
+			{proposal.ticket.title === "" || proposal.kind === "ticket" ? null : (
 				<div data-proposal-ticket="" className="flex min-h-6 items-center whitespace-pre text-note">
 					<span className="shrink-0 text-muted">{"Ticket · "}</span>
 					<span className="min-w-0 truncate text-ink">{proposal.ticket.title}</span>
@@ -292,9 +388,128 @@ function ProposalLine({ proposal, controls }: { readonly proposal: DrawnProposal
 				</div>
 			)}
 			{actions.map((action) => <Refusal key={action} text={controls.state(controlKey(action, proposal.id)).failure} />)}
-			<ContextMenu items={menu} at={moreAt} label={`More on the proposed north for ${proposal.scope.name}`} onClose={() => setMoreAt(null)} />
+			<ContextMenu items={menu} at={moreAt} label={`More on the ${proposal.kind === "ticket" ? "ticket suggestion" : "proposed north"} for ${proposal.scope.name}`} onClose={() => setMoreAt(null)} />
 		</div>
 	);
+}
+
+const GOAL_TARGET_NEW = "new";
+const GOAL_TARGET_EXISTING = (id: string): string => `goal:${id}`;
+
+function GoalTicketLine({ ticket }: { readonly ticket: DrawnGoalProposal["ticket"] }) {
+	if (ticket === null) return null;
+	return (
+		<div data-goal-proposal-ticket="" className="mt-1 flex min-h-6 items-center gap-1 whitespace-pre text-note">
+			<span className="shrink-0 text-muted">Ticket ·</span>
+			<span className="min-w-0 truncate text-ink">{ticket.title}</span>
+			<span className={cx("shrink-0", TONE_TEXT[ticket.tone])}>{`· ${ticket.word}`}</span>
+		</div>
+	);
+}
+
+type PendingGoalSuggestion = Extract<DrawnGoalProposal, { status: "pending" }>;
+type ApprovedGoalSuggestion = Extract<DrawnGoalProposal, { status: "approved" }>;
+
+const approvalPayload = (proposal: PendingGoalSuggestion, goal: DrawnGoal | undefined, line: string, attachToBlock: boolean, repository: string) => ({
+	id: proposal.id,
+	targetKind: goal === undefined ? "new" : "existing",
+	...(goal === undefined ? {} : { goalId: goal.id, expectedRevision: goal.revision }),
+	attachToBlock,
+	line: line.trim(),
+	...(goal === undefined && repository !== "" ? { repository } : {}),
+});
+
+function PendingGoalProposalLine({ proposal, goals, repositories, controls }: { readonly proposal: PendingGoalSuggestion; readonly goals: readonly DrawnGoal[]; readonly repositories: readonly string[]; readonly controls: Controls }) {
+	const [line, setLine] = useState(proposal.line);
+	const [attachToBlock, setAttachToBlock] = useState("");
+	const [repository, setRepository] = useState(proposal.target.kind === "new" ? proposal.target.repository ?? "" : "");
+	const [targetChoice, setTargetChoice] = useState(proposal.target.kind === "existing" ? GOAL_TARGET_EXISTING(proposal.target.goalId) : GOAL_TARGET_NEW);
+	const approveKey = controlKey("approveGoalProposal", proposal.id);
+	const dismissKey = controlKey("dismissGoalProposal", proposal.id);
+	const selectedGoal = targetChoice.startsWith("goal:") ? goals.find((goal) => GOAL_TARGET_EXISTING(goal.id) === targetChoice) : undefined;
+	const isNewGoal = targetChoice === GOAL_TARGET_NEW;
+	const isReady = line.trim() !== "" && attachToBlock !== "" && (isNewGoal || selectedGoal !== undefined);
+	const approve = () => {
+		if (!isReady) return;
+		controls.run(approveKey, "approveGoalProposal", approvalPayload(proposal, selectedGoal, line, attachToBlock === "yes", repository));
+	};
+	const chooseTarget = (choice: string) => {
+		setTargetChoice(choice);
+		if (choice === GOAL_TARGET_NEW) {
+			if (selectedGoal !== undefined && line === selectedGoal.line) setLine(proposal.line);
+			return;
+		}
+		const chosen = goals.find((goal) => GOAL_TARGET_EXISTING(goal.id) === choice);
+		if (chosen !== undefined && line === proposal.line) setLine(chosen.line);
+	};
+	const dismiss = () => controls.run(dismissKey, "dismissGoalProposal", { id: proposal.id });
+	return (
+		<div data-goal-proposal={proposal.id} className="border-b border-line px-[10px] py-2">
+			<div className="flex min-h-7 flex-wrap items-center gap-2">
+				<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">Worker Goal suggestion</span>
+				<input aria-label={`Proposed Goal ${proposal.id}`} className={cx(FIELD, "min-w-40 flex-1 font-medium")} value={line} onInput={(event) => setLine((event.target as HTMLInputElement).value)} />
+				<span data-goal-proposal-source="" className="w-full text-note text-muted">From {proposal.sourceBlock}</span>
+			</div>
+			<GoalTicketLine ticket={proposal.ticket} />
+			<div className="mt-2 flex flex-wrap items-center gap-2">
+				<label className="flex min-w-40 flex-1 flex-col gap-1 text-note text-muted">
+					<span>Goal target</span>
+					<select aria-label={`Goal target for ${proposal.id}`} className="min-h-9 rounded-press border border-line bg-paper px-2 text-ink" value={targetChoice} onChange={(event) => chooseTarget(event.target.value)}>
+						<option value={GOAL_TARGET_NEW}>New Goal</option>
+						{goals.map((goal) => <option key={goal.id} value={GOAL_TARGET_EXISTING(goal.id)}>{`Existing · ${goal.line}`}</option>)}
+					</select>
+				</label>
+				{isNewGoal && repositories.length > 0 ? (
+					<label className="flex min-w-36 flex-1 flex-col gap-1 text-note text-muted">
+						<span>Repository</span>
+						<select aria-label={`Goal repository for ${proposal.id}`} className="min-h-9 rounded-press border border-line bg-paper px-2 text-ink" value={repository} onChange={(event) => setRepository(event.target.value)}>
+							<option value="">No repository</option>
+							{repositories.map((name) => <option key={name} value={name}>{name}</option>)}
+						</select>
+					</label>
+				) : null}
+				<label className="flex min-w-44 flex-1 flex-col gap-1 text-note text-muted">
+					<span>Source block · {proposal.sourceBlock}</span>
+					<select aria-label={`Attach source block for ${proposal.id}`} className="min-h-9 rounded-press border border-line bg-paper px-2 text-ink" value={attachToBlock} onChange={(event) => setAttachToBlock(event.target.value)}>
+						<option value="">Choose attachment</option>
+						<option value="yes">Attach this block to the Goal</option>
+						<option value="no">Leave this block unchanged</option>
+					</select>
+				</label>
+				<Press kind="quiet" size="sm" icon="check" disabled={!isReady} title={!isReady ? "Choose a Goal target and whether to attach the source block." : undefined} busy={controls.state(approveKey).busy === true} onClick={approve}>Approve Goal</Press>
+				<Press kind="quiet" size="sm" disabled={controls.state(dismissKey).busy === true} onClick={dismiss}>Dismiss</Press>
+			</div>
+			<Refusal text={controls.state(approveKey).failure} />
+			<Refusal text={controls.state(dismissKey).failure} />
+		</div>
+	);
+}
+
+function ApprovedGoalProposalLine({ proposal, controls }: { readonly proposal: ApprovedGoalSuggestion; readonly controls: Controls }) {
+	const fileKey = controlKey("fileGoalTicket", proposal.id);
+	const dismissKey = controlKey("dismissGoalProposal", proposal.id);
+	const filing = proposal.ticket.word === "filing…";
+	return <div data-goal-proposal={proposal.id} className="border-b border-line px-[10px] py-2">
+		<div className="flex min-h-7 flex-wrap items-center gap-2">
+			<span data-eyebrow="" className="shrink-0 text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">Goal approved</span>
+			<span data-goal-proposal-line="" className="min-w-0 flex-1 truncate text-row-title font-medium text-ink" title={proposal.line}>{proposal.line}</span>
+			<span data-goal-proposal-source="" className="w-full text-note text-muted">From {proposal.sourceBlock}</span>
+		</div>
+		<div className="mt-2 flex flex-wrap items-center gap-2 text-note">
+			<span className="text-muted">{proposal.attachedToBlock ? "Source block attached" : "Source block unchanged"}</span>
+			<GoalTicketLine ticket={proposal.ticket} />
+			<Press kind="quiet" size="sm" icon="plus" disabled={filing} title={filing ? "The ticket is being filed." : undefined} busy={controls.state(fileKey).busy === true} onClick={() => controls.run(fileKey, "fileGoalTicket", { id: proposal.id })}>Create ticket</Press>
+			<Press kind="quiet" size="sm" disabled={filing} title={filing ? "Wait for Backlog's answer before dismissing." : undefined} busy={controls.state(dismissKey).busy === true} onClick={() => controls.run(dismissKey, "dismissGoalProposal", { id: proposal.id })}>Dismiss</Press>
+		</div>
+		<Refusal text={controls.state(fileKey).failure} />
+		<Refusal text={controls.state(dismissKey).failure} />
+	</div>;
+}
+
+function GoalProposalLine({ proposal, goals, repositories, controls }: { readonly proposal: DrawnGoalProposal; readonly goals: readonly DrawnGoal[]; readonly repositories: readonly string[]; readonly controls: Controls }) {
+	return proposal.status === "pending"
+		? <PendingGoalProposalLine proposal={proposal} goals={goals} repositories={repositories} controls={controls} />
+		: <ApprovedGoalProposalLine proposal={proposal} controls={controls} />;
 }
 
 /** The north being written; `isPicked` once its name and id were taken from a published project. */
@@ -386,7 +601,7 @@ const leadOf = (id: string, press: DrawnPress | null, controls: Controls): React
 	if (press === null) return undefined;
 	const key = controlKey(press.action, id);
 	const waiting = press.reason === undefined ? {} : { disabled: true, reason: press.reason };
-	return <IconButton name={press.icon} label={press.label} size={13} box={24} busy={controls.state(key).busy === true} {...waiting} onClick={() => controls.run(key, press.action, { id })} />;
+	return <IconButton name={press.icon} label={press.label} size={13} box={24} busy={controls.state(key).busy === true} {...waiting} onClick={() => controls.run(key, press.action, press.action === "back" ? {} : { id })} />;
 };
 
 /** A ⋯ entry as the kit draws it: disabled with its reason while its story is not built. */
@@ -435,25 +650,30 @@ const isWritten = (word: string): boolean => word !== "";
 const oneLineOf = (props: RowProps, row: DrawnBlock): RowProps => ({ ...props, word: [row.word, row.headline].filter(isWritten).join(" · "), hand: undefined });
 
 /* A block's children stand under it as rows one level deep — always open, no fold: the design draws every ticket and every worker. */
-const rowOf = (row: DrawnBlock | DrawnWorker | DrawnLater, controls: Controls, more: More): RowProps => ({
+const rowOf = (row: DrawnBlock | DrawnWorker | DrawnLater, controls: Controls, more: More, owner = ""): RowProps => ({
 	name: row.title,
 	state: row.state,
 	word: row.word,
 	age: row.age,
-	chips: [...row.chips],
+	chips: [...(owner === "" ? [] : [owner]), ...row.chips],
 	hand: row.headline,
 	trailing: spanCell(row.spanLabel),
 	lead: leadOf(row.id, row.press, controls),
 	...(row.menu.length === 0 ? {} : { atRest: "more", onMore: more(row.id, row.menu) }),
 });
 
-function Block({ block, controls, more, depth = 0, isOneLine = false, isSelected = false }: { readonly block: DrawnBlock; readonly controls: Controls; readonly more: More; readonly depth?: number; readonly isOneLine?: boolean; readonly isSelected?: boolean }) {
-	const row = { ...rowOf(block, controls, more), selected: isSelected };
-	if (isOneLine) return <Row {...oneLineOf(row, block)} depth={depth} />;
+const workerCount = (rows: readonly DrawnWorker[]): number => rows.reduce((count, row) => count + (row.children.length === 0 ? 1 : workerCount(row.children)), 0);
+
+function Block({ block, workers = [], controls, more, openWorker, depth = 0, isOneLine = false, isSelected = false }: { readonly block: DrawnBlock; readonly workers?: readonly DrawnWorker[]; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly depth?: number; readonly isOneLine?: boolean; readonly isSelected?: boolean }) {
+	const phone = useScreen().kind === "phone";
+	const count = workerCount(workers);
+	const row = { ...rowOf(block, controls, more, count === 0 ? "Mine" : `Workers ${count}`), selected: isSelected };
+	if (isOneLine) return <Row {...(phone ? { ...row, hand: undefined } : oneLineOf(row, block))} depth={depth} />;
 	return (
 		<>
 			<Row {...row} depth={depth} />
 			{block.children.map((child) => <Row key={child.id} {...childOf(child)} depth={depth + 1} />)}
+			{workers.map((worker) => <Worker key={worker.id} worker={worker} controls={controls} more={more} openWorker={openWorker} depth={depth + 1} />)}
 		</>
 	);
 }
@@ -484,34 +704,84 @@ function Edge({ edge, span, rail }: { readonly edge: "start" | "end"; readonly s
 	return isOnRail(span[edge], rail) ? <div data-edge={edge} className={cx(EDGE, EDGE_SIDE[edge])} /> : null;
 }
 
-const isOneLineOf = (span: Span, rail: DayDrawLike["day"]["rail"]): boolean => railSpanOf(span, rail).height < TWO_LINES_PX;
+const isOneLineOf = (span: Span, rail: DayDrawLike["day"]["rail"], hourPx: number): boolean => railSpanOf(span, rail, hourPx).height < TWO_LINES_PX;
 
 /** A block alone on the rail, an edge to carry wherever the rail shows one; one too short for two lines stands on one, at its true height. */
-function BlockBand({ block, rail, isCarried, isSelected, controls, more, pickUp, select }: { readonly block: DrawnBlock; readonly rail: DayDrawLike["day"]["rail"]; readonly isCarried: boolean; readonly isSelected: boolean; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp; readonly select: Select }) {
-	const isOneLine = isOneLineOf(block.span, rail);
+function BlockBand({ block, workers, rail, hourPx, isCarried, isSelected, controls, more, openWorker, pickUp, select }: { readonly block: DrawnBlock; readonly workers: readonly DrawnWorker[]; readonly rail: DayDrawLike["day"]["rail"]; readonly hourPx: number; readonly isCarried: boolean; readonly isSelected: boolean; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select }) {
+	const isOneLine = workers.length === 0 && isOneLineOf(block.span, rail, hourPx);
 	return (
-		<TimeBand span={block.span} data-block={block.id} className={cx(isOneLine ? "flex items-center" : "min-h-fit", isCarried && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
+		<TimeBand span={block.span} data-block={block.id} data-planned-band="" data-span-hours={(block.span.end - block.span.start) / 3_600_000} data-owner={workers.length === 0 ? "mine" : "workers"} className={cx(isOneLine ? "flex items-center bg-paper-deep" : "min-h-fit", workers.length === 0 && "bg-paper-deep", isCarried && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
 			<Edge edge="start" span={block.span} rail={rail} />
-			<div className="min-w-0 flex-1">
-				<Block block={block} controls={controls} more={more} isOneLine={isOneLine} isSelected={isSelected} />
+			<div data-band-content="" className="min-w-0 flex-1">
+				<Block block={block} workers={workers} controls={controls} more={more} openWorker={openWorker} isOneLine={isOneLine} isSelected={isSelected} />
 			</div>
 			<Edge edge="end" span={block.span} rail={rail} />
 		</TimeBand>
 	);
 }
 
-/** Blocks over the same time: one band over them all, its head counting them, each block a row inside it with its own span, carried by its body or by its own edges wherever the rail shows them; the band's edges carry nothing. */
-function GroupBand({ group, label, rail, carried, selected, controls, more, pickUp, select }: { readonly group: BlockGroup; readonly label: string; readonly rail: DayDrawLike["day"]["rail"]; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly pickUp: PickUp; readonly select: Select }) {
+function WorkerBand({ worker, span, controls, more, openWorker }: { readonly worker: DrawnWorker; readonly span: Span; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void }) {
+	return <TimeBand span={span} data-planned-band="" data-span-hours={(span.end - span.start) / 3_600_000} data-planned-worker={worker.id} className="min-h-fit"><div data-band-content=""><Worker worker={worker} controls={controls} more={more} openWorker={openWorker} owner={`Workers ${workerCount([worker])}`} /></div></TimeBand>;
+}
+
+function MeetingRow({ meeting, controls, afkOn, depth = 0 }: { readonly meeting: MeetingBand; readonly controls: Controls; readonly afkOn: boolean; readonly depth?: number }) {
+	const canSkip = meeting.when === "upcoming" && !meeting.skipped;
+	const takeOver = meeting.when !== "past" && !afkOn && !meeting.skipped;
+	const word = meeting.skipped ? "skipped" : meeting.when === "happening" ? "meeting now" : meeting.when;
+	return <div data-meeting={meeting.key} className="relative">
+		<Row name={meeting.title} state={meeting.when === "happening" ? "working" : "resting"} word={word} age="" depth={depth} hand={meeting.calendarStale ? meeting.calendarAgeMinutes === null ? "Calendar not synced" : `Calendar ${meeting.calendarAgeMinutes}m old` : undefined} trailing={spanCell(meeting.spanLabel)} />
+		{takeOver || canSkip ? <div className="flex gap-2 pb-1 pl-3">
+			{takeOver ? <Press kind="quiet" size="sm" onClick={() => controls.run(controlKey("takeOverMeeting", meeting.key), "takeOverMeeting", { key: meeting.key })}>Take over</Press> : null}
+			{canSkip ? <Press kind="quiet" size="sm" onClick={() => controls.run(controlKey("skipMeeting", meeting.key), "skipMeeting", { key: meeting.key })}>Skip meeting</Press> : null}
+		</div> : null}
+		<Refusal text={controls.state(controlKey("skipMeeting", meeting.key)).failure} />
+	</div>;
+}
+
+function MeetingBand({ meeting, controls, afkOn }: { readonly meeting: MeetingBand; readonly controls: Controls; readonly afkOn: boolean }) {
+	return <TimeBand span={meeting.span} data-planned-band="" data-meeting={meeting.key} className="min-h-fit border-accent bg-accent-wash"><div data-band-content=""><MeetingRow meeting={meeting} controls={controls} afkOn={afkOn} /></div></TimeBand>;
+}
+
+function MeetingPrompt({ prompt, controls }: { readonly prompt: MeetingPromptDraw; readonly controls: Controls }) {
+	const [remaining, setRemaining] = useState(prompt.remainingSeconds);
+	useEffect(() => {
+		setRemaining(prompt.remainingSeconds);
+		if (prompt.mode !== "countdown") return;
+		const timer = setInterval(() => setRemaining((seconds) => Math.max(0, (seconds ?? 0) - 1)), 1_000);
+		return () => clearInterval(timer);
+	}, [prompt.key, prompt.mode, prompt.remainingSeconds]);
+	const words = prompt.mode === "manual" ? "Day was away when this meeting began. Start AFK?" : `AFK starts in ${remaining ?? 0}s`;
+	return <div data-meeting-prompt={prompt.key} className={cx(BOX, "mb-2 border-warning px-3 py-2")}>
+		<Row name={prompt.title} state="needs" word="Meeting started" age="" hand={words} />
+		{prompt.calendarStale ? <div className="pl-3 text-note text-warning-text">Calendar is over 30 minutes old</div> : null}
+		<div className="flex gap-2 pl-3">
+			<Press kind="quiet" size="sm" onClick={() => controls.run("takeOverMeeting", "takeOverMeeting", {})}>Take over now</Press>
+			<Press kind="quiet" size="sm" onClick={() => controls.run("notNowMeeting", "notNowMeeting", {})}>Not now</Press>
+		</div>
+		<Refusal text={controls.state("takeOverMeeting").failure || controls.state("notNowMeeting").failure} />
+	</div>;
+}
+
+/** Overlapping personal and Worker blocks share one band on the one clock. */
+function GroupBand({ group, label, rail, carried, selected, controls, more, openWorker, pickUp, select, afkOn }: { readonly group: PlannedGroup; readonly label: string; readonly rail: DayDrawLike["day"]["rail"]; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select; readonly afkOn: boolean }) {
 	return (
-		<TimeBand span={group.span} data-group={group.id} className="min-h-fit">
+		<TimeBand span={group.span} data-planned-band="" data-span-hours={(group.span.end - group.span.start) / 3_600_000} data-group={group.id} className="min-h-fit">
+			<div data-band-content="">
 			<Row name={group.title} state={group.state} word="" age="" trailing={spanCell(label)} />
-			{group.blocks.map((block) => (
-				<div key={block.id} data-member={block.id} className={cx("relative", carried === block.id && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
-					<Edge edge="start" span={block.span} rail={rail} />
-					<Block block={block} controls={controls} more={more} depth={1} isSelected={selected === block.id} />
-					<Edge edge="end" span={block.span} rail={rail} />
+			{group.entries.map((entry: PlannedEntry) => entry.kind === "block" ? (
+				<div key={entry.id} data-member={entry.id} data-block={entry.id} data-owner={entry.workers.length === 0 ? "mine" : "workers"} className={cx("relative", entry.workers.length === 0 && "bg-paper-deep", carried === entry.id && "opacity-50")} onPointerDown={pickUp(entry.block)} onClick={select(entry.id)}>
+					<Edge edge="start" span={entry.span} rail={rail} />
+					<Block block={entry.block} workers={entry.workers} controls={controls} more={more} openWorker={openWorker} depth={1} isSelected={selected === entry.id} />
+					<Edge edge="end" span={entry.span} rail={rail} />
 				</div>
+			) : entry.kind === "worker" ? (
+				<div key={entry.id} data-planned-worker={entry.id} data-owner="workers" className="relative">
+					<Worker worker={entry.worker} controls={controls} more={more} openWorker={openWorker} depth={1} owner={`Workers ${workerCount([entry.worker])}`} />
+				</div>
+			) : (
+				<MeetingRow key={entry.id} meeting={entry.meeting} controls={controls} afkOn={afkOn} depth={1} />
 			))}
+			</div>
 		</TimeBand>
 	);
 }
@@ -519,10 +789,10 @@ function GroupBand({ group, label, rail, carried, selected, controls, more, pick
 const WRAP_UP_BAND = "border-transparent bg-paper-deep shadow-none";
 
 /** A band's worded pill: its one-off, waiting with the reason when its story has not landed. */
-function BandPill({ press, controls }: { readonly press: DrawnPress; readonly controls: Controls }) {
+function BandPill({ press, controls, touch = false }: { readonly press: DrawnPress; readonly controls: Controls; readonly touch?: boolean }) {
 	const waiting = press.reason === undefined ? {} : { disabled: true, title: press.reason };
 	return (
-		<Press kind="quiet" size="sm" icon={press.icon} busy={controls.state(press.action).busy === true} {...waiting} onClick={() => controls.run(press.action, press.action, {})}>
+		<Press kind="quiet" size={touch ? "touch" : "sm"} className={touch ? "min-h-11" : undefined} icon={press.icon} busy={controls.state(press.action).busy === true} {...waiting} onClick={() => controls.run(press.action, press.action, {})}>
 			{press.label}
 		</Press>
 	);
@@ -531,15 +801,20 @@ function BandPill({ press, controls }: { readonly press: DrawnPress; readonly co
 /** The Wrap up band across both lanes, as the meeting band stands: the time, Wrap up, the headline, the worded pill with the moon — a band's one-off — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
 function WrapUpBand({ band, controls, onMore }: { readonly band: DrawnWrapUp; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
 	const row = <Row name="Wrap up" state={band.state} word="" age="" hand={band.headline} trailing={spanCell(band.timeLabel)} lead={<BandPill press={band.press} controls={controls} />} atRest="more" onMore={onMore} />;
-	if (band.isOnRail) return <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)}>{row}</TimeBand>;
+	if (band.isOnRail) return <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{row}</TimeBand>;
 	return <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border", WRAP_UP_BAND)}>{row}</div>;
 }
 
 /** The band while AFK is on, above the lanes: since when, what it means, Back as its worded pill — a band's one-off — and ⋯ holding what later stories fill. */
 function DoubledBand({ band, controls, onMore }: { readonly band: DrawnDoubled; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
+	const phone = useScreen().kind === "phone";
 	return (
 		<div data-doubled="" className={cx("mb-2 ml-[60px] overflow-hidden rounded-card border", WRAP_UP_BAND)}>
-			<Row name="AFK on" state="working" word="" age="" hand={band.headline} trailing={spanCell(band.fromLabel)} lead={<BandPill press={band.press} controls={controls} />} atRest="more" onMore={onMore} />
+			{phone ? <div className="flex min-h-11 items-center gap-2 px-3 py-1">
+				<span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink" title={band.headline}>{band.title}</span>
+				<BandPill press={band.press} controls={controls} touch />
+				<IconButton name="dots" label="More on AFK" size={13} box={28} onClick={onMore} />
+			</div> : <Row name={band.title} state="working" word="" age="" hand={band.headline} trailing={spanCell(band.fromLabel)} lead={<BandPill press={band.press} controls={controls} />} atRest="more" onMore={onMore} />}
 		</div>
 	);
 }
@@ -577,73 +852,166 @@ function LaterPlate({ rows, selected, isOpen, onToggle, controls, more, select }
 }
 
 /** A press to another planning day of Log: a bare glyph, the day in its tooltip, disabled saying why where there is none. */
-function DayStep({ step, icon, controls }: { readonly step: DrawnLogStep; readonly icon: "chevron_l" | "chevron_r"; readonly controls: Controls }) {
+function DayStep({ step, icon, onDay, busy }: { readonly step: DrawnLogStep; readonly icon: "chevron_l" | "chevron_r"; readonly onDay: (day: string) => void; readonly busy: boolean }) {
 	const waiting = step.reason === undefined ? {} : { disabled: true, reason: step.reason };
-	return <IconButton name={icon} label={step.label} size={13} box={24} busy={controls.state("showLogDay").busy === true} {...waiting} onClick={() => controls.run("showLogDay", "showLogDay", { day: step.day })} />;
+	return <IconButton name={icon} label={step.label} size={13} box={24} busy={busy} {...waiting} onClick={() => onDay(step.day)} />;
 }
 
-const LOG_LINE = "grid h-[26px] cursor-default items-center gap-[10px] rounded-press pl-[10px] text-note";
+const LOG_LINE = "grid h-[26px] touch:min-h-11 items-center gap-[10px] rounded-press pl-[10px] text-note";
 
-/** A line of Log: its time, what happened, and ⋯ at rest — no lead press, since nothing in Log is pending. */
-function LogLine({ line, isSelected, more, select }: { readonly line: DrawnLogLine; readonly isSelected: boolean; readonly more: More; readonly select: Select }) {
+/** A Log line with one available reference opens it directly. A future line
+ * with several actions can keep a menu. */
+function LogLine({ line, isSelected, more, select, open }: { readonly line: DrawnLogLine; readonly isSelected: boolean; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void }) {
+	const only = line.menu.length === 1 ? line.menu[0] : undefined;
+	const canOpen = only?.reason === undefined && (only?.opens !== undefined || only?.href !== undefined);
+	const activate = () => canOpen ? open(line) : undefined;
 	return (
-		<div data-log-line={line.key} data-selected={isSelected ? "" : undefined} className={cx(LOG_LINE, isSelected ? "bg-selected" : "hover:bg-hover")} style={{ gridTemplateColumns: "46px minmax(0, 1fr) auto" }} onClick={select(`log:${line.key}`)}>
+		<div data-log-line={line.key} data-selected={isSelected ? "" : undefined} className={cx(LOG_LINE, canOpen ? "cursor-pointer hover:bg-hover" : "cursor-default", isSelected && "bg-selected")} style={{ gridTemplateColumns: "46px minmax(0, 1fr) auto" }} {...(canOpen ? { role: "button", tabIndex: 0, "aria-label": `Open ${line.what}` } : only?.reason === undefined ? {} : { "aria-disabled": true, title: only.reason })} onClick={canOpen ? activate : select(`log:${line.key}`)} onKeyDown={(event) => { if (canOpen && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); activate(); } }}>
 			<span data-time="" className="font-mono text-fact text-muted">{line.timeLabel}</span>
 			<span data-what="" className="min-w-0 truncate text-muted" title={line.what}>{line.what}</span>
-			<IconButton name="dots" label="More" size={13} box={24} tone="faint" onClick={more(line.key, line.menu)} />
+			{line.menu.length > 1 ? <IconButton name="dots" label="More" size={13} box={24} tone="faint" onClick={more(line.key, line.menu)} /> : null}
 		</div>
 	);
 }
 
 /** Log, the record: a plate beside Later with today's count, folded until its chevron — the Open glyph — expands it in place into one list, the filters across its top and the day it shows between the presses to the days either side. */
-function LogPlate({ log, selected, controls, more, select }: { readonly log: DrawnLog; readonly selected: string; readonly controls: Controls; readonly more: More; readonly select: Select }) {
+function LogPlate({ log, selected, more, select, open, onDay, busy, failure }: { readonly log: DrawnLog; readonly selected: string; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void; readonly onDay: (day: string) => void; readonly busy: boolean; readonly failure: string }) {
 	const [isOpen, setIsOpen] = useState(false);
 	const [filter, setFilter] = useState<LogFilter>("all");
-	const shown = filter === "all" ? log.lines : log.lines.filter((line) => line.settlement === filter);
-	const empty = log.filters.find((each) => each.value === filter)?.empty ?? "";
+	const filters = log.filters.filter((option) => option.value === "all" || log.lines.some((line) => line.settlement === option.value));
+	const activeFilter = filters.some((option) => option.value === filter) ? filter : "all";
+	const shown = activeFilter === "all" ? log.lines : log.lines.filter((line) => line.settlement === activeFilter);
+	const empty = filters.find((each) => each.value === activeFilter)?.empty ?? "";
+	if (log.count === 0 && log.lines.length === 0 && log.earlier.day === "" && log.later.day === "") return null;
 	return (
 		<div data-log="" className="mt-1">
 			<Plate label="Log" count={log.count} open={isOpen} onToggle={() => setIsOpen(!isOpen)} />
 			{isOpen ? (
 				<div data-log-open="" className="pl-[22px]">
 					<div className="flex min-h-7 flex-wrap items-center gap-2 pb-2 pt-[2px]">
-						<Segmented label="Filter the log" value={filter} options={log.filters} onChange={setFilter} />
+						{filters.length > 1 ? <Segmented label="Filter the log" value={activeFilter} options={filters} onChange={setFilter} /> : null}
 						<span className="ml-auto flex items-center">
-							<DayStep step={log.earlier} icon="chevron_l" controls={controls} />
+							<DayStep step={log.earlier} icon="chevron_l" onDay={onDay} busy={busy} />
 							<span data-log-day="" className="px-[6px] font-mono text-fact text-muted">{log.dayLabel}</span>
-							<DayStep step={log.later} icon="chevron_r" controls={controls} />
+							<DayStep step={log.later} icon="chevron_r" onDay={onDay} busy={busy} />
 						</span>
 					</div>
 					{shown.length === 0 ? (
 						<p data-log-empty="" className="pl-[10px] text-note text-muted">{empty}</p>
 					) : (
-						shown.map((line) => <LogLine key={line.key} line={line} isSelected={selected === `log:${line.key}`} more={more} select={select} />)
+						shown.map((line) => <LogLine key={line.key} line={line} isSelected={selected === `log:${line.key}`} more={more} select={select} open={open} />)
 					)}
 				</div>
 			) : null}
-			<Refusal text={controls.state("showLogDay").failure} />
+			<Refusal text={failure === "" ? undefined : failure} />
 		</div>
 	);
 }
 
 /** Where a thing a line of Log names stands on the page. */
 const TARGET_SELECTOR: Readonly<Record<DrawnTarget["kind"], (id: string) => string>> = {
-	block: (id) => `[data-block="${id}"], [data-member="${id}"], [data-foot-worker="${id}"]`,
+	block: (id) => `[data-block="${id}"], [data-member="${id}"], [data-outside-block="${id}"], [data-planned-worker="${id}"], [data-foot-worker="${id}"]`,
 	later: (id) => `[data-later-row="${id}"]`,
 	north: (id) => `[data-north="${id}"]`,
+	goal: (id) => `[data-goal="${id}"]`,
+	report: (id) => `[data-report-draft="${id}"]`,
 };
 
-function Worker({ worker, controls, more, selected = "", depth = 0 }: { readonly worker: DrawnWorker; readonly controls: Controls; readonly more: More; readonly selected?: string; readonly depth?: number }) {
+function Worker({ worker, controls, more, openWorker, owner = "", selected = "", depth = 0 }: { readonly worker: DrawnWorker; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly owner?: string; readonly selected?: string; readonly depth?: number }) {
+	const open = worker.sessionId === undefined ? undefined : () => openWorker(worker);
 	return (
 		<>
-			<Row {...rowOf(worker, controls, more)} selected={selected === worker.id} depth={depth} />
-			{worker.children.map((child) => <Worker key={child.id} worker={child} controls={controls} more={more} selected={selected} depth={depth + 1} />)}
+			<Row {...rowOf(worker, controls, more, owner)} selected={selected === worker.id} depth={depth}
+				{...(open === undefined ? {} : { onOpen: open, onOpenBeside: open })}
+				{...(worker.needsYou && open !== undefined ? { lead: <IconButton name="arrow_ur" label={`Review ${worker.title}`} size={14} box={24} onClick={open} /> } : {})}
+			/>
+			{worker.children.map((child) => <Worker key={child.id} worker={child} controls={controls} more={more} openWorker={openWorker} selected={selected} depth={depth + 1} />)}
 		</>
 	);
 }
 
+/** One glance into the Worker rows already on this draw, with no second queue. */
+function NeedsYou({ workers, proposals, goalProposals, openWorker, focusProposal, focusGoalProposal }: { readonly workers: readonly DrawnWorker[]; readonly proposals: readonly DrawnProposal[]; readonly goalProposals: readonly DrawnGoalProposal[]; readonly openWorker: (worker: DrawnWorker) => void; readonly focusProposal: (id: string) => void; readonly focusGoalProposal: (id: string) => void }) {
+	const count = workers.length + proposals.length + goalProposals.length;
+	if (count === 0) return null;
+	return (
+		<div data-day-attention="" className="mb-2 ml-[60px] overflow-hidden rounded-card border border-line bg-card shadow-card">
+			<div className="px-3 py-2 text-note font-semibold text-warning-text">{count} {count === 1 ? "needs" : "need"} you</div>
+			{workers.map((worker) => (
+				<Row key={worker.id} name={worker.title} state="needs" word="needs you" age={worker.age}
+					lead={<Press kind="quiet" size="sm" icon="arrow_ur" label={`Review ${worker.title}`} disabled={worker.sessionId === undefined} title={worker.sessionId === undefined ? "The Worker session has not appeared yet." : undefined} onClick={() => openWorker(worker)}>Review</Press>}
+				/>
+			))}
+			{proposals.map((proposal) => <Row key={proposal.id} name={proposal.line} state="needs" word={proposal.kind === "ticket" ? "ticket suggestion" : "goal proposal"} age=""
+				lead={<Press kind="quiet" size="sm" icon="arrow_ur" label={`Review ${proposal.line}`} onClick={() => focusProposal(proposal.id)}>Review</Press>} />)}
+			{goalProposals.map((proposal) => <Row key={proposal.id} name={proposal.status === "pending" ? proposal.line : proposal.ticket.title} state="needs" word={proposal.status === "pending" ? "Goal suggestion" : "ticket suggestion"} age=""
+				lead={<Press kind="quiet" size="sm" icon="arrow_ur" label={`Review ${proposal.line}`} onClick={() => focusGoalProposal(proposal.id)}>Review</Press>} />)}
+		</div>
+	);
+}
+
+function LateWrapUp({ controls }: { readonly controls: Controls }) {
+	return <div data-late-wrap-up="" className="mb-2 ml-[60px] flex flex-wrap items-center gap-3 rounded-card border border-line bg-paper-deep px-3 py-2 text-note">
+		<strong className="text-ink">Wrap up needs review</strong>
+		<span className="text-muted">The scheduled hour passed while Day was away. Unfinished blocks are still here.</span>
+		<span className="ml-auto flex gap-2">
+			<Press kind="quiet" size="sm" onClick={() => controls.run("skipTonight", "skipTonight", {})}>Keep today open</Press>
+			<Press kind="quiet" size="sm" icon="moon" onClick={() => controls.run("wrapUp", "wrapUp", {})}>Wrap up now</Press>
+		</span>
+	</div>;
+}
+
 export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLike>) {
 	const controls = useControls(dispatch);
+	const [logPage, setLogPage] = useState<DrawnLog | null>(null);
+	const [reportDraft, setReportDraft] = useState<ReportDraft | null>(null);
+	const [reportDirty, setReportDirty] = useState(false);
+	const [reportBusy, setReportBusy] = useState(false);
+	const [reportFailure, setReportFailure] = useState("");
+	const [logBusy, setLogBusy] = useState(false);
+	const [logFailure, setLogFailure] = useState("");
+	const showLogDay = async (day: string) => {
+		setLogBusy(true);
+		setLogFailure("");
+		try {
+			const answer = await dispatch("showLogDay", { day });
+			if (!("log" in answer) || typeof answer.log !== "object" || answer.log === null) throw new Error("Day returned no Log page.");
+			setLogPage(answer.log as DrawnLog);
+		} catch (error) {
+			setLogFailure(messageOf(error));
+		} finally {
+			setLogBusy(false);
+		}
+	};
+	const showReport = async (id: string) => {
+		setReportBusy(true);
+		setReportFailure("");
+		try {
+			const answer = await dispatch("showReport", { id });
+			if (!("draft" in answer) || typeof answer.draft !== "object" || answer.draft === null) throw new Error("Day returned no report draft.");
+			setReportDraft(answer.draft as ReportDraft);
+			setReportDirty(false);
+			requestAnimationFrame(() => page.current?.querySelector(`[data-report-draft="${id}"]`)?.scrollIntoView({ block: "nearest" }));
+		} catch (error) {
+			setReportFailure(messageOf(error));
+		} finally {
+			setReportBusy(false);
+		}
+	};
+	const saveReport = async () => {
+		if (reportDraft === null) return;
+		setReportBusy(true);
+		setReportFailure("");
+		try {
+			const answer = await dispatch("editReportDraft", { id: reportDraft.id, expectedRevision: reportDraft.revision, recap: reportDraft.recap, changes: reportDraft.changes });
+			if ("draft" in answer && typeof answer.draft === "object" && answer.draft !== null) setReportDraft(answer.draft as ReportDraft);
+			setReportDirty(false);
+		} catch (error) {
+			setReportFailure(messageOf(error));
+		} finally {
+			setReportBusy(false);
+		}
+	};
 	const { openExternal } = useRuntime();
 	const [pressed, setPressed] = useState<Pressed | null>(null);
 	const [headerAt, setHeaderAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
@@ -652,18 +1020,48 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [isConfiguring, setIsConfiguring] = useState(false);
 	const settings = stage?.settings;
 	const [selected, setSelected] = useState("");
+	const [onlyNeeds, setOnlyNeeds] = useState(false);
+	const commandDisposer = useRef<() => void>(() => {});
+	useEffect(() => () => commandDisposer.current(), []);
+	const openWorker = (worker: DrawnWorker) => {
+		if (worker.sessionId !== undefined) stage?.openSession?.(worker.sessionId, "beside");
+	};
 	const more = (id: string, menu: readonly DrawnMenuItem[]): RowProps["onMore"] => (event) => setPressed({ id, menu, at: { x: event.clientX, y: event.clientY } });
 	const press = (id: string, action: string, input: Readonly<Record<string, string>> = {}) => controls.run(controlKey(action, id), action, { id, ...input });
 	const page = useRef<HTMLDivElement>(null);
+	const [hourPx, setHourPx] = useState(RAIL_HOUR_PX);
+	useLayoutEffect(() => {
+		if (draw === null || page.current === null) return;
+		const bands = [...page.current.querySelectorAll<HTMLElement>("[data-planned-band]")];
+		const contents = bands.flatMap((band) => {
+			const content = band.querySelector<HTMLElement>("[data-band-content]");
+			return content === null ? [] : [{ band, content }];
+		});
+		const measure = () => {
+			const required = contents.reduce((height, { band, content }) => {
+				const hours = Number(band.dataset.spanHours);
+				return hours > 0 ? Math.max(height, Math.ceil(content.scrollHeight / hours)) : height;
+			}, RAIL_HOUR_PX);
+			setHourPx((height) => height === required ? height : required);
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(measure);
+		for (const { content } of contents) observer.observe(content);
+		return () => observer.disconnect();
+	}, [draw, onlyNeeds]);
 	const [isLaterOpen, setIsLaterOpen] = useState(true);
 	/** A thing on the page a line of Log names: selected, Later opened onto it, and brought into view once it is drawn. */
 	const openTarget = (target: DrawnTarget) => {
 		if (target.kind === "later") setIsLaterOpen(true);
-		setSelected(target.kind === "north" ? "" : target.id);
+		setSelected(target.kind === "north" || target.kind === "goal" ? "" : target.id);
 		requestAnimationFrame(() => page.current?.querySelector(TARGET_SELECTOR[target.kind](target.id))?.scrollIntoView({ block: "nearest" }));
 	};
+	const focusProposal = (id: string) => requestAnimationFrame(() => page.current?.querySelector(`[data-proposal="${id}"]`)?.scrollIntoView({ block: "nearest" }));
+	const focusGoalProposal = (id: string) => requestAnimationFrame(() => page.current?.querySelector(`[data-goal-proposal="${id}"]`)?.scrollIntoView({ block: "nearest" }));
 	const choose = (id: string, item: DrawnMenuItem) => () => {
-		if (item.opens !== undefined) openTarget(item.opens);
+		if (item.opens?.kind === "report") void showReport(item.opens.id);
+		else if (item.opens !== undefined) openTarget(item.opens);
 		else if (item.href === undefined) press(id, item.action);
 		else openOutside(openExternal, item.href);
 	};
@@ -699,9 +1097,41 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [drag, setDrag] = useState<Drag>(NO_DRAG);
 	const [carry, setCarry] = useState<Carry>(NO_CARRY);
 	const lane = useRef<HTMLDivElement>(null);
+	const commandMode = () => dayCommandCenter(draw!, needingYouOf(draw!.workers), {
+		openWorker,
+		cut: (input) => { void controls.run("cut", "cut", input); },
+		startAfk: (name) => { void controls.run("afk", "afk", name === "" ? {} : { name }); },
+		showNeeds: () => setOnlyNeeds(true),
+		showAll: () => setOnlyNeeds(false),
+		openLater: () => {
+			setIsLaterOpen(true);
+			requestAnimationFrame(() => page.current?.querySelector("[data-later]")?.scrollIntoView({ block: "nearest" }));
+		},
+		focusBlock: (id) => openTarget({ kind: "block", id }),
+		focusProposal,
+		focusGoalProposal,
+	});
+	const commandModeRef = useRef(commandMode);
+	commandModeRef.current = commandMode;
+	useEffect(() => {
+		if (draw === null) return;
+		return stage?.registerCommandCenter?.(() => commandModeRef.current());
+	}, [draw === null, stage?.registerCommandCenter]);
+	const openDayCommands = () => {
+		if (draw === null || stage?.openCommandCenter === undefined) return;
+		commandDisposer.current();
+		commandDisposer.current = stage.openCommandCenter(commandMode());
+	};
+	const pageKey = (event: ReactKeyboardEvent) => {
+		if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+			event.preventDefault();
+			event.stopPropagation();
+			openDayCommands();
+		}
+	};
 	const rail = draw === null ? NO_SPAN : draw.day.rail;
 	const offsetOf = (clientY: number): number => clientY - (lane.current?.getBoundingClientRect().top ?? 0);
-	const instantAt = (clientY: number, round: boolean): number => (round ? onTheRail(offsetOf(clientY), rail, RAIL_HOUR_PX) : underThePointer(offsetOf(clientY), rail, RAIL_HOUR_PX));
+	const instantAt = (clientY: number, round: boolean): number => (round ? onTheRail(offsetOf(clientY), rail, hourPx) : underThePointer(offsetOf(clientY), rail, hourPx));
 
 	usePointerHeld(hasLength(drag.empty), (event) => {
 		if (!drag.isDragging && Math.abs(event.clientY - drag.y) < DRAG_SLOP_PX) return;
@@ -731,11 +1161,23 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		);
 	}
 
-	const { lanes } = crumbOf(draw);
-	const wrapUpBand = <WrapUpBand band={draw.wrapUp} controls={controls} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} />;
 	const workers = workersLaneOf(draw.workers, draw.day.now);
+	const needs = needingYouOf(draw.workers);
+	const needsWork = (worker: DrawnWorker): boolean => needingYouOf([worker]).length > 0;
+	const shownWorkers = onlyNeeds ? draw.workers.filter(needsWork) : draw.workers;
+	const linkedBlocks = new Set(shownWorkers.map((worker) => worker.blockId).filter((id): id is string => id !== undefined));
+	const shownBlocks = onlyNeeds ? draw.blocks.filter((block) => linkedBlocks.has(block.id)) : draw.blocks;
+	const shownMeetings = onlyNeeds ? [] : draw.calendar.meetings;
+	const planned = plannedGroupsOf(shownBlocks, shownWorkers, shownMeetings);
+	const isVisibleOnRail = (span: Span): boolean => span.end > draw.day.rail.start && span.start < draw.day.rail.end;
+	const visiblePlanned = planned.filter((group) => isVisibleOnRail(group.span));
+	const outsidePlanned = planned.filter((group) => !isVisibleOnRail(group.span)).flatMap((group) => group.entries);
+	const wrapUpOnRail = draw.wrapUp.isOnRail && !visiblePlanned.some((group) => group.span.start < draw.wrapUp.span.end && draw.wrapUp.span.start < group.span.end);
+	const wrapUpBand = <WrapUpBand band={{ ...draw.wrapUp, isOnRail: wrapUpOnRail }} controls={controls} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} />;
+	const plannedCount = planned.reduce((count, group) => count + group.entries.filter((entry) => entry.kind !== "meeting").length, 0);
+	const foot = onlyNeeds ? workers.foot.filter(needsWork) : workers.foot;
 	const emptyFrom = Math.max(draw.day.now, draw.day.rail.start);
-	const spans = draw.blocks.map((block) => block.span);
+	const spans = [...draw.blocks.map((block) => block.span), ...draw.calendar.meetings.map((meeting) => meeting.span)];
 	const plus = cutByPlus(spans, draw.day.rail, draw.day.now);
 	const clock = planningClockOf({ zone: draw.zone });
 	const isDrafting = hasLength(draft);
@@ -765,6 +1207,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					<Segmented label="AFK" value={draw.afk} options={AFK_MODES} onChange={(value) => walk(AFK_ACTION[value])} />
 				</span>
 				<IconButton name="refresh" label="Refresh" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
+				<IconButton name="search" label="Day commands" size={14} disabled={stage?.openCommandCenter === undefined} reason="The command center is unavailable here." onClick={openDayCommands} />
 				<IconButton
 					name="dots"
 					label="More on Day"
@@ -777,19 +1220,25 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				/>
 			</RegionActions>
 			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
-			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]">
-				<div data-norths="" className="mb-2">
+			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]" onKeyDownCapture={pageKey}>
+				<div data-goals="" className="mb-2">
+					{draw.goals.map((goal) => <GoalLine key={goal.id} goal={goal} controls={controls} />)}
+					<AddGoal controls={controls} repositories={draw.repositories} />
+					{draw.goalProposals.map((proposal) => <GoalProposalLine key={proposal.id} proposal={proposal} goals={draw.goals} repositories={draw.repositories} controls={controls} />)}
+				</div>
+				{draw.norths.length > 0 || draw.proposals.length > 0 ? <div data-norths="" className="mb-2">
 					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
 					{draw.proposals.map((proposal) => <ProposalLine key={proposal.id} proposal={proposal} controls={controls} />)}
-					<AddNorth names={draw.names} controls={controls} />
-				</div>
+					{draw.norths.length > 0 && draw.goals.length === 0 ? <AddNorth names={draw.names} controls={controls} /> : null}
+				</div> : null}
 				{draw.afk === "on" ? <DoubledBand band={draw.doubled} controls={controls} onMore={(event) => setDoubledAt({ x: event.clientX, y: event.clientY })} /> : null}
+				{draw.calendar.prompt !== null && draw.afk === "off" ? <MeetingPrompt prompt={draw.calendar.prompt} controls={controls} /> : null}
+				{draw.day.now > draw.wrapUp.span.start + 60 * 60 * 1000 && draw.wrapUp.state !== "settled" && draw.wrapUp.press.reason === undefined ? <LateWrapUp controls={controls} /> : null}
+				<NeedsYou workers={needs} proposals={draw.proposals} goalProposals={draw.goalProposals} openWorker={openWorker} focusProposal={focusProposal} focusGoalProposal={focusGoalProposal} />
+				{onlyNeeds ? <div data-needs-filter="" className="mb-2 ml-[60px] flex items-center gap-2 text-note text-warning-text">Showing blocks whose Workers need you <Press kind="quiet" size="sm" onClick={() => setOnlyNeeds(false)}>Show all</Press></div> : null}
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
-					<div className={LANES}>
-						<LaneHead lane="you" word="You" counts={lanes.you} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
-						<LaneHead lane="workers" word="Workers" counts={lanes.workers} />
-					</div>
+					<LaneHead lane="planned" word="Today" counts={[`${plannedCount} blocks`, ...(shownMeetings.length === 0 ? [] : [`${shownMeetings.length} meetings`]), `${workerCount(shownWorkers)} workers`, ...(needs.length + draw.proposals.length + draw.goalProposals.length === 0 ? [] : [`${needs.length + draw.proposals.length + draw.goalProposals.length} ${needs.length + draw.proposals.length + draw.goalProposals.length === 1 ? "needs" : "need"} you`])]} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
 				</div>
 				<div data-refusals="" className="pb-2 pl-[60px] empty:hidden">
 					<Refusal text={cutting.failure} />
@@ -802,53 +1251,64 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					<Refusal text={controls.state("back").failure} />
 					{draw.blocks.map((block) => <RowRefusals key={block.id} row={block} controls={controls} />)}
 				</div>
-				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel}>
-					<div className={cx(LANES, "h-full")}>
-						<div ref={lane} data-lane="you" className="relative select-none" onPointerDown={pressEmptyTime}>
-							{myLaneOf(draw.blocks).map((group) =>
-								group.blocks.length === 1 ? (
-									<BlockBand key={group.id} block={group.blocks[0]!} rail={draw.day.rail} isCarried={carried === group.id} isSelected={selected === group.id} controls={controls} more={more} pickUp={pickUp} select={select} />
-								) : (
-									<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} rail={draw.day.rail} carried={carried} selected={selected} controls={controls} more={more} pickUp={pickUp} select={select} />
-								),
-							)}
+				<HourRail bounds={draw.day.rail} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel} hourPx={hourPx}>
+					<div ref={lane} data-lane="planned" className="relative h-full select-none" onPointerDown={pressEmptyTime}>
+						{draw.doubled.span === null ? null : <TimeBand span={draw.doubled.span} data-afk-span="" aria-hidden="true" className="pointer-events-none z-0 border-accent bg-accent-wash shadow-none" />}
+						{visiblePlanned.map((group) => group.entries.length === 1 ? (
+							group.entries[0]!.kind === "block" ? (
+								<BlockBand key={group.id} block={group.entries[0]!.block} workers={group.entries[0]!.workers} rail={draw.day.rail} hourPx={hourPx} isCarried={carried === group.id} isSelected={selected === group.id} controls={controls} more={more} openWorker={openWorker} pickUp={pickUp} select={select} />
+							) : group.entries[0]!.kind === "worker" ? (
+								<WorkerBand key={group.id} worker={group.entries[0]!.worker} span={group.entries[0]!.span} controls={controls} more={more} openWorker={openWorker} />
+							) : (
+								<MeetingBand key={group.id} meeting={group.entries[0]!.meeting} controls={controls} afkOn={draw.afk === "on"} />
+							)
+						) : (
+							<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} rail={draw.day.rail} carried={carried} selected={selected} controls={controls} more={more} openWorker={openWorker} pickUp={pickUp} select={select} afkOn={draw.afk === "on"} />
+						))}
 							{carry.isCarrying ? (
-								<TimeBand span={carry.to} data-carry={carry.id} className={cx("pointer-events-none z-20 border-line-strong shadow-pop", isOneLineOf(carry.to, draw.day.rail) && "flex items-center")}>
+								<TimeBand span={carry.to} data-carry={carry.id} className={cx("pointer-events-none z-20 border-line-strong shadow-pop", isOneLineOf(carry.to, draw.day.rail, hourPx) && "flex items-center")}>
 									<div className="min-w-0 flex-1">
 										<Row name={carry.title} state={carry.state} word="" age="" trailing={spanCell(spanLabelOf(carry.to))} />
 									</div>
 								</TimeBand>
 							) : null}
 							{isDrafting ? <Draft span={draft} label={spanLabelOf(draft)} names={draw.names} onCut={cut} onCancel={() => setDraft(NO_SPAN)} /> : null}
-							{draw.blocks.length > 0 || isDrafting ? null : (
+							{visiblePlanned.length > 0 || isDrafting || onlyNeeds ? null : (
 								<TimeBand span={{ start: emptyFrom, end: draw.day.rail.end }} data-empty-span="" className="grid place-content-center border-dashed bg-transparent shadow-none">
 									<Press kind="ghost" icon="list" disabled title="Pulling from Backlog is not built yet">Pull from Backlog</Press>
 								</TimeBand>
 							)}
 						</div>
-						<div data-lane="workers" className="flex flex-col gap-2">
-							{workers.positioned.map((worker) => (
-								<div key={worker.id} data-worker={worker.id} className={BOX}>
-									<Worker worker={worker} controls={controls} more={more} />
-								</div>
-							))}
-							{workers.foot.length === 0 ? null : (
-								<div data-foot-group="" className={BOX}>
-									<Row name="Beside the plan" state="resting" word={`${workers.foot.length} running`} age="" />
-									{workers.foot.map((worker) => (
-										<div key={worker.id} data-foot-worker={worker.id}>
-											<Worker worker={worker} controls={controls} more={more} selected={selected} depth={1} />
-										</div>
-									))}
-								</div>
-							)}
-						</div>
-					</div>
-					{draw.wrapUp.isOnRail ? wrapUpBand : null}
+					{wrapUpOnRail ? wrapUpBand : null}
 				</HourRail>
-				{draw.wrapUp.isOnRail ? null : wrapUpBand}
+				{wrapUpOnRail ? null : wrapUpBand}
+				{outsidePlanned.length === 0 ? null : <div data-outside-hours="" className={cx(BOX, "ml-[60px] mt-2")}>
+					<Row name="Outside working hours" state="resting" word={`${outsidePlanned.length} planned`} age="" />
+					{outsidePlanned.map((entry) => entry.kind === "block" ? <div key={entry.id} data-outside-block={entry.id} onClick={select(entry.id)}>
+						<Block block={entry.block} workers={entry.workers} controls={controls} more={more} openWorker={openWorker} depth={1} isSelected={selected === entry.id} />
+					</div> : entry.kind === "worker" ? <div key={entry.id} data-planned-worker={entry.id}>
+						<Worker worker={entry.worker} controls={controls} more={more} openWorker={openWorker} depth={1} owner={`Workers ${workerCount([entry.worker])}`} />
+					</div> : <div key={entry.id} data-outside-meeting={entry.id}>
+						<MeetingRow meeting={entry.meeting} controls={controls} afkOn={draw.afk === "on"} depth={1} />
+					</div>)}
+				</div>}
+				{foot.length === 0 ? null : (
+					<div data-foot-group="" className={cx(BOX, "ml-[60px] mt-2")}>
+						<Row name="Beside the plan" state="resting" word={`${foot.length} running`} age="" />
+						{foot.map((worker) => <div key={worker.id} data-foot-worker={worker.id}><Worker worker={worker} controls={controls} more={more} openWorker={openWorker} selected={selected} depth={1} /></div>)}
+					</div>
+				)}
 				<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
-				<LogPlate log={draw.log} selected={selected} controls={controls} more={more} select={select} />
+				<LogPlate log={logPage ?? draw.log} selected={selected} more={more} select={select} open={(line) => { const item = line.menu[0]; if (item !== undefined && item.reason === undefined) choose(line.key, item)(); }} onDay={(day) => { void showLogDay(day); }} busy={logBusy} failure={logFailure} />
+				{reportDraft === null ? null : <div data-report-open="" className={cx(BOX, "ml-[60px] mt-2 phone:ml-0")}>
+					<div className="flex items-center justify-end gap-2 px-3 pt-2">
+						{reportDirty ? <Press kind="quiet" size="sm" busy={reportBusy} onClick={() => { void saveReport(); }}>Save draft</Press> : null}
+						<Press kind="quiet" size="sm" disabled={reportBusy} onClick={() => { setReportDraft(null); setReportDirty(false); }}>{reportDirty ? "Discard changes" : "Close report"}</Press>
+					</div>
+					<ReportDraftView draft={reportDraft} editingDisabled={reportBusy} onEdit={(edit) => { if (reportBusy) return; setReportDraft((current) => current === null ? null : { ...current, ...edit }); setReportDirty(true); }} />
+					<Refusal text={reportFailure} />
+				</div>}
+				{reportDraft === null ? <Refusal text={reportFailure} /> : null}
 				<p data-legend="" className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">{LEGEND}</p>
 			</div>
 			<Corner corner={draw.corner} walk={walk} />

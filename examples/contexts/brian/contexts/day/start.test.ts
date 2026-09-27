@@ -8,9 +8,10 @@ import { repositoriesOf } from "./lib/managed-repositories"
 import type { Item, Items } from "./lib/published-items"
 import type { RequestPass } from "./lib/request-pass"
 import { EMPTY_STATE, type State } from "./memory"
+import { createGoal } from "./goal"
 import { agreeNorth } from "./north"
 import type { DayRepositories } from "./repository"
-import { askStart, briefOf, heardStarts, refusedAgain, startOf, NO_START } from "./start"
+import { askStart, briefOf, decodeStart, encodeStart, heardStarts, refusedAgain, startOf, NO_START, type WorkerStart } from "./start"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00-03:00`)
 
@@ -37,9 +38,17 @@ const passOf = (kit: RequestTestKit, contextId: string): RequestPass => ({ tend:
 /** Where each delegate request Day asked stands, as Day's next pass reads it. */
 const standingsOf = (kit: RequestTestKit) => delegations("workers").standing(passOf(kit, "day"), [])
 
-const PROPOSE = "No north, or one that no longer fits: ask Brian what you need, suggest a ticket, then propose the goal through Day's proposeNorth."
+const PROPOSE = "No Goal is attached to this block. Ask Brian what you need, suggest a ticket if useful, then suggest a Goal through Day's proposeGoal."
 
 describe("the brief a block's worker is given", () => {
+  test("an attached Goal, not its repository, chooses the line in a Worker's brief", () => {
+    const goals = createGoal(createGoal([], { id: "g-one", line: "Make Day useful", repository: "tend", at: at("09:00") }), { id: "g-two", line: "Reduce review time", repository: "tend", at: at("09:05") })
+    const attached = { ...block("b-one", TEXT, "tend"), goalId: "g-two" }
+    const asked = askStart(dayWith([attached], { goals }), "b-one", ITEMS, REPOSITORIES, at("10:12"))
+    expect(asked.requests[0]!.delegation.goal).toContain('Goal g-two, revision 1: "Reduce review time"')
+    expect(asked.requests[0]!.delegation.goal).not.toContain("Make Day useful")
+    expect(startOf(asked.state.starts, "b-one").goalId).toBe("g-two")
+  })
   test("a ticket's block: its title, its key, and the north of the project that holds it — nothing else", () => {
     expect(briefOf(block("b-1", TICKET), ITEMS, OTHER_NORTH)).toBe([
       "Work the block \"Wire the cut\".",
@@ -71,6 +80,21 @@ describe("the brief a block's worker is given", () => {
 })
 
 describe("Start asks Workers for a worker", () => {
+  test("started, failed and explicitly retired stamps survive a restart with their Goal", () => {
+    const common = { requestId: "r-one", block: "b-one", slot: "w-one", goalId: "g-one", at: at("10:12") }
+    const stamps: WorkerStart[] = [
+      { ...common, state: "started", sessionId: "s-one", via: "delegate" },
+      { ...common, state: "failed", why: "launch refused" },
+      { ...common, state: "retired", sessionId: "s-one", reason: "archived" },
+    ]
+    expect(stamps.map((stamp) => decodeStart(JSON.parse(JSON.stringify(encodeStart(stamp)))))).toEqual(stamps)
+    expect(() => decodeStart({ ...encodeStart(stamps[2]!), reason: "missing" })).toThrow("A worker's start in day.json is not one")
+  })
+  test("a plain Idea with no managed repository starts a conversation-only Worker", () => {
+    const noRepos: DayRepositories = { catalog: {}, fallback: "" }
+    const asked = askStart(dayWith([block("b-idea", TEXT)]), "b-idea", ITEMS, noRepos, at("10:12"))
+    expect(asked.requests[0]!.delegation.workspace).toEqual({ mode: "conversation" })
+  })
   test("the press stamps the block asked and hands back the request: the brief as its goal, the ticket as its ref, the block's workspace", () => {
     const asked = askStart(dayWith([block("b-1", TICKET)]), "b-1", ITEMS, REPOSITORIES, at("10:12"))
     const requestId = `start-b-1-${at("10:12").toString(36)}`
@@ -97,6 +121,10 @@ describe("Start asks Workers for a worker", () => {
   test("a block that resolves no repository, or one not in the day, is refused with the reason and nothing is asked", () => {
     expect(() => askStart(dayWith([block("b-3", TEXT)]), "b-3", ITEMS, REPOSITORIES, at("10:12"))).toThrow("Start needs a repository: attach one from the block's ⋯.")
     expect(() => askStart(dayWith([]), "b-9", ITEMS, REPOSITORIES, at("10:12"))).toThrow("There is no block b-9 in the day.")
+  })
+
+  test("a planned AFK event cannot accidentally ask Workers for a coding worker", () => {
+    expect(() => askStart(dayWith([{ ...block("b-coffee", TEXT, "tend"), purpose: "afk" }]), "b-coffee", ITEMS, REPOSITORIES, at("10:12"))).toThrow("A planned AFK event starts AFK; it does not start a Worker.")
   })
 
   test("a block with no start stamped stands at none", () => {

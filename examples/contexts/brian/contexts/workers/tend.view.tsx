@@ -127,12 +127,10 @@ const ROW_THAT_LEFT: Pick<WorkerRow, "life" | "name"> = { life: "working", name:
 export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
 	useAskSettlementDraw(draw, sessions);
 	const affordances = useSessionAffordances();
-	/* The station's own settings, when Tend knows them: Workers cannot
-	   delegate without a repository and a GitHub login, so the page draws
-	   that setup itself — an agent one press away — and folds to a
-	   Configure press once both are set. */
+	/* The station's own settings: repository work needs a GitHub login.
+	   Conversation-only Workers can start without either setting. */
 	const settings = stage.settings;
-	const needsSetup = settings !== undefined && (repositoriesOf(settings.values).length === 0 || !hasLogin(settings.values));
+	const needsSetup = settings !== undefined && repositoriesOf(settings.values).length > 0 && !hasLogin(settings.values);
 	const [configuring, setConfiguring] = useState(false);
 	const [clearError, setClearError] = useState<string | null>(null);
 	const [clearing, setClearing] = useState(false);

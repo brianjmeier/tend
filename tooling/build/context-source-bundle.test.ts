@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs"
 import { createTestContextLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
+import { collectContextTransferSnapshotInProcess } from "../../apps/daemon/src/contexts/context-discovery"
 import { cp, chmod, mkdir, realpath, writeFile } from "node:fs/promises"
 import { createDaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
@@ -112,6 +113,19 @@ test("Workers is the only native station written whole under native and the mani
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("the shipped Workers controller stays within its source tree", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-native-workers-"))
+  try {
+    const directory = join(root, "resource")
+    await writeContextSourceBundle(projectRoot, directory)
+    const snapshot = await collectContextTransferSnapshotInProcess(join(directory, "native", "workers"))
+    expect(snapshot.fingerprint.whole).toBeTruthy()
+    expect(snapshot.files.some((file) => file.path.startsWith("node_modules/react/"))).toBe(false)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}, 15_000)
 
 test("the generic copy plan activates only Builder and keeps the other examples outside discovery", async () => {
   const bundle = decode(await buildContextSourceBundle(projectRoot))

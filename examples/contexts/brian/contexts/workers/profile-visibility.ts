@@ -4,7 +4,7 @@ import { clip, countWord } from "./lib/text";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
 import { ageOf, dotOf, nodeOfSlot, topRowsOf, workflowOfSlot, type WorkerRow } from "./view-model-rows";
-import { nodeLife, planKey, workflowKey } from "./workflows/workflow-panel";
+import { nodeLife, planKey, workflowKey } from "./workflows/workflow-life";
 import type { WorkflowRecord } from "./workflows/workflow-record";
 
 /** How much of a row's hand line ⌘K's sub carries (CK-03). */

@@ -34,6 +34,9 @@ export type WorkerSummary = {
 	depth: number;
 	goal: string;
 	state: WorkerState;
+	/** Explicit roster retirement. A missing session also reads `departed` in
+	 * `state`, but has no retirement fact and must not become a tombstone. */
+	retirement?: { kind: "archived" | "departed" };
 	workspace?: WorkerWorkspace;
 	failure?: { at: string; message: string };
 	/** When this Worker was delegated; absent on entries written before the
@@ -123,6 +126,7 @@ export const workerCard = (worker: Pick<WorkerSummary, "role" | "workspace"> | u
 
 const chipsOf = (workspace: WorkerWorkspace | undefined): string[] => {
 	if (workspace === undefined) return ["launch pending"];
+	if (workspace.mode === "conversation") return ["conversation"];
 	if (workspace.mode === "foreign") return ["own checkout"];
 	if (workspace.mode === "shared") return ["shared workspace", workspace.cwd];
 	return [workspace.repository, workspace.branch];
@@ -342,6 +346,8 @@ export const projectWorkers = (
 			depth: depthOf(entry, bySession),
 			goal: entry.goal,
 			state: stateOf(entry, session),
+			...(entry.archived === true ? { retirement: { kind: "archived" as const } }
+				: entry.departed === true ? { retirement: { kind: "departed" as const } } : {}),
 			...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
 			...(entry.launchFailure === undefined ? {} : { failure: entry.launchFailure }),
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),

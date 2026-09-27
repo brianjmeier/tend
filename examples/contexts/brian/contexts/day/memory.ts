@@ -1,8 +1,12 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, and the norths workers proposed that Brian has not yet agreed or dismissed. Every time in it is an instant; a planning day is a key, never a time. Imports afk, block, focus, later, lib/decode, log, north, proposal, start, time and undo. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, and the norths workers proposed that Brian has not yet agreed or dismissed. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
 
 import { decodeWindow, encodeWindow, type AfkWindow } from "./afk"
 import { decodeName, encodeName, type Block } from "./block"
+import { decodeCalendar, encodeCalendar, EMPTY_CALENDAR, type CalendarMemory } from "./calendar/state"
+import { decodeCalendarOutbox, encodeCalendarOutbox, EMPTY_CALENDAR_OUTBOX, type CalendarOutbox } from "./calendar/outbox"
 import { decodeClosing, decodeFocus, encodeClosing, encodeFocus, type Closing, type FocusStamp } from "./focus"
+import { decodeGoal, encodeGoal, type Goal } from "./goal"
+import { decodeGoalProposal, encodeGoalProposal, type GoalProposal } from "./goal-proposal"
 import { decodeLaterRow, encodeLaterRow, type LaterRow } from "./later"
 import { decodeLogLine, encodeLogLine, type LogLine } from "./log"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
@@ -14,9 +18,9 @@ import { EMPTY_UNDO, FOCUS_UNTOUCHED, LATER_UNTOUCHED, type Entry, type Last, ty
 
 export type { Block } from "./block"
 export type { LogLine } from "./log"
-export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[] }
+export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; calendar: CalendarMemory; calendarOutbox: CalendarOutbox; goals: Goal[]; goalProposals: GoalProposal[]; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[] }
 
-export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [] }
+export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, calendar: EMPTY_CALENDAR, calendarOutbox: EMPTY_CALENDAR_OUTBOX, goals: [], goalProposals: [], norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [] }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -35,6 +39,8 @@ const encodeEntry = (entry: Entry) => ({
   after: entry.after.map(encodeBlock),
   later: { before: entry.later.before.map(encodeLaterRow), after: entry.later.after.map(encodeLaterRow) },
   focus: { before: entry.focus.before.map(encodeFocus), after: entry.focus.after.map(encodeFocus) },
+  ...(entry.rules === undefined ? {} : { rules: { before: entry.rules.before, after: entry.rules.after } }),
+  ...(entry.afk === undefined ? {} : { afk: { before: entry.afk.before.map(encodeWindow), after: entry.afk.after.map(encodeWindow) } }),
 })
 
 const encodeUndo = (undo: UndoStack) => ({ entries: undo.entries.map(encodeEntry), position: undo.position, last: { ...undo.last, ids: [...undo.last.ids], at: writtenOf(undo.last.at) } })
@@ -44,6 +50,10 @@ export const encodeState = (state: State) => ({
   later: state.later.map(encodeLaterRow),
   log: state.log.map(encodeLogLine),
   ran: { ...state.ran },
+  calendar: encodeCalendar(state.calendar),
+  calendarOutbox: encodeCalendarOutbox(state.calendarOutbox),
+  goals: state.goals.map(encodeGoal),
+  goalProposals: state.goalProposals.map(encodeGoalProposal),
   norths: state.norths.map(encodeNorth),
   approvals: state.approvals.map(encodeApproval),
   undo: encodeUndo(state.undo),
@@ -60,11 +70,11 @@ const REPOSITORY_AT_MOST = 200
 const isRepositoryOrAbsent = (value: unknown): boolean => value === undefined || value === "" || boundedLine(value, REPOSITORY_AT_MOST)
 
 const isBlock = (value: unknown): value is Written<Block> =>
-  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isRepositoryOrAbsent(value.repository) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
+  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isRepositoryOrAbsent(value.repository) && (value.purpose === undefined || value.purpose === "afk") && (value.goalId === undefined || boundedLine(value.goalId, ID_AT_MOST)) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
 
 const blockOf = (value: unknown): Block => {
   if (!isBlock(value)) throw new Error(`A block in ${STATE.name} is not one: its edges must be UTC instants and its end after its start.`)
-  return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason, repository: value.repository ?? "" }
+  return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason, repository: value.repository ?? "", ...(value.purpose === undefined ? {} : { purpose: value.purpose }), ...(value.goalId === undefined ? {} : { goalId: value.goalId }) }
 }
 
 const ranOf = (value: unknown): Record<string, PlanningDay> => {
@@ -92,7 +102,11 @@ const sidesOf = <T>(value: unknown, untouched: Sides<T>, decode: (each: unknown)
 
 const entryOf = (value: unknown): Entry => {
   if (!isRecord(value) || !isString(value.what) || !Array.isArray(value.before) || !Array.isArray(value.after)) throw new Error(`An entry in ${STATE.name}'s edit history is not one: it names the act and holds the blocks it touched, before and after.`)
-  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: sidesOf(value.later, LATER_UNTOUCHED, decodeLaterRow, "rows of Later"), focus: sidesOf(value.focus, FOCUS_UNTOUCHED, decodeFocus, "back-burner stamps") }
+  const ruleOf = (each: unknown) => {
+    if (!isRecord(each) || !isString(each.rule) || !isPlanningDay(each.day)) throw new Error(`An entry in ${STATE.name}'s edit history holds a once-a-day mark that is not one.`)
+    return { rule: each.rule, day: each.day }
+  }
+  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: sidesOf(value.later, LATER_UNTOUCHED, decodeLaterRow, "rows of Later"), focus: sidesOf(value.focus, FOCUS_UNTOUCHED, decodeFocus, "back-burner stamps"), ...(value.rules === undefined ? {} : { rules: sidesOf(value.rules, { before: [], after: [] }, ruleOf, "once-a-day marks") }), ...(value.afk === undefined ? {} : { afk: sidesOf(value.afk, { before: [], after: [] }, decodeWindow, "AFK windows") }) }
 }
 
 const isLast = (value: unknown): value is Written<Last> =>
@@ -110,11 +124,26 @@ const undoOf = (value: unknown): UndoStack => {
 
 export const decodeState = (value: unknown): State => {
   if (!isRecord(value) || !Array.isArray(value.blocks) || !Array.isArray(value.log)) throw new Error(`${STATE.name} is not Day's store.`)
+  const goals = listOf(value.goals).map(decodeGoal)
+  const repeated = goals.find((goal, index) => goals.findIndex((other) => other.id === goal.id) !== index)
+  if (repeated !== undefined) throw new Error(`${STATE.name} holds two Goals with id ${repeated.id}.`)
+  const blocks = value.blocks.map(blockOf)
+  const later = listOf(value.later).map(decodeLaterRow)
+  const goalProposals = listOf(value.goalProposals).map(decodeGoalProposal)
+  const standing = new Set(goals.map((goal) => goal.id))
+  for (const block of blocks) if (block.goalId !== undefined && !standing.has(block.goalId)) throw new Error(`Block ${block.id} names a Goal ${block.goalId} that is not in ${STATE.name}.`)
+  for (const row of later) if (row.goalId !== undefined && !standing.has(row.goalId)) throw new Error(`Later row ${row.id} names a Goal ${row.goalId} that is not in ${STATE.name}.`)
+  if (new Set(goalProposals.map((proposal) => proposal.id)).size !== goalProposals.length) throw new Error(`${STATE.name} holds two Goal suggestions with one id.`)
+  for (const proposal of goalProposals) if (proposal.status === "approved" && !standing.has(proposal.approvedGoalId)) throw new Error(`Goal suggestion ${proposal.id} names a Goal that is not in ${STATE.name}.`)
   return {
-    blocks: value.blocks.map(blockOf),
-    later: listOf(value.later).map(decodeLaterRow),
+    blocks,
+    later,
     log: value.log.map(decodeLogLine),
     ran: ranOf(value.ran),
+    calendar: decodeCalendar(value.calendar),
+    calendarOutbox: decodeCalendarOutbox(value.calendarOutbox),
+    goals,
+    goalProposals,
     norths: oneNorthPerScope(listOf(value.norths).map(decodeNorth)),
     approvals: listOf(value.approvals).map(decodeApproval),
     undo: undoOf(value.undo),

@@ -8,8 +8,9 @@
  */
 
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import { dirname, join } from "node:path"
 
 import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry"
 import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
@@ -27,6 +28,20 @@ import {
 const root = join(import.meta.dir, "../../../..")
 const fixtures = join(root, "packages/boards/src/board-mermaid-fixtures")
 const theme = diagramThemeOf({}, "light")
+
+/** Read the package Bun actually resolves, including a worktree's parent install. */
+const installedMermaidVersion = (): string => {
+  let directory = dirname(createRequire(import.meta.url).resolve("mermaid"))
+  while (directory !== dirname(directory)) {
+    const manifest = join(directory, "package.json")
+    if (existsSync(manifest)) {
+      const installed = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string; version?: string }
+      if (installed.name === "mermaid" && installed.version !== undefined) return installed.version
+    }
+    directory = dirname(directory)
+  }
+  throw new Error("The resolved Mermaid package has no manifest.")
+}
 
 const deferred = () => {
   let release!: () => void
@@ -96,9 +111,8 @@ test("parse and render take the same global-configuration lane in both orders", 
 describe("the Mermaid the board carries", () => {
   test("is the one the type table was read from, pinned exactly, and the table has every row it says", () => {
     const pinned = JSON.parse(readFileSync(join(fixtures, "version.json"), "utf8")) as { mermaid: string; rows: number }
-    const installed = JSON.parse(readFileSync(join(root, "node_modules/mermaid/package.json"), "utf8")) as { version: string }
     const declared = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { dependencies: Record<string, string> }
-    expect(installed.version).toBe(pinned.mermaid)
+    expect(installedMermaidVersion()).toBe(pinned.mermaid)
     expect(declared.dependencies.mermaid).toBe(pinned.mermaid)
     const rows = JSON.parse(readFileSync(join(fixtures, "types.json"), "utf8")) as { keyword: string }[]
     expect(rows).toHaveLength(pinned.rows)

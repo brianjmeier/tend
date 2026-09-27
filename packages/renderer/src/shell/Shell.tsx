@@ -368,7 +368,7 @@ export function Shell({
   const now = useNow()
   const mobileSafeArea = shellKind === "mobile" && !phone
   const slideOver = screen.kind === "tablet" && fixed === undefined
-  const onePane = phone || slideOver
+  const onePane = phone || (slideOver && !screen.canSplit)
   const [atHome, setAtHome] = useState(initial?.home ?? phone)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   /* The peek is the shell's own state (⌘B): the pointer on the folded rail
@@ -537,6 +537,7 @@ export function Shell({
   } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const commandCenterOpening = useRef(0)
+  const contextCommandModes = useRef(new Map<string, () => CommandCenterMode>())
   /* `session`: the board row the ring was on as ⌘K opened (CK-04) — the
      input takes focus next, so the row is read at the keystroke, not at
      render. Absent, Verbs act on the focused pane's session. */
@@ -1084,6 +1085,12 @@ export function Shell({
         setPalette({ query: "", mode, opening })
         return () => setPalette((held) => held?.opening === opening ? null : held)
       },
+      registerCommandCenter: (mode) => {
+        contextCommandModes.current.set(contextId, mode)
+        return () => {
+          if (contextCommandModes.current.get(contextId) === mode) contextCommandModes.current.delete(contextId)
+        }
+      },
       close: () => {
         if (staged !== null) closeTab(staged)
       },
@@ -1250,6 +1257,20 @@ export function Shell({
   commands.current = (command) => {
     switch (command.kind) {
       case "palette": {
+        const active = focusedTile?.active
+        const ref = active === undefined ? null : decodeTab(active)
+        const contextMode = ref?.kind === "page" ? contextCommandModes.current.get(ref.contextId) : undefined
+        if (contextMode !== undefined) {
+          if (palette !== null) setPalette(null)
+          else {
+            try {
+              setPalette({ query: "", mode: contextMode(), opening: ++commandCenterOpening.current })
+            } catch (error) {
+              refuse(error)
+            }
+          }
+          return
+        }
         /* The row under the ring is read now (CK-04): the palette's input
            takes focus next and the row is forgotten (WK-03). */
         const session = focusedRowSession()

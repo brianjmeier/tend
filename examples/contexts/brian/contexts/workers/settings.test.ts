@@ -13,6 +13,14 @@ test("Workers' settings answer with their defaults: no machine means local, and 
   expect(createWorkflowProfile(settings).repositories.default).toBe("app")
 })
 
+test("several managed repositories require a choice even though the profile names its first for display", () => {
+  const profile = createWorkflowProfile(workersSettingsOf({ repositories: ["me/app", "me/other"] }))
+  expect(profile.repositories.default).toBe("app")
+  const admission = admissionOf(admissionPolicyOf(profile))
+  expect(() => admission.assertAllowedRepository({ mode: "isolated" })).toThrow("Choose a repository")
+  expect(() => admission.assertAllowedRepository({ mode: "isolated", repository: "other" })).not.toThrow()
+})
+
 test("a local station declares zellij and pi; a named host declares ssh to it", () => {
   const local = createWorkflowProfile(workersSettingsOf({ login: "me", repositories: ["me/app"] }))
   expect(local.execution.machine()).toMatchObject({ transport: "local" })

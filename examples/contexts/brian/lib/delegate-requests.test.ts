@@ -34,6 +34,31 @@ const entry = (slot: string, sessionId?: string): RosterEntry => ({
 });
 
 describe("a builder asked of Workers", () => {
+	test("a context can request a conversation-only Worker without a repository or branch", async () => {
+		const kit = requestTestKit({ contexts: ["day", "workers"] });
+		const day = delegations("workers");
+		const requested: Delegation = { role: "frontline", goal: "Think through the launch", refs: [], workspace: { mode: "conversation" } };
+		await day.open(pass(kit, "day"), "start-no-repo", requested);
+		const seen: Delegation[] = [];
+		await launchRequested(pass(kit, "workers"), async (request) => {
+			seen.push(request.input);
+			return { slot: "slot-conversation" };
+		});
+		expect(seen).toEqual([requested]);
+		expect(day.standing(pass(kit, "day"), [])).toMatchObject([{ state: "launched", slot: "slot-conversation" }]);
+	});
+
+	test("a conversation-only request cannot smuggle a repository or branch", async () => {
+		const kit = requestTestKit({ contexts: ["day", "workers"] });
+		await kit.handle("day").open({ to: "workers", kind: "delegate", id: "bad-conversation", input: {
+			role: "frontline", goal: "Discuss", refs: [], workspace: { mode: "conversation", repository: "app" },
+		} });
+		let launched = false;
+		await launchRequested(pass(kit, "workers"), async () => { launched = true; return { slot: "never" }; });
+		expect(launched).toBe(false);
+		expect(kit.props("day").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
+	});
+
 	test("the Backlog opens the request; Workers' pass launches it as its own and answers with the slot; the Backlog finds the session through Workers' roster", async () => {
 		const kit = requestTestKit({ contexts: ["backlog", "workers"] });
 		const backlog = delegations("workers");

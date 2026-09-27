@@ -52,6 +52,34 @@ describe("Later moves a block out of today", () => {
   test("a block no longer in the day is refused with the reason", () => {
     expect(() => toLater(day, "b-gone", at("10:12"))).toThrow("There is no block b-gone in the day.")
   })
+
+  test("a repository attached by hand survives Later and Plan, including a restart", () => {
+    const attached = { ...LOOP, repository: "tend" }
+    const moved = toLater({ ...day, blocks: [DAY, attached] }, "b-loop", at("10:12"))
+    const row = moved.state.later.find((candidate) => candidate.id === "b-loop")!
+    expect(row.repository).toBe("tend")
+    expect(decodeLaterRow(JSON.parse(JSON.stringify(encodeLaterRow(row)))).repository).toBe("tend")
+    const planned = planRow(moved.state, "b-loop", RAIL, clock, at("11:30"))
+    expect(planned.state.blocks.find((candidate) => candidate.id === "b-loop")?.repository).toBe("tend")
+  })
+
+  test("a planned AFK event remains an AFK event through Later and Plan", () => {
+    const coffee = { ...LOOP, id: "b-coffee", purpose: "afk" as const, name: { kind: "text" as const, line: "Coffee break", isResolving: false }, start: at("14:00"), end: at("14:20"), repository: "" }
+    const moved = toLater({ ...day, blocks: [coffee] }, coffee.id, at("10:12"))
+    const row = moved.state.later.find((candidate) => candidate.id === coffee.id)!
+    expect(decodeLaterRow(JSON.parse(JSON.stringify(encodeLaterRow(row)))).purpose).toBe("afk")
+    expect(row.durationMs).toBe(20 * 60_000)
+    const replanned = planRow(moved.state, coffee.id, RAIL, clock, at("11:30")).state.blocks[0]!
+    expect(replanned.purpose).toBe("afk")
+    expect(replanned.end - replanned.start).toBe(20 * 60_000)
+  })
+
+  test("replanning a break skips a gap shorter than its planned duration", () => {
+    const coffee = { ...IDEA, id: "b-coffee", purpose: "afk" as const, durationMs: 20 * 60_000, name: { kind: "text" as const, line: "Coffee break", isResolving: false } }
+    const busy = { ...LOOP, start: at("11:45"), end: at("12:00") }
+    const planned = planRow({ ...day, blocks: [busy], later: [coffee] }, coffee.id, RAIL, clock, at("11:30"))
+    expect(planned.cut[0]).toMatchObject({ start: at("12:00"), end: at("12:20"), purpose: "afk" })
+  })
 })
 
 describe("Park sets aside the block Brian is in", () => {

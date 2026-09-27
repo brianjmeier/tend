@@ -1,0 +1,82 @@
+import type { WorkerSummary, WorkersProjection } from "./controller"
+import type { Ask } from "./lib/asks"
+import type { DayWorkerLifecycle, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
+import type { ScreenSession } from "./view-model"
+import { workersScreen } from "./view-model"
+import { topRowsOf, type WorkerRow } from "./view-model-rows"
+
+const lifeOf = (worker: WorkerSummary | undefined, session: ScreenSession | undefined): DayWorkerLifecycle => {
+  if (worker?.retirement !== undefined) return "retired"
+  if (worker === undefined) {
+    if (session?.conversation?.status === "waiting") return "dialog-waiting"
+    if (session?.conversation?.status === "running" || session?.conversation?.status === "compacting") return "running"
+    if (session?.conversation?.status === "idle" || session?.conversation?.status === "exited") return "resting"
+    return "unknown"
+  }
+  if (worker.state === "departed") return "unknown"
+  if (worker.state === "archived") return "unknown"
+  if (worker.state === "running" && session?.conversation?.status === "waiting") return "dialog-waiting"
+  return worker.state
+}
+
+const rosterFactsOf = (worker: WorkerSummary) => ({
+  role: worker.role,
+  supervisor: worker.supervisor,
+  root: worker.root,
+  depth: worker.depth,
+  goal: worker.goal,
+  ...(worker.createdAt === undefined ? {} : { createdAt: worker.createdAt }),
+  ...(worker.failure === undefined ? {} : { failure: worker.failure }),
+  ...(worker.outcome === undefined ? {} : { outcome: worker.outcome }),
+  ...(worker.done === undefined ? {} : { done: worker.done }),
+  ...(worker.retirement === undefined ? {} : { retirement: worker.retirement }),
+})
+
+const factOf = (row: WorkerRow, workers: ReadonlyMap<string, WorkerSummary>, sessions: ReadonlyMap<string, ScreenSession>, seen: Set<string>): DayWorkerLifecycleFact[] => {
+  const children = row.children.flatMap((child) => factOf(child, workers, sessions, seen))
+  const worker = workers.get(row.slot)
+  if (worker === undefined && row.sessionId === null && !row.slot.startsWith("session:")) return children
+  if (worker !== undefined) seen.add(worker.slot)
+  return [{
+    slot: row.slot,
+    sessionId: row.sessionId,
+    title: row.name,
+    work: row.work,
+    ownNeeds: row.own.work === "needs",
+    word: row.own.word,
+    hand: row.hand ?? "",
+    at: row.lastActiveAt ?? row.at,
+    lifecycle: lifeOf(worker, row.sessionId === null ? undefined : sessions.get(row.sessionId)),
+    ...(worker === undefined ? {} : rosterFactsOf(worker)),
+    children,
+  }]
+}
+
+/** Archived and temporarily absent workers have no page row. Their roster
+ * slots still publish so Day can distinguish a tombstone from uncertainty. */
+const unseenFactOf = (worker: WorkerSummary): DayWorkerLifecycleFact => {
+  const lifecycle = lifeOf(worker, undefined)
+  return {
+    slot: worker.slot,
+    sessionId: worker.sessionId,
+    title: worker.goal,
+    work: lifecycle === "failed" ? "needs" : lifecycle === "pending" ? "working" : "done",
+    ownNeeds: lifecycle === "failed",
+    word: lifecycle === "failed" ? "launch failed" : lifecycle === "pending" ? "starting" : lifecycle === "retired" ? "retired" : "unknown",
+    hand: worker.failure?.message ?? worker.outcome?.summary ?? "",
+    at: worker.failure?.at ?? worker.outcome?.at ?? worker.createdAt ?? null,
+    lifecycle,
+    ...rosterFactsOf(worker),
+    children: [],
+  }
+}
+
+/** The same row rules Workers uses on its own page, before any Day placement. */
+export const dayFactsOf = (projection: WorkersProjection, sessions: readonly ScreenSession[], asks: readonly Ask[], now: number): DayWorkerLifecycleFact[] => {
+  const workers = new Map(projection.workers.map((worker) => [worker.slot, worker]))
+  const bySession = new Map(sessions.map((session) => [session.id, session]))
+  const seen = new Set<string>()
+  const rows = topRowsOf(workersScreen(projection, sessions), projection.workers, sessions, {}, {}, now, null, asks)
+    .flatMap((row) => factOf(row, workers, bySession, seen))
+  return [...rows, ...projection.workers.filter((worker) => !seen.has(worker.slot)).map(unseenFactOf)]
+}

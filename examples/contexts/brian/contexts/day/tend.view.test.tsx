@@ -1,23 +1,16 @@
-/**
- * The Day page: two lanes over one hour rail. The header's actions (the AFK
- * rail, ↻), the crumb, the lane headers with their counts apart, Brian's
- * blocks positioned on the clock, the workers' lane stacked in the
- * comparator's order with each row's own span, the foot group for work
- * never placed on the clock, the now-line across both lanes, the legend,
- * cutting a block by hand with + or a drag across empty time, carrying a
- * block or its edge by hand, blocks over the same time folded into one,
- * a short block on one line, and the first-run empty day.
- */
+/** The Day page: one timed plan, Worker desks beside it, and a local command mode. */
 
 import "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { TendViewProvider, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit"
 
 import DayView, { present } from "./tend.view"
-import { NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnWorker } from "./presentation"
+import type { ReportDraft } from "./report"
+import { NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnLog, type DrawnWorker } from "./presentation"
+import { NO_CALENDAR_SCREEN } from "./calendar/screen"
 
 afterEach(cleanup)
 
@@ -47,11 +40,15 @@ const spanned = (id: string, title: string, from: string, to: string, label: str
 const draw: DayDrawLike = {
   day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: HOURS },
   zone: "America/Argentina/Buenos_Aires",
+  calendar: NO_CALENDAR_SCREEN,
+  repositories: ["tend", "monorepo"],
+  goals: [],
   norths: [
     { scope: { kind: "project", id: "p-tend", name: "Tend" }, line: "One working station flow, end to end.", agreedLabel: "agreed 09:05", revision: 2 },
     { scope: { kind: "repo", id: "ai-sharing", name: "ai-sharing" }, line: "Mirror Day once Brian says.", agreedLabel: "agreed Sun 20 Sep", revision: 1 },
   ],
   proposals: [],
+  goalProposals: [],
   sources: ["Tracker · ONE"],
   names: [
     { kind: "project", id: "p-day", key: "", title: "Bring the Day station to life", lead: "Project · Tracker · ONE" },
@@ -143,12 +140,14 @@ const slotOf = () => {
 }
 afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove() })
 
-const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = stage) => {
+const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = stage, logAnswer?: DrawnLog, reportAnswer?: ReportDraft) => {
   const dispatched: { action: string; input: object }[] = []
   const slot = slotOf()
   const answer = async (action: string, input: object) => {
     dispatched.push({ action, input })
     if (refusal !== "") throw new Error(refusal)
+    if (action === "showLogDay") return { log: logAnswer ?? drawn?.log }
+    if (action === "showReport") return { draft: reportAnswer }
     return {}
   }
   const view = render(
@@ -162,6 +161,43 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
 const q = (view: ReturnType<typeof render>, selector: string): HTMLElement => view.container.querySelector(selector) as HTMLElement
 const qa = (view: ReturnType<typeof render>, selector: string): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>(selector)]
 const laneOf = (view: ReturnType<typeof render>, lane: string): HTMLElement => q(view, `[data-lane="${lane}"]`)
+
+describe("meetings on the same Day clock", () => {
+  const meeting = {
+    key: '["meeting-one",1790002800000]', title: "Product sync", calendarId: "work",
+    span: { start: utc("2026-09-21T16:30:00Z"), end: utc("2026-09-21T17:30:00Z") },
+    spanLabel: "13:30 – 14:30", when: "happening" as const, skipped: false, calendarStale: false, calendarAgeMinutes: 5,
+  }
+
+  test("a meeting that overlaps a block remains a distinct row in their shared band", () => {
+    const shown: DayDrawLike = { ...draw, day: { ...draw.day, now: utc("2026-09-21T16:40:00Z") }, calendar: { ...NO_CALENDAR_SCREEN, meetings: [meeting] } }
+    const { view, dispatched } = mount(shown)
+    const group = qa(view, "[data-group]").find((row) => row.querySelector("[data-meeting]"))!
+    expect(group).toBeDefined()
+    expect(group.querySelector("[data-block=\"b-loop\"]")).not.toBeNull()
+    fireEvent.click(within(group).getByRole("button", { name: "Take over" }))
+    expect(dispatched).toEqual([{ action: "takeOverMeeting", input: { key: meeting.key } }])
+    expect(within(group).queryByRole("button", { name: "Skip meeting" })).toBeNull()
+  })
+
+  test("an upcoming meeting can be skipped without changing other meetings", () => {
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, meetings: [{ ...meeting, when: "upcoming", calendarStale: true, calendarAgeMinutes: 42 }] } }
+    const { view, dispatched } = mount(shown)
+    expect(view.container.textContent).toContain("Calendar 42m old")
+    fireEvent.click(view.getByRole("button", { name: "Skip meeting" }))
+    expect(dispatched).toEqual([{ action: "skipMeeting", input: { key: meeting.key } }])
+  })
+
+  test("a late meeting prompt asks for a manual AFK choice", () => {
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, prompt: { key: meeting.key, title: meeting.title, mode: "manual", remainingSeconds: null, calendarStale: true } } }
+    const { view, dispatched } = mount(shown)
+    const prompt = q(view, "[data-meeting-prompt]")
+    expect(prompt.textContent).toContain("Day was away when this meeting began")
+    expect(prompt.textContent).toContain("Calendar is over 30 minutes old")
+    fireEvent.click(within(prompt).getByRole("button", { name: "Not now" }))
+    expect(dispatched).toEqual([{ action: "notNowMeeting", input: {} }])
+  })
+})
 
 describe("the header", () => {
   test("the AFK rail stands off · on beside ↻, in the title's slot", () => {
@@ -198,14 +234,13 @@ describe("the header", () => {
     expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
   })
 
-  test("once the day is wrapped up, Wrap up now waits, saying why, and dispatches nothing", () => {
-    const reason = "The day is already wrapped up: it ran at 17:00."
-    const { view, slot, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, press: { ...draw.wrapUp.press, reason } } })
+  test("after the automatic run, Wrap up now remains available for a later manual pass", () => {
+    const { view, slot, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, state: "settled" } })
     fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
     const item = view.getByRole("menuitem", { name: "Wrap up now" })
-    expect([item.getAttribute("aria-disabled"), item.getAttribute("title")]).toEqual(["true", reason])
+    expect(item.getAttribute("aria-disabled")).toBeNull()
     fireEvent.click(item)
-    expect(dispatched).toEqual([])
+    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
   })
 
   test("without the station's settings on the stage, Settings is disabled and says so", () => {
@@ -313,7 +348,7 @@ describe("the norths under the title", () => {
     const pencil = norths[0]!.querySelector('button[aria-label="Edit the north"]') as HTMLElement
     expect(pencil.textContent).toBe("")
     expect(norths[0]!.querySelectorAll("button")).toHaveLength(1)
-    expect(norths[1]!.compareDocumentPosition(q(view, '[data-lane-head="you"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(norths[1]!.compareDocumentPosition(q(view, '[data-lane-head="planned"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   test("a click on the line dispatches nothing", () => {
@@ -359,6 +394,118 @@ describe("the norths under the title", () => {
     const row = q(view, '[data-north="project:p-tend"]').firstElementChild as HTMLElement
     expect(row.firstElementChild?.hasAttribute("data-eyebrow")).toBe(true)
     expect(row.querySelectorAll("svg")).toHaveLength(1)
+  })
+})
+
+describe("independent Goals on Day", () => {
+  test("a fresh Day offers Goal creation and leaves legacy North creation hidden", async () => {
+    const freshDay = { ...draw, goals: [], norths: [], proposals: [] }
+    const { view, dispatched } = mount(freshDay)
+    const add = view.getByRole("button", { name: "Add Goal" })
+    expect(add.closest("[data-goals]")).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Add a north" })).toBeNull()
+
+    fireEvent.click(add)
+    const field = view.getByRole("textbox", { name: "New Goal" })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(dispatched).toEqual([])
+    expect(view.getByRole("textbox", { name: "New Goal" })).toBe(field)
+
+    fireEvent.input(field, { target: { value: "  Make Day useful  " } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "createGoal", input: { line: "Make Day useful" } }))
+    expect(view.queryByRole("textbox", { name: "New Goal" })).toBeNull()
+  })
+
+  test("a new Goal can optionally name a managed repository without using it as identity", async () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    fireEvent.change(view.getByRole("combobox", { name: "Goal repository" }), { target: { value: "tend" } })
+    const field = view.getByRole("textbox", { name: "New Goal" })
+    fireEvent.input(field, { target: { value: "Make Day useful" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "createGoal", input: { line: "Make Day useful", repository: "tend" } }))
+  })
+  test("a Goal is editable by its own id, and a new Goal can be named without picking a project", async () => {
+    const withGoal: DayDrawLike = { ...draw, goals: [{ id: "g-one", line: "Make Day useful", repository: "tend", agreedLabel: "agreed 09:00", revision: 1 }] }
+    const { view, dispatched } = mount(withGoal)
+    const goal = q(view, '[data-goal="g-one"]')
+    expect(goal.textContent).toContain("Make Day useful")
+    expect(goal.textContent).toContain("tend")
+    fireEvent.click(within(goal).getByRole("button", { name: "Edit Goal" }))
+    const edited = within(goal).getByRole("textbox", { name: "Goal" }) as HTMLInputElement
+    fireEvent.input(edited, { target: { value: "Make Day useful every morning" } })
+    fireEvent.keyDown(edited, { key: "Enter" })
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "reviseGoal", input: { id: "g-one", line: "Make Day useful every morning" } }))
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    const fresh = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
+    fireEvent.input(fresh, { target: { value: "Reduce review time" } })
+    fireEvent.keyDown(fresh, { key: "Enter" })
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "createGoal", input: { line: "Reduce review time" } }))
+  })
+
+  test("a pending Worker suggestion requires a Goal target and an explicit source-block decision", async () => {
+    const suggestion: DayDrawLike = {
+      ...draw,
+      goals: [{ id: "g-existing", line: "Keep the setup clear", repository: "tend", agreedLabel: "agreed 09:00", revision: 2 }],
+      goalProposals: [{ id: "gp-one", status: "pending", line: "Make Day useful", sourceBlock: "Close the loop", target: { kind: "new" }, ticket: { title: "Write the quick-start guide", word: "suggested", tone: "none" } }],
+    }
+    const { view, dispatched } = mount(suggestion)
+    const row = q(view, '[data-goal-proposal="gp-one"]')
+    expect(row.textContent).toContain("Worker Goal suggestion")
+    expect(row.textContent).toContain("From Close the loop")
+    expect(row.querySelector("[data-goal-proposal-ticket]")?.textContent).toContain("Write the quick-start guide")
+		const approve = within(row).getByRole("button", { name: "Approve Goal" }) as HTMLButtonElement
+		expect(approve.disabled).toBe(true)
+
+    fireEvent.input(within(row).getByRole("textbox", { name: "Proposed Goal gp-one" }), { target: { value: "Clarify the Day setup" } })
+    fireEvent.change(within(row).getByRole("combobox", { name: "Goal target for gp-one" }), { target: { value: "goal:g-existing" } })
+    fireEvent.change(within(row).getByRole("combobox", { name: "Attach source block for gp-one" }), { target: { value: "yes" } })
+    fireEvent.click(approve)
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "approveGoalProposal", input: {
+      id: "gp-one", targetKind: "existing", goalId: "g-existing", expectedRevision: 2,
+      attachToBlock: true, line: "Clarify the Day setup",
+    } }))
+  })
+
+  test("choosing an existing Goal defaults to its current line until Brian edits it", async () => {
+    const shown: DayDrawLike = { ...draw,
+      goals: [{ id: "g-existing", line: "Keep the setup clear", agreedLabel: "agreed 09:00", revision: 2 }],
+      goalProposals: [{ id: "gp-new", status: "pending", line: "Worker's new wording", sourceBlock: "Close the loop", target: { kind: "new" }, ticket: null }],
+    }
+    const { view, dispatched } = mount(shown)
+    const row = q(view, '[data-goal-proposal="gp-new"]')
+    fireEvent.change(within(row).getByRole("combobox", { name: "Goal target for gp-new" }), { target: { value: "goal:g-existing" } })
+    expect((within(row).getByRole("textbox", { name: "Proposed Goal gp-new" }) as HTMLInputElement).value).toBe("Keep the setup clear")
+    fireEvent.change(within(row).getByRole("combobox", { name: "Attach source block for gp-new" }), { target: { value: "yes" } })
+    fireEvent.click(within(row).getByRole("button", { name: "Approve Goal" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "approveGoalProposal", input: {
+      id: "gp-new", targetKind: "existing", goalId: "g-existing", expectedRevision: 2,
+      attachToBlock: true, line: "Keep the setup clear",
+    } }))
+  })
+
+  test("an approved Goal proposal keeps Create ticket and Dismiss actions on Day", async () => {
+    const suggestion: DayDrawLike = { ...draw, goalProposals: [{
+      id: "gp-ticket", status: "approved", line: "Make Day useful", sourceBlock: "Close the loop", attachedToBlock: false,
+      ticket: { title: "Write the quick-start guide", word: "suggested", tone: "none" },
+    }] }
+    const { view, dispatched } = mount(suggestion)
+    const row = q(view, '[data-goal-proposal="gp-ticket"]')
+    expect(row.textContent).toContain("Source block unchanged")
+    fireEvent.click(within(row).getByRole("button", { name: "Create ticket" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "fileGoalTicket", input: { id: "gp-ticket" } }))
+    fireEvent.click(within(row).getByRole("button", { name: "Dismiss" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "dismissGoalProposal", input: { id: "gp-ticket" } }))
+  })
+
+  test("a block picks a Goal by id from its own menu", async () => {
+    const choice = { label: "Attach a Goal", action: "attachGoal", choice: { field: "goalId", options: [{ value: "g-one", label: "Make Day useful" }, { value: "g-two", label: "Reduce review time" }] } }
+    const { view, dispatched } = mount({ ...draw, blocks: [{ ...draw.blocks[1]!, menu: [choice] }] })
+    fireEvent.click(q(view, '[data-block="b-loop"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Attach a Goal" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Reduce review time" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "attachGoal", input: { id: "b-loop", goalId: "g-two" } }))
   })
 })
 
@@ -439,108 +586,6 @@ describe("a north a worker proposed (A2a)", () => {
   })
 })
 
-describe("+ adds the first north for a scope", () => {
-  const addOf = (view: ReturnType<typeof render>): HTMLElement => view.container.querySelector('button[aria-label="Add a north"]') as HTMLElement
-  const fieldOf = (view: ReturnType<typeof render>, label: string): HTMLInputElement => q(view, `[data-north-draft] input[aria-label="${label}"]`) as HTMLInputElement
-  const open = (drawn: DayDrawLike) => {
-    const mounted = mount(drawn)
-    fireEvent.click(addOf(mounted.view))
-    return mounted
-  }
-  const fill = (view: ReturnType<typeof render>, values: { name: string; id: string; line: string }) => {
-    fireEvent.input(fieldOf(view, "The scope's name"), { target: { value: values.name } })
-    fireEvent.input(fieldOf(view, "The scope's id"), { target: { value: values.id } })
-    fireEvent.input(fieldOf(view, "The north"), { target: { value: values.line } })
-  }
-
-  test("+ stands beside the norths as a bare glyph, and on a day with none", () => {
-    for (const drawn of [draw, { ...draw, norths: [] }]) {
-      const { view } = mount(drawn)
-      const add = addOf(view)
-      expect(add).not.toBeNull()
-      expect(add.textContent).toBe("")
-      expect(add.closest("[data-norths]")).not.toBeNull()
-      expect(add.compareDocumentPosition(q(view, '[data-lane-head="you"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      cleanup()
-    }
-  })
-
-  test("+ opens an empty north line in place: the scope's kind, its name and id, and the line — no dialog, no menu", () => {
-    const { view } = open(draw)
-    const draft = q(view, "[data-north-draft]")
-    expect(draft.closest("[data-norths]")).not.toBeNull()
-    expect(draft.querySelector("[data-eyebrow]")?.textContent).toBe("North")
-    expect([...draft.querySelectorAll('[role="radio"]')].map((radio) => radio.textContent)).toEqual(["project", "repo", "station"])
-    expect(draft.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("project")
-    expect(fieldOf(view, "The scope's name").value).toBe("")
-    expect(fieldOf(view, "The scope's id").value).toBe("")
-    expect(fieldOf(view, "The north").value).toBe("")
-    expect(view.queryAllByRole("dialog")).toHaveLength(0)
-    expect(view.queryAllByRole("menu")).toHaveLength(0)
-    expect(addOf(view)).toBeNull()
-  })
-
-  test("↵ agrees the line for the scope picked, with no one steered, and closes the line", () => {
-    const { view, dispatched } = open({ ...draw, norths: [] })
-    fireEvent.click([...q(view, "[data-north-draft]").querySelectorAll('[role="radio"]')].find((radio) => radio.textContent === "station") as HTMLElement)
-    fill(view, { name: " Day ", id: " day ", line: "  A morning that holds. " })
-    fireEvent.keyDown(fieldOf(view, "The north"), { key: "Enter" })
-    expect(dispatched).toEqual([{ action: "agreeNorth", input: { scope: { kind: "station", id: "day", name: "Day" }, line: "A morning that holds.", steer: [] } }])
-    expect(view.container.querySelector("[data-north-draft]")).toBeNull()
-  })
-
-  test("↵ with the name, the id or the line empty agrees nothing and keeps the line open", () => {
-    const { view, dispatched } = open(draw)
-    for (const values of [{ name: "", id: "tend-web", line: "Ship it." }, { name: "Tend web", id: " ", line: "Ship it." }, { name: "Tend web", id: "tend-web", line: "" }]) {
-      fill(view, values)
-      fireEvent.keyDown(fieldOf(view, "The north"), { key: "Enter" })
-    }
-    expect(dispatched).toEqual([])
-    expect(view.container.querySelector("[data-north-draft]")).not.toBeNull()
-  })
-
-  test("a project's name lists the published projects that match under it; ↓ ↵ takes the project's name and id, and ↵ again agrees", () => {
-    const { view, dispatched } = open({ ...draw, norths: [] })
-    fireEvent.input(fieldOf(view, "The scope's name"), { target: { value: "in" } })
-    const listed = () => qa(view, "[data-north-draft] [data-match]").map((row) => row.querySelector("[data-match-title]")?.textContent)
-    expect(listed()).toEqual(["Backlog intake", "Bring the Day station to life"])
-    fireEvent.keyDown(fieldOf(view, "The scope's name"), { key: "ArrowDown" })
-    fireEvent.keyDown(fieldOf(view, "The scope's name"), { key: "Enter" })
-    expect([fieldOf(view, "The scope's name").value, fieldOf(view, "The scope's id").value]).toEqual(["Backlog intake", "p-intake"])
-    expect(view.container.querySelector("[data-north-draft] [data-matches]")).toBeNull()
-    expect(dispatched).toEqual([])
-    fireEvent.input(fieldOf(view, "The north"), { target: { value: "Intake that holds." } })
-    fireEvent.keyDown(fieldOf(view, "The north"), { key: "Enter" })
-    expect(dispatched).toEqual([{ action: "agreeNorth", input: { scope: { kind: "project", id: "p-intake", name: "Backlog intake" }, line: "Intake that holds.", steer: [] } }])
-  })
-
-  test("a repo or a station lists nothing under its name: only projects are published", () => {
-    const { view } = open(draw)
-    fireEvent.click([...q(view, "[data-north-draft]").querySelectorAll('[role="radio"]')].find((radio) => radio.textContent === "repo") as HTMLElement)
-    fireEvent.input(fieldOf(view, "The scope's name"), { target: { value: "in" } })
-    expect(view.container.querySelector("[data-north-draft] [data-matches]")).toBeNull()
-  })
-
-  test("esc abandons it", () => {
-    const { view, dispatched } = open(draw)
-    fill(view, { name: "Tend web", id: "tend-web", line: "Ship it." })
-    fireEvent.keyDown(fieldOf(view, "The north"), { key: "Escape" })
-    expect(view.container.querySelector("[data-north-draft]")).toBeNull()
-    expect(addOf(view)).not.toBeNull()
-    expect(dispatched).toEqual([])
-  })
-
-  test("moving between its fields keeps it; leaving it abandons it", () => {
-    const { view, dispatched } = open(draw)
-    fill(view, { name: "Tend web", id: "tend-web", line: "Ship it." })
-    fireEvent.blur(fieldOf(view, "The scope's name"), { relatedTarget: fieldOf(view, "The north") })
-    expect(view.container.querySelector("[data-north-draft]")).not.toBeNull()
-    fireEvent.blur(fieldOf(view, "The north"), { relatedTarget: document.body })
-    expect(view.container.querySelector("[data-north-draft]")).toBeNull()
-    expect(dispatched).toEqual([])
-  })
-})
-
 describe("the rail and the lanes", () => {
   test("hours run down the rail from the draw's labels and the now-line crosses both lanes with its stamp", () => {
     const { view } = mount(draw)
@@ -552,54 +597,52 @@ describe("the rail and the lanes", () => {
     expect(nowLines[0]!.parentElement).toBe(q(view, "[data-hour-rail]"))
   })
 
-  test("lane headers in the eyebrow voice, the counts apart", () => {
+  test("one Today header counts blocks and Workers together", () => {
     const { view } = mount(draw)
     const heads = qa(view, "[data-lane-head]")
-    expect(heads.map((head) => head.getAttribute("data-lane-head"))).toEqual(["you", "workers"])
-    expect(heads[0]!.querySelector("[data-eyebrow]")?.textContent).toBe("You")
-    expect(heads[0]!.querySelector("[data-count]")?.textContent).toBe("2")
-    expect(heads[1]!.querySelector("[data-eyebrow]")?.textContent).toBe("Workers")
-    expect(heads[1]!.querySelector("[data-count]")?.textContent).toBe("5")
-    expect(heads[1]!.querySelector("[data-facts]")?.textContent).toBe("1 needs you · 2 working · 1 back-burner · 1 outside")
+    expect(heads.map((head) => head.getAttribute("data-lane-head"))).toEqual(["planned"])
+    expect(heads[0]!.querySelector("[data-eyebrow]")?.textContent).toBe("Today")
+    expect(heads[0]!.querySelector("[data-count]")?.textContent).toBe("4 blocks")
+    expect(heads[0]!.querySelector("[data-facts]")?.textContent).toBe("5 workers · 1 needs you")
   })
 
-  test("my lane positions each block on the clock by its span, its tickets inside it", () => {
+  test("personal and Worker blocks share the clock, with tickets and Worker children inside", () => {
     const { view } = mount(draw)
-    const bands = [...laneOf(view, "you").querySelectorAll<HTMLElement>("[data-time-band]")]
-    expect(bands.map((band) => band.getAttribute("data-block"))).toEqual(["b-day", "b-loop"])
-    expect(bands.map((band) => [band.style.top, band.style.height])).toEqual([["0px", "160px"], ["256px", "128px"]])
+    const bands = [...laneOf(view, "planned").querySelectorAll<HTMLElement>("[data-time-band]")]
+    expect(bands.map((band) => band.getAttribute("data-group") ?? band.getAttribute("data-block"))).toEqual(["group:b-day", "b-loop"])
+    expect(bands.map((band) => [band.style.top, band.style.height])).toEqual([["0px", "256px"], ["256px", "128px"]])
     expect(bands[0]!.textContent).toContain("Bring the Day station to life")
     expect(bands[0]!.textContent).toContain("09:00 – 11:30")
     expect(bands[0]!.textContent).toContain("In progress · 1 of 3 tickets done")
-    expect(bands[0]!.querySelectorAll('[data-depth="1"]')).toHaveLength(2)
+    expect(bands[0]!.querySelector('[data-member="b-day"] [data-depth="2"]')).not.toBeNull()
+    expect(bands[0]!.querySelector('[data-planned-worker="read-path"] [data-depth="2"]')).not.toBeNull()
     expect(bands[1]!.textContent).toContain("flexible")
   })
 
   test("a block shorter than its two lines is never clipped: the band grows to fit its rows", () => {
     const { view } = mount(draw)
-    const band = q(view, '[data-block="b-day"]')
+    const band = q(view, '[data-group="group:b-day"]')
     expect(band.className.split(" ")).toContain("min-h-fit")
   })
 
-  test("the workers' lane stacks in the comparator's order, nothing positioned, each row wearing its own span", () => {
+  test("planned Worker rows keep their own spans inside the shared clock group", () => {
     const { view } = mount(draw)
-    const rows = [...laneOf(view, "workers").querySelectorAll<HTMLElement>("[data-worker]")]
-    expect(rows.map((row) => row.getAttribute("data-worker"))).toEqual(["read-path", "intake"])
-    expect(rows.every((row) => row.style.top === "" && row.getAttribute("data-time-band") === null)).toBe(true)
+    const rows = [...laneOf(view, "planned").querySelectorAll<HTMLElement>("[data-planned-worker]")]
+    expect(rows.map((row) => row.getAttribute("data-planned-worker"))).toEqual(["read-path", "intake"])
     expect(rows[0]!.textContent).toContain("09:00 – 12:00")
     expect(rows[1]!.textContent).toContain("11:00 – 13:00")
     expect(rows[0]!.querySelector('[data-state="needs"]')).not.toBeNull()
     expect(rows[0]!.textContent).toContain("needs you")
   })
 
-  test("work never placed on the clock gathers at the lane's foot, in the comparator's order, wearing its word", () => {
+  test("work never placed on the clock gathers below it in the comparator's order", () => {
     const { view } = mount(draw)
-    const foot = laneOf(view, "workers").querySelector("[data-foot-group]") as HTMLElement
+    const foot = q(view, "[data-foot-group]")
     expect(foot.textContent).toContain("Beside the plan")
     expect(foot.textContent).toContain("2 running")
     const inside = [...foot.querySelectorAll<HTMLElement>('[data-depth="1"]')]
     expect(inside.map((row) => row.textContent)).toEqual([expect.stringContaining("back-burner"), expect.stringContaining("outside")])
-    expect(laneOf(view, "workers").lastElementChild).toBe(foot)
+    expect(q(view, "[data-hour-rail]").compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   test("a row's lead press is a bare glyph that dispatches the verb with the row's id; a click on the row dispatches nothing", () => {
@@ -629,13 +672,124 @@ describe("the rail and the lanes", () => {
   })
 })
 
+describe("one planned Day surface", () => {
+  test("a block wholly after working hours and its Worker remain visible below the clock", () => {
+    const lateBlock = block("b-night", "Evening review", "2026-09-21T21:00:00Z", "2026-09-21T22:00:00Z", "18:00 – 19:00")
+    const lateWorker = spanned("w-night", "Evening reviewer", "2026-09-21T21:00:00Z", "2026-09-21T22:00:00Z", "18:00 – 19:00", { blockId: "b-night", sessionId: "s-night" })
+    const { view } = mount({ ...draw, blocks: [lateBlock], workers: [lateWorker] })
+    const outside = q(view, "[data-outside-hours]")
+    expect(outside.textContent).toContain("Evening review")
+    expect(outside.textContent).toContain("Evening reviewer")
+    expect(outside.textContent).toContain("18:00 – 19:00")
+    expect(q(view, "[data-hour-rail]").contains(outside)).toBe(false)
+    expect(view.container.querySelector('[data-time-band][data-block="b-night"]')).toBeNull()
+  })
+  test("personal and Worker blocks share the hour rail; work without a planned block stays below it", () => {
+    const { view } = mount(draw)
+    const planned = q(view, '[data-lane="planned"]')
+    expect(view.queryByText("You", { exact: true })).toBeNull()
+    expect(view.queryByText("Workers", { exact: true })).toBeNull()
+    expect(planned.querySelector('[data-member="b-day"]')).not.toBeNull()
+    expect(planned.querySelector('[data-planned-worker="read-path"]')).not.toBeNull()
+    expect(planned.querySelector('[data-planned-worker="intake"]')).not.toBeNull()
+    expect(planned.textContent).toContain("Mine")
+    expect(planned.textContent).toContain("Workers")
+    expect(q(view, '[data-foot-group]').compareDocumentPosition(q(view, '[data-hour-rail]')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+  })
+
+  test("a Worker waiting on a decision is prominent on Day and opens its session beside Day", () => {
+    const calls: Array<[string, string]> = []
+    const waiting: DayDrawLike = {
+      ...draw,
+      workers: draw.workers.map((row) => row.id === "read-path"
+        ? { ...row, children: row.children.map((child) => child.id === "THE-4402" ? { ...child, sessionId: "sess-4402" } : child) }
+        : row),
+    }
+    const { view } = mount(waiting, "", { ...stage, openSession: (id, how) => calls.push([id, how]) })
+    const attention = q(view, "[data-day-attention]")
+    expect(attention.textContent).toContain("1 needs you")
+    expect(attention.textContent).toContain("Prototype the focus-group view")
+    fireEvent.click(within(attention).getByRole("button", { name: /Review Prototype the focus-group view/ }))
+    expect(calls).toEqual([["sess-4402", "beside"]])
+    expect(q(view, '[data-lane="planned"]')).not.toBeNull()
+  })
+
+  test("a ticket suggestion left after goal approval appears in Needs you and can create its ticket", async () => {
+    const suggestion: DayDrawLike = { ...draw, proposals: [{
+      id: "p-ticket", kind: "ticket", scope: { kind: "project", id: "p-tend", name: "Tend" },
+      line: "Fold the notes", facts: "goal approved 10:45 · suggested", ticket: { title: "Fold the notes", word: "suggested", tone: "none" },
+      press: { action: "fileProposalTicket", label: "Create ticket", icon: "plus" }, menu: [{ action: "dismissProposal", label: "Dismiss", danger: true }],
+    }] }
+    const { view, dispatched } = mount(suggestion)
+    const attention = q(view, "[data-day-attention]")
+    expect(attention.textContent).toContain("2 need you")
+    expect(attention.textContent).toContain("Fold the notes")
+    fireEvent.click(within(q(view, '[data-proposal="p-ticket"]')).getByRole("button", { name: "Create ticket" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "fileProposalTicket", input: { id: "p-ticket" } }))
+  })
+
+  test("a scheduled AFK block starts its linked live period from the clock", async () => {
+    const coffee = block("b-coffee", "Coffee break", "2026-09-21T17:00:00Z", "2026-09-21T17:20:00Z", "14:00 – 14:20", {
+      purpose: "afk", chips: ["AFK"], word: "AFK", headline: "Planned 14:00 – 14:20", press: { action: "afk", label: "Start AFK", icon: "bolt" },
+    })
+    const { view, dispatched } = mount({ ...draw, blocks: [coffee], workers: [] })
+    fireEvent.click(within(q(view, '[data-block="b-coffee"]')).getByRole("button", { name: "Start AFK" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "afk", input: { id: "b-coffee" } }))
+  })
+
+  test("Day's command center finds pending Workers and cuts a timed block with the existing action", async () => {
+    let mode: CommandCenterMode | undefined
+    const opened: Array<[string, string]> = []
+    const waiting: DayDrawLike = {
+      ...draw,
+      workers: draw.workers.map((row) => row.id === "read-path"
+        ? { ...row, children: row.children.map((child) => child.id === "THE-4402" ? { ...child, sessionId: "sess-4402" } : child) }
+        : row),
+    }
+    const { view, dispatched } = mount(waiting, "", { ...stage,
+      openSession: (id, how) => opened.push([id, how]),
+      openCommandCenter: (next) => { mode = next; return () => {} },
+    })
+    fireEvent.click(view.getByRole("button", { name: "Day commands" }))
+    expect(mode?.title).toBe("Day")
+    expect(mode!.search("").flatMap((section) => section.rows).map((row) => row.title)).toContain("Prototype the focus-group view")
+    expect(mode!.search("Close the loop").flatMap((section) => section.rows).map((row) => row.title)).toContain("Close the loop")
+    const needs = mode!.search("needs you").flatMap((section) => section.rows).find((row) => row.title === "Review what needs you")
+    const next = needs?.onSelect()
+    expect(next?.search("").flatMap((section) => section.rows).map((row) => row.title)).toContain("Prototype the focus-group view")
+    next!.search("").flatMap((section) => section.rows).find((row) => row.title === "Prototype the focus-group view")!.onSelect()
+    expect(opened).toEqual([["sess-4402", "beside"]])
+    mode!.search("Review roadmap at 14:00").flatMap((section) => section.rows).find((row) => row.title.includes("Review roadmap"))!.onSelect()
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "cut", input: { name: "Review roadmap", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T18:00:00Z") } }))
+    const afk = mode!.search("AFK").flatMap((section) => section.rows).find((row) => row.title === "Start AFK")!.onSelect() as CommandCenterMode
+    afk.search("Huddle with Jake").flatMap((section) => section.rows)[0]!.onSelect()
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "afk", input: { name: "Huddle with Jake" } }))
+    const schedule = mode!.search("Schedule AFK").flatMap((section) => section.rows).find((row) => row.title === "Schedule AFK event")!.onSelect() as CommandCenterMode
+    schedule.search("Coffee break at 14:00 for 20m").flatMap((section) => section.rows).find((row) => row.title === "Plan Coffee break")!.onSelect()
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "cut", input: { name: "Coffee break", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T17:20:00Z"), purpose: "afk" } }))
+  })
+
+  test("Day commands include durable Goal and ticket suggestions in Needs you", () => {
+    let mode: CommandCenterMode | undefined
+    const shown: DayDrawLike = { ...draw, goalProposals: [
+      { id: "gp-one", status: "pending", line: "Make Day useful", sourceBlock: "Review Day", target: { kind: "new" }, ticket: null },
+      { id: "gp-two", status: "approved", line: "Better Day", sourceBlock: "Plan Day", attachedToBlock: true, ticket: { title: "Create a ticket", word: "suggested", tone: "none" } },
+    ] }
+    const { view } = mount(shown, "", { ...stage, openCommandCenter: (next) => { mode = next; return () => {} } })
+    fireEvent.click(view.getByRole("button", { name: "Day commands" }))
+    expect(mode!.search("").flatMap((section) => section.rows).map((row) => row.title)).toContain("Make Day useful")
+    const needs = mode!.search("needs you").flatMap((section) => section.rows).find((row) => row.title === "Review what needs you")!.onSelect() as CommandCenterMode
+    expect(needs.search("").flatMap((section) => section.rows).map((row) => row.title)).toEqual(expect.arrayContaining(["Make Day useful", "Create a ticket"]))
+  })
+})
+
 describe("Later, under the timeline", () => {
   const plate = (view: ReturnType<typeof render>): HTMLElement => q(view, "[data-later]")
   const rowIn = (view: ReturnType<typeof render>, id: string): HTMLElement => q(view, `[data-later-row="${id}"]`)
 
   test("a plate under the rail, Later and its count, each row with its title, its chips and its word — no dialog", () => {
     const { view } = mount(draw)
-    const lane = laneOf(view, "you")
+    const lane = laneOf(view, "planned")
     expect(plate(view).textContent).toContain("Later3")
     expect(qa(view, "[data-later-row]").map((row) => row.getAttribute("data-later-row"))).toEqual(["l-storage", "l-4266", "l-layout"])
     expect(rowIn(view, "l-storage").textContent).toContain("Storage cleanup follow-ups")
@@ -693,6 +847,27 @@ describe("Log, the record (A10)", () => {
   const open = (view: ReturnType<typeof render>) => fireEvent.click(plate(view).querySelector("button[aria-expanded]") as HTMLElement)
   const lineIn = (view: ReturnType<typeof render>, key: string): HTMLElement => q(view, `[data-log-line="${key}"]`)
 
+  test("a report line opens its durable draft in place and saves edits separately from Apply", async () => {
+    const report: ReportDraft = {
+      id: "report-one", day: "2026-09-21", revision: 1, createdAt: NOW, updatedAt: NOW,
+      latestRunKey: "wrap-up:2026-09-21", sweepSessionId: "sweep-one", recap: "Day moved forward.", changes: [],
+      sources: { workerFeed: { status: "fresh", at: NOW }, backlog: { source: "Tracker · ONE", publishedAt: NOW } },
+    }
+    const line = { key: "report-line", timeLabel: "16:00", what: "report · Day", settlement: "" as const, menu: [{ label: "Open report", action: "showReport", opens: { kind: "report" as const, id: report.id } }] }
+    const shown: DayDrawLike = { ...draw, log: { ...draw.log, count: 1, lines: [line] } }
+    const { view, dispatched } = mount(shown, "", stage, undefined, report)
+    open(view)
+    fireEvent.click(lineIn(view, "report-line"))
+    await waitFor(() => expect(q(view, `[data-report-draft="${report.id}"]`)).not.toBeNull())
+    expect(dispatched[0]).toEqual({ action: "showReport", input: { id: report.id } })
+    expect((view.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.input(view.getByLabelText("Report recap"), { target: { value: "Edited recap." } })
+    expect(view.getByRole("button", { name: "Discard changes" })).toBeTruthy()
+    fireEvent.click(view.getByRole("button", { name: "Save draft" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "editReportDraft", input: { id: report.id, expectedRevision: report.revision, recap: "Edited recap.", changes: [] } }))
+    expect(view.getByRole("button", { name: "Close report" })).toBeTruthy()
+  })
+
   test("a plate beside Later, Log and today's count, folded: its lead is the Open glyph and the list stands only once it is pressed", () => {
     const { view } = mount(draw)
     expect(plate(view).textContent).toContain("Log4")
@@ -705,7 +880,7 @@ describe("Log, the record (A10)", () => {
     expect(view.queryAllByRole("dialog")).toHaveLength(0)
   })
 
-  test("opened in place, it reads one list `time · what`, oldest first, and no line has a lead press", () => {
+  test("opened in place, it reads one list `time · what`, oldest first, with direct open instead of a menu of one", () => {
     const { view } = mount(draw)
     open(view)
     expect(qa(view, "[data-log-line]").map((line) => [line.querySelector("[data-time]")!.textContent, line.querySelector("[data-what]")!.textContent])).toEqual([
@@ -716,52 +891,50 @@ describe("Log, the record (A10)", () => {
     ])
     for (const line of qa(view, "[data-log-line]")) {
       expect(line.querySelector("[data-lead]")).toBeNull()
-      expect([...line.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["More"])
+      expect([...line.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual([])
     }
   })
 
-  test("the filters stand across the top with their counts; all is chosen, and another reads what it holds on that day", () => {
+  test("filters without any possible entries stay hidden until doubled work populates them", () => {
     const { view } = mount(draw)
     open(view)
-    const filters = within(plate(view)).getByRole("radiogroup", { name: "Filter the log" })
-    expect(within(filters).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["all 4", "answered 0", "held 0", "declined 0", "nothing needed 0"])
-    fireEvent.click(within(filters).getByRole("radio", { name: "held 0" }))
-    expect(qa(view, "[data-log-line]")).toHaveLength(0)
-    expect(plate(view).textContent).toContain("Nothing held on Mon 21 Sep.")
+    expect(within(plate(view)).queryByRole("radiogroup", { name: "Filter the log" })).toBeNull()
+    expect(qa(view, "[data-log-line]")).toHaveLength(4)
+  })
+
+  test("Log hides when no date has lines, but stays available to browse earlier history", () => {
+    const empty = { ...draw.log, count: 0, lines: [], earlier: { day: "", label: "Earlier day", reason: "No earlier entries." } }
+    expect(mount({ ...draw, log: empty }).view.container.querySelector("[data-log]")).toBeNull()
+    expect(mount({ ...draw, log: { ...empty, earlier: { day: "2026-09-20", label: "Earlier day · Sun 20 Sep" } } }).view.container.querySelector("[data-log]")).not.toBeNull()
   })
 
   test("the days behind today are one press away: the day it shows between the two presses, the earlier one asking the daemon for that day", () => {
-    const { view, dispatched } = mount(draw)
+    const sunday: DrawnLog = { ...draw.log, day: "2026-09-20", dayLabel: "Sun 20 Sep", lines: [], earlier: { day: "", label: "Earlier day", reason: "None earlier" }, later: { day: "2026-09-21", label: "Later day · Mon 21 Sep" } }
+    const { view, dispatched } = mount(draw, "", stage, sunday)
     open(view)
     expect(q(view, "[data-log-day]").textContent).toBe("Mon 21 Sep")
     const later = plate(view).querySelector('button[aria-label="Later day"]') as HTMLButtonElement
     expect(later.disabled).toBe(true)
     fireEvent.click(plate(view).querySelector('button[aria-label="Earlier day · Sun 20 Sep"]') as HTMLElement)
     expect(dispatched).toEqual([{ action: "showLogDay", input: { day: "2026-09-20" } }])
+    return waitFor(() => expect(q(view, "[data-log-day]").textContent).toBe("Sun 20 Sep"))
   })
 
-  test("a click on a line only selects it", () => {
+  test("a click or Enter on a Log line opens its reference directly", () => {
     const { view, dispatched } = mount(draw)
     open(view)
     fireEvent.click(lineIn(view, "3").querySelector("[data-what]") as HTMLElement)
-    expect(lineIn(view, "3").hasAttribute("data-selected")).toBe(true)
+    expect(q(view, '[data-block="b-loop"] [data-selected]')).not.toBeNull()
+    fireEvent.keyDown(lineIn(view, "2"), { key: "Enter" })
+    expect(q(view, '[data-later-row="l-4266"] [data-selected]')).not.toBeNull()
     expect(dispatched).toEqual([])
   })
 
-  test("⋯ opens what the line refers to: the block selected where it stands, a row of Later likewise, the daemon asked nothing; one that is gone waits with the reason", () => {
-    const { view, dispatched } = mount(draw)
+  test("a Log line whose reference is gone has no open action and shows the reason", () => {
+    const { view } = mount(draw)
     open(view)
-    fireEvent.click(lineIn(view, "3").querySelector('button[aria-label="More"]') as HTMLElement)
-    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open what it refers to"])
-    fireEvent.click(view.getByRole("menuitem", { name: "Open what it refers to" }))
-    expect(q(view, '[data-block="b-loop"] [data-selected]')).not.toBeNull()
-    fireEvent.click(q(view, "[data-later]").querySelector("button[aria-expanded]") as HTMLElement)
-    fireEvent.click(lineIn(view, "2").querySelector('button[aria-label="More"]') as HTMLElement)
-    fireEvent.click(view.getByRole("menuitem", { name: "Open what it refers to" }))
-    expect(q(view, '[data-later-row="l-4266"] [data-selected]')).not.toBeNull()
-    fireEvent.click(lineIn(view, "4").querySelector('button[aria-label="More"]') as HTMLElement)
-    expect((view.getByRole("menuitem", { name: "Open what it refers to" }) as HTMLElement).getAttribute("aria-disabled")).toBe("true")
-    expect(dispatched).toEqual([])
+    expect(lineIn(view, "4").getAttribute("aria-disabled")).toBe("true")
+    expect(lineIn(view, "4").getAttribute("title")).toBe("It is no longer in the day or in Later.")
   })
 })
 
@@ -800,7 +973,7 @@ describe("a click selects; P parks and L moves to Later", () => {
 })
 
 describe("cutting a block by hand", () => {
-  const plusOf = (view: ReturnType<typeof render>): HTMLButtonElement => q(view, '[data-lane-head="you"] button[aria-label="Cut a block"]') as HTMLButtonElement
+  const plusOf = (view: ReturnType<typeof render>): HTMLButtonElement => q(view, '[data-lane-head="planned"] button[aria-label="Cut a block"]') as HTMLButtonElement
   const fieldOf = (view: ReturnType<typeof render>): HTMLInputElement => q(view, '[data-draft] input[aria-label="Name the block"]') as HTMLInputElement
   const hour = 64
   const HALF_PAST_ELEVEN = utc("2026-09-21T14:30:00Z")
@@ -808,7 +981,7 @@ describe("cutting a block by hand", () => {
   test("+ on my lane drafts an hour at the first empty time from now, in place, asking for nothing but a name", () => {
     const { view } = mount(draw)
     fireEvent.click(plusOf(view))
-    const draft = laneOf(view, "you").querySelector("[data-draft]") as HTMLElement
+    const draft = laneOf(view, "planned").querySelector("[data-draft]") as HTMLElement
     expect([draft.style.top, draft.style.height]).toEqual([`${2.5 * hour}px`, `${hour}px`])
     expect(draft.textContent).toContain("11:30 – 12:30")
     const field = fieldOf(view)
@@ -891,9 +1064,9 @@ describe("cutting a block by hand", () => {
 
   test("a drag across empty time drafts the block from where it started to where it was dropped, to the quarter hour", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.pointerDown(laneOf(view, "you"), { button: 0, clientY: 3 * hour + 2, pointerId: 1 })
+    fireEvent.pointerDown(laneOf(view, "planned"), { button: 0, clientY: 3 * hour + 2, pointerId: 1 })
     fireEvent.pointerMove(window, { clientY: 3.75 * hour - 3 })
-    const draft = laneOf(view, "you").querySelector("[data-draft]") as HTMLElement
+    const draft = laneOf(view, "planned").querySelector("[data-draft]") as HTMLElement
     expect(draft.textContent).toContain("12:00 – 12:45")
     fireEvent.pointerUp(window, {})
     expect([draft.style.top, draft.style.height]).toEqual([`${3 * hour}px`, `${0.75 * hour}px`])
@@ -904,7 +1077,7 @@ describe("cutting a block by hand", () => {
 
   test("a drag stops at the block after the empty time it started in", () => {
     const { view } = mount(draw)
-    fireEvent.pointerDown(laneOf(view, "you"), { button: 0, clientY: 3 * hour, pointerId: 1 })
+    fireEvent.pointerDown(laneOf(view, "planned"), { button: 0, clientY: 3 * hour, pointerId: 1 })
     fireEvent.pointerMove(window, { clientY: 6 * hour })
     fireEvent.pointerUp(window, {})
     expect(q(view, "[data-draft]").textContent).toContain("12:00 – 13:00")
@@ -912,9 +1085,9 @@ describe("cutting a block by hand", () => {
 
   test("a click on empty time only selects: nothing is drafted and nothing dispatched", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.pointerDown(laneOf(view, "you"), { button: 0, clientY: 3 * hour, pointerId: 1 })
+    fireEvent.pointerDown(laneOf(view, "planned"), { button: 0, clientY: 3 * hour, pointerId: 1 })
     fireEvent.pointerUp(window, {})
-    fireEvent.click(laneOf(view, "you"))
+    fireEvent.click(laneOf(view, "planned"))
     expect(view.container.querySelector("[data-draft]")).toBeNull()
     expect(dispatched).toEqual([])
   })
@@ -1048,7 +1221,8 @@ describe("blocks over the same time", () => {
     expect(rows[1]!.textContent).toContain("13:00 – 15:00")
     expect(rows[2]!.textContent).toContain("Wire the cut into the day")
     expect(rows[2]!.textContent).toContain("14:30 – 15:30")
-    expect(view.container.querySelector('[data-block="b-loop"]')).toBeNull()
+    expect(view.container.querySelector('[data-time-band][data-block="b-loop"]')).toBeNull()
+    expect(q(view, '[data-member="b-loop"]')).not.toBeNull()
     expect(q(view, '[data-block="b-day"]')).not.toBeNull()
   })
 
@@ -1056,7 +1230,8 @@ describe("blocks over the same time", () => {
     const early = block("b-early", "Early start", "2026-09-21T13:00:00Z", "2026-09-21T14:00:00Z", "10:00 – 11:00", { headline: "In progress" })
     const { view } = mount({ ...draw, blocks: [...draw.blocks, early] })
     const group = q(view, '[data-group="group:b-day"]')
-    expect([...group.querySelectorAll("[data-depth]")].map((row) => row.getAttribute("data-depth"))).toEqual(["0", "1", "2", "2", "1"])
+    expect([...q(view, '[data-member="b-day"]').querySelectorAll("[data-depth]")].map((row) => row.getAttribute("data-depth"))).toEqual(["1", "2", "2"])
+    expect(group.querySelector('[data-member="b-early"]')).not.toBeNull()
   })
 
   test("a block dragged out of the group asks the daemon to move it; the group is drawn from where the blocks stand", () => {
@@ -1102,8 +1277,8 @@ describe("blocks over the same time", () => {
     expect(dispatched).toEqual([{ action: "arrange", input: { id: "b-wire", start: at("15:00"), end: at("15:30") } }])
     view.unmount()
     const apart = mount({ ...draw, blocks: [...draw.blocks, { ...wire, span: { start: at("15:00"), end: at("15:30") } }] }).view
-    expect(apart.container.querySelector("[data-group]")).toBeNull()
-    expect(q(apart, '[data-block="b-wire"]')).not.toBeNull()
+    expect(apart.container.querySelector('[data-group="group:b-loop"]')).toBeNull()
+    expect(q(apart, '[data-time-band][data-block="b-wire"]')).not.toBeNull()
   })
 
   test("an edge of a grouped block the rail does not show has nothing to carry it by", () => {
@@ -1121,7 +1296,7 @@ describe("blocks over the same time", () => {
 describe("a short block", () => {
   test("a block too short for two lines stands on one — its title, then its state — at its true height", () => {
     const short = block("b-wire", "Wire the cut into the day", "2026-09-21T14:30:00Z", "2026-09-21T15:00:00Z", "11:30 – 12:00", { chips: ["ONE-10"], headline: "Not started", word: "flexible" })
-    const { view } = mount({ ...draw, blocks: [short] })
+    const { view } = mount({ ...draw, blocks: [short], workers: [] })
     const band = q(view, '[data-block="b-wire"]')
     expect(band.style.height).toBe("32px")
     expect(band.className.split(" ")).not.toContain("min-h-fit")
@@ -1142,15 +1317,15 @@ describe("the first-run empty day", () => {
   test("bare lanes with a + on mine, the now-line, and a dashed Pull from Backlog span from now to the day's end", () => {
     const { view } = mount({ ...draw, blocks: [], workers: [] })
     expect(qa(view, "[data-now-line]")).toHaveLength(1)
-    expect(q(view, '[data-lane-head="you"]').querySelector('button[aria-label="Cut a block"]')).not.toBeNull()
-    const empty = laneOf(view, "you").querySelector("[data-empty-span]") as HTMLElement
+    expect(q(view, '[data-lane-head="planned"]').querySelector('button[aria-label="Cut a block"]')).not.toBeNull()
+    const empty = laneOf(view, "planned").querySelector("[data-empty-span]") as HTMLElement
     expect(empty.getAttribute("data-time-band")).toBe("")
     expect(empty.className).toContain("border-dashed")
     expect(empty.style.top).toBe("76.8px")
     expect(empty.style.height).toBe("435.2px")
     expect(empty.textContent).toBe("Pull from Backlog")
-    expect(q(view, '[data-lane-head="workers"] [data-count]').textContent).toBe("0")
-    expect(laneOf(view, "workers").querySelector("[data-foot-group]")).toBeNull()
+    expect(q(view, '[data-lane-head="planned"] [data-count]').textContent).toBe("0 blocks")
+    expect(view.container.querySelector("[data-foot-group]")).toBeNull()
   })
 
   test("before the first draw the page waits, drawing no lane", () => {
@@ -1173,7 +1348,7 @@ describe("⌘Z and ⌘⇧Z", () => {
 
   test("in a field, ⌘Z is the field's own: the name being typed, a north being written", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.click(q(view, '[data-lane-head="you"] button[aria-label="Cut a block"]'))
+    fireEvent.click(q(view, '[data-lane-head="planned"] button[aria-label="Cut a block"]'))
     fireEvent.keyDown(q(view, '[data-draft] input'), { key: "z", metaKey: true })
     expect(dispatched).toEqual([])
   })
@@ -1234,7 +1409,7 @@ describe("Back-burner and Bring back (A8)", () => {
 
   test("Back-burner in a workers' block's ⋯ asks the daemon with the block's id", () => {
     const { view, dispatched } = mount(burned)
-    fireEvent.click(q(view, '[data-worker="intake"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    fireEvent.click(q(view, '[data-planned-worker="intake"]').querySelector('button[aria-label="More"]') as HTMLElement)
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Back-burner", "Open the session", "Open the ticket"])
     fireEvent.click(view.getByRole("menuitem", { name: "Back-burner" }))
     expect(dispatched).toEqual([{ action: "backBurner", input: { id: "intake" } }])
@@ -1257,12 +1432,21 @@ describe("Back-burner and Bring back (A8)", () => {
     const rows = footRows(view)
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Speed up the board decoder"), expect.stringContaining("Review #3268")])
     expect(rows[0]!.querySelector('[data-state="needs"]')).not.toBeNull()
-    expect(qa(view, "[data-lane-head]")[1]!.querySelector("[data-facts]")?.textContent).toBe("2 need you · 2 working · 1 outside")
+    expect(q(view, '[data-lane-head="planned"] [data-facts]').textContent).toBe("5 workers · 2 need you")
   })
 })
 
 describe("the Wrap up band (A9)", () => {
   const bandOf = (view: ReturnType<typeof render>): HTMLElement => q(view, "[data-wrap-up]")
+
+  test("returning more than an hour late asks whether to wrap up or keep the day open", () => {
+    const late = { ...draw, day: { ...draw.day, now: utc("2026-09-22T02:00:00Z"), nowLabel: "23:00" } }
+    const { view, dispatched } = mount(late)
+    const prompt = q(view, "[data-late-wrap-up]")
+    expect(prompt.textContent).toContain("Wrap up needs review")
+    fireEvent.click(within(prompt).getByRole("button", { name: "Keep today open" }))
+    expect(dispatched).toEqual([{ action: "skipTonight", input: {} }])
+  })
 
   test("it stands across both lanes on the rail at its time, an hour tall: the time, Wrap up, and the headline naming the closure list", () => {
     const { view } = mount(draw)
@@ -1286,6 +1470,13 @@ describe("the Wrap up band (A9)", () => {
     expect(within(band).getByRole("button", { name: "Wrap up" })).toBeDefined()
   })
 
+  test("a planned block crossing Wrap up's hour keeps the band below the rail instead of covering work", () => {
+    const crossing = block("b-cross", "Finish the review", "2026-09-21T18:30:00Z", "2026-09-21T20:00:00Z", "15:30 – 17:00")
+    const { view } = mount({ ...draw, blocks: [...draw.blocks, crossing] })
+    expect(q(view, "[data-hour-rail]").contains(bandOf(view))).toBe(false)
+    expect(bandOf(view).textContent).toContain("16:00")
+  })
+
   test("its lead is a worded pill with the moon — the one-off a band carries — and asks the daemon to wrap up", () => {
     const { view, dispatched } = mount(draw)
     const pill = within(bandOf(view)).getByRole("button", { name: "Wrap up" })
@@ -1295,13 +1486,12 @@ describe("the Wrap up band (A9)", () => {
     expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
   })
 
-  test("once the day is wrapped up the pill waits, saying why, and a press on it dispatches nothing", () => {
-    const reason = "The day is already wrapped up: it ran at 17:00."
-    const { view, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, state: "settled", headline: "Wrapped up 17:00 · 2 to Later · 1 to the log", press: { ...draw.wrapUp.press, reason } } })
+  test("after the day is wrapped up the pill remains available for manual repeat", () => {
+    const { view, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, state: "settled", headline: "Wrapped up 17:00 · 2 to Later · 1 to the log" } })
     const pill = within(bandOf(view)).getByRole("button", { name: "Wrap up" }) as HTMLButtonElement
-    expect(pill.disabled).toBe(true)
+    expect(pill.disabled).toBe(false)
     fireEvent.click(pill)
-    expect(dispatched).toEqual([])
+    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
     expect(bandOf(view).querySelector("[data-hand]")?.textContent).toBe("Wrapped up 17:00 · 2 to Later · 1 to the log")
   })
 
@@ -1334,14 +1524,14 @@ describe("the Wrap up band (A9)", () => {
     expect(bare.view.getByRole("menuitem", { name: "Change the time" }).getAttribute("title")).toBe("This Tend lists no settings for Day.")
   })
 
-  test("⌘⇧W asks the daemon to wrap up; not in a field, and not once the day is wrapped up", () => {
+  test("⌘⇧W asks the daemon to wrap up, including a manual repeat after the scheduled run", () => {
     const live = mount(draw)
     fireEvent.keyDown(document.body, { key: "w", metaKey: true, shiftKey: true })
     expect(live.dispatched).toEqual([{ action: "wrapUp", input: {} }])
     cleanup()
-    const wrapped = mount({ ...draw, wrapUp: { ...draw.wrapUp, press: { ...draw.wrapUp.press, reason: "The day is already wrapped up: it ran at 17:00." } } })
+    const wrapped = mount({ ...draw, wrapUp: { ...draw.wrapUp, state: "settled" } })
     fireEvent.keyDown(document.body, { key: "W", metaKey: true, shiftKey: true })
-    expect(wrapped.dispatched).toEqual([])
+    expect(wrapped.dispatched).toEqual([{ action: "wrapUp", input: {} }])
   })
 
   test("what the daemon refused of Wrap up is said in place", async () => {
@@ -1355,13 +1545,14 @@ describe("the Wrap up band (A9)", () => {
 describe("the AFK rail and its band (A13)", () => {
   const railOf = (slot: HTMLElement): HTMLElement => slot.querySelector("[data-afk-rail]") as HTMLElement
   const doubled = {
+    title: "AFK on",
     fromLabel: "12:00",
-    headline: "Doubled from 12:00 · questions go to each worker's double · only Back ends it",
+    span: { start: draw.day.rail.start + 3 * 3_600_000, end: draw.day.rail.start + 3.5 * 3_600_000 },
+    headline: "AFK on since 12:00 · Back ends it",
     press: { action: "back", label: "Back", icon: "home" as const },
     menu: [
       { label: "Show every handover", action: "showHandovers", reason: "Handovers are not built yet (slice 4)." },
       { label: "Show the record", action: "showRecord", reason: "The record of what doubles did is not built yet (slice 4)." },
-      { label: "Open the meeting", action: "openMeeting", reason: "No meeting started this: the rail did." },
     ],
   }
   const on: DayDrawLike = { ...draw, afk: "on", doubled }
@@ -1388,11 +1579,20 @@ describe("the AFK rail and its band (A13)", () => {
   test("while on, a band above the lanes reads since when and what it means, with no left-border accent", () => {
     const { view } = mount(on)
     const band = q(view, "[data-doubled]")
-    expect(band.querySelector("[data-hand]")?.textContent).toBe("Doubled from 12:00 · questions go to each worker's double · only Back ends it")
+    expect(band.querySelector("[data-hand]")?.textContent).toBe("AFK on since 12:00 · Back ends it")
     expect(band.querySelector("[data-span]")?.textContent).toBe("12:00")
     expect(q(view, "[data-hour-rail]").contains(band)).toBe(false)
-    expect(band.compareDocumentPosition(q(view, '[data-lane="you"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(band.compareDocumentPosition(q(view, '[data-lane="planned"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(band.className).not.toMatch(/\bborder-l-/)
+  })
+
+  test("the actual AFK span grows on the same clock behind planned work", () => {
+    const { view } = mount(on)
+    const span = q(view, "[data-afk-span]")
+    expect(q(view, "[data-hour-rail]").contains(span)).toBe(true)
+    expect(span.style.top).toBe("192px")
+    expect(span.style.height).toBe("32px")
+    expect(span.className).toContain("pointer-events-none")
   })
 
   test("its lead is Back as a worded pill with its glyph, and it asks the daemon to come back", async () => {
@@ -1404,19 +1604,19 @@ describe("the AFK rail and its band (A13)", () => {
     await waitFor(() => expect(dispatched).toEqual([{ action: "back", input: {} }]))
   })
 
-  test("its ⋯ holds the handovers, the record and the meeting, each waiting with its reason", () => {
+  test("its ⋯ holds the handovers and record; a hand-started AFK has no meeting to open", () => {
     const { view, dispatched } = mount(on)
     fireEvent.click(q(view, "[data-doubled]").querySelector('button[aria-label="More"]') as HTMLElement)
     const items = view.getAllByRole("menuitem")
-    expect(items.map((item) => item.textContent)).toEqual(["Show every handover", "Show the record", "Open the meeting"])
-    expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"])
+    expect(items.map((item) => item.textContent)).toEqual(["Show every handover", "Show the record"])
+    expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true"])
     fireEvent.click(items[0]!)
     expect(dispatched).toEqual([])
   })
 
   test("what the daemon refused of the rail is said in place", async () => {
-    const { slot, view } = mount(draw, "AFK is already on: doubled from 12:00. Only Back ends it.")
+    const { slot, view } = mount(draw, "AFK is already on since 12:00. Only Back ends it.")
     fireEvent.click(within(railOf(slot)).getByRole("radio", { name: "on" }))
-    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("AFK is already on: doubled from 12:00. Only Back ends it."))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("AFK is already on since 12:00. Only Back ends it."))
   })
 })

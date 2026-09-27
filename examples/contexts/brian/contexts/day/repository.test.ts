@@ -46,6 +46,12 @@ describe("the repository and branch a block's worker would start in", () => {
     expect(workspaceOf(block(TEXT, "tend"), published(), KNOWN)).toEqual({ mode: "isolated", repository: "tend", branch: "main" })
   })
 
+  test("a sole managed repository can be used for an Idea without asking for a choice", () => {
+    const sole: DayRepositories = { catalog: repositoriesOf(["brianjmeier/tend"]), fallback: "" }
+    expect(workspaceOf(block(TEXT), published(), sole)).toEqual({ mode: "isolated", repository: "tend", branch: "main" })
+    expect(workspaceOf(block(TICKET), published(ticketItem("")), sole)).toEqual({ mode: "isolated", repository: "tend", branch: "main" })
+  })
+
   test("the one attached by hand stands before what was published", () => {
     expect(workspaceOf(block(TICKET, "michiadas"), published(ticketItem("tend")), WITH_FALLBACK)).toMatchObject({ repository: "michiadas" })
   })
@@ -71,5 +77,6 @@ describe("attaching a repository by hand", () => {
   test("only a repository Workers manages, and only to a block in the day", () => {
     expect(() => attachRepository(day, "b-1", "elsewhere", CATALOG, at("10:12"))).toThrow("A block's repository is one Workers manages: tend, monorepo, michiadas.")
     expect(() => attachRepository(day, "b-gone", "tend", CATALOG, at("10:12"))).toThrow("There is no block b-gone in the day to attach a repository to.")
+    expect(() => attachRepository({ ...day, blocks: [{ ...LOOP, purpose: "afk" }] }, "b-1", "tend", CATALOG, at("10:12"))).toThrow("An AFK event has no Worker repository.")
   })
 })

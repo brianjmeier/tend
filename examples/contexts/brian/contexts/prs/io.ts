@@ -105,7 +105,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			return projection.workers.flatMap((worker) => {
 				if (worker.sessionId === null || isGone(worker.state)) return [];
 				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
-				const checkout = worker.workspace === undefined || worker.workspace.mode === "foreign" ? "" : worker.workspace.cwd;
+				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
 			});
 		},

@@ -108,7 +108,7 @@ export const backlogIo = (world: IoWorld): Io => {
       const own = projection.workers.flatMap((worker) => {
         if (worker.sessionId === null || isGone(worker.state)) return []
         const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt)
-        const checkout = worker.workspace === undefined || worker.workspace.mode === "foreign" ? "" : worker.workspace.cwd
+        const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : ""
         return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt }]
       })
       return [...own, ...(await builders.roster())]
