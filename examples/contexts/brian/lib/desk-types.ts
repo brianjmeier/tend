@@ -125,15 +125,24 @@ export type FilesStatusAnswer =
     }
   | { readonly kind: "none"; readonly reason: string }
 
-/** `filesIndex`: every file path under a Worker's root, for finding one by
- *  name from anywhere in the tree (⌘P). git's list where the root is a
- *  repository — tracked and untracked, ignored left out — and a bounded
- *  walk of the folders where it is not. */
+/** `filesIndex`: bounded, root-bound file and folder rows for finding a
+ *  destination anywhere in the tree (⌘P). The source union retains `git`
+ *  while older replies are decoded; the current producer always walks. */
 export type FilesIndexInput = { readonly sessionId: string; readonly root: string }
+export type FilesIndexRow = { readonly path: string; readonly kind: "file" | "directory" }
+export type FilesIndexPartialReason =
+  | { readonly kind: "depth-limit"; readonly path: string }
+  | { readonly kind: "directory-list-limit"; readonly path: string }
+  | { readonly kind: "row-limit" }
+  | { readonly kind: "byte-limit" }
 export type FilesIndexAnswer = {
+  /** Every observed file and directory, including empty and ignored directories. */
+  readonly rows: readonly FilesIndexRow[]
+  /** Compatibility projection retained for existing file-open callers. */
   readonly paths: readonly string[]
-  /** More files than the answer carries; what is here is the first of them. */
+  /** Kept during migration; equivalent to `partialReasons.length > 0`. */
   readonly truncated: boolean
+  readonly partialReasons: readonly FilesIndexPartialReason[]
   readonly source: "git" | "walk"
 }
 

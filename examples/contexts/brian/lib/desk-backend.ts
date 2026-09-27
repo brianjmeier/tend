@@ -33,6 +33,7 @@ import { parseGitStatus } from "./git-status"
 import { caselessQuery, parseGitGrep, parseGrep } from "./grep-output"
 import { createManagedCommandRunner, type ManagedCommandRunner } from "./managed-command"
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform, UNVERIFIED_PLATFORM } from "./file-authoring/rooted-read"
+import { indexRootTree } from "./file-authoring/tree-index"
 import { readReference, selectExcerpt } from "./file-authoring/file-reference"
 import {
   createTypeScriptCompletion,
@@ -160,35 +161,6 @@ const editorsOf = () => {
 /** git's own words for a root that is not a repository, whichever way it
  *  says them. Any other refusal is thrown as it came. */
 const NOT_A_REPOSITORY = /not a git repository|fatal: this operation must be run in a work tree/i
-
-/** An index rides one answer: this many bytes of paths, then `truncated`. */
-const INDEX_BYTES = 600 * 1024
-/** Folders a walk never enters: what an ignore file would say where there
- *  is none. */
-const UNWALKED = new Set(["node_modules", ".git"])
-const WALK_DEPTH = 12
-
-/** Paths gathered up to a byte cap: `add` says whether there was room. */
-const cappedPaths = (bytes: number) => {
-  const paths: string[] = []
-  let room = bytes
-  let truncated = false
-  return {
-    paths,
-    add(path: string): boolean {
-      if (truncated || room - path.length - 1 < 0) {
-        truncated = true
-        return false
-      }
-      room -= path.length + 1
-      paths.push(path)
-      return true
-    },
-    get truncated() {
-      return truncated
-    },
-  }
-}
 
 /** A command's refusal, in its own words. */
 const refused = (what: string, ran: { exitCode: number; stderr: string }): Error =>
@@ -365,42 +337,14 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
       )
       return answer({ ...read, fingerprint: createHash("sha256").update(read.fingerprint).update(stamps.join("\0")).digest("hex") })
     },
-    /** Every file under the root, for finding by name (⌘P): what git
-     *  tracks or has not ignored — a file deleted from the tree but still
-     *  in the index is not on disk and is left out — or, outside a
-     *  repository, a bounded walk of the folders through the same rooted
-     *  lister every listing uses. */
+    /** A bounded walk of actual entries, including empty and ignored
+     *  directories, through the same root-bound lister used for browsing. */
     async index(input: FilesIndexInput, ctx: ActionProps): Promise<FilesIndexAnswer> {
       const configured = await authority({ ...input, path: "" }, ctx)
-      const cwd = configured[input.root]!
-      const [listed, deleted] = await Promise.all([
-        git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd, "desk.filesIndex"),
-        git(["ls-files", "-z", "--deleted"], cwd, "desk.filesIndex"),
-      ])
-      const gathered = cappedPaths(INDEX_BYTES)
-      if (listed.exitCode === 0) {
-        const gone = new Set(deleted.exitCode === 0 ? deleted.stdout.split("\0") : [])
-        for (const path of listed.stdout.split("\0")) if (path.length > 0 && !gone.has(path) && !gathered.add(path)) break
-        /* git prints the index's order, then the untracked: one order for
-           one tree, whichever half a file is in. */
-        return answer({ paths: gathered.paths.sort(), truncated: gathered.truncated, source: "git" })
-      }
-      if (!NOT_A_REPOSITORY.test(listed.stderr)) throw refused("git ls-files", listed)
       const roots = openRoots(configured)
       try {
-        let cut = false
-        const walk = (path: string, depth: number) => {
-          const listing = roots.list({ root: input.root, path })
-          if (listing.truncated) cut = true
-          for (const entry of listing.entries) {
-            const child = path === "" ? entry.name : `${path}/${entry.name}`
-            if (entry.kind === "directory" && !UNWALKED.has(entry.name) && depth < WALK_DEPTH) walk(child, depth + 1)
-            if (entry.kind === "file" && !gathered.add(child)) return
-            if (gathered.truncated) return
-          }
-        }
-        walk("", 0)
-        return answer({ paths: gathered.paths, truncated: cut || gathered.truncated, source: "walk" })
+        const indexed = indexRootTree((path) => roots.list({ root: input.root, path }))
+        return answer(indexed)
       } finally {
         roots.close()
       }

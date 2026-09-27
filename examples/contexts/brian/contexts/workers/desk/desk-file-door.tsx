@@ -22,8 +22,8 @@ const PEEK_LINES = 40
  * of two things — a few letters of a file's name, or where they want to
  * look:
  *
- * - **Finding.** What is typed is matched against every path under the
- *   root (`filesIndex`), a few letters at a time the way fzf reads them —
+ * - **Finding.** What is typed is matched against every file and folder
+ *   under the root (`filesIndex`), a few letters at a time the way fzf reads them —
  *   `wdtest` finds `lib/worker-desk.test.tsx` from anywhere. The best
  *   readings stand first; the file's folder is printed beside its name.
  * - **Browsing.** An empty field lists the root — with what git says has
@@ -215,7 +215,7 @@ export function FileDoor({
 
   /* The files whose letters read best, ranked once per word and index —
      not once per hover. */
-  const found = useMemo(() => (mode === "find" && index.index?.kind === "loaded" ? fuzzyRank(words, index.index.answer.paths, (path) => path, FOUND_ROWS).map((hit) => hit.path) : []), [mode, words, index.index])
+  const found = useMemo(() => (mode === "find" && index.index?.kind === "loaded" ? fuzzyRank(words, index.index.answer.rows, (row) => row.path, FOUND_ROWS).map((hit) => hit.item) : []), [mode, words, index.index])
 
   /* What the door lists, in sections: what git changed (at the root, with
      nothing typed), then the folder in view — or, finding, the files whose
@@ -247,10 +247,13 @@ export function FileDoor({
       sectionOf("Files", index.index, {
         waiting: "Indexing…",
         retry: index.ask,
-        rows: () => found.map(fileRow),
+        rows: () => found.map((row): DoorRow => ({ kind: row.kind, name: baseName(row.path), path: row.path, sub: row.kind === "file" ? folderOf(row.path) : "folder", change: row.kind === "file" ? changeOf(row.path) : undefined })),
         noteOf: (answer, rows) => {
-          if (rows.length === 0) return { label: `No file is named like “${words}”` }
-          if (answer.truncated) return { label: "The tree holds more files than the index carries; some are not searched." }
+          if (rows.length === 0) {
+            if (answer.truncated) return { label: `No match for “${words}” in the indexed results; partial: ${answer.partialReasons.map((reason) => reason.kind).join(", ")}.` }
+            return { label: `No file or folder is named like “${words}”` }
+          }
+          if (answer.truncated) return { label: `The index is partial: ${answer.partialReasons.map((reason) => reason.kind).join(", ")}.` }
           return undefined
         },
       }),
@@ -373,7 +376,7 @@ export function FileDoor({
       <div className="flex gap-3 phone:flex-col" onClick={(event) => event.stopPropagation()}>
         <Palette
           query={query}
-          placeholder="Find a file, # a symbol, > words…"
+          placeholder="Find a file or folder, # a symbol, > words…"
           onQuery={(next) => {
             setQuery(next)
             setAt(0)
@@ -407,7 +410,7 @@ export function FileDoor({
           sections={palette}
           foot={
             <span data-desk-door-foot="">
-              letters find a file · <span className="font-mono">#</span> symbols · <span className="font-mono">&gt;</span> words · <span className="font-mono">path/</span> lists · → in · ← up · ↵ opens
+              letters find files or folders · <span className="font-mono">#</span> symbols · <span className="font-mono">&gt;</span> words · <span className="font-mono">path/</span> lists · → in · ← up · ↵ opens
             </span>
           }
         />

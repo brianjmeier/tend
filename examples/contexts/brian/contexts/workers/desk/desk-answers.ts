@@ -97,7 +97,17 @@ export function decodeStatusAnswer(value: unknown): FilesStatusAnswer {
 export function decodeIndexAnswer(value: unknown): FilesIndexAnswer {
   if (!isRecord(value) || !isStringArray(value.paths)) refuse("filesIndex", "has no paths")
   const answer = value as Record<string, unknown> & { paths: string[] }
-  return { paths: answer.paths, truncated: answer.truncated === true, source: answer.source === "walk" ? "walk" : "git" }
+  const rows = Array.isArray(answer.rows) ? answer.rows.map((row) => {
+    if (!isRecord(row) || typeof row.path !== "string" || (row.kind !== "file" && row.kind !== "directory")) refuse("filesIndex", "holds an invalid typed row")
+    return { path: row.path as string, kind: row.kind as "file" | "directory" }
+  }) : answer.paths.map((path) => ({ path, kind: "file" as const }))
+  const partialReasons = Array.isArray(answer.partialReasons) ? answer.partialReasons.map((reason) => {
+    if (!isRecord(reason) || typeof reason.kind !== "string") refuse("filesIndex", "holds an invalid partial reason")
+    if (reason.kind === "row-limit" || reason.kind === "byte-limit") return { kind: reason.kind }
+    if ((reason.kind === "depth-limit" || reason.kind === "directory-list-limit") && typeof reason.path === "string") return { kind: reason.kind, path: reason.path }
+    return refuse("filesIndex", "holds an unknown partial reason")
+  }) : answer.truncated === true ? [{ kind: "row-limit" as const }] : []
+  return { rows, paths: answer.paths, partialReasons, truncated: answer.truncated === true || partialReasons.length > 0, source: answer.source === "git" ? "git" : "walk" }
 }
 
 export function decodeGrepAnswer(value: unknown): FilesGrepAnswer {

@@ -74,6 +74,7 @@ function fakeDaemon() {
   const files = new Map<string, { revision: string; text: string }>([
     ["apps/dashboard/focus.tsx", { revision: "abcdef1234", text: "const scope = 1\n// 😀 wide\n" }],
     ["apps/dashboard/prefetch.ts", { revision: "fedcba9876", text: "export const prefetch = true\n" }],
+    ["apps/dashboard/nested/deep/proof.ts", { revision: "fedcba1234", text: "export const proof = true\n" }],
     ["README.md", { revision: "1111111111", text: "# readme\n" }],
   ])
   const folders: Record<string, FilesListEntry[]> = {
@@ -87,7 +88,10 @@ function fakeDaemon() {
       { name: "focus.tsx", kind: "file" },
       { name: "prefetch.ts", kind: "file" },
       { name: "ghost.ts", kind: "file" },
+      { name: "nested", kind: "directory" },
     ],
+    "apps/dashboard/nested": [{ name: "deep", kind: "directory" }],
+    "apps/dashboard/nested/deep": [{ name: "proof.ts", kind: "file" }],
   }
   const calls: Call[] = []
   const saves: Array<{ readonly input: Record<string, unknown>; readonly answer: Deferred<object> }> = []
@@ -100,6 +104,7 @@ function fakeDaemon() {
      as the contract states it, not the production adapter. */
   const documents = new Map<string, { readonly version: number; readonly text: string }>()
   let truncated = false
+  let partialIndex = false
   /* What git says, set by a test that cares; a tree nobody committed is
      clean on main. */
   let status: object = { kind: "git", branch: "main", head: "0123456789abcdef0123456789abcdef01234567", changes: [], truncated: false, fingerprint: "clean" }
@@ -110,7 +115,17 @@ function fakeDaemon() {
       case "filesStatus":
         return status
       case "filesIndex":
-        return { paths: Object.keys(Object.fromEntries(files)).sort(), truncated: false, source: "git" }
+        {
+          const paths = Object.keys(Object.fromEntries(files)).sort()
+          const directories = new Set(paths.flatMap((path) => {
+            const parts = path.split("/")
+            return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/"))
+          }))
+          const rows: { path: string; kind: "directory" | "file" }[] = [...directories].map((path) => ({ path, kind: "directory" }))
+          rows.push(...paths.map((path) => ({ path, kind: "file" as const })))
+          const partialReasons = partialIndex ? [{ kind: "row-limit" as const }] : []
+          return { rows, paths, partialReasons, truncated: partialIndex, source: "walk" }
+        }
       case "filesGrep":
         return grepFiles([...files].map(([path, file]) => [path, file.text] as const), record.query as string)
       case "filesSymbols": {
@@ -155,7 +170,7 @@ function fakeDaemon() {
         throw new Error(`No such action: ${action}`)
     }
   }
-  return { dispatch, calls, saves, completions, files, truncate: () => (truncated = true), setStatus: (next: object) => (status = next), of: (action: string) => calls.filter((call) => call.action === action) }
+  return { dispatch, calls, saves, completions, files, truncate: () => (truncated = true), partialIndex: () => (partialIndex = true), setStatus: (next: object) => (status = next), of: (action: string) => calls.filter((call) => call.action === action) }
 }
 
 /** A store that keeps nothing: every write is refused, as a full or
@@ -782,13 +797,33 @@ describe("the desk", () => {
 
     /* Letters nothing has, in words. */
     fireEvent.input(field, { target: { value: "zzz" } })
-    expect(within(door).getByText("No file is named like “zzz”")).toBeDefined()
+    expect(within(door).getByText("No file or folder is named like “zzz”")).toBeDefined()
+
+    /* A matching directory is a browsable result in the same index. */
+    fireEvent.input(field, { target: { value: "dashboard" } })
+    const dashboard = await waitFor(() => within(door).getAllByRole("option").find((row) => row.textContent?.includes("dashboard") && row.textContent.includes("folder")))
+    expect(dashboard).toBeDefined()
+    fireEvent.click(dashboard!)
+    await waitFor(() => expect(field.value).toBe("apps/dashboard/"))
 
     /* ↵ on a found file opens it, and the door goes. */
     fireEvent.input(field, { target: { value: "readme" } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(view.container.querySelector("[data-desk-file-door]")).toBeNull()
     await waitFor(() => expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("README.md"))
+  })
+
+  test("a partial index with no query match labels the empty results as incomplete", async () => {
+    const daemon = fakeDaemon()
+    daemon.partialIndex()
+    const { view } = mountDesk({ daemon })
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    const field = within(door).getByRole("combobox") as HTMLInputElement
+    await waitFor(() => expect(daemon.of("filesIndex")).toHaveLength(1))
+    fireEvent.input(field, { target: { value: "no-match" } })
+    await waitFor(() => expect(within(door).getByText(/No match for “no-match” in the indexed results; partial: row-limit\./)).toBeDefined())
+    expect(within(door).queryByText("No file or folder is named like “no-match”")).toBeNull()
   })
 
   test("⌘P lists the symbols the language server knows and the lines holding the words under the files, # and > ask for one alone, and choosing one opens the file at that place", async () => {
@@ -1036,7 +1071,7 @@ describe("the file tree", () => {
     await waitFor(() => expect(view.getByRole("button", { name: "apps" })).toBeDefined())
     /* The index is asked for while the tree is looking, once. */
     fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "PREF" } })
-    await waitFor(() => expect(view.getByText("1 file matches across the tree")).toBeDefined())
+    await waitFor(() => expect(view.getByText("2 files and folders match across the tree")).toBeDefined())
     expect(daemon.of("filesIndex").map((call) => call.input)).toEqual([{ sessionId: pi.id, root: "monorepo" }])
     expect(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
     expect(view.queryByRole("button", { name: "focus.tsx" })).toBeNull()
@@ -1046,6 +1081,16 @@ describe("the file tree", () => {
     fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "PREF" } })
     fireEvent.click(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }))
     await waitFor(() => expect(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "apps/dashboard" } })
+    const folder = await view.findByRole("button", { name: "apps/dashboard" })
+    fireEvent.click(folder)
+    await waitFor(() => expect(daemon.of("filesList").some((call) => call.input.path === "apps/dashboard")).toBe(true))
+    fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "apps/dashboard/nested/deep" } })
+    fireEvent.click(await view.findByRole("button", { name: "apps/dashboard/nested/deep" }))
+    for (const path of ["apps", "apps/dashboard", "apps/dashboard/nested", "apps/dashboard/nested/deep"]) {
+      await waitFor(() => expect(daemon.of("filesList").some((call) => call.input.path === path)).toBe(true))
+    }
+    expect(await view.findByRole("button", { name: "proof.ts" })).toBeDefined()
     fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } })
     /* The tree follows the open file: its folder — never opened by hand —
        is listed by the daemon, and its siblings stand once that lands. */
