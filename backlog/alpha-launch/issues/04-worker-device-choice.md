@@ -38,3 +38,11 @@ same choice must reach the one SDK/action surface.
   machine by changing a display label or guessed ID.
 
 ## Comments
+
+2026-09-27 — A code-path and threat review compares two machine-bound Workers
+station instances with one station routing each session. It recommends the
+instance approach as the smaller contract change but does not approve it for
+Brian. The UI target-action route, unique instance IDs and cross-machine
+background supervision require a decision before implementation. See the
+[device ownership review](../al04-device-ownership-review.md). No two-machine
+proof has run.
