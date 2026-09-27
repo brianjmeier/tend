@@ -38,8 +38,13 @@ export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook
     visited.add(key)
     const double = doubleFor(ports.sessions, claim.sessionId)
     const siblings = book.claims.filter((entry) => entry.sessionId === claim.sessionId && entry.epoch === claim.epoch)
-    if (await hasUnfinishedMail(ports, double?.id, siblings, decided)) continue
-    if (double !== undefined) await ports.revoke(double.id, claim.epoch)
+    const decidedDoubleIds = new Set(book.decisions.filter((entry) => siblings.some((sibling) => sibling.id === entry.claimId)).map((entry) => entry.doubleId))
+    if (decidedDoubleIds.size > 1 || double !== undefined && decidedDoubleIds.size > 0 && !decidedDoubleIds.has(double.id)) {
+      throw new Error("Day's Worker epoch has conflicting double identities.")
+    }
+    const doubleId = double?.id ?? [...decidedDoubleIds][0]
+    if (await hasUnfinishedMail(ports, doubleId, siblings, decided)) continue
+    if (doubleId !== undefined) await ports.revoke(doubleId, claim.epoch)
     await ports.markClosed(claim.sessionId, claim.epoch)
   }
 }

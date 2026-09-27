@@ -292,6 +292,15 @@ const cornerOf = (last: Last, now: Instant): DrawnCorner => {
   return { key: `${last.kind}:${last.at}`, words: cornerWordsOf(last), reason: last.reason, press: PRESSES[direction] }
 }
 
+const escalationCorner = (catchUp: DrawnCatchUp, otherwise: DrawnCorner): DrawnCorner => {
+  const unresolved = catchUp.waiting.find((row) => row.escalation === "pending" || row.escalation === "observing" || row.escalation === "sent")
+  return unresolved === undefined ? otherwise : {
+    key: `double:${unresolved.id}`, words: `${unresolved.workerTitle} asks: ${unresolved.question}`,
+    reason: "Open Catch up to answer through the Worker.",
+    press: { action: "showHandovers", label: "Open Catch up", icon: "chevron_r" },
+  }
+}
+
 const whenOf = (clock: PlanningClock, at: Instant, now: Instant): string => (clock.dayOf(at) === clock.dayOf(now) ? clock.timeOf(at) : clock.dateOf(at))
 
 const agreedLabelOf = (clock: PlanningClock, agreedAt: Instant, now: Instant): string => `agreed ${whenOf(clock, agreedAt, now)}`
@@ -688,7 +697,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
       return fact === undefined ? row : { ...row, children: [workerRowOf(fact, clock, now)] }
     }))],
     wrapUp: wrapUpDrawn(state, clock, now, { start, end }, evening),
-    corner: cornerOf(state.undo.last, now),
+    corner: escalationCorner(catchUp, cornerOf(state.undo.last, now)),
     log: logDrawn(state, clock, now, logDay, page, doubleLog),
   }
 }

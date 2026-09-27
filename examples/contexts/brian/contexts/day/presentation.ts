@@ -100,6 +100,8 @@ export type DrawnCatchUpRow = {
   readonly reading?: string
   readonly reach: "local" | "shared" | "product" | "architecture"
   readonly state: "answered" | "held" | "declined" | "unverified"
+  readonly escalation?: "pending" | "observing" | "sent" | "suppressed" | "answered"
+  readonly initialOutcome?: "held" | "declined"
 }
 
 export type DrawnCatchUp = {

@@ -2,7 +2,7 @@ import type { GrantCallSummary } from "tend"
 
 import type { Settlement } from "../presentation"
 import type { DoubleClaimBook, DoubleDecision } from "./claims"
-import { decisionInputHash, verifiedAnswerCalls } from "./verification"
+import { decisionInputHash, verifiedAnswerCalls, verifiedDefaultCalls } from "./verification"
 
 export type DoubleLogEntry = { id: string; at: number; what: string; settlement: Settlement; workerId: string; reading?: string; checkerReason?: string }
 
@@ -40,6 +40,10 @@ export const doubleLogEntries = (
     const decision = book.decisions.find((entry) => entry.claimId === claimId)
     return decision === undefined ? [] : [[call.id, decision] as const]
   }))
+  const defaultByCall = new Map([...verifiedDefaultCalls(book, calls, workersId)].flatMap(([claimId, call]) => {
+    const decision = book.decisions.find((entry) => entry.claimId === claimId)
+    return decision === undefined ? [] : [[call.id, decision] as const]
+  }))
   return calls.map((call): DoubleLogEntry => {
     const claim = claims.find((entry) => entry.epoch === call.epoch && entry.sessionId === call.resource)
     const title = claim?.workerTitle ?? call.resource
@@ -54,6 +58,10 @@ export const doubleLogEntries = (
         ...(answered.reading === undefined ? {} : { reading: answered.reading }),
         ...(check?.verdict === "waits" ? { checkerReason: check.reason } : {}) }
     }
+    const defaulted = defaultByCall.get(call.id)
+    if (defaulted !== undefined) return { ...base,
+      what: `${title} · ${questionOf(defaulted)} · timed default answered · ${defaulted.reach}`,
+      settlement: "answered", ...(defaulted.reading === undefined ? {} : { reading: defaulted.reading }) }
     const decision = call.operation === `actions.${dayId}.recordDoubleDecision`
       ? decisionByCall.get(decisionKey(call.epoch, call.sessionId, call.resource, call.inputHash))
       : undefined

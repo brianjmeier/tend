@@ -38,3 +38,22 @@ export const verifiedAnswerCalls = (book: DoubleClaimBook, calls: readonly Grant
   }
   return verified
 }
+
+/** An instruction mail is not an answer. Only the daemon's successful Workers
+ * call for the claim-owned revision proves the proposed default was applied. */
+export const verifiedDefaultCalls = (book: DoubleClaimBook, calls: readonly GrantCallSummary[], workersId: string): Map<string, GrantCallSummary> => {
+  const claims = new Map(book.claims.map((claim) => [claim.id, claim]))
+  const found = new Map<string, GrantCallSummary>()
+  for (const escalation of book.escalations) {
+    const claim = claims.get(escalation.claimId)
+    const decision = book.decisions.find((entry) => entry.claimId === escalation.claimId)
+    if (claim?.inputRevision === undefined || decision?.proposedDefault === undefined || decision.inputRevision !== claim.inputRevision) continue
+    const inputHash = digestOf({ workerId: claim.sessionId, claimId: claim.id, text: decision.proposedDefault, expectedInputRevision: claim.inputRevision })
+    const call = calls.find((candidate) => candidate.outcome === "succeeded" &&
+      candidate.operation === `actions.${workersId}.replyToWorker` && candidate.resource === claim.sessionId &&
+      candidate.sessionId === decision.doubleId && candidate.epoch === claim.epoch && candidate.inputHash === inputHash &&
+      Date.parse(candidate.at) >= Date.parse(decision.recordedAt) + 60_000)
+    if (call !== undefined) found.set(claim.id, call)
+  }
+  return found
+}

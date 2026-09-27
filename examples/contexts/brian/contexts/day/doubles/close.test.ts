@@ -7,7 +7,7 @@ import { DOUBLE_REF_KIND } from "./dispatch"
 
 const signal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Claim one" }
 const claim: DoubleSignal = { ...signal, id: doubleSignalId(signal) }
-const book: DoubleClaimBook = { claims: [claim], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [] }
+const book: DoubleClaimBook = { claims: [claim], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [], escalations: [] }
 
 test("Back waits for a delivered claim's handover, then closes its authority", async () => {
   let sent = true
@@ -41,4 +41,15 @@ test("Back closes an unsent claim without waking a double", async () => {
     markClosed: async (_worker, epoch) => { revoked.push(`closed:${epoch}`) },
   }, book)
   expect(revoked).toEqual(["closed:afk-one"])
+})
+
+test("a filed decision identifies the exact double to revoke even if the session snapshot omits it", async () => {
+  const decided = settleClaim(book, { claimId: claim.id, workerId: claim.sessionId, outcome: "held", question: "Which decoder?", options: [],
+    answer: "", reason: "Ask Brian.", undo: "", reach: "product" }, "double-one", "2026-09-21T12:05:00Z")
+  const calls: string[] = []
+  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, wasSent: async () => false,
+    revoke: async (id, epoch) => { calls.push(`revoke:${id}:${epoch}`) },
+    markClosed: async (worker, epoch) => { calls.push(`close:${worker}:${epoch}`) },
+  }, decided)
+  expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
 })

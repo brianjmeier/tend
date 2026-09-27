@@ -4,7 +4,7 @@ import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-fe
 import type { DrawnCatchUp, DrawnCatchUpRow } from "../presentation"
 import type { PlanningClock } from "../time"
 import type { DoubleClaimBook, DoubleDecision, DoubleSignal } from "./claims"
-import { verifiedAnswerCalls } from "./verification"
+import { verifiedAnswerCalls, verifiedDefaultCalls } from "./verification"
 
 const workersIn = (workers: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
   workers.flatMap((worker) => [worker, ...workersIn(worker.children)])
@@ -16,7 +16,7 @@ const ageOf = (at: string, now: number): string => {
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, clock: PlanningClock, now: number, verified: boolean, checkReason?: string): DrawnCatchUpRow => ({
+const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, clock: PlanningClock, now: number, verified: boolean, checkReason?: string, escalation?: DrawnCatchUpRow["escalation"]): DrawnCatchUpRow => ({
   id: claim.id, workerId: claim.sessionId, workerTitle: title,
   timeLabel: clock.timeOf(Date.parse(decision.recordedAt)),
   ageLabel: ageOf(decision.recordedAt, now),
@@ -26,6 +26,7 @@ const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, cl
     : checkReason === undefined ? decision.reason : `Checker waits: ${checkReason} · Double: ${decision.reason}`,
   undo: decision.undo, reach: decision.reach,
   ...(decision.reading === undefined ? {} : { reading: decision.reading }),
+  ...(escalation === undefined ? {} : { escalation }),
   state: decision.outcome === "answered" && !verified ? "unverified" : decision.outcome as DrawnCatchUpRow["state"],
 })
 
@@ -43,6 +44,7 @@ export const catchUpOf = (
   const claims = new Map(book.claims.filter((claim) => claim.epoch === epoch).map((claim) => [claim.id, claim]))
   const titles = new Map(workersIn(feed.workers).flatMap((worker) => worker.sessionId === null ? [] : [[worker.sessionId, worker.title] as const]))
   const verified = verifiedAnswerCalls(book, calls, workersId)
+  const verifiedDefaults = verifiedDefaultCalls(book, calls, workersId)
   const waiting: DrawnCatchUpRow[] = []
   const answered: DrawnCatchUpRow[] = []
   let nothingNeeded = 0
@@ -52,7 +54,14 @@ export const catchUpOf = (
     const claim = claims.get(decision.claimId)!
     if (decision.outcome === "nothing needed") { nothingNeeded += 1; continue }
     const check = book.checks.find((entry) => entry.claimId === decision.claimId)
-    const row = rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId), check?.verdict === "waits" ? check.reason : undefined)
+    const escalation = book.escalations.find((entry) => entry.claimId === decision.claimId)
+    const escalationState = escalation?.state === "pending" && now >= Date.parse(decision.recordedAt) + 60_000 ? "observing" : escalation?.state
+    const row = rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId), check?.verdict === "waits" ? check.reason : undefined, escalationState)
+    if (verifiedDefaults.has(decision.claimId) && decision.proposedDefault !== undefined) {
+      answered.push({ ...row, state: "answered", escalation: "answered", initialOutcome: decision.outcome === "held" ? "held" : "declined",
+        answer: decision.proposedDefault, reason: `${row.reason} · The double's timed default was accepted by Workers.` })
+      continue
+    }
     if (row.state === "answered") answered.push(row)
     else waiting.push(row)
   }

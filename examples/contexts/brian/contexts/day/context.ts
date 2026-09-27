@@ -26,9 +26,10 @@ import { runDoubleCheck } from "./doubles/checker-run"
 import { catchUpOf } from "./doubles/catch-up"
 import { closeDoubleEpochs } from "./doubles/close"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
+import { escalationStep } from "./doubles/escalation"
 import { doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
 import { claimMailWasSent } from "./doubles/mailbox"
-import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers } from "./doubles/store"
+import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, recordDoubleEscalation, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers, suppressClosedDoubleEscalations } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
@@ -76,6 +77,8 @@ const doubleDecisionInput = {
   reach: { type: "string", enum: ["local", "shared", "product", "architecture"] },
   performedOperation: { type: "string", optional: true, description: "For an answer, the exact Workers action that carried it." },
   performedInputJson: { type: "string", optional: true, description: "For an answer, the exact JSON input sent to that Workers action; Day checks its digest against the daemon journal." },
+  proposedDefault: { type: "string", optional: true, description: "For a held or declined local/shared question, the exact sensible prose reply to send after one unanswered minute." },
+  inputRevision: { type: "number", optional: true, description: "The Worker's inputRevision read from Workers' transcript alongside this question." },
 } as const
 
 const standDoubleInput = {
@@ -295,6 +298,32 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const openDoubleWindow = async () => (await store.load()).afk.find((window) => window.to === undefined)
   const isDoubleEpochOpen = async (epoch: string): Promise<boolean> => (await openDoubleWindow())?.epoch === epoch
   const runningDoubleChecks = new Set<string>()
+  const runningDoubleEscalations = new Set<string>()
+  const runDoubleEscalation = async (tend: Tend<DayDraw>, claimId: string): Promise<void> => {
+    await inTurn(async () => {
+      const book = await readDoubleClaimBook(doubleRoot)
+      const step = escalationStep(book, claimId, await currentWorkers(), (await openDoubleWindow())?.epoch, now(), profile.state.contextId("workers"))
+      if (step.kind === "suppress") await recordDoubleEscalation(doubleRoot, claimId, "suppressed", new Date(now()).toISOString())
+      if (step.kind !== "send") return
+      await tend.sessions.send({ id: step.decision.doubleId, body: step.body, requestId: step.requestId })
+      await recordDoubleEscalation(doubleRoot, claimId, "sent", new Date(now()).toISOString())
+    })
+    await drawn(tend)
+  }
+  const scheduleDoubleEscalations = async (tend: Tend<DayDraw>): Promise<void> => {
+    const book = await readDoubleClaimBook(doubleRoot)
+    for (const escalation of book.escalations) {
+      if (escalation.state !== "pending" || runningDoubleEscalations.has(escalation.claimId)) continue
+      const decision = book.decisions.find((entry) => entry.claimId === escalation.claimId)
+      if (decision === undefined) continue
+      runningDoubleEscalations.add(escalation.claimId)
+      const wait = Math.max(0, Date.parse(decision.recordedAt) + 60_000 - now())
+      void tend.manage(() => sleep(wait)).then(
+        () => runDoubleEscalation(tend, escalation.claimId),
+        () => undefined,
+      ).finally(() => runningDoubleEscalations.delete(escalation.claimId)).catch(() => {})
+    }
+  }
   const scheduleDoubleChecks = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
     if (sweep === undefined) return
     const book = await readDoubleClaimBook(doubleRoot)
@@ -313,16 +342,18 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       })).finally(() => runningDoubleChecks.delete(decision.claimId)).catch(() => {})
     }
   }
-  const observeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
-    if (sweep === undefined) return
-    const claimed = await inTurn(async () => claimAndSave(doubleRoot, workers, await openDoubleWindow()))
-    await closeDoubleEpochs({
+  const closeDoubles = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], book: Awaited<ReturnType<typeof readDoubleClaimBook>>): Promise<void> =>
+    closeDoubleEpochs({
       sessions,
       isOpen: isDoubleEpochOpen,
       wasSent: (doubleId, claim) => claimMailWasSent(tend.sessions, dayId, doubleId, claim),
       revoke: (doubleId, epoch) => inTurn(() => tend.grants.revoke({ sessionId: doubleId, epoch })),
       markClosed: (workerId, epoch) => closeDoubleEpoch(doubleRoot, workerId, epoch).then(() => undefined),
-    }, claimed.book)
+    }, book)
+  const observeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
+    if (sweep === undefined) return
+    const claimed = await inTurn(async () => claimAndSave(doubleRoot, workers, await openDoubleWindow()))
+    await closeDoubles(tend, sessions, claimed.book)
     const window = await openDoubleWindow()
     if (window === undefined) return
     await dispatchDoubleClaims({
@@ -796,6 +827,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         const workers = await observeWorkers()
         await observeMeetings(tend)
         await observeDoubles(tend, ctx.sessions, workers)
+        await scheduleDoubleEscalations(tend)
         await scheduleDoubleChecks(tend, ctx.sessions)
         await listClosures()
         await scheduledReports(tend, ctx.sessions)
@@ -828,6 +860,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
             throw new Error("A double may record decisions only for its own Worker.")
           }
           await recordDoubleDecision(doubleRoot, input, doubleId, new Date(now()).toISOString())
+          await scheduleDoubleEscalations(tend)
           await scheduleDoubleChecks(tend, ctx.sessions)
           await drawn(tend)
           return { claimId: input.claimId }
@@ -842,7 +875,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           const visible = (await doubleRecordFor(tend, state, await currentWorkers())).catchUp
           const ids = input.claimId === undefined ? visible.answered.map((row) => row.id) : [input.claimId]
           if (ids.some((id) => !visible.answered.some((row) => row.id === id))) throw new Error("That answer is not verified in Catch up.")
-          if (ids.length > 0) await standDoubleAnswers(doubleRoot, ids)
+          if (ids.length > 0) await standDoubleAnswers(doubleRoot, ids, new Set(visible.answered.filter((row) => row.escalation === "answered").map((row) => row.id)))
           await drawn(tend)
           return { reviewed: ids.length }
         },
@@ -1244,7 +1277,13 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       back: {
         description: "Back: the one way AFK turns off — the open window ends now and the log says back.",
         input: {}, title: "Back", access: "user",
-        run: (tend) => acting(tend, (state, at) => withinDay(back(state, at))),
+        run: async (tend, _input, ctx) => {
+          const result = await acting(tend, (state, at) => withinDay(back(state, at)))
+          await closeDoubles(tend, ctx.sessions, await readDoubleClaimBook(doubleRoot))
+          await suppressClosedDoubleEscalations(doubleRoot, (await openDoubleWindow())?.epoch, new Date(now()).toISOString())
+          await drawn(tend)
+          return result
+        },
       },
       undo: {
         description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",

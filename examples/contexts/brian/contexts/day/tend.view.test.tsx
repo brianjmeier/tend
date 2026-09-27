@@ -185,6 +185,16 @@ test("Catch up opens waiting questions first and reviews an observed answer with
   await waitFor(() => expect(dispatched).toContainEqual({ action: "standDoubleAnswer", input: { claimId: "claim-answered" } }))
 })
 
+test("Catch up names a journal-verified default as accepted by Workers", () => {
+  const catchUp = { waiting: [], answered: [{ id: "claim-default", workerId: "worker-one", workerTitle: "Review", timeLabel: "12:03", ageLabel: "1m",
+    question: "Which decoder?", answer: "Keep the old decoder.", reason: "Initially held · Workers accepted the default.", undo: "", reach: "local" as const,
+    state: "answered" as const, initialOutcome: "held" as const, escalation: "answered" as const }], nothingNeeded: 0 }
+  const { view } = mount({ ...draw, catchUp })
+  expect(view.getByText(/Held · default answered · local/)).toBeTruthy()
+  expect(view.getByText(/Default accepted by Workers: Keep the old decoder\./)).toBeTruthy()
+  expect(view.queryByText(/Double reported: Keep the old decoder\./)).toBeNull()
+})
+
 test("a double's Log line opens its Worker beside Day", () => {
   const opened: string[] = []
   const staged = { ...stage, openSession: (id: string) => { opened.push(id) } } as RegionStage

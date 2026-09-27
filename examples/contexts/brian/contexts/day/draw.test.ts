@@ -5,7 +5,7 @@ import { enqueueCalendarWrites } from "./calendar/outbox"
 import { dayDrawOf } from "./draw"
 import { createGoal } from "./goal"
 import { approveGoalProposal, proposeGoal } from "./goal-proposal"
-import { crumbOf, NOT_DOUBLED } from "./presentation"
+import { crumbOf, NOT_DOUBLED, type DrawnCatchUpRow } from "./presentation"
 import { NO_ITEMS, type Items } from "./lib/published-items"
 import type { LaterRow } from "./later"
 import { lineOf, refersTo, refersToGoal, refersToNorth, refersToReport } from "./log"
@@ -38,6 +38,19 @@ const state: State = {
 }
 
 describe("the day as the daemon draws it", () => {
+  test("an unresolved double question keeps the corner strip through the wait and instruction, then clears it", () => {
+    const row: DrawnCatchUpRow = { id: "claim-one", workerId: "worker-one", workerTitle: "Review", timeLabel: "10:12", ageLabel: "1m",
+      question: "Which decoder?", answer: "", reason: "Ask Brian.", undo: "", reach: "local", state: "held" }
+    const cornerFor = (escalation: DrawnCatchUpRow["escalation"]) => dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS, undefined, "", workerFeed("missing", []), {
+      waiting: [{ ...row, escalation }], answered: [], nothingNeeded: 0,
+    }).corner
+    for (const phase of ["pending", "observing", "sent"] as const) {
+      expect(cornerFor(phase)).toMatchObject({ key: "double:claim-one", words: "Review asks: Which decoder?", press: { action: "showHandovers" } })
+    }
+    expect(cornerFor("suppressed").key).toBe("")
+    expect(cornerFor("answered").key).toBe("")
+  })
+
   test("a failed calendar write stays visible in Day's header until it syncs", () => {
     const calendarOutbox = enqueueCalendarWrites(EMPTY_STATE.calendarOutbox, [{ kind: "blockMoved", block: state.blocks[1]! }], NOW)
     const waiting = dayDrawOf({ ...state, calendarOutbox }, clock, HOURS, NOW, NO_ITEMS, REPOS)

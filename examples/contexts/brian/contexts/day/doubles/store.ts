@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "../lib/private-state"
-import { attachDoubleCheckSession, claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
+import { attachDoubleCheckSession, claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
 import type { DoubleCheckVerdict } from "./checker"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
@@ -65,10 +65,26 @@ export const closeDoubleEpoch = (root: string, workerId: string, epoch: string) 
     return { book: closed, answer: closed }
   })
 
-export const standDoubleAnswers = (root: string, claimIds: readonly string[]) =>
+export const standDoubleAnswers = (root: string, claimIds: readonly string[], verifiedDefaults: ReadonlySet<string> = new Set()) =>
   updateBook(root, (book) => {
-    const reviewed = reviewDoubleAnswers(book, claimIds)
+    const reviewed = reviewDoubleAnswers(book, claimIds, verifiedDefaults)
     return { book: reviewed, answer: reviewed }
+  })
+
+export const recordDoubleEscalation = (root: string, claimId: string, state: "sent" | "suppressed", at: string) =>
+  updateBook(root, (book) => {
+    const changed = finishDoubleEscalation(book, claimId, state, at)
+    return { book: changed, answer: changed }
+  })
+
+export const suppressClosedDoubleEscalations = (root: string, openEpoch: string | undefined, at: string) =>
+  updateBook(root, (book) => {
+    const closed = new Set(book.claims.filter((claim) => claim.epoch !== openEpoch).map((claim) => claim.id))
+    let changed = book
+    for (const escalation of book.escalations) if (closed.has(escalation.claimId)) {
+      changed = finishDoubleEscalation(changed, escalation.claimId, "suppressed", at)
+    }
+    return { book: changed, answer: changed }
   })
 
 export const saveDoubleCheckSession = (root: string, claimId: string, sessionId: string) =>

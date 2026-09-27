@@ -103,6 +103,68 @@ test("a double records one claim decision under its own session identity after B
   await expect(action.run(tendOf([]), input as never, { ...propsForDouble, caller: { kind: "user" } })).rejects.toThrow("only for its own Worker")
 })
 
+test("Back immediately suppresses a pending default and clears its corner question", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const openedAt = utc("2026-09-21T12:00:00Z")
+  const current = utc("2026-09-21T12:02:30Z")
+  const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
+  await createDayStore(path).save(state)
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
+  const feed = { status: "fresh" as const, at: current, workers: [worker] }
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const claim = (await claimAndSave(root, feed, state.afk[0]!)).added[0]!
+  await recordDoubleDecision(root, { claimId: claim.id, workerId: claim.sessionId, outcome: "held", question: "Which decoder?", options: ["old", "new"],
+    answer: "", reason: "Ask Brian first.", undo: "", reach: "local", proposedDefault: "Keep the old decoder.", inputRevision: 3 }, "double-one", "2026-09-21T12:02:00Z")
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => current, names: await namesOf(), workerFeed: async () => feed })
+  const draws: DayDraw[] = []
+  const revoked: { sessionId: string; epoch: string }[] = []
+  let releaseRevoke!: () => void
+  const revocation = new Promise<void>((resolve) => { releaseRevoke = resolve })
+  const tend = { ...tendOf(draws), grants: { calls: async () => ({ calls: [], next: null }),
+    revoke: async (input: { sessionId: string; epoch: string }) => { revoked.push(input); await revocation } } } as unknown as Tend<DayDraw>
+  await station.actions!.refresh!.run(tend, {} as never, { ...props, caller: { kind: "user" } })
+  expect(draws.at(-1)?.corner.key).toBe(`double:${claim.id}`)
+  const backPress = station.actions!.back!.run(tend, {} as never, { ...props, sessions: [{ id: "double-one", machine: "m", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "worker-one" }] }], caller: { kind: "user" } })
+  await waitFor(async () => revoked.length === 1)
+  expect((await readDoubleClaimBook(root)).closedEpochs).toEqual([])
+  releaseRevoke()
+  await backPress
+  expect(revoked).toEqual([{ sessionId: "double-one", epoch: claim.epoch }])
+  expect((await readDoubleClaimBook(root)).closedEpochs).toEqual([{ workerId: "worker-one", epoch: claim.epoch }])
+  expect((await readDoubleClaimBook(root)).escalations).toMatchObject([{ claimId: claim.id, state: "suppressed" }])
+  expect(draws.at(-1)?.corner.key).not.toBe(`double:${claim.id}`)
+  expect(draws.at(-1)?.catchUp.waiting[0]?.escalation).toBe("suppressed")
+})
+
+test("an overdue default uses managed work, one stable instruction, and a durable sent state", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const current = utc("2026-09-21T12:03:00Z")
+  const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), utc("2026-09-21T12:00:00Z"))
+  await createDayStore(path).save(state)
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", inputRevision: 3, children: [] }
+  const feed = { status: "fresh" as const, at: current, workers: [worker] }
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const claim = (await claimAndSave(root, feed, state.afk[0]!)).added[0]!
+  await recordDoubleDecision(root, { claimId: claim.id, workerId: claim.sessionId, outcome: "held", question: "Which decoder?", options: ["old", "new"],
+    answer: "", reason: "Ask Brian first.", undo: "", reach: "local", proposedDefault: "Keep the old decoder.", inputRevision: 3 }, "double-one", "2026-09-21T12:02:00Z")
+  const managed: number[] = []
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => current, names: await namesOf(), workerFeed: async () => feed,
+    sleep: (ms) => { managed.push(ms); return { result: Promise.resolve(), teardown: () => {} } } })
+  const sent: { id: string; body: string; requestId: string }[] = []
+  const tend = { ...tendOf([]), sessions: { send: async (input: (typeof sent)[number]) => { sent.push(input) } } } as Tend<DayDraw>
+  await station.loop!.run(tend, props)
+  await waitFor(async () => (await readDoubleClaimBook(root)).escalations[0]?.state === "sent")
+  expect(managed).toContain(0)
+  expect(sent).toMatchObject([{ id: "double-one", requestId: `double-default-${claim.id}` }])
+  expect(sent[0]?.body).toContain('"expectedInputRevision":3')
+  await station.loop!.run(tend, props)
+  expect(sent).toHaveLength(1)
+})
+
 test("a checker conversation sees only the saved decision and its waits verdict flags the observed answer", async () => {
   const path = join(process.env.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
