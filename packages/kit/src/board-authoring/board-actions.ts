@@ -1,8 +1,8 @@
 /**
  * The board-authoring actions (ST-08): placement beside a shape, a flowchart
  * drawn as native shapes, a flowchart read back and revised as source, and
- * Supported Mermaid flowcharts, ER diagrams and class diagrams translated to
- * editable native shapes (BD-60, BD-54 and BD-55).
+ * Supported Mermaid flowcharts, ER, class and state diagrams translated to
+ * editable native shapes (BD-60, BD-54, BD-55 and BD-56).
  * Tend's own, shipped in `tend/kit` for every station whose agents hold a
  * board: spread `boardActions` into a station's `actions`. They are ordinary
  * actions over `tend.board` — pure over the board's shapes, no model decides
@@ -22,6 +22,10 @@ import { erSource, reviseEr } from "./mermaid-er-revision";
 import { mermaidClass } from "./mermaid-class";
 import { readClassDiagram } from "./mermaid-class-reader";
 import { classSource, reviseClass } from "./mermaid-class-revision";
+import { mermaidState, readStateDiagram } from "./mermaid-state";
+import { stateSource, reviseState } from "./mermaid-state-revision";
+
+const NATIVE_TYPES = "flowchart, graph, erDiagram, classDiagram, stateDiagram-v2 and stateDiagram";
 
 const destination = {
 	board: { type: "string", description: "The board's id (b-… in the board delta), never its name." },
@@ -55,7 +59,7 @@ const flowchartInput = {
 
 const mermaidInput = {
 	...destination,
-	source: { type: "string", description: "Supported Mermaid flowchart, graph, erDiagram or classDiagram source. Flowcharts, ER entities and classes become editable native boxes with bound relationships. Unsupported constructs or mixed diagram types refuse before changing the board; ordinary comments alone are listed in unsaid." },
+	source: { type: "string", description: "Supported Mermaid flowchart, graph, erDiagram, classDiagram, stateDiagram-v2 or stateDiagram source. Flowcharts, ER entities, classes and states become editable native boxes with bound relationships or transitions. Unsupported constructs or mixed diagram types refuse before changing the board; ordinary comments alone are listed in unsaid." },
 	namespace: { type: "string", description: "Unique insertion prefix: a letter, then up to 23 letters, digits or underscores. Native shape IDs derive from it; collisions refuse instead of overwriting." },
 	x: flowchartInput.x,
 	y: flowchartInput.y,
@@ -156,9 +160,17 @@ async function drawClass(tend: Pick<Tend, "board">, input: OriginInput & { sourc
 	return { basedOnRevision: plan.basedOnRevision, ids: plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []), origin: plan.origin, ...(side === undefined ? {} : { side }), ...unsaidOf(plan), result };
 }
 
+async function drawState(tend: Pick<Tend, "board">, input: OriginInput & { source: string; namespace: string }, target: Target, board: BoardReadBoard) {
+	const draft = { destination: target, board, namespace: input.namespace };
+	const { side, ...origin } = originOf(input, board, () => mermaidState(input.source, { ...draft, board: { revision: board.revision, shapes: [] }, origin: { x: 0, y: 0 } }).extent);
+	const plan = mermaidState(input.source, { ...draft, origin });
+	const result = await tend.board.patch(plan.patch);
+	return { basedOnRevision: plan.basedOnRevision, ids: plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []), origin: plan.origin, ...(side === undefined ? {} : { side }), ...unsaidOf(plan), result };
+}
+
 /** A converter must accept the entire source before any board write. Other
  *  Mermaid types join here as their native converters land. */
-export function mermaidRoute(source: string): { converter: "flowchart" | "erDiagram" | "classDiagram" } {
+export function mermaidRoute(source: string): { converter: "flowchart" | "erDiagram" | "classDiagram" | "stateDiagram-v2" } {
 	const keyword = mermaidHeader(source).keyword;
 	// Only a whole statement starts another diagram. A flowchart node such as
 	// `erDiagram[Entity] --> B` is ordinary node syntax, not a second header.
@@ -167,6 +179,7 @@ export function mermaidRoute(source: string): { converter: "flowchart" | "erDiag
 		if (/^(flowchart|graph)(?:\s+(?:TD|TB|BT|LR|RL))?$/i.test(statement)) return ["flowchart"];
 		if (/^erDiagram$/i.test(statement)) return ["erDiagram"];
 		if (/^classDiagram$/i.test(statement)) return ["classDiagram"];
+		if (/^stateDiagram(?:-v2)?$/.test(statement)) return ["stateDiagram-v2"];
 		return [];
 	}));
 	if (types.size > 1) throw new Error("Mixed Mermaid diagram types cannot become one native Board patch; insert each type separately.");
@@ -177,24 +190,28 @@ export function mermaidRoute(source: string): { converter: "flowchart" | "erDiag
 	}
 	if (keyword === "erDiagram") {
 		try { readEr(source); return { converter: "erDiagram" }; }
-		catch (error) { throw new Error(`Cannot convert erDiagram to editable shapes: ${error instanceof Error ? error.message : String(error)} Supported today: flowchart, graph, erDiagram and classDiagram.`); }
+		catch (error) { throw new Error(`Cannot convert erDiagram to editable shapes: ${error instanceof Error ? error.message : String(error)} Supported today: ${NATIVE_TYPES}.`); }
 	}
 	if (keyword === "classDiagram") {
 		try { readClassDiagram(source); return { converter: "classDiagram" }; }
-		catch (error) { throw new Error(`Cannot convert classDiagram to editable shapes: ${error instanceof Error ? error.message : String(error)} Supported today: flowchart, graph, erDiagram and classDiagram.`); }
+		catch (error) { throw new Error(`Cannot convert classDiagram to editable shapes: ${error instanceof Error ? error.message : String(error)} Supported today: ${NATIVE_TYPES}.`); }
+	}
+	if (keyword === "stateDiagram-v2" || keyword === "stateDiagram") {
+		try { readStateDiagram(source); return { converter: "stateDiagram-v2" }; }
+		catch (error) { throw new Error(`Cannot convert ${keyword} to editable shapes: ${error instanceof Error ? error.message : String(error)} Supported today: ${NATIVE_TYPES}.`); }
 	}
 	if (keyword === undefined || !/^(flowchart|graph)\b/i.test(keyword)) {
-		throw new Error(`No native ${keyword ?? "Mermaid"} converter yet. Supported today: flowchart, graph, erDiagram and classDiagram.`);
+		throw new Error(`No native ${keyword ?? "Mermaid"} converter yet. Supported today: ${NATIVE_TYPES}.`);
 	}
 	try {
 		readFlowchart(source);
 		return { converter: "flowchart" };
 	} catch (error) {
-		throw new Error(`Cannot convert flowchart to editable shapes: ${error instanceof Error ? error.message : String(error)} Supported today: flowchart, graph, erDiagram and classDiagram.`);
+		throw new Error(`Cannot convert flowchart to editable shapes: ${error instanceof Error ? error.message : String(error)} Supported today: ${NATIVE_TYPES}.`);
 	}
 }
 
-const nativeTypeOf = (board: BoardReadBoard, namespace: string): "flowchart" | "erDiagram" | "classDiagram" => {
+const nativeTypeOf = (board: BoardReadBoard, namespace: string): "flowchart" | "erDiagram" | "classDiagram" | "stateDiagram-v2" => {
 	if (!("shapes" in board)) throw new Error("A full board read is required.");
 	const owned = board.shapes.filter(shape => shape.id.startsWith(`${namespace}:`));
 	if (owned.length === 0) throw new Error(`Nothing is drawn under ${namespace}; insert native Mermaid first.`);
@@ -206,13 +223,17 @@ const nativeTypeOf = (board: BoardReadBoard, namespace: string): "flowchart" | "
 	const classDiagram = owned.some(shape => shape.id.startsWith(classPrefix) || shape.id.startsWith(classRelationPrefix));
 	if (classDiagram && owned.some(shape => !shape.id.startsWith(classPrefix) && !shape.id.startsWith(classRelationPrefix)))
 		throw new Error(`Mixed native diagram shapes stand under ${namespace}; change them with board.patch.`);
-	return er ? "erDiagram" : classDiagram ? "classDiagram" : "flowchart";
+	const isState = (id: string) => /^(0|[1-9]\d*):state:(TB|BT|LR|RL):/.test(id.slice(namespace.length + 1));
+	const stateDiagram = owned.some(shape => isState(shape.id));
+	if (stateDiagram && owned.some(shape => !isState(shape.id)))
+		throw new Error(`Mixed native diagram shapes stand under ${namespace}; change them with board.patch.`);
+	return er ? "erDiagram" : classDiagram ? "classDiagram" : stateDiagram ? "stateDiagram-v2" : "flowchart";
 };
 
 const sourceAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeof namespaceInput>, ctx: ActionProps) => {
 	const { board } = await readDestination(tend, input, ctx);
 	const type = nativeTypeOf(board, input.namespace);
-	return { type, basedOnRevision: board.revision, ...(type === "erDiagram" ? erSource(board, input.namespace) : type === "classDiagram" ? classSource(board, input.namespace) : flowchartSource(board, input.namespace)) };
+	return { type, basedOnRevision: board.revision, ...(type === "erDiagram" ? erSource(board, input.namespace) : type === "classDiagram" ? classSource(board, input.namespace) : type === "stateDiagram-v2" ? stateSource(board, input.namespace) : flowchartSource(board, input.namespace)) };
 };
 
 const reviseAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeof revisionInput>, ctx: ActionProps) => {
@@ -224,6 +245,8 @@ const reviseAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeo
 		? reviseEr(input.source, { destination: target, board, namespace: input.namespace })
 		: type === "classDiagram"
 			? reviseClass(input.source, { destination: target, board, namespace: input.namespace })
+			: type === "stateDiagram-v2"
+				? reviseState(input.source, { destination: target, board, namespace: input.namespace })
 			: reviseFlowchart(input.source, { destination: target, board, namespace: input.namespace });
 	if (plan.patch.ops.length === 0) return { type, basedOnRevision: plan.basedOnRevision, summary: plan.summary, ...unsaidOf(plan), unchanged: true };
 	const result = await tend.board.patch(plan.patch);
@@ -254,7 +277,7 @@ export const boardActions = {
 	},
 	boardMermaid: {
 		access: "context",
-		description: "Translate a supported Mermaid flowchart, graph, erDiagram or classDiagram into separate editable Board shapes. ER entities and classes become boxes; class relations retain both arrow ends and dashed strokes. Unsupported or mixed types and constructs refuse before any write. Pick a fresh namespace; use boardMermaidSource and boardMermaidRevise to read and revise the native drawing.",
+		description: "Translate a supported Mermaid flowchart, graph, erDiagram, classDiagram, stateDiagram-v2 or stateDiagram into separate editable Board shapes. ER entities, classes and states become boxes; class relations retain both arrow ends and dashed strokes, while state transitions become bound arrows. Unsupported or mixed types and constructs refuse before any write. Pick a fresh namespace; use boardMermaidSource and boardMermaidRevise to read and revise the native drawing.",
 		input: mermaidInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof mermaidInput>, ctx: ActionProps) => {
 			const length = input.source.length;
@@ -266,24 +289,25 @@ export const boardActions = {
 			const route = mermaidRoute(input.source);
 			if (route.converter === "flowchart") return { kept: "native" as const, ...(await drawFlowchart(tend, input, target, board)) };
 			if (route.converter === "erDiagram") return { kept: "native" as const, ...(await drawEr(tend, input, target, board)) };
-			return { kept: "native" as const, ...(await drawClass(tend, input, target, board)) };
+			if (route.converter === "classDiagram") return { kept: "native" as const, ...(await drawClass(tend, input, target, board)) };
+			return { kept: "native" as const, ...(await drawState(tend, input, target, board)) };
 		},
 	},
 	boardMermaidSource: {
 		access: "context",
-		description: "Read a native Mermaid namespace back as canonical flowchart, erDiagram or classDiagram source from its editable Board shapes. The answer names its type and lists hand changes the source cannot say. Unspellable shapes refuse and name board.patch.",
+		description: "Read a native Mermaid namespace back as canonical flowchart, erDiagram, classDiagram or stateDiagram-v2 source from its editable Board shapes. The answer names its type and lists hand changes the source cannot say. Unspellable shapes refuse and name board.patch.",
 		input: namespaceInput,
 		run: sourceAt,
 	},
 	boardMermaidRevise: {
 		access: "context",
-		description: "Revise a native flowchart, erDiagram or classDiagram namespace from its whole new source. Only differences are patched; existing shapes keep hand position, colour, links and routes. A mismatched type or unspellable hand edit refuses before writing.",
+		description: "Revise a native flowchart, erDiagram, classDiagram or stateDiagram-v2 namespace from its whole new source. Only differences are patched; existing shapes keep hand position, colour, links and routes. A mismatched type or unspellable hand edit refuses before writing.",
 		input: revisionInput,
 		run: reviseAt,
 	},
 	boardFlowchartSource: {
 		access: "context",
-		description: "Alias of boardMermaidSource for existing callers: read a native flowchart, erDiagram or classDiagram namespace from the shapes it holds now. Hand changes the source cannot say are listed beside it; unspellable shapes refuse.",
+		description: "Alias of boardMermaidSource for existing callers: read a native flowchart, erDiagram, classDiagram or stateDiagram-v2 namespace from the shapes it holds now. Hand changes the source cannot say are listed beside it; unspellable shapes refuse.",
 		input: namespaceInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof namespaceInput>, ctx: ActionProps) => {
 			const { type: _type, ...answer } = await sourceAt(tend, input, ctx);
@@ -292,7 +316,7 @@ export const boardActions = {
 	},
 	boardFlowchartRevise: {
 		access: "context",
-		description: "Alias of boardMermaidRevise for existing callers: revise a native flowchart, erDiagram or classDiagram namespace from its whole new source. Only the difference is patched; hand position, colour, links and routes survive.",
+		description: "Alias of boardMermaidRevise for existing callers: revise a native flowchart, erDiagram, classDiagram or stateDiagram-v2 namespace from its whole new source. Only the difference is patched; hand position, colour, links and routes survive.",
 		input: revisionInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof revisionInput>, ctx: ActionProps) => {
 			const { type: _type, ...answer } = await reviseAt(tend, input, ctx);

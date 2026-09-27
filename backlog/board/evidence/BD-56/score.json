@@ -1,0 +1,25 @@
+{
+  "nodes": 11,
+  "edges": 12,
+  "crossings": 0,
+  "shared": 0,
+  "through": 0,
+  "diagonalPct": 43,
+  "leaders": 0,
+  "strays": 0,
+  "labelOverlaps": 0,
+  "extent": {
+    "w": 312,
+    "h": 732
+  },
+  "labelPx": {
+    "desk": 12,
+    "ipadPortrait": 12,
+    "phone": 11.9
+  },
+  "textFillPct": 11.8,
+  "misranks": 0,
+  "climbs": 0,
+  "clashes": 0,
+  "covers": 0
+}

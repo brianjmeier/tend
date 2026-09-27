@@ -52,6 +52,24 @@ export {
   type ClassRevisionSummary,
 } from "./mermaid-class-revision"
 export {
+  mermaidState,
+  readStateDiagram,
+  stateDiagramPrefix,
+  stateNodeId,
+  stateTransitionId,
+  type StateGraph,
+  type StateInput,
+  type StateKind,
+  type StateNode,
+  type StateTransition,
+} from "./mermaid-state"
+export {
+  stateSource,
+  reviseState,
+  type StateRevisionInput,
+  type StateRevisionSummary,
+} from "./mermaid-state-revision"
+export {
   flowchartSource,
   reviseFlowchart,
   type RevisionInput,

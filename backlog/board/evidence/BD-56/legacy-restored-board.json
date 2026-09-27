@@ -1,0 +1,15 @@
+{
+  "name": "machine",
+  "revision": 1,
+  "shapes": [
+    {
+      "id": "legacy-restored-state",
+      "kind": "mermaid",
+      "x": 40,
+      "y": 40,
+      "w": 480,
+      "h": 760,
+      "source": "stateDiagram-v2\n  direction TB\n  [*] --> Draft\n  Draft --> Review : submit\n  state Decision <<choice>>\n  Review --> Decision\n  Decision --> Fix : revise\n  Fix --> Review : resubmit\n  Decision --> Approved : accept\n  state Split <<fork>>\n  Approved --> Split\n  Split --> Published\n  Split --> Archived\n  state Merge <<join>>\n  Published --> Merge\n  Archived --> Merge\n  Merge --> [*]\n"
+    }
+  ]
+}

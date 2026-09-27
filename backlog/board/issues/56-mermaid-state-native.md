@@ -1,7 +1,7 @@
 # BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows
 
 ID: BD-56
-Status: ready-for-agent
+Status: done
 Type: task
 Priority: P2
 Created: 2026-09-23
@@ -54,12 +54,12 @@ stored BD-53 blocks remain readable and editable as source until explicit conver
 
 ## Acceptance criteria
 
-- [ ] Every `mermaid-example` on the docs page at the pinned version's tag either converts or refuses
+- [x] Every `mermaid-example` on the docs page at the pinned version's tag either converts or refuses
   before writing with its unsupported construct named. Proof: a table-driven case in
   `mermaid-state.test.ts`.
-- [ ] Two transitions between the same states with different events stay two arrows, and neither label
+- [x] Two transitions between the same states with different events stay two arrows, and neither label
   sits on the other. Proof: the same test, and [BD-27](27-edge-labels-on-their-arrow.md)'s label check.
-- [ ] **Round trip, as in WB-06.**
+- [x] **Round trip, as in WB-06.**
   - A converted diagram reads back as canonical `stateDiagram-v2` source that re-parses to the same
     shapes. A `stateDiagram` header reads back as `stateDiagram-v2`, which Mermaid draws the same.
   - The start and the end read back as `[*]`.
@@ -67,11 +67,14 @@ stored BD-53 blocks remain readable and editable as source until explicit conver
   - Hand edits survive a revision that renames an event, and are listed in `unsaid`.
   - An arrow rewired to a foreign shape refuses and names it.
 
-  Proof: `mermaid-state.test.ts`.
-- [ ] A new scorecard fixture (six states, a choice, a fork and join, and a loop back) scores `through`
+  Proof: `mermaid-state.test.ts`, `mermaid-state-revision.test.ts`, and the `boardMermaid`
+  action route tests.
+- [x] A new scorecard fixture (six states, a choice, a fork and join, and a loop back) scores `through`
   0. Proof: [BD-23](23-drawing-scorecard.md)'s scorecard.
-- [ ] **Visual proof.** For the fixture: the agent's image, and desktop and iPad screenshots after Fit,
-  each beside a previously stored BD-53 legacy fixture, not a new opaque insertion. The files go under
+- [x] **Visual proof.** For the fixture: the agent's image, and desktop and iPad screenshots after Fit,
+  each beside a static restored legacy BD-53-format BoardRecord fixture with the identical source.
+  The current writer refuses new opaque inserts; the fixture is loaded through `decodeBoard`.
+  This is constructed test data, not historical user data. The files go under
   `backlog/board/evidence/BD-56/`.
 
 ## Scope and non-goals
@@ -100,3 +103,14 @@ the tag.
 
 2026-09-26 — BD-60 supersedes the diagram-shape fallback for new writes. Unsupported syntax now refuses;
 legacy BD-53 blocks remain available for explicit BD-61 conversion.
+
+2026-09-26 — Root review added a red-first refusal for standalone foreign Mermaid headers inside state source; a literal `state mindmap` remains supported. The exact-source visual comparison now loads a constructed static legacy BoardRecord through the decoder, not a new opaque add through the current writer. Physical iPad Safari/Pencil remains the separate BD-52 checkpoint.
+
+2026-09-26 — Native state insertion, canonical readback and revision, shared action routing, and guidance
+are complete in the isolated BD-56 branch. All 21 literal `mermaid-example` fences at the pinned tag
+convert or refuse by construct; 1,020 graph/direction round trips include BT/RL cycles. The six-state
+fixture scores `through`, crossings, strays and label overlaps at 0. `backlog/board/evidence/BD-56/`
+holds the agent image plus desktop and iPad-size Chrome BoardCanvas captures after Fit. Its side-by-side
+comparison loads an exact-source static legacy BoardRecord through the decoder, without a current
+`board.patch` opaque add. The committed BD-53 source/screenshot remain cited as historical provenance,
+not represented as that constructed fixture. A physical iPad Safari check remains not run.

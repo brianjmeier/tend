@@ -1,0 +1,201 @@
+{
+  "revision": 1,
+  "shapes": [
+    {
+      "id": "stateproof:0:state:TB:start",
+      "kind": "ellipse",
+      "x": 222,
+      "y": 40,
+      "w": 20,
+      "h": 20
+    },
+    {
+      "id": "stateproof:0:state:TB:node:Draft",
+      "kind": "rect",
+      "x": 184,
+      "y": 116,
+      "w": 96,
+      "h": 44,
+      "text": "Draft"
+    },
+    {
+      "id": "stateproof:0:state:TB:node:Review",
+      "kind": "rect",
+      "x": 184,
+      "y": 216,
+      "w": 96,
+      "h": 44,
+      "text": "Review"
+    },
+    {
+      "id": "stateproof:0:state:TB:choice:Decision",
+      "kind": "diamond",
+      "x": 210,
+      "y": 316,
+      "w": 44,
+      "h": 44
+    },
+    {
+      "id": "stateproof:0:state:TB:node:Fix",
+      "kind": "rect",
+      "x": 256,
+      "y": 416,
+      "w": 96,
+      "h": 44,
+      "text": "Fix"
+    },
+    {
+      "id": "stateproof:0:state:TB:node:Approved",
+      "kind": "rect",
+      "x": 112,
+      "y": 416,
+      "w": 96,
+      "h": 44,
+      "text": "Approved"
+    },
+    {
+      "id": "stateproof:0:state:TB:fork:Split",
+      "kind": "rect",
+      "x": 120,
+      "y": 516,
+      "w": 80,
+      "h": 12
+    },
+    {
+      "id": "stateproof:0:state:TB:node:Published",
+      "kind": "rect",
+      "x": 40,
+      "y": 584,
+      "w": 96,
+      "h": 44,
+      "text": "Published"
+    },
+    {
+      "id": "stateproof:0:state:TB:node:Archived",
+      "kind": "rect",
+      "x": 184,
+      "y": 584,
+      "w": 96,
+      "h": 44,
+      "text": "Archived"
+    },
+    {
+      "id": "stateproof:0:state:TB:join:Merge",
+      "kind": "rect",
+      "x": 120,
+      "y": 684,
+      "w": 80,
+      "h": 12
+    },
+    {
+      "id": "stateproof:0:state:TB:end",
+      "kind": "ellipse",
+      "x": 150,
+      "y": 752,
+      "w": 20,
+      "h": 20
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:2f295ce6bbd3a91a:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:start",
+      "to": "stateproof:0:state:TB:node:Draft",
+      "route": "auto"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:3303139dd1855db8:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:node:Draft",
+      "to": "stateproof:0:state:TB:node:Review",
+      "route": "auto",
+      "text": "submit"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:94f524f394a443c9:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:node:Review",
+      "to": "stateproof:0:state:TB:choice:Decision",
+      "route": "auto"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:451038b74ca3d45c:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:choice:Decision",
+      "to": "stateproof:0:state:TB:node:Fix",
+      "route": "auto",
+      "text": "revise"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:95403195df9d510c:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:node:Fix",
+      "to": "stateproof:0:state:TB:node:Review",
+      "route": "auto",
+      "text": "resubmit",
+      "points": [
+        {
+          "x": 320,
+          "y": 416
+        },
+        {
+          "x": 320,
+          "y": 238
+        },
+        {
+          "x": 296,
+          "y": 238
+        }
+      ]
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:b3621f3227c6e61e:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:choice:Decision",
+      "to": "stateproof:0:state:TB:node:Approved",
+      "route": "auto",
+      "text": "accept"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:4c0838b0585afac6:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:node:Approved",
+      "to": "stateproof:0:state:TB:fork:Split",
+      "route": "auto"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:984815ad293d1c95:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:fork:Split",
+      "to": "stateproof:0:state:TB:node:Published",
+      "route": "auto"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:67dd5cc1dbb872af:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:fork:Split",
+      "to": "stateproof:0:state:TB:node:Archived",
+      "route": "auto"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:38a3a90a5d126ab9:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:node:Published",
+      "to": "stateproof:0:state:TB:join:Merge",
+      "route": "auto"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:1ef13fdd7e8716e3:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:node:Archived",
+      "to": "stateproof:0:state:TB:join:Merge",
+      "route": "auto"
+    },
+    {
+      "id": "stateproof:0:state:TB:edge:1471230aeb51fb4c:0",
+      "kind": "arrow",
+      "from": "stateproof:0:state:TB:join:Merge",
+      "to": "stateproof:0:state:TB:end",
+      "route": "auto"
+    }
+  ]
+}
