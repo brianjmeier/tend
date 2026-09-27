@@ -35,6 +35,7 @@ const rosterFactsOf = (worker: WorkerSummary) => ({
 const factOf = (row: WorkerRow, workers: ReadonlyMap<string, WorkerSummary>, sessions: ReadonlyMap<string, ScreenSession>, seen: Set<string>): DayWorkerLifecycleFact[] => {
   const children = row.children.flatMap((child) => factOf(child, workers, sessions, seen))
   const worker = workers.get(row.slot)
+  const session = row.sessionId === null ? undefined : sessions.get(row.sessionId)
   if (worker === undefined && row.sessionId === null && !row.slot.startsWith("session:")) return children
   if (worker !== undefined) seen.add(worker.slot)
   return [{
@@ -46,7 +47,8 @@ const factOf = (row: WorkerRow, workers: ReadonlyMap<string, WorkerSummary>, ses
     word: row.own.word,
     hand: row.hand ?? "",
     at: row.lastActiveAt ?? row.at,
-    lifecycle: lifeOf(worker, row.sessionId === null ? undefined : sessions.get(row.sessionId)),
+    lifecycle: lifeOf(worker, session),
+    ...(session?.lastActiveAt === undefined ? {} : { signalAt: session.lastActiveAt }),
     ...(worker === undefined ? {} : rosterFactsOf(worker)),
     children,
   }]

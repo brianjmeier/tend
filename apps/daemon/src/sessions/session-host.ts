@@ -53,6 +53,8 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
+import type { GrantJournal } from "./grant-journal"
 import { clampDetail } from "../contexts/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../contexts/program-preflight"
 import { realTimers, type Timers } from "../runtime/timers"
@@ -82,6 +84,7 @@ import type {
   ConversationTranscriptReader,
   ConversationContentAnswer,
   ConversationTransport,
+  GrantMintInput,
   Launch,
   UploadedFile,
   SessionIdentity,
@@ -457,6 +460,10 @@ export type SessionHost = {
   /** Resolve a credential from the durable current document. Archived and
    *  superseded tokens have no identity. */
   resolveAgent(token: string): AgentIdentity | undefined
+  /** An agent's current owner and liveness fence a matching durable grant. */
+  resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
+  /** A daemon-owned record of each invocation admitted by a grant. */
+  grantCalls?: Pick<GrantJournal, "admit" | "finish">
   /** Resolve only a process-start credential that has not finished durable
    *  publication. This internal seam grants discovery, never mutation. */
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
@@ -483,6 +490,9 @@ export type SessionHost = {
 export const createSessionHost = (options: {
   scope: DaemonScope
   writer: StateWriter
+  /** Daemon-owned authority for generic grants; absent in hosts that do not serve grants. */
+  grantStore?: SessionGrantStore
+  grantJournal?: GrantJournal
   socketPath: string
   /** `local` on the user's computer; canonical user@hostname on a remotely
    *  provisioned daemon. The launcher derives and pins it. */
@@ -690,6 +700,25 @@ export const createSessionHost = (options: {
     if (withinContextId !== undefined && ownerContextId !== withinContextId) {
       speakably(`The session "${id}" belongs to "${ownerContextId}" — ${clause}.`)
     }
+  }
+
+  const grantsOr = (): SessionGrantStore => options.grantStore ?? speakably("Session grants are unavailable on this daemon.")
+
+  const mintGrant = async (contextId: string, input: GrantMintInput, lease?: MutationLease) => {
+    lease?.assertLive()
+    const owner = requireSession(input.sessionId)
+    requireOwnership(input.sessionId, owner.contextId, contextId, "grants are issued by the session's owning context")
+    const store = grantsOr()
+    const grant = await store.mint({ issuer: contextId, ...input })
+    try {
+      lease?.assertLive()
+      const current = requireSession(input.sessionId)
+      requireOwnership(input.sessionId, current.contextId, contextId, "grants are issued by the session's owning context")
+    } catch (error) {
+      await store.revoke({ issuer: contextId, id: grant.id })
+      throw error
+    }
+    return grant
   }
 
   /** Move's one wider door: a context also moves the sessions of a context
@@ -2872,6 +2901,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       settleRequest: (input) => requests.settle(input, { kind: "context", contextId }, lease),
       forgetRequest: (input) => requests.forget(input, { kind: "context", contextId }, lease),
       listRequests: (input) => requests.list(input ?? {}, { kind: "context", contextId }),
+      mintGrant: (input) => mintGrant(contextId, input, lease),
+      revokeGrant: async (input) => {
+        lease?.assertLive()
+        await grantsOr().revoke({ issuer: contextId, id: input.id })
+      },
       spawn: (input) => spawnInto(contextId, input, lease),
       kill: (id) => killSession(id, contextId, lease),
       revive: (id) => reviveSession(id, contextId, lease),
@@ -2930,6 +2964,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }),
     moveAll: moveAllSessions,
     resolveAgent,
+    resolveGrant: async (input) => {
+      const owner = writer.current().contexts.find((context) => context.sessions.some((session) => session.id === input.sessionId && session.alive))
+      if (owner?.id !== input.issuer) return undefined
+      return options.grantStore?.resolve(input)
+    },
+    ...(options.grantJournal === undefined ? {} : { grantCalls: { admit: options.grantJournal.admit, finish: options.grantJournal.finish } }),
     resolveStartingAgent: (token) => startingAgents.get(token)?.identity,
     agentVerbs: (sessionId, token): AgentSessionVerbs => ({
       archive: () =>

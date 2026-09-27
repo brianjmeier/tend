@@ -25,6 +25,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
+import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -53,6 +54,7 @@ export type BacklogSeams = {
 }
 
 const FILTERS_FILE = "backlog.filters.json"
+const REPORT_APPLIES_FILE = "backlog.report-applies.json"
 const RESOLVES_PER_TICK = 10
 
 const wordsOf = (input: unknown): string | null => (isRecord(input) && isString(input.words) ? input.words : null)
@@ -143,6 +145,30 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     }
   }
 
+  /** A Day report's explicit Apply press, checked against Backlog's current published tickets and source. */
+  const settleReportApplies = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+    for (const request of waiting(pass, APPLY_REPORT, carried)) {
+      if (!(await isStillPending(pass.tend.requests, request.id))) continue
+      const input = decodeApplyReport(request.input)
+      if (input === null || input.applyId !== request.id) {
+        await settle(pass, request.id, { refusal: "An apply-report request needs its stable request id as applyId and a valid report, source and change list." })
+        continue
+      }
+      try {
+        const items = itemsOf(listedTicketsOf(standing), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo)
+        const applied = await applyReport({
+          path: join(dirname(settings.statePath), REPORT_APPLIES_FILE),
+          readTicket: (id) => standing.io.tickets.read(id),
+          comment: (id, text) => standing.io.tickets.comment(id, text),
+          update: (id, patch) => standing.actions.update(id, patch),
+        }, input, items.items, items.source, items.publishedAt)
+        await settle(pass, request.id, { result: applied })
+      } catch {
+        await settle(pass, request.id, { refusal: "Backlog could not safely apply this report. No further ticket changes were attempted." })
+      }
+    }
+  }
+
   const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
@@ -203,8 +229,9 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         const carried = (await quietly(answerCarried(pass, legacyQueue(contextId, legacyRequestsRoot()), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
         await settleResolves(standing, pass, carried)
         await settleFiles(standing, pass, carried)
+        await settleReportApplies(standing, pass, carried)
         /* Backlog reads no other request: one of any other kind is refused, saying so. */
-        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET], "Backlog"))
+        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, APPLY_REPORT], "Backlog"))
         await tend.draw(drawOf(standing))
       },
     },

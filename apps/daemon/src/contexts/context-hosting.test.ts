@@ -51,6 +51,8 @@ import {
 } from "../machines/remote-contexts"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost, type ConversationCustody, type SessionHost } from "../sessions/session-host"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
 import { repairStation } from "./station-repair"
 import { createInstallationView } from "../bootstrap/installation-view"
@@ -106,18 +108,23 @@ const openWorld = async (
     "machinePins" | "loadContext" | "remoteContexts" | "ownedContextsPerOwner" | "programs"
   > & {
     native?: true
+    grants?: true
   } = {},
 ) => {
-  const { native, ...hostingOptions } = extra
+  const { native, grants, ...hostingOptions } = extra
   const root = await mkdtemp(join(tmpdir(), "tend-hosting-"))
   const contextsRoot = join(root, "contexts")
   const nativeStationsRoot = join(root, "native")
   const stateDirectory = join(root, "state")
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+  const grantStore = grants === true ? await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") }) : undefined
+  const grantJournal = grants === true ? await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") }) : undefined
   const sessions = createSessionHost({ scope: runtime.scope("services"),
     writer,
     socketPath: join(root, "tend.sock"),
+    ...(grantStore === undefined ? {} : { grantStore }),
+    ...(grantJournal === undefined ? {} : { grantJournal }),
   })
   let contextLoads: ReturnType<typeof createTestContextLoads> | undefined
   const host = startHosting({
@@ -151,7 +158,7 @@ const openWorld = async (
     contextLoads = createTestContextLoads({ runtime, contextsRoot, stateDirectory, hosting: host })
   }
   running.push({ host, writer })
-  return { contextsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions }
+  return { contextsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions, grantStore, grantJournal }
 }
 
 const openGatedWorld = async (remoteContexts?: HostingOptions["remoteContexts"], changes?: ContextChangeLog, openSourceFilesystem?: () => ContextSourceFilesystem) => {
@@ -2763,7 +2770,7 @@ describe("the walking skeleton", () => {
     expect(contextsOf(writer)[0].title).toBe("Four")
   })
 
-  test("successful view history is bounded while the newest immutable href stays served", async () => {
+  test("a view reload keeps its prior immutable href and serves the newest", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     const directory = await writeContextDirectory(
       contextsRoot,
@@ -2771,7 +2778,7 @@ describe("the walking skeleton", () => {
       contextSource("workers", "Workers", "v1"),
     )
     const fingerprints: string[] = []
-    for (let version = 0; version < 18; version += 1) {
+    for (let version = 0; version < 2; version += 1) {
       await writeFile(
         join(directory, "tend.view.tsx"),
         `export default function View() { return <p>view ${version}</p> }`,
@@ -2784,8 +2791,7 @@ describe("the walking skeleton", () => {
     }
 
     expect(host.views.get("workers", fingerprints[0]!)).toContain("view 0")
-    expect(host.views.get("workers", fingerprints[1]!)).toBeUndefined()
-    expect(host.views.get("workers", fingerprints.at(-1)!)).toContain("view 17")
+    expect(host.views.get("workers", fingerprints[1]!)).toContain("view 1")
   })
 
   test("a non-ENOENT view stat failure keeps the last view and narrates reload-failing", async () => {
@@ -4883,6 +4889,49 @@ describe("the walking skeleton", () => {
     ).rejects.toThrow("cannot reach that procedure")
   })
 
+  test("a Day-owned agent reaches only the granted Workers action and resource", async () => {
+    const { contextsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
+    const source = (id: string, actions: string) => `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineContext({ id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal }), actions: { ${actions} } })
+    `
+    await writeContextDirectory(contextsRoot, "day", source("day", ""))
+    await writeContextDirectory(contextsRoot, "workers", source("workers", `answer: {
+      description: "Answer for one worker.", input: { workerId: "string" }, access: "user", delegable: true, grantResource: "workerId",
+      run(_tend, input, ctx) { return { workerId: input.workerId, caller: ctx.caller } },
+    }, refuse: {
+      description: "Refuse one worker's ask.", input: { workerId: "string" }, access: "user", delegable: true, grantResource: "workerId",
+      run() { throw new Error("The answer was held.") },
+    }`))
+    await host.tick()
+    const double = await sessions.userVerbs().spawnInto("day", { displayName: "Double", launch: { executable: "sh" } })
+    const worker = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
+    const other = await sessions.userVerbs().spawnInto("workers", { displayName: "Other worker", launch: { executable: "sh" } })
+    const token = writer.current().contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === double.id)!.token
+    expect(token).toBeDefined()
+    expect(host.actionTools({ kind: "agent", contextId: "day" }).map((tool) => tool.name)).toContain("actions.workers.answer")
+    await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
+    const grant = await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id], operations: ["actions.workers.answer", "actions.workers.refuse"], epoch: "afk-one" })
+    expect(await host.invokeAction("workers", "answer", { workerId: worker.id }, token)).toEqual({ workerId: worker.id, caller: { kind: "agent", sessionId: double.id } })
+    expect(await grantJournal!.list()).toMatchObject([{ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: worker.id, outcome: "succeeded" }])
+    await expect(host.invokeAction("workers", "refuse", { workerId: worker.id }, token)).rejects.toThrow("The answer was held.")
+    expect(await grantJournal!.list()).toMatchObject([{ outcome: "succeeded" }, { operation: "actions.workers.refuse", outcome: "unknown" }])
+    await expect(host.invokeAction("workers", "answer", { workerId: other.id }, token)).rejects.toThrow("no current grant")
+    await sessions.verbsFor("day").revokeGrant!({ id: grant.id })
+    await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
+    await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id], operations: ["actions.workers.answer"], epoch: "afk-two" })
+    await writer.write((document) => {
+      const moved = document.contexts.find((context) => context.id === "day")!.sessions.find((session) => session.id === double.id)!
+      return { ...document, contexts: document.contexts.map((context) => context.id === "day"
+        ? { ...context, sessions: context.sessions.filter((session) => session.id !== double.id) }
+        : context.id === "workers" ? { ...context, sessions: [...context.sessions, moved] } : context) }
+    })
+    await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
+    expect(await grantJournal!.list()).toHaveLength(2)
+  })
+
   test("a hosted action advertises and receives nested prototype fields as inert own data", async () => {
     const { contextsRoot, host } = await openWorld()
     await writeContextDirectory(
@@ -5886,6 +5935,37 @@ export default defineContext({
     expect(row?.settings?.values).toEqual({ login: "me" })
     expect(row?.settings?.file).toBe(join(contextsRoot, "alpha", "settings.json"))
     expect(row?.needsSetup).toBeUndefined()
+  })
+
+  test("a normal reload publishes the replacement settings schema immediately", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'),
+    )
+    await writeSettings(contextsRoot, "alpha", { login: "me" })
+    await host.tick()
+    expect(host.stations()[0]?.settings?.schema).toEqual({
+      login: { kind: "text", title: "Login" },
+    })
+
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      settingsSource(
+        "alpha",
+        "Alpha",
+        'login: setting.text({ title: "Login" }), token: setting.text({ title: "Access token" })',
+      ),
+    )
+    await host.tick()
+
+    expect(host.stations()[0]?.settings?.schema).toEqual({
+      login: { kind: "text", title: "Login" },
+      token: { kind: "text", title: "Access token" },
+    })
+    expect(host.stations()[0]?.needsSetup).toContain('The setting "token"')
   })
 
   test("machineOf chooses the ssh machine the settings name", async () => {

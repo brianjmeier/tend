@@ -49,6 +49,8 @@ const ACTION_KEYS = Object.keys({
   access: true,
   title: true,
   primary: true,
+  delegable: true,
+  grantResource: true,
   run: true,
 } satisfies Record<keyof ActionSection<unknown, unknown>, true>)
 const ARRIVAL_KEYS = Object.keys({ run: true } satisfies Record<keyof ArrivalSection<unknown, unknown>, true>)
@@ -115,6 +117,15 @@ const expectActionSection = (name: string, action: unknown): void => {
   if (action.access !== undefined && !isActionAccess(action.access)) {
     speakably(`${where} access must be "all", "station", "context", or "user".`)
   }
+  if (action.delegable !== undefined && typeof action.delegable !== "boolean") {
+    speakably(`${where} delegable must be a boolean.`)
+  }
+  if (action.delegable === true && action.access !== "user") {
+    speakably(`${where} may set delegable: true only with access: "user".`)
+  }
+  if (action.grantResource !== undefined && action.delegable !== true) {
+    speakably(`${where} grantResource needs delegable: true.`)
+  }
   if (
     typeof action.description !== "string" ||
     action.description.trim().length === 0
@@ -128,6 +139,13 @@ const expectActionSection = (name: string, action: unknown): void => {
     validateInputSchema(action.input)
   } catch (error) {
     speakably(`${where}'s ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (action.delegable === true) {
+    const field = action.grantResource
+    const node = typeof field === "string" && Object.hasOwn(action.input, field) ? action.input[field] : undefined
+    if (node !== "string" && !(isNonNullObject(node) && node.type === "string" && node.optional !== true)) {
+      speakably(`${where} needs grantResource naming a required string input field.`)
+    }
   }
   if (typeof action.run !== "function") {
     speakably(`${where} needs its run(tend, input, ctx) closure.`)

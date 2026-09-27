@@ -54,11 +54,10 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the twelve SDK write operations (§4). The only writes
-  Tend can do. The handle also carries two reads — `sessions.messages`
-  and `sessions.await` — which change nothing.
+- **Verb** — one of the thirty SDK write operations (§4). The only writes
+  Tend can do. The handle also carries ten reads, which change nothing.
 - **SDK / the `tend` handle** — the object passed into every closure
-  Tend calls. It holds the twelve verbs, the two reads, and `manage`, the
+  Tend calls. It holds the thirty verbs, the reads, and `manage`, the
   public lifecycle boundary for activation-owned asynchronous work.
   Agents' tools and the app's affordances are derived only from the one
   descriptor catalogue (§4) — verbs and reads alike.
@@ -102,6 +101,12 @@ exactly.
   through `tend.manage`. It belongs to exactly one context activation and
   receives exactly one bounded teardown when its result settles or that
   activation is replaced, removed, or shut down.
+- **Grant** — a daemon-owned, revocable authority record minted by trusted
+  context code for one session acting for the user. `resources` and
+  `operations` are exact opaque identifiers; Tend core does not interpret
+  them. The daemon derives the issuer, checks session ownership, and resolves
+  the grant whenever an opted-in operation is called (§5; ADR
+  `2026-09-27-generic-session-grants.md`).
 - **Arrival** — the closure invoked after a session is moved into the
   context (a spawn is not an arrival).
 - **Machine** — where a context runs: `local({...})` or
@@ -242,7 +247,7 @@ There are no magic export names and no implicit contracts:
 write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
 *One SDK.* The `tend` handle is passed into every closure Tend calls. Its
-twelve verbs and two reads are the same SDK for the user's context code, for
+thirty verbs and reads are the same SDK for the user's context code, for
 agents, and for the app: an agent's toolset and the app's affordances are
 mechanically derived from the one descriptor catalogue — each entry
 `kind: "verb"` or `kind: "read"`, one list read twice — and callers differ
@@ -258,7 +263,7 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The twelve verbs — all Tend can do** (three joined by amendment,
+**The thirty verbs — all Tend can do** (three joined by amendment,
 2026-08-03: the archive box and the rename pencil kept their meanings;
 send joined by amendment, 2026-08-12; permanent archive deletion joined by
 amendment, 2026-09-03):
@@ -277,10 +282,26 @@ amendment, 2026-09-03):
 - send a message to a session
 - open, settle and forget a request between contexts (amendment,
   2026-09-23; SDK-08)
+- mint and revoke a generic session grant (amendment, 2026-09-27; ADR
+  `2026-09-27-generic-session-grants.md`)
 
-Beside the verbs, the catalogue carries two reads — `sessions.messages`
-and `sessions.await` — which change nothing and are projected with the
-same one-list discipline.
+Beside the verbs, the catalogue carries ten reads, which change nothing and
+are projected with the same one-list discipline. `grants.mint` and
+`grants.revoke` are trusted-context verbs with no direct agent-tool projection.
+Their inputs contain no issuer field: the daemon derives it from the caller's
+authenticated context and checks that the named session belongs to it. The
+minted session is the sole grantee, and `for` is fixed to `"user"`; neither
+field can impersonate another actor. Grant resource and operation labels are
+opaque, bounded strings that core matches exactly. The daemon checks current
+grant state on every delegated call; a stale tool description carries no
+authority. An action may opt into delegated invocation with
+`delegable: true` beside `access: "user"`; this does not make either grant
+verb delegable. Such an action declares `grantResource`, a required string
+input field. Core matches its validated value and the exact action path
+against a current grant issued by the agent session's current owner. A grant
+can admit an opted-in action in another context while the authenticated
+caller remains the agent; that context's own handle performs any nested work.
+Direct agent conversation verbs stay closed. See the [generic grant ADR](adr/2026-09-27-generic-session-grants.md).
 
 `tend.manage` is public lifecycle machinery, not a verb, tool, or wire
 procedure. It lets context code register an operation synchronously so hosting
@@ -463,6 +484,20 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: whole requests, oldest first — a context's, or one by id. */
     list(input?: { contextId?: string; id?: string }): Promise<{ requests: ContextRequest[] }>
   }
+
+  grants: {
+    /** Verb, trusted context code only: mint a generic grant for one session
+     *  to act for the user. The daemon derives and checks the issuer. */
+    mint(input: {
+      sessionId: string
+      for: "user"
+      resources: string[]
+      operations: string[]
+      epoch: string
+    }): Promise<{ id: string }>
+    /** Verb, trusted context code only: revoke a grant this context issued. */
+    revoke(input: { id: string }): Promise<void>
+  }
 }
 
 export type ContextRequest = {
@@ -510,7 +545,7 @@ export type ManagedWork<T> = {
 }
 ```
 
-- **Reads are props.** The twelve verbs are all writes. What a closure
+- **Reads are props.** The thirty verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
   `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
   context's own identity and its sessions as
@@ -926,7 +961,7 @@ socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
 Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
-namespace, whole: the twelve verbs and `actions.<contextId>.<action>`,
+namespace, whole: the thirty verbs and `actions.<contextId>.<action>`,
 mirroring the SDK; the read procedures — `sessions.attach` (answers the
 `AttachCommand`, §10), `sessions.archived` (the archived records, for
 the Session-history drawer), `sessions.messages` and `sessions.await`

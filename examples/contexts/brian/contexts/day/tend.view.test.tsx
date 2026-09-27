@@ -148,6 +148,8 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     if (refusal !== "") throw new Error(refusal)
     if (action === "showLogDay") return { log: logAnswer ?? drawn?.log }
     if (action === "showReport") return { draft: reportAnswer }
+    if (action === "listCalendars") return { calendars: [{ id: "work", label: "Team" }, { id: "personal", label: "Personal" }] }
+    if (action === "editReportDraft" && reportAnswer !== undefined) return { draft: { ...reportAnswer, ...input, revision: reportAnswer.revision + 1 } }
     return {}
   }
   const view = render(
@@ -219,19 +221,33 @@ describe("the header", () => {
     expect(present({ draw, sessions: [] })).toEqual({ subtitle: "Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you" })
   })
 
-  test("Day's ⋯ stands in the slot after ↻ and holds Settings, the two that wait on their stories, each disabled naming what is missing, and Wrap up now — live, asking the daemon to wrap up", () => {
+  test("Day's ⋯ opens Calendars beside Settings, and keeps Wrap up available", () => {
     const { view, slot, dispatched } = mount(draw)
     fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
     const items = view.getAllByRole("menuitem")
-    expect(items.map((item) => item.textContent)).toEqual(["Settings", "Re-cut the day", "Wrap up now", "Open last night's report"])
+    expect(items.map((item) => item.textContent)).toEqual(["Settings", "Calendars", "Re-cut the day", "Wrap up now", "Open last night's report"])
     expect(items.map((item) => [item.getAttribute("aria-disabled"), item.getAttribute("title")])).toEqual([
       ["true", "This Tend lists no settings for Day."],
+      [null, null],
       ["true", "Re-cutting the day is not built yet (B8)."],
       [null, null],
-      ["true", "Reports are not built yet (B9)."],
+      ["true", "Open reports from Log; a direct last-night shortcut is not built yet."],
     ])
     fireEvent.click(view.getByRole("menuitem", { name: "Wrap up now" }))
     expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
+  })
+
+  test("calendar choices open inline and Save sends the selected ids", async () => {
+    const shown = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, selectedCalendarIds: ["work"] } }
+    const { view, slot, dispatched } = mount(shown)
+    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Calendars" }))
+    await waitFor(() => expect(view.getByRole("checkbox", { name: "Team" })).toBeTruthy())
+    expect((view.getByRole("checkbox", { name: "Team" }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(view.getByRole("checkbox", { name: "Personal" }))
+    fireEvent.click(view.getByRole("button", { name: "Save calendars" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "selectCalendars", input: { calendarIds: ["work", "personal"] } }))
+    expect(view.queryByRole("dialog")).toBeNull()
   })
 
   test("after the automatic run, Wrap up now remains available for a later manual pass", () => {
@@ -855,13 +871,14 @@ describe("Log, the record (A10)", () => {
     }
     const line = { key: "report-line", timeLabel: "16:00", what: "report · Day", settlement: "" as const, menu: [{ label: "Open report", action: "showReport", opens: { kind: "report" as const, id: report.id } }] }
     const shown: DayDrawLike = { ...draw, log: { ...draw.log, count: 1, lines: [line] } }
-    const { view, dispatched } = mount(shown, "", stage, undefined, report)
+		const { view, dispatched } = mount(shown, "", stage, undefined, report)
     open(view)
     fireEvent.click(lineIn(view, "report-line"))
     await waitFor(() => expect(q(view, `[data-report-draft="${report.id}"]`)).not.toBeNull())
     expect(dispatched[0]).toEqual({ action: "showReport", input: { id: report.id } })
-    expect((view.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.input(view.getByLabelText("Report recap"), { target: { value: "Edited recap." } })
+		expect((view.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.input(view.getByLabelText("Report recap"), { target: { value: "Edited recap." } })
+		expect((view.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
     expect(view.getByRole("button", { name: "Discard changes" })).toBeTruthy()
     fireEvent.click(view.getByRole("button", { name: "Save draft" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "editReportDraft", input: { id: report.id, expectedRevision: report.revision, recap: "Edited recap.", changes: [] } }))

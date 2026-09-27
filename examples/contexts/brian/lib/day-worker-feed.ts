@@ -22,6 +22,8 @@ export type DayWorkerFact = {
 export type DayWorkerLifecycle = "pending" | "running" | "resting" | "dialog-waiting" | "failed" | "returned" | "retired" | "unknown"
 export type DayWorkerLifecycleFact = Omit<DayWorkerFact, "children"> & {
   readonly lifecycle: DayWorkerLifecycle
+  /** Session activity time supplied only from the session, never the row fallback. */
+  readonly signalAt?: string
   readonly role?: "frontline" | "background"
   readonly supervisor?: string | null
   readonly root?: string
@@ -116,6 +118,7 @@ const lifecycleFactOf = (value: unknown, depth = 0): DayWorkerLifecycleFact => {
   const base = baseOf(value, depth)
   const row = value as Record<string, unknown> & { children: unknown[] }
   const lifecycle = lifecycleOf(row.lifecycle)
+  if (row.signalAt !== undefined && typeof row.signalAt !== "string") throw new Error(SHAPE)
   const failure = failureOf(row.failure)
   const retirement = retirementOf(row.retirement)
   if ((lifecycle === "retired") !== (retirement !== undefined) ||
@@ -125,6 +128,7 @@ const lifecycleFactOf = (value: unknown, depth = 0): DayWorkerLifecycleFact => {
   const done = doneOf(row.done)
   return {
     ...base, lifecycle, ...rosterIdentityOf(row),
+    ...(row.signalAt === undefined ? {} : { signalAt: row.signalAt }),
     ...(failure === undefined ? {} : { failure }),
     ...(outcome === undefined ? {} : { outcome }),
     ...(done === undefined ? {} : { done }),

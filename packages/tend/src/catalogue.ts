@@ -79,6 +79,8 @@ export type TendToolDefinition = {
   /** A session credential implies its own id. Only entries carrying this
    *  projection are in an agent's direct reach. */
   readonly agent?: { readonly omit: readonly string[] }
+  /** Trusted context code alone; omit this path from direct user tools too. */
+  readonly user?: false
 }
 
 const nonEmptyStringToolSchema = {
@@ -211,6 +213,18 @@ const requestIdToolSchema = {
   maxLength: 128,
   pattern: REQUEST_ID_PATTERN.source,
   description: "Letters, digits, dot, dash and underscore, at most 128 characters.",
+} as const satisfies ToolJsonSchema
+
+const grantLabelToolSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 128,
+  description: "A nonempty exact identifier of at most 128 characters.",
+} as const satisfies ToolJsonSchema
+
+const grantLabelsToolSchema = {
+  type: "array",
+  items: grantLabelToolSchema,
 } as const satisfies ToolJsonSchema
 
 type TranscriptRead = NonNullable<ConversationRead["read"]>
@@ -923,6 +937,38 @@ export const TEND_TOOL_DEFINITIONS = [
     },
     agent: { omit: [] },
   },
+  {
+    name: "grants.mint",
+    kind: "verb",
+    user: false,
+    description:
+      "Mint a generic grant for one session to act for the user over exact resource and operation identifiers. The daemon derives the issuer from the authenticated context and verifies that the session belongs to it. This trusted-context verb is never available to agents.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["sessionId", "for", "resources", "operations", "epoch"],
+      properties: {
+        sessionId: nonEmptyStringToolSchema,
+        for: { type: "string", enum: ["user"] },
+        resources: grantLabelsToolSchema,
+        operations: grantLabelsToolSchema,
+        epoch: { type: "string", minLength: 1, maxLength: 128 },
+      },
+    },
+  },
+  {
+    name: "grants.revoke",
+    kind: "verb",
+    user: false,
+    description:
+      "Revoke a grant issued by the authenticated context. This trusted-context verb is never available to agents.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: requestIdToolSchema },
+    },
+  },
 ] as const satisfies readonly TendToolDefinition[]
 
 type DefinedTendEntry = (typeof TEND_TOOL_DEFINITIONS)[number]
@@ -1014,6 +1060,21 @@ const expectRequestSettleInput = (decoded: Record<string, unknown>): void => {
   }
 }
 
+const expectGrantMintInput = (decoded: Record<string, unknown>): void => {
+  for (const field of ["resources", "operations"] as const) {
+    const labels = decoded[field]
+    if (!Array.isArray(labels) || labels.length < 1 || labels.length > 128) {
+      throw new Error(`grants.mint ${field} must contain 1–128 exact identifiers.`)
+    }
+    if (labels.some((label) => typeof label !== "string" || label.length < 1 || label.length > 128)) {
+      throw new Error(`Each grants.mint ${field} identifier must contain 1–128 characters.`)
+    }
+  }
+  if (typeof decoded.epoch !== "string" || decoded.epoch.length < 1 || decoded.epoch.length > 128) {
+    throw new Error("grants.mint epoch must contain 1–128 characters.")
+  }
+}
+
 const expectTranscriptReadInput = (decoded: Record<string, unknown>): void => {
   const mode = decoded.read === undefined ? "recent" : (decoded.read as TranscriptRead)
   const allowed = TRANSCRIPT_FIELDS_BY_READ[mode]
@@ -1036,5 +1097,6 @@ export const decodeTendToolInput = (
   if (name === "stations.history") expectContextHistoryInput(decoded)
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
   if (name === "requests.settle") expectRequestSettleInput(decoded)
+  if (name === "grants.mint") expectGrantMintInput(decoded)
   return decoded
 }

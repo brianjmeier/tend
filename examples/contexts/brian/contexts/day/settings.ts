@@ -13,6 +13,8 @@ export const DAY_SETTINGS = {
   hours: setting.text({ title: "Working hours — HH:MM–HH:MM in that zone", default: "09:00–17:00" }),
   wrapUp: setting.text({ title: "Wrap up — HH:MM; empty ends with the working hours", default: "" }),
   repository: setting.text({ title: "Default repository — one Workers manages", default: "" }),
+  googleAccount: setting.text({ title: "Google account for gog Calendar — optional", default: "" }),
+  calendarId: setting.text({ title: "Day Google Calendar ID — optional", default: "" }),
 }
 
 /** The rail's edges, two local times on the planning day. */
@@ -40,5 +42,5 @@ export const daySettingsOf = (values: unknown, environment: Readonly<Record<stri
   const declared = settingsOf(DAY_SETTINGS, values, "day")
   planningClockOf(declared)
   const hours = workingHoursOf(declared.hours)
-  return { zone: declared.zone, hours, wrapUp: wrapUpOf(declared.wrapUp, hours), repository: declared.repository, statePath: join(stateRoot(environment, "day"), STATE.name) }
+  return { zone: declared.zone, hours, wrapUp: wrapUpOf(declared.wrapUp, hours), repository: declared.repository, googleAccount: declared.googleAccount, calendarId: declared.calendarId, statePath: join(stateRoot(environment, "day"), STATE.name) }
 }

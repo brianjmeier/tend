@@ -562,7 +562,7 @@ describe("the Wrap up band (A9)", () => {
     expect(band.menu).toEqual([
       { label: "Skip tonight", action: "skipTonight" },
       { label: "Change the time", action: "settings" },
-      { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." },
+      { label: "Open last night's report", action: "openReport", reason: "Open reports from Log; a direct last-night shortcut is not built yet." },
     ])
   })
 

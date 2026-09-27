@@ -127,6 +127,21 @@ test("the shipped Workers controller stays within its source tree", async () => 
   }
 }, 15_000)
 
+test("Day and Backlog transfer their report Apply contract through each station's lib", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-report-station-transfer-"))
+  try {
+    for (const name of ["day", "backlog"]) {
+      const source = resolve(projectRoot, "examples/contexts/brian/contexts", name)
+      const destination = join(root, name)
+      await cp(source, destination, { recursive: true, dereference: true })
+      const snapshot = await collectContextTransferSnapshotInProcess(destination)
+      expect(snapshot.files.some((file) => file.path === "lib/report-apply.ts")).toBe(true)
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("the generic copy plan activates only Builder and keeps the other examples outside discovery", async () => {
   const bundle = decode(await buildContextSourceBundle(projectRoot))
   expect(bundle.initialCopies).toEqual([

@@ -91,6 +91,24 @@ const managedStart: Parameters<Tend["manage"]>[0] = () => managedWork
 void managedStart
 const verb: TendVerbName = "draw"
 void verb
+const grantMintInput: Parameters<Tend["grants"]["mint"]>[0] = {
+  sessionId: "session-1",
+  for: "user",
+  resources: ["resource-1"],
+  operations: ["operation-1"],
+  epoch: "epoch-1",
+}
+void grantMintInput
+const impersonatedGrantInput: Parameters<Tend["grants"]["mint"]>[0] = {
+  sessionId: "session-1",
+  for: "user",
+  resources: ["resource-1"],
+  operations: ["operation-1"],
+  epoch: "epoch-1",
+  // @ts-expect-error Grant issuer is authenticated and never caller input.
+  issuer: "forged",
+}
+void impersonatedGrantInput
 type TendWithFutureTopLevelVerb = Tend & {
   futureTopLevelVerb(): Promise<void>
 }
@@ -149,6 +167,8 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "requests.settle",
     "requests.forget",
     "requests.list",
+    "grants.mint",
+    "grants.revoke",
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
@@ -162,14 +182,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is twenty-eight writes and nine reads, each wearing its kind", () => {
+test("the catalogue is thirty writes and ten reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(28)
+  ).toHaveLength(30)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -184,6 +204,29 @@ test("the catalogue is twenty-eight writes and nine reads, each wearing its kind
     "stations.history",
     "requests.list",
   ])
+})
+
+test("generic grant calls are context-only and carry exact opaque scopes", () => {
+  const mint = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "grants.mint")!
+  const revoke = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "grants.revoke")!
+  expect(mint.kind).toBe("verb")
+  expect(revoke.kind).toBe("verb")
+  expect(mint).not.toHaveProperty("agent")
+  expect(revoke).not.toHaveProperty("agent")
+
+  const grant = {
+    sessionId: "session-1",
+    for: "user",
+    resources: ["worker:42"],
+    operations: ["answer", "sessions.prompt"],
+    epoch: "window-7",
+  }
+  expect(decodeTendToolInput("grants.mint", grant)).toEqual(grant)
+  expect(() => decodeTendToolInput("grants.mint", { ...grant, for: "someone-else" })).toThrow(/for/)
+  expect(() => decodeTendToolInput("grants.mint", { ...grant, resources: [] })).toThrow(/resources/)
+  expect(() => decodeTendToolInput("grants.mint", { ...grant, operations: ["x".repeat(129)] })).toThrow(/operations/)
+  expect(() => decodeTendToolInput("grants.mint", { ...grant, issuer: "forged" })).toThrow(/issuer/)
+  expect(decodeTendToolInput("grants.revoke", { id: "grant-1" })).toEqual({ id: "grant-1" })
 })
 
 // @ts-expect-error Reading requests changes nothing; it is not a verb.
@@ -535,7 +578,7 @@ describe("defineStation", () => {
     expect(Object.keys(context.actions ?? {})).toEqual(["babysit-pr"])
   })
 
-  test("an action may declare who reaches it, and nothing else", () => {
+  test("an action may opt a user-only action into grant-checked agent access", () => {
     const context = defineStation({
       ...minimalConfig(),
       actions: {
@@ -543,6 +586,8 @@ describe("defineStation", () => {
           description: "Watch a PR in a new session.",
           input: { url: "string" },
           access: "user",
+          delegable: true,
+          grantResource: "url",
           run: async () => ({ ok: true }),
         },
         review: {
@@ -560,8 +605,42 @@ describe("defineStation", () => {
       },
     })
     expect(context.actions?.["babysit-pr"]?.access).toBe("user")
+    expect(context.actions?.["babysit-pr"]?.delegable).toBe(true)
+    expect(context.actions?.["babysit-pr"]?.grantResource).toBe("url")
     expect(context.actions?.review?.access).toBe("all")
     expect(context.actions?.report?.access).toBe("context")
+    expect(context.actions?.review?.delegable ?? false).toBe(false)
+    expect(() =>
+      defineStation({
+        ...minimalConfig(),
+        actions: {
+          review: {
+            description: "Review a PR.",
+            input: {},
+            access: "all",
+            delegable: true,
+            run: async () => ({}),
+          },
+        },
+      }),
+    ).toThrow('The action "review" may set delegable: true only with access: "user".')
+    expect(() => defineStation({ ...minimalConfig(), actions: {
+      review: { description: "Review a PR.", input: { url: "string" }, access: "user", delegable: true, run: async () => ({}) },
+    } })).toThrow('The action "review" needs grantResource naming a required string input field.')
+    expect(() =>
+      defineStation({
+        ...minimalConfig(),
+        actions: {
+          review: {
+            description: "Review a PR.",
+            input: {},
+            access: "user",
+            delegable: "yes",
+            run: async () => ({}),
+          },
+        },
+      } as never),
+    ).toThrow('The action "review" delegable must be a boolean.')
     expect(() =>
       defineStation({
         ...minimalConfig(),

@@ -161,8 +161,9 @@ describe("the verbs", () => {
 		});
 		const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], caller });
 		const askAs = (caller: ActionProps["caller"], input: AskInput) => Promise.resolve(actions.ask.run(tend, input as never, ctx(caller))) as Promise<{ id: string; words: string }>;
-		const answer = (input: AnswerInput) => Promise.resolve(actions.answer.run(tend, input as never, ctx({ kind: "user" })));
-		return { record: record1, mail, responded, posted, actions, askAs, answer };
+		const answerAs = (caller: ActionProps["caller"], input: AnswerInput) => Promise.resolve(actions.answer.run(tend, input as never, ctx(caller)));
+		const answer = (input: AnswerInput) => answerAs({ kind: "user" }, input);
+		return { record: record1, mail, responded, posted, actions, askAs, answer, answerAs };
 	};
 	const builder = { kind: "agent" as const, sessionId: "sess-builder" };
 
@@ -181,6 +182,18 @@ describe("the verbs", () => {
 		expect(w.record.openAsks()).toEqual([]);
 		/* Nothing went to pi's dialog. */
 		expect(w.responded).toEqual([]);
+	});
+
+	test("a granted session answers one nonconfirm ask truthfully without telling the worker it was doubled", async () => {
+		const w = world();
+		expect(w.actions.answer).toMatchObject({ access: "user", delegable: true, grantResource: "sessionId" });
+		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Which small change next?" });
+		await w.answerAs({ kind: "agent", sessionId: "sess-spec" }, { sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "Take the narrow fix." } });
+		expect(w.record.find(asked.id)?.answer?.by).toEqual({ kind: "session", id: "sess-spec" });
+		expect(w.mail.sent[0]?.body).toContain("The person answered your ask");
+		expect(w.mail.sent[0]?.body).not.toContain("sess-spec");
+		const confirm = await w.askAs(builder, { to: { kind: "you" }, question: "Merge this?", kind: "confirm" });
+		await expect(w.answerAs({ kind: "agent", sessionId: "sess-spec" }, { sessionId: "sess-builder", requestId: confirm.id, answer: { kind: "choice", value: "Yes" } })).rejects.toThrow("person must answer a confirmation");
 	});
 
 	test("one answer verb: a request the record knows is answered on the record; any other is the program's dialog, answered through the common answer object", async () => {

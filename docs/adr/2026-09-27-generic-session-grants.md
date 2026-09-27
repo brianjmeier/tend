@@ -1,0 +1,62 @@
+# Generic session grants
+
+Date: 2026-09-27
+
+## Decision
+
+Add two SDK verbs, `grants.mint` and `grants.revoke`, for trusted context code.
+They are available through the one `Tend` handle and the one verb catalogue,
+but have no direct agent-tool projection. An authored action may choose to
+expose its own behavior to a granted agent; the grant verbs themselves cannot
+be delegated.
+
+Mint takes `{ sessionId, for: "user", resources, operations, epoch }` and
+returns `{ id }`. The daemon derives `issuer` from the authenticated context
+and verifies that the target session is owned by it. Input cannot choose an
+issuer, impersonate the person, or choose another principal. Revoke takes the
+grant id and is limited to the issuing context. Each mint creates a fresh id;
+an exact retry by the same issuer for the same session, epoch, resources and
+operations returns that id, while a changed retry refuses. A revoked epoch
+cannot be minted again. The authored epoch is an opaque bounded label and
+does not replace the id as the authority fence.
+
+The daemon owns grant records and resolves them at every operation that relies
+on them. The grant's resource and operation values are exact opaque identifiers
+owned by the caller and enforcing context. Tend core performs no interpretation
+of those labels and adds no Day, worker, double, or workflow vocabulary. The
+daemon also owns persistence, ownership checks, revocation, enforcement, and
+the invocation journal.
+
+An action may declare `delegable: true` next to `access: "user"`. This is an
+explicit opt-in to that action's existing behavior; it does not widen other
+verbs or imply authority without a current daemon grant. The daemon checks the
+grant on each call. Caller identity remains the authenticated user or agent;
+answers and other records continue to identify the agent that actually acted.
+
+An opted-in action also names `grantResource`, a required string field in its
+validated input. Its operation label is the exact action path
+`actions.<context>.<action>`. The daemon compares that operation and the
+validated resource value with one active grant issued by the agent session's
+current owner. Neither `id` nor another arbitrary JSON field is guessed by
+core. A granted session may reach an opted-in action in another context; that
+context's trusted code uses its own handle to reach resources it owns. Direct
+agent calls to the conversation `prompt`, `respond`, and transcript routes
+remain closed. A revoked grant stops new action admissions; an action admitted
+before revocation may finish through its trusted context handle and is
+journalled under the grant that admitted it.
+
+## Trust boundary
+
+This provides enforcement and audit for authenticated agent credentials
+against cooperative trusted context code. It does not contain an agent that
+can execute arbitrary shell commands on the same machine; such an agent can
+act outside Tend's authenticated procedure boundary.
+
+## Consequences
+
+- The generic SDK contract changes, while workflow-specific resource and
+  operation meaning stays with authored code.
+- Grant verbs are catalogue writes but never direct agent tools.
+- A tool palette is descriptive only; admission is decided from current
+  daemon grant state on every call.
+- Each invocation journal entry is a daemon fact, not agent-supplied state.

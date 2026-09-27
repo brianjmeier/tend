@@ -8,6 +8,14 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 /* What each of the Workers verbs takes — the schemas the daemon shows an
    agent and validates its input against (context.ts mounts them). */
 
+export const workerTranscriptInput = {
+	workerId: { type: "string", description: "The exact Worker session whose transcript this page reads." },
+	read: { type: "string", enum: ["recent", "older", "newer", "content"] as const, optional: true },
+	cursor: { type: "string", optional: true, description: "The older or newer page cursor." },
+	contentId: { type: "string", optional: true, description: "The content id for an exact oversized item read." },
+	offset: { type: "number", optional: true, description: "Byte offset in an exact content read." },
+} as const;
+
 /** The file actions' shared input (backend-contract.md): the whole identity. */
 export const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
 export const filesReadInput = {

@@ -22,6 +22,7 @@ test("today's selected meetings stay on the rail after Skip, with the prompt sep
     prompt: { consumed: [key, otherKey], refused: [key], pending: { key: otherKey, title: "Product sync", meetingStart: at("15:00"), openedAt: at("15:00"), mode: "manual" as const } },
   }
   const screen = calendarScreenOf(calendar, clock, at("15:05"))
+  expect(screen.selectedCalendarIds).toEqual(["work"])
   expect(screen.meetings[0]).toMatchObject({ key, title: "Product sync", spanLabel: "12:00 – 13:00", when: "happening", skipped: true } satisfies Partial<MeetingBand>)
   expect(screen.prompt).toMatchObject({ key: otherKey, mode: "manual", remainingSeconds: null, calendarStale: false })
   expect(screen.freshness.ageMinutes).toBe(10)

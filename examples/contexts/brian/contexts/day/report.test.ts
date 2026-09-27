@@ -10,6 +10,7 @@ import {
   finishReport, reportInputsOf, resumeReport, withSweepSession,
 } from "./report"
 import { readReportBook, saveReportBook } from "./report-store"
+import { finishReportApply, pendingReportApplies, queueReportApply } from "./report-apply"
 import { planningClockOf } from "./time"
 
 const clock = planningClockOf({ zone: "America/Argentina/Buenos_Aires" })
@@ -109,6 +110,22 @@ test("the report book is a private durable file with claims and drafts intact af
     expect((await stat(join(root, "reports.json"))).mode & 0o077).toBe(0)
     expect(claimReport(await readReportBook(root), clock, at("2026-09-21", "16:03"), { kind: "wrap-up" }).kind).toBe("done")
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("a report apply freezes the saved revision, retries with one request id, and records partial outcomes", () => {
+	const claimed = claimReport(EMPTY_REPORT_BOOK, clock, at("2026-09-21", "16:00"), { kind: "wrap-up" })
+	const saved = finishReport(claimed.book, claimed.run!.key, at("2026-09-21", "16:02"), content()).draft
+	const queued = queueReportApply({ applies: [] }, saved)
+	expect(queued.apply.input).toMatchObject({ reportId: saved.id, revision: String(saved.revision), changes: [{ id: "change-one", ticketId: "ticket-one", kind: "status", value: "in review" }] })
+	expect(pendingReportApplies(queued.book)).toEqual([queued.apply])
+	expect(queueReportApply(queued.book, saved)).toEqual({ book: queued.book, apply: queued.apply })
+	const partial = finishReportApply(queued.book, queued.apply.applyId, { outcomes: [
+		{ changeId: "change-one", ticketId: "ticket-one", kind: "status", status: "applied", detail: "Status set through Backlog." },
+		{ changeId: "change-two", ticketId: "ticket-two", kind: "estimate", status: "refused", detail: "Estimates are unsupported." },
+	] })
+	expect(pendingReportApplies(partial)).toEqual([])
+	expect(partial.applies[0]?.outcomes.map((outcome) => outcome.status)).toEqual(["applied", "refused"])
+	expect(finishReportApply(partial, queued.apply.applyId, { refusal: "late duplicate" })).toBe(partial)
 })
 
 test("a completed run without its draft is refused as an incomplete durable record", () => {

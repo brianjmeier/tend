@@ -5,8 +5,11 @@ import { messageOf } from "./lib/errors";
 import type { MeetingBand, MeetingPromptDraw } from "./calendar/screen";
 import { openOutside } from "./lib/open-outside";
 import { dayCommandCenter } from "./command-center";
+import { CalendarPicker } from "./calendar-picker";
+import type { GoogleCalendarChoice } from "./calendar/gog-calendars";
 import { ReportDraftView } from "./report-view";
 import type { ReportDraft } from "./report";
+import type { DayReportApply } from "./report-apply";
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedBy, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
 import { needingYouOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
@@ -968,6 +971,12 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [reportDirty, setReportDirty] = useState(false);
 	const [reportBusy, setReportBusy] = useState(false);
 	const [reportFailure, setReportFailure] = useState("");
+	const [reportApply, setReportApply] = useState<DayReportApply | undefined>();
+	const [calendarPickerOpen, setCalendarPickerOpen] = useState(false);
+	const [calendarChoices, setCalendarChoices] = useState<GoogleCalendarChoice[]>([]);
+	const [calendarSelected, setCalendarSelected] = useState<string[]>([]);
+	const [calendarBusy, setCalendarBusy] = useState(false);
+	const [calendarError, setCalendarError] = useState("");
 	const [logBusy, setLogBusy] = useState(false);
 	const [logFailure, setLogFailure] = useState("");
 	const showLogDay = async (day: string) => {
@@ -990,6 +999,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			const answer = await dispatch("showReport", { id });
 			if (!("draft" in answer) || typeof answer.draft !== "object" || answer.draft === null) throw new Error("Day returned no report draft.");
 			setReportDraft(answer.draft as ReportDraft);
+			setReportApply("apply" in answer && typeof answer.apply === "object" && answer.apply !== null ? answer.apply as DayReportApply : undefined);
 			setReportDirty(false);
 			requestAnimationFrame(() => page.current?.querySelector(`[data-report-draft="${id}"]`)?.scrollIntoView({ block: "nearest" }));
 		} catch (error) {
@@ -998,13 +1008,34 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			setReportBusy(false);
 		}
 	};
+	const applyReport = async () => {
+		if (reportDraft === null || reportDirty || reportBusy) return;
+		setReportBusy(true);
+		setReportFailure("");
+		try {
+			const answer = await dispatch("applyReport", { id: reportDraft.id, expectedRevision: reportDraft.revision });
+			if ("apply" in answer && typeof answer.apply === "object" && answer.apply !== null) setReportApply(answer.apply as DayReportApply);
+		} catch (error) { setReportFailure(messageOf(error)); }
+		finally { setReportBusy(false); }
+	};
+	useEffect(() => {
+		if (reportDraft === null || reportDirty || reportApply?.state !== "pending") return;
+		const timer = window.setInterval(() => {
+			void dispatch("showReport", { id: reportDraft.id }).then((answer) => {
+				if ("apply" in answer && typeof answer.apply === "object" && answer.apply !== null) setReportApply(answer.apply as DayReportApply);
+			}).catch(() => {});
+		}, 1_000);
+		return () => window.clearInterval(timer);
+	}, [reportDraft?.id, reportDirty, reportApply?.state]);
 	const saveReport = async () => {
 		if (reportDraft === null) return;
 		setReportBusy(true);
 		setReportFailure("");
 		try {
 			const answer = await dispatch("editReportDraft", { id: reportDraft.id, expectedRevision: reportDraft.revision, recap: reportDraft.recap, changes: reportDraft.changes });
-			if ("draft" in answer && typeof answer.draft === "object" && answer.draft !== null) setReportDraft(answer.draft as ReportDraft);
+			if (!("draft" in answer) || typeof answer.draft !== "object" || answer.draft === null) throw new Error("Day returned no saved report revision.");
+			setReportDraft(answer.draft as ReportDraft);
+			setReportApply(undefined);
 			setReportDirty(false);
 		} catch (error) {
 			setReportFailure(messageOf(error));
@@ -1019,6 +1050,32 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [doubledAt, setDoubledAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
 	const [isConfiguring, setIsConfiguring] = useState(false);
 	const settings = stage?.settings;
+	const loadCalendars = async () => {
+		setCalendarBusy(true);
+		setCalendarError("");
+		try {
+			const answer = await dispatch("listCalendars", {});
+			if (!("calendars" in answer) || !Array.isArray(answer.calendars) || answer.calendars.some((choice) => typeof choice !== "object" || choice === null || typeof choice.id !== "string" || typeof choice.label !== "string")) throw new Error("Day returned no calendar choices.");
+			setCalendarChoices(answer.calendars as GoogleCalendarChoice[]);
+		} catch (error) { setCalendarError(messageOf(error)); }
+		finally { setCalendarBusy(false); }
+	};
+	const openCalendars = () => {
+		if (draw === null) return;
+		setIsConfiguring(false);
+		setCalendarSelected([...draw.calendar.selectedCalendarIds]);
+		setCalendarPickerOpen(true);
+		void loadCalendars();
+	};
+	const saveCalendars = async () => {
+		setCalendarBusy(true);
+		setCalendarError("");
+		try {
+			await dispatch("selectCalendars", { calendarIds: calendarSelected });
+			setCalendarPickerOpen(false);
+		} catch (error) { setCalendarError(messageOf(error)); }
+		finally { setCalendarBusy(false); }
+	};
 	const [selected, setSelected] = useState("");
 	const [onlyNeeds, setOnlyNeeds] = useState(false);
 	const commandDisposer = useRef<() => void>(() => {});
@@ -1083,7 +1140,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const arranging = controls.state("arrange");
 	const undoing = controls.state("undo");
 	const redoing = controls.state("redo");
-	const walk = (action: string) => controls.run(action, action, {});
+	const walk = (action: string) => action === "calendars" ? openCalendars() : controls.run(action, action, {});
 	usePageKeys(page, historyStepOf, walk);
 	usePageKeys(page, wrapUpKeyOf, (action) => {
 		if (draw !== null && draw.wrapUp.press.reason === undefined) walk(action);
@@ -1220,6 +1277,10 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				/>
 			</RegionActions>
 			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
+			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError}
+				onToggle={(id, selected) => setCalendarSelected((current) => selected ? [...new Set([...current, id])] : current.filter((entry) => entry !== id))}
+				onRefresh={() => { void loadCalendars(); }} onSave={() => { void saveCalendars(); }} onCancel={() => setCalendarPickerOpen(false)}
+				onSettings={() => { if (settings === undefined) { setCalendarError(NO_SETTINGS); return; } setCalendarPickerOpen(false); setIsConfiguring(true); }} /> : null}
 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]" onKeyDownCapture={pageKey}>
 				<div data-goals="" className="mb-2">
 					{draw.goals.map((goal) => <GoalLine key={goal.id} goal={goal} controls={controls} />)}
@@ -1305,7 +1366,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 						{reportDirty ? <Press kind="quiet" size="sm" busy={reportBusy} onClick={() => { void saveReport(); }}>Save draft</Press> : null}
 						<Press kind="quiet" size="sm" disabled={reportBusy} onClick={() => { setReportDraft(null); setReportDirty(false); }}>{reportDirty ? "Discard changes" : "Close report"}</Press>
 					</div>
-					<ReportDraftView draft={reportDraft} editingDisabled={reportBusy} onEdit={(edit) => { if (reportBusy) return; setReportDraft((current) => current === null ? null : { ...current, ...edit }); setReportDirty(true); }} />
+					<ReportDraftView draft={reportDraft} editingDisabled={reportBusy || reportApply?.state === "pending"} applying={reportBusy} applyState={reportApply} unsavedEdits={reportDirty} onApply={() => { void applyReport(); }} onEdit={(edit) => { if (reportBusy || reportApply?.state === "pending") return; setReportDraft((current) => current === null ? null : { ...current, ...edit }); setReportDirty(true); }} />
 					<Refusal text={reportFailure} />
 				</div>}
 				{reportDraft === null ? <Refusal text={reportFailure} /> : null}

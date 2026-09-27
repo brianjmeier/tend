@@ -137,7 +137,7 @@ const WHO = ofParty<string>({
 
 /** What the asker reads in its mail: who answered, which question, and the answer. */
 export const answerMail = (ask: Ask, answer: Pick<AskAnswer, "by" | "value" | "confirmed">): string =>
-	[`${WHO(answer.by)} answered your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`].join("\n");
+	[`${ask.to.kind === "you" && answer.by.kind === "session" ? "The person" : WHO(answer.by)} answered your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`].join("\n");
 
 /** Settle an ask and mail the asker; the answer stands whether or not the mail lands, and the record says which. An exact retry delivers again where it did not; a different answer is refused. */
 export const settleAndDeliver = async (
@@ -224,6 +224,16 @@ export type AskActionsOptions<Region, Card> = {
 };
 
 /** The `ask` and `answer` sections a context mounts. `ask` is served to every agent; `answer` is the person's alone. */
+const assertGrantableDialog = (ctx: ActionProps, input: AnswerInput): void => {
+	if (ctx.caller.kind !== "agent") return;
+	const pending = ctx.sessions.find((session) => session.id === input.sessionId)?.conversation?.ask;
+	if (pending?.requestId !== input.requestId) throw new Error("The session's dialog is no longer waiting at that request.");
+	if (pending.kind === "permission" || pending.kind === "secret" ||
+		(pending.kind === "questions" && (pending.questions === undefined || pending.questions.some((question) => question.kind === "secret")))) {
+		throw new Error("Only the person may answer a permission or secret dialog.");
+	}
+};
+
 export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now = () => new Date().toISOString() }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {
 		description:
@@ -251,17 +261,25 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now
 		},
 	};
 	const answer: ActionSection<Region, Card> = {
-		description: "Answer an ask or a Worker's pending dialog from its row: the common answer object — a select, permission or confirm option by its exact value, a reply by its words, a multi-select by its values, a several-question dialog by one leaf per question, or cancelled. User only.",
+		description: "Answer an ask or a Worker's pending dialog from its row: the common answer object — a select, permission or confirm option by its exact value, a reply by its words, a multi-select by its values, a several-question dialog by one leaf per question, or cancelled. A specifically granted agent may answer a recorded nonconfirm ask to the person or a dialog kind the owning context permits.",
 		input: answerInput,
 		access: "user",
+		delegable: true,
+		grantResource: "sessionId",
 		run: async (tend, input: AnswerInput, ctx) => {
 			const standing = record.find(input.requestId);
 			if (standing === null) {
 				if (otherwise === undefined) throw new Error(`No ask "${input.requestId}" stands.`);
+				assertGrantableDialog(ctx, input);
 				return otherwise(tend, input, ctx);
 			}
+			if (ctx.caller.kind === "agent") {
+				if (standing.kind === "confirm") throw new Error("The person must answer a confirmation.");
+				if (standing.to.kind !== "you" || standing.from.kind !== "session" || standing.from.id !== input.sessionId) throw new Error("This ask is not the named Worker's question to the person.");
+			}
 			const response = responseOf(standing, responseIn(input));
-			await settleAndDeliver(record, tend.sessions, standing.id, { by: { kind: "you" }, ...response }, now);
+			const by: Party = ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "you" };
+			await settleAndDeliver(record, tend.sessions, standing.id, { by, ...response }, now);
 			return {};
 		},
 	};

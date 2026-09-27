@@ -788,6 +788,29 @@ test("contexts.load hands admitted work to its daemon owner while retired handle
   } finally { release.resolve(receipt); await writer.close() }
 })
 
+test("only trusted station code can mint or revoke a session grant through its live handle", async () => {
+  const writer = await openSeededWriter()
+  const minted: unknown[] = []
+  const revoked: unknown[] = []
+  const verbs = { ...sessionVerbsRefusing(), mintGrant: async (input: unknown) => { minted.push(input); return { id: "grant-one" } }, revokeGrant: async (input: unknown) => { revoked.push(input) } }
+  const input = { sessionId: "double-one", for: "user" as const, resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
+  let retired = false
+  const trusted = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, revoked: () => retired })
+  const agentAction = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, actor: { kind: "session", id: "double-one", machine: "local" } })
+  const owned = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, owned: true })
+  try {
+    expect(await trusted.grants.mint(input)).toEqual({ id: "grant-one" })
+    await trusted.grants.revoke({ id: "grant-one" })
+    expect(minted).toEqual([input])
+    expect(revoked).toEqual([{ id: "grant-one" }])
+    await expect(agentAction.grants.mint(input)).rejects.toThrow("Only trusted station code")
+    await expect(owned.grants.revoke({ id: "grant-one" })).rejects.toThrow("Only trusted station code")
+    retired = true
+    await expect(trusted.grants.mint(input)).rejects.toThrow("retired")
+    expect(minted).toHaveLength(1)
+  } finally { await writer.close() }
+})
+
 test("contexts.host and contexts.release reach their daemon owner with the handle's lease, and a handle given neither refuses speakably", async () => {
   const writer = await openSeededWriter()
   const input = { directory: "/tmp/tree", owner: { session: "s-1", contextId: "pr-babysitters" }, expectedContextId: "wf-review" }

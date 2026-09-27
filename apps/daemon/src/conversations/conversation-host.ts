@@ -114,6 +114,7 @@ import {
   type ConversationState,
 } from "./conversation-state"
 import { agentInfoOf, splitModelValue } from "./program-palette"
+import { activityStampAfter } from "./activity-stamp"
 import { createProgramStatusReader, missingProgramSentence, programAvailability, resolveExecutable, type ProgramStatusRun } from "./program-availability"
 import { createVersionProbeRunner } from "../contexts/program-preflight-runner"
 import { textOfItem } from "./conversation-state"
@@ -1405,7 +1406,7 @@ export const createConversationHost = (options: {
     const moved =
       before.run.summary.status !== after.run.summary.status ||
       before.run.summary.pendingRequests !== after.run.summary.pendingRequests
-    return moved ? { ...after, lastActiveAt: new Date(now()).toISOString() } : after
+    return moved ? { ...after, lastActiveAt: activityStampAfter(before.lastActiveAt, now()) } : after
   }
   const mapRecord = (document: StateDocument, id: string, map: (session: SessionRecord) => SessionRecord) =>
     mapConversationRecord(document, id, map, withActivityStamp)

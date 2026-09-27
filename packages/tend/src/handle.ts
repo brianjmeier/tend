@@ -130,6 +130,24 @@ export type RequestListInput = {
 
 export type RequestListAnswer = { requests: ContextRequest[] }
 
+/** A generic authority boundary minted by trusted context code. Tend treats
+ *  resources and operations as exact opaque labels; it does not interpret them. */
+export type GrantMintInput = {
+  /** The one session receiving this grant. The daemon verifies ownership. */
+  sessionId: string
+  /** Grants name the person as the principal; callers cannot name another actor. */
+  for: "user"
+  /** Exact resource identifiers understood by the enforcing context. */
+  resources: string[]
+  /** Exact operation identifiers understood by the enforcing context. */
+  operations: string[]
+  /** Opaque authored window/epoch label; a new grant id fences each mint. */
+  epoch: string
+}
+
+export type GrantMintAnswer = { id: string }
+export type GrantRevokeInput = { id: string }
+
 /** What a coordination-message wait answers when it stops parking (§5). */
 export type SessionAwaitAnswer =
   | { kind: "message"; revision: number }
@@ -531,6 +549,16 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: whole requests, input and outcome included, oldest first —
      *  those addressed to or opened by a context, or one by id. */
     list(input?: RequestListInput): Promise<RequestListAnswer>
+  }
+
+  grants: {
+    /** Verb: mint an authority record for one session acting for the user.
+     *  The issuer is derived from the authenticated context, never input.
+     *  This is trusted context code only and is never an agent tool. */
+    mint(input: GrantMintInput): Promise<GrantMintAnswer>
+    /** Verb: revoke a grant issued by this context. Agents never receive
+     *  this verb, and cannot choose an issuer identity. */
+    revoke(input: GrantRevokeInput): Promise<void>
   }
 
   board: {

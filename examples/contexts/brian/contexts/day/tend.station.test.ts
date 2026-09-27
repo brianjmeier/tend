@@ -62,8 +62,18 @@ test("Day runs where the profile's workers run, and spawns no agent of its own",
 })
 
 const utc = (iso: string): number => Date.parse(iso)
-const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: () => new Promise(() => {}), requests: requests.handle("day") }) as unknown as Tend<DayDraw>
+const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) }, requests: requests.handle("day") }) as unknown as Tend<DayDraw>
 const props = { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [] }
+/** Follow the durable report publication without imposing a short timing budget
+ * on background work; the ordinary test timeout still catches a true stall. */
+const waitFor = async (ready: () => Promise<boolean>): Promise<void> => {
+  while (!(await ready())) await new Promise<void>((resolve) => setImmediate(resolve))
+}
+const reportIsLogged = async (root: string, path: string, key: string): Promise<boolean> => {
+  const run = (await readReportBook(root)).runs.find((entry) => entry.key === key && entry.status === "finished")
+  if (run === undefined) return false
+  return (await createDayStore(path).load()).log.some((line) => line.refers.kind === "report" && line.refers.id === run.draftId)
+}
 /** Day's props as the daemon hands them this pass: what waits for it and what it asked. */
 const propsOf = (requests: RequestTestKit) => ({ ...props, ...requests.props("day") })
 /** What Day asked Backlog, as Backlog sees it waiting. */
@@ -150,6 +160,45 @@ test("a pressed report claims before its sweep, saves only supplied words, and o
   expect((await createDayStore(path).load()).log).toHaveLength(1)
 })
 
+test("Apply saves an immutable request before opening it, refuses stale revisions, and saves partial Backlog answers before forgetting", async () => {
+	const path = join(process.env.XDG_STATE_HOME!, "day.json")
+	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+	const root = dayReportRoot(process.env, profile.state.namespace("day"))
+	const at = utc("2026-09-21T13:12:00Z")
+	const items: Items = { source: "Tracker · ONE", publishedAt: at, items: [{ kind: "ticket", id: "ticket-one", key: "ONE-1", title: "Build Day", isDone: false, url: "", repository: "tend" }] }
+	const station = createDayContext(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+		now: () => at, names: await namesOf(items), sweep: { run: async () => ({ sessionId: "sweep-one", recap: "Review this.", changes: [
+			{ id: "status-one", kind: "status" as const, itemId: "ticket-one", value: "in review", reason: "Ready." },
+			{ id: "estimate-one", kind: "estimate" as const, itemId: "ticket-one", value: "3", reason: "Remaining work." },
+		] }) },
+	})
+	const user = { ...props, caller: { kind: "user" as const } }
+	const apply = (requests: RequestTestKit, revision: number) => station.actions!.applyReport!.run(tendOf([], requests), { id: "on-demand:2026-09-21:press", expectedRevision: revision } as never, user)
+	const draftId = "on-demand:2026-09-21:press"
+	await station.actions!.runReport!.run(tendOf([]), { id: "press" } as never, user)
+	const shown = await station.actions!.showReport!.run(tendOf([]), { id: draftId } as never, user) as { draft: { revision: number } }
+	await expect(apply(requestsOf(), shown.draft.revision - 1)).rejects.toThrow("changed since you opened it")
+
+	const missing = requestTestKit({ contexts: ["day"] })
+	await expect(apply(missing, shown.draft.revision)).resolves.toMatchObject({ apply: { state: "pending" } })
+	await expect(station.actions!.editReportDraft!.run(tendOf([]), { id: draftId, expectedRevision: shown.draft.revision, recap: "Changed during Apply.", changes: [] } as never, user))
+		.rejects.toThrow("Backlog is applying this report revision")
+	const recovered = requestsOf()
+	await station.loop!.run(tendOf([], recovered), propsOf(recovered))
+	const request = waitingOf(recovered, "apply-report")[0]!
+	expect(request.input).toMatchObject({ reportId: draftId, revision: String(shown.draft.revision), changes: [{ kind: "status" }, { kind: "estimate" }] })
+	expect(request.id).toMatch(/^day-report-[a-f0-9]{40}$/)
+	await expect(apply(recovered, shown.draft.revision)).resolves.toMatchObject({ apply: { applyId: request.id, state: "pending" } })
+	expect((await recovered.handle("backlog").list()).requests).toHaveLength(1)
+	await recovered.handle("backlog").settle({ id: request.id, result: { applyId: request.id, outcomes: [
+		{ changeId: "status-one", ticketId: "ticket-one", kind: "status", status: "applied", detail: "Status set through Backlog." },
+		{ changeId: "estimate-one", ticketId: "ticket-one", kind: "estimate", status: "refused", detail: "Backlog does not support estimates." },
+	] } })
+	await station.loop!.run(tendOf([], recovered), propsOf(recovered))
+	expect(recovered.standing.some((entry) => entry.id === request.id)).toBe(false)
+	expect(await station.actions!.showReport!.run(tendOf([], recovered), { id: draftId } as never, user)).toMatchObject({ apply: { state: "finished", outcomes: [{ status: "applied" }, { status: "refused" }] } })
+})
+
 test("an unwired Day never claims a report or invents a draft", async () => {
   const path = join(process.env.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
@@ -215,6 +264,8 @@ test("morning fires on an early opening and a restart after 08:00 writes no seco
     sweep: { run: async ({ run }) => { calls.push(run.key); return { sessionId: "sweep-morning", recap: "Morning recap.", changes: [] } } },
   })
   await makeStation(utc("2026-09-21T10:45:00Z")).loop!.run(tendOf([]), props)
+  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  await waitFor(() => reportIsLogged(root, path, "morning:2026-09-21"))
   await makeStation(utc("2026-09-21T11:05:00Z")).loop!.run(tendOf([]), props)
   expect(calls).toEqual(["morning:2026-09-21"])
   expect((await readReportBook(dayReportRoot(process.env, profile.state.namespace("day")))).drafts).toHaveLength(1)
@@ -234,12 +285,14 @@ test("Wrap up and a selected standup each trigger once from their own day and oc
   })
   const beforeStandup = utc("2026-09-21T12:20:00Z")
   await makeStation(beforeStandup).loop!.run(tendOf([]), props)
+  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  await waitFor(() => reportIsLogged(root, path, "standup:2026-09-21:" + occurrenceKeyOf(occurrence)))
   await makeStation(beforeStandup + 60_000).loop!.run(tendOf([]), props)
   const user = { ...props, caller: { kind: "user" as const } }
   await makeStation(utc("2026-09-21T19:00:00Z")).actions!.wrapUp!.run(tendOf([]), {} as never, user)
   await makeStation(utc("2026-09-21T19:00:00Z")).actions!.wrapUp!.run(tendOf([]), {} as never, user)
   expect(calls).toEqual(["morning:2026-09-21", `standup:2026-09-21:${occurrenceKeyOf(occurrence)}`, "wrap-up:2026-09-21"])
-  expect((await readReportBook(dayReportRoot(process.env, profile.state.namespace("day")))).runs.filter((run) => run.status === "finished")).toHaveLength(3)
+  expect((await readReportBook(root)).runs.filter((run) => run.status === "finished")).toHaveLength(3)
 })
 
 test("a failed Wrap up sweep resumes from its durable claim on the next tick", async () => {
@@ -261,9 +314,31 @@ test("a failed Wrap up sweep resumes from its durable claim on the next tick", a
   expect(await readReportBook(root)).toMatchObject({ runs: [{ key: "wrap-up:2026-09-21", status: "claimed" }], drafts: [] })
   unavailable = false
   await makeStation().loop!.run(tendOf([]), props)
+  await waitFor(() => reportIsLogged(root, path, "wrap-up:2026-09-21"))
   expect((await readReportBook(root)).drafts).toMatchObject([{ id: "wrap-up:2026-09-21", recap: "Evening recap." }])
   expect(calls.filter((key) => key === "wrap-up:2026-09-21")).toHaveLength(2)
   expect((await createDayStore(path).load()).log.filter((line) => line.what === "Wrap up report")).toHaveLength(1)
+})
+
+test("a long scheduled sweep does not hold the 30 second Day loop", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const root = dayReportRoot(process.env, profile.state.namespace("day"))
+  let release!: () => void
+  let started!: () => void
+  const waiting = new Promise<void>((resolve) => { release = resolve })
+  const invoked = new Promise<void>((resolve) => { started = resolve })
+  const station = createDayContext(profile, { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
+    now: () => utc("2026-09-21T11:30:00Z"), names: { read: async () => NO_ITEMS },
+    sweep: { run: async ({ run }) => { started(); await waiting; return { sessionId: "sweep-long", recap: `Finished ${run.key}.`, changes: [] } } },
+  })
+  const draws: DayDraw[] = []
+  await station.loop!.run(tendOf(draws), props)
+  await invoked
+  expect(draws).toHaveLength(1)
+  expect((await readReportBook(root)).runs).toMatchObject([{ key: "morning:2026-09-21", status: "claimed" }])
+  release()
+  await waitFor(() => reportIsLogged(root, path, "morning:2026-09-21"))
 })
 
 describe("Workers' lifecycle publication", () => {
@@ -528,11 +603,43 @@ describe("meeting AFK prompt", () => {
   }
   const calendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {}, meetings: async () => ({ occurrences: [occurrence], syncedAt: start - 60_000 }) }
 
+  test("choosing calendars pulls the new selection without waiting on its own Day turn", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-selection-")), "day.json")
+    const pulls: string[][] = []
+    const selectedCalendar = { ...calendar, meetings: async (input: { calendarIds: readonly string[] }) => {
+      pulls.push([...input.calendarIds])
+      return { occurrences: [occurrence], syncedAt: start - 60_000 }
+    } }
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+      now: () => start - 10 * 60_000, names: await namesOf(), calendar: selectedCalendar,
+    })
+    await expect(station.actions!.selectCalendars!.run(tendOf([]), { calendarIds: ["work"] } as never, { ...props, caller: { kind: "user" } })).resolves.toEqual({})
+    expect(pulls).toEqual([["work"]])
+    expect((await createDayStore(path).load()).calendar.selectedCalendarIds).toEqual(["work"])
+  })
+
+  test("an empty saved selection stays empty even when the dedicated calendar id is configured", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-empty-selection-")), "day.json")
+    const pulls: string[][] = []
+    const selectedCalendar = { ...calendar, meetings: async (input: { calendarIds: readonly string[] }) => {
+      pulls.push([...input.calendarIds])
+      return { occurrences: [occurrence], syncedAt: start - 60_000 }
+    } }
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path, calendarId: "work" }, {
+      now: () => start - 10_000, names: await namesOf(), calendar: selectedCalendar,
+    })
+    await station.loop!.run(tendOf([]), props)
+    expect(pulls).toEqual([])
+    expect((await createDayStore(path).load()).calendar.selectedCalendarIds).toEqual([])
+  })
+
   test("a live 18-second timer starts AFK with meeting provenance and Back remains its end", async () => {
     const path = join(await mkdtemp(join(tmpdir(), "day-meeting-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
     let current = start
     const timers: { ms: number; fire: () => void }[] = []
+    let resolveDraw!: () => void
+    const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
       now: () => current, names: await namesOf(), calendar,
       sleep: (ms) => {
@@ -543,18 +650,43 @@ describe("meeting AFK prompt", () => {
       },
     })
     const requests = requestsOf()
-    const tend = { draw: async () => {}, manage: <T>(run: () => ManagedWork<T>) => run().result, requests: requests.handle("day") } as unknown as Tend<DayDraw>
+    const tend = { draw: async () => { if (current >= start + 18_000) resolveDraw() }, manage: <T>(run: () => ManagedWork<T>) => run().result, requests: requests.handle("day") } as unknown as Tend<DayDraw>
     await station.loop!.run(tend, propsOf(requests))
     expect((await createDayStore(path).load()).calendar.prompt.pending).toMatchObject({ mode: "countdown", title: "Product sync" })
     expect(timers.some((timer) => timer.ms === 18_000)).toBe(true)
     current += 18_000
     timers.find((timer) => timer.ms === 18_000)!.fire()
-    const deadline = Date.now() + 2_000
-    while ((await createDayStore(path).load()).afk.length === 0 && Date.now() < deadline) await Bun.sleep(5)
+    await timerDrawn
     const on = await createDayStore(path).load()
     expect(on.afk[0]).toMatchObject({ startedBy: "meeting, unrefused", name: "Product sync", calendarStale: false })
     await station.actions!.back!.run(tend, {} as never, { ...props, caller: { kind: "user" } })
     expect((await createDayStore(path).load()).afk[0]?.to).toBe(current)
+  })
+
+  test("a saved eligible meeting gets a managed wake-up exactly at its start", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-start-")), "day.json")
+    await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 } })
+    let current = start - 10_000
+    const timers: { ms: number; fire: () => void }[] = []
+    let resolveDraw!: () => void
+    const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+      now: () => current, names: await namesOf(), calendar,
+      sleep: (ms) => {
+        let fire = () => {}
+        const result = new Promise<void>((resolve) => { fire = resolve })
+        timers.push({ ms, fire })
+        return { result, teardown: () => {} }
+      },
+    })
+    const requests = requestsOf()
+    const tend = { draw: async () => { if (current >= start) resolveDraw() }, manage: <T>(run: () => ManagedWork<T>) => run().result, requests: requests.handle("day") } as unknown as Tend<DayDraw>
+    await station.loop!.run(tend, propsOf(requests))
+    expect(timers.some((timer) => timer.ms === 10_000)).toBe(true)
+    current = start
+    timers.find((timer) => timer.ms === 10_000)!.fire()
+    await timerDrawn
+    expect((await createDayStore(path).load()).calendar.prompt.pending).toMatchObject({ mode: "countdown", openedAt: start, expiresAt: start + 18_000 })
   })
 
   test("a restart after the missed countdown asks manually and keeps AFK off", async () => {
@@ -579,6 +711,8 @@ describe("meeting AFK prompt", () => {
     await createDayStore(path).save({ ...after, calendar: opened.calendar, calendarOutbox: pending })
     let current = start
     const timers: { ms: number; fire: () => void }[] = []
+    let resolveDraw!: () => void
+    const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
     const blockedCalendar = { ...calendar, blockDropped: async () => { throw new Error("Calendar unavailable") } }
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
       now: () => current, names: await namesOf(), calendar: blockedCalendar,
@@ -590,13 +724,12 @@ describe("meeting AFK prompt", () => {
       },
     })
     const requests = requestsOf()
-    const tend = { draw: async () => {}, manage: <T>(run: () => ManagedWork<T>) => run().result, requests: requests.handle("day") } as unknown as Tend<DayDraw>
+    const tend = { draw: async () => { if (current >= start + 18_000) resolveDraw() }, manage: <T>(run: () => ManagedWork<T>) => run().result, requests: requests.handle("day") } as unknown as Tend<DayDraw>
     await station.loop!.run(tend, propsOf(requests))
     await expect(station.actions!.takeOverMeeting!.run(tend, {} as never, { ...props, caller: { kind: "user" } })).rejects.toThrow("undo or redo is waiting for Calendar")
     current += 18_000
     timers.find((timer) => timer.ms === 18_000)!.fire()
-    const deadline = Date.now() + 2_000
-    while ((await createDayStore(path).load()).calendar.prompt.pending?.mode !== "manual" && Date.now() < deadline) await Bun.sleep(5)
+    await timerDrawn
     const held = await createDayStore(path).load()
     expect(held.afk).toEqual([])
     expect(held.undo.position).toBe(after.undo.position)
@@ -850,6 +983,20 @@ describe("a block carried by hand", () => {
     await station(calendar).loop!.run(tendOf([]), props)
     expect(attempts).toEqual(["calendar:b-loop:1", "calendar:b-loop:1", "calendar:b-loop:2"])
     expect((await createDayStore(path).load()).calendarOutbox.writes).toEqual([])
+  })
+
+  test("a once-synced block still queues its drop while Calendar is disconnected", async () => {
+    const path = join(process.env.XDG_STATE_HOME!, "day.json")
+    await createDayStore(path).save({ ...EMPTY_STATE, blocks: [LOOP] })
+    const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
+    const calendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {} }
+    const connected = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendar })
+    const user = { ...props, caller: { kind: "user" as const } }
+    await connected.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
+    expect((await createDayStore(path).load()).calendarOutbox).toMatchObject({ next: 2, writes: [] })
+    const disconnected = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf() })
+    await disconnected.actions!.drop!.run(tendOf([]), { id: "b-loop" } as never, user)
+    expect((await createDayStore(path).load()).calendarOutbox.writes).toMatchObject([{ kind: "blockDropped", blockId: "b-loop" }])
   })
 
   test("cut and drop intents survive provider failures and a context restart", async () => {

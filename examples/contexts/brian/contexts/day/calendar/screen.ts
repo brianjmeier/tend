@@ -25,13 +25,14 @@ export type MeetingPromptDraw = {
 }
 
 export type CalendarScreen = {
+  selectedCalendarIds: readonly string[]
   meetings: MeetingBand[]
   prompt: MeetingPromptDraw | null
   freshness: { syncedAt: Instant | null; ageMinutes: number | null; stale: boolean }
 }
 
 export const NO_CALENDAR_SCREEN: CalendarScreen = {
-  meetings: [], prompt: null, freshness: { syncedAt: null, ageMinutes: null, stale: true },
+  selectedCalendarIds: [], meetings: [], prompt: null, freshness: { syncedAt: null, ageMinutes: null, stale: true },
 }
 
 /** The header says whether a selected calendar is fresh, stale or unsynced. */
@@ -71,5 +72,5 @@ export const calendarScreenOf = (calendar: CalendarMemory, clock: PlanningClock,
   const meetings = eligibleMeetings(calendar.occurrences, calendar.selectedCalendarIds, [])
     .filter((meeting) => meeting.start < day.end && meeting.end > day.start)
     .map(meetingBand(clock, now, skipped, freshness))
-  return { meetings, prompt: promptOf(calendar, now, freshness.stale), freshness }
+  return { selectedCalendarIds: calendar.selectedCalendarIds, meetings, prompt: promptOf(calendar, now, freshness.stale), freshness }
 }

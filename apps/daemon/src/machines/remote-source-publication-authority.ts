@@ -34,7 +34,7 @@ const boundedNames = async (path: string, maximum: number): Promise<readonly str
       names.push(entry.name)
       if (names.length > maximum) return refused("a directory listing exceeds its bound")
     }
-  } finally { await directory.close().catch(() => undefined) }
+  } finally { try { await directory.close() } catch { /* The iterator may already have closed it. */ } }
   return names
 }
 const boundedMatchingNames = async (path: string, maximum: number, matches: (name: string) => boolean): Promise<readonly string[]> => {
@@ -44,7 +44,7 @@ const boundedMatchingNames = async (path: string, maximum: number, matches: (nam
       names.push(entry.name)
       if (names.length > maximum) return refused("a directory listing exceeds its bound")
     }
-  } finally { await directory.close().catch(() => undefined) }
+  } finally { try { await directory.close() } catch { /* The iterator may already have closed it. */ } }
   return names
 }
 const syncProvedFile = async (path: string, parentPath: string, expectedHash: string, maximumSize: number): Promise<void> => {

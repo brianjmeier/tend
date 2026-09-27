@@ -280,8 +280,8 @@ export const buildProcedures = (options: {
   }
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
-  const userTools = TEND_TOOL_DEFINITIONS.map(
-    ({ name, description, input }) => ({ name, description, input }),
+  const userTools = TEND_TOOL_DEFINITIONS.flatMap((definition) =>
+    "user" in definition && definition.user === false ? [] : [{ name: definition.name, description: definition.description, input: definition.input }],
   )
   const agentTools = TEND_TOOL_DEFINITIONS.flatMap((definition) => {
     if (!("agent" in definition)) return []
@@ -311,6 +311,8 @@ export const buildProcedures = (options: {
     }
   }
   const verbs = {
+    "grants.mint": async () => speakably("Session grants are minted only by trusted context code."),
+    "grants.revoke": async () => speakably("Session grants are revoked only by trusted context code."),
     "stations.load": async (input, execution) => {
       requireUser(execution)
       if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")

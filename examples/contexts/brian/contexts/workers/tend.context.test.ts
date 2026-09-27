@@ -60,11 +60,14 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const draws: WorkerRegion[] = []
   /* The daemon's mail — every body sent, in order. */
   const mail: { id: string; body: string }[] = []
+  const transcriptReads: unknown[] = []
   const send = async (input: { id: string; body: string }) => {
     mail.push(input)
     await kit.sessions.send(input)
   }
-  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: { ...kit.sessions, send } } as unknown as Tend<WorkerRegion, WorkerCard>
+  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: { ...kit.sessions, send,
+    transcript: async (input: unknown) => { transcriptReads.push(input); return { items: [] } },
+  } } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
   const isolated = await spawn("worker:iso · Fix the thing")
   const shared = await spawn("worker:shr · Read the thing")
@@ -85,14 +88,14 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     ],
     result: undefined,
   }))
-  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
-    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions: kit.props().map(session => ({ ...session, machine: sessionMachine })), requests: [], asked: [], caller }
+  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, sessions: ActionProps["sessions"] = kit.props().map(session => ({ ...session, machine: sessionMachine }))) => {
+    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], caller }
     const action = context.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
-    return Promise.resolve(action.run(tend, input as never, ctx))
+    return Promise.resolve().then(() => action.run(tend, input as never, ctx))
   }
   const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: sessionMachine, root, path })
-  return { context, kit, draws, mail, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
+  return { context, kit, draws, mail, transcriptReads, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
 }
 
 test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a context's agent", async () => {
@@ -168,6 +171,32 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r6", value: "a", text: "b" })).rejects.toThrow("Answer with")
   /* A session not on the board is the daemon's refusal, not a swallowed one. */
   await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r7", answer: { kind: "choice", value: "a" } })).rejects.toThrow("not on the board")
+})
+
+test("a granted double can answer a visible select dialog but never a permission or secret", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.answer).toMatchObject({ access: "user", delegable: true, grantResource: "sessionId" })
+  const caller = { kind: "agent" as const, sessionId: "double-session" }
+  const withAsk = (requestId: string, kind: "select" | "permission" | "secret") => f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine,
+    ...(session.id === f.isolated.id ? { conversation: { ...session.conversation!, ask: { requestId, kind } } } : {}),
+  }))
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "safe-select", answer: { kind: "choice", value: "small" } }, caller, withAsk("safe-select", "select"))
+  expect(f.kit.get(f.isolated.id).responses.at(-1)).toEqual({ requestId: "safe-select", answer: { kind: "choice", value: "small" } })
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "allow", answer: { kind: "choice", value: "Allow" } }, caller, withAsk("allow", "permission"))).rejects.toThrow("Only the person")
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "code", answer: { kind: "text", text: "secret" } }, caller, withAsk("code", "secret"))).rejects.toThrow("Only the person")
+  expect(f.kit.get(f.isolated.id).responses).toHaveLength(1)
+})
+
+test("a granted double reads only the named Worker's bounded transcript pages", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.readWorkerTranscript).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
+  const caller = { kind: "agent" as const, sessionId: "double-session" }
+  expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, caller)).toEqual({ items: [] })
+  await f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older", cursor: "page-one" }, caller)
+  expect(f.transcriptReads).toEqual([{ id: f.isolated.id }, { id: f.isolated.id, read: "older", cursor: "page-one" }])
+  await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older" }, caller)).rejects.toThrow("needs its cursor")
+  await expect(f.invoke("readWorkerTranscript", { workerId: "outside", read: "recent" }, caller)).rejects.toThrow("not on Workers' board")
+  expect(f.transcriptReads).toHaveLength(2)
 })
 
 test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {

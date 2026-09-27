@@ -1,6 +1,7 @@
 import { Press, useScreen } from "tend/kit"
 
 import type { ProposedBacklogChange, ReportDraft } from "./report"
+import type { DayReportApply } from "./report-apply"
 
 export type ReportEdit = Pick<ReportDraft, "recap" | "changes">
 
@@ -10,6 +11,8 @@ export type ReportDraftViewProps = {
 	readonly editingDisabled?: boolean
 	readonly onApply?: () => void | Promise<void>
 	readonly applying?: boolean
+	readonly applyState?: DayReportApply
+	readonly unsavedEdits?: boolean
 }
 
 const INPUT = "min-h-10 w-full rounded-press border border-line-strong bg-card px-3 py-2 text-row-title text-ink outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-accent"
@@ -67,7 +70,7 @@ function ChangeEditor({ change, onChange, onRemove, disabled }: {
 	)
 }
 
-export function ReportDraftView({ draft, onEdit, editingDisabled = false, onApply, applying = false }: ReportDraftViewProps) {
+export function ReportDraftView({ draft, onEdit, editingDisabled = false, onApply, applying = false, applyState, unsavedEdits = false }: ReportDraftViewProps) {
 	const phone = useScreen().kind === "phone"
 	const editRecap = (recap: string) => onEdit({ recap, changes: draft.changes })
 	const editChange = (updated: ProposedBacklogChange) => onEdit({
@@ -79,7 +82,16 @@ export function ReportDraftView({ draft, onEdit, editingDisabled = false, onAppl
 		changes: draft.changes.filter((change) => change.id !== id),
 	})
 	const unavailable = onApply === undefined
-	const applyReason = unavailable ? "Applying proposed changes to Backlog is not available yet." : undefined
+	const noChanges = draft.changes.length === 0
+	const finished = applyState?.state === "finished"
+	const pending = applying || applyState?.state === "pending"
+	const applyReason = unavailable ? "Applying proposed changes to Backlog is not available yet."
+		: unsavedEdits ? "Save this report revision before applying it to Backlog."
+		: noChanges ? "This report has no proposed ticket changes."
+		: pending ? "Waiting for Backlog to report each change."
+		: finished ? "This revision was sent to Backlog. Edit and save it to apply another revision."
+		: undefined
+	const outcomeLabel = (status: string) => status === "applied" ? "Applied" : status === "already-applied" ? "Already applied" : "Refused"
 	return (
 		<article data-report-draft={draft.id} className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-4 text-ink sm:px-5">
 			<header className="flex flex-wrap items-baseline justify-between gap-2">
@@ -101,8 +113,13 @@ export function ReportDraftView({ draft, onEdit, editingDisabled = false, onAppl
 			</section>
 			<footer className={phone ? "flex flex-col gap-2 border-t border-line pt-3" : "flex items-center justify-between gap-3 border-t border-line pt-3"}>
 				{applyReason === undefined ? <span className="text-note text-muted">Nothing is written to Backlog until you press Apply.</span> : <p role="status" className="text-note text-muted">{applyReason}</p>}
-				<Press kind="primary" size={phone ? "touch" : "md"} disabled={unavailable || applying} title={applyReason} busy={applying} onClick={onApply}>Apply</Press>
+				<Press kind="primary" size={phone ? "touch" : "md"} disabled={unavailable || pending || editingDisabled || unsavedEdits || noChanges || finished} title={applyReason} busy={pending} onClick={onApply}>Apply</Press>
 			</footer>
+			{applyState?.state === "finished" ? <section aria-label="Backlog apply results" role="status" className="grid gap-2 border-t border-line pt-3 text-note">
+				{applyState.refusal === undefined ? null : <p>{applyState.refusal}</p>}
+				{applyState.outcomes.map((outcome) => <p key={outcome.changeId} data-apply-outcome={outcome.changeId}><strong>{outcomeLabel(outcome.status)} · {outcome.ticketId}</strong><span className="text-muted"> · {outcome.detail}</span></p>)}
+				{applyState.outcomes.length === 0 && applyState.refusal === undefined ? <p>Backlog returned no per-change result.</p> : null}
+			</section> : null}
 		</article>
 	)
 }

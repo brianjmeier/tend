@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { setScreenWidth } from "../../testing/test-dom"
 import type { ReportDraft, ProposedBacklogChange } from "./report"
+import type { DayReportApply } from "./report-apply"
 import { ReportDraftView } from "./report-view"
 
 afterEach(() => {
@@ -100,6 +101,12 @@ test("Apply is a direct press once the caller supplies a handler", () => {
 	expect(applied).toBe(1)
 })
 
+test("a report with no proposed changes has nothing to Apply", () => {
+	const { getByRole, getByText } = render(<ReportDraftView draft={{ ...draft, changes: [] }} onEdit={() => {}} onApply={() => {}} />)
+	expect((getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
+	expect(getByText("This report has no proposed ticket changes.")).toBeTruthy()
+})
+
 test("the same report actions fit the phone column without a modal", () => {
 	setScreenWidth(390, 844)
 	const { getByRole, getByText, queryByRole } = render(<ReportDraftView draft={draft} onEdit={() => {}} />)
@@ -107,4 +114,22 @@ test("the same report actions fit the phone column without a modal", () => {
 	expect(actions?.className).toContain("flex-col")
 	expect((getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
 	expect(queryByRole("dialog")).toBeNull()
+})
+
+test("a pending Apply is disabled and settled per-change refusals are shown truthfully on phone", () => {
+	setScreenWidth(390, 844)
+	const pending: DayReportApply = { applyId: "day-report-a", reportId: draft.id, revision: draft.revision, input: { reportId: draft.id, revision: String(draft.revision), applyId: "day-report-a", source: { name: "Tracker · ONE", publishedAt: createdAt }, changes: [] }, state: "pending", outcomes: [] }
+	const first = render(<ReportDraftView draft={draft} onEdit={() => {}} onApply={() => {}} applyState={pending} />)
+	expect((first.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
+	expect(first.getByRole("status").textContent).toContain("Waiting for Backlog")
+	first.unmount()
+	const finished: DayReportApply = { ...pending, state: "finished", outcomes: [
+		{ changeId: "status-one", ticketId: "ticket-one", kind: "status", status: "applied", detail: "Status set to inReview through Backlog." },
+		{ changeId: "estimate-one", ticketId: "ticket-two", kind: "estimate", status: "refused", detail: "Backlog's ticket source does not support estimates." },
+	] }
+	const view = render(<ReportDraftView draft={draft} onEdit={() => {}} onApply={() => {}} applyState={finished} />)
+	expect((view.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true)
+	expect(view.container.querySelector('[aria-label="Backlog apply results"]')?.textContent).toContain("Applied · ticket-one")
+	expect(view.container.querySelector('[aria-label="Backlog apply results"]')?.textContent).toContain("Refused · ticket-two")
+	expect(view.container.querySelector('[aria-label="Backlog apply results"]')?.textContent).toContain("Backlog's ticket source does not support estimates.")
 })

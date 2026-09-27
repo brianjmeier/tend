@@ -40,6 +40,7 @@ const entry = (changes: Partial<RosterEntry> = {}): RosterEntry => ({
 const session = (status: "running" | "waiting" | "idle", revision = 1) => ({
   id: "s-1", displayName: "Review the plan", alive: true,
   conversation: { program: "pi", status, revision, epoch: 1, pendingRequests: status === "waiting" ? 1 : 0 },
+  lastActiveAt: "2026-09-21T13:10:00Z",
 })
 const facts = (entries: RosterEntry[], sessions: ReturnType<typeof session>[] = []) =>
   dayFactsOf(projectWorkers(entries, sessions), sessions as ScreenSession[], [], NOW)
@@ -58,8 +59,8 @@ test("a pending slot with no session and a launch failure both reach Day", () =>
 test("one slot moves from running to dialog-waiting to resting without losing its identity", () => {
   const roster = [entry({ sessionId: "s-1" })]
   expect(facts(roster, [session("running")])[0]).toMatchObject({ slot: "w-1", sessionId: "s-1", lifecycle: "running" })
-  expect(facts(roster, [session("waiting")])[0]).toMatchObject({ slot: "w-1", sessionId: "s-1", lifecycle: "dialog-waiting" })
-  expect(facts(roster, [session("idle")])[0]).toMatchObject({ slot: "w-1", sessionId: "s-1", lifecycle: "resting" })
+  expect(facts(roster, [session("waiting")])[0]).toMatchObject({ slot: "w-1", sessionId: "s-1", lifecycle: "dialog-waiting", signalAt: "2026-09-21T13:10:00Z" })
+  expect(facts(roster, [session("idle")])[0]).toMatchObject({ slot: "w-1", sessionId: "s-1", lifecycle: "resting", signalAt: "2026-09-21T13:10:00Z" })
 })
 
 test("returned and explicitly retired workers publish, but a temporarily absent session is unknown", () => {

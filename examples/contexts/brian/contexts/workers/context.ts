@@ -12,6 +12,7 @@ import {
 	monitorIdInput,
 	setMonitorInput,
 	workspaceChoice,
+	workerTranscriptInput,
 	type DelegateInput,
 } from "./action-inputs";
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
@@ -538,11 +539,26 @@ export const createWorkersContext = (
 			   drawn on its row, answered there, and delivered as mail. Drawn
 			   the moment it lands, so the row never waits for the loop. */
 			ask: redrawing(askVerbs.ask),
-			/* The row's answer (R10): one verb — a request the record knows is
-			   answered on the record and mailed to the asker; any other is
-			   pi's dialog over `sessions.respond`. User only: Tend relays an
-			   answer, never gives one. */
+			/* The row's answer (R10): a recorded ask or a pending program dialog.
+			   A grant admits only the exact Worker session in the input. */
 			answer: redrawing(askVerbs.answer),
+			readWorkerTranscript: {
+				description: "Read one bounded page of a Worker's conversation. The validated workerId must match the caller's current grant; use returned cursors for older or newer pages and contentId for exact oversized content.",
+				input: workerTranscriptInput,
+				access: "user",
+				delegable: true,
+				grantResource: "workerId",
+				run: (tend, input: InferActionInput<typeof workerTranscriptInput>, ctx) => {
+					if (!ctx.sessions.some((session) => session.id === input.workerId)) throw new Error("That Worker session is not on Workers' board.");
+					if (input.read === undefined || input.read === "recent") return tend.sessions.transcript({ id: input.workerId });
+					if (input.read === "content") {
+						if (input.contentId === undefined) throw new Error("An exact transcript read needs its content id.");
+						return tend.sessions.transcript({ id: input.workerId, read: "content", contentId: input.contentId, ...(input.offset === undefined ? {} : { offset: input.offset }) });
+					}
+					if (input.cursor === undefined) throw new Error("A transcript page read needs its cursor.");
+					return tend.sessions.transcript({ id: input.workerId, read: input.read, cursor: input.cursor });
+				},
+			},
 
 			/* ————— a port on the person's Mac: the ask is a mailbox line the Mac's tunnels context drains ————— */
 			...tunnelActions(profile),

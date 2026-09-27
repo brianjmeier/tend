@@ -110,21 +110,22 @@ describe("what the shell reads", () => {
     expect(presentDay({ draw: { rows: [] }, sessions: [] })).toEqual({})
   })
 
-  test("Day's own header ⋯ holds the audit's four in its order: Settings, Re-cut and last night's report waiting on their stories and saying so, and Wrap up now live", () => {
+  test("Day's header menu opens calendar selection beside settings and its other acts", () => {
     const menu = headerMenuOf({ action: "wrapUp", label: "Wrap up", icon: "moon" })
     expect(menu.map((item) => [item.label, item.action])).toEqual([
       ["Settings", "settings"],
+      ["Calendars", "calendars"],
       ["Re-cut the day", "recut"],
       ["Wrap up now", "wrapUp"],
       ["Open last night's report", "openReport"],
     ])
-    expect(menu.map((item) => item.reason)).toEqual([undefined, "Re-cutting the day is not built yet (B8).", undefined, "Reports are not built yet (B9)."])
+    expect(menu.map((item) => item.reason)).toEqual([undefined, undefined, "Re-cutting the day is not built yet (B8).", undefined, "Open reports from Log; a direct last-night shortcut is not built yet."])
     expect(menu.some((item) => item.danger === true)).toBe(false)
   })
 
   test("Wrap up now waits when the band's press waits, saying the same", () => {
     const menu = headerMenuOf({ action: "wrapUp", label: "Wrap up", icon: "moon", reason: "The day is already wrapped up: it ran at 17:00." })
-    expect(menu[2]).toEqual({ label: "Wrap up now", action: "wrapUp", reason: "The day is already wrapped up: it ran at 17:00." })
+    expect(menu[3]).toEqual({ label: "Wrap up now", action: "wrapUp", reason: "The day is already wrapped up: it ran at 17:00." })
   })
 
   test("the keyboard legend names every key the page answers to", () => {

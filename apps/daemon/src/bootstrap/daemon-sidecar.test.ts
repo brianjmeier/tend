@@ -89,36 +89,6 @@ test("a directly launched daemon creates its missing state root privately", asyn
     expect(await health?.json()).not.toHaveProperty("artifactGeneration")
     expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
     expect((await lstat(join(stateDirectory, "source-publication-authority.json"))).mode & 0o777).toBe(0o600)
-    const held = await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })
-    expect(held.status).toBe(200)
-    const reader = held.body!.getReader()
-    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(/^ready [0-9a-f-]{36}\n$/)
-    expect((await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })).status).toBe(409)
-    await reader.cancel()
-    reader.releaseLock()
-    const next = await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })
-    expect(next.status).toBe(200)
-    await next.body?.cancel()
-    const shellSocket = createConnection(socketPath)
-    let shellAnswer = ""
-    await new Promise<void>((resolve, reject) => {
-      shellSocket.on("error", reject)
-      shellSocket.on("data", chunk => {
-        shellAnswer += chunk.toString()
-        if (/ready [0-9a-f-]{36}\n/.test(shellAnswer)) resolve()
-      })
-      shellSocket.on("connect", () => shellSocket.write("GET /v1/update/hold HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"))
-    })
-    expect((await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })).status).toBe(409)
-    shellSocket.destroy()
-    for (;;) {
-      const recovered = await unixFetch("http://tend.local/v1/update/hold", { unix: socketPath })
-      if (recovered.status === 200) {
-        await recovered.body?.cancel()
-        break
-      }
-      await Bun.sleep(10)
-    }
     const finalSocket = createConnection(socketPath)
     let finalAnswer = ""
     await new Promise<void>((resolve, reject) => {

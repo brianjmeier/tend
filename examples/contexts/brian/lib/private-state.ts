@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, type Stats } from "node:fs";
 import { lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -43,6 +43,12 @@ const ownedByCurrentUser = (uid: number): boolean => {
 	const expected = process.getuid?.();
 	return expected === undefined || uid === expected;
 };
+
+/** A writer may atomically replace a file after our no-follow open. Its old
+ * inode then has zero links but remains the safe snapshot this handle opened. */
+export const privateReadableFile = (info: Stats, maxBytes: number): boolean =>
+	info.isFile() && ownedByCurrentUser(info.uid) && (info.mode & 0o077) === 0 &&
+	(info.nlink === 0 || info.nlink === 1) && info.size <= maxBytes;
 
 /** The directory as this user owns it: no symlink, mode 0700, and the real
  *  path the rest of the store works under. Throws `errorMessage` otherwise. */
@@ -118,13 +124,7 @@ export const readPrivateJson = async (
 	}
 	try {
 		const info = await handle.stat();
-		if (
-			!info.isFile() ||
-			!ownedByCurrentUser(info.uid) ||
-			(info.mode & 0o077) !== 0 ||
-			info.nlink !== 1 ||
-			info.size > maxBytes
-		) {
+		if (!privateReadableFile(info, maxBytes)) {
 			throw new Error(stateError);
 		}
 		return JSON.parse(await handle.readFile("utf8")) as unknown;

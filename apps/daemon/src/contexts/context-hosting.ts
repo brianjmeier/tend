@@ -97,7 +97,7 @@ import {
 import { openContextSourceFilesystem, type ContextSourceFilesystem, type RecordedSourceTree, type SourceDirectoryIdentity } from "./context-source-filesystem"
 import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
 import { buildContextViewModule } from "./context-view"
-import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/context-view-surface"
+import { keepRecentStationViews } from "./context-view-history"
 import { CONTEXT_ENTRY_FILENAME, CONTEXT_VIEW_FILENAME, stationEntryNameInDirectory } from "./context-discovery"
 import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 import {
@@ -492,6 +492,13 @@ export type SessionWiring = {
   resolveAgent?(
     token: string,
   ): { sessionId: string; contextId: string } | undefined
+  resolveGrant?(input: {
+    sessionId: string
+    issuer: string
+    operation: string
+    resource: string
+  }): Promise<{ id: string; epoch: string } | undefined>
+  grantCalls?: Pick<import("../sessions/grant-journal").GrantJournal, "admit" | "finish">
 }
 
 /** One station the board lists. */
@@ -861,9 +868,8 @@ export const startContextHosting = (options: {
        before the document can be accepted. */
     const everyMs =
       config.loop === undefined ? undefined : parseEvery(config.loop.every)
-    /* Every projection is decided once from the same declaration the boundary
-       refusal reads: user-only actions reach no agent, while all-access
-       actions are the context's deliberate cross-context exports (§6). */
+    /* The tool list describes possible calls; the current grant is checked
+       again at invocation, including across contexts. */
     const actionTools: ActionTool[] = []
     const agentActionTools: ActionTool[] = []
     const globalAgentActionTools: ActionTool[] = []
@@ -874,8 +880,8 @@ export const startContextHosting = (options: {
         input: expandToJsonSchema(action.input),
       }
       actionTools.push(tool)
-      if (action.access !== "user") agentActionTools.push(tool)
-      if (action.access === "all" && !isOwned) globalAgentActionTools.push(tool)
+      if (action.access !== "user" || action.delegable === true) agentActionTools.push(tool)
+      if ((action.access === "all" || action.delegable === true) && !isOwned) globalAgentActionTools.push(tool)
     }
     const sessionVerbsFor = (lease: MutationLease): SessionVerbs => {
       const verbs = options.sessions!.verbsFor(config.id, lease)
@@ -1182,23 +1188,35 @@ export const startContextHosting = (options: {
         `The context "${contextId}" has no action "${actionName}".`,
       )
     }
+    const decoded = validateActionInput(action.input, input ?? {})
+    let admittedGrant: { id: string; epoch: string } | undefined
+    let grantResource: string | undefined
     if (action.access === "user" && caller.kind === "agent") {
-      throw new Error(
-        `The action "${actionName}" is the user's; the Tend session credential cannot reach it.`,
-      )
+      if (action.delegable !== true) {
+        throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
+      }
+      const resource = action.grantResource === undefined ? undefined : decoded[action.grantResource]
+      const grant = typeof resource === "string" && agentContextId !== undefined && activationOf(agentContextId) !== undefined
+        ? await options.sessions?.resolveGrant?.({ sessionId: caller.sessionId, issuer: agentContextId,
+          operation: `actions.${contextId}.${actionName}`, resource })
+        : undefined
+      if (grant === undefined) {
+        throw new Error(`The action "${actionName}" is the user's; the Tend session credential has no current grant for it.`)
+      }
+      admittedGrant = grant
+      grantResource = resource as string
     }
     const reachesOtherContexts =
       action.access === "all" && activation.ownerSessionId === undefined
     if (
       caller.kind === "agent" &&
       agentContextId !== contextId &&
-      !reachesOtherContexts
+      !reachesOtherContexts && admittedGrant === undefined
     ) {
       throw new Error(
         "The Tend session credential cannot reach that procedure.",
       )
     }
-    const decoded = validateActionInput(action.input, input ?? {})
     /* A start's program is judged against the machine's catalog before the
        action runs (AG-03): a name the context does not offer refuses here,
        before the action prepares anything for a spawn it could never make. */
@@ -1206,14 +1224,27 @@ export const startContextHosting = (options: {
       throw new Error(`The context "${contextId}" does not offer a program "${start.program}".`)
     }
     const props = contextProps(activation.config)()
-    const result = await action.run(
-      activation.handleFor(actorOf(caller, props), start),
-      decoded as never,
-      { ...props, caller },
-    )
-    /* A JSON result (§6): normalized by the same walk a draw takes, so a
-       value JSON cannot carry refuses with its path named. */
-    return result === undefined ? {} : toJsonPaint(result, "the action result")
+    const journal = admittedGrant === undefined ? undefined : options.sessions?.grantCalls
+    if (admittedGrant !== undefined && journal === undefined) throw new Error("The grant invocation journal is unavailable on this daemon.")
+    const call = admittedGrant !== undefined && journal !== undefined && caller.kind === "agent"
+      ? await journal.admit({ grantId: admittedGrant.id, sessionId: caller.sessionId,
+        operation: `actions.${contextId}.${actionName}`, resource: grantResource!, input: decoded, at: new Date().toISOString() })
+      : undefined
+    try {
+      const result = await action.run(
+        activation.handleFor(actorOf(caller, props), start),
+        decoded as never,
+        { ...props, caller },
+      )
+      /* A JSON result (§6): normalized by the same walk a draw takes, so a
+         value JSON cannot carry refuses with its path named. */
+      const carried = result === undefined ? {} : toJsonPaint(result, "the action result")
+      if (call !== undefined) await journal!.finish(call.id, "succeeded")
+      return carried
+    } catch (error) {
+      if (call !== undefined) await journal!.finish(call.id, "unknown")
+      throw error
+    }
   }
 
   const actionTools = (audience: ActionToolAudience) => {
@@ -1424,27 +1455,12 @@ export const startContextHosting = (options: {
 
   const pruneViewHistory = (state: DirectoryState): void => {
     const versions = state.views
-    if (versions === undefined || versions.length <= MAXIMUM_RECENT_STATION_VIEWS) {
-      return
-    }
-    const retained = new Set(
-      versions.slice(-MAXIMUM_RECENT_STATION_VIEWS),
-    )
-    /* A collision or failed reload can leave active and ready pairs outside
-       the recent window. Preserve both exact versions while they can still
-       be published or served. */
-    for (const versionFingerprint of [
+    if (versions === undefined) return
+    state.views = keepRecentStationViews(versions, [
       state.activation?.versionFingerprint,
       state.restored?.versionFingerprint,
       state.ready?.versionFingerprint,
-    ]) {
-      if (versionFingerprint === undefined) continue
-      const version = versions.find(
-        (candidate) => candidate.fingerprint === versionFingerprint,
-      )
-      if (version !== undefined) retained.add(version)
-    }
-    state.views = versions.filter((version) => retained.has(version))
+    ])
   }
 
   let durableOwnershipClaims: readonly {
@@ -3476,7 +3492,7 @@ export const startContextHosting = (options: {
       ...(contextId === undefined ? {} : { contextId }),
       ...(config === undefined ? {} : { title: config.title }),
     }
-    const schema = declared === undefined ? state.refusedSettings : declared
+    const schema = state.refusedSettings ?? declared
     const withSettings =
       schema === undefined
         ? row

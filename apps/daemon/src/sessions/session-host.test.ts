@@ -28,6 +28,7 @@ import type { ContextRecord, RawLaunchSessionRecord, SessionRecord } from "../st
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
+import { openSessionGrantStore } from "./grant-store"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
 import type { Report } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
@@ -130,6 +131,7 @@ const openWorld = async (
     inheritedPath?: string
     orphanCleanupCapacity?: number
     timers?: Timers
+    grants?: boolean
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
@@ -142,15 +144,32 @@ const openWorld = async (
     contexts: [bareContext("workers"), bareContext("planner")],
   }))
   const fake = fakeTerminal()
+  const grantStore = options.grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
+  const { grants: _grants, ...hostOptions } = options
   const host = sessionHost({
     writer,
     report: reports.report,
-    ...options,
+    ...hostOptions,
+    ...(grantStore === undefined ? {} : { grantStore }),
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
-  return { writer, host, fake, reports }
+  return { writer, host, fake, reports, grantStore }
 }
+
+test("a context can grant only its own session, and a foreign context cannot revoke it", async () => {
+  const { host, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
+  const input = { sessionId: session.id, for: "user" as const, resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
+  await expect(host.verbsFor("planner").mintGrant!(input)).rejects.toThrow('belongs to "workers"')
+  const grant = await host.verbsFor("workers").mintGrant!(input)
+  const use = { sessionId: session.id, issuer: "workers", operation: "sessions.prompt", resource: "worker-one" }
+  expect(await grantStore!.authorize(use)).toBe(true)
+  await host.verbsFor("planner").revokeGrant!({ id: grant.id })
+  expect(await grantStore!.authorize(use)).toBe(true)
+  await host.verbsFor("workers").revokeGrant!({ id: grant.id })
+  expect(await grantStore!.authorize(use)).toBe(false)
+})
 
 /** The hosting port, with the parts a test does not speak about answering
  *  the quiet truth: no arrival, no context declaring a session lifecycle. */

@@ -72,6 +72,13 @@ export type ActionSection<Region, Card> = {
    *  `"context"` — the user and this station's agents; `"all"` agents in
    *  other stations too; `"user"` the user alone, never an agent's tool. */
   access?: ActionAccess
+  /** Explicitly allows authenticated agents holding a matching daemon grant
+   *  to invoke this otherwise user-only action. This flag grants no authority
+   *  by itself; daemon policy checks the caller's grant on every invocation. */
+  delegable?: boolean
+  /** Required with `delegable: true`: a required string field in `input`
+   *  whose validated value is matched exactly against the grant's resources. */
+  grantResource?: string
   /** The verb people see in ⌘K and on the page ('New worker…'): one line,
    *  at most 60 characters. Untitled = an agent's alone, never listed. */
   title?: string

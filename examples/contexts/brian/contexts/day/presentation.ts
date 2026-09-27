@@ -204,10 +204,11 @@ export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly l
 }
 
 /** Day's own header ⋯, station-level acts and none per row: Settings first, Re-cut and the report waiting on their stories, each saying what is missing, and Wrap up now — the band's own press, waiting when it waits. The shell's ⋯ gets nothing of Day's: ↻ stands in the slot, so Refresh is in one place. */
-export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." }
+export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Open reports from Log; a direct last-night shortcut is not built yet." }
 
 export const headerMenuOf = (wrapUp: DrawnPress): readonly DrawnMenuItem[] => [
   { label: "Settings", action: "settings" },
+  { label: "Calendars", action: "calendars" },
   { label: "Re-cut the day", action: "recut", reason: "Re-cutting the day is not built yet (B8)." },
   { label: "Wrap up now", action: wrapUp.action, ...(wrapUp.reason === undefined ? {} : { reason: wrapUp.reason }) },
   OPEN_REPORT,

@@ -35,6 +35,9 @@ import type {
   ConversationRespondInput,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
+  GrantMintInput,
+  GrantMintAnswer,
+  GrantRevokeInput,
   RequestForgetInput,
   RequestListAnswer,
   RequestListInput,
@@ -113,6 +116,9 @@ export type SessionVerbs = {
   settleRequest(input: RequestSettleInput): Promise<void>
   forgetRequest(input: RequestForgetInput): Promise<void>
   listRequests(input?: RequestListInput): Promise<RequestListAnswer>
+  /** Trusted context grant verbs; absent only from hosts without a grant store. */
+  mintGrant?(input: GrantMintInput): Promise<GrantMintAnswer>
+  revokeGrant?(input: GrantRevokeInput): Promise<void>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -244,6 +250,11 @@ export const makeTendHandle = (options: {
   const assertReach = () => {
     if (options.owned === true) throw new Error("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
   }
+  const assertGrantIssuer = () => {
+    if (options.owned === true || options.actor?.kind === "session") {
+      throw new Error("Only trusted station code may mint or revoke session grants.")
+    }
+  }
   const manage: ManagedWorkScope["manage"] = start => options.managedWork === undefined
     ? Promise.reject(new Error("This handle has no activation owner for managed work."))
     : options.managedWork.manage(start)
@@ -347,6 +358,20 @@ export const makeTendHandle = (options: {
       list: async (input) => {
         assertLive()
         return sessionVerbs.listRequests(input)
+      },
+    },
+    grants: {
+      mint: async (input) => {
+        assertLive()
+        assertGrantIssuer()
+        if (sessionVerbs.mintGrant === undefined) throw new Error("Session grants are unavailable on this daemon.")
+        return sessionVerbs.mintGrant(input)
+      },
+      revoke: async (input) => {
+        assertLive()
+        assertGrantIssuer()
+        if (sessionVerbs.revokeGrant === undefined) throw new Error("Session grants are unavailable on this daemon.")
+        return sessionVerbs.revokeGrant(input)
       },
     },
     board: {

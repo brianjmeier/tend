@@ -73,6 +73,8 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { createConversationHost } from "../conversations/conversation-host"
 import { createMachineFileStore } from "../machines/machine-files"
 import { createSessionHost } from "../sessions/session-host"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { openGrantJournal } from "../sessions/grant-journal"
 import { startRemoteHostingController } from "../machines/remote-hosting"
 import {
   createRemoteContextCoordinator,
@@ -323,8 +325,12 @@ const boot = bootDaemonWithRollback({
 
     const conversationPager = createConversationPager()
     runtime.own(() => conversationPager.close(), "services")
+    const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({
       conversationPager,
+      grantStore,
+      grantJournal,
       scope: runtime.scope(machineId === "local" ? "services" : "sessions"),
       writer,
       socketPath,

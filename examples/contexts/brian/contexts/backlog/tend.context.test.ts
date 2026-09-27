@@ -24,6 +24,7 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
 import { FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
+import { APPLY_REPORT } from "./report-apply"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
@@ -324,6 +325,36 @@ test("each tick publishes what Backlog holds for another station to name things 
       { kind: "ticket", id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true, url: "https://linear.app/the/issue/THE-2", repository: "monorepo" },
     ],
   })
+})
+
+test("Apply is one Backlog request: current published tickets get per-item outcomes and the same request id does not write twice", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  await f.loop()
+  const source = await readItems(join(f.state, "tend", "backlog", "items.json"))
+  const input = {
+    reportId: "report-1", revision: "rev-1", applyId: "apply-report-1",
+    source: { name: source.source, publishedAt: source.publishedAt },
+    changes: [
+      { id: "change-status", ticketId: "THE-1", kind: "status", value: "done" },
+      { id: "change-estimate", ticketId: "THE-1", kind: "estimate", value: 3 },
+      { id: "change-hidden", ticketId: "THE-404", kind: "close" },
+    ],
+  }
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", id: "apply-report-1", kind: APPLY_REPORT, input })
+  await f.loop()
+  expect(f.happened).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "done" } }])
+  expect(f.requests.props("day").asked.find((request) => request.id === "apply-report-1")?.outcome).toMatchObject({
+    state: "settled",
+    result: { applyId: "apply-report-1", outcomes: [
+      { changeId: "change-status", status: "applied" },
+      { changeId: "change-estimate", status: "refused", detail: "Backlog's ticket source does not support estimates." },
+      { changeId: "change-hidden", status: "refused", detail: "This ticket is not among Backlog's currently published tickets." },
+    ] },
+  })
+  await day.open({ to: "backlog", id: "apply-report-1", kind: APPLY_REPORT, input })
+  await f.loop()
+  expect(f.happened).toHaveLength(1)
 })
 
 test("a resolve-name request waiting for Backlog is settled on its tick with Backlog's own source: words naming one of its items answer with it, anything else with none", async () => {

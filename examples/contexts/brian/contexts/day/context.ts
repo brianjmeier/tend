@@ -2,13 +2,14 @@
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type ActionProps, type ContextRequest, type InferActionInput, type ManagedWork, type Tend } from "tend"
+import { defineStation, type ActionProps, type ContextRequest, type InferActionInput, type ManagedWork, type SessionSummary, type Tend } from "tend"
 
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
 import { receiveCalendarSnapshot, selectCalendars, stepCalendar } from "./calendar/state"
+import { createGogDayCalendar, listDayGogCalendars } from "./calendar/gog-station"
 import { eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
 import type { MeetingPromptAction, MeetingPromptStep } from "./calendar/prompt"
 import { dropBlock, dropRow, filedState, fileRow, isKeptForRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
@@ -38,6 +39,9 @@ import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
 import { claimReport, editReportDraft as editedReportDraft, finishReport, isStandupTitle, proposedChangesOf, reportInputsOf, resumeReport, withSweepSession, type ProposedBacklogChange, type ReportBook, type ReportDraft, type ReportInputs, type ReportRun, type ReportSignal, type ReportTrigger } from "./report"
 import { dayReportRoot, readReportBook, saveReportBook } from "./report-store"
+import { finishReportApply, pendingReportApplies, queueReportApply, type DayReportApply } from "./report-apply"
+import { readReportApplyBook, saveReportApplyBook } from "./report-apply-store"
+import { APPLY_REPORT, decodeApplyReportResult } from "./lib/report-apply"
 import { DAY_SETTINGS, type DaySettings } from "./settings"
 import { askStart, delegationOf, heardStarts, refusedAgain, type StartAsk } from "./start"
 import { createDayStore } from "./store"
@@ -171,6 +175,7 @@ const afkInput = {
 const selectCalendarsInput = {
   calendarIds: { type: "array", items: "string", description: "The calendars Day may watch for meeting starts; an empty list watches none." },
 } as const
+const listCalendarsInput = {}
 
 const skipMeetingInput = {
   key: { type: "string", description: "The UID and original-start key of the meeting to skip." },
@@ -193,6 +198,7 @@ const reportEditInput = {
     },
   } },
 } as const
+const reportApplyInput = { id: { type: "string", description: "The saved report draft to apply." }, expectedRevision: { type: "number", description: "The saved report revision shown when Apply was pressed." } } as const
 
 /** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the publisher through tend.requests. */
 export type DayNames = { read: () => Promise<Items> }
@@ -200,22 +206,20 @@ export type DayNames = { read: () => Promise<Items> }
 export type DayCalendar = {
   /** Upsert/delete by `block.id`; replaying a `write.id` must have no second
    * external effect after a crash between provider success and Day's save. */
-  blockCut: (block: Block, write: CalendarWrite) => Promise<void>
-  blockMoved: (block: Block, write: CalendarWrite) => Promise<void>
-  blockDropped: (block: Block, write: CalendarWrite) => Promise<void>
+  blockCut: (block: Block, write: CalendarWrite, tend?: Tend<DayDraw>) => Promise<void>
+  blockMoved: (block: Block, write: CalendarWrite, tend?: Tend<DayDraw>) => Promise<void>
+  blockDropped: (block: Block, write: CalendarWrite, tend?: Tend<DayDraw>) => Promise<void>
   /** A complete snapshot from the chosen calendar provider, when connected. */
-  meetings?: () => Promise<{ occurrences: readonly CalendarOccurrence[]; syncedAt: Instant; checkpoint?: unknown }>
+  meetings?: (input: { calendarIds: readonly string[]; priorOccurrences: readonly CalendarOccurrence[]; window: { from: Instant; to: Instant } }, tend?: Tend<DayDraw>) => Promise<{ occurrences: readonly CalendarOccurrence[]; syncedAt: Instant; checkpoint?: unknown }>
   /** Advance a provider cursor only after Day's snapshot is durable. */
   acknowledge?: (checkpoint: unknown) => Promise<void>
 }
-
-const NO_CALENDAR: DayCalendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {} }
 
 /** The evening report Wrap up triggers (B9). Until it is built none is wired, and the band does not promise one. */
 export type DayReport = { isWired: boolean; evening: (day: PlanningDay) => Promise<void> }
 /** A real sweep owns the interpretation of transcripts and returns words and
  * proposals. Its `run.key` must resolve to the same sweep session on retry. */
-export type DayReportSweep = { run: (input: { run: ReportRun; inputs: ReportInputs }) => Promise<{ sessionId: string; recap: string; changes: readonly ProposedBacklogChange[] }> }
+export type DayReportSweep = { run: (input: { tend: Tend<DayDraw>; run: ReportRun; inputs: ReportInputs; sessions: readonly SessionSummary[]; onSession: (id: string) => Promise<void> }) => Promise<{ sessionId: string; recap: string; changes: readonly ProposedBacklogChange[] }> }
 
 const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
 
@@ -242,8 +246,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const dayId = profile.state.contextId("day")
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
-  const calendar = seams.calendar ?? NO_CALENDAR
-  const calendarEnabled = seams.calendar !== undefined
+  const calendarEnabled = seams.calendar !== undefined || (settings.googleAccount.trim() !== "" && settings.calendarId.trim() !== "")
+  const calendarFor = (tend: Tend<DayDraw>): DayCalendar => seams.calendar ?? createGogDayCalendar({ account: settings.googleAccount, calendarId: settings.calendarId, now }, tend)
   const report = seams.report ?? NO_REPORT
   const sweep = seams.sweep
   const reportRoot = dayReportRoot(process.env, profile.state.namespace("day"))
@@ -287,7 +291,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     if (sweep !== undefined) await recordFinishedReportLogs(await readReportBook(reportRoot))
   })
   type ReportRequest = ReportSignal | { kind: "resume"; key: string }
-  const collectReport = async (signal: ReportRequest): Promise<ReportDraft | null> => {
+  const collectReport = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], signal: ReportRequest): Promise<ReportDraft | null> => {
     if (sweep === undefined) return null
     const claim = await inTurn(async () => {
       const book = await readReportBook(reportRoot)
@@ -301,7 +305,11 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       return claim.book.drafts.find((draft) => draft.id === claim.run.draftId) ?? null
     }
     const inputs = reportInputsOf(await currentWorkers(), await names.read())
-    const supplied = await sweep.run({ run: claim.run, inputs })
+    const supplied = await sweep.run({ tend, run: claim.run, inputs, sessions, onSession: async (sessionId) => inTurn(async () => {
+      const book = await readReportBook(reportRoot)
+      const attached = withSweepSession(book, claim.run.key, sessionId)
+      if (attached !== book) await saveReportBook(reportRoot, attached)
+    }) })
     return inTurn(async () => {
       const book = await readReportBook(reportRoot)
       const attached = withSweepSession(book, claim.run.key, supplied.sessionId)
@@ -313,8 +321,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     })
   }
   let reportTurn: Promise<unknown> = Promise.resolve()
-  const runReport = (signal: ReportRequest): Promise<ReportDraft | null> => {
-    const next = reportTurn.then(() => collectReport(signal), () => collectReport(signal))
+  const runReport = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], signal: ReportRequest): Promise<ReportDraft | null> => {
+    const next = reportTurn.then(() => collectReport(tend, sessions, signal), () => collectReport(tend, sessions, signal))
     reportTurn = quietly(next)
     return next
   }
@@ -344,7 +352,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   }
   /** A persisted write may be replayed after an uncertain crash. The provider
    * uses the block identity and operation token to make that replay harmless. */
-  const drainCalendar = async (): Promise<void> => {
+  const drainCalendar = async (tend: Tend<DayDraw>): Promise<void> => {
     if (!calendarEnabled) return
     while (true) {
       const state = await store.load()
@@ -355,7 +363,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         await finishCalendarStep(state)
         continue
       }
-      try { await calendar[write.kind](write.block, write) }
+      try { await calendarFor(tend)[write.kind](write.block, write, tend) }
       catch (error) {
         await recordCalendarFailure(state, write, error)
         return
@@ -368,11 +376,12 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       })
     }
   }
-  const saveWithCalendar = async (state: State, calls: readonly Outbound[], at: Instant): Promise<void> => {
+  const saveWithCalendar = async (tend: Tend<DayDraw>, state: State, calls: readonly Outbound[], at: Instant): Promise<void> => {
     const hasUnsentCalendarWork = state.calendarOutbox.writes.length > 0
-    const next = calendarEnabled || hasUnsentCalendarWork ? { ...state, calendarOutbox: enqueueCalendarWrites(state.calendarOutbox, calls, at) } : state
+    const hasCalendarHistory = state.calendarOutbox.next > 1
+    const next = calendarEnabled || hasUnsentCalendarWork || hasCalendarHistory ? { ...state, calendarOutbox: enqueueCalendarWrites(state.calendarOutbox, calls, at) } : state
     await store.save(next)
-    await drainCalendar()
+    await drainCalendar(tend)
   }
   const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {
     await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories, evening, "", workers ?? await currentWorkers()))
@@ -395,11 +404,11 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     const state = await store.load()
     noPendingCalendarStep(state)
     const wrapped = wrapUp(state, clock, await names.read(), at)
-    await saveWithCalendar(wrapped.state, wrapped.dropped.map((block) => ({ kind: "blockDropped", block })), at)
+    await saveWithCalendar(tend, wrapped.state, wrapped.dropped.map((block) => ({ kind: "blockDropped", block })), at)
     await quietly(report.evening(clock.dayOf(at)))
     await drawn(tend)
   }
-  const wrapUpIfDue = async (tend: Tend<DayDraw>): Promise<void> => {
+  const wrapUpIfDue = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
     const wrapped = await inTurn(async () => {
       const at = now()
       const state = await store.load()
@@ -408,8 +417,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       return true
     })
     if (wrapped && sweep !== undefined) {
-      await quietly(runReport({ kind: "wrap-up" }))
-      await drawn(tend)
+      startManagedReport(tend, sessions, { kind: "wrap-up" })
     }
   }
   const withMeetingStep = (state: State, step: ReturnType<typeof stepCalendar>, at: Instant): State => {
@@ -447,28 +455,82 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       () => undefined,
     )
   }
-  /** A reconnect only ticks: it never manufactures a consent timer from an elapsed deadline. */
-  const observeMeetings = async (tend: Tend<DayDraw>): Promise<void> => {
-    const snapshot = calendar.meetings === undefined ? undefined : await quietly(calendar.meetings())
+  let armedMeetingStart = ""
+  const advanceMeetingAtStart = async (tend: Tend<DayDraw>, key: string, start: Instant): Promise<void> => {
     const prompt = await inTurn(async () => {
       const at = now()
       const state = await store.load()
-      const current = snapshot === undefined ? state.calendar : receiveCalendarSnapshot(state.calendar, snapshot.occurrences, snapshot.syncedAt)
+      const stillEligible = eligibleMeetings(state.calendar.occurrences, state.calendar.selectedCalendarIds, state.calendar.prompt.refused)
+        .some((meeting) => occurrenceKeyOf(meeting) === key && meeting.start === start && at >= start)
+      if (!stillEligible) return undefined
+      const step = stepCalendar(state.calendar, { now: at, afkOn: isAfkOn(state.afk) })
+      await saveMeetingChange(state, step, at)
+      return step.prompt
+    })
+    if (prompt === undefined) return
+    armMeeting(tend, prompt)
+    await armNextMeetingStart(tend)
+    await drawn(tend)
+  }
+  const armNextMeetingStart = async (tend: Tend<DayDraw>): Promise<void> => {
+    const state = await store.load()
+    const at = now()
+    const next = eligibleMeetings(state.calendar.occurrences, state.calendar.selectedCalendarIds, state.calendar.prompt.refused)
+      .filter((meeting) => meeting.start > at && !state.calendar.prompt.consumed.includes(occurrenceKeyOf(meeting)))
+      .sort((left, right) => left.start - right.start)[0]
+    if (next === undefined) { armedMeetingStart = ""; return }
+    const key = `${occurrenceKeyOf(next)}:${next.start}`
+    if (key === armedMeetingStart) return
+    armedMeetingStart = key
+    void tend.manage(() => sleep(next.start - at)).then(
+      () => {
+        if (armedMeetingStart !== key) return
+        armedMeetingStart = ""
+        return quietly(advanceMeetingAtStart(tend, occurrenceKeyOf(next), next.start))
+      },
+      () => undefined,
+    )
+  }
+  /** A reconnect only ticks: it never manufactures a consent timer from an elapsed deadline. */
+  let lastCalendarPull = Number.NEGATIVE_INFINITY
+  let calendarPull: Promise<unknown> | undefined
+  const observeMeetings = async (tend: Tend<DayDraw>, force = false): Promise<void> => {
+    const before = await store.load()
+    const { start, end } = clock.boundsOf(clock.dayOf(now()))
+    const cal = calendarFor(tend)
+    const calendarIds = before.calendar.selectedCalendarIds
+    let snapshot: Awaited<ReturnType<NonNullable<DayCalendar["meetings"]>>> | undefined
+    if (cal.meetings === undefined || calendarIds.length === 0) snapshot = undefined
+    else if (!force && now() - lastCalendarPull < 120_000) snapshot = undefined
+    else {
+      if (calendarPull === undefined) {
+        lastCalendarPull = now()
+        calendarPull = cal.meetings({ calendarIds, priorOccurrences: before.calendar.occurrences, window: { from: start, to: end } }, tend)
+      }
+      snapshot = await quietly(calendarPull) as typeof snapshot
+      calendarPull = undefined
+    }
+    const prompt = await inTurn(async () => {
+      const at = now()
+      const state = await store.load()
+      const selected = state.calendar
+      const current = snapshot === undefined ? selected : receiveCalendarSnapshot(selected, snapshot.occurrences, snapshot.syncedAt)
       const step = stepCalendar(current, { now: at, afkOn: isAfkOn(state.afk) })
       await saveMeetingChange(state, step, at)
-      if (snapshot?.checkpoint !== undefined && current !== state.calendar) await calendar.acknowledge?.(snapshot.checkpoint)
+      if (snapshot?.checkpoint !== undefined && current !== state.calendar) await cal.acknowledge?.(snapshot.checkpoint)
       return step.prompt
     })
     armMeeting(tend, prompt)
+    await armNextMeetingStart(tend)
   }
   let armedFor: Instant = 0
   /** Today's Wrap up time as an instant, waited on as managed work so the activation's end lets it go; armed once, and none once the time has passed. */
-  const armWrapUp = (tend: Tend<DayDraw>): void => {
+  const armWrapUp = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): void => {
     const at = now()
     const due = clock.timerAt(clock.dayOf(at), settings.wrapUp)
     if (due <= at || due === armedFor) return
     armedFor = due
-    void tend.manage(() => sleep(due - at)).then(() => quietly(wrapUpIfDue(tend)), () => undefined)
+    void tend.manage(() => sleep(due - at)).then(() => quietly(wrapUpIfDue(tend, sessions)), () => undefined)
   }
   /** What Day asked the publisher, as this pass's props carry it. */
   const askedOf = (pass: RequestPass): ContextRequest[] => pass.ctx.asked.filter((request) => request.to === backlogId && ASKS.includes(request.kind))
@@ -491,6 +553,29 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     )
     for (const request of answered) if (!kept(request)) await pass.tend.requests.forget({ id: request.id })
     return resolved.open
+  })
+  /** The apply journal owns the exact saved revision. An answer is durable in
+   * Day before its daemon request is forgotten; a missing request is reopened
+   * with the same id and bytes after restart. */
+  const hearReportApplies = (pass: RequestPass): Promise<void> => inTurn(async () => {
+    let journal = await readReportApplyBook(reportRoot)
+    for (const apply of pendingReportApplies(journal)) {
+      const asked = pass.ctx.asked.find((request) => request.id === apply.applyId)
+      if (asked?.outcome.state === "settled") {
+        const result = decodeApplyReportResult(asked.outcome.result, apply.input)
+        journal = finishReportApply(journal, apply.applyId, result === null
+          ? { refusal: "Backlog returned an invalid result. Check the tickets before applying another revision." }
+          : { outcomes: result.outcomes })
+        await saveReportApplyBook(reportRoot, journal)
+        await pass.tend.requests.forget({ id: apply.applyId })
+      } else if (asked?.outcome.state === "refused") {
+        journal = finishReportApply(journal, apply.applyId, { refusal: asked.outcome.refusal })
+        await saveReportApplyBook(reportRoot, journal)
+        await pass.tend.requests.forget({ id: apply.applyId })
+      } else if (asked === undefined) {
+        await pass.tend.requests.open({ to: backlogId, id: apply.applyId, kind: APPLY_REPORT, input: apply.input })
+      }
+    }
   })
   const ask = async (pass: RequestPass, open: readonly Opening[]): Promise<void> => {
     for (const request of open) {
@@ -527,7 +612,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers is asked again on the tick. */
   const askWorkers = async (tend: Tend<DayDraw>, ctx: ActionProps, ask: StartAsk, cut: readonly Block[] = []): Promise<Record<string, never>> => {
     if (cut.length > 0) noPendingCalendarStep(await store.load())
-    await saveWithCalendar(ask.state, cut.map((block) => ({ kind: "blockCut", block })), now())
+    await saveWithCalendar(tend, ask.state, cut.map((block) => ({ kind: "blockCut", block })), now())
     for (const request of ask.requests) await delegated.open({ tend, ctx }, request.id, request.delegation)
     await drawn(tend)
     return {}
@@ -544,12 +629,12 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       ...done.dropped.map((block) => ({ kind: "blockDropped" as const, block })),
       ...(done.moved ?? []).map((block) => ({ kind: "blockMoved" as const, block })),
     ]
-    await saveWithCalendar(done.state, calls, at)
+    await saveWithCalendar(tend, done.state, calls, at)
     await drawn(tend)
     return {}
   })
   const step = (tend: Tend<DayDraw>, direction: Direction): Promise<Record<string, never>> => inTurn(async () => {
-    await drainCalendar()
+    await drainCalendar(tend)
     const state = await store.load()
     const walked = stepOf(state.undo, direction)
     if (walked === NO_STEP) return {}
@@ -561,49 +646,53 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       if (!calendarEnabled || calls.length === 0) await store.save(steppedState(state, walked, at))
       else {
         await store.save({ ...state, calendarOutbox: beginCalendarStep(state.calendarOutbox, calls, direction, state.undo.position, at) })
-        await drainCalendar()
+        await drainCalendar(tend)
       }
     }
     await drawn(tend)
     return {}
   })
   let openingReport = true
-  const scheduledReports = async (): Promise<void> => {
+  const scheduledReports = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
     if (sweep === undefined) return
     await recoverReportLogs()
     const claimed = (await readReportBook(reportRoot)).runs.filter((run) => run.status === "claimed")
-    for (const run of claimed) await quietly(runReport({ kind: "resume", key: run.key }))
-    await quietly(runReport({ kind: "morning", opening: openingReport }))
+    for (const run of claimed) startManagedReport(tend, sessions, { kind: "resume", key: run.key })
+    startManagedReport(tend, sessions, { kind: "morning", opening: openingReport })
     openingReport = false
     const state = await store.load()
     const meetings = eligibleMeetings(state.calendar.occurrences, state.calendar.selectedCalendarIds, [])
     for (const meeting of meetings.filter((entry) => isStandupTitle(entry.title))) {
-      await quietly(runReport({ kind: "standup", occurrence: { id: occurrenceKeyOf(meeting), title: meeting.title, start: meeting.start } }))
+      startManagedReport(tend, sessions, { kind: "standup", occurrence: { id: occurrenceKeyOf(meeting), title: meeting.title, start: meeting.start } })
     }
+  }
+  const startManagedReport = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], signal: ReportRequest): void => {
+    void tend.manage(() => ({ result: runReport(tend, sessions, signal), teardown: () => {} })).catch(() => {})
   }
   return defineStation<DayDraw>({
     id: dayId,
     title: "Day",
     icon: "clock",
     settings: DAY_SETTINGS,
-    machine: profile.execution.machine(false),
+    machine: profile.execution.machine(sweep !== undefined),
     loop: {
       every: "30s",
       run: async (tend, ctx) => {
         await migrateGoals()
-        await inTurn(drainCalendar)
+        await inTurn(() => drainCalendar(tend))
         /* What Day asked on the old on-disk queue is re-opened through the
            verb, answered ones included (SDK-08 carry-over); the rest of the
            pass reads it among what Day asked. */
         const pass: RequestPass = { tend, ctx: await carryOld(tend, ctx) }
         const open = await heard(pass)
+        await quietly(hearReportApplies(pass))
         await quietly(hearStarts(pass))
         const workers = await observeWorkers()
         await observeMeetings(tend)
         await listClosures()
-        await scheduledReports()
-        await wrapUpIfDue(tend)
-        armWrapUp(tend)
+        await scheduledReports(tend, ctx.sessions)
+        await wrapUpIfDue(tend, ctx.sessions)
+        armWrapUp(tend, ctx.sessions)
         await drawn(tend, workers)
         /* Day reads no request: one addressed to it is refused, saying so. */
         await quietly(refuseUnread(pass, [], "Day"))
@@ -616,8 +705,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         input: {}, title: "Refresh day", access: "user",
         run: async (tend) => {
           await migrateGoals()
-          await inTurn(drainCalendar)
-          await observeMeetings(tend)
+          await inTurn(() => drainCalendar(tend))
+          await observeMeetings(tend, true)
           await drawn(tend, await observeWorkers())
           return {}
         },
@@ -625,9 +714,9 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       runReport: {
         description: "Run a fresh Worker sweep on Brian's press; the stable id keeps a retried press on the same report.",
         input: reportRunInput, title: "Run a report", access: "user",
-        run: async (tend, input: InferActionInput<typeof reportRunInput>) => {
+        run: async (tend, input: InferActionInput<typeof reportRunInput>, ctx) => {
           if (sweep === undefined) throw new Error("Day has no report sweep configured.")
-          const draft = await runReport({ kind: "on-demand", requestId: input.id })
+          const draft = await runReport(tend, ctx.sessions, { kind: "on-demand", requestId: input.id })
           if (draft === null) throw new Error("The report did not produce a draft.")
           await drawn(tend)
           return { id: draft.id }
@@ -639,7 +728,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: async (_tend, input: InferActionInput<typeof reportDraftInput>) => {
           const draft = (await readReportBook(reportRoot)).drafts.find((entry) => entry.id === input.id)
           if (draft === undefined) throw new Error(`No report draft ${input.id}.`)
-          return { draft }
+          const apply = (await readReportApplyBook(reportRoot)).applies.find((entry) => entry.reportId === draft.id && entry.revision === draft.revision)
+          return { draft, ...(apply === undefined ? {} : { apply }) }
         },
       },
       editReportDraft: {
@@ -647,11 +737,31 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         input: reportEditInput, title: "Edit a report", access: "user",
         run: (tend, input: InferActionInput<typeof reportEditInput>) => inTurn(async () => {
           const book = await readReportBook(reportRoot)
+          const applies = await readReportApplyBook(reportRoot)
+          if (applies.applies.some((entry) => entry.reportId === input.id && entry.revision === input.expectedRevision && entry.state === "pending")) throw new Error("Backlog is applying this report revision. Wait for its result before editing.")
           const inputs = reportInputsOf(await currentWorkers(), await names.read())
           const edited = editedReportDraft(book, input.id, input.expectedRevision, now(), { recap: input.recap, changes: proposedChangesOf(input.changes), inputs })
           await saveReportBook(reportRoot, edited)
           await drawn(tend)
           return { draft: edited.drafts.find((draft) => draft.id === input.id)! }
+        }),
+      },
+      applyReport: {
+        description: "Apply the saved report revision to Backlog once, with each outcome retained on Day.",
+        input: reportApplyInput, title: "Apply report", access: "user",
+        run: (tend, input: InferActionInput<typeof reportApplyInput>) => inTurn(async () => {
+          const draft = (await readReportBook(reportRoot)).drafts.find((entry) => entry.id === input.id)
+          if (draft === undefined) throw new Error(`No report draft ${input.id}.`)
+          if (draft.revision !== input.expectedRevision) throw new Error("This report changed since you opened it. Reload the latest saved report before applying.")
+          if (draft.changes.length === 0) throw new Error("This report has no proposed ticket changes to apply.")
+          const journal = await readReportApplyBook(reportRoot)
+          const queued = queueReportApply(journal, draft)
+          if (queued.book !== journal) await saveReportApplyBook(reportRoot, queued.book)
+          if (queued.apply.state === "pending") {
+            try { await tend.requests.open({ to: backlogId, id: queued.apply.applyId, kind: APPLY_REPORT, input: queued.apply.input }) }
+            catch { /* The saved request is retried by Day's next tick with this same id. */ }
+          }
+          return { apply: queued.apply }
         }),
       },
       read: {
@@ -710,12 +820,24 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       selectCalendars: {
         description: "Choose which calendars Day watches for meeting starts; an empty list turns meeting prompts off.",
         input: selectCalendarsInput, title: "Choose Day calendars", access: "user",
-        run: (tend, input: InferActionInput<typeof selectCalendarsInput>) => inTurn(async () => {
-          const state = await store.load()
-          await store.save({ ...state, calendar: selectCalendars(state.calendar, input.calendarIds) })
+        run: async (tend, input: InferActionInput<typeof selectCalendarsInput>) => {
+          await inTurn(async () => {
+            const state = await store.load()
+            await store.save({ ...state, calendar: selectCalendars(state.calendar, input.calendarIds) })
+          })
+          await observeMeetings(tend, true)
           await drawn(tend)
           return {}
-        }),
+        },
+      },
+      listCalendars: {
+        description: "List Google Calendars available to Day's configured gog account.",
+        input: listCalendarsInput, title: "List Day calendars", access: "user",
+        run: async (tend) => {
+          if (settings.googleAccount.trim() === "") throw new Error("Day needs a Google account setting before it can list calendars.")
+          const calendars = await listDayGogCalendars(tend, settings.googleAccount)
+          return { calendars }
+        },
       },
       skipMeeting: {
         description: "Skip one upcoming meeting's AFK prompt.",
@@ -854,7 +976,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           noPendingCalendarStep(state)
           const block: Block = { id: newId(), name, start: input.start, end: input.end, reason: "", repository: "", ...(input.purpose === undefined ? {} : { purpose: input.purpose }) }
           const at = now()
-          await saveWithCalendar(cutBlock(state, block, clock, at), [{ kind: "blockCut", block }], at)
+          await saveWithCalendar(tend, cutBlock(state, block, clock, at), [{ kind: "blockCut", block }], at)
           await drawn(tend)
           return { id: block.id }
         }),
@@ -869,10 +991,10 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           noPendingCalendarStep(state)
           const arranged = arrangeBlock(state, input.id, { start: input.start, end: input.end }, rail, clock, at)
           if (arranged.moved.length === 0) {
-            await drainCalendar()
+            await drainCalendar(tend)
             return {}
           }
-          await saveWithCalendar(arranged.state, arranged.moved.map((block) => ({ kind: "blockMoved", block })), at)
+          await saveWithCalendar(tend, arranged.state, arranged.moved.map((block) => ({ kind: "blockMoved", block })), at)
           await drawn(tend)
           return {}
         }),
@@ -950,10 +1072,10 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       wrapUp: {
         description: "Wrap up the day: what is left over — not done, not running — moves to Later, what finished is filed to the log, the evening report is triggered. Once per planning day.",
         input: {}, title: "Wrap up", access: "user",
-        run: async (tend) => {
+        run: async (tend, _input, ctx) => {
           await inTurn(() => wrappingUp(tend, now()))
           if (sweep !== undefined) {
-            await quietly(runReport({ kind: "wrap-up" }))
+            await quietly(runReport(tend, ctx.sessions, { kind: "wrap-up" }))
             await drawn(tend)
           }
           return {}

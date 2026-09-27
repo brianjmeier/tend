@@ -715,6 +715,19 @@ describe("the request procedures", () => {
   })
 })
 
+test("grant verbs are catalogue paths for trusted station code, never direct user or agent tools", async () => {
+  const { writer, procedures } = await openWorld()
+  try {
+    const user = await procedures.tools!({}) as { tools: Array<{ name: string }> }
+    const agent = await procedures.tools!({}, { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "0123456789abcdef0123456789abcdef" } }) as { tools: Array<{ name: string }> }
+    expect(user.tools.some((tool) => tool.name.startsWith("grants."))).toBe(false)
+    expect(agent.tools.some((tool) => tool.name.startsWith("grants."))).toBe(false)
+    const input = { sessionId: "s-1", for: "user", resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
+    await expect(procedures["grants.mint"]!(input)).rejects.toThrow("only by trusted context code")
+    await expect(procedures["grants.revoke"]!({ id: "grant-one" })).rejects.toThrow("only by trusted context code")
+  } finally { await writer.close() }
+})
+
 describe("the hosting procedures", () => {
   test("host.reload carries one strict contextId and expected fingerprint to the host", async () => {
     const { writer, procedures, reloads } = await openWorld()
