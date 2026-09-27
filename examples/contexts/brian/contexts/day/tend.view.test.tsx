@@ -200,6 +200,19 @@ test("a double's Log line opens its Worker beside Day", () => {
   expect(opened).toEqual(["worker-one"])
 })
 
+test("Log attributes the checker reason separately from the double's reading", () => {
+  const line = { key: "grant:answer-one", timeLabel: "12:04", what: "Review decoder · answered · checker waits",
+    settlement: "answered" as const, reading: "Worker asked about the decoder.", checkerReason: "The Goal did not decide this.",
+    menu: [{ label: "Open the Worker", action: "openWorker", opens: { kind: "worker" as const, id: "worker-one" } }] }
+  const log = { ...draw.log, count: 1, lines: [line], filters: [{ value: "all" as const, label: "all 1", empty: "" }, { value: "answered" as const, label: "answered 1", empty: "" }] }
+  const { view } = mount({ ...draw, log })
+  fireEvent.click(view.getByRole("button", { name: "Log 1" }))
+  fireEvent.click(view.getByRole("button", { name: "Show details" }))
+  const detail = q(view, '[data-log-reading="grant:answer-one"]')
+  expect(detail.textContent).toContain("Double's readingWorker asked about the decoder.")
+  expect(detail.textContent).toContain("Checker's reasonThe Goal did not decide this.")
+})
+
 describe("meetings on the same Day clock", () => {
   const meeting = {
     key: '["meeting-one",1790002800000]', title: "Product sync", calendarId: "work",

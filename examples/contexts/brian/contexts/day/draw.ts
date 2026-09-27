@@ -514,7 +514,8 @@ const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: Plann
     const call = fromDouble.get(line)
     return { key: call === undefined ? `${line.at}:${index}` : `grant:${call.id}`, timeLabel: clock.timeOf(line.at), what: line.what,
       settlement: call?.settlement ?? "", menu: call === undefined ? [openRefersOf(line, state, page, clock)] : [{ label: "Open the Worker", action: "openWorker", opens: { kind: "worker", id: call.workerId } }],
-      ...(call?.reading === undefined ? {} : { reading: call.reading }) }
+      ...(call?.reading === undefined ? {} : { reading: call.reading }),
+      ...(call?.checkerReason === undefined ? {} : { checkerReason: call.checkerReason }) }
   })
   const countOf = (filter: LogFilter): number => (filter === "all" ? lines.length : lines.filter((line) => line.settlement === filter).length)
   return {

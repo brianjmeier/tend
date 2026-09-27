@@ -2,6 +2,8 @@ import { createHash } from "node:crypto"
 
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
+import type { DoubleCheckVerdict } from "./checker"
+import { decodeDoubleCheckVerdict } from "./checker"
 
 export type DoubleSignal = {
   readonly id: string
@@ -42,9 +44,26 @@ export type DoubleClaimBook = {
   /** Saved only after the daemon confirms that worker's epoch is revoked. */
   readonly closedEpochs: readonly { workerId: string; epoch: string }[]
   readonly reviewed: readonly string[]
+  readonly checks: readonly ({ readonly claimId: string; readonly sessionId?: string } & Partial<DoubleCheckVerdict>)[]
 }
 
-export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [] }
+export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [] }
+
+export const attachDoubleCheckSession = (book: DoubleClaimBook, claimId: string, sessionId: string): DoubleClaimBook => {
+  if (!book.decisions.some((decision) => decision.claimId === claimId) || sessionId.length === 0) throw new Error("The double check has no decision or session.")
+  const prior = book.checks.find((check) => check.claimId === claimId)
+  if (prior?.sessionId === sessionId) return book
+  if (prior?.sessionId !== undefined) throw new Error("This double decision already has a checker session.")
+  return { ...book, checks: [...book.checks.filter((check) => check.claimId !== claimId), { ...prior, claimId, sessionId }] }
+}
+
+export const settleDoubleCheck = (book: DoubleClaimBook, claimId: string, verdict: DoubleCheckVerdict): DoubleClaimBook => {
+  if (!book.decisions.some((decision) => decision.claimId === claimId)) throw new Error("The double check has no decision.")
+  const bounded = decodeDoubleCheckVerdict(verdict)
+  const prior = book.checks.find((check) => check.claimId === claimId)
+  if (prior?.verdict !== undefined) return book
+  return { ...book, checks: [...book.checks.filter((check) => check.claimId !== claimId), { ...prior, claimId, ...bounded }] }
+}
 
 const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
   facts.flatMap((fact) => [fact, ...flattened(fact.children)])
@@ -216,14 +235,27 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
   const rawDecisions = value.decisions ?? []
   const rawClosed = value.closedEpochs ?? []
   const rawReviewed = value.reviewed ?? []
+  const rawChecks = value.checks ?? []
   if (!Array.isArray(rawDecisions) || !Array.isArray(rawClosed) || !Array.isArray(rawReviewed) ||
+      !Array.isArray(rawChecks) ||
       !rawReviewed.every((id: unknown) => isText(id, 128))) throw malformedBook()
   const decisions = rawDecisions.map((entry) => decodeDecision(entry, claims))
   const closedEpochs = rawClosed.map((entry) => decodeClosedEpoch(entry, claims))
+  const checks = rawChecks.map((entry: unknown) => {
+    if (!isRecord(entry) || !isText(entry.claimId, 128) ||
+        !(entry.sessionId === undefined || isText(entry.sessionId, 200) && entry.sessionId.length > 0) ||
+        !(entry.verdict === undefined || entry.verdict === "stands" || entry.verdict === "waits") ||
+        !(entry.reason === undefined || isText(entry.reason, 500) && entry.reason.trim().length > 0) ||
+        (entry.verdict === undefined) !== (entry.reason === undefined) ||
+        !decisions.some((decision) => decision.claimId === entry.claimId)) throw malformedBook()
+    return { claimId: entry.claimId, ...(entry.sessionId === undefined ? {} : { sessionId: entry.sessionId }),
+      ...(entry.verdict === undefined ? {} : { verdict: entry.verdict as DoubleCheckVerdict["verdict"], reason: entry.reason as string }) }
+  })
   if (new Set(claims.map((claim) => claim.id)).size !== claims.length ||
       new Set(decisions.map((entry) => entry.claimId)).size !== decisions.length ||
       new Set(closedEpochs.map((entry) => JSON.stringify([entry.workerId, entry.epoch]))).size !== closedEpochs.length ||
+      new Set(checks.map((entry) => entry.claimId)).size !== checks.length ||
       new Set(rawReviewed).size !== rawReviewed.length ||
       rawReviewed.some((id: string) => !decisions.some((decision) => decision.claimId === id && decision.outcome === "answered"))) throw malformedBook()
-  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[] }
+  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[], checks }
 }

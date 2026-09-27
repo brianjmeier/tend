@@ -878,6 +878,7 @@ const LOG_LINE = "grid h-[26px] touch:min-h-11 items-center gap-[10px] rounded-p
  * with several actions can keep a menu. */
 function LogLine({ line, isSelected, more, select, open }: { readonly line: DrawnLogLine; readonly isSelected: boolean; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void }) {
 	const [readingOpen, setReadingOpen] = useState(false);
+	const hasDetail = line.reading !== undefined || line.checkerReason !== undefined;
 	const only = line.menu.length === 1 ? line.menu[0] : undefined;
 	const canOpen = only?.reason === undefined && (only?.opens !== undefined || only?.href !== undefined);
 	const activate = () => canOpen ? open(line) : undefined;
@@ -887,11 +888,14 @@ function LogLine({ line, isSelected, more, select, open }: { readonly line: Draw
 				<span data-time="" className="font-mono text-fact text-muted">{line.timeLabel}</span>
 				<span data-what="" className="min-w-0 truncate text-muted" title={line.what}>{line.what}</span>
 				<div className="flex items-center gap-1">
-					{line.reading === undefined ? null : <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}><Press kind="quiet" size="sm" onClick={() => setReadingOpen(!readingOpen)}>{readingOpen ? "Hide reading" : "Show reading"}</Press></span>}
+					{!hasDetail ? null : <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}><Press kind="quiet" size="sm" onClick={() => setReadingOpen(!readingOpen)}>{line.checkerReason === undefined ? readingOpen ? "Hide reading" : "Show reading" : readingOpen ? "Hide details" : "Show details"}</Press></span>}
 					{line.menu.length > 1 ? <IconButton name="dots" label="More" size={13} box={24} tone="faint" onClick={more(line.key, line.menu)} /> : null}
 				</div>
 			</div>
-			{readingOpen && line.reading !== undefined ? <div data-log-reading={line.key} className="ml-[66px] rounded-press bg-paper-deep px-3 py-2 text-note text-muted phone:ml-0"><span className="font-semibold text-ink">Double's reading</span><p className="whitespace-pre-wrap">{line.reading}</p></div> : null}
+			{readingOpen && hasDetail ? <div data-log-reading={line.key} className="ml-[66px] rounded-press bg-paper-deep px-3 py-2 text-note text-muted phone:ml-0">
+				{line.reading === undefined ? null : <><span className="font-semibold text-ink">Double's reading</span><p className="whitespace-pre-wrap">{line.reading}</p></>}
+				{line.checkerReason === undefined ? null : <><span className="font-semibold text-ink">Checker's reason</span><p className="whitespace-pre-wrap">{line.checkerReason}</p></>}
+			</div> : null}
 		</>
 	);
 }

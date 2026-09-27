@@ -111,7 +111,7 @@ export type DrawnCatchUp = {
 export const EMPTY_CATCH_UP: DrawnCatchUp = { waiting: [], answered: [], nothingNeeded: 0 }
 
 /** A line of Log: `time · what`, in Day's zone; no lead press — nothing in Log is pending — and a ⋯ that opens what it refers to. */
-export type DrawnLogLine = { readonly key: string; readonly timeLabel: string; readonly what: string; readonly settlement: Settlement; readonly menu: readonly DrawnMenuItem[]; readonly reading?: string }
+export type DrawnLogLine = { readonly key: string; readonly timeLabel: string; readonly what: string; readonly settlement: Settlement; readonly menu: readonly DrawnMenuItem[]; readonly reading?: string; readonly checkerReason?: string }
 /** A press to another planning day of Log: the day it shows, the word in its tooltip; with `reason`, drawn disabled. */
 export type DrawnLogStep = { readonly day: string; readonly label: string; readonly reason?: string }
 /** Log, the record: today's count on the plate, one planning day's lines, the filters across the top with what each says when it holds none, and the presses to the days either side. */

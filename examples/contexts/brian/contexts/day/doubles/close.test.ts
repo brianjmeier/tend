@@ -7,7 +7,7 @@ import { DOUBLE_REF_KIND } from "./dispatch"
 
 const signal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Claim one" }
 const claim: DoubleSignal = { ...signal, id: doubleSignalId(signal) }
-const book: DoubleClaimBook = { claims: [claim], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [] }
+const book: DoubleClaimBook = { claims: [claim], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [] }
 
 test("Back waits for a delivered claim's handover, then closes its authority", async () => {
   let sent = true

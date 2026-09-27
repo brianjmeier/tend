@@ -22,12 +22,13 @@ import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { doubleBriefOf } from "./doubles/brief"
+import { runDoubleCheck } from "./doubles/checker-run"
 import { catchUpOf } from "./doubles/catch-up"
 import { closeDoubleEpochs } from "./doubles/close"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
 import { doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
 import { claimMailWasSent } from "./doubles/mailbox"
-import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, standDoubleAnswers } from "./doubles/store"
+import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
@@ -293,6 +294,25 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const currentWorkers = async (): Promise<DayWorkerFeed> => (await quietly(workerFeed())) ?? { status: "missing", at: null, workers: [] }
   const openDoubleWindow = async () => (await store.load()).afk.find((window) => window.to === undefined)
   const isDoubleEpochOpen = async (epoch: string): Promise<boolean> => (await openDoubleWindow())?.epoch === epoch
+  const runningDoubleChecks = new Set<string>()
+  const scheduleDoubleChecks = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
+    if (sweep === undefined) return
+    const book = await readDoubleClaimBook(doubleRoot)
+    for (const decision of book.decisions) {
+      if (book.checks.some((check) => check.claimId === decision.claimId && check.verdict !== undefined) || runningDoubleChecks.has(decision.claimId)) continue
+      runningDoubleChecks.add(decision.claimId)
+      const savedSessionId = book.checks.find((check) => check.claimId === decision.claimId)?.sessionId
+      void tend.manage(() => ({
+        result: (async () => {
+          const verdict = await runDoubleCheck({ tend, decision, sessionId: savedSessionId, sessions,
+            onSession: (sessionId) => saveDoubleCheckSession(doubleRoot, decision.claimId, sessionId).then(() => undefined) })
+          await saveDoubleCheckVerdict(doubleRoot, decision.claimId, verdict)
+          await drawn(tend)
+        })(),
+        teardown: () => {},
+      })).finally(() => runningDoubleChecks.delete(decision.claimId)).catch(() => {})
+    }
+  }
   const observeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
     if (sweep === undefined) return
     const claimed = await inTurn(async () => claimAndSave(doubleRoot, workers, await openDoubleWindow()))
@@ -776,6 +796,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         const workers = await observeWorkers()
         await observeMeetings(tend)
         await observeDoubles(tend, ctx.sessions, workers)
+        await scheduleDoubleChecks(tend, ctx.sessions)
         await listClosures()
         await scheduledReports(tend, ctx.sessions)
         await wrapUpIfDue(tend, ctx.sessions)
@@ -807,6 +828,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
             throw new Error("A double may record decisions only for its own Worker.")
           }
           await recordDoubleDecision(doubleRoot, input, doubleId, new Date(now()).toISOString())
+          await scheduleDoubleChecks(tend, ctx.sessions)
           await drawn(tend)
           return { claimId: input.claimId }
         },

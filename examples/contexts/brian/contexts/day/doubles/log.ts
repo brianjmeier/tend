@@ -4,7 +4,7 @@ import type { Settlement } from "../presentation"
 import type { DoubleClaimBook, DoubleDecision } from "./claims"
 import { decisionInputHash, verifiedAnswerCalls } from "./verification"
 
-export type DoubleLogEntry = { id: string; at: number; what: string; settlement: Settlement; workerId: string; reading?: string }
+export type DoubleLogEntry = { id: string; at: number; what: string; settlement: Settlement; workerId: string; reading?: string; checkerReason?: string }
 
 const decisionKey = (epoch: string, doubleId: string, workerId: string, hash: string): string =>
   JSON.stringify([epoch, doubleId, workerId, hash])
@@ -35,6 +35,7 @@ export const doubleLogEntries = (
     return claim === undefined ? [] : [[decisionKey(claim.epoch, decision.doubleId, decision.workerId, decisionInputHash(decision)), decision] as const]
   }))
   const verified = verifiedAnswerCalls(book, calls, workersId)
+  const checks = new Map(book.checks.map((check) => [check.claimId, check]))
   const answerByCall = new Map([...verified].flatMap(([claimId, call]) => {
     const decision = book.decisions.find((entry) => entry.claimId === claimId)
     return decision === undefined ? [] : [[call.id, decision] as const]
@@ -46,7 +47,13 @@ export const doubleLogEntries = (
     if (!Number.isFinite(at)) throw new Error("Day's grant journal has an invalid call time.")
     const base = { id: call.id, at, workerId: call.resource }
     const answered = answerByCall.get(call.id)
-    if (answered !== undefined) return { ...base, what: `${title} · ${questionOf(answered)} · answered · ${answered.reach}`, settlement: "answered" }
+    if (answered !== undefined) {
+      const check = checks.get(answered.claimId)
+      return { ...base, what: `${title} · ${questionOf(answered)} · answered · ${answered.reach}${check?.verdict === "waits" ? " · checker waits" : ""}`,
+        settlement: "answered",
+        ...(answered.reading === undefined ? {} : { reading: answered.reading }),
+        ...(check?.verdict === "waits" ? { checkerReason: check.reason } : {}) }
+    }
     const decision = call.operation === `actions.${dayId}.recordDoubleDecision`
       ? decisionByCall.get(decisionKey(call.epoch, call.sessionId, call.resource, call.inputHash))
       : undefined

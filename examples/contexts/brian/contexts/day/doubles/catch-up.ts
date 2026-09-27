@@ -16,14 +16,14 @@ const ageOf = (at: string, now: number): string => {
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, clock: PlanningClock, now: number, verified: boolean): DrawnCatchUpRow => ({
+const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, clock: PlanningClock, now: number, verified: boolean, checkReason?: string): DrawnCatchUpRow => ({
   id: claim.id, workerId: claim.sessionId, workerTitle: title,
   timeLabel: clock.timeOf(Date.parse(decision.recordedAt)),
   ageLabel: ageOf(decision.recordedAt, now),
   question: decision.question, answer: decision.answer,
   reason: decision.outcome === "answered" && !verified
     ? "The double reported an answer, but no completed answer call is in the daemon record. Check the Worker."
-    : decision.reason,
+    : checkReason === undefined ? decision.reason : `Checker waits: ${checkReason} · Double: ${decision.reason}`,
   undo: decision.undo, reach: decision.reach,
   ...(decision.reading === undefined ? {} : { reading: decision.reading }),
   state: decision.outcome === "answered" && !verified ? "unverified" : decision.outcome as DrawnCatchUpRow["state"],
@@ -51,7 +51,8 @@ export const catchUpOf = (
   for (const decision of decisions) {
     const claim = claims.get(decision.claimId)!
     if (decision.outcome === "nothing needed") { nothingNeeded += 1; continue }
-    const row = rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId))
+    const check = book.checks.find((entry) => entry.claimId === decision.claimId)
+    const row = rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId), check?.verdict === "waits" ? check.reason : undefined)
     if (row.state === "answered") answered.push(row)
     else waiting.push(row)
   }
