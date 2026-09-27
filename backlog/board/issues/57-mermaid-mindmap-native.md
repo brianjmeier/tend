@@ -82,6 +82,17 @@ No radial or two-sided layout, and no collapse. Nothing is converted halfway.
 
 None.
 
+## Progress, 2026-09-27
+
+Native mindmap action routing, public exports, read/revise behavior and agent
+guidance landed in `abe2fe9a5`; the stored BD-53 comparison and capture harness
+were corrected in `ba3b50877`. The action and converter focused tests pass,
+including the 0-through scorecard. The evidence uses the exact legacy
+`patchflow` shape from `BD-53/agent-image-board.json`, beside the new editable
+mindmap. [The evidence README](../evidence/BD-57/README.md) identifies the
+source and screenshots. The iPad-sized touch capture is a browser emulation;
+the physical iPad visual proof remains open, so this ticket is not closed.
+
 ## Defaults taken
 
 - **Layout.** A one-sided tree, left to right, through the layered layout. A two-sided layout (branches
