@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type ActionProps, type ContextRequest, type InferActionInput, type ManagedWork, type SessionSummary, type Tend } from "tend"
+import { defineStation, type ActionProps, type ContextRequest, type GrantCallSummary, type InferActionInput, type ManagedWork, type SessionSummary, type Tend } from "tend"
 
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import type { Asked, Opening } from "./asked"
@@ -22,8 +22,11 @@ import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { doubleBriefOf } from "./doubles/brief"
-import { DOUBLE_REF_KIND } from "./doubles/dispatch"
-import { dayDoubleRoot, recordDoubleDecision } from "./doubles/store"
+import { catchUpOf } from "./doubles/catch-up"
+import { closeDoubleEpochs } from "./doubles/close"
+import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
+import { claimMailWasSent } from "./doubles/mailbox"
+import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, standDoubleAnswers } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
@@ -36,7 +39,7 @@ import { lineOf, refersTo, refersToGoal, refersToNorth, refersToReport } from ".
 import { pickedName, textNameOf } from "./names"
 import { agreeNorth, SCOPE_KINDS } from "./north"
 import { agreedProposalState, dismissedState, proposedState, ticketAskedState, ticketsFiledState, type Seat } from "./proposal"
-import type { DayDrawLike } from "./presentation"
+import { EMPTY_CATCH_UP, type DayDrawLike, type DrawnCatchUp } from "./presentation"
 import type { State } from "./memory"
 import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
@@ -68,6 +71,12 @@ const doubleDecisionInput = {
   reason: { type: "string", description: "Why this choice or refusal followed from the Goal and evidence." },
   undo: { type: "string", description: "How Brian could undo the answer, if it was given." },
   reach: { type: "string", enum: ["local", "shared", "product", "architecture"] },
+  performedOperation: { type: "string", optional: true, description: "For an answer, the exact Workers action that carried it." },
+  performedInputJson: { type: "string", optional: true, description: "For an answer, the exact JSON input sent to that Workers action; Day checks its digest against the daemon journal." },
+} as const
+
+const standDoubleInput = {
+  claimId: { type: "string", optional: true, description: "One answered Catch up row; omit to stand all verified answers in the current window." },
 } as const
 
 const createGoalInput = {
@@ -280,6 +289,36 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     seat.sessionId === undefined ? [] : [{ slot: seat.slot, sessionId: seat.sessionId, ...(seat.requestId === undefined ? {} : { requestId: seat.requestId }) }])
   const workerFeed = seams.workerFeed ?? (() => readDayWorkerFeed(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), now()))
   const currentWorkers = async (): Promise<DayWorkerFeed> => (await quietly(workerFeed())) ?? { status: "missing", at: null, workers: [] }
+  const openDoubleWindow = async () => (await store.load()).afk.find((window) => window.to === undefined)
+  const isDoubleEpochOpen = async (epoch: string): Promise<boolean> => (await openDoubleWindow())?.epoch === epoch
+  const observeDoubles = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
+    if (sweep === undefined) return
+    const claimed = await inTurn(async () => claimAndSave(doubleRoot, workers, await openDoubleWindow()))
+    await closeDoubleEpochs({
+      sessions,
+      isOpen: isDoubleEpochOpen,
+      wasSent: (doubleId, claim) => claimMailWasSent(tend.sessions, dayId, doubleId, claim),
+      revoke: (doubleId, epoch) => inTurn(() => tend.grants.revoke({ sessionId: doubleId, epoch })),
+      markClosed: (workerId, epoch) => closeDoubleEpoch(doubleRoot, workerId, epoch).then(() => undefined),
+    }, claimed.book)
+    const window = await openDoubleWindow()
+    if (window === undefined) return
+    await dispatchDoubleClaims({
+      dayId,
+      workersId: profile.state.contextId("workers"),
+      sessions,
+      spawn: (workerId) => tend.sessions.spawn({ displayName: `Double · ${workerId}`, refs: [{ kind: DOUBLE_REF_KIND, id: workerId }], conversation: {} }),
+      mint: (input) => inTurn(async () => (await isDoubleEpochOpen(input.epoch))
+        ? tend.grants.mint({ sessionId: input.sessionId, for: "user", resources: [input.workerId], operations: input.operations, epoch: input.epoch })
+        : null),
+      sendWhileOpen: (epoch, input) => inTurn(async () => {
+        if (!(await isDoubleEpochOpen(epoch))) return false
+        await tend.sessions.send(input)
+        return true
+      }),
+      isOpen: isDoubleEpochOpen,
+    }, await readDoubleClaimBook(doubleRoot), window.epoch)
+  }
   const repositories: DayRepositories = { catalog, fallback: settings.repository === "" ? "" : managedRepositoryOf(settings.repository, "Day's repository setting", catalog) }
   const goalApproval = (input: InferActionInput<typeof approveGoalInput>, state: State): GoalApproval => {
     if (input.targetKind === "existing") {
@@ -403,8 +442,29 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     await store.save(next)
     await drainCalendar(tend)
   }
+  const grantCallsForDay = async (tend: Tend<DayDraw>): Promise<GrantCallSummary[]> => {
+    const calls: GrantCallSummary[] = []
+    let after: string | undefined
+    for (let pageNumber = 0; pageNumber < 21; pageNumber += 1) {
+      const page = await tend.grants.calls(after === undefined ? { limit: 100 } : { after, limit: 100 })
+      calls.push(...page.calls)
+      if (page.next === null) return calls
+      if (page.next === after) throw new Error("Day's grant-call read did not advance.")
+      after = page.next
+    }
+    throw new Error("Day's grant-call read exceeded its bounded journal.")
+  }
+  const catchUpFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed): Promise<DrawnCatchUp> => {
+    const window = state.afk.at(-1)
+    if (window === undefined) return EMPTY_CATCH_UP
+    const book = await readDoubleClaimBook(doubleRoot)
+    if (!book.decisions.some((decision) => book.claims.some((claim) => claim.id === decision.claimId && claim.epoch === window.epoch))) return EMPTY_CATCH_UP
+    return catchUpOf(book, await grantCallsForDay(tend), workers, clock, now(), window.epoch, profile.state.contextId("workers"))
+  }
   const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {
-    await tend.draw(dayDrawOf(await store.load(), clock, settings.hours, now(), await names.read(), repositories, evening, "", workers ?? await currentWorkers()))
+    const state = await store.load()
+    const feed = workers ?? await currentWorkers()
+    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, await catchUpFor(tend, state, feed)))
   }
   /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
@@ -709,6 +769,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         await quietly(hearStarts(pass))
         const workers = await observeWorkers()
         await observeMeetings(tend)
+        await observeDoubles(tend, ctx.sessions, workers)
         await listClosures()
         await scheduledReports(tend, ctx.sessions)
         await wrapUpIfDue(tend, ctx.sessions)
@@ -732,7 +793,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       recordDoubleDecision: {
         description: "Save the double's attributable decision for one claimed Worker signal. Day reconciles it with the daemon's grant-call journal before presenting an answer as fact.",
         input: doubleDecisionInput, title: "Record a double's decision", access: "user", delegable: true, grantResource: "workerId",
-        run: async (_tend, input: InferActionInput<typeof doubleDecisionInput>, ctx) => {
+        run: async (tend, input: InferActionInput<typeof doubleDecisionInput>, ctx) => {
           if (ctx.caller.kind !== "agent") throw new Error("A double may record decisions only for its own Worker.")
           const doubleId = ctx.caller.sessionId
           if (!ctx.sessions.some((session) => session.id === doubleId &&
@@ -740,7 +801,22 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
             throw new Error("A double may record decisions only for its own Worker.")
           }
           await recordDoubleDecision(doubleRoot, input, doubleId, new Date(now()).toISOString())
+          await drawn(tend)
           return { claimId: input.claimId }
+        },
+      },
+      standDoubleAnswer: {
+        description: "Mark one or all daemon-observed double answers reviewed. The answer is not sent again.",
+        input: standDoubleInput, title: "Stand double answers", access: "user",
+        run: async (tend, input: InferActionInput<typeof standDoubleInput>) => {
+          if (input.claimId !== undefined && (await readDoubleClaimBook(doubleRoot)).reviewed.includes(input.claimId)) return { reviewed: 0 }
+          const state = await store.load()
+          const visible = await catchUpFor(tend, state, await currentWorkers())
+          const ids = input.claimId === undefined ? visible.answered.map((row) => row.id) : [input.claimId]
+          if (ids.some((id) => !visible.answered.some((row) => row.id === id))) throw new Error("That answer is not verified in Catch up.")
+          if (ids.length > 0) await standDoubleAnswers(doubleRoot, ids)
+          await drawn(tend)
+          return { reviewed: ids.length }
         },
       },
       refresh: {
@@ -1130,7 +1206,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: (tend) => acting(tend, (state, at) => withinDay(skipTonight(state, clock, at))),
       },
       afk: {
-        description: "Flip the AFK rail on: a window opens from now, optionally named, and the log says AFK on. Only Back ends it. Routes nothing and tells no worker.",
+        description: "Flip the AFK rail on: a window opens from now, optionally named, and the log says AFK on. Only Back ends it. A fresh Worker rest may then be claimed for its double; the Worker receives no presence information.",
         input: afkInput, title: "AFK on", access: "user",
         run: (tend, input: InferActionInput<typeof afkInput>) => acting(tend, (state, at) => {
           const planned = input.id === undefined ? undefined : state.blocks.find((block) => block.id === input.id && block.purpose === "afk")

@@ -2348,6 +2348,7 @@ const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly D
   names: DAY_NAMES,
   afk: "off",
   doubled: DAY_NOT_DOUBLED,
+  catchUp: { waiting: [], answered: [], nothingNeeded: 0 },
   blocks,
   later,
   workers,
@@ -2546,6 +2547,16 @@ const withLogLines = (log: DayLog, lines: readonly DayLogLine[]): DayLog => {
 const NAMES_NOTHING = { ...OPEN_REFERS, reason: "This line names nothing to open." }
 const dayAfk: DayDrawLike = { ...dayNoon, afk: "on", doubled: DAY_DOUBLED, log: withLogLines(DAY_LOG, [dayLogLine("7", "12:00", "AFK on", NAMES_NOTHING)]) }
 const dayAfkBack: DayDrawLike = { ...dayBack, log: withLogLines(DAY_LOG, [dayLogLine("7", "12:00", "AFK on", NAMES_NOTHING), dayLogLine("8", "13:34", "back", NAMES_NOTHING)]) }
+const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
+  waiting: [
+    { id: "claim-api", workerId: "worker-api", workerTitle: "Untangle the intake flow", timeLabel: "12:55", ageLabel: "39m", question: "Rename the public field on the decoder?", answer: "", reason: "Declined · two public readings remain; the Worker is waiting.", undo: "", reach: "product", state: "declined" },
+    { id: "claim-review", workerId: "worker-review", workerTitle: "Review #3301", timeLabel: "13:12", ageLabel: "22m", question: "Land the review with this behavior change?", answer: "", reason: "Held · product behavior needs Brian.", undo: "", reach: "product", state: "held" },
+  ],
+  answered: [
+    { id: "claim-local", workerId: "worker-local", workerTitle: "Close the read path", timeLabel: "12:36", ageLabel: "58m", question: "Keep the current decoder name?", answer: "Keep it.", reason: "The Goal preserves the public shape.", undo: "Revert the reply in the Worker.", reach: "local", state: "answered" },
+    { id: "claim-shared", workerId: "worker-shared", workerTitle: "Backlog intake", timeLabel: "13:04", ageLabel: "30m", question: "Use the existing retry wording?", answer: "Use it.", reason: "The shared rule already decides this.", undo: "Send a correction in the Worker.", reach: "shared", state: "answered" },
+  ], nothingNeeded: 14,
+} }
 const dayAfkPlanned: DayDrawLike = {
   ...dayScene("14:35", [dayBlock("b-coffee", "Coffee break", "14:00", "14:20", {
     purpose: "afk", state: "working", word: "AFK", chips: ["AFK"], headline: "AFK on from 14:00 · planned end passed", headlineTone: "warn",
@@ -3362,6 +3373,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "day-crowded": ready(dayContextsOf(dayCrowded), "light", s2Pins),
   "day-noon": ready(dayContextsOf(dayNoon), "light", s2Pins),
   "day-afk": ready(dayContextsOf(dayAfk), "light", s2Pins),
+  "day-catch-up": ready(dayContextsOf(dayCatchUp), "light", s2Pins),
+  "day-catch-up-dark": ready(dayContextsOf(dayCatchUp), "dark", s2Pins),
   "day-afk-dark": ready(dayContextsOf(dayAfk), "dark", s2Pins),
   "day-afk-planned": ready(dayContextsOf(dayAfkPlanned), "light", s2Pins),
   "day-afk-planned-dark": ready(dayContextsOf(dayAfkPlanned), "dark", s2Pins),
@@ -3775,7 +3788,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   /* Day's client: the view, the station behind it so Settings in the header ⋯ opens its sheet (A6); a dispatch answers so a press settles. */
-  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark"].map((name) => [name, dayClientOptions])),
+  ...Object.fromEntries(["day", "day-dark", "day-norths", "day-norths-dark", "day-crowded", "day-noon", "day-back", "day-cut", "day-cut-dark", "day-empty", "day-crowded-dark", "day-back-dark", "day-empty-dark", "day-stale", "day-group", "day-group-dark", "day-group-resized", "day-group-resized-dark", "day-undo", "day-undo-dark", "day-undone", "day-undone-dark", "day-undo-refused", "day-undo-refused-dark", "day-later", "day-later-dark", "day-parked", "day-parked-dark", "day-planned", "day-filing", "day-filing-dark", "day-repo", "day-repo-dark", "day-repo-attached", "day-repo-attached-dark", "day-starting", "day-starting-dark", "day-start-refused", "day-start-refused-dark", "day-planned-worker", "day-back-burner", "day-back-burner-dark", "day-back-burner-asks", "day-back-burner-asks-dark", "day-wrap-up", "day-wrap-up-dark", "day-wrapped", "day-wrapped-dark", "day-wrap-skipped", "day-wrap-skipped-dark", "day-wrap-up-default", "day-log", "day-log-dark", "day-log-sunday", "day-log-sunday-dark", "day-afk", "day-afk-dark", "day-afk-back", "day-afk-back-dark", "day-catch-up", "day-catch-up-dark", "day-proposed", "day-proposed-dark", "day-proposed-filing", "day-proposed-agreed", "day-proposed-agreed-dark"].map((name) => [name, dayClientOptions])),
   /* Day past the rail: its daemon refuses the move that would carry the hidden edge further off it. */
   "day-afk-planned": dayClientOptions,
   "day-afk-planned-dark": dayClientOptions,

@@ -3,12 +3,14 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createHash } from "node:crypto"
 
-import type { ManagedWork, Tend } from "tend"
+import { canonicalJson, type ManagedWork, type SessionMessage, type Tend } from "tend"
 import { requestTestKit, type RequestTestKit } from "tend/testing"
 
 import type { Block } from "./block"
 import { beginCalendarStep } from "./calendar/outbox"
+import { turnAfkOn } from "./afk"
 import { occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
 import { stepCalendar } from "./calendar/state"
 import { createDayContext, type DayDraw, type DayNames, type DaySeams } from "./context"
@@ -21,8 +23,9 @@ import { createGoal } from "./goal"
 import { agreeNorth } from "./north"
 import { createDayStore } from "./store"
 import { acted } from "./undo"
+import { planningClockOf } from "./time"
 import { dayReportRoot, readReportBook } from "./report-store"
-import { claimAndSave, dayDoubleRoot, readDoubleClaimBook } from "./doubles/store"
+import { claimAndSave, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision } from "./doubles/store"
 import { DOUBLE_REF_KIND } from "./doubles/dispatch"
 import type { WorkerStart } from "./start"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
@@ -99,8 +102,90 @@ test("a double records one claim decision under its own session identity after B
   await expect(action.run(tendOf([]), input as never, { ...propsForDouble, caller: { kind: "user" } })).rejects.toThrow("only for its own Worker")
 })
 
+test("AFK claims a resting Worker once, and Back waits for its handover before closing authority", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const openedAt = utc("2026-09-21T05:00:00Z")
+  const now = utc("2026-09-21T05:02:00Z")
+  await createDayStore(path).save(turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T05:01:00Z", children: [] }
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, {
+    now: () => now, names: await namesOf(), workerFeed: async () => ({ status: "fresh", at: now, workers: [worker] }),
+    sweep: { run: async () => ({ sessionId: "report-one", recap: "", changes: [] }) },
+  })
+  const mail: SessionMessage[] = []
+  const sent = new Set<string>()
+  const minted: string[] = []
+  const revoked: string[] = []
+  let spawns = 0
+  const tend = { ...tendOf([]),
+    sessions: {
+      spawn: async () => { spawns += 1; return { id: "double-one" } },
+      send: async (input: { body: string; requestId?: string }) => {
+        if (input.requestId !== undefined && sent.has(input.requestId)) return
+        if (input.requestId !== undefined) sent.add(input.requestId)
+        mail.push({ id: `mail-${mail.length + 1}`, revision: mail.length + 1, body: input.body, createdAt: new Date(now).toISOString(), from: { kind: "context", contextId: "day" } })
+      },
+      messages: async ({ afterRevision = 0 }: { afterRevision?: number }) => {
+        const page = mail.filter((entry) => entry.revision > afterRevision).slice(0, 32)
+        return { messages: page, nextRevision: page.at(-1)?.revision ?? afterRevision }
+      },
+    },
+    grants: {
+      mint: async (input: { epoch: string }) => { minted.push(input.epoch); return { id: "grant-one" } },
+      revoke: async (input: { epoch?: string }) => { revoked.push(input.epoch ?? "") },
+      calls: async () => ({ calls: [], next: null }),
+    },
+  } as unknown as Tend<DayDraw>
+  const double = { id: "double-one", machine: "m", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "worker-one" }] }
+  await station.loop!.run(tend, props)
+  expect(spawns).toBe(1)
+  expect(minted).toHaveLength(1)
+  expect(mail).toHaveLength(2)
+  await station.loop!.run(tend, { ...props, sessions: [double] })
+  expect(spawns).toBe(1)
+  expect(mail).toHaveLength(2)
+  await station.actions!.back!.run(tend, {} as never, { ...props, sessions: [double], caller: { kind: "user" } })
+  await station.loop!.run(tend, { ...props, sessions: [double] })
+  expect(revoked).toEqual([])
+  const claimId = (await readDoubleClaimBook(dayDoubleRoot(process.env, profile.state.namespace("day")))).claims[0]!.id
+  await station.actions!.recordDoubleDecision!.run(tend, { claimId, workerId: "worker-one", outcome: "nothing needed", question: "", options: [], answer: "", reason: "No question remained.", undo: "", reach: "local" } as never,
+    { ...props, sessions: [double], caller: { kind: "agent", sessionId: "double-one" } })
+  await station.loop!.run(tend, { ...props, sessions: [double] })
+  expect(revoked).toHaveLength(1)
+  expect((await readDoubleClaimBook(dayDoubleRoot(process.env, profile.state.namespace("day")))).closedEpochs).toMatchObject([{ workerId: "worker-one" }])
+})
+
+test("Stands removes only a daemon-observed answer from Catch up and a retry does not send again", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const openedAt = utc("2026-09-21T12:00:00Z")
+  const now = utc("2026-09-21T12:05:00Z")
+  const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
+  await createDayStore(path).save(state)
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Keep the decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
+  const feed = { status: "fresh" as const, at: now, workers: [worker] }
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const claimed = await claimAndSave(root, feed, state.afk[0]!)
+  const claimId = claimed.added[0]!.id
+  const performedInputJson = JSON.stringify({ sessionId: "worker-one", requestId: "ask-one", answer: { kind: "text", text: "Keep it." } })
+  await recordDoubleDecision(root, { claimId, workerId: "worker-one", outcome: "answered", question: "Keep the decoder?", options: ["keep", "replace"], answer: "Keep it.", reason: "Goal preserves behavior.", undo: "Revert reply.", reach: "local", performedOperation: "actions.workers.answer", performedInputJson }, "double-one", "2026-09-21T12:03:00Z")
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf(), workerFeed: async () => feed })
+  const draws: DayDraw[] = []
+  const tend = { ...tendOf(draws), grants: { calls: async () => ({ calls: [{ id: "call-one", grantId: "grant-one", epoch: state.afk[0]!.epoch,
+    sessionId: "double-one", operation: "actions.workers.answer", resource: "worker-one", at: "2026-09-21T12:02:30Z", outcome: "succeeded" as const, inputHash: createHash("sha256").update(canonicalJson(JSON.parse(performedInputJson))).digest("hex") }], next: null }) } } as Tend<DayDraw>
+  const action = station.actions!.standDoubleAnswer!
+  const user = { ...props, caller: { kind: "user" as const } }
+  expect(await action.run(tend, { claimId } as never, user)).toEqual({ reviewed: 1 })
+  expect(draws.at(-1)!.catchUp.answered).toEqual([])
+  expect((await readDoubleClaimBook(root)).reviewed).toEqual([claimId])
+  expect(await action.run(tend, { claimId } as never, user)).toEqual({ reviewed: 0 })
+})
+
 const utc = (iso: string): number => Date.parse(iso)
-const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) }, requests: requests.handle("day") }) as unknown as Tend<DayDraw>
+const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) }, requests: requests.handle("day"), grants: { calls: async () => ({ calls: [], next: null }) } }) as unknown as Tend<DayDraw>
 const props = { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [] }
 /** Follow the durable report publication without imposing a short timing budget
  * on background work; the ordinary test timeout still catches a true stall. */

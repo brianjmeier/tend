@@ -77,7 +77,7 @@ test("one claimed signal gets one attributable decision, including an idempotent
   const settled = settleClaim(claimed.book, input, "double-one", "2026-09-21T12:02:00Z")
   expect(settled.decisions).toMatchObject([{ ...input, doubleId: "double-one" }])
   expect(settleClaim(settled, input, "double-one", "2026-09-21T12:02:01Z")).toBe(settled)
-  expect(() => settleClaim(settled, { ...input, outcome: "answered", answer: "old" }, "double-one", "2026-09-21T12:02:01Z")).toThrow("already has a different decision")
+  expect(() => settleClaim(settled, { ...input, outcome: "answered", answer: "old", performedOperation: "actions.workers.answer", performedInputJson: "{}" }, "double-one", "2026-09-21T12:02:01Z")).toThrow("already has a different decision")
 })
 
 test("a loop claim and a double decision share the durable book turn", async () => {

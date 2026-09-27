@@ -8,7 +8,7 @@ import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./dispatch"
 
 const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
 const claim: DoubleSignal = { ...firstSignal, id: doubleSignalId(firstSignal) }
-const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlots: [], decisions: [], closedEpochs: [] })
+const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [] })
 
 test("a committed double is adopted after restart and each claim mail keeps identical retry bytes", async () => {
   const sessions: SessionSummary[] = []

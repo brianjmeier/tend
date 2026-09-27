@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "../lib/private-state"
-import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, markDoubleEpochClosed, settleClaim, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
+import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
 
@@ -62,4 +62,10 @@ export const closeDoubleEpoch = (root: string, workerId: string, epoch: string) 
   updateBook(root, (book) => {
     const closed = markDoubleEpochClosed(book, workerId, epoch)
     return { book: closed, answer: closed }
+  })
+
+export const standDoubleAnswers = (root: string, claimIds: readonly string[]) =>
+  updateBook(root, (book) => {
+    const reviewed = reviewDoubleAnswers(book, claimIds)
+    return { book: reviewed, answer: reviewed }
   })

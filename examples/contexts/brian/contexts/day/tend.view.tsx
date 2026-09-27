@@ -6,6 +6,7 @@ import type { MeetingBand, MeetingPromptDraw } from "./calendar/screen";
 import { openOutside } from "./lib/open-outside";
 import { dayCommandCenter } from "./command-center";
 import { CalendarPicker } from "./calendar-picker";
+import { CatchUpView } from "./catch-up-view";
 import type { GoogleCalendarChoice } from "./calendar/gog-calendars";
 import { ReportDraftView } from "./report-view";
 import type { ReportDraft } from "./report";
@@ -803,6 +804,17 @@ function BandPill({ press, controls, touch = false }: { readonly press: DrawnPre
 
 /** The Wrap up band across both lanes, as the meeting band stands: the time, Wrap up, the headline, the worded pill with the moon — a band's one-off — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
 function WrapUpBand({ band, controls, onMore }: { readonly band: DrawnWrapUp; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
+	const phone = useScreen().kind === "phone";
+	if (phone) {
+		const compact = <div className="flex min-w-0 items-center gap-1 px-2 py-1">
+			<div className="min-w-0 flex-1 text-note"><span className="font-semibold text-ink">Wrap up</span><span className="block truncate text-muted" title={band.headline}>{band.headline}</span></div>
+			<BandPill press={band.press} controls={controls} />
+			<IconButton name="dots" label="More on Wrap up" size={13} box={28} tone="faint" onClick={onMore} />
+		</div>;
+		return band.isOnRail
+			? <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{compact}</TimeBand>
+			: <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border phone:ml-0", WRAP_UP_BAND)}>{compact}</div>;
+	}
 	const row = <Row name="Wrap up" state={band.state} word="" age="" hand={band.headline} trailing={spanCell(band.timeLabel)} lead={<BandPill press={band.press} controls={controls} />} atRest="more" onMore={onMore} />;
 	if (band.isOnRail) return <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{row}</TimeBand>;
 	return <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border", WRAP_UP_BAND)}>{row}</div>;
@@ -979,6 +991,13 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [calendarError, setCalendarError] = useState("");
 	const [logBusy, setLogBusy] = useState(false);
 	const [logFailure, setLogFailure] = useState("");
+	const [catchUpError, setCatchUpError] = useState("");
+	const standDouble = async (claimId?: string) => {
+		setCatchUpError("");
+		try {
+			await dispatch("standDoubleAnswer", claimId === undefined ? {} : { claimId });
+		} catch (error) { setCatchUpError(messageOf(error)); }
+	};
 	const showLogDay = async (day: string) => {
 		setLogBusy(true);
 		setLogFailure("");
@@ -1359,7 +1378,8 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 						{foot.map((worker) => <div key={worker.id} data-foot-worker={worker.id}><Worker worker={worker} controls={controls} more={more} openWorker={openWorker} selected={selected} depth={1} /></div>)}
 					</div>
 				)}
-				<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
+					<CatchUpView catchUp={draw.catchUp} openWorker={(id) => stage?.openSession?.(id, "beside")} stand={(id) => { void standDouble(id); }} error={catchUpError} />
+					<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
 				<LogPlate log={logPage ?? draw.log} selected={selected} more={more} select={select} open={(line) => { const item = line.menu[0]; if (item !== undefined && item.reason === undefined) choose(line.key, item)(); }} onDay={(day) => { void showLogDay(day); }} busy={logBusy} failure={logFailure} />
 				{reportDraft === null ? null : <div data-report-open="" className={cx(BOX, "ml-[60px] mt-2 phone:ml-0")}>
 					<div className="flex items-center justify-end gap-2 px-3 pt-2">

@@ -87,6 +87,28 @@ export type LogFilter = (typeof LOG_FILTERS)[number]
 /** How a double's call settled, the filters a line stands under besides all; empty for the day's own events. */
 export type Settlement = Exclude<LogFilter, "all"> | ""
 
+export type DrawnCatchUpRow = {
+  readonly id: string
+  readonly workerId: string
+  readonly workerTitle: string
+  readonly timeLabel: string
+  readonly ageLabel: string
+  readonly question: string
+  readonly answer: string
+  readonly reason: string
+  readonly undo: string
+  readonly reach: "local" | "shared" | "product" | "architecture"
+  readonly state: "answered" | "held" | "declined" | "unverified"
+}
+
+export type DrawnCatchUp = {
+  readonly waiting: readonly DrawnCatchUpRow[]
+  readonly answered: readonly DrawnCatchUpRow[]
+  readonly nothingNeeded: number
+}
+
+export const EMPTY_CATCH_UP: DrawnCatchUp = { waiting: [], answered: [], nothingNeeded: 0 }
+
 /** A line of Log: `time · what`, in Day's zone; no lead press — nothing in Log is pending — and a ⋯ that opens what it refers to. */
 export type DrawnLogLine = { readonly key: string; readonly timeLabel: string; readonly what: string; readonly settlement: Settlement; readonly menu: readonly DrawnMenuItem[] }
 /** A press to another planning day of Log: the day it shows, the word in its tooltip; with `reason`, drawn disabled. */
@@ -163,6 +185,7 @@ export type DayDrawLike = {
   readonly names: readonly DrawnName[]
   readonly afk: "off" | "on"
   readonly doubled: DrawnDoubled
+  readonly catchUp: DrawnCatchUp
   readonly blocks: readonly DrawnBlock[]
   /** Later, in the order each row came. */
   readonly later: readonly DrawnLater[]

@@ -25,6 +25,10 @@ export type DoubleDecisionInput = {
   readonly reason: string
   readonly undo: string
   readonly reach: "local" | "shared" | "product" | "architecture"
+  /** Exact input the double says it sent to Workers. Day compares its digest
+   * with the daemon journal before treating the reported answer as observed. */
+  readonly performedOperation?: string
+  readonly performedInputJson?: string
 }
 
 export type DoubleDecision = DoubleDecisionInput & { readonly doubleId: string; readonly recordedAt: string }
@@ -35,9 +39,10 @@ export type DoubleClaimBook = {
   readonly decisions: readonly DoubleDecision[]
   /** Saved only after the daemon confirms that worker's epoch is revoked. */
   readonly closedEpochs: readonly { workerId: string; epoch: string }[]
+  readonly reviewed: readonly string[]
 }
 
-export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [], closedEpochs: [] }
+export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [] }
 
 const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
   facts.flatMap((fact) => [fact, ...flattened(fact.children)])
@@ -93,12 +98,23 @@ const decisionIsBounded = (decision: DoubleDecisionInput): boolean =>
   decision.reason.length <= 4_000 && decision.undo.length <= 1_000 &&
   decision.options.length <= 12 && decision.options.every((option) => option.length > 0 && option.length <= 300) &&
   ["answered", "held", "declined", "nothing needed"].includes(decision.outcome) &&
-  ["local", "shared", "product", "architecture"].includes(decision.reach)
+  ["local", "shared", "product", "architecture"].includes(decision.reach) &&
+  (decision.performedOperation === undefined && decision.performedInputJson === undefined ||
+    typeof decision.performedOperation === "string" && decision.performedOperation.length <= 128 &&
+    typeof decision.performedInputJson === "string" && decision.performedInputJson.length <= 16_384 && isJsonObject(decision.performedInputJson))
+
+const isJsonObject = (text: string): boolean => {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+  } catch { return false }
+}
 
 const isSameDecision = (standing: DoubleDecision, input: DoubleDecisionInput, doubleId: string): boolean =>
   standing.doubleId === doubleId && standing.claimId === input.claimId && standing.workerId === input.workerId &&
   standing.outcome === input.outcome && standing.question === input.question && standing.answer === input.answer &&
   standing.reason === input.reason && standing.undo === input.undo && standing.reach === input.reach &&
+  standing.performedOperation === input.performedOperation && standing.performedInputJson === input.performedInputJson &&
   standing.options.length === input.options.length && standing.options.every((option, index) => option === input.options[index])
 
 /** The decision is double-supplied. The daemon grant journal remains the fact
@@ -108,7 +124,8 @@ export const settleClaim = (book: DoubleClaimBook, input: DoubleDecisionInput, d
   if (claim === undefined) throw new Error("That double claim is not for this Worker.")
   if (!decisionIsBounded(input) || doubleId.length === 0 || !Number.isFinite(Date.parse(recordedAt)) ||
       input.outcome === "answered" && input.answer.trim() === "" ||
-      input.outcome !== "answered" && input.answer !== "") throw new Error("The double decision is malformed.")
+      input.outcome !== "answered" && input.answer !== "" ||
+      input.outcome === "answered" && input.performedInputJson === undefined) throw new Error("The double decision is malformed.")
   const previous = book.decisions.find((entry) => entry.claimId === input.claimId)
   if (previous !== undefined) {
     if (!isSameDecision(previous, input, doubleId)) throw new Error("This claim already has a different decision.")
@@ -121,6 +138,13 @@ export const markDoubleEpochClosed = (book: DoubleClaimBook, workerId: string, e
   if (!book.claims.some((claim) => claim.sessionId === workerId && claim.epoch === epoch)) throw new Error("Day has no double claim for that Worker epoch.")
   if (book.closedEpochs.some((entry) => entry.workerId === workerId && entry.epoch === epoch)) return book
   return { ...book, closedEpochs: [...book.closedEpochs, { workerId, epoch }] }
+}
+
+export const reviewDoubleAnswers = (book: DoubleClaimBook, claimIds: readonly string[]): DoubleClaimBook => {
+  const known = new Set(book.decisions.filter((decision) => decision.outcome === "answered").map((decision) => decision.claimId))
+  if (claimIds.some((id) => !known.has(id))) throw new Error("Only a recorded answer can stand in Catch up.")
+  const reviewed = new Set([...book.reviewed, ...claimIds])
+  return reviewed.size === book.reviewed.length ? book : { ...book, reviewed: [...reviewed] }
 }
 
 const claimEpochOf = (value: unknown): string => {
@@ -157,11 +181,15 @@ const decodeDecision = (value: unknown, claims: readonly DoubleSignal[]): Double
       !isText(value.doubleId, 200) || !isText(value.recordedAt, 50) ||
       !isOutcome(value.outcome) || !isReach(value.reach) ||
       !isText(value.question) || !Array.isArray(value.options) || !value.options.every((option: unknown) => isText(option, 300)) ||
-      !isText(value.answer) || !isText(value.reason, 4_000) || !isText(value.undo, 1_000)) throw malformedBook()
+      !isText(value.answer) || !isText(value.reason, 4_000) || !isText(value.undo, 1_000) ||
+      !(value.performedOperation === undefined || isText(value.performedOperation, 128)) ||
+      !(value.performedInputJson === undefined || isText(value.performedInputJson, 16_384))) throw malformedBook()
   const decision: DoubleDecision = {
     claimId: value.claimId, workerId: value.workerId, doubleId: value.doubleId, recordedAt: value.recordedAt,
     outcome: value.outcome, reach: value.reach, question: value.question, options: value.options as string[],
     answer: value.answer, reason: value.reason, undo: value.undo,
+    ...(value.performedOperation === undefined ? {} : { performedOperation: value.performedOperation }),
+    ...(value.performedInputJson === undefined ? {} : { performedInputJson: value.performedInputJson }),
   }
   if (!decisionIsBounded(decision) || !Number.isFinite(Date.parse(decision.recordedAt)) ||
       !claims.some((claim) => claim.id === decision.claimId && claim.sessionId === decision.workerId)) throw malformedBook()
@@ -180,11 +208,15 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
   const claims = value.claims.map(decodeSignal)
   const rawDecisions = value.decisions ?? []
   const rawClosed = value.closedEpochs ?? []
-  if (!Array.isArray(rawDecisions) || !Array.isArray(rawClosed)) throw malformedBook()
+  const rawReviewed = value.reviewed ?? []
+  if (!Array.isArray(rawDecisions) || !Array.isArray(rawClosed) || !Array.isArray(rawReviewed) ||
+      !rawReviewed.every((id: unknown) => isText(id, 128))) throw malformedBook()
   const decisions = rawDecisions.map((entry) => decodeDecision(entry, claims))
   const closedEpochs = rawClosed.map((entry) => decodeClosedEpoch(entry, claims))
   if (new Set(claims.map((claim) => claim.id)).size !== claims.length ||
       new Set(decisions.map((entry) => entry.claimId)).size !== decisions.length ||
-      new Set(closedEpochs.map((entry) => JSON.stringify([entry.workerId, entry.epoch]))).size !== closedEpochs.length) throw malformedBook()
-  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs }
+      new Set(closedEpochs.map((entry) => JSON.stringify([entry.workerId, entry.epoch]))).size !== closedEpochs.length ||
+      new Set(rawReviewed).size !== rawReviewed.length ||
+      rawReviewed.some((id: string) => !decisions.some((decision) => decision.claimId === id && decision.outcome === "answered"))) throw malformedBook()
+  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[] }
 }

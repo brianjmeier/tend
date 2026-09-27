@@ -19,7 +19,7 @@ import type { North } from "./north"
 import { blockTitleOf, hasTicket, type NorthProposal, type SuggestedTicket } from "./proposal"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
 import { isStarting, startOf, type WorkerStart } from "./start"
-import { BACK_PRESS, LOG_FILTERS, NO_CORNER, NOT_DOUBLED, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnGoalTarget, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTicket, NO_DRAWN_TICKET, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation"
+import { BACK_PRESS, EMPTY_CATCH_UP, LOG_FILTERS, NO_CORNER, NOT_DOUBLED, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCatchUp, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnGoalTarget, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTicket, NO_DRAWN_TICKET, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation"
 import type { WorkingHours } from "./settings"
 import type { Instant, LocalTime, PlanningClock, PlanningDay } from "./time"
 import { PAST, type Direction, type Last } from "./undo"
@@ -631,7 +631,7 @@ export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked
   return logDrawn(state, clock, now, asked, onPageOf(state, today, burning))
 }
 
-export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }): DayDrawLike => {
+export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const { start, end } = railOf(clock, day, hours)
@@ -666,6 +666,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     names: items.items.map(nameDrawn(items.source)),
     afk: isAfkOn(state.afk) ? "on" : "off",
     doubled: doubledDrawn(state, clock, now),
+    catchUp,
     blocks: today.map(blockDrawn(clock, now, items, state, repositories, knownWorkers)),
     later: state.later.map(laterDrawn(clock, now, items, repositories)),
     workers: [...liveWorkerRowsOf(workerFeed, state, clock, now), ...burning.flatMap((stamp) => backBurnerDrawn(now, items, state, { start, end }, knownWorkers)(stamp).map((row) => {

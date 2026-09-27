@@ -9,7 +9,7 @@ import { TendViewProvider, type CommandCenterMode, type RegionStage, type TendVi
 
 import DayView, { present } from "./tend.view"
 import type { ReportDraft } from "./report"
-import { NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnLog, type DrawnWorker } from "./presentation"
+import { EMPTY_CATCH_UP, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnLog, type DrawnWorker } from "./presentation"
 import { NO_CALENDAR_SCREEN } from "./calendar/screen"
 
 afterEach(cleanup)
@@ -58,6 +58,7 @@ const draw: DayDrawLike = {
   ],
   afk: "off",
   doubled: NOT_DOUBLED,
+  catchUp: EMPTY_CATCH_UP,
   blocks: [
     block("b-day", "Bring the Day station to life", "2026-09-21T12:00:00Z", "2026-09-21T14:30:00Z", "09:00 – 11:30", {
       state: "working", headline: "In progress · 1 of 3 tickets done", chips: ["Project · Tracker · ONE"],
@@ -163,6 +164,24 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
 const q = (view: ReturnType<typeof render>, selector: string): HTMLElement => view.container.querySelector(selector) as HTMLElement
 const qa = (view: ReturnType<typeof render>, selector: string): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>(selector)]
 const laneOf = (view: ReturnType<typeof render>, lane: string): HTMLElement => q(view, `[data-lane="${lane}"]`)
+
+test("Catch up opens waiting questions first and reviews an observed answer without resending it", async () => {
+  const opened: { id: string; placement: string }[] = []
+  const staged = { ...stage, openSession: (id: string, placement: string) => { opened.push({ id, placement }) } } as RegionStage
+  const catchUp = {
+    waiting: [{ id: "claim-held", workerId: "worker-held", workerTitle: "Choose API name", timeLabel: "12:02", ageLabel: "3m", question: "Which name?", answer: "", reason: "Two readings remain.", undo: "", reach: "product" as const, state: "held" as const }],
+    answered: [{ id: "claim-answered", workerId: "worker-answered", workerTitle: "Check decoder", timeLabel: "12:03", ageLabel: "2m", question: "Keep it?", answer: "Keep it.", reason: "Goal says preserve behavior.", undo: "Revert reply.", reach: "local" as const, state: "answered" as const }],
+    nothingNeeded: 3,
+  }
+  const { view, dispatched } = mount({ ...draw, catchUp }, "", staged)
+  expect(view.getByText("Waiting for you · 1")).toBeTruthy()
+  expect(view.getByText("Answered for you · 1")).toBeTruthy()
+  expect(q(view, "[data-catch-up-waiting]").compareDocumentPosition(q(view, "[data-catch-up-answered]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(view.getByRole("button", { name: "Open Choose API name" }))
+  expect(opened).toEqual([{ id: "worker-held", placement: "beside" }])
+  fireEvent.click(view.getByRole("button", { name: "Stands" }))
+  await waitFor(() => expect(dispatched).toContainEqual({ action: "standDoubleAnswer", input: { claimId: "claim-answered" } }))
+})
 
 describe("meetings on the same Day clock", () => {
   const meeting = {
