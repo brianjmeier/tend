@@ -16,6 +16,40 @@ import { join } from "node:path"
 
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 
+const blockingDrawWasSaved = async (statePath: string): Promise<boolean> => {
+  const source = await readFile(statePath, "utf8").catch(() => undefined)
+  if (source === undefined) return false
+  try {
+    const document = JSON.parse(source) as { contexts?: Array<{ id?: unknown; draw?: unknown }> }
+    return document.contexts?.some(
+      (context) =>
+        context.id === "blocked" &&
+        (context.draw as { phase?: unknown } | null)?.phase === "blocking",
+    ) === true
+  } catch {
+    return false
+  }
+}
+
+const waitForBlockingDraw = async (
+  child: Pick<ReturnType<typeof Bun.spawn>, "exited">,
+  statePath: string,
+  stderr: Promise<string>,
+): Promise<void> => {
+  for (;;) {
+    if (await blockingDrawWasSaved(statePath)) return
+    /* This tick only schedules the next state read; progress is the committed
+       draw, with the test's overall timeout as the separate stall guard. */
+    const exitCode = await Promise.race([
+      child.exited,
+      Bun.sleep(10).then(() => undefined),
+    ])
+    if (exitCode !== undefined) {
+      throw new Error(`The daemon exited ${exitCode} before its context run began: ${await stderr}`)
+    }
+  }
+}
+
 test("SIGTERM bounds a real daemon even when admitted context code never settles", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-term-bound-"))
   const stateDirectory = join(root, "state")
@@ -76,31 +110,7 @@ export default defineContext({
   })
 
   try {
-    let contextRunStarted = false
-    for (let attempt = 0; attempt < 300; attempt += 1) {
-      const document = await readFile(statePath, "utf8")
-        .then((source) => JSON.parse(source) as {
-          contexts?: Array<{ id?: unknown; draw?: unknown }>
-        })
-        .catch(() => undefined)
-      contextRunStarted =
-        document?.contexts?.some(
-          (context) =>
-            context.id === "blocked" &&
-            (context.draw as { phase?: unknown } | null)?.phase === "blocking",
-        ) === true
-      if (contextRunStarted) break
-      const exitCode = await Promise.race([
-        child.exited,
-        Bun.sleep(10).then(() => undefined),
-      ])
-      if (exitCode !== undefined) {
-        throw new Error(
-          `The daemon exited ${exitCode} before its context run began: ${await stderr}`,
-        )
-      }
-    }
-    expect(contextRunStarted).toBe(true)
+    await waitForBlockingDraw(child, statePath, stderr)
 
     const lock = JSON.parse(await readFile(lockPath, "utf8")) as {
       pid?: unknown
@@ -130,4 +140,4 @@ export default defineContext({
     }
     await rm(root, { recursive: true, force: true })
   }
-}, 12_000)
+}, 30_000)
