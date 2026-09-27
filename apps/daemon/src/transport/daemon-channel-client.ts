@@ -35,7 +35,7 @@ import {
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
-import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
+import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../../packages/protocol/src/station-refusals"
 import {
@@ -88,7 +88,7 @@ export type DaemonChannelClient = {
       streamId: string
     }) => void
     readonly onSnapshot: (snapshot: WireSnapshot) => void | Promise<void>
-    readonly onClosed: () => void
+    readonly onClosed: (reason?: "backpressure") => void
     readonly signal?: AbortSignal
   }): Promise<void>
 }
@@ -368,6 +368,9 @@ export const createDaemonChannelClient = (options: {
   readonly socketPath: string
   readonly machineId: string
   readonly fetch?: UnixFetch
+  /** Decode admission; production uses the shared budget, tests can fill a
+   *  smaller one to prove the remote stream's backpressure path. */
+  readonly streamObjectBudget?: StreamObjectBudget
   readonly requestTimeoutMs?: number
   /** Silence bound for the board stream. The wire sends only on change, so
    *  quiet is healthy — but a half-dead forwarded tunnel is silent forever
@@ -795,6 +798,7 @@ export const createDaemonChannelClient = (options: {
     },
     readSnapshots: async (handlers) => {
       let opened = false
+      let closeReason: "backpressure" | undefined
       const transportGeneration = options.transportFailure?.snapshot()
       try {
         /* The header fetch is bounded like a unary call: a tunnel that
@@ -906,13 +910,24 @@ export const createDaemonChannelClient = (options: {
           let semanticFailure: { error: unknown } | undefined
           decoder = createStreamObjectConsumer({
             maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+            ...(options.streamObjectBudget === undefined ? {} : { budget: options.streamObjectBudget }),
             allowTruncatedClose: true,
             onObject: async value => {
               try { await receive(value) }
               catch (error) { semanticFailure = { error }; throw error }
             },
             onFailure: error => { codecFailure = error },
-            onClosed: () => { codecClosed = true; void cancel() },
+            onClosed: reason => {
+              if (reason?.code === "resource-busy") {
+                closeReason = "backpressure"
+                noteRefusal(
+                  `[tend] machine ${options.machineId} stream object resource-busy on /v1/board/stream; retrying`,
+                  new StreamObjectError("resource-busy", "Stream object capacity is busy."),
+                )
+              }
+              codecClosed = true
+              void cancel()
+            },
           })
           for (;;) {
             const chunk = await readChunk()
@@ -976,7 +991,7 @@ export const createDaemonChannelClient = (options: {
         if (isMachineUnavailable(error, options.machineId)) throw error
         throw unavailable("transport", error)
       } finally {
-        if (opened || !handlers.signal?.aborted) handlers.onClosed()
+        if (opened || !handlers.signal?.aborted) handlers.onClosed(closeReason)
       }
     },
   }

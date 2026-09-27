@@ -174,13 +174,16 @@ export const createRemoteMachineSupervisor = (options: {
     disconnectedSince = undefined
     lastReason = undefined
   }
-  /** The stream ended without an error to name: it dropped. */
-  const reconnecting = (): void => {
+  /** The stream ended; a capacity refusal is distinct from a dropped socket. */
+  const reconnecting = (reason: ConnectionFailureReason = "transport"): void => {
     if (stopped) return
     if (disconnectedSince === undefined) {
       disconnectedSince = now()
-      lastReason = "transport"
-      setState({ kind: "reconnecting", attempt: 1, reason: "transport" })
+      lastReason = reason
+      setState({ kind: "reconnecting", attempt: 1, reason })
+    } else if (lastReason !== reason) {
+      lastReason = reason
+      setState({ kind: "reconnecting", attempt: attempts + 1, reason })
     } else {
       options.snapshots.setState("reconnecting")
     }
@@ -252,6 +255,8 @@ export const createRemoteMachineSupervisor = (options: {
     const client = adoptedClient
     if (client === undefined) return
     let opened = false
+    let closed = false
+    let closeReason: ConnectionFailureReason | undefined
     let publisher: ReturnType<RemoteSnapshotMachine["beginStream"]> | undefined
     attempting()
     const result = yield* Effect.either(owned((signal) => client.readSnapshots({
@@ -275,7 +280,7 @@ export const createRemoteMachineSupervisor = (options: {
         activePublisher.publish(snapshot)
         afterPublish?.()
       },
-      onClosed: reconnecting,
+      onClosed: reason => { closed = true; closeReason = reason; reconnecting(reason) },
     }), (abort) => { abortStream = abort }, (error) => {
       if (error instanceof DaemonStreamCleanupError) cleanupFailure = error
     }))
@@ -286,8 +291,10 @@ export const createRemoteMachineSupervisor = (options: {
     }
     if (stopped) return
     if (Either.isLeft(result)) failed(result.left)
-    else reconnecting()
-    if (!opened) failedOpens += 1
+    else if (!closed) reconnecting()
+    /* A busy object is an application-capacity refusal, not evidence that
+       the SSH master or forward failed to open. Retry on the adopted client. */
+    if (!opened && closeReason !== "backpressure") failedOpens += 1
   })
 
   const closeAdmission = () => {

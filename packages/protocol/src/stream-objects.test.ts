@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createStreamObjectConsumer, encodeStreamObject, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES, platformGzip, StreamObjectError, createStreamObjectBudget } from "./stream-objects"
+import { createStreamObjectConsumer, encodeStreamObject, encodeStreamObjectFailure, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES, platformGzip, StreamObjectError, createStreamObjectBudget } from "./stream-objects"
 const wire = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) + "\n")
 const frames = async (value: unknown, gzip = platformGzip) => { const result: Uint8Array[] = []; for await (const frame of encodeStreamObject(value, { gzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES })) result.push(frame); return result }
 describe("bounded stream objects", () => {
@@ -149,14 +149,27 @@ test("live shared-budget contention closes for recovery and a later attempt succ
   const chunks = await frames(value)
   const budget = createStreamObjectBudget(15000)
   const release = budget.reserve(14000)
-  let closed = 0
+  const closes: Array<string | undefined> = []
   const errors: StreamObjectError[] = [], seen: unknown[] = []
-  const make = () => createStreamObjectConsumer({ allowTruncatedClose: true, budget, onObject: value => { seen.push(value) }, onFailure: error => errors.push(error), onClosed: () => { closed++ } })
+  const make = () => createStreamObjectConsumer({ allowTruncatedClose: true, budget, onObject: value => { seen.push(value) }, onFailure: error => errors.push(error), onClosed: reason => { closes.push(reason?.code) } })
   const first = make(); await first.receive(chunks[0]!)
-  expect(closed).toBe(1); expect(errors).toEqual([])
+  expect(closes).toEqual(["resource-busy"]); expect(errors).toEqual([])
   release()
   const retry = make(); for (const chunk of chunks) await retry.receive(chunk)
   expect(seen).toEqual([value]); retry.cancel(); expect(budget.usedBytes).toBe(0)
+})
+
+test("a peer's resource-busy refusal retains its reason while ordinary EOF has none", async () => {
+  const closes: Array<string | undefined> = []
+  const errors: StreamObjectError[] = []
+  const consumer = createStreamObjectConsumer({ allowTruncatedClose: true, onObject() {}, onFailure: error => errors.push(error), onClosed: reason => closes.push(reason?.code) })
+  await consumer.receive(encodeStreamObjectFailure(new StreamObjectError("resource-busy", "the encoder is busy")))
+  await consumer.closed()
+  expect(closes).toEqual(["resource-busy"])
+  expect(errors).toEqual([])
+  const ended = createStreamObjectConsumer({ allowTruncatedClose: true, onObject() {}, onFailure: error => errors.push(error), onClosed: reason => closes.push(reason?.code) })
+  await ended.closed()
+  expect(closes).toEqual(["resource-busy", undefined])
 })
 
 test("fragmented transfer progress keeps an active transfer alive between complete blocks", async () => {
