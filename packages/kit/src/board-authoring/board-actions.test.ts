@@ -243,7 +243,7 @@ test("a flowchart goes native: the very shapes boardFlowchart draws, in one patc
 
 test("an unsupported Mermaid type refuses before any patch", async () => {
 	const { patches, mermaid } = mermaidFixture();
-	await expect(mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 400, y: 50 })).rejects.toThrow("No native sequenceDiagram converter yet. Supported today: flowchart, graph, erDiagram, classDiagram, stateDiagram-v2 and stateDiagram.");
+	await expect(mermaid({ board: "sheet", source: sequence, namespace: "flow", x: 400, y: 50 })).rejects.toThrow("No native sequenceDiagram converter yet. Supported today: flowchart, graph, erDiagram, classDiagram, stateDiagram-v2, stateDiagram and mindmap.");
 	expect(patches).toHaveLength(0);
 });
 
@@ -371,7 +371,7 @@ test("unsupported flowchart constructs refuse by reason and leave the board unch
 		"flowchart XY\n A --> B",
 	]) {
 		const { patches, mermaid } = mermaidFixture();
-		await expect(mermaid({ board: "sheet", source, namespace: "kept", x: 0, y: 200 })).rejects.toThrow("Supported today: flowchart, graph, erDiagram, classDiagram, stateDiagram-v2 and stateDiagram.");
+		await expect(mermaid({ board: "sheet", source, namespace: "kept", x: 0, y: 200 })).rejects.toThrow("Supported today: flowchart, graph, erDiagram, classDiagram, stateDiagram-v2, stateDiagram and mindmap.");
 		expect(patches).toHaveLength(0);
 	}
 });

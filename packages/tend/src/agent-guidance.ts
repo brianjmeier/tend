@@ -133,8 +133,9 @@ tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
   should now read patches only the difference: what stays keeps its place,
   colour, link and route.
 - **\`actions.<station>.boardMermaid\`** — supported Mermaid flowcharts, graphs,
-  ER diagrams, class diagrams and state diagrams become separate, editable native boxes and bound arrows or
-  cardinality lines; class relation ends and dashes stay native. Unsupported
+  ER diagrams, class diagrams, state diagrams and mindmaps become separate,
+  editable native shapes. Mindmap nodes become boxes or bare text, with bound
+  lines from each parent to its children; class relation ends and dashes stay native. Unsupported
   types or constructs refuse without changing the board; do not send them as
   opaque \`mermaid\` shapes through \`board.patch\`. For a type without a native
   converter, draw ordinary Board shapes directly. Read the resulting geometry
@@ -347,11 +348,11 @@ tool payload in chat does not fulfill the request.
 Do not put Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated diagram
 images in chat. Keep chat for the accompanying explanation and a short pointer
 to the board. Apply this destination preference when using other visual skills,
-including show-me. Send supported flowcharts, ER diagrams, class diagrams and state diagrams to
-\`actions.<station>.boardMermaid\` where your station offers it; they become
-native editable shapes. For other types, draw native shapes directly until a
-converter supports them. Mermaid is an input language for the board, never a
-new opaque block.
+including show-me. Send supported flowcharts, ER diagrams, class diagrams,
+state diagrams and mindmaps to \`actions.<station>.boardMermaid\` where your
+station offers it; they become native editable shapes. For other types, draw
+native shapes directly until a converter supports them. Mermaid is an input
+language for the board, never a new opaque block.
 If board tools are unavailable or a drawing fails, explain the blocker without
 silently substituting a chat visual or claiming the board was updated.
 An explicit user request for a different output format overrides this preference.

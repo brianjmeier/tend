@@ -70,6 +70,21 @@ export {
   type StateRevisionSummary,
 } from "./mermaid-state-revision"
 export {
+  mermaidMindmap,
+  readMindmap,
+  mindmapNodeKey,
+  mindmapShapeId,
+  type Mindmap,
+  type MindmapInput,
+  type MindmapNode,
+} from "./mermaid-mindmap"
+export {
+  mindmapSource,
+  reviseMindmap,
+  type MindmapRevisionInput,
+  type MindmapRevisionSummary,
+} from "./mermaid-mindmap-revision"
+export {
   flowchartSource,
   reviseFlowchart,
   type RevisionInput,
