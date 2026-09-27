@@ -239,7 +239,15 @@ describe("buildContextBundle", () => {
     `)
     const config = (await buildContextBundle({ ...options, runtime })).config
     expect(config.title).toBe("120")
-    expect(Object.keys(config.actions ?? {})).toEqual(["boardPlace", "boardFlowchart", "boardMermaid", "boardFlowchartSource", "boardFlowchartRevise"])
+    expect(Object.keys(config.actions ?? {})).toEqual([
+      "boardPlace",
+      "boardFlowchart",
+      "boardMermaid",
+      "boardMermaidSource",
+      "boardMermaidRevise",
+      "boardFlowchartSource",
+      "boardFlowchartRevise",
+    ])
     const { boardActions } = await import("../../../../packages/kit/src/board-authoring")
     expect(config.actions?.boardPlace?.run).toBe(boardActions.boardPlace.run)
   })
