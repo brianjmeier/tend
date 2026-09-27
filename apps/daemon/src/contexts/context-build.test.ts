@@ -240,6 +240,7 @@ describe("buildContextBundle", () => {
     const config = (await buildContextBundle({ ...options, runtime })).config
     expect(config.title).toBe("120")
     expect(Object.keys(config.actions ?? {})).toEqual([
+      "boardConvertLegacy",
       "boardPlace",
       "boardFlowchart",
       "boardMermaid",
