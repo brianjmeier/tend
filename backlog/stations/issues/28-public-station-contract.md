@@ -45,5 +45,12 @@ bounded compatibility contract for existing authored code.
 
 ## Comments
 
+2026-09-27 — The [station vocabulary migration audit](../rename-audit-2026-09-27.md)
+maps current public aliases, source roots, daemon/renderer owners, schema 8
+state and strict wire fields. It recommends fixing the public naming contract
+and source dual-read rules before code/folder moves or a schema 8→9 write.
+Canonical SDK/wire/config-root names and the compatibility window remain
+Brian's decision; A-10 records that choice. No installed state was changed.
+
 2026-09-26 — Brian chose Station for code as well as UI. Start with the
 contract because the source and persistence tickets need a fixed target.
