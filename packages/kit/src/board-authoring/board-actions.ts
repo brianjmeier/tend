@@ -248,10 +248,32 @@ const nativeTypeOf = (board: BoardReadBoard, namespace: string): "flowchart" | "
 	return er ? "erDiagram" : classDiagram ? "classDiagram" : stateDiagram ? "stateDiagram-v2" : mindmap ? "mindmap" : "flowchart";
 };
 
+type NativeMermaidType = ReturnType<typeof nativeTypeOf>;
+
+function sourceOfNativeType(type: NativeMermaidType, board: BoardReadBoard, namespace: string) {
+	switch (type) {
+		case "erDiagram": return erSource(board, namespace);
+		case "classDiagram": return classSource(board, namespace);
+		case "stateDiagram-v2": return stateSource(board, namespace);
+		case "mindmap": return mindmapSource(board, namespace);
+		case "flowchart": return flowchartSource(board, namespace);
+	}
+}
+
+function reviseNativeType(type: NativeMermaidType, source: string, input: { destination: Target; board: BoardReadBoard; namespace: string }) {
+	switch (type) {
+		case "erDiagram": return reviseEr(source, input);
+		case "classDiagram": return reviseClass(source, input);
+		case "stateDiagram-v2": return reviseState(source, input);
+		case "mindmap": return reviseMindmap(source, input);
+		case "flowchart": return reviseFlowchart(source, input);
+	}
+}
+
 const sourceAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeof namespaceInput>, ctx: ActionProps) => {
 	const { board } = await readDestination(tend, input, ctx);
 	const type = nativeTypeOf(board, input.namespace);
-	return { type, basedOnRevision: board.revision, ...(type === "erDiagram" ? erSource(board, input.namespace) : type === "classDiagram" ? classSource(board, input.namespace) : type === "stateDiagram-v2" ? stateSource(board, input.namespace) : type === "mindmap" ? mindmapSource(board, input.namespace) : flowchartSource(board, input.namespace)) };
+	return { type, basedOnRevision: board.revision, ...sourceOfNativeType(type, board, input.namespace) };
 };
 
 const reviseAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeof revisionInput>, ctx: ActionProps) => {
@@ -259,15 +281,7 @@ const reviseAt = async (tend: Pick<Tend, "board">, input: InferActionInput<typeo
 	const { target, board } = await readDestination(tend, input, ctx);
 	const type = nativeTypeOf(board, input.namespace);
 	if (route.converter !== type) throw new Error(`The ${input.namespace} namespace holds ${type}; revise it with ${type} source.`);
-	const plan = type === "erDiagram"
-		? reviseEr(input.source, { destination: target, board, namespace: input.namespace })
-		: type === "classDiagram"
-			? reviseClass(input.source, { destination: target, board, namespace: input.namespace })
-			: type === "stateDiagram-v2"
-				? reviseState(input.source, { destination: target, board, namespace: input.namespace })
-				: type === "mindmap"
-					? reviseMindmap(input.source, { destination: target, board, namespace: input.namespace })
-					: reviseFlowchart(input.source, { destination: target, board, namespace: input.namespace });
+	const plan = reviseNativeType(type, input.source, { destination: target, board, namespace: input.namespace });
 	if (plan.patch.ops.length === 0) return { type, basedOnRevision: plan.basedOnRevision, summary: plan.summary, ...unsaidOf(plan), unchanged: true };
 	const result = await tend.board.patch(plan.patch);
 	return { type, basedOnRevision: plan.basedOnRevision, summary: plan.summary, ...unsaidOf(plan), result };

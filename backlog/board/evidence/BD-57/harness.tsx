@@ -5,6 +5,7 @@ import { mermaidMindmap } from "../../../../packages/kit/src/board-authoring/mer
 import { installScreenMark } from "../../../../packages/kit/src/screen"
 import { BoardCanvas } from "../../../../packages/renderer/src/boards/BoardCanvas"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
+import storedBd53 from "../BD-53/agent-image-board.json"
 import { createVisualTendClient } from "../../../../tooling/visual/src/visual-client"
 import { getVisualState } from "../../../../tooling/visual/src/visual-fixtures"
 
@@ -14,11 +15,11 @@ const source = params.get("source")
 if (source === null) throw new Error("Fixture source is required")
 const mode = params.get("mode") ?? "native"
 const companion = params.get("companion")
-const plan = mermaidMindmap(source, { destination: { context: "design", board: "plan" }, board: { revision: 0, shapes: [] }, namespace: "proof", origin: { x: 40, y: 40 } })
+const legacy = storedBd53.shapes.find(shape => shape.id === "patchflow" && shape.kind === "mermaid") as BoardShape | undefined
+if (legacy === undefined) throw new Error("The stored BD-53 agent-image board has no patchflow Mermaid shape.")
+const plan = mermaidMindmap(source, { destination: { context: "design", board: "plan" }, board: { revision: 0, shapes: [] }, namespace: "proof", origin: { x: mode === "compare" ? 700 : 40, y: 40 } })
 const native = plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : [])
-const opaque: BoardShape = { id: mode === "diagram" ? "flow" : "legacy-mindmap", kind: "mermaid",
-  x: mode === "diagram" ? 40 : plan.extent.x + plan.extent.w + 100, y: 40, w: 640, h: 480, source }
-const shapes: BoardShape[] = mode === "diagram" ? [opaque] : mode === "compare" ? [...native, opaque] : native
+const shapes: BoardShape[] = mode === "diagram" ? [legacy] : mode === "compare" ? [...native, legacy] : native
 const board: BoardRecord = { name: "mindmap proof", revision: 1, shapes }
 const session: TendBoardSession = {
   id: "sess-proof", displayName: "Mindmap proof", alive: true, machine: "local", terminal: "rpc",
