@@ -24,6 +24,7 @@ import { createRoot } from "react-dom/client"
 import type { BoardRecord, BoardShape } from "../../../packages/boards/src/board-geometry"
 import type { BoardOp } from "../../../packages/tend/src/handle"
 import { mermaidEr } from "../../../packages/kit/src/board-authoring/mermaid-er"
+import { mermaidClass } from "../../../packages/kit/src/board-authoring/mermaid-class"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { BoardCanvas } from "../../../packages/renderer/src/boards/BoardCanvas"
 import { loadMermaid, mermaidRenderer, SECURED_KEYS } from "../../../packages/renderer/src/boards/mermaid-render"
@@ -75,15 +76,22 @@ const session = (board: BoardRecord): TendBoardSession => ({
 const source = await sourceOf()
 const erMode = params.get("native-er")
 const nativeEr = erMode === "1" || erMode === "compare"
+const classMode = params.get("native-class")
+const nativeClass = classMode === "1" || classMode === "compare"
 const erPlan = nativeEr && source !== undefined
   ? mermaidEr(source, { destination: { context: "design", board: "types" }, board: { revision: 0, shapes: [] }, namespace: "erproof", origin: { x: 40, y: 40 } })
   : null
-const shapes: BoardShape[] = erPlan !== null
+const classPlan = nativeClass && source !== undefined
+  ? mermaidClass(source, { destination: { context: "design", board: "types" }, board: { revision: 0, shapes: [] }, namespace: "classproof", origin: { x: 40, y: 40 } })
+  : null
+const nativePlan = erPlan ?? classPlan
+const compare = erMode === "compare" || classMode === "compare"
+const shapes: BoardShape[] = nativePlan !== null
   ? [
-    ...erPlan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : []),
-    ...(erMode === "compare" && source !== undefined ? [{
-      id: "prior-er-diagram", kind: "mermaid" as const,
-      x: erPlan.extent.x + erPlan.extent.w + 100, y: 40, w: 640, h: 400, source,
+    ...nativePlan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : []),
+    ...(compare && source !== undefined ? [{
+      id: nativeClass ? "prior-class-diagram" : "prior-er-diagram", kind: "mermaid" as const,
+      x: nativePlan.extent.x + nativePlan.extent.w + 100, y: 40, w: 640, h: 400, source,
     }] : []),
   ]
   :
@@ -108,9 +116,9 @@ const apply = (ops: readonly BoardOp[]) => {
   board = { ...board, revision: board.revision + 1, shapes: next, ...(selection === undefined ? {} : { selection }) }
   render()
 }
-/* The native ER comparison can accept a drag's ordinary board patch and
+/* A native comparison can accept a drag's ordinary board patch and
  * republish it without a daemon. The legacy diagram mode stays inert. */
-const client = createVisualTendClient(getVisualState("whiteboard"), { patchBoard: async input => { if (nativeEr) apply(input.ops) } })
+const client = createVisualTendClient(getVisualState("whiteboard"), { patchBoard: async input => { if (nativeEr || nativeClass) apply(input.ops) } })
 const render = () => mount.render(
   <BoardCanvas
     client={client}
@@ -120,4 +128,5 @@ const render = () => mount.render(
   />,
 )
 ;(window as unknown as { tendErBoard: () => BoardRecord }).tendErBoard = () => board
+;(window as unknown as { tendClassBoard: () => BoardRecord }).tendClassBoard = () => board
 render()

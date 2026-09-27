@@ -132,9 +132,9 @@ tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
   back as source from the drawing as it is now, and the whole source as it
   should now read patches only the difference: what stays keeps its place,
   colour, link and route.
-- **\`actions.<station>.boardMermaid\`** — supported Mermaid flowcharts, graphs
-  and ER diagrams become separate, editable native boxes and bound arrows or
-  cardinality lines. Unsupported
+- **\`actions.<station>.boardMermaid\`** — supported Mermaid flowcharts, graphs,
+  ER diagrams and class diagrams become separate, editable native boxes and bound arrows or
+  cardinality lines; class relation ends and dashes stay native. Unsupported
   types or constructs refuse without changing the board; do not send them as
   opaque \`mermaid\` shapes through \`board.patch\`. For a type without a native
   converter, draw ordinary Board shapes directly. Read the resulting geometry
@@ -347,7 +347,7 @@ tool payload in chat does not fulfill the request.
 Do not put Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated diagram
 images in chat. Keep chat for the accompanying explanation and a short pointer
 to the board. Apply this destination preference when using other visual skills,
-including show-me. Send supported flowcharts and ER diagrams to
+including show-me. Send supported flowcharts, ER diagrams and class diagrams to
 \`actions.<station>.boardMermaid\` where your station offers it; they become
 native editable shapes. For other types, draw native shapes directly until a
 converter supports them. Mermaid is an input language for the board, never a

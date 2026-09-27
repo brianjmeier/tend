@@ -102,8 +102,8 @@ and get an explicit conversion path in [BD-61](board/issues/61-convert-existing-
 | [BD-51 — Agents read the person's ink by what it touches](board/issues/51-agents-read-ink.md) | task | ready-for-agent |
 | [BD-52 — Brian runs the Pencil probe on his iPad, before and after the ink work](board/issues/52-pencil-probe-runs.md) | task | ready-for-human |
 | [BD-53 — Every Mermaid diagram type renders on the board as one diagram shape](board/issues/53-mermaid-diagram-shapes.md) | task | done |
-| [BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines](board/issues/54-mermaid-er-native.md) | task | ready-for-agent |
-| [BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows](board/issues/55-mermaid-class-native.md) | task | ready-for-agent |
+| [BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines](board/issues/54-mermaid-er-native.md) | task | done |
+| [BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows](board/issues/55-mermaid-class-native.md) | task | done |
 | [BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows](board/issues/56-mermaid-state-native.md) | task | ready-for-agent |
 | [BD-57 — `mindmap` converts to native shapes: nodes are boxes and branches are lines](board/issues/57-mermaid-mindmap-native.md) | task | ready-for-agent |
 | [BD-58 — Arrows and lines take a head at each end and an optional dash](board/issues/58-arrow-ends-and-dash.md) | task | done |

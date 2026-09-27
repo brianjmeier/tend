@@ -88,7 +88,7 @@ test("the board skill and board.patch's description name fromHead, toHead and da
 
 test("Mermaid guidance offers native conversion only and keeps diagrams out of chat", () => {
   const pairing = TEND_PAIRING_SKILL.replace(/\s+/g, " ")
-  expect(pairing).toContain("Send supported flowcharts and ER diagrams to `actions.<station>.boardMermaid`")
+  expect(pairing).toContain("Send supported flowcharts, ER diagrams and class diagrams to `actions.<station>.boardMermaid`")
   expect(pairing).toContain("For other types, draw native shapes directly")
   expect(pairing).toContain("Do not put Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated diagram images in chat")
   expect(pairing).toContain("never a new opaque block")
@@ -98,6 +98,8 @@ test("Mermaid guidance offers native conversion only and keeps diagrams out of c
   const tool = entry.slice(0, entry.indexOf(" - **"))
   expect(tool).toContain("editable native boxes and bound arrows or cardinality lines")
   expect(tool).toContain("ER diagrams")
+  expect(tool).toContain("class diagrams")
+  expect(tool).toContain("class relation ends and dashes")
   expect(tool).toContain("Unsupported types or constructs refuse")
   expect(board).toContain("Existing `mermaid` blocks still read")
   expect(board).not.toContain("`boardMermaid` makes one for you")

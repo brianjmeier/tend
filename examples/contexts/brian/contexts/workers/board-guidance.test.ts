@@ -33,13 +33,14 @@ test("the Workers board guidance takes the Mermaid agents write: no ban on edge 
 
 test("the Workers board guidance admits native Mermaid conversion only", () => {
 	const prose = boardGuidance.replace(/\s+/g, " ");
-	expect(prose).toContain("supported Mermaid flowcharts and ER diagrams go through `boardMermaid` as native editable shapes");
+	expect(prose).toContain("supported Mermaid flowcharts, ER diagrams and class diagrams go through `boardMermaid` as native editable shapes");
 	expect(prose).toContain("Draw other types with native shapes directly");
 	expect(prose).toContain("Never deliver Mermaid, ASCII, SVG/HTML or generated diagram images in chat");
 	const entry = prose.slice(prose.indexOf("**`boardMermaid`**"));
 	const tool = entry.slice(0, entry.indexOf(" - **"));
 	expect(tool).toContain("as `boardFlowchart` draws them");
 	expect(tool).toContain("ER entities are boxes and cardinality relationships are bound lines");
+	expect(tool).toContain("class relation ends and dashes stay native");
 	expect(tool).toContain("Unsupported types or constructs refuse");
 	expect(tool).toContain("do not add an opaque Mermaid block through `board.patch`");
 });

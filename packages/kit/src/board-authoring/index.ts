@@ -35,6 +35,23 @@ export {
   type ErRevisionSummary,
 } from "./mermaid-er-revision"
 export {
+  mermaidClass,
+  classRelationKey,
+} from "./mermaid-class"
+export {
+  readClassDiagram,
+  isClassMember,
+  type ClassNode,
+  type ClassRelation,
+  type ClassGraph,
+  type ClassRead,
+} from "./mermaid-class-reader"
+export {
+  classSource,
+  reviseClass,
+  type ClassRevisionSummary,
+} from "./mermaid-class-revision"
+export {
   flowchartSource,
   reviseFlowchart,
   type RevisionInput,

@@ -348,5 +348,30 @@
     "climbs": 0,
     "clashes": 0,
     "covers": 0
+  },
+  "15-class-inheritance": {
+    "nodes": 6,
+    "edges": 7,
+    "crossings": 0,
+    "shared": 0,
+    "through": 0,
+    "diagonalPct": 40,
+    "leaders": 1,
+    "strays": 0,
+    "labelOverlaps": 0,
+    "extent": {
+      "w": 296,
+      "h": 372
+    },
+    "labelPx": {
+      "desk": 12,
+      "ipadPortrait": 12,
+      "phone": 12
+    },
+    "textFillPct": 38.3,
+    "misranks": 0,
+    "climbs": 0,
+    "clashes": 0,
+    "covers": 0
   }
 }

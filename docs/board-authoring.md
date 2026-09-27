@@ -29,10 +29,18 @@ export default defineStation({ /* id, title, machine… */ actions: { ...boardAc
   at an origin or against an anchor. Against an anchor its answer carries
   `side` too; ordinary `%%` comments are listed in `unsaid`. Styling and
   alternate strokes refuse before a write.
-- `boardMermaid` — supported flowcharts, graphs and ER diagrams become editable
-  native shapes. ER entities are boxes; cardinality relationships are bound
-  lines, dashed when non-identifying. Mixed types and unsupported constructs
-  refuse with a reason; no new opaque Mermaid shape is inserted.
+- `boardMermaid` — supported flowcharts, graphs, ER diagrams and class diagrams
+  become editable native shapes. ER entities are boxes; cardinality relationships
+  are bound lines, dashed when non-identifying. Classes are boxes whose member
+  lines stay visible; their bound arrows retain both relation ends and dash.
+  Class node IDs include the declared direction, so source read-back keeps
+  TB, BT, LR and RL even for cycles or disconnected classes.
+  Class cardinalities use the documented one-token spellings. A lone one-sided
+  cardinality without a label, or a label ambiguous with an unquoted
+  cardinality at either end, refuses before writing. HTML and Markdown formatting
+  in class labels, members or relation labels also refuses before writing.
+  Mixed types and other
+  unsupported constructs also refuse; no new opaque Mermaid shape is inserted.
 - `boardMermaidSource` / `boardMermaidRevise` — read a native Mermaid namespace
   as canonical source and patch only semantic differences. They infer the type
   from native shape IDs; hand moves, colours, links and routes survive edits.
