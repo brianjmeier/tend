@@ -66,7 +66,7 @@ export type SessionMessage = {
   to?: MessageAddressee
   /** Durable send precondition, retained for exact requestId retries. */
   expectedInputRevision?: number
-  /** Trusted context's human-answer delivery marker. */
+  /** Trusted context's human-answer delivery marker, retained for exact retries. */
   advanceInputRevision?: true
 }
 
@@ -688,7 +688,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  revived to hear it — so nothing has to poll a mailbox to be reached
      *  through it. Coordination messages grant no additional authority;
      *  ordinary human conversation uses sessions.prompt. Reuse `requestId`
-     *  to retry a send after uncertain delivery without saying it twice. */
+     *  to retry a send after uncertain delivery without saying it twice.
+     *  A newly committed message to the session advances inputRevision;
+     *  `to: "user"` mail does not. `expectedInputRevision` is checked in
+     *  the same durable write as the append. */
     send(input: { id: string; body: string; to?: "user"; requestId?: string; expectedInputRevision?: number; advanceInputRevision?: true }): Promise<void>
     /** Read: a page of coordination messages in revision order. An agent
      *  reads only its own mailbox (its `id` is implied and another is

@@ -395,7 +395,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. expectedInputRevision checks the session's current input-admission counter when the message commits; the same requestId recovers an exact prior send. Trusted context code may set advanceInputRevision to true when delivering a human answer. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted context code may retain advanceInputRevision: true for human-answer delivery. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,

@@ -348,7 +348,7 @@ type SessionRecordCommon = {
    *  carries nothing, and every document written before mail existed
    *  restores unchanged. */
   mail?: MailboxRecord
-  /** Inbound interaction admitted for this session. Absent in older records = zero. */
+  /** Conversation input and session-directed mail admitted here. Absent in older records = zero. */
   inputRevision?: number
   /** The context recorded at spawn when it declared a `sessionLifecycle`
    *  section (§6) — the durable dispatch address archive, kill and restore

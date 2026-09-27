@@ -2822,6 +2822,10 @@ export const createConversationHost = (options: {
             ) {
               speakably(`The session "${id}" changed mid-revive.`)
             }
+            const inputRevision = session.inputRevision ?? 0
+            if (inputRevision >= Number.MAX_SAFE_INTEGER) {
+              speakably(`The session "${id}" input revision cannot advance further.`)
+            }
             /* The attempt itself clears the daemon's mark: a revive that
                fails rests the record the ordinary way, and the next boot
                does not try it again. */
@@ -2848,10 +2852,10 @@ export const createConversationHost = (options: {
               if (derived.storage !== "configured") speakably(`The session "${id}" changed mid-revive.`)
               const stateDir = derived.run.stateDir
               if (stateDir === undefined) speakably(`The conversation "${id}" has no state directory to resume.`)
-              return { ...session, alive: true, token, launch: derived.launch, run: { ...nextRun, stateDir } }
+              return { ...session, alive: true, inputRevision: inputRevision + 1, token, launch: derived.launch, run: { ...nextRun, stateDir } }
             }
             if (derived.storage !== "raw") speakably(`The session "${id}" changed mid-revive.`)
-            return { ...session, alive: true, token, launch: derived.launch, run: nextRun }
+            return { ...session, alive: true, inputRevision: inputRevision + 1, token, launch: derived.launch, run: nextRun }
           },
         )
         if (!changed) speakably(`The session "${id}" left the board mid-revive.`)

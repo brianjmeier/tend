@@ -1431,9 +1431,11 @@ describe("the conversation host", () => {
        mutation, and the record rests as any failed revive does. */
     await expect(rebooted.host.revive(id)).rejects.toThrow(/unavailable; restore its context\/adapter to resume/)
     expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
+    expect(recordOf(rebooted.writer, id)?.inputRevision ?? 0).toBe(resting.inputRevision ?? 0)
     await rebooted.host.revive(id, { program: fakeProgram })
     const revived = recordOf(rebooted.writer, id)
     expect(revived?.alive).toBe(true)
+    expect(revived?.inputRevision).toBe((resting.inputRevision ?? 0) + 1)
     expect(revived?.token).not.toBe(before.token)
     if (revived?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(revived.run.summary.epoch).toBe(2)

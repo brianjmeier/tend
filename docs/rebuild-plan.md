@@ -580,16 +580,17 @@ export type ManagedWork<T> = {
   re-awaiting is ordinary), cancellation, or shutdown drain.
 - **Input admission revision** (amendment, 2026-09-27). Each session keeps a
   durable `inputRevision`, zero for an older record. Every conversation
-  prompt or dialog response, and a person's direct mail, advances it before
-  the program receives that input. Trusted context code may mark an answer
-  it delivers by mail with `advanceInputRevision: true`; an agent may not.
-  A send may name
+  prompt or dialog response, session-directed mail from any author, and
+  conversation revive advances it before new work reaches the program.
+  Mail addressed to the person does not. A send may name
   `expectedInputRevision`: the one state writer checks it with the mailbox
   append. An exact `requestId` retry returns the earlier send before checking
-  the revision again; changed bytes under that id refuse. A program-side
-  refusal after input admission may leave the revision advanced, conservatively
-  preventing a conditional send based on an earlier view. Context props and
-  the snapshot expose the revision, without interpreting why an input arrived.
+  the revision again; changed bytes under that id refuse. Trusted context code
+  may mark a human answer with `advanceInputRevision: true`; an agent may not,
+  and the marker does not affect the counter. A program-side refusal after
+  input admission may leave the revision advanced, conservatively preventing
+  a conditional send based on an earlier view. Context props and the snapshot
+  expose the revision, without interpreting why an input arrived.
 - **Requests are durable, addressed asks** (amendment, 2026-09-23;
   SDK-08). `requests.open` commits through the one writer and is durable at
   that commit, so a request survives a daemon restart between open and

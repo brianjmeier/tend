@@ -324,11 +324,12 @@ export const createSessionMail = (options: {
       if (message.expectedInputRevision !== undefined && message.expectedInputRevision !== current) {
         speakably(`The session "${id}" input revision changed; expected ${message.expectedInputRevision}, current ${current}.`)
       }
-      if (message.advanceInputRevision === true && current >= Number.MAX_SAFE_INTEGER) {
+      const entersSession = message.to === undefined
+      if (entersSession && current >= Number.MAX_SAFE_INTEGER) {
         speakably(`The session "${id}" input revision cannot advance further.`)
       }
       const appended = withMailTo(document, id, message)
-      if (message.advanceInputRevision !== true) return appended
+      if (!entersSession) return appended
       return {
         ...appended,
         contexts: appended.contexts.map(context => ({

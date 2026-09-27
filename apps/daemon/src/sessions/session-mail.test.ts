@@ -250,8 +250,8 @@ describe("send", () => {
     const input = { id, body: "Fallback", requestId: "fallback-1", expectedInputRevision: 0 }
     await world.host.mail.send(input, author)
     await world.host.mail.send({ id, body: "Human answer", requestId: "answer-1", advanceInputRevision: true }, author)
-    expect(sessionRecord(world, id)!.inputRevision).toBe(1)
-    expect(wireSession(world, id)!.inputRevision).toBe(1)
+    expect(sessionRecord(world, id)!.inputRevision).toBe(2)
+    expect(wireSession(world, id)!.inputRevision).toBe(2)
     await world.host.mail.send(input, author)
     expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(2)
     await expect(world.host.mail.send({ ...input, body: "Changed" }, author)).rejects.toThrow("changed on retry")
@@ -270,6 +270,21 @@ describe("send", () => {
     await world.host.mail.send(userInput, asUser)
     expect(sessionRecord(world, id)!.inputRevision).toBe(1)
     expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
+  })
+
+  test("another agent's mail invalidates a conditional default; user-addressed mail does not", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const agent = { kind: "agent", sessionId: "another-session" } as const
+    await world.host.mail.send({ id, body: "For the person", to: "user" }, agent)
+    expect(sessionRecord(world, id)!.inputRevision ?? 0).toBe(0)
+    await world.host.mail.send({ id, body: "A new turn", requestId: "agent-turn" }, agent)
+    expect(sessionRecord(world, id)!.inputRevision).toBe(1)
+    await world.host.mail.send({ id, body: "A new turn", requestId: "agent-turn" }, agent)
+    expect(sessionRecord(world, id)!.inputRevision).toBe(1)
+    await expect(world.host.mail.send({
+      id, body: "Old default", expectedInputRevision: 0,
+    }, { kind: "context", contextId: "workers" })).rejects.toThrow("input revision changed")
   })
 
   test("only a trusted context may mark a human answer delivery", async () => {
@@ -954,7 +969,7 @@ describe("the mailbox rides its session's life", () => {
       .find((candidate) => candidate.id === id)!
 
     expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
-    expect(session.inputRevision).toBe(1)
+    expect(session.inputRevision).toBe(2)
     const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored })
     await restoredMail.send(input, author)
     expect(restored.current().contexts[0]!.sessions[0]!.mail!.revision).toBe(2)
