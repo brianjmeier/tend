@@ -196,6 +196,21 @@ test("a context reviews its delegates' calls after Back without seeing another c
   expect(JSON.stringify(page)).not.toContain("private words")
 })
 
+test("Back closes the double's grant epoch even if the mint result was lost", async () => {
+  const { writer, host, grantStore } = await openWorld({ grants: true })
+  const day = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const another = makeTendHandle({ contextId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const double = await day.sessions.spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
+  const scope = { sessionId: double.id, for: "user" as const, resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" }
+  await another.grants.revoke({ sessionId: double.id, epoch: "afk-one" })
+  const grant = await day.grants.mint(scope)
+  await day.grants.revoke({ sessionId: double.id, epoch: "afk-one" })
+  expect((await grantStore!.list()).find((entry) => entry.id === grant.id)?.state).toBe("revoked")
+  await expect(day.grants.mint(scope)).rejects.toThrow("revoked")
+  await day.grants.revoke({ sessionId: double.id, epoch: "afk-two" })
+  await expect(day.grants.mint({ ...scope, epoch: "afk-two" })).rejects.toThrow("revoked")
+})
+
 /** The hosting port, with the parts a test does not speak about answering
  *  the quiet truth: no arrival, no context declaring a session lifecycle. */
 const hostingPort = (

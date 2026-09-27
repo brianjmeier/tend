@@ -963,12 +963,12 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "verb",
     user: false,
     description:
-      "Revoke a grant issued by the authenticated context. This trusted-context verb is never available to agents.",
+      "Revoke an issued grant by id, or close a session epoch even if the mint result was lost. A closed epoch cannot be minted later. The issuer is the authenticated context; agents never receive this verb.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id"],
-      properties: { id: requestIdToolSchema },
+      required: [],
+      properties: { id: requestIdToolSchema, sessionId: nonEmptyStringToolSchema, epoch: { type: "string", minLength: 1, maxLength: 128 } },
     },
   },
   {
@@ -1092,6 +1092,14 @@ const expectGrantMintInput = (decoded: Record<string, unknown>): void => {
   }
 }
 
+const expectGrantRevokeInput = (decoded: Record<string, unknown>): void => {
+  const byId = Object.keys(decoded).length === 1 && Object.hasOwn(decoded, "id")
+  const byEpoch = Object.keys(decoded).length === 2 && Object.hasOwn(decoded, "sessionId") && Object.hasOwn(decoded, "epoch")
+  if (!byId && !byEpoch) {
+    throw new Error("grants.revoke takes either an id or a sessionId and epoch.")
+  }
+}
+
 const expectTranscriptReadInput = (decoded: Record<string, unknown>): void => {
   const mode = decoded.read === undefined ? "recent" : (decoded.read as TranscriptRead)
   const allowed = TRANSCRIPT_FIELDS_BY_READ[mode]
@@ -1115,5 +1123,6 @@ export const decodeTendToolInput = (
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
   if (name === "requests.settle") expectRequestSettleInput(decoded)
   if (name === "grants.mint") expectGrantMintInput(decoded)
+  if (name === "grants.revoke") expectGrantRevokeInput(decoded)
   return decoded
 }

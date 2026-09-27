@@ -52,6 +52,23 @@ test("concurrent mint, authorize, and issuer-scoped revoke have a durable serial
   expect(await restarted.authorize(use)).toBe(false)
 })
 
+test("Back can close an epoch before its uncertain mint and the closure survives restart", async () => {
+  const path = await setup()
+  const input = { issuer: "day", sessionId: "double-one", for: "user" as const,
+    resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" }
+  const store = await openSessionGrantStore({ path })
+  await store.revokeEpoch({ issuer: "day", sessionId: "double-one", epoch: "afk-one" })
+  await expect(store.mint(input)).rejects.toThrow("revoked")
+  const restarted = await openSessionGrantStore({ path })
+  await expect(restarted.mint(input)).rejects.toThrow("revoked")
+
+  const second = await restarted.mint({ ...input, epoch: "afk-two" })
+  await restarted.revokeEpoch({ issuer: "day", sessionId: "double-one", epoch: "afk-two" })
+  expect(await restarted.resolve({ issuer: "day", sessionId: "double-one", resource: "worker-one", operation: "actions.workers.answer" })).toBeUndefined()
+  await expect(restarted.mint({ ...input, epoch: "afk-two" })).rejects.toThrow("revoked")
+  expect((await restarted.list()).find((grant) => grant.id === second.id)?.state).toBe("revoked")
+})
+
 test("malformed private document is refused", async () => {
   const path = await setup()
   await writeFile(path, JSON.stringify({ version: 1, grants: [], extra: true }), { mode: 0o600 })

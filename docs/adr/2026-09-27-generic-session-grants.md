@@ -23,7 +23,9 @@ Mint takes `{ sessionId, for: "user", resources, operations, epoch }` and
 returns `{ id }`. The daemon derives `issuer` from the authenticated context
 and verifies that the target session is owned by it. Input cannot choose an
 issuer, impersonate the person, or choose another principal. Revoke takes the
-grant id and is limited to the issuing context. Each mint creates a fresh id;
+grant id, or `{sessionId, epoch}` when the caller lost the mint result; closing
+an epoch before mint persists a tombstone. Both forms are limited to the
+issuing context. Each mint creates a fresh id;
 an exact retry by the same issuer for the same session, epoch, resources and
 operations returns that id, while a changed retry refuses. A revoked epoch
 cannot be minted again. The authored epoch is an opaque bounded label and

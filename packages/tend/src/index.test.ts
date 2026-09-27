@@ -232,6 +232,8 @@ test("generic grant calls are context-only and carry exact opaque scopes", () =>
   expect(() => decodeTendToolInput("grants.mint", { ...grant, operations: ["x".repeat(129)] })).toThrow(/operations/)
   expect(() => decodeTendToolInput("grants.mint", { ...grant, issuer: "forged" })).toThrow(/issuer/)
   expect(decodeTendToolInput("grants.revoke", { id: "grant-1" })).toEqual({ id: "grant-1" })
+  expect(decodeTendToolInput("grants.revoke", { sessionId: "double-1", epoch: "afk-one" })).toEqual({ sessionId: "double-1", epoch: "afk-one" })
+  expect(() => decodeTendToolInput("grants.revoke", { id: "grant-1", epoch: "afk-one" })).toThrow("either an id or a sessionId and epoch")
 })
 
 // @ts-expect-error Reading requests changes nothing; it is not a verb.

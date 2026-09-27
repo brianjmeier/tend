@@ -20,7 +20,8 @@ export type SessionGrant = {
   state: "active" | "revoked"
 }
 
-type Document = { version: 1; grants: SessionGrant[] }
+type GrantEpoch = { issuer: string; sessionId: string; epoch: string }
+type Document = { version: 1; grants: SessionGrant[]; revokedEpochs: GrantEpoch[] }
 type StoreOptions = {
   path: string
   write?: typeof writeOwnerFile
@@ -38,9 +39,13 @@ const exactKeys = (value: Record<string, unknown>, keys: string[]): boolean => O
 const decode = (text: string): Document => {
   let value: unknown
   try { value = JSON.parse(text) } catch { throw refused() }
-  if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value as Record<string, unknown>, ["version", "grants"])) throw refused()
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      !(exactKeys(value as Record<string, unknown>, ["version", "grants"]) ||
+        exactKeys(value as Record<string, unknown>, ["version", "grants", "revokedEpochs"]))) throw refused()
   const document = value as Record<string, unknown>
-  if (document.version !== VERSION || !Array.isArray(document.grants) || document.grants.length > MAX_GRANTS) throw refused()
+  const rawEpochs = document.revokedEpochs ?? []
+  if (document.version !== VERSION || !Array.isArray(document.grants) || !Array.isArray(rawEpochs) ||
+      document.grants.length + rawEpochs.length > MAX_GRANTS) throw refused()
   const ids = new Set<string>()
   const grants = document.grants.map((entry): SessionGrant => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw refused()
@@ -52,14 +57,24 @@ const decode = (text: string): Document => {
     ids.add(grant.id)
     return { id: grant.id, issuer: grant.issuer, sessionId: grant.sessionId, for: "user", resources: grant.resources, operations: grant.operations, epoch: grant.epoch, state: grant.state }
   })
-  return { version: VERSION, grants }
+  const revokedEpochs = rawEpochs.map((value: unknown): GrantEpoch => {
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        !exactKeys(value as Record<string, unknown>, ["issuer", "sessionId", "epoch"])) throw refused()
+    const epoch = value as Record<string, unknown>
+    if (!validLabel(epoch.issuer) || !validLabel(epoch.sessionId) || !validLabel(epoch.epoch)) throw refused()
+    return { issuer: epoch.issuer, sessionId: epoch.sessionId, epoch: epoch.epoch }
+  })
+  const epochKey = (entry: GrantEpoch): string => JSON.stringify([entry.issuer, entry.sessionId, entry.epoch])
+  if (new Set(revokedEpochs.map(epochKey)).size !== revokedEpochs.length ||
+      revokedEpochs.some((entry) => grants.some((grant) => epochKey(grant) === epochKey(entry)))) throw refused()
+  return { version: VERSION, grants, revokedEpochs }
 }
 
 const load = async (path: string): Promise<Document> => {
   try {
     await lstat(path)
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: VERSION, grants: [] }
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: VERSION, grants: [], revokedEpochs: [] }
     throw error
   }
   const bytes = await readStableRegularFile({
@@ -111,11 +126,12 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
         if (previous.state === "revoked") throw new Error("This grant epoch was already revoked.")
         return { id: previous.id }
       }
-      if (document.grants.length >= MAX_GRANTS) throw new Error("The session grant document is full.")
+      if (document.revokedEpochs.some((entry) => entry.issuer === input.issuer && entry.sessionId === input.sessionId && entry.epoch === input.epoch)) throw new Error("This grant epoch was already revoked.")
+      if (document.grants.length + document.revokedEpochs.length >= MAX_GRANTS) throw new Error("The session grant document is full.")
       const id = options.id?.() ?? randomUUID()
       if (!validLabel(id) || document.grants.some((grant) => grant.id === id)) throw new Error("Grant id must be fresh.")
       const grant: SessionGrant = { id, issuer: input.issuer, sessionId: input.sessionId, for: "user", resources: [...input.resources], operations: [...input.operations], epoch: input.epoch, state: "active" }
-      await save({ version: VERSION, grants: [...document.grants, grant] })
+      await save({ ...document, grants: [...document.grants, grant] })
       return { id }
     }),
     revoke: (input: { issuer: string; id: string }): Promise<void> => serialize(async () => {
@@ -123,7 +139,21 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       const index = document.grants.findIndex((grant) => grant.id === input.id && grant.issuer === input.issuer)
       if (index < 0 || document.grants[index]!.state === "revoked") return
       const grants = document.grants.map((grant, i) => i === index ? { ...grant, state: "revoked" as const } : grant)
-      await save({ version: VERSION, grants })
+      await save({ ...document, grants })
+    }),
+    revokeEpoch: (input: GrantEpoch): Promise<void> => serialize(async () => {
+      if (fenced) throw refused()
+      if (!validLabel(input.issuer) || !validLabel(input.sessionId) || !validLabel(input.epoch)) throw new Error("Invalid session grant epoch.")
+      const grant = document.grants.find((entry) => entry.issuer === input.issuer && entry.sessionId === input.sessionId && entry.epoch === input.epoch)
+      if (grant !== undefined) {
+        if (grant.state === "revoked") return
+        const grants = document.grants.map((entry) => entry === grant ? { ...entry, state: "revoked" as const } : entry)
+        await save({ ...document, grants })
+        return
+      }
+      if (document.revokedEpochs.some((entry) => entry.issuer === input.issuer && entry.sessionId === input.sessionId && entry.epoch === input.epoch)) return
+      if (document.grants.length + document.revokedEpochs.length >= MAX_GRANTS) throw new Error("The session grant document is full.")
+      await save({ ...document, revokedEpochs: [...document.revokedEpochs, input] })
     }),
     /** Internal metadata for an issuer-scoped journal projection. Revoked
      * records remain visible so old calls retain their epoch identity. */

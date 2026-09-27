@@ -2918,7 +2918,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       mintGrant: (input) => mintGrant(contextId, input, lease),
       revokeGrant: async (input) => {
         lease?.assertLive()
-        await grantsOr().revoke({ issuer: contextId, id: input.id })
+        const decoded = decodeTendToolInput("grants.revoke", input)
+        if (decoded.id !== undefined) {
+          await grantsOr().revoke({ issuer: contextId, id: decoded.id as string })
+        } else {
+          await grantsOr().revokeEpoch({ issuer: contextId, sessionId: decoded.sessionId as string, epoch: decoded.epoch as string })
+        }
       },
       grantCalls: (input) => readGrantCalls(contextId, input, lease),
       spawn: (input) => spawnInto(contextId, input, lease),

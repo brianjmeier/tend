@@ -288,6 +288,8 @@ amendment, 2026-09-03):
 Beside the verbs, the catalogue carries eleven reads, which change nothing and
 are projected with the same one-list discipline. `grants.mint` and
 `grants.revoke` are trusted-context verbs with no direct agent-tool projection.
+Revoke may name a grant id or the issuing session and epoch; closing an epoch
+before a mint completes persists a tombstone so a late mint cannot restore it.
 Their inputs contain no issuer field: the daemon derives it from the caller's
 authenticated context and checks that the named session belongs to it. The
 minted session is the sole grantee, and `for` is fixed to `"user"`; neither

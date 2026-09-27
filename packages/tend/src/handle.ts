@@ -146,7 +146,9 @@ export type GrantMintInput = {
 }
 
 export type GrantMintAnswer = { id: string }
-export type GrantRevokeInput = { id: string }
+export type GrantRevokeInput =
+  | { id: string; sessionId?: never; epoch?: never }
+  | { id?: never; sessionId: string; epoch: string }
 export type GrantCallsInput = { after?: string; limit?: number }
 /** A safe issuer-only projection. Raw action inputs stay in the daemon's
  * private journal; the hash lets an authored workflow compare exact bytes. */
@@ -571,8 +573,8 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  The issuer is derived from the authenticated context, never input.
      *  This is trusted context code only and is never an agent tool. */
     mint(input: GrantMintInput): Promise<GrantMintAnswer>
-    /** Verb: revoke a grant issued by this context. Agents never receive
-     *  this verb, and cannot choose an issuer identity. */
+    /** Verb: revoke an issued grant by id, or close one session's epoch even
+     *  if its mint result was lost. A closed epoch can never be re-minted. */
     revoke(input: GrantRevokeInput): Promise<void>
     /** Read: bounded daemon journal entries for grants this trusted context
      * issued, including revoked grants. No raw action input leaves core. */
