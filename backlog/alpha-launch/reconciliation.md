@@ -1,7 +1,8 @@
 # Backlog reconciliation receipt
 
 Candidate assembled 2026-09-27 from main `2862653fe` and planning branch
-`242d0cac4` in an isolated checkout. Only `backlog/**` changes. Main's completed
+`242d0cac4` in an isolated checkout, then rebased onto parent main
+`9631e7b0b`. Only `backlog/**` changes. Main's completed
 ticket proof and later comments take precedence over older planning labels;
 distinct planning comments and evidence are carried into the canonical files.
 The proposed product choices are in [choices for Brian](choices-for-brian.md).
@@ -25,7 +26,8 @@ or invented evidence.
 
 Validation of this candidate: 288 issue files, 288 distinct `ID:` headers,
 288 unique issue rows in `backlog/README.md`, every issue linked from its
-feature spec, 288 inventory rows matching canonical path/ID/title/status,
+feature spec where one exists (`releases/` has README-only tickets), 288
+inventory rows matching canonical path/ID/title/status,
 and no unresolved local Markdown links. `git diff --check` passes. Statuses
 beginning `done` or `wontfix` map to `closed`; the planning branch's reopened
 WB-02 remains open. The alpha inventory keeps the two source statuses and a

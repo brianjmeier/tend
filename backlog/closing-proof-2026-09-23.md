@@ -55,9 +55,9 @@ No ticket file was deleted.
 | WB-06 | — (#13 noted: collision-aware placement has landed) | #14 → [WB-12](whiteboard/issues/12-reordered-diagrams-keep-their-shapes.md) | WB-12: accept the limitation or ask for it | **closable now** |
 | LD-03 | — | #11 → [LD-11](launch-decoupling/issues/11-one-durable-object-per-home.md) | #9 whose account the default relay runs on at launch, recorded in the ticket | not closable until #9 |
 | WC-05 | row 6 `Ready · <verdict> · <why>` on the row, said once on the desk (workers) | — | AC5: accept the 2026-09-23 local live landing, or waive; #1 why Shape 1 | closable on merge + Brian's yes |
-| WC-07 | #10 16 KB cap-drop test (workers) | #11 → [WC-17](workers-collaboration/issues/17-register-owner-bursts.md) | Outcome 3: accept the 2026-09-23 `devbox-shells` landing (literal case blocked on WC-13); Outcome 2a: synthetic ledgers | closable on merge + Brian's yes |
-| WC-08 | Outcome 3b `contextSource` answers `latestChange` (workers) | AC4 → [WC-15](workers-collaboration/issues/20-review-commits-from-the-change-entry.md); the sync lag → [WC-16](workers-collaboration/issues/16-remote-history-entry-lags-a-sync.md) | WC-15: make the change in ai-sharing, or waive AC4 | closable on merge |
-| WC-12 | — | AC4 → [WC-14](workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md) | WC-14 (it conflicts with rebuild-plan §5) | **closable now** |
+| WC-07 | #10 16 KB cap-drop test (workers) | #11 → [WC-17](workers-collaboration/issues/17-register-owner-bursts.md) | Outcome 3: accept the 2026-09-23 `devbox-shells` landing (literal case blocked on WC-18 (filed then as WC-13)); Outcome 2a: synthetic ledgers | closable on merge + Brian's yes |
+| WC-08 | Outcome 3b `contextSource` answers `latestChange` (workers) | AC4 → [WC-20 (formerly WC-15)](workers-collaboration/issues/20-review-commits-from-the-change-entry.md); the sync lag → [WC-16](workers-collaboration/issues/16-remote-history-entry-lags-a-sync.md) | WC-20 (formerly WC-15): make the change in ai-sharing, or waive AC4 | closable on merge |
+| WC-12 | — | AC4 → [WC-19 (formerly WC-14)](workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md) | WC-19 (formerly WC-14; it conflicts with rebuild-plan §5) | **closable now** |
 | UX-09 | #7 retained last-good case; #8 88 captures, desk/phone/both iPads, light and dark (partial: Chromium only); harness mounts once (ux) | Codex review → [UX-18](ui-ux-audit-2026-09-04/issues/18-codex-review-of-ux09.md); native pass → [UX-16](ui-ux-audit-2026-09-04/issues/16-native-device-pass-for-recovery.md); found: [UX-13](ui-ux-audit-2026-09-04/issues/13-tablet-header-verbs-are-touch-sized.md), [UX-14](ui-ux-audit-2026-09-04/issues/14-rail-section-label-truncates.md), [UX-15](ui-ux-audit-2026-09-04/issues/15-harness-s2contexts-crashes-prs.md), [UX-17](ui-ux-audit-2026-09-04/issues/17-reload-in-flight-is-visible.md) | TDA-01 artifact access or his own comparison; accept `signoff.md` in place of Fable authorship; run or waive UX-16; UX-13's tablet treatment | not closable on merge |
 
 ### Closable
@@ -79,7 +79,7 @@ No ticket file was deleted.
 
 - **Desk:** DK-16 through DK-26.
 - **Stations:** ST-24, ST-25, ST-26.
-- **Workers:** WC-14 through WC-17.
+- **Workers:** filed then as WC-14 through WC-17; the agent-send and review-commit subjects are canonical [WC-19](workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md) and [WC-20](workers-collaboration/issues/20-review-commits-from-the-change-entry.md).
 - **Whiteboard and launch:** WB-12, LD-11.
 - **UX:** UX-13 through UX-18.
 
@@ -903,7 +903,7 @@ Row 1 (the reason for choosing Shape 1) is cosmetic. Brian can close the ticket 
 | 8 | Comment (alpha.41): a tree that does not compile is a terminal `invalid-source` refusal, not "pending" forever | DONE | Test: `contexts/context-load.test.ts:647` "a tree that reaches outside itself is refused, not left pending…" (code `invalid-source`, "The source does not build: …"). Commits `dc9d64a3`/`b808ae25`. |
 | 9 | Comment (alpha.41): one pending publication no longer blocks the rest of the relay's list | DONE | `remote-source-publication-relay.ts:133`. Test: `machines/remote-source-publication-relay.test.ts:88` "one publication the owner still has pending does not hold the rest of the peer's list…". |
 | 10 | Comment (alpha.42): the settlement decoder accepts the receipt's change entry, and the relay drops it only over the 16 KB cap | DONE for the decoder. The cap-drop is **not tested**. | Decoder: `remote-source-publication-protocol.ts:143`, test `remote-source-publication-protocol.test.ts:113` "a completed receipt carries the change entry the owner wrote, whole…". Drop: `remote-source-publication-relay.ts:28-33` `withinSettlementBytes`, used at `:138`. No test references it. Commits `a279efb4`/`2ffcb97a`. |
-| 11 | Comment: the `register-owner` bursts in the Mac log are *"a separate transport lead this fix does not touch"* | NOT DONE, **no home** | CS-16 (`core-stability/issues/16-…`) mentions `register-owner` unreachable at 19:54 as background only. It does not carry this lead. |
+| 11 | Comment: the `register-owner` bursts in the Mac log are *"a separate transport lead this fix does not touch"* | NOT DONE at this 2026-09-23 pass; now filed as [WC-17](workers-collaboration/issues/17-register-owner-bursts.md) | Hosted-transfer CS-16 mentions `register-owner` unreachable at 19:54 as background only. The later WC-17 ticket carries this lead. |
 | 12 | Comment: a build failure is reported as pending; the Worker sees only "pending" | DONE | Same as row 8. |
 
 **Test files**
@@ -916,10 +916,10 @@ Row 1 (the reason for choosing Shape 1) is cosmetic. Brian can close the ticket 
 
 **Verdict: NOT CLOSABLE.** Missing:
 - Outcome 3 as written: the WC-05 draft never landed from the devbox, and no devbox landing has yet returned its receipt to the Worker (that part is carried by WC-11).
-- The `register-owner` transport lead has no ticket.
+- The `register-owner` transport lead had no ticket at this pass; it is now [WC-17](workers-collaboration/issues/17-register-owner-bursts.md).
 - Minor: the literal replay of the real ledgers was not done, and no test pins the 16 KB cap-drop.
 
-If Brian accepts the 2026-09-19 Workers landing as the proof of Outcome 3, with the receipt moved to WC-11, only the `register-owner` lead needs a home.
+If Brian accepts the 2026-09-19 Workers landing as the proof of Outcome 3, with the receipt moved to WC-11, the `register-owner` lead was later filed as [WC-17](workers-collaboration/issues/17-register-owner-bursts.md).
 
 **Summary.** A hosted Worker's `landReplacement` was refused because the host looked up its grant under its own fingerprint, which hashes physical paths and so can never match the owner's. The host now resolves the owner-issued generation, and every authority or relay refusal names its check, in the daemon log too. Three more defects turned up on the way and were fixed:
 - a symlinked spelling of the owner directory was read as a different owner (alpha.40);

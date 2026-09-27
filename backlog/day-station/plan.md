@@ -27,7 +27,7 @@ This plan says **what to build**. The drawings say **what it looks like**, and t
 | Why a double is the safer shape, and where the check belongs | *Why a manager is the safer shape* |
 | The grant, and the signal, as figures | *Two designs to settle before the build* |
 
-**In the repo:** `backlog/day-station/handoff.md` (the same slices, plus the working rules), `backlog/core-stability/issues/16-…` (CS-23) and `backlog/workers-collaboration/issues/13-…` (WC-13) — the two tickets this depends on and that Brian ruled are fixed in the same PR. `AGENTS.md` is the contract, `docs/rebuild-plan.md` the law.
+**In the repo:** `backlog/day-station/handoff.md` (the same slices, plus the working rules), `backlog/core-stability/issues/23-committed-mail-stranded-across-restart.md` (CS-23) and `backlog/workers-collaboration/issues/13-delegate-request-replay-starts-a-second-worker.md` (WC-13) — the two tickets this depends on and that Brian ruled are fixed in the same PR. `AGENTS.md` is the contract, `docs/rebuild-plan.md` the law.
 
 **Not drawn yet**, and a builder should ask before inventing: the ghost-day re-cut (B6a), the undo corner line (A3a), `changes asked` on a row (B4), the report entry with its `Apply` list (B8), and the first-run empty day.
 

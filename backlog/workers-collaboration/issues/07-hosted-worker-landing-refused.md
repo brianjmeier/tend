@@ -260,7 +260,7 @@ The owner's `contexts.history(devbox-shells)` holds the entry, and the sidebar s
   Every `landReplacement` for about 218 s answered `The source does not build: The captured source
   cannot resolve "./settings": the captured path is ambiguous; include its extension.` Workers
   holds `settings.ts` and `settings.json`, and the captured resolver refuses the pair. Filed as
-  [WC-13](18-captured-source-settings-ambiguous.md), which blocks every Workers replacement, local
+  [WC-18 (filed then as WC-13)](18-captured-source-settings-ambiguous.md), which blocks every Workers replacement, local
   or hosted.
   - The alpha.41 fix still holds: the terminal refusal reached the Worker as its tool error on
     every call, and nothing hung.
@@ -289,8 +289,8 @@ Evidence ([workers-collaboration/evidence/2026-09-23-live/](../evidence/2026-09-
 - **Needs Brian:**
   - (a) Outcome 3: accept the 2026-09-23 `devbox-shells` landing above as the proof. Its receipt
     came back in 11.3 s through the authority and the relay. The literal Workers case is blocked on
-    [WC-13](18-captured-source-settings-ambiguous.md), and the receipt-across-a-restart half is
-    [WC-11](11-tool-call-lost-across-restart.md). Or hold this ticket until WC-13 lands and the
+    [WC-18 (filed then as WC-13)](18-captured-source-settings-ambiguous.md), and the receipt-across-a-restart half is
+    [WC-11](11-tool-call-lost-across-restart.md). Or hold this ticket until WC-18 lands and the
     literal case is rerun.
   - (b) Outcome 2a: accept the reproduction with synthetic ledgers in place of replaying
     dev-brian's real ledgers, or supply that data.

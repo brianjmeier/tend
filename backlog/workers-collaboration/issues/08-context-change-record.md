@@ -164,11 +164,11 @@ Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
   `latestChange`. The field is absent when the daemon has no record, and can lag on a hosting
   machine; the skill and the action's description say so (8be94c18, 4d838f0c).
 - **Moved:**
-  - AC4, `tend-replacement-review` commits from the entry → [WC-15](20-review-commits-from-the-change-entry.md).
+  - AC4, `tend-replacement-review` commits from the entry → [WC-20 (filed then as WC-15)](20-review-commits-from-the-change-entry.md).
     The procedure lives in ai-sharing.
   - The known lag, where a remote replacement's own entry reaches the devbox only on the next sync
     → [WC-16](16-remote-history-entry-lags-a-sync.md).
-- **Needs Brian:** WC-15's call, to make the change in ai-sharing or waive AC4. `latestChange`
+- **Needs Brian:** WC-20's call (filed then as WC-15), to make the change in ai-sharing or waive AC4. `latestChange`
   reaches his running Workers only once it is ported to ai-sharing or landed through the
   replacement flow.
-- **Closes when `claude/close-gaps-workers` merges** (WC-15 carries AC4).
+- **Closes when `claude/close-gaps-workers` merges** (WC-20, filed then as WC-15, carries AC4).

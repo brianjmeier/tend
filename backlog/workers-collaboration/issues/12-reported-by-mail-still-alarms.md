@@ -84,7 +84,7 @@ Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
 
 - **No code branch.** All behaviour was already done.
 - **Moved:** AC4, the daemon authoring an in-action send as the calling agent →
-  [WC-14](19-in-action-send-authored-as-the-agent.md) (`needs-triage`). It conflicts with
+  [WC-19 (filed then as WC-14)](19-in-action-send-authored-as-the-agent.md) (`needs-triage`). It conflicts with
   rebuild-plan §5, so Brian decides.
-- **Closable now.** The only open item was a note with no other home. **Needs Brian:** only WC-14's
+- **Closable now.** The only open item was a note with no other home. **Needs Brian:** only WC-19's (filed then as WC-14)
   decision.

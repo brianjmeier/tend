@@ -22,7 +22,7 @@ A Worker hosted on the devbox staged a replacement, and Brian pressed Yes. The W
 
 It failed after 411 ms for the `devbox-shells` landing and after 591 ms for the `workers` one,
 so 2 runs out of 2. The retry about 5 s later reached the daemon. It returned the receipt in one
-run and the build refusal ([WC-13](../../workers-collaboration/issues/18-captured-source-settings-ambiguous.md))
+run and the build refusal ([WC-18 (filed then as WC-13)](../../workers-collaboration/issues/18-captured-source-settings-ambiguous.md))
 in the other. The devbox daemon never restarted: pid 739 from 02:48:55 Z to the end of the run,
 and its log has no line between "ready" and the refusals.
 
