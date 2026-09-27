@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Motivation
 
@@ -68,3 +71,26 @@ access to the artifact during implementation.
 2026-09-05 — Brian’s pairing motivation adds board coexistence, two-way
 engineering discussion and accompanying agent skills as delivery requirements;
 the visual artifact does not override those outcomes.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#75 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — No browser-sheet component was found in the codebase (grep across packages/renderer, packages/kit, apps/desktop turned up nothing beyond an unrelated pinch-gesture hit) -- this is greenfield cross-package work (daemon tunnel, remote browser session, isolated profile security) with real architecture ambiguity, squarely Opus territory even though the visible surface is a Fable-built UI once the transport is chosen.
+
+Definition gaps:
+
+- 'Prove a viable browser/session mechanism across supported surfaces before broad implementation' is itself an open research question with no named decision point or fallback criterion if the chosen mechanism fails on mobile.
+- No criterion defines 'isolated browser-profile lifetime' concretely (session-scoped? persists across restarts? per-context?) -- decisions.md D-12 says profiles 'persist until explicitly cleared' but SS-03's own criteria don't cite or restate that decision.
+- No acceptance criterion for credential handling failure modes (expired session, blocked popup, MFA) despite 'ordinary signed-in websites' being explicitly in scope.
+
+Proposed acceptance criteria:
+
+- [ ] Cite and apply decisions.md D-12 (browser profiles isolated from existing Chrome, persist until explicitly cleared, human input prioritized over agent input) directly in the acceptance criteria rather than leaving profile lifetime as an open question.
+- [ ] Demonstrate at least one authentication failure path (expired/blocked) with a clear recovery state, since signed-in sites are explicitly in scope.
+
+Needs Brian:
+
+- Choice of embedding transport (webview + daemon tunnel vs. screenshot streaming) -- spec.md already records a decision ('Webview with daemon tunnel; screenshots as a fallback') but SS-03's own ticket doesn't cite it, so an implementer might re-litigate it.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [EFF-01](../../effect-runtime/issues/01-supervisor-and-decision.md)
 Spec: [Technical telemetry](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -60,3 +63,19 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#56 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-runtime (Bun/browser/native) tracing architecture with a real open technology choice (OpenTelemetry vs. smaller alternative) and daemon lifecycle correlation — design-level ambiguity, not routine implementation.
+
+Out of date:
+
+- Its Blocked-by (EFF-01) is now satisfied: EFF-01 is done in backlog/README.md and its own file, with the ADR/decision made (adopt Effect). No telemetry/OpenTelemetry code exists anywhere in the tree (grep for opentelemetry/OpenTelemetry across apps, packages, tooling returns nothing outside an unrelated example context's github-telemetry.ts), consistent with the ticket's own claim that nothing is built yet.
+
+Definition gaps:
+
+- No architecture decision has been recorded yet on OpenTelemetry vs. a smaller alternative (spec.md explicitly defers this to TEL-01 itself), so the acceptance criterion "Evaluate OpenTelemetry... select the smallest fitting approach" is a real open technical decision, not just an implementation task — appropriately ambiguous for the assigned model.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

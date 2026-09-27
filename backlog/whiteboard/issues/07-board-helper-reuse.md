@@ -1,13 +1,16 @@
 # WB-07 — The board helpers re-derive what the boards package already knows
 
 ID: WB-07
-Status: needs-triage
+Status: done
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Project: [Stations](../../stations/spec.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XS
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -68,3 +71,23 @@ The call answered the open question (28:55): the helper is not examples-only,
 it is Tend's. Closes into [ST-08](../../stations/issues/08-board-authoring-is-tends.md)
 when that ticket is accepted; once the actions live in core the four
 re-derivations are gone by construction.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **needs-triage**.
+Ranked **#23 (P1)** in the 2026-09-22 prioritization.
+Assignment: XS · Haiku 4.5 · low effort — The ticket itself says it closes automatically into ST-08 (Stations project, status ready-for-agent, not yet done) once that ticket is accepted -- confirmed still open via backlog/stations/issues/08-board-authoring-is-tends.md's Status: line. Nothing to do here but wait; when ST-08 lands this closes mechanically.
+
+Still waits on: ST-08.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — [BD-25](../../board/issues/25-boxes-sized-to-labels.md) (Board project) sizes each flowchart box with `fitBoxToText`, which removes item 1 once ST-08 has moved the helpers.
+
+2026-09-24 — ST-08 and SDK-09 landed through PR #377. The helpers now live in
+`tend/kit` and import `fitBoxToText`, board limits, `boardShapeBounds` and
+`isBoxKind` from `packages/boards` directly; the duplicated example copies
+are gone. This closes the four re-derivations without widening the authored
+SDK surface.

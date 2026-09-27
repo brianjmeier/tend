@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [CFG-03](../../configuration/issues/03-user-owned-guidance.md), SS-01–04 and WB-04–05 for final integrated verification; incremental guidance starts with each primitive
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Motivation
 
@@ -56,3 +59,27 @@ and skills that teach agents how to use the primitives effectively.
 
 2026-09-05 — Brian clarified “no forks → configuration”: contexts do not have
 to own every customization, and pairing must not become fixed core policy.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage**.
+Ranked **#109 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Genuinely blocked on six other tickets and CFG-03 (itself only partially done -- CFG-03's first three criteria landed per its own 2026-09-09 comment, but its SS-05/CA-04/WF-05 integration criterion is exactly what this ticket needs and is still open). When unblocked, this is skill/guidance authoring plus an evaluative research demonstration with real ambiguity in what counts as success -- Opus territory (research/ADR-adjacent, per the rubric).
+
+Definition gaps:
+
+- 'Choose the smallest coherent skill structure' has no criterion for how to judge 'smallest coherent' -- unverifiable as written.
+- The five-step demonstration (motivation.md) has no defined scoring rubric beyond prose ('score exact references, preserved human focus...'); no pass/fail threshold is stated.
+
+Proposed acceptance criteria:
+
+- [ ] Build on packages/tend/src/agent-guidance.ts's existing TEND_BOARD_SKILL/TEND_PAIRING_SKILL (already referenced by apps/daemon/src/agents/source.ts and covered by apps/daemon/src/agents/source.test.ts) rather than starting from nothing -- the ticket's 'inspect and build on the existing Tend board skill' criterion should name this file directly.
+- [ ] Define the five-step demonstration's pass condition as: each step completes with the referenced evidence (board shape id, file range, page selector) unchanged in the agent's response, and record one failing repair per unmet step rather than an aggregate score.
+
+Needs Brian:
+
+- Whether Pi remains the only supported agent program for this delivery (ticket states this as given) still holds given SDK-03/AG-01 (Claude Code/Codex/OpenCode support) are separately in progress and not yet blocking this ticket.
+
+Still waits on: CFG-03, SS-01, SS-02, SS-03, SS-04, WB-04, WB-05.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

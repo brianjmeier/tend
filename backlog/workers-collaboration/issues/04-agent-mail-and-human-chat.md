@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Collaboration context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -38,7 +41,7 @@ including batched diff comments, travels through the ordinary conversation.
 
 ## Implementation guidance
 
-Combine terminology/presentation with CFG's neutral session/inbox work, and
+Combine terminology/presentation with CFG's neutral session presentation work, and
 submission routing with SS-02. Keep the underlying neutral authorization model
 explicit; this product clarification is not permission to silently drop existing
 mail or infer actors from message text. Preserve source-owned customization.
@@ -53,3 +56,41 @@ Follow the [delivery contract](../../sweep.md) and
 2026-09-05 — Brian clarified that mail is agent-to-agent and asked that this be
 clearer. Capacity work was removed from the current delivery. Human diff comments
 are collected and submitted together into the conversation.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#74 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Primarily terminology/presentation and UI audit work across phone/iPad/desktop, which is frontend-owned per repo convention (Fable builds frontend); the underlying data distinction is largely already coded, keeping ambiguity low.
+
+Out of date:
+
+- Some of the underlying mechanism this ticket asks for already exists in code: apps/daemon/src/sessions/inbox.ts already separates Reply-answered rows (`replyDispatchesOf`, D-06 comment at line ~81) from agent-mail rows, so part of criterion 2 ('keep mail inspectable, no competing human mail composer') is substantially already true at the data-model level; the remaining work is presentation/docs/audit, narrower than the ticket's problem statement implies.
+
+Definition gaps:
+
+- Acceptance criterion 'verify the same distinction on phone/iPad/desktop' names no specific test harness; UX-01/02/05/06/07 are referenced elsewhere in the backlog for that but not linked from this ticket.
+- 'Route SS-02's submitted review through the existing user conversation send implementation' depends on SS-02's status, which this ticket does not declare as a Blocked-by line even though the criterion needs it.
+
+Proposed acceptance criteria:
+
+- [ ] Add 'Blocked by: SS-02' if SS-02's review-submission code is not yet the one WC-04 must route through.
+- [ ] A UI/docs audit table listing every shipped mailbox affordance and label, each marked 'agent-coordination' or 'human-chat', with the diff-annotation code path updated to send through chat rather than mail.
+
+Still waits on: SS-02.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 2026-09-23 — no Inbox
+
+There is no Inbox on main, and Brian removed the concept from the backlog. This
+ticket keeps its core: agent mail against human chat. D-06's other half
+("Inbox is agent → human attention") is gone, and an agent's request for the
+person is answered where it appears (HR-01/HR-02/ST-04). Mail addressed to the
+person (`to: {kind: "user"}`) stays durable metadata with no separate surface.
+The review note above cites `sessions/inbox.ts`'s Reply/mail split. That file
+is residue queued for deletion, and the split this ticket needs lives in mail
+itself (`session-mail.ts`, the transcript's Messages turn from `ad2e952e`).
+The audit criterion should also cover the refusal wording "A session
+credential reads only its own inbox.": a session's mailbox is still called an
+"inbox" there. See [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).

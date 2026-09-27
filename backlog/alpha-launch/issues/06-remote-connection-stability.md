@@ -1,0 +1,42 @@
+# AL-06 — Explain and stop the recurring remote reconnect loop
+
+ID: AL-06
+Status: ready-for-agent
+Type: bug
+Priority: alpha
+Created: 2026-09-26
+Blocked by: none
+Spec: [Alpha launch](../spec.md)
+
+## Problem
+
+Brian repeatedly sees `reconnecting · The machine is unreachable` followed
+by `the connection dropped — reconnecting`, sometimes after many attempts.
+That wording is not a root cause. A
+resource-busy stream refusal can be flattened into a bare close (CS-09), and
+process pressure once retired the SSH master (CS-08). Other failures remain
+possible. A remote machine is part of the alpha promise, so this recurrence
+cannot be treated as cosmetic.
+
+## Outcome and acceptance
+
+- [ ] Reproduce or capture a new episode with redacted reason codes,
+  timestamps, request latency, SSH-master lifetime and machine load. Do not
+  print command arguments, transcript content, credentials or private state.
+  Distinguish transport loss, resource-busy refusal, deadline, publication
+  contention and host exhaustion before changing retry policy.
+- [ ] Preserve a typed failure reason through stream decode, supervisor and
+  UI. A healthy SSH connection with an application refusal must say that
+  reason, not `the connection dropped`; retry only when the reason is
+  retryable and show useful progress.
+- [ ] Fix each demonstrated cause and run synthetic fault tests plus a
+  representative Mac↔Linux loaded soak. The connection either remains
+  stable under the expected Worker load or recovers without duplicate
+  actions, stranded mail, disappearing stations or manual reload. Record
+  the observed baseline and post-fix incident counts.
+- [ ] Complete CS-08's real Linux process-reaping proof and check CS-09,
+  CS-18, hosted-transfer CS-16 and WC-17 against the captured reason. Keep
+  only the causal tickets in the release gate; defer unrelated transport
+  refactors.
+
+## Comments

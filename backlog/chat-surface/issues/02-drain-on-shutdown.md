@@ -5,6 +5,9 @@ Status: ready-for-agent
 Type: task
 Created: 2026-09-09
 Spec: [Chat surface](../spec.md)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -36,3 +39,21 @@ CS-01 gives shutdown a single path; build the drain on it.
 ## Comments
 
 2026-09-09 — Opened from LD-06 (D4).
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent** (launch-critical).
+Ranked **#10 (P0)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Daemon shutdown-path lifecycle work coordinating with the runtime owner and requiring restart-timing correctness (CS-07 fault harness); concurrency/lifecycle-sensitive, per rubric routes to opus.
+
+Definition gaps:
+
+- The bounded grace period's duration and where it is configured is unspecified (only a generic pi-process drain bound, DRAIN_BOUND_MS in pi-rpc-client.ts, and CS-01's single shutdown path exist today, not a turn-level UX grace)
+- No durable 'interrupted by restart' marker or resend-affordance exists yet anywhere in conversation-host.ts, chat-session.ts or Transcript.tsx — this is genuinely unbuilt, not partially built
+
+Proposed acceptance criteria:
+
+- [ ] Name the grace duration's config location and default value explicitly (e.g. a constant beside DRAIN_BOUND_MS)
+- [ ] Name where the durable 'interrupted by restart' marker is stored (transcript entry vs session record) so CS-07's harness test has something concrete to assert on
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

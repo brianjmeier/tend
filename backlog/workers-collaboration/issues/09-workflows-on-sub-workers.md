@@ -8,6 +8,9 @@ Created: 2026-09-18
 Blocked by: none
 Spec: [Workers collaboration](../spec.md), [Session-owned contexts ADR](../../../docs/adr/2026-09-17-session-owned-contexts.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -161,3 +164,19 @@ Workers and the sessions; the Mac is the owner). Evidence: roster entries
 `~/.local/share/dev.michiadas.tend/state/conversations/`; the owner's board
 `the5220-flags` in the archived record. The sticky
 `arrival-failing — Worker naming failed …` frame is WC-10.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent**.
+Ranked **#40 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Roster/reconcile logic with real concurrency ordering (tick timing between enter/delegate/leave) across worker-delegation and workflow-actions — exactly the failure-prone, ambiguous concurrency work the rubric assigns to opus.
+
+Out of date:
+
+- Confirmed still open: examples/contexts/brian/lib/worker-projection.ts's WorkerState union (line 26) has no 'away' state, only running/resting/returned/pending/failed/departed/archived, and its supervisor-null orphaning logic (lines ~194-200) is unchanged from the description in the ticket. Only a docs/guidance commit landed (30d3d50c, 7e763291/f65466ee) — the workflow-guidance wording fix (item B) shipped, but the roster reconcile fix (item 1-4 of Outcome) has not.
+
+Needs Brian:
+
+- Whether `Seen` should be fed by the daemon (a sessions.glance over named ids) or by the workflow record's own occupants list — an architectural call the ticket leaves open; an agent can prototype both and present the tradeoff.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

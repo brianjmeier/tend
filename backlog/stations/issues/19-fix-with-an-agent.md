@@ -71,3 +71,37 @@ not depend on any station running.
   opens an interim station page until the repair session reaches the board,
   then opens its actual desk. ST-24's missing-program fallback remains a
   separate open follow-up on the backlog branch.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done** (launch-critical).
+Assignment: XS · Haiku 4.5 · low effort — Closing pass only: confirm the existing tests (apps/daemon/src/transport/procedures.test.ts:770-804, apps/daemon/src/contexts/context-hosting.test.ts:2742, apps/daemon/src/sessions/session-host.test.ts:1184) and flip Status to done; also add ST-19's missing backlog/README.md row.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-stations`** (not merged yet):
+  - #9: every brief carries the README, looked for in the person's files first and then in the
+    hosted tree.
+  - #7: a build failure names the file that refused. A discovery failure names no file it never
+    read.
+  - #4: `agentProgram` is tested.
+  - #5 and #12–#14: `repairStation` is extracted (`apps/daemon/src/contexts/station-repair.ts`).
+    Tests run through real hosting for a syntax error, a missing setting, and a shipped station
+    with no settings (which gets the overlay as its cwd).
+  - #16: a running station spawns its repair into itself.
+  - #2: the Build failed press has the sparkles icon.
+  - #11: the `repairBrief` doc and this ticket's Design and AC1 text follow the overlay ruling
+    (84419b70). These edits were made on the branch.
+- **Done in this pass:** #19, the missing `backlog/README.md` row.
+- **New follow-ups:**
+  - [ST-24](24-repair-reaches-a-station-without-an-agent.md): a running station that declares no
+    agent program. Brian rules.
+  - [ST-26](26-a-whole-custody-for-tests.md): a whole `ConversationCustody` for the tests.
+- **Needs Brian:** ST-24's fallback ruling. It is not an AC of this ticket.
+- **Still to do at merge:** tick the ACs and set Status to done. **Closes when `claude/close-gaps-stations` merges.**

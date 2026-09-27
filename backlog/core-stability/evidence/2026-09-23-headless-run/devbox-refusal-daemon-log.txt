@@ -1,0 +1,5 @@
+2026-09-23T02:34:17.612Z error [tend] deploying the daemon to "root@127.0.0.1" failed:
+    Error: The machine "root@127.0.0.1" does not support Tend's Linux/x64 runtime.
+        at <anonymous> (apps/daemon/src/machines/machine-provisioner.ts:1961:13)
+        at async <anonymous> (apps/daemon/src/machines/machine-provisioner.ts:2924:33)
+        at processTicksAndRejections (native:7:39)

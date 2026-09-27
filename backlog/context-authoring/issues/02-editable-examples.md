@@ -8,6 +8,9 @@ Blocked by: [CA-01](01-authoring-friction.md)
 Project: [Stations](../../stations/spec.md)
 Spec: [Easier context authoring](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -60,3 +63,23 @@ particular for my workflow"); their consumer is
 [ST-05](../../stations/issues/05-two-doors.md), the detach. New criterion:
 each shipped example is one the door can install unedited — copied byte for
 byte into the contexts root, it activates and runs.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent** (launch-critical).
+Ranked **#63 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Frontend/visual example authoring across surfaces (region/desk/sidebar/phone, light/dark) is squarely fable territory per repo convention; low conceptual ambiguity once CA-01 narrows scope.
+
+Definition gaps:
+
+- The criteria list is a dense, comma-packed enumeration of many small proposals (TDA-02–03/05/11/35/41, FixWorkersRow, FixPhoneLane) with no per-item acceptance test named — an agent can't verify 'TDA-11 implemented' without going to read TDA-11 itself, which isn't linked from this ticket.
+- The 2026-09-18 Stations addition ('each shipped example is one the door can install unedited') has no test named for 'installs unedited' — needs a concrete check (e.g., a copy-and-activate smoke test in the ST-05 fixture).
+
+Proposed acceptance criteria:
+
+- [ ] Link each TDA-* item to its source proposal doc inline so the ticket is self-contained.
+- [ ] Add one acceptance test: copying each shipped example byte-for-byte into a contexts root activates without edits (proves the ST-05 unedited-install criterion).
+
+Still waits on: CA-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

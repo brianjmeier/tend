@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -58,3 +61,25 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent (narrowed to device/parity verification only)**.
+Ranked **#76 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Fable 5.1 · medium effort — The remaining work is frontend/device verification (renderer, detached windows, phone/iPad), which is Fable's domain per repo convention; Opus is the fallback if Fable capacity is unavailable. An agent can prepare the per-surface checklist and re-run the existing acceptance suite unattended before a human/Fable session captures the device screenshots.
+
+Out of date:
+
+- The 2026-09-05 comment calling this 'ready for isolated end-to-end verification' undersells what exists now: tests/acceptance/spawn-from-shape.test.ts (commits d43566a2/3fc92b58/d62fe3c6, 'walk WB-01 delegate-from-shape end to end through the daemon and the shell') already drives the full Delegate→intake→action→spawn chain, asserts the new session's card stands on the shape, survives a daemon restart, and that a bad link is refused before anything is admitted. The remaining gap is real device/detached-window UI parity, not the backend flow the ticket's Problem section still describes as unproven.
+
+Definition gaps:
+
+- Acceptance criteria ask to 'verify phone, iPad and desktop, including context-owned boards and detached views' but no criterion states how that verification is recorded (screenshots? device automation?) or what counts as passing on a surface with no authored capability.
+- 'Cancellation and launch refusal keep the drawing intact' has no explicit test named in the ticket even though the daemon-level flow does (see evidence).
+
+Proposed acceptance criteria:
+
+- [ ] Given the existing acceptance suite passes (tests/acceptance/spawn-from-shape.test.ts, run with TEND_ACCEPTANCE=1), record one pass per supported surface (desktop, iPad, phone, detached board window) showing the spawned session's link rendered on the originating shape.
+- [ ] For a context-owned board (not just examples/contexts/workers), repeat the same delegate→spawn flow once to prove parity is not workers-specific.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

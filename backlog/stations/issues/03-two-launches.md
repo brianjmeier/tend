@@ -1,7 +1,7 @@
 # ST-03 — Two launches: stock first, customizable second
 
 ID: ST-03
-Status: ready-for-human
+Status: done
 Type: decision
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
@@ -29,23 +29,22 @@ the tickets under it are marked for one or the other.
 
 ## Acceptance criteria
 
-- [ ] **Stock (first launch):** natives only, all on, Workers fixed; Settings
-  shows them as facts; no install, no detach, no contexts root in the UI. The
-  SDK still exists and Brian keeps running his written contexts, but a stranger
-  never sees a directory. Brian confirms which natives: the artboards assume
-  Workers, Inbox, Pull requests.
-- [ ] **Customizable (second launch):** switches on natives (ST-06), install
-  from a URL (ST-07), detach per row (ST-05), the Context Builder as the way to
-  write one (CB-01), the contexts root as a path in Settings. Possibly its own
-  name.
-- [ ] `backlog/launch-decoupling/spec.md` records the two launches; ST-05 and
-  ST-06 are marked second launch; LD-02's page describes only the stock
-  version.
-- [ ] The bar for Tiago's and Nakul's copies is the stranger's: an installed
-  build that updates itself (REL-04) and a page that says what it is (LD-02).
-  Not open source until the launch shape is chosen.
+- [x] **One public launch named Tend.** Stock use starts with Workers, Pull
+  requests and Tunnels managed by Tend and all on; Workers is always present.
+- [x] Customization is a beta in that same launch, behind one labelled setting:
+  native switches (ST-06), Customize (ST-05), URL install (ST-07), Station
+  builder (CB-01), and the authored stations directory. The first-run page
+  leads with stock use and gives beta authoring a short separate section.
+- [x] [Launch decoupling](../../launch-decoupling/spec.md#launch-shape-st-03-brian-2026-09-23)
+  records Brian's 2026-09-23 ruling. The implementation tickets remain open;
+  this decision ticket closes only the choice of launch shape.
 
 ## Comments
 
 2026-09-18 — Filed from the canvas (PO-03, PluginMain "Which launch gets which
 door") into the Stations project.
+
+2026-09-23 — Brian chose one stock public launch with customization available
+as a labelled beta in the same build. The old two-launch criteria above were
+replaced by the explicit ruling in the launch-decoupling spec. This closes the
+decision, not ST-05/06/07 or the beta setting implementation.

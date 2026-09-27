@@ -8,6 +8,9 @@ Created: 2026-09-21
 Blocked by: none
 Spec: [Workers collaboration](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XS
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -54,3 +57,34 @@ without-reporting alarm, and the recovery line for a genuine silent rest stays a
 ## Comments
 
 - 2026-09-21 — Filed from Brian's report; fixed on `claude/wc-12-reported-by-mail` off #270.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: XS · Haiku 4.5 · low effort — Closing pass plus adding the missing README row (see index mismatch) — implementation and tests are already merged.
+
+Out of date:
+
+- File's Status is in-progress, but the fix is merged to main: commit 7c99d00a/192b7914 'fix(brian/workers): a background Worker that queue-mails its own supervisor counts as reported (WC-12)', folded into the alpha.43 and alpha.44 changelog commits (224b672e, bddb6308). All three named acceptance criteria (roster stamp, scanRests reading it, and the two-case test) are implemented per the commit message; the fourth is explicitly deferred as a noted follow-up, matching the ticket's own text.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **No code branch.** All behaviour was already done.
+- **Moved:** AC4, the daemon authoring an in-action send as the calling agent →
+  [WC-19](19-in-action-send-authored-as-the-agent.md) (`needs-triage`). It conflicts with
+  rebuild-plan §5, so Brian decides.
+- **Closable now.** The only open item was a note with no other home. **Needs Brian:** only WC-19's
+  decision.
+
+### Historical planning branch comments retained at reconciliation
+
+- **No code branch.** All behaviour was already done.
+- **Moved:** AC4, the daemon authoring an in-action send as the calling agent →
+  [WC-14](19-in-action-send-authored-as-the-agent.md) (`needs-triage`). It conflicts with
+  rebuild-plan §5, so Brian decides.
+- **Closable now.** The only open item was a note with no other home. **Needs Brian:** only WC-14's
+  decision.

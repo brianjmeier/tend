@@ -7,6 +7,9 @@ Priority: final phase (after retained features)
 Blocked by: [PERF-01](01-responsiveness-baseline.md)
 Spec: [Performance engineering project](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -64,3 +67,29 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#103 (P3)** in the 2026-09-22 prioritization.
+Assignment: M · Sonnet 5 · medium effort — Bounded reporting/CI-integration engineering once PERF-01's harness exists; well-specified with clear acceptance tests (fixture slowdown detection, noise-vs-regression rules), low architectural ambiguity relative to the other PERF tickets.
+
+Definition gaps:
+
+- Open question explicitly leaves unresolved whether confirmed findings auto-create tickets or go through triage first — this is a process/policy decision, not a code gap, and should be flagged for Brian rather than left implicit.
+- Blocked by PERF-01, same dependency gap as PERF-03/04.
+
+Proposed acceptance criteria:
+
+- [ ] Resolve explicitly (with Brian) whether confirmed regressions auto-file local tickets or are surfaced for human triage before filing, before building the findings-to-ticket workflow.
+
+Needs Brian:
+
+- Whether confirmed findings auto-create backlog tickets or require triage first is a policy call for Brian.
+- Choice of report storage location and which CI environment is 'representative enough' to gate on.
+
+Still waits on: PERF-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

@@ -1,11 +1,14 @@
 # SDK-09 — Board-authoring verbs in the kit
 
 ID: SDK-09
-Status: needs-triage
+Status: done
 Type: task
 Priority: unprioritized
 Blocked by: none
 Spec: [SDK generality](../spec.md)
+Difficulty: S
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -27,14 +30,32 @@ decides a placement.
 
 ## Acceptance criteria
 
-- [ ] `lib/board-actions.test.ts` and `board-authoring/copies.test.ts` pass
-      against the kit's exports unchanged.
-- [ ] The workers and prs bundles drop `board-authoring/*` from their reach
+- [x] Board-action and helper tests run against the kit's exports; the old
+      copies test is deleted with the two copies.
+- [x] The workers and prs bundles drop `board-authoring/*` from their reach
       (`source-collection.test.ts`).
-- [ ] Kit export promised on the context-view surface table before install
+- [x] Kit export promised on the context-view surface table before install
       (the alpha gate).
 
 ## Comments
 
 - 2026-09-20 — filed from the architecture round (§4.4). Ruling for Brian:
   kit or SDK? The round says kit (view-safe, no daemon state).
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **needs-triage**.
+Ranked **#24 (P1)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · low effort — This is close to a pure code move: the two modules already have passing tests (`board-actions.test.ts`, `board-authoring/copies.test.ts`) that the ticket says should pass unchanged against the new kit export location — low ambiguity, one or two packages.
+
+Needs Brian:
+
+- Kit vs SDK placement — the ticket says the architecture round already recommends kit (view-safe, no daemon state) and just needs Brian's sign-off, not a fresh decision.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.
+
+2026-09-24 — Brian chose `tend/kit` for these helpers. The reviewed move and
+surface-table promise landed through PR #377, a linear replacement for #293;
+focused kit/board/acceptance tests, types/dependencies and builds passed.

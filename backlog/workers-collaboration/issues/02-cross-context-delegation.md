@@ -8,6 +8,9 @@ Blocked by: none (ticket dependencies)
 Project: [Stations](../../stations/spec.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -66,3 +69,27 @@ SDK's 5,879 (20:57, 21:27, 21:59). Brian: "the SDK is really, really small
 and really low level", which pushes a lot of logic to the user. Finding for
 this ticket: delegate, enqueue and babysit are user code. The ticket should
 decide which become Tend verbs; SDK-01's spawn key and await are the first.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#30 (P1)** in the 2026-09-22 prioritization.
+Assignment: S · Opus 5.5 · high effort — Research into cross-context ownership/locking with real ambiguity (which pieces become Tend verbs vs. stay user code) and a concurrency proof — exactly the ambiguous/cross-cutting profile the rubric reserves for opus, even though the code surface touched is small.
+
+Out of date:
+
+- Partial evidence exists that the concurrency proof may already be underway: tests/acceptance/delegation.test.ts and examples/contexts/brian/lib/worker-delegation.test.ts exist in the tree, but I did not verify their content proves the specific chunked-build and same-worker-PR-continuation scenarios this ticket names, so this is a lead, not a confirmed fact.
+
+Definition gaps:
+
+- 'Build an isolated fixture' and 'explain concurrent writers... with executed evidence' are not independently checkable from the ticket text — no named test file or scenario ID is pinned, so 'done' is a judgment call rather than a verifiable criterion.
+- The 2026-09-18 Stations comment ('delegate, enqueue and babysit are user code... the ticket should decide which become Tend verbs') reads as a research conclusion, but the ticket's own acceptance criteria (concurrent-writer proof, fixture) are not marked answered by that comment — the research and the proof are two different deliverables still conflated in one checklist.
+
+Proposed acceptance criteria:
+
+- [ ] A test under tests/acceptance/ (or worker-delegation.test.ts) exercises both named scenarios (chunked-build delegation, same-worker PR continuation) against real roster/profile code with two concurrent writers and an interrupted two-file update, and asserts no lost custody.
+- [ ] The Stations comment's conclusion ('delegate/enqueue/babysit are user code; SDK-01's spawn key and await are the first candidates for Tend verbs') is copied into this ticket's Comments as the settled research answer, closing the 'is this wanted or already used' question.
+
+Still waits on: WF-01, WF-02.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

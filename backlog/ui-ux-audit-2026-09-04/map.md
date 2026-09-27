@@ -87,3 +87,5 @@ Required user action: unlock the Mac. Both Computer Use attempts explicitly repo
 Use current captures saved alongside this map. Attach accepted screenshots in flow order and replace candidate statuses with observed Pass / Degraded / Fail and platform differences. Do not use old release screenshots as evidence. No full UI audit or accessibility-compliance claim is justified yet.
 
 Verification performed: desktop version/health, successful iOS simulator build/install, Android install/package version, installed iOS bundle metadata, clean tracked application source after generated-icon restoration. No test suite run was needed for this documentation-only research pass.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

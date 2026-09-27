@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Visible collaboration through contexts](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -62,3 +65,28 @@ work and prove behavior rather than treating mockups as implementation evidence.
 2026-09-05 — Brian corrected the run/retention framing: workflows are just groups
 of contexts and tools that move sessions or spawn new ones. This replaces the
 earlier proposed shared run model/journal, even as a required authored package.
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **needs-triage (re-scope against existing delivery-workflow/delivery-coordinator evidence before continuing)**.
+Ranked **#28 (P1)** in the 2026-09-22 prioritization.
+Assignment: S · Opus 5.5 · high effort — The remaining work is now mostly a documentation/evidence-reconciliation pass (haiku/sonnet-sized), but the one open item — deciding whether the existing generic fixture counts as proof or a literal PR-specific example is still owed — is a real ambiguous product/spec question, which the rubric routes to opus/research judgment rather than mechanical closing.
+
+Out of date:
+
+- The ticket has zero Comments referencing examples/contexts/delivery-workflow or delivery-coordinator, despite delivery-coordinator's own README stating in plain text that it 'advances bounded WF-01/WF-02/WF-05 ... policy proofs' (commits fcfd47d6, ed5c87ec, 8e4371fb, e6d5b7fc, 30bd2668, 93357ccd). All acceptance boxes are still unchecked as if no work has started, which is inaccurate — the create/move, spawn/report and Pause/interruption criteria all have working code and tests today.
+
+Definition gaps:
+
+- No acceptance criterion currently distinguishes 'the generic delivery-workflow/coordinator fixture already proves this' from 'a literal PRs-context-with-real-GitHub example is still needed' — the ticket's PR-case wording implies a GitHub-specific destination, while the landed fixture is a generic named destination; an agent needs a ruling on whether the generic fixture satisfies the criterion or whether a GitHub-specific proof is still required.
+
+Proposed acceptance criteria:
+
+- [ ] Add a Comment cross-linking examples/contexts/delivery-workflow and delivery-coordinator as existing partial evidence, and re-evaluate each unchecked box against that code before assigning further work.
+- [ ] Get an explicit ruling: does the generic delivery destination satisfy 'the PR case,' or is a literal GitHub-PRs-context proof still required to close this ticket?
+
+Needs Brian:
+
+- Whether the generic delivery example satisfies the 'PR case' criterion, or whether Brian wants a literal PR-specific destination context proven — this is a scope call only Brian can make given the spec's emphasis on 'the PR case' by name.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

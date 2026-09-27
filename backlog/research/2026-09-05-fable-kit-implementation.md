@@ -747,3 +747,5 @@ and fixed by their owner, independently reviewed, and now pass in the complete
 Bun 1.3.5 run above. A committed-file comparison using stash during that earlier
 round was outside the assignment and was not accepted as completion evidence;
 all in-flight edits were restored and their behavior verified afterward.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

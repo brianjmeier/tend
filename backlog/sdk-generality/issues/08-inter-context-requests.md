@@ -130,3 +130,16 @@ The 2026-09-22 proposed criteria above were not adopted verbatim: the rebuild
 plan keeps requests pending while a receiver merely fails to load, refuses
 them when that context leaves the document, and defines one commit order for
 concurrent opens. The request-owner tests cover those cases.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+Proposed acceptance criteria:
+
+- [ ] A request to a context that no longer loads is refused speakably, not silently dropped, and the sender can observe the refusal via `settle`'s result.
+- [ ] Ordering: requests from the same sender to the same receiver settle in the order opened, verified by a test with two concurrent opens.
+
+Needs Brian:
+
+- Whether the receiver reads pending requests through the ordinary loop (as today's userland version does) or a new `arrival`-shaped section — the ticket states this ruling is Brian's to make and blocks the interface's final shape.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

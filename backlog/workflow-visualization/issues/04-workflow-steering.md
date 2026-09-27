@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [WF-02](02-stage-entry-and-routing.md), [WF-03](03-live-workflow-map.md)
 Spec: [Visible collaboration through contexts](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -60,3 +63,28 @@ work and prove behavior rather than treating mockups as implementation evidence.
 2026-09-05 — Brian corrected the run/retention framing: workflows are just groups
 of contexts and tools that move sessions or spawn new ones. This replaces the
 earlier proposed shared run model/journal, even as a required authored package.
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **needs-triage (evidence-reconciliation gap)**.
+Ranked **#67 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Once evidence is reconciled, remaining work is a bounded addition (Redirect control) plus device verification against an existing pattern — not fresh design.
+
+Out of date:
+
+- Zero comments reference the landed Pause/Resume implementation in delivery-workflow despite it directly satisfying the first, third and fourth criteria (immediate interruption, context-decided edit effects, pending/refused/failed outcome display without false success).
+
+Definition gaps:
+
+- Redirect and reassignment controls are explicitly NOT implemented in the existing fixture (NOT_IMPLEMENTED constant in tend.view.tsx: 'Redirect is not implemented in this example and is not offered'), so this ticket's 'offer the example's authored resume/redirect/spawn/model controls' criterion is only partially met — that gap should be named explicitly rather than left implicit.
+- No criterion or comment addresses cross-device (phone/iPad/desktop) verification of these controls, which is unproven for the existing fixture.
+
+Proposed acceptance criteria:
+
+- [ ] Name Redirect as the concretely missing control (the fixture explicitly declines to implement it) and scope it as the remaining net-new work for this ticket, alongside real cross-device verification.
+
+Still waits on: WF-02, WF-03.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

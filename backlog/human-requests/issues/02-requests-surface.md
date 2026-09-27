@@ -1,46 +1,60 @@
-# HR-02 — Resolve human requests across devices
+# HR-02 — Answer a request on every device, where it appears
 
 ID: HR-02
 Status: ready-for-agent
 Type: task
 Priority: unprioritized
-Blocked by: [HR-01](01-authored-request-reply.md), [CFG-04](../../configuration/issues/04-authored-presentation-facts.md)
+Blocked by: [HR-01](01-authored-request-reply.md), [ST-04](../../stations/issues/04-quick-reply.md)
 Project: [Stations](../../stations/spec.md)
 Spec: [Human requests](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
-The current Inbox conflates attention and read state. Human requests need a
-clear home, explicit resolution and context-owned reply controls everywhere.
+An agent's request for the human has to be answerable from whichever device
+the person is holding. ST-04 builds the answer on the desktop: the quick reply
+anchored to the asking row. The same request also has to show and settle
+honestly on the phone and the iPad, and while two devices race.
+
+(Rewritten 2026-09-23. This ticket used to be the Inbox page's presentation.
+There is no Inbox on main, and Brian removed the concept from the backlog. See
+[IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).)
 
 ## Outcome
 
-The Inbox shows agent-to-human interruptions and routes responses back
-through the authored mechanism, with equivalent phone/iPad/desktop capabilities.
+On phone, iPad and desktop, a request shows where it appears: on the asking
+session's row or card, and in ST-04's quick-reply card. The request is
+answered there, and the answer goes back through the authored mechanism
+(HR-01). All three device classes offer the same capabilities.
 
 ## Acceptance criteria
 
-- [ ] Apply the audit's coherent Inbox row/crumb design, shared segmented selection and page empty-state grammar while keeping read/unread independent of unresolved requests. Keep the confirmed name Inbox.
-
-- [ ] Use Inbox as the confirmed name; distinguish it from agent mail
-  and normal chat. Present actionable unresolved items independently of read state.
-- [ ] Show origin, requested input and relevant chat/board/reference links;
-  context-authored presentation chooses meaning and response controls.
-- [ ] Opening/reading does not resolve. Responding validates request/version and
-  shows actual pending/accepted/delivered/failed outcomes across connected devices.
-- [ ] Hide or disable stale actions honestly; expired/already-replied requests
-  do not receive generic launch-retry controls or become new requests on retry.
-- [ ] Preserve reply drafts where valid, recover after reconnect and offer clear
-  navigation to unavailable originating contexts without false success.
-- [ ] Verify keyboard/touch/accessibility, narrow layout and both appearances;
-  integrate tests with UX-01/02/05/06/07 rather than a separate UI audit setup.
+- [ ] The asking session's row or card shows the open request on every device
+  class, distinct from agent mail and ordinary chat. Seeing it does not
+  resolve it.
+- [ ] Show the request's origin, what it asks, and links to the relevant chat,
+  board or reference. Context-authored presentation chooses the meaning and
+  the response controls.
+- [ ] Responding validates the request and its version, and shows the real
+  pending, accepted, delivered or failed outcome on every connected device.
+- [ ] Hide or disable stale controls honestly. An expired or already-answered
+  request gets no generic retry and never becomes a new request on retry.
+- [ ] Keep reply drafts where valid and recover them after reconnect. When the
+  originating station is unavailable, offer clear navigation to it without
+  claiming success.
+- [ ] Verify keyboard, touch and accessibility, the narrow layout and both
+  appearances. Integrate the tests with UX-01/02/05/06/07 rather than a
+  separate UI audit setup.
 - [ ] Ship this through public configurable presentation and context actions.
-  No hardcoded question/permission/workflow classification or new SDK verbs.
+  No hardcoded question, permission or workflow classification, no new SDK
+  verbs, and no feed of requests separate from where they appear.
 
 ## Implementation guidance
 
-Combine with CFG-04 and WC-04 for inbox/navigation semantics, and CFG-02 for
+Combine with CFG-04 and WC-04 for attention/navigation semantics, and CFG-02 for
 provider request adaptation. Fable 5.1 High builds the frontend (Opus 5 High
 fallback), with Codex integration and independent verification. Follow the
 [delivery contract](../../sweep.md) and [passes](../../implementation-passes.md).
@@ -70,3 +84,38 @@ are separate proofs. Current Pi/CLI caller patience is 60 seconds; a held Promis
 or server-side receipt alone does not prove durable end-to-end continuation.
 Preserve one accepted result per logical request revision and distinguish that
 from exactly-once external effects, which require idempotent consumers.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress**.
+Ranked **#43 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Frontend Inbox presentation and cross-device interaction work, which is Fable's per the ticket's own implementation guidance ('Fable 5.1 High builds the frontend... Codex integration and independent verification'); remaining scope is bounded UI/accessibility polish on an already-partly-built surface.
+
+Out of date:
+
+- Status is still ready-for-agent, but multiple PRs have already merged real slices of this work: commits cc9662bb/23b3878c/af3831bf 'feat(inbox): HR-02.2 — the Inbox page's grammar: kind word, quiet facts, real verbs', 0544950d/b983fe15/fcbdfff1 'fix(inbox): address review — HR-02.2: Open on a gone target says so, a refused Reply is never a failed row, Reply under test', 654807a8/3101da7a/3743843d 'feat(inbox): CFG-04-B — attention is the row's declared fact', and 2687ae96/e770dbcb 'keep an unresolved request in Needs you after it is read' / 'a remote's open row stays in Needs you after desktop reads it'. The ticket is well past initial 'ready-for-agent' and should read in-progress with a note on what's shipped vs. remaining (stale-action disabling, full accessibility/narrow-layout pass, competing-device settlement).
+
+Definition gaps:
+
+- Blocked-by lists CFG-04, but CFG-04 itself is still ready-for-agent (backlog/README.md line 209), only a slice ('CFG-04-B') has landed — the ticket doesn't say which slice of CFG-04 it actually needs, so 'blocked' vs 'partially unblocked' isn't distinguishable from the file.
+- No acceptance criterion says which of UX-01/02/05/06/07's test harnesses this ticket's phone/iPad/desktop verification must reuse (it says 'integrate... rather than a separate audit setup' but names no shared fixture/file).
+
+Proposed acceptance criteria:
+
+- [ ] Ticket Comments enumerate which acceptance bullets the HR-02.2/CFG-04-B commits already satisfy (row/crumb design, needsYou vs read independence, gone-target honesty, refused-Reply-not-a-failed-row) versus which remain (stale-action disabling on expired/replied requests, full phone/iPad/desktop accessibility pass, reply-draft recovery after reconnect).
+
+Still waits on: HR-01, CFG-04.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 2026-09-23 — no Inbox
+
+This ticket was rewritten without the Inbox; its ID is kept. The two entries
+above that confirm "Inbox" as the surface's name (2026-09-05) and the
+review's list of merged HR-02.2 slices (`InboxPage` grammar, Needs you after
+read) are history. PR #173 (`0830cbb9`, 2026-09-13) deleted that page. The
+Codex lane's HR-04 had already removed the Inbox before Brian's 2026-09-23
+ruling. What survives is the cross-device half of answering a request where
+it appears. The stations spec already parked this ticket as "the phone half of
+the quick reply; after ST-04". The blocker changed from CFG-04 to ST-04,
+because the Inbox-row presentation it needed from CFG-04 is gone.

@@ -8,6 +8,9 @@ Blocked by: none (ticket dependencies)
 Project: [Stations](../../stations/spec.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -70,3 +73,31 @@ hypotheses require current reproduction; source-confirmed defects are identified
 in the report. Product decisions in the sweep take precedence over mockups.
 
 2026-09-09 — Backlog check: `e5c424d7` installs the shipped Context builder through `contexts.load` from New context…; `b3b646ec` follows it on the phone. Partial evidence landed.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#60 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · low effort — What remains is a verification/closing pass over an already-built feature (confirm the two untested entry points), not new design — bounded, well-specified, low ambiguity.
+
+Out of date:
+
+- Ticket status reads ready-for-agent/not-started in tone, but the shell's `add-context` action already calls `newContext(here)` (packages/renderer/src/shell/Shell.tsx:1083) and `examples/contexts/context-builder/` is a full, tested (2,640 lines) implementation of interview → template → preview → `contexts.load` activation, matching most acceptance criteria already.
+
+Definition gaps:
+
+- Not verified from static reading: whether the empty-Home entry point (UX-04 coordination) triggers the same builder flow, and whether a phone/iPad triggers the same daemon-side authoring as the desktop palette action.
+- The criterion 'Share CB-02's authoring/activation helpers... with ordinary authorized workers' is not closeable from this ticket alone — it depends on CB-02, which is still open.
+
+Proposed acceptance criteria:
+
+- [ ] A test or manual walkthrough starting from an empty Home (no authored context) reaches the same builder session as the `add-context` palette action.
+- [ ] A phone/iPad session can start the builder and see the same interview/preview/activation loop, verified in an emulator per the success.md device-boundary rule.
+
+Still waits on: CB-02.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.
+
+2026-09-23 — ST-03 decided by Brian: this ships in launch 1 behind the beta setting flag. The flag's label, the docs and the README say it is beta; nothing else in the UI is marked. It is not parked for a second launch. See the launch-decoupling spec, "Launch shape".

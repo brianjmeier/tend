@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [TEL-01](01-contract-and-traced-interaction.md) for full hardening; minimum viewer/capture is co-delivered with TEL-01
 Spec: [Technical telemetry](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -58,3 +61,21 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent (partially blocked)**.
+Ranked **#58 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Security/privacy-sensitive default-capture rules (no prompt/code/board content), bounded buffering, and a local visualizer with cross-device authenticated access — cross-cutting with real ambiguity in the caps/sampling defaults.
+
+Out of date:
+
+- Confirmed no local telemetry viewer exists in the tree (no Grafana LGTM integration, no capture-config UI found).
+
+Definition gaps:
+
+- Depends on TEL-01 for full hardening though minimum viewer/capture is meant to co-ship with TEL-01 per its own Blocked-by note; no local-viewer or capture-config code exists yet to build on.
+
+Still waits on: TEL-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

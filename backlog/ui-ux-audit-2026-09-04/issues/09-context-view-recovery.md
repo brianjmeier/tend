@@ -46,3 +46,49 @@ of #298 is complete (UX-18). Browser recovery evidence covers the four
 viewports in both appearances. UX-09 stays open for comparison with the live
 TDA-01 artifact, native touch and screen-reader checks, and the iPad touch
 target follow-up recorded under UX-01.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: XS · Haiku 4.5 · low effort — Purely a status/index close: update Status: line and README row to done, citing the commits above as evidence.
+
+Out of date:
+
+- Status: line and README both still read ready-for-agent; code is complete: packages/renderer/src/contexts/RegionView.tsx implements the TDA-01 header state slot, and RegionView.test.tsx's 'recovering a failed view' describe block (lines 717-1054) proves Retry, crash-recovery, Reload, Use-default, focus-handoff and the runtime-frame-defers-to-view-failure cases. Commits e63475c1, de27448b, 43290d4c, e67ebace, 9b66b70d, 11564c34, c8a187d8, f09069d6, 86ffa2cb implement and review this end to end ('name a failed context view in the header's state slot', 'prove the five cases').
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **On `claude/close-gaps-ux`** (not merged yet):
+  - #7 (AC5a): the retained last-good case now has a harness state, `view-last-good`, with 8
+    captures and `probe-last-good.json`.
+  - #8 (AC5b): 88 captures at 1440, 390, 834 and 1024, light and dark, including the dark iPad
+    recoveries. That is Chromium geometry only, so #8 is **partially verified**.
+  - The harness mounted the app twice. That is fixed (3271ff33), with a behavioural test
+    (4a53a172). It is the same bug as [BD-01](../../board/issues/01-harness-mounts-once.md); check
+    BD-01's own criteria against that fix.
+  - The review record and the probes are committed under `evidence/2026-09-23-ux09/`.
+- **Not closed:**
+  - #2 (AC1b): the live TDA-01 comparison and the Codex review.
+  - #1 (AC1a): Fable authorship.
+  - #5 and #8: the native device pass.
+- **Moved:**
+  - The Codex review → [UX-18](18-codex-review-of-ux09.md).
+  - The native pass → [UX-16](16-native-device-pass-for-recovery.md).
+  - Found on the way: [UX-13](13-tablet-header-verbs-are-touch-sized.md) (24px verbs on iPad),
+    [UX-14](14-rail-section-label-truncates.md) (the rail label truncates),
+    [UX-15](15-harness-s2contexts-crashes-prs.md) (`s2contexts` harness drift) and
+    [UX-17](17-reload-in-flight-is-visible.md) (a reload in flight shows nothing).
+- **Needs Brian:**
+  - (a) Share the TDA-01 artifact (`claude.ai/code/artifact/5f83af84-3dc2-4b38-afac-bd902d6b8297`)
+    with an account the agents can read it from, or run the comparison himself.
+  - (b) Accept `evidence/2026-09-23-ux09/signoff.md` in place of Fable authorship on
+    86ffa2cb/43290d4c/9b66b70d, or waive AC1a.
+  - (c) Run UX-16, or waive it.
+  - (d) Decide UX-13's tablet treatment.
+- **Not closable when `claude/close-gaps-ux` merges.** It still needs (a) and UX-18, plus (b) and (c).

@@ -7,6 +7,9 @@ Created: 2026-09-21
 Spec: [Stations](../spec.md)
 Project: Stations
 Was: a follow-up Brian accepted from #270 (S8b)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -33,3 +36,17 @@ winning by path) instead of one directory, and the composed tree on disk goes.
   to today's (the composed tree and the bundle tree are the same files).
 - [ ] The hosting tests from #270 (overlay settings, recompose on bundle change,
   customize over an overlay) pass unchanged in what they observe.
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **needs-triage**.
+Ranked **#95 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Touches discovery, fingerprinting and the transfer/sync path across the daemon with a byte-identical-output requirement — cross-package and failure-prone if done wrong.
+
+Out of date:
+
+- Confirmed current: apps/daemon/src/contexts/context-hosting.ts:2028 still `cp(overlay, composed, {recursive: true, ...})`s a full composed tree per native — the ticket's problem statement is accurate, not stale.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -400,3 +400,5 @@ for name in ['original','revision']:
 ```
 
 2026-09-09: superseded — the `TEND_SUPERVISOR_COMPARE` measurement mode was removed from `remote-machine-supervisor.test.ts` (which keeps only its deterministic lifecycle assertions), and the reproduction path now lives in `tooling/verification/runtime-resources.ts`.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Easier context authoring](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -153,3 +156,36 @@ leave the ladders.
   return what they admit. Open ruling for Brian: may the tool decoder's
   bespoke sentences become node `description`s (descriptions reach agents on
   the wire), or must the served schema stay byte-identical?
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent**.
+Ranked **#65 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Bounded, well-specified refactor in one file with pinned tests and an exact target code sketch already provided; low ambiguity despite touching many call sites, so sonnet not opus. The needs-triage label looks stale — recommend promoting to ready-for-agent.
+
+Definition gaps:
+
+- No gap in the core refactor; the ticket explicitly leaves the decodeToolNode wire-format sub-question unresolved pending Brian and says to 'leave the ladders' for it — that's correctly scoped, not a defect.
+
+Needs Brian:
+
+- Whether decodeToolNode's refusal sentences may move onto node descriptions (changing the served wire JSON Schema) or must stay byte-identical — ticket already flags this and instructs 'until ruled, leave the ladders,' so it does not block the rest of the ticket.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.
+
+2026-09-23 — There is no Inbox on main, and Brian removed the concept from the backlog. The config's `inbox` key in the sample above (and `index.test.ts`'s inbox assertions) is residue queued for deletion. Leave it out of the rewritten shape. See [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).
+
+2026-09-23 — closing pass (ST-11 on `claude/close-gaps-stations`, not merged yet). When that branch
+merges, this ticket's references move:
+- The `if` ladders and `CONFIG_KEYS` live in `packages/tend/src/station-admission.ts`, not
+  `context-config.ts`. `context-config.ts` keeps only the types and `defineStation`.
+- The quoted sentence becomes "defineStation needs a configuration object.", and the missing
+  id/title refusals say "station".
+- AC3 (`CONFIG_KEYS` typed against the config's keys) is already done there: the key lists are
+  checked with `satisfies Record<keyof …, true>`.
+
+Rewrite the paths and quotes above against that tree when this ticket is picked up.
+[ST-25](../../stations/issues/25-load-path-speaks-station.md) carries the remaining "context"
+sentences on the load path.

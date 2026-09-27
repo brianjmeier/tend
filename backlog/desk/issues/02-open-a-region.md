@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: low
 
 ## Motivation
 
@@ -132,3 +135,33 @@ dismissal was passing or failing for the wrong reason.
 
 Both regressions were run against the unfixed source before being trusted: 2 fail there, 46 pass
 here.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: S · Haiku 4.5 · low effort — Close as done; the one open item is a cross-cutting gap to spin out as its own ticket, not more work on this one.
+
+Out of date:
+
+- Status: ready-for-agent is stale — all but one criterion checked, evidence rendered (dk-02-no-board.png etc.), PR #109's two findings fixed and regression-tested (2 fail unfixed / 46 pass fixed).
+
+Definition gaps:
+
+- The single unmet box (agent-opened file leaves a trace line in the conversation) is explicitly deferred as a shared gap with DK-03 — see specNotes; it should not block closing this ticket but needs a home.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **No code branch.** Nothing in this ticket was built in the pass.
+- **Moved:**
+  - #6, the agent's trace line in the conversation → [DK-22](22-a-context-posts-a-line-to-a-conversation.md).
+    That ticket also carries DK-03's cue line, since the two are one gap.
+  - #8, the `⌘L`/`⌘T` bindings → [DK-25](25-bind-cmd-l-and-cmd-t.md) (`needs-info`, Brian decides).
+  - #10, the shell-wide keymap → [DK-24](24-shell-wide-keymap.md).
+  - #11, the terminal region's owner → [DK-26](26-terminal-region.md). DK-26 also finds the web
+    region a home, since SS-03 never names a desk web region.
+- Every open item now has a ticket, so **DK-02 is closable now.**
+- **Needs Brian:** nothing to close this ticket. The `⌘L`/`⌘T` ruling is asked for in DK-25.

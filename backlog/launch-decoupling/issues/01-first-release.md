@@ -6,6 +6,9 @@ Type: task
 Created: 2026-09-09
 Blocked by: [REL-01](../../releases/issues/01-configure-release-credentials.md)
 Spec: [Launch decoupling](../spec.md)
+Difficulty: L
+Model: Brian (human)
+Effort: high
 
 ## Problem
 
@@ -39,3 +42,21 @@ release and independent uploads.
 ## Comments
 
 2026-09-09 — Opened from the core stability audit.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-human (blocked)** (launch-critical).
+Ranked **#12 (P0)** in the 2026-09-22 prioritization.
+Assignment: L · Brian (human) · high effort — Everything downstream of REL-01's credentials is a human-only step (signing accounts, TestFlight approval); an agent can prepare the per-platform independent-upload piece of release.yml ahead of time but cannot cut or verify the tag itself.
+
+Out of date:
+
+- None found; the ticket's own claim ("no v0.0.1-alpha.* tag exists") still holds — git tag -l has zero alpha tags despite TEND_BUILD_ID reading 0.0.1-alpha.46, confirming no release has ever been cut.
+
+Needs Brian:
+
+- Apple Developer / App Store Connect credentials, Android keystore, and the actual tag push all require Brian's accounts and cannot be delegated to an agent.
+
+Still waits on: REL-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

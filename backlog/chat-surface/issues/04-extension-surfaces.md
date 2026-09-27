@@ -5,6 +5,9 @@ Status: needs-triage
 Type: task
 Created: 2026-09-09
 Spec: [Chat surface](../spec.md)
+Difficulty: XS
+Model: Brian (human)
+Effort: low
 
 ## Problem
 
@@ -28,3 +31,25 @@ hard-coded renderer cases.
 ## Comments
 
 2026-09-09 — Opened from LD-06 (D7, S11 bash deferral).
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage**.
+Ranked **#106 (P3)** in the 2026-09-22 prioritization.
+Assignment: XS · Brian (human) · low effort — A product-scope call Brian should make; an agent can prepare a one-page tradeoff summary of the three surfaces beforehand.
+
+Definition gaps:
+
+- No criteria for what makes a surface 'needed for launch' vs 'later' vs 'never' — this is purely a triage decision with no decision framework given
+
+Proposed acceptance criteria:
+
+- [ ] A recorded per-surface decision (ship-now/later/never) with one sentence of rationale, appended under Comments
+
+Needs Brian:
+
+- Which of the three surfaces (widget strip placement, code highlighting, bash escape hatch) are worth shipping before launch
+
+Still waits on: CFG-02.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

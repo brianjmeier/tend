@@ -6,6 +6,9 @@ Type: task
 Created: 2026-09-09
 Project: [Stations](../../stations/spec.md)
 Spec: [SDK generality](../spec.md)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -69,3 +72,15 @@ if it does.
 ## Comments
 
 2026-09-09 — Opened from the SDK generality audit.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent**.
+Ranked **#27 (P1)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — New daemon-owned durable-state section under the same state-document writer, with CAS proven under concurrent loop/action writers and bounds enforcement — daemon lifecycle/concurrency territory per the rubric.
+
+Definition gaps:
+
+- Confirmed unbuilt: no `store:` verb group found in packages/tend/src/index.ts.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

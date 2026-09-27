@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Easier context authoring](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -58,3 +61,23 @@ work rather than questions for Brian.
 
 2026-09-05 — Brian requested easier authoring while retaining the freedom of
 ordinary code and editable templates.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#61 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Bounded audit task with clear existing fixtures (Shells, delivery-workflow) to exercise; low architectural ambiguity even though it's 'research' typed.
+
+Definition gaps:
+
+- No explicit, checkable definition of what counts as a 'workaround removed' in the last criterion — it says 'demonstrate removal of the recorded private-source workarounds' but does not say how many workarounds must be found first or what evidence format closes it (e.g., a before/after task-time table).
+- Does not name which of the 'confirmed PR/chunk creation/customization tasks' already have partial evidence in examples/contexts/delivery-workflow and delivery-coordinator (see specNotes) — the audit could reuse or contrast against that fixture instead of starting from zero.
+
+Proposed acceptance criteria:
+
+- [ ] Record task time/iteration counts in a table (task x surface x appearance) checked into backlog/research/, with a before/after comparison after CA-02 lands.
+- [ ] Explicitly note whether examples/contexts/delivery-workflow's create/move/spawn actions were used as one of the baseline tasks.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

@@ -7,6 +7,9 @@ Priority: final phase (after retained features)
 Blocked by: [PERF-01](01-responsiveness-baseline.md)
 Spec: [Performance engineering project](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -56,3 +59,17 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#100 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Concurrency/capacity/overload testing against the real daemon and transport paths — failure-prone, cross-package, and requires careful resource-limit design to avoid harming the host machine.
+
+Definition gaps:
+
+- Blocked by PERF-01, which is itself not yet built beyond the narrow mobile-streaming slice — this ticket can't meaningfully start until PERF-01's harness exists in a reusable form.
+
+Still waits on: PERF-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

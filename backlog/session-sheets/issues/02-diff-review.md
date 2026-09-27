@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [SS-01](01-file-sheets.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -74,3 +77,23 @@ access to the artifact during implementation.
 2026-09-05 — Brian’s pairing motivation adds board coexistence, two-way
 engineering discussion and accompanying agent skills as delivery requirements;
 the visual artifact does not override those outcomes.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#73 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Bounded frontend feature (diff UI, draft state, batch submit) reusing an existing component; low ambiguity once SS-01's file/revision reference is settled. Fable per repo convention for renderer work, Opus fallback.
+
+Definition gaps:
+
+- 'Reuse existing diff numbering/selection pieces where applicable' does not name which pieces beyond 'DiffAnnotation' found in packages/renderer/src/chat/ -- the ticket should say explicitly that DiffAnnotation.tsx (already used in Transcript.tsx/SessionSurface.tsx for a different purpose) is the reuse target, or say why it isn't.
+- No criterion states what 'a draft review' persists across (tab close? daemon restart?) beyond 'preserve draft comments across navigation/reconnect' -- restart survival is unaddressed.
+
+Proposed acceptance criteria:
+
+- [ ] Extend the existing DiffAnnotation component/interaction (packages/renderer/src/chat/DiffAnnotation.tsx) for range selection and comment collection rather than building a new diff-selection primitive, per the ticket's own reuse instruction.
+- [ ] A draft review's comments survive a daemon restart, not only client navigation/reconnect, given SS-02 explicitly promises 'preserve draft comments across navigation/reconnect'.
+
+Still waits on: SS-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

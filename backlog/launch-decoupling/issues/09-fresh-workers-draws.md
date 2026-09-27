@@ -38,3 +38,5 @@ specific refusals.
 focused, context and example shard checks. The installed daily driver was
 not modified. The wording of the old `is a undefined` refusal is a separate
 copy-edit question; it does not change the JSON boundary or this acceptance.
+
+2026-09-23 — Historical failing first-run evidence from the planning branch: [sidebar](../evidence/2026-09-23-headless-run/native-workers-failing-sidebar.png), [Workers page](../evidence/2026-09-23-headless-run/native-workers-failing-view.png), and [Settings](../evidence/2026-09-23-headless-run/settings-shipped-0-native-under-yours.png). The passing 2026-09-25 evidence above supersedes these failures.

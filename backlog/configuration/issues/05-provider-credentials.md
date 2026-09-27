@@ -161,3 +161,24 @@ refusal in the daemon's words naming the provider and where to enter it.
   — the Workers gcloud sign-in, whose token gcloud holds today. The
   daemon-wide time zone Day's plan needs (T10) is filed beside this ticket
   as [CFG-06](06-daemon-wide-time-zone.md) (ruling q05).
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#48 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Credential storage and cross-machine forwarding are security-adjacent design decisions with real ambiguity; confirmed still unbuilt (defineStation's settings.ts explicitly refuses secret-type settings 'until CFG-05'). An agent can prepare both options with tradeoffs, but the forwarding-vs-per-host choice may need Brian's sign-off before locking in a default.
+
+Definition gaps:
+
+- The storage backend choice (XDG state dir 0600 vs macOS keychain) is left as an open decision the implementer must make and record — no default is specified
+- The remote-host distribution model (Mac forwards at activation vs each host provisioned independently) is left open with no default chosen; this has real security/UX consequences
+
+Needs Brian:
+
+- Whether remote-hosted stations get credentials forwarded from the Mac at activation, or each host must be provisioned independently — this changes both the security model and the Settings UI
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian ruled: see decisions.md (2026-09-23, more rulings).

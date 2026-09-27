@@ -1,0 +1,32 @@
+# Alpha launch choices for Brian
+
+Working draft, 2026-09-27. `proposed` means an agent may gather evidence,
+prototype in an isolated branch and write a reviewable design, but must not
+treat the choice as Brian's approval. This register travels with the alpha
+backlog when it is reconciled onto main.
+
+| ID | Status | Proposed direction | What can proceed independently | Decision to review |
+| --- | --- | --- | --- | --- |
+| A-01 | Proposed | Alpha Board ships reliable editing, readable native flow/ER/class/state/mindmap and basic Pencil safety. Sequence and the remaining Mermaid types wait, with a pre-write refusal rather than an uneditable block. | Finish BD-57/61, visual proof, physical Pencil probe; keep BD-62/63/64 branches saved. | Is the supported Mermaid subset sufficient for first public alpha? |
+| A-02 | Proposed | A first Worker can start in a scratch workspace on its chosen machine, without GitHub login or a repository. GitHub clone remains optional. | Clean first-install fixture, model/program discovery, workspace design and tests. | Should first Worker instead require the person to configure a repository? |
+| A-03 | Proposed | A managed station keeps receiving Tend updates; Customize makes an owned source copy. `Use Tend version` keeps a changed copy as a backup/export and never silently overwrites it. One beta switch reveals customization. | Document current paths and prototype the states/rollback. | Confirm reattach semantics and how a remote customized copy is owned. |
+| A-04 | Open architecture choice | Prefer a machine-bound Workers station instance or another authored target-selection layer before changing the generic `sessions.spawn` machine rule. UI and agent must choose the same authorized destination. | Compare both designs, prototype UI and action schemas, test two machines and refusals. | Which ownership model should amend `docs/rebuild-plan.md`? |
+| A-05 | Proposed | A Board workflow edit is a visible proposal; an authored station action validates and adopts it. Tend core never interprets nodes/edges as workflow commands. | AL-03 baseline comparison and one shipped authored proof. | Does this interaction match how Brian expects to steer a visual workflow? |
+| A-06 | Proposed | `tend mcp` is a per-session stdio server for MCP 2026-07-28, with negotiated legacy support for a harness that needs it. The same catalogue/authorization serves UI, CLI and MCP; no remote HTTP endpoint in alpha. | Real harness version probes, fail-closed credential tests and catalogue-refresh tests. | Is local stdio sufficient for alpha, or should a remote MCP endpoint be in scope? |
+| A-07 | Proposed | The public shared relay uses one Durable Object per home and proves two-home isolation before phone machine doors activate. | Implement LD-11 in isolation and measure load/cost; leave #395 draft on hold. | Confirm this availability isolation/cost tradeoff; separately review the phone PR. |
+| A-08 | Approved direction from Brian | PR #395 is held for Brian's later review. Its title says `[HOLD for Brian review]`; no agent edits, pushes, reviews or merges it during this work. | Other alpha gates, including relay tests outside that PR. | Brian will reopen this decision when ready. |
+
+## Questions found during review
+
+1. **Station URL install:** ST-07 has unresolved source pin and remote-host
+   trust rules. The beta entry can be prototyped, but no unverified URL may
+   activate authored code until the rule is reviewed.
+2. **Phone revocation while a machine is offline:** Brian previously chose
+   `pending per machine until acknowledged`. An offline machine may keep an
+   old grant indefinitely. A finite grant lease would bound that window but
+   reduce Mac-off availability. Capture the tradeoff in LD-10 before enabling
+   machine doors; do not infer an immediate global revoke.
+3. **First public OTA:** The local alpha.49 install intentionally skipped
+   updater-archive signing. The public N→N+1 proof needs a signed channel,
+   credentials and release artifacts on both Mac and Linux. REL-01/04 and
+   AL-07 own that proof.

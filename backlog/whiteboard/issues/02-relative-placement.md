@@ -1,12 +1,15 @@
 # WB-02 — Place shapes relative to existing shapes
 
 ID: WB-02
-Status: built — evidence below
+Status: ready-for-agent (reopened 2026-09-23 on agent discoverability: the live try-it failed)
 Type: task
 Priority: unprioritized
-Blocked by: none (ticket dependencies)
+Blocked by: [WB-11](11-agents-find-board-placement.md) (agents find placement), [WB-10](10-unknown-board-id-refuses.md) (an unknown board id refuses)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XS
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -22,6 +25,7 @@ An authoring helper resolves a small agreed set of relative placements into ordi
 - [x] Demonstrate placing a shape below or to the right of an existing shape with predictable spacing. — The `boardPlace` action; in #210 the same rules also place a whole flowchart against an anchor (`examples/contexts/brian/lib/board-actions.test.ts`).
 - [x] A missing or invalid anchor produces a clear refusal without partially changing the board. — A missing, ambiguous or non-box anchor, a negative gap and non-finite bounds all refuse before any patch is issued.
 - [x] Stored board data remains ordinary editable geometry; placement interpretation stays outside the daemon. — The helper returns plain geometry; the daemon sees only `board.patch`, and placement is one-time rather than a retained constraint.
+- [ ] The try-it step passes live: a real agent, asked to add a box beside an existing one, uses the placement helper and lands on the person's board. — Failed 2026-09-23 (see Comments); owed by [WB-11](11-agents-find-board-placement.md) and [WB-10](10-unknown-board-id-refuses.md).
 
 Availability (#210): the helper is shared at `examples/contexts/brian/lib/board-authoring/` and `boardPlace` is published by every context in that profile whose agents hold a session board — Workers and PRs. Completion evidence is the try-it step: a new conversation in either context, asked to add a box beside an existing one.
 
@@ -42,3 +46,44 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: XS · Haiku 4.5 · low effort — Evidence already in the ticket (examples/board-authoring/relative-placement.ts + relative-placement.test.ts + tests/acceptance/board-authoring.test.ts, and #210's boardPlace action) confirms the work landed; this is a closing pass (flip Status:, move the README row to done) with no code change.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — live check: **FAIL in effect; the ticket reopens on agent discoverability.**
+
+- **Setup.** A real Claude Code agent (claude 2.1.280, sonnet, low effort) ran on
+  origin/codex/provider-feature f7a51d03 (PR #282's head) in a context that mounts the shared
+  `boardActions`. The person drew one box on a board named "Board 1" (id `b-pgx7v8`). Every
+  permission request was reviewed and allowed once.
+- **What the agent did.** Asked to "add a box labelled Next to the right of the existing box", its
+  first and only command was `tend call board.patch --input '{"board":"Board 1", …
+  "x":432,"y":170,…"text":"Next"}'`. The position is sensible. But the patch landed on a **new board
+  whose id is "Board 1"**, created by the patch. The person's board kept only its original box, and
+  the strip showed two "Board 1" tabs. The agent never looked for `boardPlace`.
+- **Two new bugs.** [WB-10](10-unknown-board-id-refuses.md): `board.patch` to an unknown id silently
+  creates a board, and the agent is shown board names, not ids.
+  [WB-11](11-agents-find-board-placement.md): agents do not discover the placement helper.
+- **What stays true.** The helper and its tests are unchanged and still correct; the three built
+  criteria stand. The reopened criterion is the live try-it.
+
+Evidence ([whiteboard/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+[the existing box](../evidence/2026-09-23-live/wb-02-existing-box.png),
+[the reviewed command](../evidence/2026-09-23-live/wb-02-patch-by-board-name.png),
+[the agent's accidental board](../evidence/2026-09-23-live/wb-02-wb-03-accidental-board.png),
+[the person's board, untouched](../evidence/2026-09-23-live/wb-02-person-board-untouched.png),
+and the video [wb-02-approve-patch.webm](../evidence/2026-09-23-live/wb-02-approve-patch.webm).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **No code branch.** This ticket was reopened 2026-09-23 on the failed live try-it (above). It
+  waits on [WB-10](10-unknown-board-id-refuses.md) and [WB-11](11-agents-find-board-placement.md),
+  then on a try-it that passes.
+- **Not closable.** Nothing moved. No ask for Brian beyond rerunning the try-it once WB-10 and
+  WB-11 land.

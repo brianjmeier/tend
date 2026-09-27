@@ -6,6 +6,9 @@ Type: task
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
 Was: new, from the PoC's terms and the adversarial review
+Difficulty: L
+Model: Brian (human)
+Effort: high
 
 ## Problem
 
@@ -39,3 +42,24 @@ on an allowlist, redacts what leaves, and ST-13 is the first caller.
 
 2026-09-18 — Filed from the PoC's "Acceptable use" and
 `opinions/adversarial-review.md` findings 4 and 5 into the Stations project.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-info**.
+Ranked **#94 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Brian (human) · high effort — Blocked on Brian's provider/budget decision; an agent can prepare the allowlist/redaction/logging scaffolding in parallel once the provider is named.
+
+Definition gaps:
+
+- Needs Brian's decision on self-hosted vs. approved provider, model choice, and budget before any implementation criterion is testable.
+- Confirmed no inference/fetch API exists in the daemon today (grep for `fetch(` in packages/tend/src found none) — the ticket's stated problem still holds.
+
+Needs Brian:
+
+- Self-hosted inference vs. an approved provider for Theo's repos.
+- Which model.
+- The budget.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian ruled: see decisions.md (2026-09-23, more rulings).

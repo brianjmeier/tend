@@ -165,3 +165,19 @@ request's id, as it is sent. Open for Brian: §9.55–§9.58.
 design §9.59–§9.61. On the seam: `ProbeRequest` keeps the verb read, and OpenCode is the
 first adapter whose read verb makes the program write (its `describe` opens a session), which
 the type cannot forbid — open for Brian as §9.59.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress — PR #231/#282 open, rework on Brian's 2026-09-20/21 decisions before merge**.
+Ranked **#1 (P0)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · xhigh effort — Protocol/transport design at the daemon-child boundary with a hard 'no pi names in the daemon' bar and a same-interface second adapter proof — squarely the opus bucket (protocol/relay, cross-package refactor), and it is the explicit prerequisite for Brian's Lane 0 agent-programs plan.
+
+Definition gaps:
+
+- The ticket itself flags one live open design choice ('whether history is a child mode or an adapter file read') that a reviewer/Brian should pick before an agent starts, though the ticket says 'pick one in the ticket and record it' so an agent could decide and document rather than block.
+
+Open PR [#231](https://github.com/brianjmeier/tend/pull/231) (aggregated in [#282](https://github.com/brianjmeier/tend/pull/282)) carries the transport, but not the provider decisions Brian recorded on its thread on 2026-09-20/21; it needs rework before merge.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -7,6 +7,9 @@ Priority: final phase (after retained features)
 Blocked by: [PERF-01](01-responsiveness-baseline.md)
 Spec: [Performance engineering project](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -55,3 +58,17 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#101 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Daemon/child restart and reconnect testing is exactly the concurrency/lifecycle/failure-prone category the rubric assigns to opus.
+
+Definition gaps:
+
+- Blocked by PERF-01 for the same reason as PERF-03.
+
+Still waits on: PERF-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -97,3 +97,11 @@ Two tests that settle most cases:
    station's, and core must not infer it (AGENTS.md: "Context-specific
    behavior belongs in trusted context code, never Tend core"; `decisions.md`
    D-01).
+
+## The word: Station
+
+2026-09-23 — Brian: the rename is done. The user-facing and SDK word for the
+unit `defineStation` declares is **Station** (`defineContext` stays a
+deprecated alias). Where this page says "context", read "station" for
+anything a stranger or an agent reads. Wire keys keep their old names until
+the state document's next version. Recorded as ST-02's close.

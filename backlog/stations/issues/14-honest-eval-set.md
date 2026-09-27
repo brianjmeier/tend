@@ -6,6 +6,9 @@ Type: task
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
 Was: new, from the adversarial review
+Difficulty: M
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -45,3 +48,15 @@ happened, held out from anything that tunes against it.
 2026-09-18 — Filed from `opinions/adversarial-review.md` finding 2 into the
 Stations project.
 - 2026-09-19 — Under [ST-18](18-rules-proposed-not-written.md) this set has a second use: the ledger's landings and Brian's presses are the fixture source for a proposed rule, not only an eval for a runtime model. Whatever ST-17 decides about ST-13 step 2, the labelled set is kept.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent (parked behind ST-17, unchanged)**.
+Ranked **#92 (P3)** in the 2026-09-22 prioritization.
+Assignment: M · Sonnet 5 · medium effort — Well-specified data/fixture-building task against existing ledger code (lib/lanes/store.ts), bounded scope.
+
+Still waits on: ST-17.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

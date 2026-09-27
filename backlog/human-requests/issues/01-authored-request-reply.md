@@ -8,12 +8,15 @@ Blocked by: none
 Project: [Stations](../../stations/spec.md)
 Spec: [Human requests](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
 Agent mail does not represent an agent asking the human for input. Existing
-pending dialogs and read/unread inbox entries alone do not establish a durable,
-correlated request/reply mechanism across long waits, reload and restart.
+pending dialogs alone do not establish a durable, correlated request/reply
+mechanism across long waits, reload and restart.
 
 ## Outcome
 
@@ -22,12 +25,14 @@ result path, using existing actions and primitives wherever possible.
 
 ## Acceptance criteria
 
-- [ ] Trace existing action/invocation, Pi request, inbox projection and response
-  paths; prove the minimum supported composition with an isolated authored example.
+- [ ] Trace existing action/invocation, Pi request and response paths; prove
+  the minimum supported composition with an isolated authored example. The
+  request is visible on the asking session's row or card (the station's own
+  draw), not in a separate feed.
 - [ ] Keep request/response meaning and agent capabilities in context code;
   demonstrate two meanings without adding specific SDK verbs or core policy.
 - [ ] Persist authored request identity/version and settlement, separately from
-  read state and transient adapter dialog IDs. Preserve validated author identity.
+  transient adapter dialog IDs. Preserve validated author identity.
 - [ ] Prove a response after the normal transport request deadline, context reload
   and daemon restart; an indefinitely held Promise is not sufficient.
 - [ ] Reject competing responses safely; exact retries return the accepted result.
@@ -63,3 +68,39 @@ are separate proofs. Current Pi/CLI caller patience is 60 seconds; a held Promis
 or server-side receipt alone does not prove durable end-to-end continuation.
 Preserve one accepted result per logical request revision and distinguish that
 from exactly-once external effects, which require idempotent consumers.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#32 (P1)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Core protocol/durability work (request identity, settlement across restart/reload, competing-response rejection) spanning daemon state and the SDK boundary, with real ambiguity about what 'reusable helper' to add — opus per the rubric's protocol/lifecycle/real-ambiguity criteria.
+
+Out of date:
+
+- Substantial supporting machinery already exists in code that the ticket's Problem statement ('existing pending dialogs and read/unread inbox entries alone do not establish a durable, correlated request/reply mechanism') doesn't credit: apps/daemon/src/sessions/inbox.ts already has a `Reply` dispatch/decode path (`replyDispatchesOf`, `decodeReply`, `kept` rows) distinct from ordinary mail — i.e. part of the 'separate durable state from read/unread' groundwork is in the tree, narrowing this ticket's actual remaining scope versus how it reads today.
+
+Definition gaps:
+
+- No acceptance criterion names where the 'authored request identity/version' record lives (which file/table) or what 'exact retries return the accepted result' means operationally (idempotency key? which field?) — an agent would have to invent the persistence shape rather than verify one against a spec.
+- 'Present any genuinely missing neutral primitive before broadening the SDK' is process guidance, not a checkable criterion — there's no way to verify this bullet is satisfied short of re-reading the whole diff for new SDK verbs.
+
+Proposed acceptance criteria:
+
+- [ ] Name the persistence location for a request's identity+version (e.g. a `kept` row's reply/version fields in the state document) explicitly in the ticket, and add one test that a duplicate response to an already-settled request returns the original accepted result rather than double-applying it.
+- [ ] One test proves a response is accepted after a context reload and after a daemon restart (not just an in-memory Promise still being alive).
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 2026-09-23 — no Inbox
+
+There is no Inbox on main, and Brian removed the concept from the backlog
+(decisions.md, 2026-09-23). This ticket keeps its core: an agent asks and gets
+a durable, correlated reply. The Inbox parts are gone: "inbox projection" is
+no longer a path to trace, and the request shows on the asking session's row
+or card. The review note above cites `sessions/inbox.ts`'s `Reply` path. That
+file is residue queued for deletion. Where its reply correlation is worth
+keeping, move it into the request mechanism this ticket builds; do not keep the
+feed. The daemon tests `test-support/human-requests*.test.ts` currently check
+visibility through `snapshot.inbox`, and they must check the station's draw
+instead. History and the revisit question:
+[IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).

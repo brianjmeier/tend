@@ -178,3 +178,72 @@ for the touch equivalent of the drag); deriving `dragging` from the anchor (the 
 the bubble is the rule this ticket set, and the anchor is allowed to be unknown); routing the
 bubble through `useInView` (a real improvement — one placement rule in the kit rather than a second
 weaker copy — but it reshapes `overlays.tsx`, so it belongs in its own change).
+
+### Historical planning-branch notes carried from 242d0cac4
+
+**Both shots show the file tree stacked above the editor.** That is DK-10 (closed 2026-09-23),
+opened from this round: the desk's `@min-[480px]/files:*` classes are written inside an array
+literal, and the context-view style compiler drops every class between a `[` and its `]`. Nothing
+in this ticket causes or fixes it; re-shoot when DK-10 lands.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: S · Haiku 4.5 · low effort — Verified via grep (fileBlockOf/TEND_FILE_HEADER present); this is a closing pass, not implementation work.
+
+Definition gaps:
+
+- Same unmet criterion as DK-02 (posting a line into the conversation) — documented in the ticket itself under 'Not met, and why', with the reason (no context→conversation post channel exists anywhere). Recommend spinning out a dedicated ticket rather than leaving it as prose in two closed tickets.
+
+Proposed acceptance criteria:
+
+- [ ] If a new ticket is filed for the conversation-post gap: a context can post a line attributed to the agent into a session's transcript, tested by a unit asserting the transcript gains an entry with the file path and range when a cue is set.
+
+Related open PRs: [#287](https://github.com/brianjmeier/tend/pull/287) (an open file follows every agent edit) and [#285](https://github.com/brianjmeier/tend/pull/285) (wrap and find); both are clean and wait only on CI.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — live check: **#287 and #285 PASS** on the real app (main 615df5b3, both merged). The
+test Worker was hosted on the devbox, so its desk's file backend ran `git status` in the Worker's
+checkout there. Each write went into that checkout, the same filesystem event an agent's write
+makes.
+
+- **#287, an open file follows every write.**
+  - Rewriting an already-changed `notes.md` (git's list does not change, only the size and mtime)
+    reached the open editor in 2.2 s. A third write reached it in 1.0 s.
+  - Screenshots: [open v1](../evidence/2026-09-23-live/dk-03-pr287-pr285-02-editor-open-v1.png),
+    [v2](../evidence/2026-09-23-live/dk-03-pr287-pr285-03-editor-after-write-v2.png),
+    [v3](../evidence/2026-09-23-live/dk-03-pr287-pr285-04-editor-after-write-v3.png).
+- **#285, wrap.** A ~450-character line wraps to 7 visual rows, and the scroller has no
+  horizontal overflow ([wrapped](../evidence/2026-09-23-live/dk-03-pr287-pr285-05-editor-long-line-wrapped.png)).
+- **#285, find.** Ctrl+F in the editor opens the app's find bar. "needle" found "1 of 1" and
+  selected it ([find](../evidence/2026-09-23-live/dk-03-pr287-pr285-06-editor-ctrl-f-find.png)).
+
+The whole run is in the video [dk-03-pr287-pr285-editor.webm](../evidence/2026-09-23-live/dk-03-pr287-pr285-editor.webm).
+It started from the [file picker](../evidence/2026-09-23-live/dk-03-pr287-pr285-01-file-picker.png).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (not merged yet):
+  - #3: the bubble covers none of the selection. `anchorFor` feeds it the selection's first and
+    last line blocks, `bubblePlace` clears them, the stage is the bubble's containing block, it is
+    re-hung when the editor's box changes, and it hides while the pointer is down. Tests are in
+    `file-editor.test.tsx`, and the `dk-03-*` frames are fresh.
+  - #9: the header docstring nit is fixed.
+- **Moved:**
+  - #6 and #17, the cue's line in the conversation → [DK-22](22-a-context-posts-a-line-to-a-conversation.md),
+    shared with DK-02's trace line.
+  - #4, a working Copy link → [DK-23](23-copy-link-copies-a-link.md). Its only other home, SS-01
+    line 37, is slated to close.
+  - #16, `useInView` → [DK-18](18-bubble-placed-by-useinview.md).
+  - The resize re-measure's missing unit test → [DK-19](19-bubble-remeasure-test-seam.md).
+- **Needs Brian:**
+  - (a) Accept that the cue's conversation line closes against DK-22 rather than inside DK-03, or
+    hold DK-03 open until a context can post into a conversation.
+  - (b) Accept closing with an inert Copy link while DK-23 carries it. DK-23 itself waits on his
+    choice of link scheme.
+- **Closes when `claude/close-gaps-desk` merges,** if he accepts (a) and (b).
+- The branch already struck the stale "re-shoot when DK-10 lands" paragraph and added the re-shoot
+  note, so that edit is not repeated here.

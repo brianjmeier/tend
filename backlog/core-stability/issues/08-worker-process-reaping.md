@@ -8,6 +8,9 @@ Created: 2026-09-11
 Blocked by: none
 Spec: [Core stability](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XS
+Model: Brian (human)
+Effort: low
 
 ## Problem
 
@@ -103,3 +106,19 @@ remote unit's `KillMode=process` (CS-04) is untouched — the daemon, not
 systemd, ends what it owns.
 
 2026-09-16 — Backlog sweep: built and merged; the one open criterion is the Linux proof on `dev-brian`, which only Brian's machine can give, so the status is ready-for-human until that measurement is recorded.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-human** (launch-critical).
+Ranked **#18 (P0)** in the 2026-09-22 prioritization.
+Assignment: XS · Brian (human) · low effort — Implementation is done and merged; the sole remaining item is a live hardware measurement only Brian's machine can produce. An agent could pre-write the exact commands into the ticket for Brian to paste output from, but cannot run them.
+
+Definition gaps:
+
+- The one open acceptance box ('Linux proof on a real box: run the three suites... and record the measured SIGKILL-to-gone time') can only be executed on dev-brian itself; no agent can close it.
+
+Needs Brian:
+
+- Brian (or someone with dev-brian access) needs to run the three suites on the real box once and paste the measured kill-to-gone time into the ticket.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -7,6 +7,9 @@ Created: 2026-09-18
 Blocked by: [HR-01](../../human-requests/issues/01-authored-request-reply.md)
 Spec: [Stations](../spec.md)
 Was: HR-04
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -43,3 +46,22 @@ changes.
 
 2026-09-18 — Filed from the canvas (HR-04, Quick reply artboard) into the
 Stations project.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent (blocked, unchanged)** (launch-critical).
+Ranked **#33 (P1)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Frontend interaction UI (renderer pop-over plus phone parity) is Fable's domain per repo convention.
+
+Definition gaps:
+
+- Blocked-by HR-01 is itself unbuilt (no durable authored-request/reply mechanism found in code) — this ticket cannot truly start until HR-01 lands.
+- The 'desk did not move' verification criterion names no test file.
+
+Proposed acceptance criteria:
+
+- [ ] Name the regression test explicitly, e.g. a `quick-reply.test.tsx` asserting the open desk's worker is unchanged after a reply.
+
+Still waits on: HR-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

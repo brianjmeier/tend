@@ -186,3 +186,39 @@ desk bytes still open with their layout, starting a baseline at that mount
 because their earlier tuck revision was never recorded. The remount test was
 red before this change and passes with version 2 memory. The design check on
 ⌘J following the last focused desk remains open for Brian.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: S · Haiku 4.5 · low effort — Nothing left to implement; this is a status-line/README update — close the ticket and flip its README row to done.
+
+Out of date:
+
+- Status: ready-for-agent is stale — every acceptance box is checked, evidence is rendered (dk-01-even.png etc.), and PR #108's three review findings are recorded as fixed with a regression suite (3 fail unfixed / 17 pass fixed, per the ticket's own comment).
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — There is no Inbox on main, and Brian removed the concept from the backlog. The kit's `unread` dot is no longer "scoped to inbox rows". The desk's tucked-conversation dot is now its main use. See [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (a local branch, not merged yet). This ticket closes when that branch merges.
+  - #3: the rail's activity dot now shows for a conversation that reaches the rail any way at all:
+    tucked at mount, tucked by a lent arrangement after mount, or tucked by the desk itself. The
+    baseline is read off the regions as drawn (`desk-standing.ts`, `desk-standing.test.tsx`).
+  - #4: the stub drag-out is tested (`regions.test.tsx`).
+  - #6: `⌘J` works across the whole window and lands focus in the composer. Only a desk that is on
+    screen answers it (`DeskProps.active`, `desk-compose-key.ts`). Tests in `worker-desk.test.tsx`
+    and `DeskStage.test.tsx`.
+  - #11: the evidence is re-shot at 1440×900 against DK-11's floors (two peers plus the rail).
+  - #19: Status is flipped on the branch.
+- **Moved:** #16 (a shared `usePointerDrag`) → [DK-16](16-shared-pointer-drag.md).
+- **Needs Brian:** sanity-check the window-wide `⌘J`. The desk that answers is the on-screen desk
+  that last held focus, or else the first one mounted. Say whether the shell-wide keymap in
+  [DK-24](24-shell-wide-keymap.md) should own it instead. This does not block the close.
+- The gap pass's ticket-text edits (Status, the Evidence section) were made on `claude/close-gaps-desk` and are not
+  repeated here.

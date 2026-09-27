@@ -162,3 +162,55 @@ examples 1399/1, core 2051/2, `check-types` and `check-deps` exit 0. Every
 failure also fails on plain main `e35a31b0` with the same name. Evidence is
 `05` to `07` in `backlog/releases/evidence/2026-09-23-rel02-fast-suite/`
 (see its README).
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress — shards on main; PR #230 carries the rest, with conflicts and Brian's merge gates open** (launch-critical).
+Ranked **#7 (P0)** in the 2026-09-22 prioritization.
+Assignment: M · Sonnet 5 · high effort — Landing #230: resolve three conflicted files, fix two contention tests without timer mocks, and measure. It is bounded, but it is test-infrastructure work where a wrong fix hides a flake, so sonnet runs at high effort.
+
+Out of date:
+
+- The shard runner and `test:*` scripts are already on main (`tooling/test-shards.ts`, landed with #226), so the ticket's split is half done. PR #230 carries the rest: the injected clock, the lean discovery worker and the per-file duration table (`09f0a09d`).
+
+Definition gaps:
+
+- Brian's merge gates on #230 are the real acceptance: the whole pipeline under 5 minutes (7 minutes at most), measured once at the merged head, and the two parallel-run contention failures (`file-editor.test.tsx`, `walking-skeleton.test.ts`) fixed. Neither is written on the ticket yet.
+
+Proposed acceptance criteria:
+
+- [ ] `bun run test` plus `test:gate` finish under 5 minutes at the merged head, with the timing recorded on the ticket.
+- [ ] `file-editor.test.tsx` and `walking-skeleton.test.ts` pass under the parallel shard run.
+- [ ] The per-file duration table is produced by the tooling that #230 adds.
+
+Open PR [#230](https://github.com/brianjmeier/tend/pull/230): conflicts with main (tooling/test-shards.test.ts, apps/relay/relay.test.ts, package.json); Brian's merge gates are unmet — two parallel-run contention failures and one measured run under 5 minutes.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.
+
+2026-09-23 — Flaky timer test for the no-wall-clock rule:
+`apps/daemon/src/sessions/board-presence.test.ts` "a hand leaves > the sweep
+timer runs only while hands are on" (line 198) sleeps a fixed real 20 ms
+while a sweep commits to disk. It failed once in a core shard run and passed
+3/3 in isolation. On main (`615df5b3`) under 6 CPU spinners and an fsync
+writer it failed 8 of 15 runs, always at the same assertion:
+
+> board-presence.test.ts:206 expect(w.viewersOf("sess-plan")).toBeUndefined(), received the phone hand
+> Cause: the test waits a fixed real 20 ms for a sweep whose commit fsyncs through the state writer.
+
+It must be rewritten on the injected clock as part of this ticket's
+no-wall-clock rule (PR #230). Also listed on
+[CS-12](../../core-stability/issues/12-full-suite-in-minutes.md).
+
+2026-09-24 — The reviewed TestClock, lean discovery worker and sharded-gate code landed through
+PR #375, a linear replacement for #309. At the exact current-main replay head, focused tests,
+`test:gate` (39 pass, 8 platform/soak skips), types/dependencies and desktop/mobile/sidecar
+builds passed. The one native route-pattern failure reproduced on exact main. The whole-tree
+plain `bun test` was stopped after 18 minutes while advancing, and the sharded run was stopped
+past seven minutes because another full Bun suite was running concurrently on this Mac. The
+current-main, uncontended under-five/seven-minute measurement remains open; this ticket stays
+ready-for-agent until that proof is recorded. The [replay evidence](../evidence/2026-09-24-rel02-fc045/README.md)
+separates code failures from host/load and baseline failures.

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [CA-01](01-authoring-friction.md)
 Spec: [Easier context authoring](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -49,3 +52,23 @@ Follow the [Fable build and review contract](../../research/2026-09-05-fable-des
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
 
 ## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent** (launch-critical).
+Ranked **#62 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Touches the real view compiler, style pipeline and host rendering contracts (cross-package primitive work) with real design ambiguity about the preview harness's entry point — matches opus per rubric ('cross-package refactors ... any spec with real ambiguity').
+
+Definition gaps:
+
+- No named acceptance test for 'the builder agent and a person obtain the same preview' — needs a concrete check (e.g., same CLI/API path produces identical rendered output for both callers).
+- 'Actionable feedback for compilation, style, import and rendering failures' has no example error taxonomy or format specified.
+
+Proposed acceptance criteria:
+
+- [ ] Define a stable preview-result shape (ok/error union) shared by both the human command and the builder's authored action, tested once and reused.
+- [ ] Name the concrete failure categories (compile, style-scope, import-resolution, render-crash) and one fixture per category.
+
+Still waits on: CA-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

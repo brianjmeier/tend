@@ -7,6 +7,9 @@ Priority: final phase (after retained features)
 Blocked by: none
 Spec: [Performance direction and stack evaluation](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -76,3 +79,28 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#99 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-package harness spanning daemon, transport, renderer and Effect-based fixtures, with real design ambiguity about scope and reuse of existing partial infrastructure.
+
+Out of date:
+
+- tooling/benchmarks/streaming.ts, mobile-streaming-performance.test.ts, packages/renderer/src/sessions/mobile-conversation-performance.test.tsx and .github/workflows/streaming-performance.yml already implement a narrow slice of this ticket (deterministic synthetic fixtures, real daemon paths, CI-gated byte/latency budgets, PERFORMANCE.md documenting the seven gates) — real partial progress not mentioned in the ticket or credited in launch-priorities.md's 'What the sweep found' list.
+
+Definition gaps:
+
+- Doesn't reference the mobile-streaming harness already in tooling/benchmarks/ that covers a subset (conversation open, board contention) of the same surface — an agent could either extend it or duplicate it; the ticket should say which.
+- Explicitly leaves 'exact budgets, environment tiers' open (stated as its own open question), which is fine for a first pass but means the acceptance criteria can't be checked against a hard number yet.
+
+Proposed acceptance criteria:
+
+- [ ] Decide explicitly whether PERF-01 extends tooling/benchmarks/ (adding cold-start/warm-switch/CPU-memory/reconnect coverage alongside the existing streaming gates) or supersedes it, and say so in the ticket.
+
+Needs Brian:
+
+- Choosing initial hardware/environment tiers and exact latency/frame-time budgets is explicitly left to be agreed after a first baseline, per the ticket's own open questions — Brian's confirmation is implied before budgets become blocking gates.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

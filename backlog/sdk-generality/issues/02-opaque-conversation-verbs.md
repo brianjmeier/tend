@@ -132,3 +132,19 @@ through, because the renderer must not know a program's answer shape (design §9
 persisted `configured` record is mapped at every revive rather than migrated (§9.27). Still
 open here: the migration of persisted `model` / `thinkingLevel` / `contextPercent` into
 chips, the visual-harness evidence, and the §5 / chat-surface decisions text.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent**.
+Ranked **#21 (P1)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-package protocol/daemon type surgery with a required migration for persisted model/thinkingLevel/contextPercent fields and parity evidence against the existing pi UI — real ambiguity in getting the migration right without regressing pi users.
+
+Definition gaps:
+
+- Depends on SDK-03's program-side declarations for `modes`, `chips`, `program` shape — confirmed still unimplemented (grep finds `agentInfo`/`ConversationResponse` still live in packages/protocol/src/client.ts:640,902,29 and no `ConversationSpawnDetails`/opaque `program` field in packages/tend/src/index.ts).
+
+Still waits on: SDK-03.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -8,6 +8,9 @@ Blocked by: [CFG-01](01-no-fork-configuration.md)
 Project: [Stations](../../stations/spec.md)
 Spec: [Configuration without forks](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -50,3 +53,24 @@ Use the [research](../../research/2026-09-05-workflows-configuration.md),
 
 2026-09-05 — Split from CFG-01 for coherent implementation. Non-Pi support is
 explicitly excluded from this delivery.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#47 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Protocol/extension-interpretation boundary work with request correlation, cancellation and reconnect semantics — genuinely ambiguous and concurrency-sensitive, matching the rubric's opus criteria.
+
+Out of date:
+
+- Confirmed still entirely unstarted: packages/renderer/src/sessions/option-cards.ts still recognizes pi-ask-user's sentinel directly inline; no separate 'integration' module exists anywhere in packages/ or apps/.
+
+Definition gaps:
+
+- Its Blocked-by: CFG-01 line is stale as a live blocker — CFG-01's composition surface has been in the tree since 2026-09-14, so this ticket is unblocked now, but the ticket's own header still reads as waiting
+- No design is given for what the 'selected integration' mechanism looks like (a config key? a module path?) — this is left fully open
+
+Proposed acceptance criteria:
+
+- [ ] Name the selection mechanism (e.g. a context-declared integration id resolved at conversation-open time) before implementation starts
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

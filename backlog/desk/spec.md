@@ -87,7 +87,7 @@ touches ([What is Tend's, and what is yours](../concepts.md)):
 DK-10 is the odd one out: it is not a design change at all but a compiler bug in
 `apps/daemon/src/contexts/context-view-styles.ts` that silently drops every class written inside an
 array literal — which is where the desk writes its regions. Until it lands, the file region's
-side-by-side layout is dead code and the desk's evidence shows the tree stacked above the editor.
+side-by-side layout is dead code and the desk's evidence shows the tree stacked above the editor. *(Landed: the extractor keeps array-literal classes since 5f9feb50; DK-10 closed 2026-09-23.)*
 
 DK-01…DK-05 and DK-07 need no daemon or protocol change: they are view and kit work. **DK-08 does** —
 the desk's arrangement has to be written down somewhere that outlives a tab, and its open questions
@@ -100,3 +100,44 @@ named); and the iOS shell, because the system edit menu is native
 (`examples/contexts/brian/contexts/workers/`, `lib/worker-desk.tsx` — `brian-setup/tend/` in the
 live setup) owns most of it. DK-04's file card is the one place a shape kind may need to reach the
 protocol; it says so in its own open questions.
+
+## Bugs from the 2026-09-23 live check
+
+The live check of [DK-09](issues/09-one-way-in.md) on main 615df5b3 found two defects in how a
+saved pane tree restores:
+
+- [DK-14 — A restored `s:` or old-key tab also paints the pane's inactive tab under it](issues/14-restored-old-tab-paints-its-neighbour.md)
+- [DK-15 — An old-format session tab shows the raw `worker:<slot> · goal` name](issues/15-old-tab-wears-its-raw-name.md)
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [DK-01 — Size and tuck the desk's regions; retire the layout presets](issues/01-peer-regions.md) | ready-for-human |
+| [DK-02 — Open a file with no board, and give every region a door](issues/02-open-a-region.md) | ready-for-agent |
+| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](issues/03-file-surface.md) | built — evidence below |
+| [DK-04 — Drag a selection, or a whole file, onto the board](issues/04-cards-are-a-drag.md) | ready-for-human |
+| [DK-05 — One destination from the Worker row, and the stage methods it deletes](issues/05-one-destination.md) | ready-for-agent |
+| [DK-06 — The desk on iPad, both orientations](issues/06-ipad.md) | ready-for-human |
+| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](issues/07-one-desk.md) | built — evidence below |
+| [DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened](issues/08-the-desk-remembers.md) | built — evidence below |
+| [DK-10 — Half the desk's classes never compile: a `\[` in code swallows the rest of the file](issues/10-classes-that-never-compile.md) | built — evidence below |
+| [DK-11 — The row measures its own box, so a desk that is not the screen lays out honestly](issues/11-the-row-measures-itself.md) | built — evidence below |
+| [DK-12 — A card may name a file that is not on disk, and everyone should know it](issues/12-a-card-can-name-what-is-not-there.md) | built — evidence below |
+| [DK-13 — A session's desk tab leaves with the session](issues/13-a-session-desk-tab-leaves-with-the-session.md) | done |
+| [DK-16 — One `usePointerDrag` for the hand-rolled pointer gestures](issues/16-shared-pointer-drag.md) | ready-for-agent |
+| [DK-17 — Key the editor's touch rules on the screen mark, not a React-toggled class](issues/17-touch-rules-on-the-screen-mark.md) | needs-info |
+| [DK-18 — The selection bubble is placed by the kit's `useInView`, not a second placement rule](issues/18-bubble-placed-by-useinview.md) | ready-for-agent |
+| [DK-19 — A test seam for the bubble's re-measure when the editor's box changes](issues/19-bubble-remeasure-test-seam.md) | ready-for-agent |
+| [DK-20 — Derive the authored session shape from the wire session by omission](issues/20-session-shape-by-omission.md) | ready-for-agent |
+| [DK-21 — Decide what the shell's B key does over a view's own desk](issues/21-shell-b-key-over-a-desk.md) | needs-info |
+| [DK-22 — A context can post a line into a session's conversation, so the agent's file-open and the cue leave a trace](issues/22-a-context-posts-a-line-to-a-conversation.md) | ready-for-agent |
+| [DK-23 — Copy link in the selection bubble's `⋯` copies a link that opens the lines in Tend](issues/23-copy-link-copies-a-link.md) | needs-info |
+| [DK-24 — A shell-wide keymap takes the desk's keys](issues/24-shell-wide-keymap.md) | needs-triage |
+| [DK-25 — Bind `⌘L` and `⌘T` on the desk, or record that they stay unbound](issues/25-bind-cmd-l-and-cmd-t.md) | needs-info |
+| [DK-26 — The desk's terminal region has an owner, and the web region a home](issues/26-terminal-region.md) | needs-triage |
+| [DK-27 — Shell terminal copy, paste, and application colours](issues/27-shell-terminal-clipboard-and-colour.md) | ready-for-agent |
+| [DK-28 — Workers can own several terminals beside their work](issues/28-worker-terminals-and-placement.md) | needs-triage |
+| [DK-29 — The Worker file explorer reaches paths and creates and renames entries](issues/29-file-explorer-reach-and-authoring.md) | needs-triage |

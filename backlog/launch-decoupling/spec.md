@@ -26,3 +26,34 @@ host and Settings › Connections swaps it with one URL.
 | [LD-06 — Bring the chat-surface arc into the backlog](issues/06-chat-surface-tickets.md) | task | done |
 | [LD-07 — Drop the relay's browser page door](issues/07-drop-page-door.md) | task | ready-for-agent |
 | [LD-09 — A fresh install's Workers draws instead of failing on unset facts](issues/09-fresh-workers-draws.md) | bug | done |
+
+## Launch shape (ST-03, Brian 2026-09-23)
+
+- **One launch, one name.** The first public launch is stock, and it keeps
+  the name Tend.
+- **Stock** means the built-in stations **Workers, Pull requests and
+  Tunnels**, all on, with Workers always there. A stranger gets them without
+  writing anything. (The ruling also said the Inbox is Tend's own surface,
+  not a station. There is no Inbox on main, and on 2026-09-23 Brian removed
+  the concept from the backlog: see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).)
+- **Customization ships in the same launch as a beta** behind one setting.
+  The flag's label says beta, and the docs and README say the SDK may have
+  breaking changes; nothing else in the UI is marked. It works like pi
+  packages. Turning the flag on enables:
+  - on/off switches for built-in stations (ST-06);
+  - customize/detach a built-in (ST-05);
+  - install a station from a URL (ST-07);
+  - write one with the Context Builder (CB-01);
+  - the stations folder as a path in Settings.
+- **LD-02's page** describes the stock launch first, then gives the beta one
+  short section that names the SDK instability.
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [LD-08 — A daemon run from source writes a `tend` launcher that runs](issues/08-source-daemon-launcher.md) | needs-triage |
+| [LD-10 — A phone reaches any remote machine with the Mac off](issues/10-phone-reaches-machines-mac-off.md) | ready-for-agent |
+| [LD-11 — One Durable Object per home on the Cloudflare relay](issues/11-one-durable-object-per-home.md) | ready-for-agent |

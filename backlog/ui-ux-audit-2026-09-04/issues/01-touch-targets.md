@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -42,3 +45,27 @@ Preserves candidate UX01 from the [original research map](../map.md). Read that 
 
 Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#82 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Frontend/interaction work in the renderer/board surfaces; Fable builds it with Opus fallback per repo convention. No architecture ambiguity, but requires native device verification loops.
+
+Out of date:
+
+- Zero TDA-15/16/25/42 or UX-01 commits found in git log; the four named Fable proposals are unimplemented, consistent with the current ready-for-agent status.
+
+Definition gaps:
+
+- Acceptance criteria rely on subjective 'Pass/Degraded/Fail' judgment per state with no automated hit-area test; there is no numeric hit-area/spacing threshold to check against (e.g. a minimum px target size).
+- 'native interaction evidence' is required but no simulator vs physical-device split is specified for which platforms need physical proof (contrast with UX-03, which is explicit about this).
+
+Proposed acceptance criteria:
+
+- [ ] Define numeric minimum hit-area (px) and spacing thresholds for phone board controls, undo/redo icons and the row menu, and assert them in a rendered-layout test.
+- [ ] State explicitly which checks require a physical device versus iOS/Android simulator evidence.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

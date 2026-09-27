@@ -345,3 +345,31 @@ changed here.
 2026-09-24 — #295's code proof is replayed on current main. Brian's design
 check on whether the drag is legible midway through the gesture remains open;
 the rendered frames and tests do not answer that human judgment.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: M · Haiku 4.5 · low effort — Verified via grep (kind: "file" in board-geometry.ts); closing pass only.
+
+Definition gaps:
+
+- Excerpt/retention on the card face is explicitly out of scope pending WB-04's retention store — correctly left as WB-04's, not a gap in this ticket.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — Criterion 5's drop footprint is a regression guard in [BD-06](../../board/issues/06-live-move-and-connectors.md): moved shapes go solid during a drag, while creation previews and this footprint stay dashed.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (not merged yet): #3. A file card pressed on a detached board now has its test
+  (`DetachedBoardWindow.test.tsx`, "a file card pressed here brings the Worker's desk forward in
+  the MAIN window — and stops there").
+- **Needs Brian:** criterion 5. The drag shows a dashed drop footprint and a copy cursor. There is
+  no custom drag image, and no "release to add" label. Say whether that meets "the lifted card
+  under the cursor, a drop footprint, and a 'release to add' affordance". If it does not, the rest
+  is owed work and needs a ticket. BD-06 already guards the footprint.
+- **Not closable until he answers criterion 5.** If he accepts, it closes when `claude/close-gaps-desk` merges.

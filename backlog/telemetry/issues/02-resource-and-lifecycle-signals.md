@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [TEL-01](01-contract-and-traced-interaction.md)
 Spec: [Technical telemetry](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -52,3 +55,21 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent (blocked)**.
+Ranked **#57 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Daemon-wide lifecycle/resource instrumentation across many ownership boundaries, correlated with process incarnations — concurrency-adjacent and cross-cutting.
+
+Out of date:
+
+- Blocked-by TEL-01 is accurate and unresolved — confirmed no telemetry code exists in the tree at all.
+
+Definition gaps:
+
+- Depends entirely on TEL-01's contract, which does not exist yet, so criteria like "same correlation and operation vocabulary as interaction diagnostics" cannot be made concrete until TEL-01 ships.
+
+Still waits on: TEL-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

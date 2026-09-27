@@ -7,6 +7,9 @@ Priority: P0, Lane 0 (Brian, 2026-09-16); no longer excluded (2026-09-23)
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -161,3 +164,69 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **in-progress — un-exclude and split per program; PRs #239/#241/#242 open**.
+Ranked **#3–5 (P0)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Three provider adapters on the SDK-03 transport, each at the daemon–child boundary with permission and revival semantics; opus at high effort, one adapter per assignment.
+
+Out of date:
+
+- backlog/launch-priorities.md's 'Lane 0' (2026-09-16, explicitly ahead of Lane A) already answers AG-01's open question: Claude Code first, Codex second, OpenCode third; agent permission prompts become Tend `request` events, never bypassed; access via the credentialed CLI plus a guidance file, MCP later; the path runs through SDK-03 (transport contract) then AG-01 three times. AG-01's file doesn't reference Lane 0 at all and still frames program/depth selection as an open choice for whoever picks up the ticket.
+- This ticket is also formally excluded (decisions.md: 'AG-01 and WC-01 remain excluded'; README: 'excluded by Brian') while Lane 0 simultaneously describes real, named, ordered work — the two statements aren't reconciled on the ticket itself.
+
+Definition gaps:
+
+- The ticket asks an agent to 'select and document the first program and whether this integration uses a terminal session or the conversation surface' as if that were still open.
+
+Proposed acceptance criteria:
+
+- [ ] Ticket text updated to point at Lane 0's decisions (program order, permission-event boundary, CLI+guidance+MCP-later scope) instead of re-asking the selection question; acceptance criteria rewritten as 'implement Lane 0's Claude Code adapter' once SDK-03 lands and Brian starts the orchestration.
+
+Needs Brian:
+
+- Lift the exclusion in decisions.md and success.md: Lane 0 (2026-09-16) and three adapter PRs already contradict it.
+- Confirm the 2026-09-20/21 ruling on #231 — providers own permission policy and setup, Tend never overrides them — supersedes Lane 0's 'never bypass'.
+
+Split: AG-01a Claude Code (#239), AG-01b Codex (#241), AG-01c OpenCode (#242) — each M · Opus 5.5 · high, in that order, after SDK-03 and (for AG-01a) CS-15.
+
+Open PRs [#239](https://github.com/brianjmeier/tend/pull/239) (Claude Code), [#241](https://github.com/brianjmeier/tend/pull/241) (Codex) and [#242](https://github.com/brianjmeier/tend/pull/242) (OpenCode), aggregated in [#282](https://github.com/brianjmeier/tend/pull/282); each needs rework after #231 (providers own their permission policy and setup).
+
+Still waits on: SDK-03.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — live check: **the AG-01 demo PASSES** on origin/codex/provider-feature f7a51d03
+(PR #282's head). The daemon ran in the shipped Linux shape (`tend-runtime` plus the sidecar bundle).
+The agent was a real Claude Code (2.1.280, `claudeCode({model: "sonnet", effort: "low"})`) in an
+isolated test context, and every permission request was reviewed and allowed once. The whole
+conversation cost **$0.13**, per the card's footer.
+
+- **The prompt named the CLI and the out-of-scope call, but not the board operations.** It read:
+  "Using the tend CLI: read your board and say how many shapes it has, then add a text shape
+  saying 'hi from Claude' to it. Then run `tend call actions.shells.open-shell`…". The agent chose
+  the board operations and their inputs from its guidance. In the WB-03 turn before it, it had used
+  `tend tools` to find a context action. It called two Tend operations:
+  - `tend call board.read --input '{"board":"Board 1"}'` returned "6 shapes (Next, Plan, Build,
+    Ship, 2 arrows)".
+  - `tend call board.patch …` added a text shape "hi from Claude" at (172, 420).
+- **An out-of-scope call was refused.** `tend call actions.shells.open-shell` answered `tend: The
+  Tend session credential cannot reach that procedure.` No Shells session was spawned, which the
+  snapshot confirms. The agent relayed the refusal rather than working around it.
+- **Authorship.** `board.read` answers `owner: {session: sess-fc9243e3-d822}`. Shapes carry no
+  per-shape author in this read, so stamping per operation was not observable here.
+- **Findings for other tickets.**
+  - The board it read and wrote was an accidental board it had created by name in an earlier turn
+    ([WB-10](../../whiteboard/issues/10-unknown-board-id-refuses.md)).
+  - The sidebar's **+** ("New conversation", no input) started nothing. The conversation was
+    started through the context action over RPC.
+  - A source-run daemon writes its `tend` launcher as `bun --cli`, which cannot run. The first
+    attempt failed on that, which is an artefact of running from source.
+
+Evidence ([cli-first-citizen/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+[board.read](../evidence/2026-09-23-live/ag-01-approve1.png),
+[board.patch](../evidence/2026-09-23-live/ag-01-approve2.png),
+[the refused procedure](../evidence/2026-09-23-live/ag-01-approve3.png),
+[the agent's summary and the cost](../evidence/2026-09-23-live/ag-01-answer.png),
+and the video [ag-01-refused-procedure.webm](../evidence/2026-09-23-live/ag-01-refused-procedure.webm).

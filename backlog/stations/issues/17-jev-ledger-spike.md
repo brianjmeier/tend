@@ -6,6 +6,9 @@ Type: research
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
 Was: new; Jev access arrived 2026-09-18
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -48,3 +51,24 @@ his press. The result is a table on this ticket.
   "undecided", three-valued on purpose. The key comes through
   [CFG-05](../../configuration/issues/05-provider-credentials.md), never a
   lib client reading the environment.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress — scaffolding exists, spike not yet run and reported**.
+Ranked **#34 (P1)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Data-sensitive research spike (PR bodies/ledger reasons leaving the machine) with a results-and-verdict deliverable that gates three other tickets — real judgment required.
+
+Definition gaps:
+
+- poc/dynamic-station already has jev-client.ts, jev-decider.ts and jev-decider.test.ts, so scaffolding predates/exists for this ticket, but the ticket's required results table (agreement %, run-to-run steadiness, cost, verdict paragraph) is not present on the ticket file — the spike hasn't actually been run and reported.
+- 2026-09-20 comments add ZDR/data-handling constraints (hold `why` and PR body may leave the machine only under ZDR) not yet folded into the acceptance criteria as testable gates.
+
+Proposed acceptance criteria:
+
+- [ ] Add an explicit gate: the spike script and prompts refuse to run against any repo other than brianjmeier/tend, and refuse unless TypeSafe ZDR is confirmed on, per the 2026-09-20 ruling.
+
+Needs Brian:
+
+- Which repositories Brian chooses to run the spike over, at his own risk, per the ZDR ruling.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

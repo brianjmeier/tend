@@ -8,6 +8,9 @@ Created: 2026-09-19
 Blocked by: none
 Spec: [Workers collaboration](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: xhigh
 
 ## Problem
 
@@ -38,3 +41,22 @@ the pending tool call is closed with that result before the first new turn;
 2026-09-19 — Found at the end of the WC-07 live runs: the landing itself
 succeeded (ai-sharing `52f7b1bf8`, `contexts.history` entry
 `publication-878ed16f`), the Worker just never heard it.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#37 (P1)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · xhigh effort — Daemon restart/session lifecycle and tool-call protocol recovery, cross-package (pi adapter + daemon action registry + session revive/abort) with an unwritten acceptance contract — squarely daemon-lifecycle/protocol work per the rubric.
+
+Definition gaps:
+
+- No acceptance-criteria checklist at all — the ticket has only Problem/Outcome/Comments, no `## Acceptance criteria` section, so there is nothing an agent could tick off as 'done' without first writing the criteria itself.
+- 'ends that call visibly... the turn continues, and mail delivers as usual' names no test or API shape (what tool-result payload, which action-registry hook) — an implementer has real scope-defining work to do before coding.
+
+Proposed acceptance criteria:
+
+- [ ] A pending in-flight action call surviving a daemon restart (or channel loss) resolves within one revive with a tool result naming the restart and, where applicable, the safe re-read step (e.g. 'call again with the same askId').
+- [ ] `sessions.revive` on a session with a pending call starts a process and closes that call with the restart result before the first new turn; `sessions.abort` on a session with no process clears the recorded in-flight call without erroring.
+- [ ] A test pins the WC-07/WC-11 scenario directly: an action call in flight, a daemon restart, and the session receiving a result rather than silence.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

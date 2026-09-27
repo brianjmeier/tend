@@ -8,6 +8,9 @@ Created: 2026-09-17
 Blocked by: none
 Spec: [Core stability](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XL
+Model: Opus 5.5
+Effort: xhigh
 
 ## Problem
 
@@ -96,3 +99,33 @@ each has a test.
 with its Worker" met "the Worker survives a restart", and the general form
 is that nothing today resumes *work*, only processes.
 - 2026-09-21 — The alpha.43 install showed the sweep's revives failing during the remote handover and not retried; that narrow bug is CS-13.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage**.
+Ranked **#54 (P2)** in the 2026-09-22 prioritization.
+Assignment: XL · Opus 5.5 · xhigh effort — This is a design-level, cross-cutting reset/resume story touching daemon boot order, session-owned contexts, roster reconciliation and live-hardware proofs, with an unresolved product-ownership question; it needs splitting before any agent can execute a piece of it.
+
+Out of date:
+
+- The 'Blocked by: none' header line understates the real dependency: CS-15's design (daemon that hosts a session owns reviving it) directly determines this ticket's shape, and CS-13 already carved out the handover sub-bug. Filing this as unblocked invites building against a soon-to-move foundation.
+
+Definition gaps:
+
+- Acceptance criteria are largely unverifiable as written: 'a revived-by-boot conversation receives one mail... the Worker skill says what to do with it' has no concrete mail schema or skill text specified.
+- Open question is a real product-ownership fork: 'whether the interruption mail is a daemon fact... or a Workers-context fact' — this changes which package/layer the work lands in and needs Brian's or a lead's call before implementation starts.
+- 'The devbox reboot path is tested on dev-brian' and 'a Mac swap path... told once when the channel returns' both require live-machine proof, not just unit tests.
+- Comments note (2026-09-21) that the alpha.43 handover-failure sub-bug is now CS-13, and CS-15 (Brian's ruling) reassigns where revive-ownership lives — this ticket's scope needs to be re-cut once CS-15 lands rather than attempted as one unit today.
+
+Proposed acceptance criteria:
+
+- [ ] Split into at minimum: (a) interrupted-turn mail contract + Worker-skill instructions (mechanical once CS-15's stamp exists), (b) roster/stall-reaper reconciliation on revive, (c) session-owned-context re-activation ordering at boot, (d) live devbox-reboot and Mac-swap proofs. Each becomes its own ticket once CS-15 merges.
+
+Needs Brian:
+
+- Where the interruption-mail decision lives (daemon-generic fact vs. Workers-context-specific mail) — an SDK-generality product call.
+- Whether to wait for CS-15 to merge before scoping this ticket's sub-tickets, or triage them in parallel.
+
+Still waits on: CS-15.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

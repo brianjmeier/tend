@@ -47,7 +47,7 @@ Writing the context files is ordinary authored code. Knowing which version
 actually became active, owning replacement/cleanup and acknowledging readiness
 belong to Tend's hosting runtime. This is the missing public boundary to prove.
 
-Today [host.reload](../../apps/daemon/src/transport/procedures.ts:484) is user-only
+Today [host.reload](../../apps/daemon/src/transport/procedures.ts) is user-only
 and requires an expected fingerprint. The existing
 [view affordance](../../docs/adr/2026-09-05-authored-context-reload.md) waits for
 discovery and reload/presentation through the renderer. Neither establishes an
@@ -83,10 +83,10 @@ The original directory means a path on the configuration-owning machine, the
 Mac in Brian's example. A devbox path is a different resource and must never
 silently be resolved on the Mac or inside the deployed context cache.
 
-Source evidence: [the hosting contract](../../docs/rebuild-plan.md:1077) discovers
+Source evidence: [the hosting contract](../../docs/rebuild-plan.md) discovers
 source on the configuration-owning machine and distributes fingerprinted context
 snapshots through host.sync/host.activate. An action executes on the daemon
-hosting its context. [Action access](../../packages/tend/src/index.ts:1313)
+hosting its context. [Action access](../../packages/tend/src/index.ts)
 publishes cross-context actions on the same daemon, not automatically across
 machines. Neither path establishes reverse publication of newly authored source.
 Remote deployment is not merely a boot copy: explicit activation/reload uses the

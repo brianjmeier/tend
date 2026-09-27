@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [SDK generality](../spec.md)
 Project: [Stations](../../stations/spec.md)
+Difficulty: XL
+Model: Opus 5.5
+Effort: xhigh
 
 ## Problem
 
@@ -81,3 +84,25 @@ station (#270) is retargeted at the kit's desk/conversation/board as each lands.
   first deliverable on purpose — the last pass that "knew" what was generic moved a
   `Rule/Section` walker into the SDK and Brian refused it ("has no semantics"); the fence is
   the test in the table, not a feeling.
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **needs-triage**.
+Ranked **#51 (P2)** in the 2026-09-22 prioritization.
+Assignment: XL · Opus 5.5 · xhigh effort — This is explicitly a project needing a split (the ticket itself describes Phase 1 audit → Phase 2 one-ticket-per-feature-move); classifying 86+ modules into feature/primitive/workflow/provider with irreversible SDK-surface consequences is exactly the design-level/ambiguous work the rubric reserves for opus at xhigh, and it already produced follow-on tickets (SDK-11/12/13) confirming the split pattern.
+
+Out of date:
+
+- The ticket's own text ('Phase 1 — the audit... this ticket's first deliverable, a table on this ticket') is stale relative to `origin/claude/sdk-10-core-not-config`, which already carries a completed 458-line audit table (commit 6d8d8bcd) and five commits of executed feature/primitive moves (workflow board+diagram to kit, batch D of small primitives, a transfer-size fix, plus SDK-11/12/13 filed as new tickets) — none merged to `main` at 930caad, and that branch itself has large unrelated deletions (test-shards.ts, rail-peek.ts removed) suggesting it needs reconciliation before landing, not a blind fast-forward.
+
+Definition gaps:
+
+- The ticket as filed on `main` is only the Phase-1 plan (audit not yet run); it doesn't reflect that the audit and several move batches already happened on an unmerged branch.
+
+Needs Brian:
+
+- Whether to land the unmerged branch's audit+moves (after reconciling its unrelated deletions) or redo the audit fresh on main; Brian still needs to rank the feature rows and rule on the nine open readings the branch's audit already surfaced.
+
+Split: Split by the ticket's own Phase 1/Phase 2 structure: (1) reconcile or redo the audit table itself as one ticket, (2) one ticket per feature move (desk, conversation, board, monitors, folders, asks) filed into their owning backlog areas as the ticket specifies, (3) primitives batched (already partly done as SDK-11 ledger, SDK-12 bounded command, SDK-13 managed clone on the unmerged branch — these should be confirmed/refiled on main).
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

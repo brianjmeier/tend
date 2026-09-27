@@ -8,6 +8,9 @@ Blocked by: [WF-01](01-workflow-model.md)
 Project: [Stations](../../stations/spec.md)
 Spec: [Visible collaboration through contexts](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -63,3 +66,26 @@ work and prove behavior rather than treating mockups as implementation evidence.
 2026-09-05 — Brian corrected the run/retention framing: workflows are just groups
 of contexts and tools that move sessions or spawn new ones. This replaces the
 earlier proposed shared run model/journal, even as a required authored package.
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **needs-triage (evidence-reconciliation gap)** (launch-critical).
+Ranked **#66 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Remaining work is frontend/visual integration (live board wiring, real device verification) — fable's domain — once the evidence-reconciliation pass narrows scope; the existing fixture removes most of the design ambiguity.
+
+Out of date:
+
+- Zero comments reference examples/contexts/delivery-workflow/tend.view.tsx despite it being a working, tested (tend.view.test.tsx, 1257 lines) map+list view that satisfies several criteria almost verbatim (session-tree/forest display, admission-generation tracking, move-vs-spawn distinction, claim status).
+
+Definition gaps:
+
+- No criterion currently distinguishes what's proven by the existing local-fixture view (desktop-only, no live board/renderer integration per frontend-contract.md's explicit caveat about no global context snapshot) from what still needs cross-context/live integration work.
+- 'Keep related sessions reachable on phone/iPad/desktop' has no evidence yet either way — the existing view is a fixture-driven React component, not verified on real phone/iPad hardware.
+
+Proposed acceptance criteria:
+
+- [ ] Reconcile each criterion against tend.view.tsx/tend.view.test.tsx in a Comment; scope remaining work to real cross-context live-board integration and phone/iPad device verification, which frontend-contract.md explicitly says the fixture does not yet prove.
+
+Still waits on: WF-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

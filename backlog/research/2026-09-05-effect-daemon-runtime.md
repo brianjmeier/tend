@@ -175,3 +175,5 @@ modules; `git diff --check` passes. Logs:
 `/private/tmp/tend-runtime-single-simplify-verified.log` and
 `/private/tmp/tend-single-simplify-{types,deps}.log`. This is final slice evidence;
 it does not close the remaining runtime migration inventory or claim a merge.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

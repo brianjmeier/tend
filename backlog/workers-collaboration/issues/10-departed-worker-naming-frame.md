@@ -8,6 +8,9 @@ Created: 2026-09-18
 Blocked by: none
 Spec: [Workers collaboration](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -130,3 +133,21 @@ The path, from the transcripts and the code:
 `actions.workers.archive` call at 17:00:24.011 Z answered at 17:00:30.153 Z
 in `sess-95faf4f7-9b5b.jsonl`. Clearing it by hand today: move any session
 into Workers and let the arrival succeed.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent**.
+Ranked **#41 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Small code surface (lane-naming.ts, context-hosting.ts's arrival-condition narration) but real daemon-lifecycle race-condition reasoning (archive-then-arrival ordering) and an open architectural choice — opus per the rubric's daemon-lifecycle/ambiguity carveout, despite the small diff size.
+
+Out of date:
+
+- Confirmed still open: examples/contexts/brian/lib/lane-naming.ts's `nameOneLane` (lines 68-118) still wraps the transcript read in a single try/catch that turns ANY error, including 'does not exist', into `failure = "Worker naming failed for ..."` with no not-found special case — the exact bug described. Only the docs ticket-filing commits exist (f65466ee/7e763291); no code fix commit matched git log --grep WC-10.
+
+Needs Brian:
+
+- Whether a loop success may clear the daemon's `arrival-failing` condition, or whether the context should narrate/clear its own — the ticket explicitly leaves this design choice open for 'the PR' to decide.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

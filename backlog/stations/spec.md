@@ -27,11 +27,11 @@ desk are Tend's.
 before the value landed at 33:18: agents reach you in more ways than chat. The
 demo runs in that order or it does not land ([ST-01](issues/01-pitch-and-demo.md)).
 
-**The stock cut.** Brian, near the end of the Nakul call: a basic version that
-is just stock, you cannot customize anything, is where to start; the plugin
-version is a second launch. Stock = the native stations, all on, Workers fixed,
-no contexts root in the UI ([ST-03](issues/03-two-launches.md)). The stranger's
-page describes only that.
+**The stock cut.** Brian, near the end of the Nakul call, wanted a stock first
+experience. His 2026-09-23 ruling keeps one launch named Tend: Workers, Pull
+requests and Tunnels are managed and on by default; customization is offered
+in the same build behind one labelled beta setting
+([ST-03](issues/03-two-launches.md)). The stranger's page leads with stock use.
 
 **The extension model.** A station is already a plugin; what a system adds is
 provenance. Four origins, one runtime: native (in the bundle, updated with
@@ -104,14 +104,14 @@ the work would be taken in if nobody spoke. New tickets first, then the
 adopted ones by their rank in [launch priorities](../launch-priorities.md).
 Adopted tickets stay where they are and carry a `Project:` line back here.
 
-Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived. Every row says what it does to complexity: subtracts, is a fence, or adds. Subtractions and fences first; additions parked behind the second launch (ST-03) or behind the Jev spike (ST-17). Still a proposal for Brian to re-rank.
+Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived. Every row says what it does to complexity: subtracts, is a fence, or adds. Subtractions and fences first; additions marked beta follow the stock-first path in the same launch (ST-03). Still a proposal for Brian to re-rank.
 
 | Rank | Ticket | Status | Was | Effect | Why here |
 | --- | --- | --- | --- | --- | --- |
 | 1 | [ST-12 — The determinism line: an ADR for models in stations](issues/12-determinism-line-adr.md) | ready-for-human | new | fence | Signed first: every later ticket is written under it, and it forbids the mechanisms that would grow. |
-| 2 | [ST-19 — Fix with an agent: a station that cannot run still gets one](issues/19-fix-with-an-agent.md) | in-progress | new, #270 | adds a mechanism | Brian: Tend is agent first — a worker can always spawn to fix the config; the fresh install's needs-setup Workers is the first case. |
-| 2 | [ST-03 — Two launches: stock first, customizable second](issues/03-two-launches.md) | ready-for-human | PO-03 | subtracts scope | Decides what the first launch does not contain: no install, no detach, no switches, no contexts root in the UI. |
-| 3 | [ST-08 — Board authoring is Tend's](issues/08-board-authoring-is-tends.md) | ready-for-agent | WB-08 | subtracts code | Board authoring leaves the examples for the SDK; closes WB-07 by construction. |
+| 2 | [ST-19 — Fix with an agent: a station that cannot run still gets one](issues/19-fix-with-an-agent.md) | done | new, #270 | adds a mechanism | Brian: Tend is agent first — a worker can always spawn to fix the config; the fresh install's needs-setup Workers is the first case. |
+| 2 | [ST-03 — Stock first, customization beta in the same launch](issues/03-two-launches.md) | done | PO-03 | fence | Records Brian's one-launch ruling; the beta implementation remains in ST-05/06/07 and the alpha launch plan. |
+| 3 | [ST-08 — Board authoring is Tend's](issues/08-board-authoring-is-tends.md) | done | WB-08 | subtracts code | Board authoring leaves the examples for the SDK; closes WB-07 by construction. |
 | 4 | [SDK-01 — Await a conversation's progress, and an idempotent spawn key](../sdk-generality/issues/01-await-and-spawn-key.md) | ready-for-agent | adopted | subtracts code | Four contexts read pi session files by hand for want of an await; the first user-lib verb that becomes Tend's. |
 | 5 | [SDK-06 — A durable per-context store](../sdk-generality/issues/06-context-store.md) | ready-for-agent | adopted | subtracts code | Four hand-rolled per-context stores become one. |
 | 6 | [WC-02 — Clarify delegation across contexts](../workers-collaboration/issues/02-cross-context-delegation.md) | ready-for-agent | adopted | subtracts code | Decides which of delegate, enqueue and babysit become Tend verbs; the 2,343-line worker-delegation lib shrinks with each. |
@@ -128,6 +128,14 @@ Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived
 | 17 | [ST-15 — Typed verdict tools](issues/15-typed-verdict-tools.md) | needs-triage | new | subtracts tool surface | One review tool with a typed verdict instead of approve and request-changes as free tools; fold into ST-12's consequences if it stays small. |
 | 18 | [REL-04 — Update Tend without manually replacing the app](../releases/issues/04-app-updates.md) | in-progress | adopted | adds a mechanism | In progress; natives update with Tend only if Tend updates. |
 
+### Fresh-install and configuration bugs from the 2026-09-23 headless run
+
+| Ticket | Status | Owner |
+| --- | --- | --- |
+| [ST-27 — Settings says when the station list cannot be read](issues/27-stations-list-refusal.md) | done | Includes the switch-schema decoder and visible refusal from the planning branch's former ST-21. |
+| [ST-22 — Saved station settings reach the running code](issues/22-settings-reach-running-code.md) | ready-for-agent | Configuration must reach the activated controller. |
+| [ST-23 — Removing a repository leaves the Workers roster readable](issues/23-roster-survives-repositories-change.md) | ready-for-agent | Historic roster entries remain readable after settings change. |
+
 ### Parked
 
 | Rank | Ticket | Status | Was | Effect | Why here |
@@ -135,18 +143,18 @@ Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived
 | parked | [ST-14 — An honest eval set](issues/14-honest-eval-set.md) | ready-for-agent | new | adds a harness | Parked behind ST-17. |
 | parked | [ST-16 — A first-party inference endpoint for the daemon](issues/16-inference-endpoint.md) | needs-info | new | adds infrastructure | Parked behind ST-17. |
 | parked | [ST-20 — A shipped station composed in memory, not on disk](issues/20-compose-in-memory.md) | needs-triage | #270 follow-up | subtracts a copy | Brian, 2026-09-21: ok as a follow-up. |
-| parked | [ST-06 — Native contexts are switches in Settings](issues/06-native-switches.md) | ready-for-agent | CFG-05 | adds a mechanism | Second launch. |
-| parked | [ST-05 — Two doors on first run / detach](issues/05-two-doors.md) | ready-for-agent | LD-08 | adds a mechanism | Second launch; waits on CA-02. |
-| parked | [ST-07 — Install a context from a URL](issues/07-install-from-url.md) | needs-triage | CFG-06 | adds a mechanism | Second launch; three open questions. |
-| parked | [CA-02 — Ship editable examples that fit Tend across surfaces](../context-authoring/issues/02-editable-examples.md) | ready-for-agent | adopted | adds examples | Second launch; the natives ST-05 detaches. |
-| parked | [CB-01 — Create a context through an agent session](../context-builder/issues/01-context-builder.md) | ready-for-agent | adopted | adds a mechanism | Second launch. |
+| beta | [ST-06 — Native contexts are switches in Settings](issues/06-native-switches.md) | ready-for-agent | CFG-05 | adds a mechanism | Same-launch customization beta. |
+| beta | [ST-05 — Two doors on first run / detach](issues/05-two-doors.md) | ready-for-agent | LD-08 | adds a mechanism | Same-launch customization beta; waits on CA-02. |
+| beta | [ST-07 — Install a context from a URL](issues/07-install-from-url.md) | needs-triage | CFG-06 | adds a mechanism | Same-launch customization beta; three open questions. |
+| beta | [CA-02 — Ship editable examples that fit Tend across surfaces](../context-authoring/issues/02-editable-examples.md) | ready-for-agent | adopted | adds examples | Same-launch beta; ST-05 detaches the natives. |
+| beta | [CB-01 — Create a context through an agent session](../context-builder/issues/01-context-builder.md) | ready-for-agent | adopted | adds a mechanism | Same-launch customization beta. |
 | parked | [CFG-01 — Customize conversation presentation without a fork](../configuration/issues/01-no-fork-configuration.md) | ready-for-agent | adopted | adds a seam | After the stock launch. |
 | parked | [CFG-02 — Make Pi extension interpretation configurable](../configuration/issues/02-pi-extension-integrations.md) | ready-for-agent | adopted | adds a seam | After the stock launch. |
 | parked | [ST-10 — A context that holds no agent](issues/10-no-agent-context.md) | ready-for-agent | WF-06 | adds an example | A proof of SDK generality; after the stock launch. |
 | parked | [ST-09 — Is a drawing better than typing: a benchmark](issues/09-drawing-benchmark.md) | ready-for-agent | WB-09 | adds a harness | Brian's own bar for the board; when the board is next touched. |
 | parked | [WF-03 — Show context relationships and session movement](../workflow-visualization/issues/03-live-workflow-map.md) | ready-for-agent | adopted | adds UI | When the workflow map is next touched. |
 | parked | [HR-02 — Resolve human requests across devices](../human-requests/issues/02-requests-surface.md) | ready-for-agent | adopted | adds UI | The phone half of the quick reply; after ST-04. |
-| parked | [WB-07 — The board helpers re-derive what boards knows](../whiteboard/issues/07-board-helper-reuse.md) | needs-triage | adopted | closes | Closes into ST-08. |
+| closed | [WB-07 — The board helpers re-derive what boards knows](../whiteboard/issues/07-board-helper-reuse.md) | done | adopted | closes | Closed into ST-08. |
 
 ## What is not here
 
@@ -157,3 +165,14 @@ station whose rules are data is a constrained schema, which the
 Brian ruled out again on 2026-09-18: "we have been there before and it is too
 limiting." Stations stay ordinary code; the default face (ST-13) is Tend's, not a schema the author fills in. This does
 not come back.
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [ST-21 — ST-16's inference key is a credential, entered in Settings › Credentials](issues/21-inference-key-as-credential.md) | needs-triage |
+| [ST-24 — Fix with an agent reaches a running station that declares no agent program](issues/24-repair-reaches-a-station-without-an-agent.md) | needs-triage |
+| [ST-25 — The sentences on a station's load path still say "context" and "defineContext"](issues/25-load-path-speaks-station.md) | ready-for-agent |
+| [ST-26 — The repair-spawn tests wire a whole `ConversationCustody`, not a one-member partial](issues/26-a-whole-custody-for-tests.md) | needs-triage |

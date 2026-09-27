@@ -29,3 +29,11 @@ Current source checked during cleanup:
 - [AG-01 — Support a first agent program beyond Pi](issues/01-first-non-pi-agent.md)
 - [AG-03 — Pick the agent program when a session starts](issues/03-pick-agent-at-start.md)
 - [AG-04 — A revive refusal names the real cause](issues/04-revive-refusal-names-the-real-cause.md)
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [AG-02 — Run the Workers station on any program the menu offers](issues/02-workers-on-any-program.md) | done (PR #282) |

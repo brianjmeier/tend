@@ -15,7 +15,7 @@ Changed paths:
 - `tests/acceptance/board-authoring.test.ts` (subsequent root integration proof)
 - This report.
 
-The [README](../../examples/board-authoring/README.md) records usage, the complete
+The [README](../../docs/board-authoring.md) records usage, the complete
 supported grammar, limits and revision semantics. Both helpers import only
 public `tend` types and derive their shape type from `BoardOp`'s add operation.
 There are no production runtime, protocol, renderer, kit, dependency, catalogue

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [SS-03](../../session-sheets/issues/03-browser-sheets.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Motivation
 
@@ -66,3 +69,26 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage**.
+Ranked **#78 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Genuinely blocked and undecided (storage policy, capture-failure UX); when unblocked this is cross-cutting (browser automation/session isolation + board storage), which is Opus territory, though the visual card rendering itself would still go to Fable once the primitive is designed.
+
+Definition gaps:
+
+- No criterion defines the image storage format/limits mentioned as required ('Define retained-image lifetime, size bounds and failure handling') -- these are listed as open questions, not decided, so the acceptance criteria that depend on them are unverifiable as written.
+- Depends entirely on SS-03 (browser sheets) which is itself not built; no interim scope (e.g., screenshot-only path) is carved out despite WB-04's evidence-card precedent existing.
+
+Proposed acceptance criteria:
+
+- [ ] Blocked until SS-03 lands a page-sheet surface to capture from; no independent proposal possible before that.
+
+Needs Brian:
+
+- Storage lifetime/size bounds for retained snapshot images -- a product policy decision, not an engineering default.
+
+Still waits on: SS-03.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -56,3 +56,13 @@ Mermaid conversion implementation in those surfaces.
 - [WB-05 — Pin browser snapshots onto a board](issues/05-page-evidence-cards.md)
 - [WB-06 — Editing a drawing through Mermaid, not only creating one with it](issues/06-mermaid-round-trip.md)
 - [WB-07 — The board helpers re-derive what the boards package already knows](issues/07-board-helper-reuse.md)
+- [WB-10 — `board.patch` to an unknown board id creates a board silently](issues/10-unknown-board-id-refuses.md) (live check 2026-09-23)
+- [WB-11 — An agent asked to place a shape beside another does not find `boardPlace`](issues/11-agents-find-board-placement.md) (live check 2026-09-23; reopens WB-02)
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [WB-12 — Reordering diagrams in a multi-diagram source keeps their shapes](issues/12-reordered-diagrams-keep-their-shapes.md) | needs-triage |

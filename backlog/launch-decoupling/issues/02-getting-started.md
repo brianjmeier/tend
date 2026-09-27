@@ -97,3 +97,36 @@ edited, the chat without extensions, the subagent overlap), and a "Bring your ow
 Code, Codex or OpenCode" paragraph. The terminal check stays at activation; a missing agent
 program is no longer on the frame (A8). #233's open questions are answered in
 `.scratch/agent-programs/design.md` §9, "2026-09-23 dispositions".
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress — PR #233 open (last criterion), rework after #231** (launch-critical).
+Ranked **#6 (P0)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — The remaining work is a bounded first-run check in the spawn path plus a documentation addition — well-specified, one or two files, low ambiguity.
+
+Out of date:
+
+- The docs half is actually done, contrary to the file reading only 'ready-for-agent' with no completion note: docs/getting-started.md exists and covers download/prerequisites/first-run/first-remote-machine; README.md no longer says alpha.2 (it now says v0.0.1-alpha.N generically) and its Bun pin is 1.4.2, matching build-sidecar.ts; packages/tend/package.json exists with the exact stability paragraph the ticket asked for ("Alpha; exact-build matching; no compatibility promise"); packages/protocol/src/index.ts is a real barrel; docs/agents/issue-tracker.md:3 already names backlog/ as the ticket home. Confirmed via PR #228 ("a stranger's getting-started, and nothing they read names a devbox (LD-02, LD-04)").
+
+Definition gaps:
+
+- The acceptance criterion "First run checks for pi and for the context's chosen terminal and says what is missing... instead of failing at spawn" is not implemented: docs/getting-started.md:55 itself still describes the old behavior ("the spawn fails with the executable it could not find"), i.e. no pre-check exists in code (no grep hit for a pi/terminal presence check in apps/daemon/src spawn path).
+- The 2026-09-18 Stations-adoption comment on this ticket promises a "bring your own pi" section and the Tiago/Nakul accommodation note (Brian's pi-subagent extension being switched off); docs/getting-started.md has neither — only the plain prerequisites table.
+
+Proposed acceptance criteria:
+
+- [ ] Given pi missing from PATH, spawning a session in the desktop app shows a message naming pi as missing and how to install it, and does not attempt the spawn (tested by a daemon spawn-path test that stubs an absent pi).
+- [ ] Given the context's named terminal multiplexer missing, the same behavior holds for zellij/tmux.
+- [ ] docs/getting-started.md contains a "bring your own pi" subsection stating Tend injects tools/skills without editing the user's pi config, and that the chat works without extensions until CH-04/CFG-02 land.
+
+Split: Could split into LD-02a (first-run pi/terminal check, code) and LD-02b (the Stations 'bring your own pi' doc section, docs-only) since they touch different files and one is code, one is prose.
+
+Open PR [#233](https://github.com/brianjmeier/tend/pull/233) (stacked on #231, aggregated in #282) builds the first-run check; it needs the 'optional program, no global warning' rework.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.
+
+2026-09-23 — ST-03 decided by Brian: the page describes the stock launch (Workers, Pull requests, Tunnels) first, then gives the beta one short section that names the SDK instability. See the launch-decoupling spec, "Launch shape".

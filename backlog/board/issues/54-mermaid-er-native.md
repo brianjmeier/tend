@@ -153,3 +153,8 @@ self-loop drag use native Board shapes and one patch. Local Board image, Chrome 
 touch-viewport screenshots, score and drag video are in `evidence/BD-54/`; the touch viewport
 is not a physical iPad Safari run. Keep this ticket open for independent code review and the
 physical iPad checkpoint.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+2026-09-23 — Brian ruled yes on the dash. Non-identifying relationships convert to dashed lines through
+[BD-58](58-arrow-ends-and-dash.md), instead of staying diagram-only.

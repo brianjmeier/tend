@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [CA-02](02-editable-examples.md), [CA-03](03-context-preview.md)
 Spec: [Easier context authoring](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -48,3 +51,23 @@ Follow the [Fable build and review contract](../../research/2026-09-05-fable-des
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
 
 ## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#64 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Documentation plus skill-writing with concrete existing examples to teach from; bounded once CA-02/03 land, low architectural ambiguity.
+
+Definition gaps:
+
+- 'Demonstrate the same CA-01 tasks through the human-facing UI and an ordinary Pi session' has no defined success threshold (e.g., time/iteration parity vs. CA-01 baseline) beyond 'compare effort.'
+
+Proposed acceptance criteria:
+
+- [ ] Report the CA-04 task-completion times/iterations against the CA-01 baseline table in the same units, in the closing comment.
+
+Still waits on: CA-02, CA-03.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

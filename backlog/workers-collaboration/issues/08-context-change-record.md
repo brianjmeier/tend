@@ -8,6 +8,9 @@ Created: 2026-09-18
 Blocked by: none
 Spec: [Workers collaboration](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XS
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -126,3 +129,46 @@ only once the generation activates and the sync precedes that; the
 `tend-replacement-review` procedure (criterion 4) is in ai-sharing and is not
 touched here — it can now take the subject and body from
 `contexts.history` verbatim.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: XS · Haiku 4.5 · low effort — Purely a closing pass — implementation, tests and UI are all present and merged; only the Status line and README row need updating.
+
+Out of date:
+
+- File's Status is ready-for-agent but the comment trail says 'Built end to end' and the code confirms it: apps/daemon/src/contexts/context-change-log.ts + context-change-log.test.ts implement the bounded per-context log, packages/renderer/src/shell/context-history-menu.tsx implements the app History UI, and packages/tend/src/index.ts/index.test.ts carry `ContextChange`/`contexts.history`. Follow-on commits (7d8ea689, a56261df) show it was reviewed and refactored post-merge, well past 'ready-for-agent'.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-workers`** (not merged yet): Outcome 3b. The Worker's `contextSource` answers
+  `latestChange`. The field is absent when the daemon has no record, and can lag on a hosting
+  machine; the skill and the action's description say so (8be94c18, 4d838f0c).
+- **Moved:**
+  - AC4, `tend-replacement-review` commits from the entry → [WC-20](20-review-commits-from-the-change-entry.md).
+    The procedure lives in ai-sharing.
+  - The known lag, where a remote replacement's own entry reaches the devbox only on the next sync
+    → [WC-16](16-remote-history-entry-lags-a-sync.md).
+- **Needs Brian:** WC-20's call, to make the change in ai-sharing or waive AC4. `latestChange`
+  reaches his running Workers only once it is ported to ai-sharing or landed through the
+  replacement flow.
+- **Closes when `claude/close-gaps-workers` merges** (WC-20 carries AC4).
+
+### Historical planning branch comments retained at reconciliation
+
+- **Closed on `claude/close-gaps-workers`** (not merged yet): Outcome 3b. The Worker's `contextSource` answers
+  `latestChange`. The field is absent when the daemon has no record, and can lag on a hosting
+  machine; the skill and the action's description say so (8be94c18, 4d838f0c).
+- **Moved:**
+  - AC4, `tend-replacement-review` commits from the entry → [WC-15](20-review-commits-from-the-change-entry.md).
+    The procedure lives in ai-sharing.
+  - The known lag, where a remote replacement's own entry reaches the devbox only on the next sync
+    → [WC-16](16-remote-history-entry-lags-a-sync.md).
+- **Needs Brian:** WC-15's call, to make the change in ai-sharing or waive AC4. `latestChange`
+  reaches his running Workers only once it is ported to ai-sharing or landed through the
+  replacement flow.
+- **Closes when `claude/close-gaps-workers` merges** (WC-15 carries AC4).

@@ -7,6 +7,9 @@ Created: 2026-09-18
 Blocked by: [ST-12](12-determinism-line-adr.md)
 Spec: [Stations](../spec.md)
 Was: new; rewritten 2026-09-18 from "words-only improver in prs" after Brian's simplification lens
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -63,3 +66,32 @@ time, each deletion a PR.
   removes faces for contexts that opt in and leaves the rest alone. The Jev
   spike (ST-17) decides nothing here: step 1 has no model, and step 2's model
   is any endpoint the port accepts.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent (blocked, unchanged)**.
+Ranked **#35 (P1)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-cutting default-rendering mechanism plus a guarded model-assisted layer with citation verification — real design ambiguity and daemon/renderer reach.
+
+Definition gaps:
+
+- Depends on ST-12's ADR being formally accepted (still unsigned).
+- Step 2 also depends on ST-16 (inference endpoint), which is stuck at needs-info.
+
+Still waits on: ST-12, ST-16.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 2026-09-23 — defaults taken (Brian: no preference)
+
+Brian gave no preference on the four ST-13 questions, so the isolated
+defaults stand:
+- **ST-12:** the inline ADR draft is signed as written. It is copied into
+  `docs/adr/` when ST-13 starts, and it can be amended later without touching
+  code.
+- **ST-13 scope:** step 1 only, the deterministic default face with no model
+  and no endpoint. Step 2 stays in this ticket, unbuilt.
+- **First customer:** tunnels only. Its view files are deleted, and its
+  existing tests prove the same rows and verbs. Retrospective follows as its
+  own PR only if tunnels lands well.
+- **Order:** after the board's first wave has merged.

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [SS-01](01-file-sheets.md)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Fable 5.1
+Effort: low
 
 ## Motivation
 
@@ -62,3 +65,28 @@ Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfa
 2026-09-05 — Brian clarified that the purpose is to stay involved and pair with
 the agent through visual engineering discussion, including human-authored code
 and skills that teach agents how to use the primitives effectively.
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **needs-triage (verify against DK-03's landed editor, then close or narrow)**.
+Ranked **#72 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · low effort — What remains is verification of already-built code (conflict handling, mobile IME) rather than new design -- bounded, well-specified checking work in one or two packages (kit, desk), so Sonnet rather than Opus; downgrade from the ticket's implied 'build a new editor' scope once the DK-03 overlap is accounted for.
+
+Out of date:
+
+- SS-04's Problem/Outcome describe a still-missing editing capability ('The human must be able to contribute code... The previous diff-only proposal did not supply this path'), but DK-03 (status: built, evidence with screenshots) already ships direct file editing with LSP where served, save-conflict detection, and the composer-chip provenance ('saved <rev>' vs. unsaved) that SS-04's own open questions ask for.
+
+Definition gaps:
+
+- No criterion or comment in SS-04 acknowledges that packages/kit/src/file-editor.tsx already implements LSP-backed autocompletion, a saved/dirty/conflict state machine, and revision-checked saves -- exactly what SS-04 asks for -- landed under the DK-03 desk build rather than under an SS-04-tagged change.
+
+Proposed acceptance criteria:
+
+- [ ] Verify file-editor.tsx's existing save-conflict handling (words.saved.tone / 'conflicted' state, per DK-03's evidence) actually returns a conflict rather than overwriting on a concurrent human/agent edit, per SS-04's stated requirement -- this is the one SS-04 criterion not clearly evidenced in DK-03's write-up.
+- [ ] Verify mobile keyboard/IME behavior in the shared editor (DK-03's evidence is desktop-only, 1440x900); SS-04 explicitly requires phone/iPad.
+
+Still waits on: SS-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Fable 5.1 at the same effort.

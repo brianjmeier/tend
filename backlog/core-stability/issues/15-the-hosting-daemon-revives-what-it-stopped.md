@@ -76,3 +76,21 @@ Mac's sweep revives only what the Mac hosts.
   host does. What this ticket still owns, and #282 does not settle, is whether the daemon's
   real SIGTERM drain reaches `host.stop()` before the children exit; the devbox journal says
   something on that path revives nothing.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent** (launch-critical).
+Ranked **#2 (P0)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Verified in code: restedByDaemon is currently stamped only in bootReconcile's ungraceful-death path (apps/daemon/src/conversations/conversation-host.ts:1952), never in the graceful drain/takeChild path — exactly the gap the ticket describes. Implementing this correctly means touching daemon lifecycle drain ordering across two daemons (Mac and remote) plus the boot sweep's scoping logic; real risk of subtle sequencing bugs (this is the same code area CS-13 found a live bug in).
+
+Definition gaps:
+
+- Live-proof step (systemctl --user restart on dev-brian with the Mac link down, checking the devbox journal) needs the real devbox and cannot be verified by an agent alone.
+
+Needs Brian:
+
+- Brian (or someone with dev-brian access) needs to run the live systemctl restart proof and confirm the journal shows 'revived N of M'.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
