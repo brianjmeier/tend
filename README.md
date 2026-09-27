@@ -96,7 +96,14 @@ Unit tests stay beside their code. The directory map with extension guidance is
 ## Getting started (using Tend)
 
 [`docs/getting-started.md`](docs/getting-started.md) takes you from a release
-download to a first context and a first session. The short version:
+download to a first station and session. A station is your configurable view
+and actions over sessions. Tend ships Workers today; Pull requests and Tunnels
+are planned. You can configure or customize Workers and write stations of your
+own. Managed source updates with Tend. **Customize** copies Workers under the
+same name into your stations directory; the copy takes over, keeps your
+settings, and stops updating with Tend. There is no return-to-managed action
+yet; the proposed flow would preserve your copy before switching back. Tend
+renders the workflow you write; it does not prescribe one. The short version:
 
 1. **Install a release** — `v0.0.1-alpha.N` on this repository's GitHub
    releases: a signed DMG for macOS, `.deb` / `.rpm` / AppImage for Linux.
@@ -106,9 +113,12 @@ download to a first context and a first session. The short version:
 2. **Install what Tend does not carry** — an agent program (`pi` on your
    `PATH`, current release) and a terminal multiplexer (`zellij` ≥ 0.44.1 or
    `tmux`). The multiplexer goes on whichever machine runs sessions.
-3. **Open Tend** and choose **New context…**. The shipped Context builder
-   writes a context directory for you and activates it as soon as it compiles;
-   spawn its first session from the action the context declares.
+3. **Open Tend**. The app packages Station builder source and copies it into
+   the stations directory during initial setup. When installed, **New
+   station…** opens the builder. If it is absent, Settings › Stations offers
+   available packaged sources or a source-directory field; choose Station
+   builder source and press **New station…** to copy and activate it. Then
+   spawn a session from an action the new station declares.
 4. Optionally add a **remote Linux machine** (`machine: ssh({ host, terminal })`)
    or pair a **phone** (Settings › Connections). Both are alpha-grade.
 

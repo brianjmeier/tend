@@ -618,9 +618,10 @@ export function SettingsPage({
               ) : (
                 <>
                 <Plate label="Shipped" count={natives.length} className={phone ? "" : "mt-0 px-0"} />
-                <p className={cx("m-0 text-meta text-muted", phone ? "px-4" : "")}>
-                  Shipped stations run from the app and update with it. Configure keeps one shipped — your settings live beside it in the stations directory above; Customize copies its code there, where it becomes yours and stops updating.
-                </p>
+                <div className={cx("grid gap-1 text-meta text-muted", phone ? "px-4" : "")}>
+                  <p className="m-0">A station is your view and actions over sessions. Tend ships Workers today; Pull requests and Tunnels are planned. Tend renders the workflow you write; it does not prescribe one.</p>
+                  <p className="m-0">Customize copies Workers under its name. The copy takes over, keeps your settings, and stops updating with Tend. Returning to managed source is proposed; there is no switch yet, and it must preserve your copy.</p>
+                </div>
                 {natives.map((station) => {
                   const title = stationTitle(station)
                   const standing = stationStanding(station, stationContexts, reloading)

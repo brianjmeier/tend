@@ -836,7 +836,13 @@ describe("Shipped stations (TDA-18)", () => {
     fireEvent.click(within(rows[0]!).getByRole("button", { name: "Open Workers" }))
     expect(calls.opened).toEqual(["workers"])
     const shipped = view.container.querySelector("[data-shipped-stations]") as HTMLElement
-    expect(shipped.textContent).toContain("Shipped stations run from the app and update with it.")
+    expect(shipped.textContent).toContain("Tend ships Workers today")
+    expect(shipped.textContent).toContain("Pull requests and Tunnels are planned")
+    expect(shipped.textContent).toContain("Tend renders the workflow you write; it does not prescribe one.")
+    expect(shipped.textContent).toContain("Returning to managed source is proposed")
+    expect(shipped.textContent).toContain("A station is your view and actions over sessions.")
+    expect(shipped.textContent).toContain("there is no switch yet")
+    expect(shipped.textContent).toContain("Customize copies Workers under its name")
     const plates = [...view.container.querySelectorAll("[data-shipped-stations], [data-discovered-contexts]")]
     expect(plates.map((plate) => plate.getAttribute("aria-label"))).toEqual(["Shipped stations", "Discovered contexts"])
   })

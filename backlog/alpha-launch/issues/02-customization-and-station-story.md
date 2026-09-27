@@ -45,3 +45,10 @@ each other about first run and still say context in the authoring flow.
   maintainer's explanation.
 
 ## Comments
+
+- 2026-09-27: Current-copy explanation is now present in Settings and the
+  README/Getting Started. `Customize` copies the shipped source under the same
+  name into the stations directory; the managed source remains in the app, and
+  the copy becomes the active user-owned source. No return-to-managed action
+  exists in the current UI. A-03 remains **Proposed**: backup/export handling,
+  reattachment semantics, and remote-copy ownership still need Brian's choice.
