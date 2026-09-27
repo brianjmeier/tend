@@ -16,9 +16,9 @@ package install, daily-driver state, signed credential, or remote host was
 used. The container's emulated CPU preflight is supplied by the fixture;
 that admission check has its own focused tests.
 
-Result: **3 pass, 0 fail, 36 assertions**. The cases prove that:
+Result: **3 pass, 0 fail, 59 assertions**. The cases prove that:
 
-1. The selected machine's forced hold precedes service stop; the production
+1. The selected machine's forward and forced hold precede service stop; the production
    shell stages exact runtime and daemon bytes, publishes the exact manifest,
    and accepts the candidate only after its health reports the expected build
    and artifact generation.

@@ -126,14 +126,25 @@ const exercise = async (candidateHealth: "exact" | "wrong" | "hold-refused") => 
       await expect(provisioner.deploy()).rejects.toThrow()
     }
     if (candidateHealth === "hold-refused") {
+      expect(events).toContain("forward")
       expect(events).toContain("force-hold")
+      expect(events.indexOf("forward")).toBeLessThan(events.indexOf("force-hold"))
       expect(events).not.toContain("stop")
+      expect(events).not.toContain("promote")
+      expect(events).not.toContain("start")
+      expect(String(service)).toBe("old")
       expect(await readFile(join(active, "runtime"))).toEqual(Buffer.from(oldRuntime))
       expect(await readFile(join(active, "daemon.mjs"))).toEqual(Buffer.from(oldBundle))
       await provisioner.stop()
       return
     }
+    for (const event of ["forward", "force-hold", "stop", "release-hold", "promote", "start"]) {
+      expect(events).toContain(event)
+    }
+    expect(events.indexOf("forward")).toBeLessThan(events.indexOf("force-hold"))
     expect(events.indexOf("force-hold")).toBeLessThan(events.indexOf("stop"))
+    expect(events.indexOf("stop")).toBeLessThan(events.indexOf("release-hold"))
+    expect(events.indexOf("release-hold")).toBeLessThan(events.indexOf("promote"))
     expect(events.indexOf("stop")).toBeLessThan(events.indexOf("promote"))
     expect(events.indexOf("promote")).toBeLessThan(events.indexOf("start"))
     expect(await readFile(join(active, "runtime"))).toEqual(Buffer.from(nextRuntime))
@@ -143,7 +154,7 @@ const exercise = async (candidateHealth: "exact" | "wrong" | "hold-refused") => 
     expect(await readFile(join(root, "artifacts", `bun-1.4.2-${descriptor.runtime.sha256}`, "runtime"))).toEqual(Buffer.from(nextRuntime))
     expect(await readFile(join(root, "artifacts", `daemon-0.1.8-${descriptor.daemonBundle.sha256}`, "daemon.mjs"))).toEqual(Buffer.from(nextBundle))
     if (candidateHealth === "wrong") {
-      expect(service).toBe("candidate")
+      expect(String(service)).toBe("candidate")
       expect((await readdir(root)).filter(name => name.startsWith("active.previous-"))).toHaveLength(1)
       expect((await readFile(join(root, "active.start-intent"), "utf8"))).toContain(nextGeneration)
     } else {
