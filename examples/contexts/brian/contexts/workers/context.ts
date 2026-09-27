@@ -550,7 +550,7 @@ export const createWorkersContext = (
 			   A grant admits only the exact Worker session in the input. */
 			answer: redrawing(askVerbs.answer),
 			readWorkerTranscript: {
-				description: "Read one bounded page of a Worker's conversation and its standing ask. The validated workerId must match the caller's current grant; use returned cursors for older or newer pages and contentId for exact oversized content.",
+				description: "Read one bounded page of a Worker's conversation, its standing ask, and the durable input revision a conditional reply may name. The validated workerId must match the caller's current grant; use returned cursors for older or newer pages and contentId for exact oversized content.",
 				input: workerTranscriptInput,
 				access: "user",
 				delegable: true,

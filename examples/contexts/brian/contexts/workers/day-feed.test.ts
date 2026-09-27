@@ -88,3 +88,18 @@ test("a launch failure and an archive tombstone survive the Workers-to-Day file"
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("Day can see when a Worker received newer input after a double's signal", async () => {
+  const root = await mkdtemp(join(tmpdir(), "day-worker-input-"))
+  const roster = [entry({ sessionId: "s-1" })]
+  const before = dayFactsOf(projectWorkers(roster, [session("idle")]), [{ ...session("idle"), inputRevision: 3 }], [], NOW)
+  const after = dayFactsOf(projectWorkers(roster, [session("idle")]), [{ ...session("idle"), inputRevision: 4 }], [], NOW)
+  try {
+    await publishDayWorkerFeed(root, before, NOW)
+    expect((await readDayWorkerFeed(root, NOW + 1)).workers[0]?.inputRevision).toBe(3)
+    await publishDayWorkerFeed(root, after, NOW + 2)
+    expect((await readDayWorkerFeed(root, NOW + 3)).workers[0]?.inputRevision).toBe(4)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

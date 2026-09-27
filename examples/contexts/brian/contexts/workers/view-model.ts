@@ -30,6 +30,8 @@ export type ScreenSession = {
 	 *  ask raised or answered — never a draft or a heartbeat (ledger 18 a).
 	 *  The rows' idle rule reads it (WK-01). */
 	lastActiveAt?: string;
+	/** Durable inbound interaction revision for a conditional double reply. */
+	inputRevision?: number;
 	/** The glance's facts (D3): the agent's own hand line, and — while it
 	 *  waits — what it is asking, in its own words (ledger 127) and the
 	 *  shape of that ask (R10): the request an answer names, its kind, a

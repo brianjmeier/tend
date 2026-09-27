@@ -24,6 +24,8 @@ export type DayWorkerLifecycleFact = Omit<DayWorkerFact, "children"> & {
   readonly lifecycle: DayWorkerLifecycle
   /** Session activity time supplied only from the session, never the row fallback. */
   readonly signalAt?: string
+  /** Durable admission of a person-facing input, for a conditional double reply. */
+  readonly inputRevision?: number
   readonly role?: "frontline" | "background"
   readonly supervisor?: string | null
   readonly root?: string
@@ -119,6 +121,7 @@ const lifecycleFactOf = (value: unknown, depth = 0): DayWorkerLifecycleFact => {
   const row = value as Record<string, unknown> & { children: unknown[] }
   const lifecycle = lifecycleOf(row.lifecycle)
   if (row.signalAt !== undefined && typeof row.signalAt !== "string") throw new Error(SHAPE)
+  if (row.inputRevision !== undefined && (!Number.isSafeInteger(row.inputRevision) || (row.inputRevision as number) < 0)) throw new Error(SHAPE)
   const failure = failureOf(row.failure)
   const retirement = retirementOf(row.retirement)
   if ((lifecycle === "retired") !== (retirement !== undefined) ||
@@ -129,6 +132,7 @@ const lifecycleFactOf = (value: unknown, depth = 0): DayWorkerLifecycleFact => {
   return {
     ...base, lifecycle, ...rosterIdentityOf(row),
     ...(row.signalAt === undefined ? {} : { signalAt: row.signalAt }),
+    ...(row.inputRevision === undefined ? {} : { inputRevision: row.inputRevision as number }),
     ...(failure === undefined ? {} : { failure }),
     ...(outcome === undefined ? {} : { outcome }),
     ...(done === undefined ? {} : { done }),

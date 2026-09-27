@@ -49,6 +49,7 @@ const factOf = (row: WorkerRow, workers: ReadonlyMap<string, WorkerSummary>, ses
     at: row.lastActiveAt ?? row.at,
     lifecycle: lifeOf(worker, session),
     ...(session?.lastActiveAt === undefined ? {} : { signalAt: session.lastActiveAt }),
+    ...(session?.inputRevision === undefined ? {} : { inputRevision: session.inputRevision }),
     ...(worker === undefined ? {} : rosterFactsOf(worker)),
     children,
   }]

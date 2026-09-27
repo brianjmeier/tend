@@ -210,6 +210,10 @@ test("the person and a granted double can each reply to one Worker through their
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
   expect(f.kit.get(f.isolated.id).prompts.at(-1)).toMatchObject({ message: "Let's discuss it." })
   expect(f.mail).toHaveLength(1)
+  f.kit.rest(f.shared.id)
+  await f.invoke("replyToWorker", { workerId: f.shared.id, text: "One more thing." }, { kind: "user" }, f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })))
+  expect(f.kit.get(f.shared.id).revives).toBe(1)
+  expect(f.kit.get(f.shared.id).prompts.at(-1)).toMatchObject({ message: "One more thing." })
 })
 
 test("a standing ask is visible to either audience and the double's permitted answer clears it for both", async () => {
@@ -234,7 +238,7 @@ test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answe
   expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
   /* The row's Yes press is the answer; the Worker hears it as mail; the record settles; the row clears on the draw. */
   await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "Yes" } })
-  expect(f.mail).toEqual([{ id: f.isolated.id, body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
+  expect(f.mail).toMatchObject([{ id: f.isolated.id, body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
   expect(f.draws.at(-1)!.asks).toEqual([])
   /* A second answer to the same ask is refused with the accepted one. */

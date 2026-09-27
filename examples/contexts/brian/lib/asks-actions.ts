@@ -2,7 +2,7 @@
 // recipient, `answer` settles the record and mails the asker. Imports asks,
 // asks-record, caller. Node only through the record.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { ActionProps, ActionSection, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, Tend } from "tend";
 
 import { callerOf, type Caller } from "./caller";
@@ -17,7 +17,7 @@ export type AskAdapter = { deliver: (ask: Ask, words: { asker: string }) => Prom
 export type AskAdapters = Partial<Record<"ticket", AskAdapter>>;
 
 /** The mail seam the answer rides: a running agent hears it at the end of its turn, a resting one is revived to. */
-export type Mail = { send: (input: { id: string; body: string }) => Promise<unknown> };
+export type Mail = { send: (input: { id: string; body: string; requestId?: string; advanceInputRevision?: true }) => Promise<unknown> };
 
 export const askInput = {
 	to: {
@@ -139,6 +139,9 @@ const WHO = ofParty<string>({
 export const answerMail = (ask: Ask, answer: Pick<AskAnswer, "by" | "value" | "confirmed">): string =>
 	[`${ask.to.kind === "you" && answer.by.kind === "session" ? "The person" : WHO(answer.by)} answered your ask ${ask.id} — "${ask.question}"`, `Answer: ${answerText(answer)}`].join("\n");
 
+const answerDeliveryId = (askId: string): string =>
+	`ask-answer-${createHash("sha256").update(askId).digest("hex")}`;
+
 /** Settle an ask and mail the asker; the answer stands whether or not the mail lands, and the record says which. An exact retry delivers again where it did not; a different answer is refused. */
 export const settleAndDeliver = async (
 	record: AsksRecord,
@@ -150,7 +153,12 @@ export const settleAndDeliver = async (
 	const settled = record.settle(id, answer);
 	if (settled.answer === null || !isUndelivered(settled) || settled.from.kind !== "session") return settled;
 	try {
-		await mail.send({ id: settled.from.id, body: answerMail(settled, settled.answer) });
+		await mail.send({
+			id: settled.from.id,
+			body: answerMail(settled, settled.answer),
+			requestId: answerDeliveryId(settled.id),
+			...(settled.answer.by.kind === "you" ? { advanceInputRevision: true as const } : {}),
+		});
 	} catch (error) {
 		record.delivered(id, { error: messageOf(error) });
 		throw new Error(`The answer to ${id} is recorded, but ${settled.from.id} could not be reached: ${messageOf(error)}. Answer again to retry.`);

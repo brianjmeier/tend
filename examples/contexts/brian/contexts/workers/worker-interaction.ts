@@ -57,6 +57,8 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
   answers: answerAudienceFor(ctx),
   assertReach: async () => {},
   reply: async (tend, input) => {
+    if (input.expectedInputRevision !== undefined) throw new Error("The person's ordinary reply does not take a double's fallback condition.")
+    if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
     await tend.sessions.prompt({ id: input.workerId, message: replyText(input.text) })
     return {}
   },
@@ -69,7 +71,12 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
   },
   reply: async (tend, input) => {
     const claimId = doubleClaim(input)
-    await tend.sessions.send({ id: input.workerId, body: `The person answered: ${replyText(input.text)}`, requestId: `reply-${claimId}` })
+    await tend.sessions.send({
+      id: input.workerId,
+      body: `The person answered: ${replyText(input.text)}`,
+      requestId: `reply-${claimId}`,
+      ...(input.expectedInputRevision === undefined ? {} : { expectedInputRevision: input.expectedInputRevision }),
+    })
     return { claimId }
   },
 })
@@ -86,7 +93,8 @@ export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInte
       await assertReach(input.workerId)
       const page = await transcript(tend, input)
       if (input.read === "content") return page
-      return { ...page, ask: openAskFrom(ports.openAsks(), input.workerId) }
+      const inputRevision = ctx.sessions.find((session) => session.id === input.workerId)?.inputRevision ?? 0
+      return { ...page, ask: openAskFrom(ports.openAsks(), input.workerId), inputRevision }
     },
     reply: async (tend, input) => {
       await assertReach(input.workerId)

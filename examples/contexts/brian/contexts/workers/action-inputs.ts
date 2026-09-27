@@ -20,6 +20,7 @@ export const replyToWorkerInput = {
 	workerId: { type: "string", description: "The Worker session being answered; a double is confined to its one granted Worker." },
 	claimId: { type: "string", optional: true, description: "For a double: the Day claim being answered; retry with the same id and words." },
 	text: { type: "string", description: "The reply to the Worker." },
+	expectedInputRevision: { type: "number", optional: true, description: "For a double's timed default: send only if this Worker has received no newer person input." },
 } as const;
 
 /** The file actions' shared input (backend-contract.md): the whole identity. */

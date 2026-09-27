@@ -184,7 +184,7 @@ describe("the verbs", () => {
 		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
 		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] } });
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } });
-		expect(w.mail.sent).toEqual([{ id: "sess-builder", body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }]);
+		expect(w.mail.sent).toMatchObject([{ id: "sess-builder", body: `The person answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
 		expect(w.record.openAsks()).toEqual([]);
 		/* Nothing went to pi's dialog. */
@@ -254,6 +254,25 @@ describe("the verbs", () => {
 		await settleAndDeliver(w.record, reachable, asked.id, { by: { kind: "you" }, value: "Yes, fail closed.", confirmed: null }, clock);
 		expect(reachable.sent.map((sent) => sent.id)).toEqual(["sess-builder"]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ deliveredAt: expect.any(String), deliveryError: null });
+	});
+
+	test("an answer reaches the Worker once when delivery committed but its acknowledgment was lost", async () => {
+		const record1 = record();
+		const opened = record1.open(ask({ id: "ask:once", kind: "text" }));
+		const received: string[] = [];
+		const seen = new Set<string>();
+		let loseAcknowledgment = true;
+		const mail = { send: async (input: { body: string; requestId?: string }) => {
+			if (input.requestId === undefined) throw new Error("The answer has no retry identity.");
+			if (!seen.has(input.requestId)) { seen.add(input.requestId); received.push(input.body); }
+			if (loseAcknowledgment) { loseAcknowledgment = false; throw new Error("acknowledgment lost"); }
+		} };
+		const answer = { by: { kind: "you" as const }, value: "Keep the narrow fix.", confirmed: null };
+		await expect(settleAndDeliver(record1, mail, opened.id, answer, clock)).rejects.toThrow("recorded, but");
+		await settleAndDeliver(record1, mail, opened.id, answer, clock);
+		expect(received).toHaveLength(1);
+		expect(received[0]).toContain("Answer: Keep the narrow fix.");
+		expect(record1.find(opened.id)?.answer).toMatchObject({ deliveredAt: expect.any(String), deliveryError: null });
 	});
 
 	test("an ask on a ticket is posted through the context's ticket adapter in the asker's name before it is recorded; a context with none refuses by name", async () => {
