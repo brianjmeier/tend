@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import type { GrantCallsAnswer, GrantCallsInput, GrantCallSummary } from "../../../../packages/tend/src/index"
+import { canonicalJson, type GrantCallsAnswer, type GrantCallsInput, type GrantCallSummary } from "../../../../packages/tend/src/index"
 import type { GrantCall } from "./grant-journal"
 import type { SessionGrant } from "./grant-store"
 
@@ -13,7 +13,7 @@ const pageSize = (asked: number | undefined): number => {
 const summaryOf = (call: GrantCall, grant: SessionGrant): GrantCallSummary => ({
   id: call.id, grantId: call.grantId, epoch: grant.epoch, sessionId: call.sessionId,
   operation: call.operation, resource: call.resource, at: call.at, outcome: call.outcome,
-  inputHash: createHash("sha256").update(JSON.stringify(call.input)).digest("hex"),
+  inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"),
 })
 
 /** Join only grants actually issued by this context, in durable admission

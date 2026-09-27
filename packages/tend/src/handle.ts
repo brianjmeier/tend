@@ -151,7 +151,7 @@ export type GrantRevokeInput =
   | { id?: never; sessionId: string; epoch: string }
 export type GrantCallsInput = { after?: string; limit?: number }
 /** A safe issuer-only projection. Raw action inputs stay in the daemon's
- * private journal; the hash lets an authored workflow compare exact bytes. */
+ * private journal; the hash lets authored code compare JSON content. */
 export type GrantCallSummary = {
   id: string
   grantId: string
