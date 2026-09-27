@@ -10,7 +10,7 @@ import { requestTestKit, type RequestTestKit } from "tend/testing"
 
 import type { Block } from "./block"
 import { beginCalendarStep } from "./calendar/outbox"
-import { turnAfkOn } from "./afk"
+import { back as endAfk, turnAfkOn } from "./afk"
 import { occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
 import { stepCalendar } from "./calendar/state"
 import { createDayContext, type DayDraw, type DayNames, type DaySeams } from "./context"
@@ -27,6 +27,7 @@ import { planningClockOf } from "./time"
 import { dayReportRoot, readReportBook } from "./report-store"
 import { claimAndSave, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision } from "./doubles/store"
 import { DOUBLE_REF_KIND } from "./doubles/dispatch"
+import { decisionInputHash } from "./doubles/verification"
 import type { WorkerStart } from "./start"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { createWorkflowProfile } from "./lib/workflow-profile"
@@ -180,8 +181,35 @@ test("Stands removes only a daemon-observed answer from Catch up and a retry doe
   const user = { ...props, caller: { kind: "user" as const } }
   expect(await action.run(tend, { claimId } as never, user)).toEqual({ reviewed: 1 })
   expect(draws.at(-1)!.catchUp.answered).toEqual([])
+  expect(draws.at(-1)!.log.lines.find((line) => line.key === "grant:call-one")).toMatchObject({ settlement: "answered", what: "Review · Keep the decoder? · answered · local" })
   expect((await readDoubleClaimBook(root)).reviewed).toEqual([claimId])
   expect(await action.run(tend, { claimId } as never, user)).toEqual({ reviewed: 0 })
+})
+
+test("yesterday's Log includes each double call beside the day's own events", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const yesterday = utc("2026-09-21T12:00:00Z")
+  const now = utc("2026-09-22T12:00:00Z")
+  const open = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), yesterday)
+  await createDayStore(path).save(endAfk(open, utc("2026-09-21T12:30:00Z")))
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review decoder", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const claim = (await claimAndSave(root, { status: "fresh", at: yesterday + 60_000, workers: [worker] }, open.afk[0]!)).added[0]!
+  const input = { claimId: claim.id, workerId: claim.sessionId, outcome: "held" as const, question: "Which API name?", options: ["old", "new"], answer: "", reason: "Product choice.", undo: "", reading: "Recent transcript page: both names remained open.", reach: "product" as const }
+  const book = await recordDoubleDecision(root, input, "double-one", "2026-09-21T12:04:00Z")
+  const decision = book.decisions[0]!
+  const calls = [
+    { id: "read-one", grantId: "grant-one", epoch: claim.epoch, sessionId: "double-one", operation: "actions.workers.readWorkerTranscript", resource: claim.sessionId, at: "2026-09-21T12:02:00Z", outcome: "succeeded" as const, inputHash: "read-digest" },
+    { id: "handover-one", grantId: "grant-one", epoch: claim.epoch, sessionId: "double-one", operation: "actions.day.recordDoubleDecision", resource: claim.sessionId, at: "2026-09-21T12:04:30Z", outcome: "succeeded" as const, inputHash: decisionInputHash(decision) },
+  ]
+  const tend = { ...tendOf([]), grants: { calls: async () => ({ calls, next: null }) } } as Tend<DayDraw>
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf() })
+  const answer = await station.actions!.showLogDay!.run(tend, { day: "2026-09-21" } as never, { ...props, caller: { kind: "user" } }) as { log: DayDraw["log"] }
+  expect(answer.log.lines.map((line) => line.key)).toContain("grant:read-one")
+  expect(answer.log.lines.find((line) => line.key === "grant:handover-one")).toMatchObject({ settlement: "held", what: "Review decoder · Which API name? · double reported held · product", reading: "Recent transcript page: both names remained open." })
+  expect(answer.log.filters.find((filter) => filter.value === "held")?.label).toBe("held 1")
 })
 
 const utc = (iso: string): number => Date.parse(iso)

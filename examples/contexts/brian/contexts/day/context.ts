@@ -25,6 +25,7 @@ import { doubleBriefOf } from "./doubles/brief"
 import { catchUpOf } from "./doubles/catch-up"
 import { closeDoubleEpochs } from "./doubles/close"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
+import { doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
 import { claimMailWasSent } from "./doubles/mailbox"
 import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, standDoubleAnswers } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
@@ -70,6 +71,7 @@ const doubleDecisionInput = {
   answer: { type: "string", description: "The answer given; empty unless answered." },
   reason: { type: "string", description: "Why this choice or refusal followed from the Goal and evidence." },
   undo: { type: "string", description: "How Brian could undo the answer, if it was given." },
+  reading: { type: "string", optional: true, description: "The double's account of transcript pages and ask evidence it read; labelled as its account, not daemon fact." },
   reach: { type: "string", enum: ["local", "shared", "product", "architecture"] },
   performedOperation: { type: "string", optional: true, description: "For an answer, the exact Workers action that carried it." },
   performedInputJson: { type: "string", optional: true, description: "For an answer, the exact JSON input sent to that Workers action; Day checks its digest against the daemon journal." },
@@ -454,17 +456,21 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     }
     throw new Error("Day's grant-call read exceeded its bounded journal.")
   }
-  const catchUpFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed): Promise<DrawnCatchUp> => {
+  const doubleRecordFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed): Promise<{ catchUp: DrawnCatchUp; log: DoubleLogEntry[] }> => {
     const window = state.afk.at(-1)
-    if (window === undefined) return EMPTY_CATCH_UP
+    if (window === undefined) return { catchUp: EMPTY_CATCH_UP, log: [] }
     const book = await readDoubleClaimBook(doubleRoot)
-    if (!book.decisions.some((decision) => book.claims.some((claim) => claim.id === decision.claimId && claim.epoch === window.epoch))) return EMPTY_CATCH_UP
-    return catchUpOf(book, await grantCallsForDay(tend), workers, clock, now(), window.epoch, profile.state.contextId("workers"))
+    const calls = book.claims.length === 0 ? [] : await grantCallsForDay(tend)
+    return {
+      catchUp: catchUpOf(book, calls, workers, clock, now(), window.epoch, profile.state.contextId("workers")),
+      log: doubleLogEntries(book, calls, dayId, profile.state.contextId("workers")),
+    }
   }
   const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {
     const state = await store.load()
     const feed = workers ?? await currentWorkers()
-    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, await catchUpFor(tend, state, feed)))
+    const record = await doubleRecordFor(tend, state, feed)
+    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log))
   }
   /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
@@ -811,7 +817,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: async (tend, input: InferActionInput<typeof standDoubleInput>) => {
           if (input.claimId !== undefined && (await readDoubleClaimBook(doubleRoot)).reviewed.includes(input.claimId)) return { reviewed: 0 }
           const state = await store.load()
-          const visible = await catchUpFor(tend, state, await currentWorkers())
+          const visible = (await doubleRecordFor(tend, state, await currentWorkers())).catchUp
           const ids = input.claimId === undefined ? visible.answered.map((row) => row.id) : [input.claimId]
           if (ids.some((id) => !visible.answered.some((row) => row.id === id))) throw new Error("That answer is not verified in Catch up.")
           if (ids.length > 0) await standDoubleAnswers(doubleRoot, ids)
@@ -1226,9 +1232,11 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       showLogDay: {
         description: "Return one planning day of the log to this viewer without moving another viewer's page or changing the shared Day draw.",
         input: logDayInput, title: "Show a day of the log", access: "user",
-        run: async (_tend, input: InferActionInput<typeof logDayInput>) => {
+        run: async (tend, input: InferActionInput<typeof logDayInput>) => {
           if (!isPlanningDay(input.day)) throw new Error(`A day of the log is a planning day, YYYY-MM-DD — got ${JSON.stringify(input.day)}.`)
-          return { log: dayLogOf(await store.load(), clock, now(), input.day) }
+          const state = await store.load()
+          const record = await doubleRecordFor(tend, state, await currentWorkers())
+          return { log: dayLogOf(state, clock, now(), input.day, record.log) }
         },
       },
       redo: {

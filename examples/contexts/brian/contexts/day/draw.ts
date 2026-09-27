@@ -4,6 +4,7 @@
 import { afkBlockOf, afkNameOf, doubledFrom, isAfkOn } from "./afk"
 import { blockStateOf, blockWordsOf, type BlockStateWord, chipsOf, isNameDone, overlaps, projectChipOf, titleOf, type Block, type BlockName } from "./block"
 import { calendarScreenOf, calendarSourceOf } from "./calendar/screen"
+import type { DoubleLogEntry } from "./doubles/log"
 import { focusOf, isBackBurner, type FocusStamp } from "./focus"
 import type { Goal } from "./goal"
 import type { GoalProposal, GoalTicket } from "./goal-proposal"
@@ -12,7 +13,7 @@ import { cutByPlus, hasLength } from "./cutting"
 import type { LaterRow } from "./later"
 import type { Item, Items } from "./lib/published-items"
 import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
-import { logPageOf, northKeyOf, type LogLine } from "./log"
+import { logPageOf, northKeyOf, NO_REFERENCE, type LogLine } from "./log"
 import type { State } from "./memory"
 import { latestName, linkOf } from "./names"
 import type { North } from "./north"
@@ -504,10 +505,17 @@ const stepOf = (clock: PlanningClock, day: PlanningDay | "", word: string, reaso
   day === "" ? { day, label: word, reason } : { day, label: `${word} · ${dayLabelOf(clock, day)}` }
 
 /** Log as the page draws it: one planning day — today unless an earlier one was asked for — and nothing past it, so a long history ships one day. */
-const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay | "", page: OnThePage): DrawnLog => {
-  const shown = logPageOf(state.log, clock, asked, now)
+const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay | "", page: OnThePage, doubleLog: readonly DoubleLogEntry[] = []): DrawnLog => {
+  const extra = doubleLog.map((entry): LogLine => ({ at: entry.at, what: entry.what, refers: NO_REFERENCE }))
+  const fromDouble = new Map(extra.map((line, index) => [line, doubleLog[index]!] as const))
+  const shown = logPageOf([...state.log, ...extra], clock, asked, now)
   const dayLabel = dayLabelOf(clock, shown.day)
-  const lines: DrawnLogLine[] = shown.lines.map((line, index) => ({ key: `${line.at}:${index}`, timeLabel: clock.timeOf(line.at), what: line.what, settlement: "", menu: [openRefersOf(line, state, page, clock)] }))
+  const lines: DrawnLogLine[] = shown.lines.map((line, index) => {
+    const call = fromDouble.get(line)
+    return { key: call === undefined ? `${line.at}:${index}` : `grant:${call.id}`, timeLabel: clock.timeOf(line.at), what: line.what,
+      settlement: call?.settlement ?? "", menu: call === undefined ? [openRefersOf(line, state, page, clock)] : [{ label: "Open the Worker", action: "openWorker", opens: { kind: "worker", id: call.workerId } }],
+      ...(call?.reading === undefined ? {} : { reading: call.reading }) }
+  })
   const countOf = (filter: LogFilter): number => (filter === "all" ? lines.length : lines.filter((line) => line.settlement === filter).length)
   return {
     count: shown.today,
@@ -521,16 +529,20 @@ const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: Plann
 }
 
 const DOUBLED_MENU: readonly DrawnMenuItem[] = [
-  { label: "Show every handover", action: "showHandovers", reason: "Handovers are not built yet (slice 4)." },
-  { label: "Show the record", action: "showRecord", reason: "The record of what doubles did is not built yet (slice 4)." },
+  { label: "Show every handover", action: "showHandovers" },
+  { label: "Show the record", action: "showRecord" },
 ]
 
-const doubledDrawn = (state: State, clock: PlanningClock, now: Instant): DrawnDoubled => {
+const doubledDrawn = (state: State, clock: PlanningClock, now: Instant, hasHandovers: boolean, hasRecord: boolean): DrawnDoubled => {
   if (!isAfkOn(state.afk)) return NOT_DOUBLED
   const from = doubledFrom(state.afk)
   const fromLabel = clock.timeOf(from)
   const hasMeeting = state.afk.some((window) => window.to === undefined && window.startedBy === "meeting, unrefused")
-  const menu = hasMeeting ? [...DOUBLED_MENU, { label: "Open the meeting", action: "openMeeting", reason: "Meeting opening is not built yet (slice 3)." }] : DOUBLED_MENU
+  const available = DOUBLED_MENU.map((item) => {
+    if (item.action === "showHandovers") return hasHandovers ? item : { ...item, reason: "No double handover has landed yet." }
+    return hasRecord ? item : { ...item, reason: "No double call has been recorded yet." }
+  })
+  const menu = hasMeeting ? [...available, { label: "Open the meeting", action: "openMeeting", reason: "Meeting opening is not built yet (slice 3)." }] : available
   return { title: afkNameOf(state.afk) || "AFK on", fromLabel, span: { start: from, end: Math.max(from, now) }, headline: `AFK on since ${fromLabel} · Back ends it`, press: BACK_PRESS, menu }
 }
 
@@ -624,14 +636,14 @@ const onPageOf = (state: State, today: readonly Block[], burning: readonly Focus
 
 /** One viewer can ask for an earlier Log day without changing the shared
  * Day draw or another viewer's place in history. */
-export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay): DrawnLog => {
+export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay, doubleLog: readonly DoubleLogEntry[] = []): DrawnLog => {
   const bounds = clock.boundsOf(clock.dayOf(now))
   const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))
   const burning = state.focus.filter(isBackBurner)
-  return logDrawn(state, clock, now, asked, onPageOf(state, today, burning))
+  return logDrawn(state, clock, now, asked, onPageOf(state, today, burning), doubleLog)
 }
 
-export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP): DayDrawLike => {
+export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP, doubleLog: readonly DoubleLogEntry[] = []): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const { start, end } = railOf(clock, day, hours)
@@ -665,7 +677,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     ],
     names: items.items.map(nameDrawn(items.source)),
     afk: isAfkOn(state.afk) ? "on" : "off",
-    doubled: doubledDrawn(state, clock, now),
+    doubled: doubledDrawn(state, clock, now, catchUp.waiting.length + catchUp.answered.length + catchUp.nothingNeeded > 0 || doubleLog.some((entry) => entry.settlement !== ""), doubleLog.length > 0),
     catchUp,
     blocks: today.map(blockDrawn(clock, now, items, state, repositories, knownWorkers)),
     later: state.later.map(laterDrawn(clock, now, items, repositories)),
@@ -676,6 +688,6 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     }))],
     wrapUp: wrapUpDrawn(state, clock, now, { start, end }, evening),
     corner: cornerOf(state.undo.last, now),
-    log: logDrawn(state, clock, now, logDay, page),
+    log: logDrawn(state, clock, now, logDay, page, doubleLog),
   }
 }

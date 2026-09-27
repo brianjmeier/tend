@@ -7,6 +7,7 @@ import type { DrawnCatchUp, DrawnCatchUpRow } from "./presentation"
 const labelFor = (row: DrawnCatchUpRow): string => row.state === "unverified" ? "Check Worker" : row.state === "answered" ? "Answered" : row.state === "held" ? "Held" : "Declined"
 
 function CatchUpRow({ row, openWorker, stand }: { row: DrawnCatchUpRow; openWorker: (id: string) => void; stand?: (id: string) => void }) {
+  const [readingOpen, setReadingOpen] = useState(false)
   return <div data-catch-up-row={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-line px-3 py-2 phone:grid-cols-1">
     <button type="button" className="min-w-0 rounded-press border-0 bg-transparent p-0 text-left outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" onClick={() => openWorker(row.workerId)} aria-label={`Open ${row.workerTitle}`}>
       <span className="flex flex-wrap items-baseline gap-x-2 text-note">
@@ -19,7 +20,14 @@ function CatchUpRow({ row, openWorker, stand }: { row: DrawnCatchUpRow; openWork
       <span className="block text-note text-muted">{row.state === "answered" || row.state === "unverified" ? `Double reported: ${row.answer} · ${row.reason}` : row.reason}</span>
       {row.undo === "" ? null : <span className="block text-note text-muted">Undo: {row.undo}</span>}
     </button>
-    {stand === undefined ? null : <Press kind="quiet" size="sm" className="touch:min-h-11" onClick={() => stand(row.id)}>Stands</Press>}
+    <div className="flex items-start gap-1 phone:justify-end">
+      {row.reading === undefined ? null : <Press kind="quiet" size="sm" className="touch:min-h-11" onClick={() => setReadingOpen(!readingOpen)}>{readingOpen ? "Hide reading" : "Show reading"}</Press>}
+      {stand === undefined ? null : <Press kind="quiet" size="sm" className="touch:min-h-11" onClick={() => stand(row.id)}>Stands</Press>}
+    </div>
+    {readingOpen && row.reading !== undefined ? <div data-double-reading={row.id} className="col-span-2 rounded-press bg-paper-deep px-3 py-2 text-note text-muted phone:col-span-1">
+      <span className="font-semibold text-ink">Double's reading</span>
+      <p className="whitespace-pre-wrap">{row.reading}</p>
+    </div> : null}
   </div>
 }
 

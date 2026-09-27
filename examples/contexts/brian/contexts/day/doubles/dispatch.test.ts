@@ -6,7 +6,7 @@ import type { DoubleClaimBook, DoubleSignal } from "./claims"
 import { doubleSignalId, markDoubleEpochClosed, settleClaim } from "./claims"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./dispatch"
 
-const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
+const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
 const claim: DoubleSignal = { ...firstSignal, id: doubleSignalId(firstSignal) }
 const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [] })
 

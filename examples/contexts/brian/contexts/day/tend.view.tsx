@@ -877,21 +877,29 @@ const LOG_LINE = "grid h-[26px] touch:min-h-11 items-center gap-[10px] rounded-p
 /** A Log line with one available reference opens it directly. A future line
  * with several actions can keep a menu. */
 function LogLine({ line, isSelected, more, select, open }: { readonly line: DrawnLogLine; readonly isSelected: boolean; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void }) {
+	const [readingOpen, setReadingOpen] = useState(false);
 	const only = line.menu.length === 1 ? line.menu[0] : undefined;
 	const canOpen = only?.reason === undefined && (only?.opens !== undefined || only?.href !== undefined);
 	const activate = () => canOpen ? open(line) : undefined;
 	return (
-		<div data-log-line={line.key} data-selected={isSelected ? "" : undefined} className={cx(LOG_LINE, canOpen ? "cursor-pointer hover:bg-hover" : "cursor-default", isSelected && "bg-selected")} style={{ gridTemplateColumns: "46px minmax(0, 1fr) auto" }} {...(canOpen ? { role: "button", tabIndex: 0, "aria-label": `Open ${line.what}` } : only?.reason === undefined ? {} : { "aria-disabled": true, title: only.reason })} onClick={canOpen ? activate : select(`log:${line.key}`)} onKeyDown={(event) => { if (canOpen && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); activate(); } }}>
-			<span data-time="" className="font-mono text-fact text-muted">{line.timeLabel}</span>
-			<span data-what="" className="min-w-0 truncate text-muted" title={line.what}>{line.what}</span>
-			{line.menu.length > 1 ? <IconButton name="dots" label="More" size={13} box={24} tone="faint" onClick={more(line.key, line.menu)} /> : null}
-		</div>
+		<>
+			<div data-log-line={line.key} data-selected={isSelected ? "" : undefined} className={cx(LOG_LINE, canOpen ? "cursor-pointer hover:bg-hover" : "cursor-default", isSelected && "bg-selected")} style={{ gridTemplateColumns: "46px minmax(0, 1fr) auto" }} {...(canOpen ? { role: "button", tabIndex: 0, "aria-label": `Open ${line.what}` } : only?.reason === undefined ? {} : { "aria-disabled": true, title: only.reason })} onClick={canOpen ? activate : select(`log:${line.key}`)} onKeyDown={(event) => { if (canOpen && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); activate(); } }}>
+				<span data-time="" className="font-mono text-fact text-muted">{line.timeLabel}</span>
+				<span data-what="" className="min-w-0 truncate text-muted" title={line.what}>{line.what}</span>
+				<div className="flex items-center gap-1">
+					{line.reading === undefined ? null : <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}><Press kind="quiet" size="sm" onClick={() => setReadingOpen(!readingOpen)}>{readingOpen ? "Hide reading" : "Show reading"}</Press></span>}
+					{line.menu.length > 1 ? <IconButton name="dots" label="More" size={13} box={24} tone="faint" onClick={more(line.key, line.menu)} /> : null}
+				</div>
+			</div>
+			{readingOpen && line.reading !== undefined ? <div data-log-reading={line.key} className="ml-[66px] rounded-press bg-paper-deep px-3 py-2 text-note text-muted phone:ml-0"><span className="font-semibold text-ink">Double's reading</span><p className="whitespace-pre-wrap">{line.reading}</p></div> : null}
+		</>
 	);
 }
 
 /** Log, the record: a plate beside Later with today's count, folded until its chevron — the Open glyph — expands it in place into one list, the filters across its top and the day it shows between the presses to the days either side. */
-function LogPlate({ log, selected, more, select, open, onDay, busy, failure }: { readonly log: DrawnLog; readonly selected: string; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void; readonly onDay: (day: string) => void; readonly busy: boolean; readonly failure: string }) {
+function LogPlate({ log, selected, more, select, open, onDay, busy, failure, openRequest }: { readonly log: DrawnLog; readonly selected: string; readonly more: More; readonly select: Select; readonly open: (line: DrawnLogLine) => void; readonly onDay: (day: string) => void; readonly busy: boolean; readonly failure: string; readonly openRequest: number }) {
 	const [isOpen, setIsOpen] = useState(false);
+	useEffect(() => { if (openRequest > 0) setIsOpen(true); }, [openRequest]);
 	const [filter, setFilter] = useState<LogFilter>("all");
 	const filters = log.filters.filter((option) => option.value === "all" || log.lines.some((line) => line.settlement === option.value));
 	const activeFilter = filters.some((option) => option.value === filter) ? filter : "all";
@@ -930,6 +938,7 @@ const TARGET_SELECTOR: Readonly<Record<DrawnTarget["kind"], (id: string) => stri
 	north: (id) => `[data-north="${id}"]`,
 	goal: (id) => `[data-goal="${id}"]`,
 	report: (id) => `[data-report-draft="${id}"]`,
+	worker: (id) => `[data-planned-worker="${id}"], [data-foot-worker="${id}"]`,
 };
 
 function Worker({ worker, controls, more, openWorker, owner = "", selected = "", depth = 0 }: { readonly worker: DrawnWorker; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly owner?: string; readonly selected?: string; readonly depth?: number }) {
@@ -991,6 +1000,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [calendarError, setCalendarError] = useState("");
 	const [logBusy, setLogBusy] = useState(false);
 	const [logFailure, setLogFailure] = useState("");
+	const [logOpenRequest, setLogOpenRequest] = useState(0);
 	const [catchUpError, setCatchUpError] = useState("");
 	const standDouble = async (claimId?: string) => {
 		setCatchUpError("");
@@ -1129,6 +1139,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [isLaterOpen, setIsLaterOpen] = useState(true);
 	/** A thing on the page a line of Log names: selected, Later opened onto it, and brought into view once it is drawn. */
 	const openTarget = (target: DrawnTarget) => {
+		if (target.kind === "worker") { stage?.openSession?.(target.id, "beside"); return; }
 		if (target.kind === "later") setIsLaterOpen(true);
 		setSelected(target.kind === "north" || target.kind === "goal" ? "" : target.id);
 		requestAnimationFrame(() => page.current?.querySelector(TARGET_SELECTOR[target.kind](target.id))?.scrollIntoView({ block: "nearest" }));
@@ -1159,7 +1170,18 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const arranging = controls.state("arrange");
 	const undoing = controls.state("undo");
 	const redoing = controls.state("redo");
-	const walk = (action: string) => action === "calendars" ? openCalendars() : controls.run(action, action, {});
+	const walk = (action: string) => {
+		if (action === "calendars") return openCalendars();
+		if (action === "showHandovers") {
+			if (page.current?.querySelector("[data-catch-up]") === null) setLogOpenRequest((count) => count + 1);
+			return requestAnimationFrame(() => page.current?.querySelector("[data-catch-up], [data-log]")?.scrollIntoView({ block: "nearest" }));
+		}
+		if (action === "showRecord") {
+			setLogOpenRequest((count) => count + 1);
+			return requestAnimationFrame(() => page.current?.querySelector("[data-log]")?.scrollIntoView({ block: "nearest" }));
+		}
+		return controls.run(action, action, {});
+	};
 	usePageKeys(page, historyStepOf, walk);
 	usePageKeys(page, wrapUpKeyOf, (action) => {
 		if (draw !== null && draw.wrapUp.press.reason === undefined) walk(action);
@@ -1380,7 +1402,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				)}
 					<CatchUpView catchUp={draw.catchUp} openWorker={(id) => stage?.openSession?.(id, "beside")} stand={(id) => { void standDouble(id); }} error={catchUpError} />
 					<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
-				<LogPlate log={logPage ?? draw.log} selected={selected} more={more} select={select} open={(line) => { const item = line.menu[0]; if (item !== undefined && item.reason === undefined) choose(line.key, item)(); }} onDay={(day) => { void showLogDay(day); }} busy={logBusy} failure={logFailure} />
+					<LogPlate log={logPage ?? draw.log} selected={selected} more={more} select={select} open={(line) => { const item = line.menu[0]; if (item !== undefined && item.reason === undefined) choose(line.key, item)(); }} onDay={(day) => { void showLogDay(day); }} busy={logBusy} failure={logFailure} openRequest={logOpenRequest} />
 				{reportDraft === null ? null : <div data-report-open="" className={cx(BOX, "ml-[60px] mt-2 phone:ml-0")}>
 					<div className="flex items-center justify-end gap-2 px-3 pt-2">
 						{reportDirty ? <Press kind="quiet" size="sm" busy={reportBusy} onClick={() => { void saveReport(); }}>Save draft</Press> : null}

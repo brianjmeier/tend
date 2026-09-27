@@ -169,7 +169,7 @@ test("Catch up opens waiting questions first and reviews an observed answer with
   const opened: { id: string; placement: string }[] = []
   const staged = { ...stage, openSession: (id: string, placement: string) => { opened.push({ id, placement }) } } as RegionStage
   const catchUp = {
-    waiting: [{ id: "claim-held", workerId: "worker-held", workerTitle: "Choose API name", timeLabel: "12:02", ageLabel: "3m", question: "Which name?", answer: "", reason: "Two readings remain.", undo: "", reach: "product" as const, state: "held" as const }],
+    waiting: [{ id: "claim-held", workerId: "worker-held", workerTitle: "Choose API name", timeLabel: "12:02", ageLabel: "3m", question: "Which name?", answer: "", reason: "Two readings remain.", undo: "", reading: "Recent transcript page: the Worker named both public APIs.", reach: "product" as const, state: "held" as const }],
     answered: [{ id: "claim-answered", workerId: "worker-answered", workerTitle: "Check decoder", timeLabel: "12:03", ageLabel: "2m", question: "Keep it?", answer: "Keep it.", reason: "Goal says preserve behavior.", undo: "Revert reply.", reach: "local" as const, state: "answered" as const }],
     nothingNeeded: 3,
   }
@@ -179,8 +179,25 @@ test("Catch up opens waiting questions first and reviews an observed answer with
   expect(q(view, "[data-catch-up-waiting]").compareDocumentPosition(q(view, "[data-catch-up-answered]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Open Choose API name" }))
   expect(opened).toEqual([{ id: "worker-held", placement: "beside" }])
+  fireEvent.click(view.getByRole("button", { name: "Show reading" }))
+  expect(q(view, '[data-double-reading="claim-held"]').textContent).toContain("the Worker named both public APIs")
   fireEvent.click(view.getByRole("button", { name: "Stands" }))
   await waitFor(() => expect(dispatched).toContainEqual({ action: "standDoubleAnswer", input: { claimId: "claim-answered" } }))
+})
+
+test("a double's Log line opens its Worker beside Day", () => {
+  const opened: string[] = []
+  const staged = { ...stage, openSession: (id: string) => { opened.push(id) } } as RegionStage
+  const line = { key: "grant:handover-one", timeLabel: "12:04", what: "Review decoder · Which API name? · double reported held · product",
+    settlement: "held" as const, reading: "Recent page: two public names remained open.", menu: [{ label: "Open the Worker", action: "openWorker", opens: { kind: "worker" as const, id: "worker-one" } }] }
+  const log = { ...draw.log, count: 1, lines: [line], filters: [{ value: "all" as const, label: "all 1", empty: "" }, { value: "held" as const, label: "held 1", empty: "" }] }
+  const { view } = mount({ ...draw, log }, "", staged)
+  fireEvent.click(view.getByRole("button", { name: "Log 1" }))
+  fireEvent.click(view.getByRole("button", { name: "Show reading" }))
+  expect(q(view, '[data-log-reading="grant:handover-one"]').textContent).toContain("two public names")
+  expect(opened).toEqual([])
+  fireEvent.click(view.getByRole("button", { name: `Open ${line.what}` }))
+  expect(opened).toEqual(["worker-one"])
 })
 
 describe("meetings on the same Day clock", () => {

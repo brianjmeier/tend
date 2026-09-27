@@ -670,7 +670,7 @@ describe("the AFK rail and its band (A13)", () => {
     expect(dayDrawOf(back(on, utc("2026-09-21T16:34:00Z")), clock, HOURS, utc("2026-09-21T16:40:00Z"), NO_ITEMS, REPOS).afk).toBe("off")
   })
 
-  test("while on, the band reads when it started in Day's zone, leads with Back, and its ⋯ waits on the stories that fill it", () => {
+  test("while on, the band reads when it started and explains that no handover has landed yet", () => {
     expect(dayDrawOf(on, clock, HOURS, utc("2026-09-21T15:30:00Z"), NO_ITEMS, REPOS).doubled).toEqual({
       title: "AFK on",
       fromLabel: "12:00",
@@ -678,8 +678,8 @@ describe("the AFK rail and its band (A13)", () => {
       headline: "AFK on since 12:00 · Back ends it",
       press: { action: "back", label: "Back", icon: "home" },
       menu: [
-        { label: "Show every handover", action: "showHandovers", reason: "Handovers are not built yet (slice 4)." },
-        { label: "Show the record", action: "showRecord", reason: "The record of what doubles did is not built yet (slice 4)." },
+        { label: "Show every handover", action: "showHandovers", reason: "No double handover has landed yet." },
+        { label: "Show the record", action: "showRecord", reason: "No double call has been recorded yet." },
       ],
     })
   })

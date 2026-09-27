@@ -2549,7 +2549,7 @@ const dayAfk: DayDrawLike = { ...dayNoon, afk: "on", doubled: DAY_DOUBLED, log: 
 const dayAfkBack: DayDrawLike = { ...dayBack, log: withLogLines(DAY_LOG, [dayLogLine("7", "12:00", "AFK on", NAMES_NOTHING), dayLogLine("8", "13:34", "back", NAMES_NOTHING)]) }
 const dayCatchUp: DayDrawLike = { ...dayAfkBack, catchUp: {
   waiting: [
-    { id: "claim-api", workerId: "worker-api", workerTitle: "Untangle the intake flow", timeLabel: "12:55", ageLabel: "39m", question: "Rename the public field on the decoder?", answer: "", reason: "Declined · two public readings remain; the Worker is waiting.", undo: "", reach: "product", state: "declined" },
+    { id: "claim-api", workerId: "worker-api", workerTitle: "Untangle the intake flow", timeLabel: "12:55", ageLabel: "39m", question: "Rename the public field on the decoder?", answer: "", reason: "Declined · two public readings remain; the Worker is waiting.", undo: "", reading: "Recent transcript page: the Worker proposed both public names. Neither is decided by the current Goal.", reach: "product", state: "declined" },
     { id: "claim-review", workerId: "worker-review", workerTitle: "Review #3301", timeLabel: "13:12", ageLabel: "22m", question: "Land the review with this behavior change?", answer: "", reason: "Held · product behavior needs Brian.", undo: "", reach: "product", state: "held" },
   ],
   answered: [

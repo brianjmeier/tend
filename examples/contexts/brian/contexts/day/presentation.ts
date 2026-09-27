@@ -15,7 +15,7 @@ export type DrawnPress = { readonly action: string; readonly label: string; read
 /** A choice a ⋯ entry makes in place: the input field the value chosen goes under, and the values with the word each wears. */
 export type DrawnChoice = { readonly field: string; readonly options: readonly { readonly value: string; readonly label: string }[] }
 /** Something on the page a ⋯ entry brings into view: a block in the day or on the back burner, a row of Later, a north by its scope. */
-export type DrawnTarget = { readonly kind: "block" | "later" | "north" | "goal" | "report"; readonly id: string }
+export type DrawnTarget = { readonly kind: "block" | "later" | "north" | "goal" | "report" | "worker"; readonly id: string }
 /** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen, or — with `opens` — that thing on the page selected and brought into view, the daemon asked nothing; with `reason`, drawn disabled, the reason naming what is missing. */
 export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly opens?: DrawnTarget; readonly reason?: string }
 
@@ -97,6 +97,7 @@ export type DrawnCatchUpRow = {
   readonly answer: string
   readonly reason: string
   readonly undo: string
+  readonly reading?: string
   readonly reach: "local" | "shared" | "product" | "architecture"
   readonly state: "answered" | "held" | "declined" | "unverified"
 }
@@ -110,7 +111,7 @@ export type DrawnCatchUp = {
 export const EMPTY_CATCH_UP: DrawnCatchUp = { waiting: [], answered: [], nothingNeeded: 0 }
 
 /** A line of Log: `time · what`, in Day's zone; no lead press — nothing in Log is pending — and a ⋯ that opens what it refers to. */
-export type DrawnLogLine = { readonly key: string; readonly timeLabel: string; readonly what: string; readonly settlement: Settlement; readonly menu: readonly DrawnMenuItem[] }
+export type DrawnLogLine = { readonly key: string; readonly timeLabel: string; readonly what: string; readonly settlement: Settlement; readonly menu: readonly DrawnMenuItem[]; readonly reading?: string }
 /** A press to another planning day of Log: the day it shows, the word in its tooltip; with `reason`, drawn disabled. */
 export type DrawnLogStep = { readonly day: string; readonly label: string; readonly reason?: string }
 /** Log, the record: today's count on the plate, one planning day's lines, the filters across the top with what each says when it holds none, and the presses to the days either side. */

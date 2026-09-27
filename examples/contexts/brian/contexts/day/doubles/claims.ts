@@ -9,6 +9,7 @@ export type DoubleSignal = {
   readonly epoch: string
   readonly slot: string
   readonly sessionId: string
+  readonly workerTitle: string
   readonly lifecycle: "resting" | "dialog-waiting"
   readonly signalAt: string
   /** Committed with the claim so a retry says identical words after a reload. */
@@ -24,6 +25,7 @@ export type DoubleDecisionInput = {
   readonly answer: string
   readonly reason: string
   readonly undo: string
+  readonly reading?: string
   readonly reach: "local" | "shared" | "product" | "architecture"
   /** Exact input the double says it sent to Workers. Day compares its digest
    * with the daemon journal before treating the reported answer as observed. */
@@ -88,7 +90,7 @@ const signalOf = (worker: DayWorkerLifecycleFact, window: Pick<AfkWindow, "epoch
   if (worker.lifecycle !== "resting" && worker.lifecycle !== "dialog-waiting") return undefined
   const signalTime = Date.parse(worker.signalAt)
   if (!Number.isFinite(signalTime) || signalTime <= window.from) return undefined
-  const signal = { epoch: window.epoch, slot: worker.slot, sessionId: worker.sessionId, lifecycle: worker.lifecycle, signalAt: worker.signalAt }
+  const signal = { epoch: window.epoch, slot: worker.slot, sessionId: worker.sessionId, workerTitle: worker.title, lifecycle: worker.lifecycle, signalAt: worker.signalAt }
   const id = doubleSignalId(signal)
   return { ...signal, id, mailBody: mailBodyFor({ ...signal, id }) }
 }
@@ -96,6 +98,7 @@ const signalOf = (worker: DayWorkerLifecycleFact, window: Pick<AfkWindow, "epoch
 const decisionIsBounded = (decision: DoubleDecisionInput): boolean =>
   decision.question.length <= 2_000 && decision.answer.length <= 2_000 &&
   decision.reason.length <= 4_000 && decision.undo.length <= 1_000 &&
+  (decision.reading === undefined || decision.reading.length <= 4_000) &&
   decision.options.length <= 12 && decision.options.every((option) => option.length > 0 && option.length <= 300) &&
   ["answered", "held", "declined", "nothing needed"].includes(decision.outcome) &&
   ["local", "shared", "product", "architecture"].includes(decision.reach) &&
@@ -114,6 +117,7 @@ const isSameDecision = (standing: DoubleDecision, input: DoubleDecisionInput, do
   standing.doubleId === doubleId && standing.claimId === input.claimId && standing.workerId === input.workerId &&
   standing.outcome === input.outcome && standing.question === input.question && standing.answer === input.answer &&
   standing.reason === input.reason && standing.undo === input.undo && standing.reach === input.reach &&
+  standing.reading === input.reading &&
   standing.performedOperation === input.performedOperation && standing.performedInputJson === input.performedInputJson &&
   standing.options.length === input.options.length && standing.options.every((option, index) => option === input.options[index])
 
@@ -167,9 +171,10 @@ const isReach = (value: unknown): value is DoubleDecisionInput["reach"] =>
 
 const decodeSignal = (value: unknown): DoubleSignal => {
   if (!isRecord(value) || !isText(value.slot, 200) || !isText(value.sessionId, 200) ||
+      !(value.workerTitle === undefined || isText(value.workerTitle, 200)) ||
       !isSignalLife(value.lifecycle) || !isText(value.signalAt, 50) ||
       !(value.mailBody === undefined || isText(value.mailBody, 1024) && value.mailBody.length > 0)) throw malformedBook()
-  const signal = { epoch: claimEpochOf(value.epoch), slot: value.slot, sessionId: value.sessionId,
+  const signal = { epoch: claimEpochOf(value.epoch), slot: value.slot, sessionId: value.sessionId, workerTitle: value.workerTitle ?? value.slot,
     lifecycle: value.lifecycle, signalAt: value.signalAt }
   const id = doubleSignalId(signal)
   if (value.id !== undefined && value.id !== id) throw malformedBook()
@@ -182,12 +187,14 @@ const decodeDecision = (value: unknown, claims: readonly DoubleSignal[]): Double
       !isOutcome(value.outcome) || !isReach(value.reach) ||
       !isText(value.question) || !Array.isArray(value.options) || !value.options.every((option: unknown) => isText(option, 300)) ||
       !isText(value.answer) || !isText(value.reason, 4_000) || !isText(value.undo, 1_000) ||
+      !(value.reading === undefined || isText(value.reading, 4_000)) ||
       !(value.performedOperation === undefined || isText(value.performedOperation, 128)) ||
       !(value.performedInputJson === undefined || isText(value.performedInputJson, 16_384))) throw malformedBook()
   const decision: DoubleDecision = {
     claimId: value.claimId, workerId: value.workerId, doubleId: value.doubleId, recordedAt: value.recordedAt,
     outcome: value.outcome, reach: value.reach, question: value.question, options: value.options as string[],
     answer: value.answer, reason: value.reason, undo: value.undo,
+    ...(value.reading === undefined ? {} : { reading: value.reading }),
     ...(value.performedOperation === undefined ? {} : { performedOperation: value.performedOperation }),
     ...(value.performedInputJson === undefined ? {} : { performedInputJson: value.performedInputJson }),
   }
