@@ -33,3 +33,12 @@ The generated IDs are derived from a namespace that cannot collide with the old 
 ## Comments
 
 2026-09-26 — Filed with BD-60 so the new native-only insertion rule does not strand diagrams created under BD-53.
+
+2026-09-27 — The exact `board.patch.expectedRevision` writer guard was already
+landed through #435. `8a5ace1bf` adds a pure `planLegacyConversion` for stored
+flowchart, ER, class, state and mindmap blocks. It verifies the observed
+source/revision/id, refuses unsupported or ambiguous constructs, reports
+whole-block link loss for explicit acceptance, and prepares one guarded
+remove-plus-native-add patch. It makes no write. Focused planner/daemon tests
+pass; the authorized action, selected-shape UI, retry/undo/export integration
+and live visual proof remain open.

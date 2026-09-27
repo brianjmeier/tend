@@ -49,3 +49,11 @@ is on main, but its `resource-busy` correction cannot repair this auth case.
 The remaining work is to carry this reason through the connection UI, restore
 the IAP login through the normal human sign-in, and then prove loaded recovery.
 See [alpha.50 local smoke](../../alpha-launch/evidence/2026-09-27-alpha50-local-smoke.md).
+
+2026-09-27 — `87caa0435` adds a narrow classifier for the observed
+`gcloud.compute.start-iap-tunnel` non-interactive reauthentication line. The
+SSH master keeps at most 16 KiB of stderr briefly in memory for classification;
+raw text does not enter the machine error, log or UI. The reason is mirrored in
+the TypeScript and Rust connection state. Focused synthetic tests and type and
+boundary checks pass. This is a diagnostic slice only: it has not been seen in
+the installed app, and human sign-in plus the loaded recovery proof remain.
