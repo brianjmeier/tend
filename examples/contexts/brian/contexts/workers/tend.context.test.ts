@@ -59,9 +59,9 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
   /* The daemon's mail — every body sent, in order. */
-  const mail: { id: string; body: string }[] = []
+  const mail: { id: string; body: string; requestId?: string }[] = []
   const transcriptReads: unknown[] = []
-  const send = async (input: { id: string; body: string }) => {
+  const send = async (input: { id: string; body: string; requestId?: string }) => {
     mail.push(input)
     await kit.sessions.send(input)
   }
@@ -197,6 +197,17 @@ test("a granted double reads only the named Worker's bounded transcript pages", 
   await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older" }, caller)).rejects.toThrow("needs its cursor")
   await expect(f.invoke("readWorkerTranscript", { workerId: "outside", read: "recent" }, caller)).rejects.toThrow("not on Workers' board")
   expect(f.transcriptReads).toHaveLength(2)
+})
+
+test("a granted double's prose answer reaches only its Worker without naming the double", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.replyToWorker).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
+  const claimId = `double-claim-${"a".repeat(64)}`
+  const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
+  await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
+  expect(f.mail.at(-1)).toEqual({ id: f.isolated.id, body: "The person answered: Keep the existing name.", requestId: `reply-${claimId}` })
+  await expect(f.invoke("replyToWorker", { ...input, workerId: f.unrostered.id }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("not on Workers' board")
+  await expect(f.invoke("replyToWorker", input)).rejects.toThrow("A granted double must send")
 })
 
 test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {

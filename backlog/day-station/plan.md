@@ -423,6 +423,7 @@ As Brian, I want one double per worker, spawned at that worker's first rest whil
 - Must not break: Back never kills a double.
 
 **D5. A double's turn: claim, read, decide**
+_Brian's interaction-seam ruling, 2026-09-27: Workers owns one seam for what a Worker shows its audience and how that audience replies. The person/UI and the granted double are two adapters of that seam. Day chooses when the double is active and keeps the handover record; it does not invent a second way to ask or answer. Refactor the current transcript, structured-answer, and prose-relay actions toward this shared contract as the double UI lands._
 As Brian, I want a rest to be the only trigger and the double to do its own reading, so that nothing is answered mid-turn and "nothing needed" is the common outcome.
 - [ ] Day watches the projection while AFK is on; each rest **or dialog-wait** of a worker in `resources` is a signal **claimed exactly once**; a claim settles as `answered · nothing needed · held · declined`.
 - [ ] The double reads the ask record if there is one, else the transcript from the cursor (D3); both doors equally supported; nobody classifies prose in a tick.

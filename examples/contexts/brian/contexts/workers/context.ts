@@ -13,6 +13,7 @@ import {
 	setMonitorInput,
 	workspaceChoice,
 	workerTranscriptInput,
+	replyToWorkerInput,
 	type DelegateInput,
 } from "./action-inputs";
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
@@ -557,6 +558,20 @@ export const createWorkersContext = (
 					}
 					if (input.cursor === undefined) throw new Error("A transcript page read needs its cursor.");
 					return tend.sessions.transcript({ id: input.workerId, read: input.read, cursor: input.cursor });
+				},
+			},
+			replyToWorker: {
+				description: "Relay one granted prose answer to a Worker as a durable message in the person's voice. The daemon records the double as the caller; the Worker receives no presence or delegation detail.",
+				input: replyToWorkerInput,
+				access: "user",
+				delegable: true,
+				grantResource: "workerId",
+				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
+					if (ctx.caller.kind !== "agent") throw new Error("A granted double must send this reply.");
+					if (!/^double-claim-[0-9a-f]{64}$/.test(input.claimId) || input.text.trim() === "" || input.text.length > 4_000) throw new Error("A double reply needs one claim and at most 4,000 characters of answer.");
+					if (!ctx.sessions.some((session) => session.id === input.workerId) || await workerNamed({ sessionId: input.workerId }) === null) throw new Error("That Worker session is not on Workers' board.");
+					await tend.sessions.send({ id: input.workerId, body: `The person answered: ${input.text}`, requestId: `reply-${input.claimId}` });
+					return { claimId: input.claimId };
 				},
 			},
 

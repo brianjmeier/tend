@@ -223,9 +223,21 @@ export type AskActionsOptions<Region, Card> = {
 	now?: () => string;
 };
 
-/** The `ask` and `answer` sections a context mounts. `ask` is served to every agent; `answer` is the person's alone. */
-const assertGrantableDialog = (ctx: ActionProps, input: AnswerInput): void => {
-	if (ctx.caller.kind !== "agent") return;
+/** The same Worker interaction has two audiences. Both settle through the
+ * same ask record and mail delivery; their authority and attribution differ. */
+type AnswerAudience = {
+	by: Party;
+	assertAsk(ask: Ask, input: AnswerInput): void;
+	assertDialog(ctx: ActionProps, input: AnswerInput): void;
+};
+
+const personAudience: AnswerAudience = {
+	by: { kind: "you" },
+	assertAsk: () => {},
+	assertDialog: () => {},
+};
+
+const assertDoubleDialog = (ctx: ActionProps, input: AnswerInput): void => {
 	const pending = ctx.sessions.find((session) => session.id === input.sessionId)?.conversation?.ask;
 	if (pending?.requestId !== input.requestId) throw new Error("The session's dialog is no longer waiting at that request.");
 	if (pending.kind === "permission" || pending.kind === "secret" ||
@@ -233,6 +245,20 @@ const assertGrantableDialog = (ctx: ActionProps, input: AnswerInput): void => {
 		throw new Error("Only the person may answer a permission or secret dialog.");
 	}
 };
+
+const doubleAudience = (sessionId: string): AnswerAudience => ({
+	by: { kind: "session", id: sessionId },
+	assertAsk: (ask, input) => {
+		if (ask.kind === "confirm") throw new Error("The person must answer a confirmation.");
+		if (ask.to.kind !== "you" || ask.from.kind !== "session" || ask.from.id !== input.sessionId) throw new Error("This ask is not the named Worker's question to the person.");
+	},
+	assertDialog: assertDoubleDialog,
+});
+
+const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
+	ctx.caller.kind === "user" ? personAudience : doubleAudience(ctx.caller.sessionId);
+
+/** The `ask` and `answer` sections a context mounts. `ask` is served to every agent; `answer` shares one record and delivery for the person and a granted double. */
 
 export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now = () => new Date().toISOString() }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {
@@ -267,19 +293,16 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, now
 		delegable: true,
 		grantResource: "sessionId",
 		run: async (tend, input: AnswerInput, ctx) => {
+			const audience = answerAudienceFor(ctx);
 			const standing = record.find(input.requestId);
 			if (standing === null) {
 				if (otherwise === undefined) throw new Error(`No ask "${input.requestId}" stands.`);
-				assertGrantableDialog(ctx, input);
+				audience.assertDialog(ctx, input);
 				return otherwise(tend, input, ctx);
 			}
-			if (ctx.caller.kind === "agent") {
-				if (standing.kind === "confirm") throw new Error("The person must answer a confirmation.");
-				if (standing.to.kind !== "you" || standing.from.kind !== "session" || standing.from.id !== input.sessionId) throw new Error("This ask is not the named Worker's question to the person.");
-			}
+			audience.assertAsk(standing, input);
 			const response = responseOf(standing, responseIn(input));
-			const by: Party = ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "you" };
-			await settleAndDeliver(record, tend.sessions, standing.id, { by, ...response }, now);
+			await settleAndDeliver(record, tend.sessions, standing.id, { by: audience.by, ...response }, now);
 			return {};
 		},
 	};

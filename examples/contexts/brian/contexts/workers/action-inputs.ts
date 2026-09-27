@@ -16,6 +16,12 @@ export const workerTranscriptInput = {
 	offset: { type: "number", optional: true, description: "Byte offset in an exact content read." },
 } as const;
 
+export const replyToWorkerInput = {
+	workerId: { type: "string", description: "The one Worker session the caller was granted." },
+	claimId: { type: "string", description: "The Day claim being answered; retry with the same id and words." },
+	text: { type: "string", description: "The permitted answer to the Worker's prose question." },
+} as const;
+
 /** The file actions' shared input (backend-contract.md): the whole identity. */
 export const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
 export const filesReadInput = {
