@@ -60,3 +60,12 @@ See the [stock source ownership and dependency map](../stock-source-audit.md).
 Do not extend the existing `native/` list by copying those trees: a passing
 fresh-profile contract requires separately owned empty-default station source
 and behavior first.
+
+2026-09-27 — An isolated A-02 prototype at `codex/al01-scratch-worker`
+implements a private, slot-stable scratch directory on the Workers station's
+machine, an existing-folder choice with canonical path validation, and the
+same `delegate` action for UI and agents. Configured repository routes remain
+available. Focused tests, types and dependency checks pass, and independent
+review found no staged-code blocker. The behavior is not merged or installed:
+A-02's product default, scratch retention/cleanup policy, A-04 device choice,
+and a clean-profile first-prompt/restart proof remain open.
