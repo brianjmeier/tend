@@ -69,3 +69,12 @@ available. Focused tests, types and dependency checks pass, and independent
 review found no staged-code blocker. The behavior is not merged or installed:
 A-02's product default, scratch retention/cleanup policy, A-04 device choice,
 and a clean-profile first-prompt/restart proof remain open.
+
+2026-09-27 — The installed alpha.51 local OpenCode Go smoke exposed another
+first-Worker failure path: an unsupported older OpenCode ACP binary produced a
+durable `launchFailure` with the exact method refusal, while the row showed
+only `launch failed`. After Brian authorized updating that existing binary,
+the same Go route reached `Done · settled`; the fast departed session did not
+leave a visible chat sentence for proof. This is a partial harness smoke,
+not the clean-profile first prompt and restart acceptance above. See the
+[alpha.51 local checkpoint](../../alpha-launch/evidence/2026-09-27-alpha51-local-checkpoint.md).

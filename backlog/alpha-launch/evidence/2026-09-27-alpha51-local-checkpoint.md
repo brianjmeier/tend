@@ -52,9 +52,17 @@ matching the direct IAP refusal instead of calling it a dropped connection.
   a fresh Tend clone. No turn started: the durable Workers launch failure was
   `The conversation refused its configuration: "Method not found":
   session/set_config_option.` The row showed `launch failed` without this
-  reason. The failed record was kept for diagnosis. OpenCode ACP compatibility
-  is under isolated review; a successful live turn and restoration of Workers
-  to dev-brian remain open.
+  reason. The first failed row was cleared only after its reason was recorded.
+  Tend had launched an old global OpenCode development build. With Brian's
+  explicit approval, that existing npm installation was updated to 1.18.32;
+  its old package is backed up privately under
+  `/private/tmp/tend-opencode-rollback.G9VJiX/`. The updated binary listed the
+  exact Go route. A retry reached `Done · settled` with Provider OpenCode, and
+  its durable Workers recipe records `opencode-go/gpt-5.6-luna`. The session
+  departed before its chat sentence could be captured in the UI, so response
+  content and idle-after-restart remain unproven. The retained test clone is
+  clean and recoverable. Workers settings were restored exactly to ai-sharing
+  main and the installed Stations list returned to `dev-brian reconnecting`.
 - Dev-brian's Google Cloud IAP credential still requires interactive human
   reauthentication. The installed reason is proven, but loaded recovery and
   remote daemon update are not.
