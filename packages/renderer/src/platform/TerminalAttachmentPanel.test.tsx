@@ -9,6 +9,9 @@ import {
   createAttachmentTerminal,
   terminalSizeFor,
   TerminalAttachmentPanel,
+  sendTerminalInput,
+  createTerminalInputQueue,
+  handleTerminalCopyShortcut,
 } from "./TerminalAttachmentPanel"
 
 afterEach(cleanup)
@@ -35,57 +38,32 @@ describe("live terminal rendering", () => {
       else document.documentElement.dataset.shell = previous
     }
   })
-  test("keeps the warm paper theme while enforcing WCAG AA dynamic text contrast", () => {
+  test("keeps the warm paper defaults without rewriting application ANSI colours", () => {
     const terminal = createAttachmentTerminal("light")
 
     try {
-      /* The ground and the ink are the tokens (lib.py S2_LIGHT); the ramp
-         stays a terminal's. */
+      /* The ground and the ink are tokens; ANSI colours remain xterm defaults. */
       expect(terminal.options.theme).toMatchObject({
         background: "#f7f7f5",
         foreground: "#1a1a1c",
-        black: "#1a1a1c",
-        red: "#8b2f2a",
-        green: "#24643d",
-        yellow: "#6f5500",
-        blue: "#2653c5",
-        magenta: "#7d327c",
-        cyan: "#11646e",
-        white: "#676460",
-        brightBlack: "#4b4946",
-        brightRed: "#a33e35",
-        brightGreen: "#34744d",
-        brightYellow: "#795d00",
-        brightBlue: "#315fc8",
-        brightMagenta: "#91458e",
-        brightCyan: "#1d7480",
-        brightWhite: "#1a1a1c",
       })
-      expect(terminal.options.minimumContrastRatio).toBe(4.5)
+      expect(terminal.options.theme?.red).toBeUndefined()
+      expect(terminal.options.minimumContrastRatio).toBe(1)
     } finally {
       terminal.dispose()
     }
   })
 
-  test("uses a warm dark palette with the same WCAG AA dynamic contrast floor", () => {
+  test("uses warm dark defaults and preserves application colours", () => {
     const terminal = createAttachmentTerminal("dark")
 
     try {
       expect(terminal.options.theme).toMatchObject({
         background: "#202022",
         foreground: "#f2f2f4",
-        black: "#151517",
-        red: "#ef8b7d",
-        green: "#9bcf8a",
-        yellow: "#e3bd72",
-        blue: "#86a8ff",
-        magenta: "#d9a0d5",
-        cyan: "#77c4ce",
-        white: "#d8cdbd",
-        brightBlack: "#b9ad9c",
-        brightWhite: "#ebebee",
       })
-      expect(terminal.options.minimumContrastRatio).toBe(4.5)
+      expect(terminal.options.theme?.red).toBeUndefined()
+      expect(terminal.options.minimumContrastRatio).toBe(1)
     } finally {
       terminal.dispose()
     }
@@ -97,10 +75,82 @@ describe("live terminal rendering", () => {
     try {
       applyTerminalAppearance(terminal, "dark")
       expect(terminal.options.theme?.background).toBe("#202022")
-      expect(terminal.options.minimumContrastRatio).toBe(4.5)
+      expect(terminal.options.minimumContrastRatio).toBe(1)
     } finally {
       terminal.dispose()
     }
+  })
+
+  test("bounds xterm's already-transformed paste data into ordered UTF-8-safe writes", async () => {
+    const writes: string[] = []
+    const value = `\u001b[200~${"a".repeat(8_191)}😀\rline two\r\u001b[201~`
+    await sendTerminalInput(async chunk => { writes.push(chunk) }, value)
+
+    expect(writes.join("")).toBe(value)
+    expect(writes.every(chunk => new TextEncoder().encode(chunk).length <= 8_192)).toBe(true)
+    expect(writes).toHaveLength(2)
+    expect(writes[0]?.startsWith("\u001b[200~")).toBe(true)
+    expect(writes[0]?.endsWith("a".repeat(8_186))).toBe(true)
+    expect(writes[1]?.startsWith("aaaaa😀")).toBe(true)
+    expect(writes[1]?.endsWith("\u001b[201~")).toBe(true)
+  })
+
+  test("drains accepted input in order across hide and refuses later input", async () => {
+    const writes: string[] = []
+    let accepting = true
+    let releaseFirst: (() => void) | undefined
+    const firstWrite = new Promise<void>(resolve => { releaseFirst = resolve })
+    const queue = createTerminalInputQueue(async input => {
+      writes.push(input)
+      if (writes.length === 1) await firstWrite
+    }, () => accepting)
+    const firstValue = "a".repeat(8_193)
+    const first = queue.write(firstValue)
+    const second = queue.write("tail")
+
+    await Promise.resolve()
+    expect(writes).toEqual(["a".repeat(8_192)])
+    accepting = false
+    const afterHide = queue.write("after hide")
+    releaseFirst?.()
+    await Promise.all([first, second, afterHide, queue.drain()])
+    expect(writes).toEqual(["a".repeat(8_192), "a", "tail"])
+  })
+
+  test("stops the ordered queue after a rejected transport write and reports the error", async () => {
+    const failure = new Error("write failed")
+    const attempted: string[] = []
+    const errors: unknown[] = []
+    const queue = createTerminalInputQueue(async input => {
+      attempted.push(input)
+      throw failure
+    }, () => true, error => { errors.push(error) })
+
+    const first = queue.write("first")
+    const second = queue.write("second")
+    await Promise.all([first, second, queue.drain()])
+    expect(attempted).toEqual(["first"])
+    expect(errors).toEqual([failure])
+  })
+
+  test("uses xterm native copy only for selected Ctrl+C and leaves interrupts alone", () => {
+    let prevented = 0
+    let copies = 0
+    const key = (overrides: Partial<KeyboardEvent> = {}) => ({
+      type: "keydown",
+      key: "c",
+      ctrlKey: true,
+      metaKey: false,
+      preventDefault: () => { prevented++ },
+      ...overrides,
+    })
+
+    expect(handleTerminalCopyShortcut(key(), true, () => { copies++ })).toBe(true)
+    expect(handleTerminalCopyShortcut(key(), false, () => { copies++ })).toBe(false)
+    expect(handleTerminalCopyShortcut(key({ type: "keyup" }), true, () => { copies++ })).toBe(false)
+    expect(handleTerminalCopyShortcut(key({ ctrlKey: false, metaKey: true }), true, () => { copies++ })).toBe(false)
+    expect(prevented).toBe(1)
+    expect(copies).toBe(1)
   })
 
   test("fits rows and columns inside the terminal padding", () => {

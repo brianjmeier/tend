@@ -118,7 +118,9 @@ const sanitizeSgr = (sequence: readonly number[]): readonly number[] => {
     : [ESC, CSI, ...kept.join(";").split("").map((value) => value.charCodeAt(0)), SGR]
 }
 
-export const createAnsiBackgroundSanitizer = () => {
+export const createAnsiBackgroundSanitizer = ({
+  preserveBackgroundColors = false,
+}: { readonly preserveBackgroundColors?: boolean } = {}) => {
   let pending: number[] = []
   let streamingCsi = false
   let mustAbortStreamedCsi = false
@@ -147,7 +149,7 @@ export const createAnsiBackgroundSanitizer = () => {
           }
           output.push(byte)
           if (byte >= 0x40 && byte <= 0x7e) {
-            if (byte === SGR && backgroundDetector.finish()) {
+            if (byte === SGR && backgroundDetector.finish() && !preserveBackgroundColors) {
               output.push(...BACKGROUND_RESET)
             }
             streamingCsi = false
@@ -178,7 +180,7 @@ export const createAnsiBackgroundSanitizer = () => {
 
         pending.push(byte)
         if (byte >= 0x40 && byte <= 0x7e) {
-          const sanitized = byte === SGR ? sanitizeSgr(pending) : pending
+          const sanitized = byte === SGR && !preserveBackgroundColors ? sanitizeSgr(pending) : pending
           if (sanitized.length > 0) output.push(...sanitized)
           else if (mustAbortStreamedCsi) output.push(...BACKGROUND_RESET)
           pending = []

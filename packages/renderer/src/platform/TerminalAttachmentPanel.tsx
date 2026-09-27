@@ -56,56 +56,85 @@ const supportsTerminalCanvas = () => {
   }
 }
 
-/* The ANSI ramp stays a terminal's; the ground and the ink are the tokens
-   (lib.py S2_LIGHT / S2_DARK), so the pane reads as the drawing does. */
-const ANSI: Readonly<Record<TendAppearance, Omit<ITheme, "background" | "foreground" | "cursor" | "selectionBackground">>> = {
-  light: {
-    black: "#1a1a1c",
-    red: "#8b2f2a",
-    green: "#24643d",
-    yellow: "#6f5500",
-    blue: "#2653c5",
-    magenta: "#7d327c",
-    cyan: "#11646e",
-    white: "#676460",
-    brightBlack: "#4b4946",
-    brightRed: "#a33e35",
-    brightGreen: "#34744d",
-    brightYellow: "#795d00",
-    brightBlue: "#315fc8",
-    brightMagenta: "#91458e",
-    brightCyan: "#1d7480",
-    brightWhite: "#1a1a1c",
-  },
-  dark: {
-    black: "#151517",
-    red: "#ef8b7d",
-    green: "#9bcf8a",
-    yellow: "#e3bd72",
-    blue: "#86a8ff",
-    magenta: "#d9a0d5",
-    cyan: "#77c4ce",
-    white: "#d8cdbd",
-    brightBlack: "#b9ad9c",
-    brightRed: "#ffafa3",
-    brightGreen: "#b9e7a9",
-    brightYellow: "#f0d28e",
-    brightBlue: "#a8c0ff",
-    brightMagenta: "#eab9e5",
-    brightCyan: "#98dce3",
-    brightWhite: "#ebebee",
-  },
-}
-
 const attachmentTerminalTheme = (appearance: TendAppearance): ITheme => {
   const tokens = appearance === "dark" ? S2_DARK : S2_LIGHT
   return {
-    ...ANSI[appearance],
     background: tokens.paper,
     foreground: tokens.ink,
     cursor: tokens.accent,
     selectionBackground: `${tokens.accent}33`,
   }
+}
+
+const MAX_TERMINAL_INPUT_BYTES = 8_192
+
+/** Bound each transport write after xterm has applied paste transformations. */
+export const sendTerminalInput = async (
+  send: (input: string) => Promise<void>,
+  input: string,
+) => {
+  let chunk = ""
+  let bytes = 0
+  for (const character of input) {
+    const codePoint = character.codePointAt(0)!
+    const size =
+      codePoint <= 0x7f
+        ? 1
+        : codePoint <= 0x7ff
+          ? 2
+          : codePoint <= 0xffff
+            ? 3
+            : 4
+    if (bytes > 0 && bytes + size > MAX_TERMINAL_INPUT_BYTES) {
+      await send(chunk)
+      chunk = ""
+      bytes = 0
+    }
+    chunk += character
+    bytes += size
+  }
+  if (chunk) await send(chunk)
+}
+
+export const createTerminalInputQueue = (
+  send: (input: string) => Promise<void>,
+  canAccept: () => boolean,
+  onError: (error: unknown) => void = () => {},
+) => {
+  let tail = Promise.resolve()
+  let stopped = false
+  return {
+    write: (input: string) => {
+      if (stopped || !canAccept()) return Promise.resolve()
+      tail = tail
+        .then(async () => {
+          if (!stopped) await sendTerminalInput(send, input)
+        })
+        .catch(error => {
+          stopped = true
+          onError(error)
+        })
+      return tail
+    },
+    drain: () => tail,
+  }
+}
+
+export const handleTerminalCopyShortcut = (
+  event: Pick<KeyboardEvent, "type" | "key" | "ctrlKey" | "metaKey" | "preventDefault">,
+  hasSelection: boolean,
+  copy: () => void,
+): boolean => {
+  if (
+    event.type !== "keydown" ||
+    event.key.toLowerCase() !== "c" ||
+    !event.ctrlKey ||
+    event.metaKey ||
+    !hasSelection
+  ) return false
+  event.preventDefault()
+  copy()
+  return true
 }
 
 export const applyTerminalAppearance = (
@@ -128,7 +157,8 @@ export const createAttachmentTerminal = (appearance: TendAppearance = "light") =
        local selection for Option+drag, and only when this is set — without it
        there is no way to select text for Cmd+C. */
     macOptionClickForcesSelection: true,
-    minimumContrastRatio: 4.5,
+    /* Let terminal applications own every ANSI/256/truecolor value. */
+    minimumContrastRatio: 1,
     theme: attachmentTerminalTheme(appearance),
   })
 
@@ -213,7 +243,24 @@ export function TerminalAttachmentPanel({
         }
       },
     })
-    sendInputRef.current = input => { void nextController.sendInput(input) }
+    const inputQueue = createTerminalInputQueue(
+      input => nextController.sendInput(input),
+      () =>
+        !disposed &&
+        !detachScheduled &&
+        requestedActive &&
+        nextController.getState().status === "ready",
+      () => {
+        if (disposed) return
+        const failure: TerminalAttachmentState = {
+          status: "failed",
+          message: "Could not send terminal input. Retry the attachment.",
+        }
+        setState(failure)
+        onStateChangeRef.current?.(failure.status)
+      },
+    )
+    sendInputRef.current = input => { void inputQueue.write(input) }
     const enqueue = (operation: () => Promise<void>) => {
       lifecycle =
         lifecycle === undefined ? operation() : lifecycle.then(operation)
@@ -226,6 +273,7 @@ export function TerminalAttachmentPanel({
         if (!attachmentStarted || detachScheduled) return
         detachScheduled = true
         enqueue(async () => {
+          await inputQueue.drain()
           await nextController.detach()
           attachmentStarted = false
           detachScheduled = false
@@ -251,11 +299,18 @@ export function TerminalAttachmentPanel({
         setControlArmed(false)
         if (input.length === 1 && /^[a-z@\[\]\\^_]$/i.test(input)) input = String.fromCharCode(input.toUpperCase().charCodeAt(0) & 31)
       }
-      void nextController.sendInput(input)
+      void inputQueue.write(input)
     })
-    // Cmd/Ctrl +/-/0 zoom the terminal font; every other key reaches the session.
+    // xterm owns paste and its native context menu so paste normalization and
+    // bracketed-paste mode stay intact. Route selected Ctrl+C through xterm's
+    // native copy event; with no selection, Ctrl+C remains a terminal interrupt.
     terminal?.attachCustomKeyEventHandler((event) => {
       if (terminal === null) return true
+      if (
+        handleTerminalCopyShortcut(event, terminal.hasSelection(), () => {
+          document.execCommand("copy")
+        })
+      ) return false
       if (event.type !== "keydown" || !(event.metaKey || event.ctrlKey)) {
         return true
       }
@@ -298,7 +353,7 @@ export function TerminalAttachmentPanel({
       dataSubscription?.dispose()
       terminal?.dispose()
       terminalRef.current = null
-      enqueue(() => nextController.detach())
+      enqueue(() => inputQueue.drain().then(() => nextController.detach()))
       parting.current = (lifecycle ?? Promise.resolve()).catch(() => {})
     }
   }, [attachmentId, client.attachment, attempt])
