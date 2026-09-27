@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import type { SessionSummary } from "tend"
 
-import type { DoubleSignal } from "./claims"
+import type { DoubleClaimBook, DoubleSignal } from "./claims"
 
 export const DOUBLE_REF_KIND = "double-for"
 
@@ -51,11 +51,13 @@ const mandateFor = (ports: DoublePorts, workerId: string): string => [
  * the next pass; a committed send is deduplicated by its request id. */
 export const dispatchDoubleClaims = async (
   ports: DoublePorts,
-  claims: readonly DoubleSignal[],
+  book: DoubleClaimBook,
   epoch: string,
 ): Promise<void> => {
   const sessions = [...ports.sessions]
-  for (const claim of claims.filter((entry) => entry.epoch === epoch)) {
+  const settled = new Set(book.decisions.map((decision) => decision.claimId))
+  for (const claim of book.claims.filter((entry) => entry.epoch === epoch && !settled.has(entry.id))) {
+    if (book.claims.some((older) => older.sessionId === claim.sessionId && older.epoch !== epoch && !settled.has(older.id))) continue
     if (!(await ports.isOpen(epoch))) return
     const existing = doubleFor(sessions, claim.sessionId)
     const double = existing ?? await ports.spawn(claim.sessionId)
@@ -63,6 +65,6 @@ export const dispatchDoubleClaims = async (
     await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, operations: operationsFor(ports) })
     const mandate = mandateFor(ports, claim.sessionId)
     if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: mandate, requestId: requestIdOf("mandate", [claim.sessionId, mandate]) }))) return
-    if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: claim.mailBody, requestId: requestIdOf("claim", [claim.epoch, claim.sessionId, claim.lifecycle, claim.signalAt]) }))) return
+    if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: claim.mailBody, requestId: claim.id }))) return
   }
 }

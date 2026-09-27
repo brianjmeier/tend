@@ -2,33 +2,39 @@ import { expect, test } from "bun:test"
 
 import type { SessionSummary } from "tend"
 
-import type { DoubleSignal } from "./claims"
+import type { DoubleClaimBook, DoubleSignal } from "./claims"
+import { doubleSignalId, settleClaim } from "./claims"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./dispatch"
 
-const claim: DoubleSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
+const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
+const claim: DoubleSignal = { ...firstSignal, id: doubleSignalId(firstSignal) }
+const book = (claims: DoubleSignal[]): DoubleClaimBook => ({ claims, retiredSlots: [], decisions: [] })
 
 test("a committed double is adopted after restart and each claim mail keeps identical retry bytes", async () => {
   const sessions: SessionSummary[] = []
   const sent: { id: string; body: string; requestId: string }[] = []
   const grants: { sessionId: string; workerId: string; epoch: string; operations: string[] }[] = []
-  const order: string[] = []
+  let authorized = false
   let spawns = 0
   const ports = {
     dayId: "day", workersId: "workers", sessions,
-    spawn: async (workerId: string) => { order.push("spawn"); spawns += 1; return { id: `double-${workerId}` } },
-    mint: async (input: (typeof grants)[number]) => { order.push("mint"); grants.push(input); return { id: "grant-one" } },
-    sendWhileOpen: async (_epoch: string, input: (typeof sent)[number]) => { order.push("send"); sent.push(input); return true },
+    spawn: async (workerId: string) => { spawns += 1; return { id: `double-${workerId}` } },
+    mint: async (input: (typeof grants)[number]) => { grants.push(input); authorized = true; return { id: "grant-one" } },
+    sendWhileOpen: async (_epoch: string, input: (typeof sent)[number]) => {
+      if (!authorized) throw new Error("The double received work before authorization.")
+      sent.push(input)
+      return true
+    },
     isOpen: async () => true,
   }
-  await dispatchDoubleClaims(ports, [claim], claim.epoch)
+  await dispatchDoubleClaims(ports, book([claim]), claim.epoch)
   expect(spawns).toBe(1)
   expect(grants[0]).toMatchObject({ sessionId: "double-worker-one", workerId: "worker-one", epoch: "afk-one" })
   expect(grants[0]!.operations).toContain("actions.workers.answer")
   expect(sent).toHaveLength(2)
-  expect(order.slice(0, 4)).toEqual(["spawn", "mint", "send", "send"])
 
   sessions.push({ id: "double-worker-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "worker-one" }] })
-  await dispatchDoubleClaims(ports, [claim], claim.epoch)
+  await dispatchDoubleClaims(ports, book([claim]), claim.epoch)
   expect(spawns).toBe(1)
   expect(sent.slice(2)).toEqual(sent.slice(0, 2))
 })
@@ -44,11 +50,11 @@ test("a failed step after spawn is recovered from the next pass's session refere
     sendWhileOpen: async (_epoch: string, input: { requestId: string }) => { sent.push(input.requestId); return true },
     isOpen: async () => true,
   }
-  await expect(dispatchDoubleClaims(ports, [claim], claim.epoch)).rejects.toThrow("grant store unavailable")
+  await expect(dispatchDoubleClaims(ports, book([claim]), claim.epoch)).rejects.toThrow("grant store unavailable")
   expect(sent).toEqual([])
   ports.sessions.push({ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
   failMint = false
-  await dispatchDoubleClaims(ports, [claim], claim.epoch)
+  await dispatchDoubleClaims(ports, book([claim]), claim.epoch)
   expect(spawns).toBe(1)
   expect(sent).toHaveLength(2)
 })
@@ -62,7 +68,7 @@ test("Back after grant mint sends no claim to the double", async () => {
     mint: async () => { open = false; return { id: "grant-one" } },
     sendWhileOpen: async (_epoch, input) => { if (!open) return false; sent.push(input.body); return true },
     isOpen: async () => open,
-  }, [claim], claim.epoch)
+  }, book([claim]), claim.epoch)
   expect(sent).toEqual([])
 })
 
@@ -75,7 +81,27 @@ test("two claims for one Worker use one double in the same pass", async () => {
     mint: async () => ({ id: "grant-one" }),
     sendWhileOpen: async (_epoch, input) => { sent.push(input.requestId); return true },
     isOpen: async () => true,
-  }, [claim, { ...claim, lifecycle: "dialog-waiting", signalAt: "2026-09-21T12:02:00Z", mailBody: "Review the dialog wait." }], claim.epoch)
+  }, book([claim, { ...claim, id: doubleSignalId({ ...claim, lifecycle: "dialog-waiting", signalAt: "2026-09-21T12:02:00Z" }), lifecycle: "dialog-waiting", signalAt: "2026-09-21T12:02:00Z", mailBody: "Review the dialog wait." }]), claim.epoch)
   expect(spawns).toBe(1)
   expect(new Set(sent.filter((id) => id.startsWith("double-claim-"))).size).toBe(2)
+})
+
+test("a new AFK epoch waits for the old claim to settle before reusing its double", async () => {
+  const next = { ...claim, epoch: "afk-two", signalAt: "2026-09-21T13:01:00Z" }
+  const newer: DoubleSignal = { ...next, id: doubleSignalId(next) }
+  const sent: string[] = []
+  const ports = {
+    dayId: "day", workersId: "workers",
+    sessions: [{ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] }],
+    spawn: async () => { throw new Error("must reuse") },
+    mint: async () => ({ id: "grant-two" }),
+    sendWhileOpen: async (_epoch: string, input: { requestId: string }) => { sent.push(input.requestId); return true },
+    isOpen: async () => true,
+  }
+  const waiting = book([claim, newer])
+  await dispatchDoubleClaims(ports, waiting, "afk-two")
+  expect(sent).toEqual([])
+  const decided = settleClaim(waiting, { claimId: claim.id, workerId: claim.sessionId, outcome: "nothing needed", question: "", options: [], answer: "", reason: "Nothing asked.", undo: "", reach: "local" }, "double-one", "2026-09-21T12:05:00Z")
+  await dispatchDoubleClaims(ports, decided, "afk-two")
+  expect(sent).toContain(newer.id)
 })

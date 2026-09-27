@@ -22,6 +22,8 @@ import { agreeNorth } from "./north"
 import { createDayStore } from "./store"
 import { acted } from "./undo"
 import { dayReportRoot, readReportBook } from "./report-store"
+import { claimAndSave, dayDoubleRoot, readDoubleClaimBook } from "./doubles/store"
+import { DOUBLE_REF_KIND } from "./doubles/dispatch"
 import type { WorkerStart } from "./start"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { createWorkflowProfile } from "./lib/workflow-profile"
@@ -78,6 +80,23 @@ test("Day exposes a grant-scoped current Goal brief for one named Worker", async
     workerId: "root-session", block: { id: "block-one" }, goal: { line: "Keep review clear", revision: 1 },
   })
   await expect(action.run(tendOf([]), { workerId: "another" } as never, { ...props, caller: { kind: "user" } })).rejects.toThrow("not in Day's current projection")
+})
+
+test("a double records one claim decision under its own session identity after Back", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const claimed = await claimAndSave(root, { status: "fresh", at: utc("2026-09-21T12:02:00Z"), workers: [worker] }, { epoch: "afk-one", from: utc("2026-09-21T12:00:00Z") })
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => utc("2026-09-21T12:03:00Z"), names: await namesOf() })
+  const action = station.actions!.recordDoubleDecision!
+  expect(action).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
+  const input = { claimId: claimed.added[0]!.id, workerId: "worker-one", outcome: "held", question: "Which API name?", options: ["old", "new"], answer: "", reason: "Both names change the public API.", undo: "", reach: "product" }
+  const propsForDouble = { ...props, sessions: [{ id: "double-one", machine: "m", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "worker-one" }] }], caller: { kind: "agent" as const, sessionId: "double-one" } }
+  await action.run(tendOf([]), input as never, propsForDouble)
+  expect((await readDoubleClaimBook(root)).decisions).toMatchObject([{ ...input, doubleId: "double-one" }])
+  await expect(action.run(tendOf([]), input as never, { ...propsForDouble, caller: { kind: "user" } })).rejects.toThrow("only for its own Worker")
 })
 
 const utc = (iso: string): number => Date.parse(iso)

@@ -22,6 +22,8 @@ import { advanceWorkerStarts } from "./lifecycle"
 import { callerOf } from "./lib/caller"
 import { delegations } from "./lib/delegate-requests"
 import { doubleBriefOf } from "./doubles/brief"
+import { DOUBLE_REF_KIND } from "./doubles/dispatch"
+import { dayDoubleRoot, recordDoubleDecision } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
@@ -54,6 +56,18 @@ export type DayDraw = DayDrawLike
 
 const doubleBriefInput = {
   workerId: { type: "string", description: "The one Worker session this double was granted." },
+} as const
+
+const doubleDecisionInput = {
+  claimId: { type: "string", description: "The stable claim id from Day's message." },
+  workerId: { type: "string", description: "The one Worker session this double was granted." },
+  outcome: { type: "string", enum: ["answered", "held", "declined", "nothing needed"] },
+  question: { type: "string", description: "The question as understood; empty only when nothing was needed." },
+  options: { type: "array", items: "string", description: "The options the double weighed." },
+  answer: { type: "string", description: "The answer given; empty unless answered." },
+  reason: { type: "string", description: "Why this choice or refusal followed from the Goal and evidence." },
+  undo: { type: "string", description: "How Brian could undo the answer, if it was given." },
+  reach: { type: "string", enum: ["local", "shared", "product", "architecture"] },
 } as const
 
 const createGoalInput = {
@@ -256,6 +270,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const report = seams.report ?? NO_REPORT
   const sweep = seams.sweep
   const reportRoot = dayReportRoot(process.env, profile.state.namespace("day"))
+  const doubleRoot = dayDoubleRoot(process.env, profile.state.namespace("day"))
   const sleep = seams.sleep ?? sleepFor
   const evening = { time: settings.wrapUp, isReportWired: report.isWired || sweep !== undefined }
   const delegated = delegations(profile.state.contextId("workers"))
@@ -712,6 +727,20 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           const brief = doubleBriefOf(await store.load(), await currentWorkers(), input.workerId)
           if (brief === null) throw new Error(`Worker ${input.workerId} is not in Day's current projection.`)
           return brief
+        },
+      },
+      recordDoubleDecision: {
+        description: "Save the double's attributable decision for one claimed Worker signal. Day reconciles it with the daemon's grant-call journal before presenting an answer as fact.",
+        input: doubleDecisionInput, title: "Record a double's decision", access: "user", delegable: true, grantResource: "workerId",
+        run: async (_tend, input: InferActionInput<typeof doubleDecisionInput>, ctx) => {
+          if (ctx.caller.kind !== "agent") throw new Error("A double may record decisions only for its own Worker.")
+          const doubleId = ctx.caller.sessionId
+          if (!ctx.sessions.some((session) => session.id === doubleId &&
+              session.refs?.some((ref) => ref.kind === DOUBLE_REF_KIND && ref.id === input.workerId))) {
+            throw new Error("A double may record decisions only for its own Worker.")
+          }
+          await recordDoubleDecision(doubleRoot, input, doubleId, new Date(now()).toISOString())
+          return { claimId: input.claimId }
         },
       },
       refresh: {

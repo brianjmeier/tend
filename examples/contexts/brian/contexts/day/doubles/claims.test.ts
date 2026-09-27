@@ -4,8 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
-import { claimSignals, EMPTY_DOUBLE_CLAIMS } from "./claims"
-import { claimAndSave, dayDoubleRoot, readDoubleClaimBook } from "./store"
+import { claimSignals, EMPTY_DOUBLE_CLAIMS, settleClaim } from "./claims"
+import { claimAndSave, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision } from "./store"
 
 const openedAt = Date.parse("2026-09-21T12:00:00Z")
 const window = { epoch: "afk-first", from: openedAt }
@@ -67,4 +67,31 @@ test("two authority epochs at the same instant can each claim a new rest", () =>
 
 test("private store uses the doubles namespace", () => {
   expect(dayDoubleRoot({ XDG_STATE_HOME: "/tmp/state" })).toBe("/tmp/state/tend/day/doubles")
+})
+
+test("one claimed signal gets one attributable decision, including an idempotent retry", () => {
+  const claimed = claimSignals(EMPTY_DOUBLE_CLAIMS, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window)
+  const signal = claimed.added[0]!
+  const input = { claimId: signal.id, workerId: signal.sessionId, outcome: "held" as const,
+    question: "Which API name?", options: ["old", "new"], answer: "", reason: "Both names change the public API.", undo: "", reach: "product" as const }
+  const settled = settleClaim(claimed.book, input, "double-one", "2026-09-21T12:02:00Z")
+  expect(settled.decisions).toMatchObject([{ ...input, doubleId: "double-one" }])
+  expect(settleClaim(settled, input, "double-one", "2026-09-21T12:02:01Z")).toBe(settled)
+  expect(() => settleClaim(settled, { ...input, outcome: "answered", answer: "old" }, "double-one", "2026-09-21T12:02:01Z")).toThrow("already has a different decision")
+})
+
+test("a loop claim and a double decision share the durable book turn", async () => {
+  const root = await mkdtemp(join(tmpdir(), "day-double-decision-race-"))
+  try {
+    const first = await claimAndSave(root, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window)
+    const input = { claimId: first.added[0]!.id, workerId: "s-1", outcome: "nothing needed" as const,
+      question: "", options: [], answer: "", reason: "The Worker had no open question.", undo: "", reach: "local" as const }
+    await Promise.all([
+      claimAndSave(root, feed("fresh", [worker("resting", "2026-09-21T12:02:00Z")]), window),
+      recordDoubleDecision(root, input, "double-one", "2026-09-21T12:03:00Z"),
+    ])
+    const saved = await readDoubleClaimBook(root)
+    expect(saved.claims).toHaveLength(2)
+    expect(saved.decisions).toMatchObject([{ claimId: input.claimId, doubleId: "double-one" }])
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

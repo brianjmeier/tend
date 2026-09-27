@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto"
+
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
 
 export type DoubleSignal = {
+  readonly id: string
   /** Fresh authority generation, distinct even when AFK restarts in one ms. */
   readonly epoch: string
   readonly slot: string
@@ -12,18 +15,37 @@ export type DoubleSignal = {
   readonly mailBody: string
 }
 
+export type DoubleDecisionInput = {
+  readonly claimId: string
+  readonly workerId: string
+  readonly outcome: "answered" | "held" | "declined" | "nothing needed"
+  readonly question: string
+  readonly options: readonly string[]
+  readonly answer: string
+  readonly reason: string
+  readonly undo: string
+  readonly reach: "local" | "shared" | "product" | "architecture"
+}
+
+export type DoubleDecision = DoubleDecisionInput & { readonly doubleId: string; readonly recordedAt: string }
+
 export type DoubleClaimBook = {
   readonly claims: readonly DoubleSignal[]
   readonly retiredSlots: readonly string[]
+  readonly decisions: readonly DoubleDecision[]
 }
 
-export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [] }
+export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [] }
 
 const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
   facts.flatMap((fact) => [fact, ...flattened(fact.children)])
 
-const claimKey = (claim: DoubleSignal): string =>
-  JSON.stringify([claim.epoch, claim.sessionId, claim.lifecycle, claim.signalAt])
+export const doubleSignalId = (signal: Pick<DoubleSignal, "epoch" | "sessionId" | "lifecycle" | "signalAt">): string =>
+  `double-claim-${createHash("sha256")
+    .update(JSON.stringify([signal.epoch, signal.sessionId, signal.lifecycle, signal.signalAt]))
+    .digest("hex")}`
+
+const claimKey = (claim: DoubleSignal): string => claim.id
 
 const mailBodyFor = (signal: Pick<DoubleSignal, "sessionId" | "lifecycle" | "signalAt">): string =>
   `Worker ${signal.sessionId} became ${signal.lifecycle} at ${signal.signalAt}. Read what changed, decide under your mandate, and file one decision for this signal.`
@@ -49,7 +71,7 @@ export const claimSignals = (
   }
   if (added.length === 0 && retired.size === book.retiredSlots.length) return { book, added }
   return {
-    book: { claims: [...book.claims, ...added], retiredSlots: [...retired] },
+    book: { ...book, claims: [...book.claims, ...added], retiredSlots: [...retired] },
     added,
   }
 }
@@ -60,27 +82,91 @@ const signalOf = (worker: DayWorkerLifecycleFact, window: Pick<AfkWindow, "epoch
   const signalTime = Date.parse(worker.signalAt)
   if (!Number.isFinite(signalTime) || signalTime <= window.from) return undefined
   const signal = { epoch: window.epoch, slot: worker.slot, sessionId: worker.sessionId, lifecycle: worker.lifecycle, signalAt: worker.signalAt }
-  return { ...signal, mailBody: mailBodyFor(signal) }
+  return { ...signal, id: doubleSignalId(signal), mailBody: mailBodyFor(signal) }
+}
+
+const decisionIsBounded = (decision: DoubleDecisionInput): boolean =>
+  decision.question.length <= 2_000 && decision.answer.length <= 2_000 &&
+  decision.reason.length <= 4_000 && decision.undo.length <= 1_000 &&
+  decision.options.length <= 12 && decision.options.every((option) => option.length > 0 && option.length <= 300) &&
+  ["answered", "held", "declined", "nothing needed"].includes(decision.outcome) &&
+  ["local", "shared", "product", "architecture"].includes(decision.reach)
+
+const isSameDecision = (standing: DoubleDecision, input: DoubleDecisionInput, doubleId: string): boolean =>
+  standing.doubleId === doubleId && standing.claimId === input.claimId && standing.workerId === input.workerId &&
+  standing.outcome === input.outcome && standing.question === input.question && standing.answer === input.answer &&
+  standing.reason === input.reason && standing.undo === input.undo && standing.reach === input.reach &&
+  standing.options.length === input.options.length && standing.options.every((option, index) => option === input.options[index])
+
+/** The decision is double-supplied. The daemon grant journal remains the fact
+ * of which answer actions really ran; Catch up must reconcile the two. */
+export const settleClaim = (book: DoubleClaimBook, input: DoubleDecisionInput, doubleId: string, recordedAt: string): DoubleClaimBook => {
+  const claim = book.claims.find((entry) => entry.id === input.claimId && entry.sessionId === input.workerId)
+  if (claim === undefined) throw new Error("That double claim is not for this Worker.")
+  if (!decisionIsBounded(input) || doubleId.length === 0 || !Number.isFinite(Date.parse(recordedAt)) ||
+      input.outcome === "answered" && input.answer.trim() === "" ||
+      input.outcome !== "answered" && input.answer !== "") throw new Error("The double decision is malformed.")
+  const previous = book.decisions.find((entry) => entry.claimId === input.claimId)
+  if (previous !== undefined) {
+    if (!isSameDecision(previous, input, doubleId)) throw new Error("This claim already has a different decision.")
+    return book
+  }
+  return { ...book, decisions: [...book.decisions, { ...input, doubleId, recordedAt }] }
 }
 
 const claimEpochOf = (value: unknown): string => {
   if (typeof value === "string" && value.length > 0 && value.length <= 128) return value
   if (typeof value === "number" && Number.isFinite(value)) return `legacy-${value.toString(36)}`
-  throw new Error("Day's double claims are malformed.")
+  throw malformedBook()
+}
+
+const malformedBook = (): Error => new Error("Day's double claims are malformed.")
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+const isText = (value: unknown, max = 2_000): value is string =>
+  typeof value === "string" && value.length <= max
+const isSignalLife = (value: unknown): value is DoubleSignal["lifecycle"] =>
+  value === "resting" || value === "dialog-waiting"
+const isOutcome = (value: unknown): value is DoubleDecisionInput["outcome"] =>
+  value === "answered" || value === "held" || value === "declined" || value === "nothing needed"
+const isReach = (value: unknown): value is DoubleDecisionInput["reach"] =>
+  value === "local" || value === "shared" || value === "product" || value === "architecture"
+
+const decodeSignal = (value: unknown): DoubleSignal => {
+  if (!isRecord(value) || !isText(value.slot, 200) || !isText(value.sessionId, 200) ||
+      !isSignalLife(value.lifecycle) || !isText(value.signalAt, 50) ||
+      !(value.mailBody === undefined || isText(value.mailBody, 1024) && value.mailBody.length > 0)) throw malformedBook()
+  const signal = { epoch: claimEpochOf(value.epoch), slot: value.slot, sessionId: value.sessionId,
+    lifecycle: value.lifecycle, signalAt: value.signalAt }
+  const id = doubleSignalId(signal)
+  if (value.id !== undefined && value.id !== id) throw malformedBook()
+  return { ...signal, id, mailBody: value.mailBody ?? mailBodyFor(signal) }
+}
+
+const decodeDecision = (value: unknown, claims: readonly DoubleSignal[]): DoubleDecision => {
+  if (!isRecord(value) || !isText(value.claimId, 128) || !isText(value.workerId, 200) ||
+      !isText(value.doubleId, 200) || !isText(value.recordedAt, 50) ||
+      !isOutcome(value.outcome) || !isReach(value.reach) ||
+      !isText(value.question) || !Array.isArray(value.options) || !value.options.every((option: unknown) => isText(option, 300)) ||
+      !isText(value.answer) || !isText(value.reason, 4_000) || !isText(value.undo, 1_000)) throw malformedBook()
+  const decision: DoubleDecision = {
+    claimId: value.claimId, workerId: value.workerId, doubleId: value.doubleId, recordedAt: value.recordedAt,
+    outcome: value.outcome, reach: value.reach, question: value.question, options: value.options as string[],
+    answer: value.answer, reason: value.reason, undo: value.undo,
+  }
+  if (!decisionIsBounded(decision) || !Number.isFinite(Date.parse(decision.recordedAt)) ||
+      !claims.some((claim) => claim.id === decision.claimId && claim.sessionId === decision.workerId)) throw malformedBook()
+  return decision
 }
 
 export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
-  if (typeof value !== "object" || value === null || !("claims" in value) || !Array.isArray(value.claims) ||
-      !("retiredSlots" in value) || !Array.isArray(value.retiredSlots)) throw new Error("Day's double claims are malformed.")
-  const claims = value.claims.map((claim): DoubleSignal => {
-    if (typeof claim !== "object" || claim === null || !("epoch" in claim) ||
-        !("slot" in claim) || typeof claim.slot !== "string" || !("sessionId" in claim) || typeof claim.sessionId !== "string" ||
-        !("lifecycle" in claim) || claim.lifecycle !== "resting" && claim.lifecycle !== "dialog-waiting" ||
-        !("signalAt" in claim) || typeof claim.signalAt !== "string" ||
-        ("mailBody" in claim && (typeof claim.mailBody !== "string" || claim.mailBody.length === 0 || claim.mailBody.length > 1024))) throw new Error("Day's double claims are malformed.")
-    const signal = { epoch: claimEpochOf(claim.epoch), slot: claim.slot, sessionId: claim.sessionId, lifecycle: claim.lifecycle, signalAt: claim.signalAt }
-    return { ...signal, mailBody: "mailBody" in claim ? claim.mailBody as string : mailBodyFor(signal) }
-  })
-  if (!value.retiredSlots.every((slot) => typeof slot === "string")) throw new Error("Day's double claims are malformed.")
-  return { claims, retiredSlots: [...value.retiredSlots] }
+  if (!isRecord(value) || !Array.isArray(value.claims) || !Array.isArray(value.retiredSlots) ||
+      !value.retiredSlots.every((slot: unknown) => isText(slot, 200))) throw malformedBook()
+  const claims = value.claims.map(decodeSignal)
+  const rawDecisions = value.decisions ?? []
+  if (!Array.isArray(rawDecisions)) throw malformedBook()
+  const decisions = rawDecisions.map((entry) => decodeDecision(entry, claims))
+  if (new Set(claims.map((claim) => claim.id)).size !== claims.length ||
+      new Set(decisions.map((entry) => entry.claimId)).size !== decisions.length) throw malformedBook()
+  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions }
 }

@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "../lib/private-state"
-import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, type DoubleClaimBook } from "./claims"
+import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, settleClaim, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
 
@@ -24,8 +24,7 @@ export const saveDoubleClaimBook = async (root: string, book: DoubleClaimBook): 
   await writePrivateJson(directory, FILE, book)
 }
 
-/** Persist newly claimed signals before returning them to any work scheduler. */
-export const claimAndSave = async (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined) => {
+const updateBook = async <T>(root: string, change: (book: DoubleClaimBook) => { book: DoubleClaimBook; answer: T }): Promise<T> => {
   const previous = queues.get(root) ?? Promise.resolve()
   let release!: () => void
   const turn = new Promise<void>((resolve) => { release = resolve })
@@ -34,11 +33,26 @@ export const claimAndSave = async (root: string, feed: DayWorkerFeed, openWindow
   await previous
   try {
     const before = await readDoubleClaimBook(root)
-    const result = claimSignals(before, feed, openWindow)
-    if (result.book !== before) await saveDoubleClaimBook(root, result.book)
-    return result
+    const changed = change(before)
+    if (changed.book !== before) await saveDoubleClaimBook(root, changed.book)
+    return changed.answer
   } finally {
     release()
     if (queues.get(root) === queued) queues.delete(root)
   }
 }
+
+/** Persist newly claimed signals before returning them to any work scheduler. */
+export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined) =>
+  updateBook(root, (book) => {
+    const result = claimSignals(book, feed, openWindow)
+    return { book: result.book, answer: result }
+  })
+
+/** A double's account is durable before its action returns. The daemon's
+ * separate grant journal proves which answer calls actually took place. */
+export const recordDoubleDecision = (root: string, input: DoubleDecisionInput, doubleId: string, recordedAt: string) =>
+  updateBook(root, (book) => {
+    const settled = settleClaim(book, input, doubleId, recordedAt)
+    return { book: settled, answer: settled }
+  })
