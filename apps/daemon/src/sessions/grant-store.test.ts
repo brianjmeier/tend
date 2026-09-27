@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { lstat, readdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
@@ -88,4 +88,79 @@ test("failed durable replacement fences later authority reads and writes", async
   await expect(store.mint(input)).rejects.toThrow()
   const restarted = await openSessionGrantStore({ path })
   expect(await restarted.authorize({ sessionId: "session", issuer: "issuer", operation: "op", resource: "r" })).toBe(true)
+})
+
+test("keeps more than 2,000 revoked grants and tombstones after restart", async () => {
+  const path = await setup()
+  let next = 0
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  for (let index = 0; index < 2_001; index++) {
+    const grant = await store.mint({ issuer: "issuer", sessionId: "session", for: "user",
+      resources: ["resource"], operations: ["operation"], epoch: `grant-epoch-${index}` })
+    await store.revoke({ issuer: "issuer", id: grant.id })
+    await store.revokeEpoch({ issuer: "issuer", sessionId: "session", epoch: `closed-before-mint-${index}` })
+  }
+  const restarted = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  expect(await restarted.list()).toHaveLength(2_001)
+  expect((await restarted.list())[0]).toMatchObject({ id: "grant-1", state: "revoked" })
+  expect((await restarted.list())[2_000]).toMatchObject({ id: "grant-2001", state: "revoked" })
+  expect(await restarted.authorize({ issuer: "issuer", sessionId: "session", operation: "operation", resource: "resource" })).toBe(false)
+  await expect(restarted.mint({ issuer: "issuer", sessionId: "session", for: "user",
+    resources: ["resource"], operations: ["operation"], epoch: "closed-before-mint-2000" })).rejects.toThrow("revoked")
+  const live = await restarted.mint({ issuer: "issuer", sessionId: "session", for: "user",
+    resources: ["resource"], operations: ["operation"], epoch: "next-day" })
+  expect(live.id).toBe("grant-2002")
+  expect(await restarted.authorize({ issuer: "issuer", sessionId: "session", operation: "operation", resource: "resource" })).toBe(true)
+  const directory = `${path}.records`
+  expect((await lstat(directory)).mode & 0o777).toBe(0o700)
+  const firstFile = join(directory, (await readdir(directory))[0]!)
+  expect((await lstat(firstFile)).mode & 0o777).toBe(0o600)
+})
+
+test("reads legacy grants and tombstones, then appends without changing their document", async () => {
+  const path = await setup()
+  const legacy = JSON.stringify({ version: 1, grants: [{
+    id: "old", issuer: "issuer", sessionId: "session", for: "user",
+    resources: ["resource"], operations: ["operation"], epoch: "old-epoch", state: "active",
+  }], revokedEpochs: [{ issuer: "issuer", sessionId: "session", epoch: "closed" }] })
+  await writeFile(path, legacy, { mode: 0o600 })
+  const store = await openSessionGrantStore({ path, id: () => "new" })
+  await expect(store.mint({ issuer: "issuer", sessionId: "session", for: "user",
+    resources: ["resource"], operations: ["operation"], epoch: "closed" })).rejects.toThrow("revoked")
+  await store.mint({ issuer: "issuer", sessionId: "session", for: "user",
+    resources: ["resource"], operations: ["operation"], epoch: "new-epoch" })
+  expect(await Bun.file(path).text()).toBe(legacy)
+  await store.revoke({ issuer: "issuer", id: "old" })
+  expect(await Bun.file(path).text()).toBe(legacy)
+  const restarted = await openSessionGrantStore({ path })
+  expect((await restarted.list()).map((grant) => [grant.id, grant.state])).toEqual([["old", "revoked"], ["new", "active"]])
+  await expect(restarted.mint({ issuer: "issuer", sessionId: "session", for: "user",
+    resources: ["resource"], operations: ["operation"], epoch: "closed" })).rejects.toThrow("revoked")
+})
+
+test("revokes a grant in an exact 256 KiB legacy document without enlarging it", async () => {
+  const path = await setup()
+  const grants: Array<{ id: string; issuer: string; sessionId: string; for: "user"; resources: string[]; operations: string[]; epoch: string; state: "active" }> = []
+  const encode = () => JSON.stringify({ version: 1, grants, revokedEpochs: [] })
+  while (grants.length < 2_000) {
+    const index = grants.length
+    const grant = { id: `g-${index}`, issuer: "issuer", sessionId: "session", for: "user" as const,
+      resources: ["r"], operations: ["o"], epoch: `epoch-${index}`, state: "active" as const }
+    grants.push(grant)
+    if (Buffer.byteLength(encode()) > 256 * 1024) { grants.pop(); break }
+  }
+  const last = grants.at(-1)!
+  let gap = 256 * 1024 - Buffer.byteLength(encode())
+  const resourceGrowth = Math.min(gap, 127)
+  last.resources[0] += "r".repeat(resourceGrowth)
+  gap -= resourceGrowth
+  last.operations[0] += "o".repeat(gap)
+  const original = encode()
+  expect(Buffer.byteLength(original)).toBe(256 * 1024)
+  await writeFile(path, original, { mode: 0o600 })
+  const store = await openSessionGrantStore({ path })
+  await store.revoke({ issuer: "issuer", id: last.id })
+  expect(await Bun.file(path).text()).toBe(original)
+  const restarted = await openSessionGrantStore({ path })
+  expect((await restarted.list()).at(-1)).toMatchObject({ id: last.id, state: "revoked" })
 })

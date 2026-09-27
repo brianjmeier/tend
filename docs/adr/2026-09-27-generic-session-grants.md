@@ -16,8 +16,9 @@ revoked grants. The daemon derives the issuer and joins each call to its
 durable grant record. Raw action inputs remain in the private journal; the
 read returns a digest and outcome, enough to distinguish a daemon-observed
 call from a model-supplied decision. This read is absent from user and agent
-RPC tools. The current bounded journal is not yet an archive for past days;
-retention must be settled before a long-history UI claims completeness.
+RPC tools. Calls and grant authority records remain private, durable history
+across restarts and revoked epochs. Each read page and input is bounded; there
+is no fixed lifetime count or document-size ceiling on past calls or grants.
 
 Mint takes `{ sessionId, for: "user", resources, operations, epoch }` and
 returns `{ id }`. The daemon derives `issuer` from the authenticated context
