@@ -86,6 +86,7 @@ cli-first-citizen/issues/01-first-non-pi-agent.md,AG-01,AG-01 — Support a firs
 cli-first-citizen/issues/02-workers-on-any-program.md,AG-02,AG-02 — Run the Workers station on any program the menu offers,main,done (PR #282),,done (PR #282),closed,
 cli-first-citizen/issues/03-pick-agent-at-start.md,AG-03,AG-03 — Pick the agent program when a session starts,both,done,ready-for-agent,done,closed,
 cli-first-citizen/issues/04-revive-refusal-names-the-real-cause.md,AG-04,"AG-04 — A revive refusal names the real cause, not ""does not speak the transport""",both,done,ready-for-agent,done,closed,
+cli-first-citizen/issues/05-worker-model-admission-selected-program.md,AG-05,AG-05 — A Worker model is checked against its selected program,new-qa,,,ready-for-agent,alpha,model-admission
 configuration/issues/01-no-fork-configuration.md,CFG-01,CFG-01 — Customize conversation presentation without a fork,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
 configuration/issues/02-pi-extension-integrations.md,CFG-02,CFG-02 — Make Pi extension interpretation configurable,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
 configuration/issues/03-user-owned-guidance.md,CFG-03,CFG-03 — Make agent guidance selectable and user-owned,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,

@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**240 open tickets of 289 ticket files** (288 reconciled 2026-09-27, plus CH-11 filed from alpha.52 QA; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**241 open tickets of 290 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -387,6 +387,7 @@ tools and author guidance for humans and the Context Builder agent.
 | [AG-02 — Run the Workers station on any program the menu offers](cli-first-citizen/issues/02-workers-on-any-program.md) | task | done (PR #282) |
 | [AG-03 — Pick the agent program when a session starts](cli-first-citizen/issues/03-pick-agent-at-start.md) | feature | done |
 | [AG-04 — A revive refusal names the real cause, not "does not speak the transport"](cli-first-citizen/issues/04-revive-refusal-names-the-real-cause.md) | bug | done |
+| [AG-05 — A Worker model is checked against its selected program](cli-first-citizen/issues/05-worker-model-admission-selected-program.md) | bug | ready-for-agent |
 
 ## Session sheets
 

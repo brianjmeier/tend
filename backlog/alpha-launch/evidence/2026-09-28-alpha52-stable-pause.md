@@ -93,6 +93,17 @@ and no current-model/Model-menu button. Since only five of the 12 Pi sessions
 lack a recorded model, this is a reproducible UI exposure gap. [CH-11](../../chat-surface/issues/11-resting-model-catalog-visible.md)
 owns the installed menu proof and fix. No model was changed.
 
+Brian approved one disposable OpenCode Go Worker start for a fresh `tend`
+clone on dev-brian. Computer use preflight confirmed OpenCode,
+`main · fresh clone`, and `opencode-go/gpt-5.6-luna` in the intake. The
+single Start worker submission refused before creating a session:
+`Unknown or disallowed configured model. Call actions.workers.models and use
+its exact id.` A read-only call to that action returned 33 Pi LiteLLM models
+and no `opencode-go/` route. The Workers roster remained 12, so there was
+nothing to archive. Intake was canceled; no retry or alternate model was
+sent. [AG-05](../../cli-first-citizen/issues/05-worker-model-admission-selected-program.md)
+owns the selected-program admission fix and repeat E2E proof.
+
 The app was left on Home with existing tabs intact. No settings, files,
 sessions, models or remote processes were changed during computer-use QA.
 
@@ -130,7 +141,7 @@ sessions, models or remote processes were changed during computer-use QA.
   A-06, A-10, A-11, A-12 and A-13 remain proposals in
   [choices-for-brian](../choices-for-brian.md).
 
-For the current 289-ID split (288 reconciled plus CH-11), see
+For the current 290-ID split (288 reconciled plus CH-11 and AG-05), see
 [inventory](../inventory-2026-09-26.csv) and
 [progress](../progress-2026-09-27.md). The next implementation session should
 first address the remote transaction-lock blocker and the Board A11 decision,
