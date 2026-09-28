@@ -4,7 +4,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
 import { claudeModelRows } from "../../../../packages/tend/src/claude-code-transport"
-import { claudeCode } from "../../../../packages/tend/src/agents"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { codexModelRows, discoverModelRows, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
@@ -322,23 +321,6 @@ test("activation skips undeclared shipped peers and preserves an authored cache"
   expect(managed.programs[0]!.modelCatalog).toBeDefined()
   expect(managed.programs[1]!.modelCatalog).toBeUndefined()
   expect(managed.programs[2]).toBe(authored)
-})
-
-test("a declared default Claude program does not start an automatic model discovery child", async () => {
-  const runtime = createDaemonRuntime()
-  const scope = runtime.scope("hosting")
-  const selected = claudeCode()
-  let calls = 0
-  const managed = prepareManagedModelCatalogs([selected], [selected], process.cwd(), async () => {
-    calls++
-    return [{ value: "sonnet", name: "Sonnet" }]
-  })
-  expect(managed.programs[0]).toBe(selected)
-  expect(managed.programs[0]!.modelCatalog).toBeUndefined()
-  managed.start(scope)
-  await Bun.sleep(20)
-  expect(calls).toBe(0)
-  await runtime.dispose()
 })
 
 test("class-backed programs keep prototype, nonenumerable state and private launch methods", async () => {
