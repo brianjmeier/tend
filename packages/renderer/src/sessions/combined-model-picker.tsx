@@ -26,6 +26,8 @@ export type CombinedModelPickerProps = {
   readonly loadCatalog: (program: string) => Promise<unknown>
   /** One catalogued configure with `setting: "program"` and `targetModel`. */
   readonly onProgramModel: (program: string, choice: ModelChoice) => Promise<boolean>
+  /** The controller records a refusal notice before a configure returns false. */
+  readonly failureReason?: () => string | null
   readonly note?: string
   readonly emptyMessage?: string
   readonly modelLabel?: string
@@ -117,7 +119,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
     inFlight.current = false
     if (!live.current) return
     setSubmitting(false)
-    if (!switched) { setFailure("Could not switch program and model."); return }
+    if (!switched) { setFailure(props.failureReason?.() ?? "Could not switch program and model."); return }
     setAccepted({ face: faceOfRow(programs, tab), modelName: shortModel(choice.name) })
     availability.accept(tab)
     onOpenChange(false)

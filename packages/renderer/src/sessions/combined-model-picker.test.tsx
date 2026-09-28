@@ -111,11 +111,11 @@ test("a target model choice makes one atomic program/model call after browse", a
 
 test("a refused atomic choice keeps the current program and model", async () => {
   const attempts: unknown[] = []
-  const view = mount({ modelName: "Kimi K3", loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }), onProgramModel: async (program, choice) => { attempts.push([program, choice.value]); return false } })
+  const view = mount({ modelName: "Kimi K3", loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }), onProgramModel: async (program, choice) => { attempts.push([program, choice.value]); return false }, failureReason: () => "Revive this conversation before choosing a model on another program." })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
-  await waitFor(() => expect(within(dialog).getByRole("status").textContent).toContain("Could not switch"))
+  await waitFor(() => expect(within(dialog).getByRole("status").textContent).toContain("Revive this conversation"))
   expect(attempts).toEqual([["claude-code", "anthropic/claude-sonnet-5"]])
   expect(view.getByRole("button", { name: /Provider and model: Pi, Kimi K3/i })).toBeDefined()
   expect(view.calls).toEqual([])

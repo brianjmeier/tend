@@ -1170,6 +1170,7 @@ function Connected({
       loadPrograms={loadPrograms}
       loadCatalog={loadProgramCatalog}
       onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}
+      failureReason={() => controller.getModel().notices.filter(notice => notice.tone === "error").at(-1)?.message ?? null}
       {...(catalogNote === undefined ? {} : { note: catalogNote })}
       disabled={catalogExpired}
       {...(!alive ? { emptyMessage: client.chat.agentInfo === undefined ? "Model catalog unavailable" : failedModelRead === sessionId ? "Model catalog unavailable; retry shortly" : "Loading models…" } : {})}
