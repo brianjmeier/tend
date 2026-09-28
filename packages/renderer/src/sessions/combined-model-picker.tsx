@@ -26,6 +26,8 @@ export type CombinedModelPickerProps = {
   readonly loadCatalog: (program: string) => Promise<unknown>
   /** One catalogued configure with `setting: "program"` and `targetModel`. */
   readonly onProgramModel: (program: string, choice: ModelChoice) => Promise<boolean>
+  /** One catalogued program configure, using that program's default model. */
+  readonly onProgramDefault: (program: string) => Promise<boolean>
   /** The controller records a refusal notice before a configure returns false. */
   readonly failureReason?: () => string | null
   readonly note?: string
@@ -58,7 +60,7 @@ const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
 }
 
 export function CombinedModelPicker(props: CombinedModelPickerProps) {
-  const { sessionId, face, active, busy, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, disabled = false } = props
+  const { sessionId, face, active, busy, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, onProgramDefault, note, emptyMessage, modelLabel, disabled = false } = props
   const [tab, setTab] = useState(face.program)
   const [query, setQuery] = useState("")
   const [target, setTarget] = useState<TargetCatalog | null>(null)
@@ -101,28 +103,40 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const programs = availability.rows.length > 0 ? availability.rows : [{ id: face.program, label: programName, state: "ready" as const, available: true }]
   const selected = programs.find(row => row.id === tab)
   const targetReady = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "ok"
+  const defaultAvailable = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "unavailable"
+  const awaitingGlance = accepted !== null && face.program !== accepted.face.program
   const listed = (tab === currentProgram ? rows : targetReady ? target.rows : []).filter(choice => matches(choice, query))
   const catalogNote = tab === currentProgram ? note : target?.note
   const modelDisabled = tab === currentProgram ? disabled : !target?.selectable || submitting
   const shownModelName = accepted?.modelName ?? modelName
-  const choose = async (choice: ModelChoice) => {
+  const loadingModels = (awaitingGlance && tab === currentProgram) || (target?.program === tab && target.status === "loading")
+  const switchProgram = async (program: string, nextModelName: string, configure: () => Promise<boolean>, fallbackFailure: string) => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setSubmitting(true)
+    setFailure(null)
+    const switched = await configure().catch(() => false)
+    inFlight.current = false
+    if (!live.current) return
+    setSubmitting(false)
+    if (!switched) { setFailure(props.failureReason?.() ?? fallbackFailure); return }
+    setAccepted({ face: faceOfRow(programs, program), modelName: nextModelName })
+    availability.accept(program)
+    onOpenChange(false)
+  }
+  const choose = (choice: ModelChoice) => {
     if (tab === currentProgram) {
       if (disabled) return
       onModel(choice)
       onOpenChange(false)
       return
     }
-    if (!targetReady || !target.selectable || inFlight.current) return
-    inFlight.current = true
-    setSubmitting(true)
-    const switched = await onProgramModel(tab, choice).catch(() => false)
-    inFlight.current = false
-    if (!live.current) return
-    setSubmitting(false)
-    if (!switched) { setFailure(props.failureReason?.() ?? "Could not switch program and model."); return }
-    setAccepted({ face: faceOfRow(programs, tab), modelName: shortModel(choice.name) })
-    availability.accept(tab)
-    onOpenChange(false)
+    if (!targetReady || !target.selectable) return
+    void switchProgram(tab, shortModel(choice.name), () => onProgramModel(tab, choice), "Could not switch program and model.")
+  }
+  const chooseDefault = () => {
+    if (!defaultAvailable) return
+    void switchProgram(tab, "Default model", () => onProgramDefault(tab), "Could not switch program.")
   }
 
   return <div ref={container} className="relative flex min-w-0 shrink-0 items-center" data-provider-control="">
@@ -146,18 +160,21 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       programs={programs}
       selectedId={tab}
       currentId={currentProgram}
-      showModels={tab === currentProgram || targetReady}
+      showModels={(tab === currentProgram && !awaitingGlance) || targetReady}
       onTab={id => { browsed.current = true; setTab(id); setQuery(""); setFailure(null) }}
       search={query}
       onSearch={setQuery}
-      models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choice => { void choose(choice) }}
+      models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choose}
         {...(tab === currentProgram ? { onDefault } : {})}
         disabled={modelDisabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
         {...(catalogNote === undefined ? {} : { note: catalogNote })}
         emptyMessage={query ? "No matching models" : tab === currentProgram ? emptyMessage ?? "No models yet" : "No models offered by this program"} />}
       other={<div className="px-2 py-2 text-ui text-muted">
-        <p className="m-0">{target?.program === tab && target.status === "loading" ? "Loading models…" : `Model catalog unavailable for ${selected?.label ?? tab}.`}</p>
+        <p className="m-0">{loadingModels ? "Loading models…" : `Model catalog unavailable for ${selected?.label ?? tab}.`}</p>
         {selected?.reason ? <p className="mt-2">{selected.reason}</p> : null}
+        {defaultAvailable ? <button type="button" disabled={submitting} className={cx("mt-3 min-h-9 rounded-press border border-line-strong bg-card px-3 text-ui text-ink hover:bg-hover disabled:opacity-50 phone:min-h-11", FOCUS_RING)} onClick={chooseDefault}>
+          Use {selected?.label ?? tab} default model
+        </button> : null}
       </div>}
       status={<>
         {availability.loading ? <p role="status" className="m-0 px-2 text-meta text-muted">Loading providers…</p> : null}

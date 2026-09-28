@@ -2224,6 +2224,45 @@ test("a resting conversation can browse an unavailable target without an unsafe 
   expect(field(view).value).toBe("")
 })
 
+test("an unavailable target offers one explicit program switch using its default model", async () => {
+  const configures: unknown[] = []
+  const { view } = mount({ status: "idle", items: [] }, {
+    chat: {
+      programs: async () => ({ currentProgram: "pi", programs: [
+        { id: "pi", label: "Pi", state: "ready", available: true },
+        { id: "claude-code", label: "Claude Code", state: "ready", available: true },
+      ] }),
+      agentInfo: async (_id, program) => ({ status: "unavailable", sourceProgram: program, models: { models: [] } }),
+      configure: async (_id, change) => { configures.push(change) },
+    },
+  })
+  fireEvent.click(await view.findByRole("button", { name: /Provider and model: pi/ }))
+  const menu = await view.findByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
+  expect(configures).toEqual([])
+  fireEvent.click(await within(menu).findByRole("button", { name: "Use Claude Code default model" }))
+  await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code" }]))
+})
+
+test("a refused default-model program switch shows the controller's exact reason", async () => {
+  const { view } = mount({ status: "idle", items: [] }, {
+    chat: {
+      programs: async () => ({ currentProgram: "pi", programs: [
+        { id: "pi", label: "Pi", state: "ready", available: true },
+        { id: "claude-code", label: "Claude Code", state: "ready", available: true },
+      ] }),
+      agentInfo: async (_id, program) => ({ status: "unavailable", sourceProgram: program, models: { models: [] } }),
+      configure: async () => { throw new Error("Claude Code is not signed in.") },
+    },
+  })
+  fireEvent.click(await view.findByRole("button", { name: /Provider and model: pi/ }))
+  const menu = await view.findByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
+  fireEvent.click(await within(menu).findByRole("button", { name: "Use Claude Code default model" }))
+  await waitFor(() => expect(within(menu).getAllByRole("status").map(row => row.textContent)).toContain("Claude Code is not signed in."))
+  expect(view.getByRole("button", { name: /Provider and model: pi/i })).toBeDefined()
+})
+
 test("choosing a model on another program tab sends one atomic catalogued configure", async () => {
   const configures: unknown[] = []
   const { view } = mount({ status: "idle", items: [] }, {
