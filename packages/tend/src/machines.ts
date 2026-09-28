@@ -106,6 +106,8 @@ type AgentModelCatalogRowFacts = {
   readonly contextWindow?: number
   readonly maxTokens?: number
   readonly reasoning?: boolean
+  /** Provider-declared upgrade/deprecation, never inferred from its name. */
+  readonly legacy?: boolean
   readonly input?: readonly ("text" | "image")[]
 }
 
@@ -188,6 +190,16 @@ export interface AgentProgram {
    *  conversations. A live child remains authoritative. This callback must
    *  read an activation-owned cache; it must not launch a child per read. */
   readonly modelCatalog?: (input: { readonly signal: AbortSignal }) => Promise<AgentModelCatalog>
+  /** A program's no-session inventory connection. Hosting runs this
+   *  only for an explicitly selected program, under its activation scope. */
+  readonly modelDiscovery?: {
+    readonly protocol: "codex-app-server" | "opencode-models"
+    command(input: { readonly environment: Readonly<Record<string, string>> }): {
+      executable: string
+      args: readonly string[]
+      env?: Readonly<Record<string, string>>
+    }
+  }
   command(input: AgentLaunchInput): {
     executable: string
     args: string[]
@@ -697,6 +709,14 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   }
   if (agent.modelCatalog !== undefined && typeof agent.modelCatalog !== "function") {
     speakably(`${where} needs a model catalog read function.`)
+  }
+  const discovery = agent.modelDiscovery
+  if (discovery !== undefined && (
+    typeof discovery !== "object" || discovery === null ||
+    (discovery.protocol !== "codex-app-server" && discovery.protocol !== "opencode-models") ||
+    typeof discovery.command !== "function"
+  )) {
+    speakably(`${where} needs a supported no-session model discovery command.`)
   }
   const status = agent.status as unknown
   if (status !== undefined) {

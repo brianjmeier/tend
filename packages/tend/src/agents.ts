@@ -377,6 +377,10 @@ export const codex = (options?: {
       ...(effort === undefined ? {} : { effort }),
     }),
     transcriptRoots: ({ environment, cwd }: TranscriptRootsInput) => codexTranscriptRootsOf(environment, cwd),
+    modelDiscovery: {
+      protocol: "codex-app-server" as const,
+      command: () => ({ executable, args: ["app-server", ...extra] }),
+    },
     command: () => ({
       executable,
       args: ["app-server", ...extra],
@@ -488,6 +492,13 @@ export const opencode = (options?: {
     install: OPENCODE_INSTALL,
     files,
     transport: opencodeTransport(),
+    /* Extra ACP flags are opaque: do not claim this catalog describes a
+       differently configured ACP launch. --pure disables external plugins;
+       plugin-provided models may therefore be absent from this inventory. */
+    modelDiscovery: extra.length === 0 ? {
+      protocol: "opencode-models" as const,
+      command: () => ({ executable, args: ["--pure", "models"] }),
+    } : undefined,
     command: ({ files: prepared, environment }: Parameters<AgentProgram["command"]>[0]) => {
       const guidance = prepared?.["tend-opencode.md"]
       if (guidance === undefined) speakably("opencode() needs its prepared guidance file; launch it through the context's agent program.")

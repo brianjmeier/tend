@@ -47,6 +47,7 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
       ...(row.id === undefined ? {} : { id: row.id }), name: row.name,
       ...(cost === undefined ? {} : { cost: { input: cost.input, output: cost.output } }),
       ...(includeMetadata && typeof row.reasoning === "boolean" ? { reasoning: row.reasoning } : {}),
+      ...(includeMetadata && row.legacy === true ? { legacy: true } : {}),
       ...(includeMetadata && Number.isSafeInteger(row.contextWindow) && row.contextWindow! > 0 && row.contextWindow! <= 1_000_000_000 ? { contextWindow: row.contextWindow } : {}),
       ...(includeMetadata && Number.isSafeInteger(row.maxTokens) && row.maxTokens! > 0 && row.maxTokens! <= 1_000_000_000 ? { maxTokens: row.maxTokens } : {}),
       ...(includeMetadata && Array.isArray(row.input) && row.input.length > 0 && row.input.length <= 2 && row.input.includes("text") && row.input.every((kind: unknown) => kind === "text" || kind === "image")

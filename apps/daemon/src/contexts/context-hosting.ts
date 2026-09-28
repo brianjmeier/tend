@@ -153,6 +153,7 @@ import {
   type SessionRemovalReason,
 } from "../../../../packages/tend/src/index"
 import { agentProgramsFor } from "../../../../packages/tend/src/agents"
+import { prepareManagedModelCatalogs } from "../conversations/managed-model-discovery"
 import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
@@ -250,6 +251,8 @@ type Activation =ContextActivationLifetime & {
    *  controller is written back unchanged. */
   contextSource: Uint8Array
   config: StationConfig
+  modelCatalogDirectory: string
+  programs: readonly AgentProgram[]
   /** The admitted settings the handle carries, defaults filled. */
   settings: Readonly<Record<string, unknown>>
   actionTools: readonly ActionTool[]
@@ -846,6 +849,7 @@ export const startContextHosting = (options: {
       current !== undefined &&
       current.activationFingerprint === ready.activationFingerprint &&
       current.config.id === ready.config.id &&
+      current.modelCatalogDirectory === state.directory &&
       sameSettings(current.settings, ready.settings)
     ) {
       return {
@@ -859,6 +863,10 @@ export const startContextHosting = (options: {
     }
 
     const config = ready.config
+    const declaredPrograms = [config.machine.agent, ...(config.machine.agents ?? [])].filter((program): program is AgentProgram => program !== undefined)
+    /* A station read has no future conversation cwd. The context source
+       directory is the stable project scope of this activation's inventory. */
+    const modelCatalogs = prepareManagedModelCatalogs(agentProgramsFor(config.machine), declaredPrograms, state.directory)
     /* A session-owned activation is narrowed here, not by its author: no
        contexts.*, no cross-context exports, no spawn. */
     const isOwned = state.owner !== undefined
@@ -922,28 +930,26 @@ export const startContextHosting = (options: {
               timers,
               deferFirstRun: true,
             }),
-      startWork:
-        programs === undefined
-          ? undefined
-          : (scope) => {
-              scope.runFork(
-                foreignPromise(
-                  (signal) =>
-                    programs.check(config.machine, signal).then(
-                      (failure) => narratePrograms(next, failure),
-                      (error: unknown) =>
-                        narratePrograms(next, `Tend could not check the context's programs: ${messageOf(error)}`),
-                    ),
-                  { boundMs: PROGRAM_CHECK_JOIN_MS, timers },
-                ),
-              )
-            },
+      startWork: (scope) => {
+        modelCatalogs.start(scope)
+        if (programs !== undefined) scope.runFork(
+          foreignPromise(
+            (signal) => programs.check(config.machine, signal).then(
+              (failure) => narratePrograms(next, failure),
+              (error: unknown) => narratePrograms(next, `Tend could not check the context's programs: ${messageOf(error)}`),
+            ),
+            { boundMs: PROGRAM_CHECK_JOIN_MS, timers },
+          ),
+        )
+      },
     })
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
       versionFingerprint: ready.versionFingerprint,
       contextSource: ready.contextSource,
       config,
+      modelCatalogDirectory: state.directory,
+      programs: modelCatalogs.programs,
       settings: ready.settings,
       actionTools,
       agentActionTools,
@@ -1067,7 +1073,7 @@ export const startContextHosting = (options: {
    *  station that cannot run still gets one. */
   const agentProgram = (contextId: string): AgentProgram | undefined => {
     const activation = activationOf(contextId)
-    if (activation !== undefined) return activation.config.machine.agent
+    if (activation !== undefined) return activation.programs.find(program => program.id === activation.config.machine.agent?.id)
     const name = directoryNameOfGravestone(contextId)
     return name !== undefined && directories.get(name) !== undefined
       ? REPAIR_PROGRAM
@@ -1077,8 +1083,7 @@ export const startContextHosting = (options: {
   /** Every peer a running context's machine offers, in catalog order. An
    *  unavailable context declares nothing, so it offers nothing. */
   const agentPrograms = (contextId: string): readonly AgentProgram[] => {
-    const machine = activationOf(contextId)?.config.machine
-    return machine === undefined ? [] : agentProgramsFor(machine)
+    return activationOf(contextId)?.programs ?? []
   }
 
   const catalogGeneration = (contextId: string): object | undefined => activationOf(contextId)

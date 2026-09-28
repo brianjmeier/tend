@@ -45,6 +45,15 @@ test("the shipped catalog is one frozen list holding Pi, Claude Code, Codex and 
   expect(() => (SHIPPED_AGENT_CATALOG as AgentProgram[]).push(pi())).toThrow()
 })
 
+test("shipped no-session discovery preserves launch identity and refuses opaque OpenCode flags", () => {
+  expect(codex({ executable: "/fake/codex", args: ["--flag"] }).modelDiscovery?.command({ environment: {} }))
+    .toEqual({ executable: "/fake/codex", args: ["app-server", "--flag"] })
+  expect(opencode({ executable: "/fake/opencode" }).modelDiscovery?.command({ environment: {} }))
+    .toEqual({ executable: "/fake/opencode", args: ["--pure", "models"] })
+  expect(opencode({ args: ["--pure"] }).modelDiscovery).toBeUndefined()
+  expect(claudeCode().modelDiscovery).toBeUndefined()
+})
+
 test("a machine with no configuration resolves to the shipped programs, Pi first", () => {
   const programs = agentProgramsFor({})
   expect(programs.map((program) => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])

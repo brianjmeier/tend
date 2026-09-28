@@ -261,6 +261,14 @@ above). ACP has no delete,
 - **Plugins run.** The program bootstraps external plugins from its config
   at every launch (an `npm install` in its config directory the first
   time); `args: ["--pure"]` turns that off.
+- **Resting model inventory.** Tend runs `opencode --pure models` only when
+  OpenCode is selected in a context. This disables external plugins during
+  discovery; models or provider authentication supplied solely by plugins can
+  be missing. The inventory
+  keeps the CLI's exact `provider/model` values and does not claim prices or
+  other metadata. The live ACP session remains authoritative once launched.
+  `bun tooling/smoke-managed-model-discovery.ts` checks the installed CLIs
+  with an isolated empty profile, without reading personal credentials.
 
 ## Testing
 
