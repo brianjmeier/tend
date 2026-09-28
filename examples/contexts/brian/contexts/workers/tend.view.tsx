@@ -23,6 +23,8 @@ import {
 	type CarryZone,
 	useScreen,
 	useSessionAffordances,
+	useRuntime,
+	type IntakePrefill,
 } from "tend/kit";
 
 import { CleanupOffers } from "./cleanup-offers";
@@ -64,9 +66,9 @@ export { Desk, conversation } from "./desk";
  * Right-click is the ⋯ menu; shift-click / ⇧↓ / ⇧↑ build a selection from the
  * focused row and a strip over the plates archives or kills it (WK-03).
  * A parent folds its background Workers as indented child rows ('N inside').
- * 'New worker' opens the intake (page 1 NewWorker) and nothing spawns before
- * it is sent. Everything decided lives in `view-model-rows.ts`; this file is
- * kit pieces over it. The intake (`intake.tsx`), the offer a done word
+ * 'New worker' opens a draft chat and nothing spawns before its first send.
+ * Everything decided lives in `view-model-rows.ts`; this file is kit pieces
+ * over it. The draft (`intake.tsx`), the offer a done word
  * raises (`cleanup-offers.tsx`), the Retained clones fold
  * (`retained-clones.tsx`) and the desk (`desk.tsx`) stand beside it.
  */
@@ -126,6 +128,7 @@ const ROW_THAT_LEFT: Pick<WorkerRow, "life" | "name"> = { life: "working", name:
 
 export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
 	useAskSettlementDraw(draw, sessions);
+	const { intakeRequest, consumeIntake } = useRuntime();
 	const affordances = useSessionAffordances();
 	/* The station's own settings, when Tend knows them: Workers cannot
 	   delegate without a repository and a GitHub login, so the page draws
@@ -332,8 +335,30 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	};
 	/* Goals sent and not yet standing as rows (h8, ledger 138). */
 	const [starting, setStarting] = useState<readonly string[]>([]);
-	/* The empty state's + opens the same intake (h8, ledger 140). */
-	const [openRequest, setOpenRequest] = useState(0);
+	const [draftOpen, setDraftOpen] = useState(false);
+	const [draftPrefill, setDraftPrefill] = useState<IntakePrefill>();
+	const [acceptedDraft, setAcceptedDraft] = useState<{ readonly slot: string } | null>(null);
+	const handledIntake = useRef<number | null>(null);
+	useEffect(() => {
+		if (intakeRequest === undefined || handledIntake.current === intakeRequest.id) return;
+		handledIntake.current = intakeRequest.id;
+		setDraftPrefill(intakeRequest.prefill);
+		setDraftOpen(true);
+		if (stage.key !== null) stage.close();
+		consumeIntake?.();
+	}, [intakeRequest, consumeIntake, stage]);
+	useEffect(() => {
+		if (acceptedDraft === null) return;
+		const worker = draw?.workers.find((candidate) => candidate.slot === acceptedDraft.slot);
+		if (worker?.sessionId) {
+			setAcceptedDraft(null);
+			setDraftOpen(false);
+			if (draftOpen && stage.key === null) stage.open(sessionKey(worker.sessionId));
+		} else if (worker?.state === "failed") {
+			setAcceptedDraft(null);
+			setDraftOpen(false);
+		}
+	}, [acceptedDraft, draw?.workers, draftOpen, stage]);
 	const goals = useMemo(() => new Set(rows.flatMap((row) => [row.name, ...row.children.map((child) => child.name)])), [rows]);
 	useEffect(() => {
 		setStarting((held) => (held.some((goal) => goals.has(goal)) ? held.filter((goal) => !goals.has(goal)) : held));
@@ -496,6 +521,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		<>
 			<CleanupOffers draw={draw} sessions={byId} dispatch={dispatch} onRefusal={setClearError} />
 			<RegionActions>
+				<Press kind="primary" size="comfortable" icon="plus" onClick={() => setDraftOpen(true)}>New worker</Press>
 				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
 					<>
@@ -575,7 +601,12 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					onClose={() => setFolderMenu(null)}
 				/>
 			)}
-			<NewWorker dispatch={dispatch} openRequest={openRequest} onSent={(goal) => setStarting((held) => [...held, goal])} />
+			<NewWorker dispatch={dispatch} open={draftOpen} starting={acceptedDraft !== null} prefill={draftPrefill} onClose={() => setDraftOpen(false)} onAccepted={(goal, slot) => {
+				setStarting((held) => [...held, goal]);
+				if (slot === null) setDraftOpen(false);
+				else setAcceptedDraft({ slot });
+			}} />
+			<div style={{ display: draftOpen ? "none" : undefined }}>
 			{/* A cleanup that could not finish: one banner row, Retry = archive
 			    the slot again (h8; ledger 139 a). */}
 			{screen.failures.map((failure) => (
@@ -608,7 +639,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					<EmptyState
 						icon="users"
 						verb={
-							<Press kind="primary" size="comfortable" icon="plus" onClick={() => setOpenRequest((held) => held + 1)}>
+							<Press kind="primary" size="comfortable" icon="plus" onClick={() => setDraftOpen(true)}>
 								New worker
 							</Press>
 						}
@@ -700,6 +731,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					<p>{killing.length === 1 ? "The clone is kept." : "The clones are kept."}</p>
 				</Confirm>
 			) : null}
+			</div>
 		</>
 	);
 }

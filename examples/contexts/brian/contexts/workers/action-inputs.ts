@@ -96,10 +96,10 @@ export const delegateInput = (profile: WorkflowProfile) =>
 		workspace: {
 			type: "object",
 			optional: true,
-			description:
-				"Workspace choice. Both roles default to a private isolated shallow clone of this profile's default repository.",
+				description:
+					"A private isolated shallow clone. Both roles default to a fresh clone of this profile's default repository.",
 			properties: {
-				mode: { type: "string", enum: ["shared", "isolated"] },
+				mode: { type: "string", enum: ["isolated"] },
 				repository: {
 					type: "string",
 					...(profile.repositories.allowed.length === 0 ? {} : { enum: [...profile.repositories.allowed] }),

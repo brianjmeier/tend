@@ -186,9 +186,12 @@ export const createWorkerLaunches = ({
 			input.thinkingLevel === undefined
 				? thinkingLevel
 				: boundedText(input.thinkingLevel, "worker thinking level", 80);
-		// Frontline Workers are durable isolated peers; background Workers are
-		// ephemeral isolated collaborators. Either caller may ask for shared.
+		// Existing shared recipes still revive below, but no new delegation
+		// may create a shared checkout.
 		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? { mode: "isolated" }, policy.catalog);
+		if (requestedWorkspace.mode === "shared") {
+			throw new Error("New Workers require a private isolated clone.");
+		}
 		// Resolve the default when accepting the goal. A profile change before
 		// provisioning must not move an already accepted goal to another repo.
 		const choice: WorkspaceChoice =

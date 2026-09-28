@@ -345,6 +345,7 @@ export function Composer({
   onFollowUp,
   onStop,
   onAttach,
+	attachable = true,
   onModel,
   onLevel,
   onMore,
@@ -397,6 +398,8 @@ export function Composer({
   readonly onFollowUp?: () => void
   readonly onStop?: () => void
   readonly onAttach?: () => void
+	/** A draft before a session exists has no attachment destination yet. */
+	readonly attachable?: boolean
   readonly onModel?: () => void
   readonly onLevel?: () => void
   readonly onMore?: () => void
@@ -445,7 +448,7 @@ export function Composer({
             onPaste={onPaste}
             className="block max-h-[40vh] min-w-0 flex-1 resize-none border-0 bg-transparent p-0 py-[9px] font-sans text-[15px] leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
           />
-          <IconButton name="paperclip" label="Attach" size={18} box={40} onClick={onAttach} disabled={disabled} />
+          {attachable ? <IconButton name="paperclip" label="Attach" size={18} box={40} onClick={onAttach} disabled={disabled} /> : null}
           {primary === undefined ? (
             <button
               type="button"
@@ -491,7 +494,7 @@ export function Composer({
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
-          <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} disabled={disabled} />
+          {attachable ? <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} disabled={disabled} /> : null}
           {provider}
           {model === "" ? null : (
             <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title={modelLabel ?? "Model"}>

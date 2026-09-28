@@ -16,7 +16,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type RegionStart, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
 
 import WorkersView, { Desk, present, conversation } from "./tend.view"
@@ -112,6 +112,50 @@ const daemon = () => {
   }
   return { calls, dispatch, of: (action: string) => calls.filter((call) => call.action === action) }
 }
+
+test("New worker opens the draft chat in place and its accepted first send opens the arriving session", async () => {
+  const titleActions = document.createElement("span")
+  document.body.append(titleActions)
+  const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
+  const startDraw = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
+  const context = { ...runtime.context, draw: startDraw }
+  const start: RegionStart = { agent: { program: "pi", label: "Pi" }, programs: async () => ({ currentProgram: "pi", programs: [] }), run: (_program, submit) => submit() }
+  const calls: Array<{ action: string; input: object }> = []
+  const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return { status: "accepted", slot: "new-slot" } }
+  const renderPage = (region: WorkerRegion, people: Session[]) => <TendViewProvider runtime={{ ...runtime, context: { ...context, draw: region, sessions: people }, titleActions, start }}>
+    <WorkersView draw={region} sessions={people} frame={null} dispatch={dispatch} stage={stageOf(opened, [])} />
+  </TendViewProvider>
+  const view = render(renderPage(startDraw, [fix, bare]))
+  fireEvent.click(within(titleActions).getByRole("button", { name: "New worker" }))
+  expect(view.getByRole("region", { name: "New worker draft" })).toBeDefined()
+  expect((view.getByText("Fix the wheel focus ring").closest("div[style]") as HTMLElement).style.display).toBe("none")
+  fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Build the chat first" } })
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toEqual({ action: "delegate", input: { role: "frontline", goal: "Build the chat first", workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } } })
+  const arriving = session("w-new", "Build the chat first")
+  const arrived = draw({ ...startDraw, workers: [...startDraw.workers, worker("new-slot", arriving.id, "Build the chat first", { mode: "isolated", cwd: "/clones/new-slot", repository: "brian/tend", branch: "main" })] })
+  view.rerender(renderPage(arrived, [fix, bare, arriving]))
+  await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(arriving.id), how: undefined }))
+  titleActions.remove()
+})
+
+test("a requested Worker draft leaves the current desk and carries a board shape's words into chat", async () => {
+  const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
+  const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
+  let consumed = 0
+  const view = render(<TendViewProvider runtime={{
+    ...runtime,
+    context: { ...runtime.context, draw: region, sessions: [fix, bare] },
+    intakeRequest: { id: 1, prefill: { prompt: "Look at this shape", link: { session: "owner", board: "board-1", shape: "shape-1" } } },
+    consumeIntake: () => { consumed++ },
+  }}>
+    <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf(opened, [], sessionKey(fix.id))} />
+  </TendViewProvider>)
+  await waitFor(() => expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Look at this shape"))
+  expect(opened).toContainEqual({ key: "(closed)", how: undefined })
+  expect(consumed).toBe(1)
+})
 
 /* ————— the page ————— */
 

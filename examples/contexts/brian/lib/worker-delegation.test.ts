@@ -71,6 +71,22 @@ test("launch carries the authored goal as the session subtitle", async () => {
 	expect(spawned[0]).toMatchObject({ subtitle: "Keep the context workspace healthy" })
 })
 
+test("a new shared checkout is refused before admission", async () => {
+	const { roster, read } = rosterOf([])
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const tend = { sessions: {} } as unknown as WorkerTend
+	await expect(delegation.delegate(tend, { sessions: [] }, {
+		role: "frontline", goal: "Use a shared checkout", origin: { kind: "user" },
+		workspace: { mode: "shared", branch: "main" },
+	})).rejects.toThrow("New Workers require a private isolated clone.")
+	expect(read()).toEqual([])
+})
+
 test("a Worker delegated on a ticket wears the ref from spawn: it rides the durable launch recipe, is bounded like the daemon bounds it, and is absent when none was given", async () => {
 	let entries: any[] = []
 	const roster = {
