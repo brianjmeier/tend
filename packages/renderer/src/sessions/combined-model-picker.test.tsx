@@ -77,6 +77,45 @@ test("duplicate names keep route and input/output cost, and choose one exact rou
   expect(view.calls).toEqual([["model", rows[1]!.value]])
 })
 
+test("an active turn permits one exact current-program model choice but no program switch", async () => {
+  const view = mount({ busy: true, open: false, onOpenChange: () => {} })
+  const trigger = view.getByRole("button", { name: /Provider and model: Pi/ }) as HTMLButtonElement
+  expect(trigger.disabled).toBe(false)
+  fireEvent.click(trigger)
+  view.rerender(<CombinedModelPicker {...view.props} busy open onOpenChange={() => {}} />)
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  expect(within(dialog).getByRole("menu", { name: "Model" }).textContent).toContain("next turn")
+  const choice = within(dialog).getAllByRole("menuitemradio", { name: /DeepSeek/ })[1]!
+  fireEvent.click(choice)
+  fireEvent.click(choice)
+  expect(view.calls).toEqual([["model", rows[1]!.value]])
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  const fallback = await within(dialog).findByRole("button", { name: "Use Claude Code default model" }) as HTMLButtonElement
+  expect(fallback.disabled).toBe(true)
+  fireEvent.click(fallback)
+  expect(view.calls).toEqual([["model", rows[1]!.value]])
+})
+
+test("a target catalog stays inspectable but cannot switch programs during an active turn", async () => {
+  const view = mount({ busy: true, loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }) })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  const choice = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
+  expect(choice.getAttribute("aria-disabled")).toBe("true")
+  expect(dialog.textContent).toContain("Change programs after the current turn finishes")
+  fireEvent.click(choice)
+  expect(view.calls).toEqual([])
+  view.rerender(<CombinedModelPicker {...view.props} busy={false} />)
+  fireEvent.click(choice)
+  await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "sonnet"]]))
+})
+
+test("a pending answer keeps the picker closed", () => {
+  const view = mount({ busy: true, blocked: true, open: true })
+  expect(view.queryByRole("dialog", { name: "Provider and model" })).toBeNull()
+  expect((view.getByRole("button", { name: /Provider and model: Pi/ }) as HTMLButtonElement).disabled).toBe(true)
+})
+
 test("a stale nonselectable catalog remains visible and cannot configure", async () => {
   const view = mount({ disabled: true, note: "Catalog too old to select" })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })

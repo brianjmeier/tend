@@ -7,6 +7,8 @@ import type { WorkerAdmissionPolicy } from "./delegation-admission";
 const policy = (repositories: string[]): WorkerAdmissionPolicy => {
 	const catalog = repositoriesOf(repositories);
 	return {
+		defaultProgram: "pi",
+		offeredPrograms: ["pi"],
 		defaultRepository: Object.keys(catalog)[0],
 		allowedRepositories: Object.keys(catalog),
 		catalog,

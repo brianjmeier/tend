@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { ChatModel } from "../chat/chat-session"
-import { moreFactsOf, printFactsOf } from "./print-line"
+import { printFactsOf } from "./print-line"
 
 const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   connection: "live",
@@ -58,11 +58,5 @@ describe("the print line", () => {
     expect(printFactsOf(model({ chips: [] }), [])).toEqual([])
     expect(printFactsOf(model({ chips: [], status: "exited" }), ["context 4%"])).toEqual([])
     expect(printFactsOf(model({ chips: [{ label: "context", value: "0%" }] }), ["context 4%"])).toEqual(["context 0%"])
-  })
-
-  test("the ⋯ keeps the agent's own hand line", () => {
-    expect(moreFactsOf(model({ statusLine: "lsp: 2 servers" }))).toEqual(["lsp: 2 servers"])
-    expect(moreFactsOf(model({ statusLine: null }))).toEqual([])
-    expect(moreFactsOf(model({ statusLine: "  " }))).toEqual([])
   })
 })

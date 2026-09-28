@@ -27,7 +27,7 @@ import {
 	type RosterEntry,
 	type WorkerRoster,
 } from "./worker-roster";
-import type { WorkflowProfile } from "./workflow-profile";
+import type { ProfileMachine, WorkflowProfile } from "./workflow-profile";
 
 export type ProfileWorkers = {
 	delegation: WorkerDelegation;
@@ -50,6 +50,8 @@ export type ProfileWorkersOptions = {
 	namespace?: Parameters<WorkflowProfile["state"]["contextId"]>[0];
 	environment?: Readonly<Record<string, string | undefined>>;
 	runnerFor?(tend: WorkerTend): ManagedCommandRunner;
+	/** The station's declared machine, when its program guidance changes the profile's catalog. */
+	machine?: ProfileMachine;
 	/** Test seams; production takes the profile-owned defaults above. */
 	roster?: WorkerRoster;
 	cleanup?: CleanupQueue;
@@ -69,14 +71,17 @@ const checkoutsHeldBy = async (roots: readonly string[], catalog: ManagedReposit
 	return held;
 };
 
-export const admissionPolicyOf = (profile: WorkflowProfile): WorkerAdmissionPolicy => ({
-	defaultProgram: profile.execution.machine().agent?.id,
-	defaultRepository: profile.repositories.default,
-	allowedRepositories: profile.repositories.allowed,
-	catalog: profile.repositories.catalog,
-	resolveModel: profile.models.resolve,
-	allowBareModel: (program) => program !== "pi",
-});
+export const admissionPolicyOf = (profile: WorkflowProfile, machine: ProfileMachine = profile.execution.machine()): WorkerAdmissionPolicy => {
+	return {
+		defaultProgram: machine.agent?.id,
+		offeredPrograms: [machine.agent, ...(machine.agents ?? [])].flatMap((program) => program === undefined ? [] : [program.id]),
+		defaultRepository: profile.repositories.default,
+		allowedRepositories: profile.repositories.allowed,
+		catalog: profile.repositories.catalog,
+		resolveModel: profile.models.resolve,
+		allowBareModel: (program) => program !== "pi",
+	};
+};
 
 /**
  * The one profile-aware composition root for Worker lifecycle machinery.
@@ -135,7 +140,7 @@ export const createProfileWorkers = (
 			workspacesFor: (tend, workerNamespace) =>
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
-			policy: admissionPolicyOf(profile),
+			policy: admissionPolicyOf(profile, options.machine),
 		}),
 	};
 };

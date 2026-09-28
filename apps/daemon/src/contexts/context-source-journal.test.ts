@@ -10,7 +10,8 @@ import { openContextSourceFilesystem } from "./context-source-filesystem"
 import { createContextSourceManifest } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 import type { prepareCapturedContextSource } from "./context-source-build"
-import type { ContextHost } from "./context-hosting"
+import type { ContextHost, RemoteContextDelegate } from "./context-hosting"
+import { MachineUnavailable } from "../machines/machine-failures"
 import { openStateWriter } from "../state/state-writer"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import { openTestSourceJournal, prepareTestSource, startTestHosting } from "../test-support/test-daemon"
@@ -26,6 +27,14 @@ afterEach(async () => {
 const capture = (title = "Original", id = "captured") => {
   const source = `import {defineContext,local} from "tend"; const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})}; export default defineContext({id:${JSON.stringify(id)},title:${JSON.stringify(title)},machine:local({terminal})})`
   const raw = [{ path: "tend.context.ts", bytes: Buffer.from(source) }], files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
+  return { manifest: createContextSourceManifest(raw), files, sourceDigest: digestEncodedContextTransferFiles(files) }
+}
+const remoteCapture = (title: string) => {
+  const text = Buffer.from(capture(title).files[0]!.contents, "base64").toString()
+    .replace('import {defineContext,local}', 'import {defineContext,local,ssh}')
+    .replace('machine:local({terminal})', 'machine:ssh({host:"dev-brian",terminal})')
+  const raw = [{ path: "tend.context.ts", bytes: Buffer.from(text) }]
+  const files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   return { manifest: createContextSourceManifest(raw), files, sourceDigest: digestEncodedContextTransferFiles(files) }
 }
 const fakePrepare: typeof prepareCapturedContextSource = async ({ source }) => ({ sourceDigest: source.sourceDigest, controllerSource: "", view: { status: "absent" }, config: defineStation({ id: "captured", title: "Original", machine: local({ terminal: { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) } }) }) })
@@ -52,13 +61,14 @@ const interruptOnce = (phase: string, timing: "before" | "after", message: strin
   }
 }
 
-const canonicalWorld = async () => {
+const canonicalWorld = async (remoteContexts?: RemoteContextDelegate) => {
   const setup = await world()
   const key = `canonical_${crypto.randomUUID()}`
   globalKeys.push(key)
   const sourceText = Buffer.from(setup.source.files[0]!.contents, "base64").toString()
+    .replace('import {defineContext,local}', remoteContexts ? 'import {defineContext,local,ssh}' : 'import {defineContext,local}')
     .replace('export default defineContext', `globalThis[${JSON.stringify(key)}]=(globalThis[${JSON.stringify(key)}]??0)+1; const evaluation=globalThis[${JSON.stringify(key)}]; export default defineContext`)
-    .replace('machine:local({terminal})', 'machine:local({terminal}),actions:{version:{description:"Version",input:{},async run(){return {evaluation}}}}')
+    .replace('machine:local({terminal})', `machine:${remoteContexts ? 'ssh({host:"dev-brian",terminal})' : 'local({terminal})'},actions:{version:{description:"Version",input:{},async run(){return {evaluation}}}}`)
   const raw = [{ path: "tend.context.ts", bytes: Buffer.from(sourceText) }, { path: "tend.view.tsx", bytes: Buffer.from('export default function View(){return <div className="p-[37px]">Canonical</div>}') }]
   const files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   const source = { manifest: createContextSourceManifest(raw), files, sourceDigest: digestEncodedContextTransferFiles(files) }
@@ -68,7 +78,7 @@ const canonicalWorld = async () => {
   const open = async (overrides: { write?: typeof writeOwnerFile; host?: (host: ContextHost) => ContextHost } = {}) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const hosting = startTestHosting({ runtime, writer, stateDirectory, contextsRoot: setup.options.authority.destinationRoot.directory })
+    const hosting = startTestHosting({ runtime, writer, stateDirectory, contextsRoot: setup.options.authority.destinationRoot.directory, remoteContexts })
     runtime.own(() => hosting.stop())
     let preparations = 0, prepared: Awaited<ReturnType<typeof prepareTestSource>> | undefined
     const journal = await openTestSourceJournal({ ...setup.options, runtime, write: overrides.write, hosting: overrides.host?.(hosting) ?? hosting,
@@ -511,6 +521,58 @@ const replacementWorld = async (overrides: Parameters<Awaited<ReturnType<typeof 
     change: { subject: "Replace the captured tree", body: "Why: the journal test exchanges it.", author: { kind: "user" as const } } }
   return { setup, owner, replacement, input }
 }
+
+test("same remote request settles through the journal after one typed sync outage without an owner restart", async () => {
+  const machineId = "brian@dev.internal"
+  let sourceDirectory = "", current = false, fingerprint = "", failOnce = false
+  let syncs = 0, receipts = 0, hostCalls = 0, exchanges = 0
+  const remote: RemoteContextDelegate = {
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    publicationOwnershipForSource: () => current ? { contextId: "captured", sourceDirectory, machineId, fingerprint, host: "dev-brian" } : undefined,
+    retirePublication: async () => { current = false },
+    syncContext: async (_input, _beforeSync, publicationSync) => {
+      syncs++
+      if (failOnce) {
+        failOnce = false
+        expect(publicationSync).toBe(true)
+        throw new MachineUnavailable({ machineId })
+      }
+    },
+    publicationReceipt: async (_id, version) => {
+      receipts++
+      fingerprint = version
+      current = true
+      return { fingerprint: version, revision: receipts === 1 ? 41 : 83, machine: machineId, viewStatus: "absent" }
+    },
+    removeContext: async () => true, releaseContext: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+  }
+  const setup = await canonicalWorld(remote)
+  sourceDirectory = setup.canonical
+  const owner = await setup.open({ host: hosting => ({ ...hosting, installPreparedReplacement: input => {
+    hostCalls++
+    return hosting.installPreparedReplacement({ ...input, publishSource: () => {
+      const published = input.publishSource()
+      exchanges++
+      return published
+    } })
+  } }) })
+  const created = await owner.journal.create(owner.journal.scope, "original", setup.input, setup.source)
+  expect(created.status).toBe("completed")
+  const replacement = remoteCapture("Replacement")
+  const input = { ...setup.input, sourceDigest: replacement.sourceDigest,
+    operation: { kind: "replace" as const, expectedContextId: "captured", expectedSourceDigest: setup.source.sourceDigest } }
+  failOnce = true
+  const result = await owner.journal.replace(owner.journal.scope, "replacement", input, replacement)
+  expect(result.status).toBe("completed")
+  if (result.status !== "completed") throw result
+  expect(result.receipt.activation).toMatchObject({ machine: machineId, fingerprint, revision: 83 })
+  expect(syncs).toBe(3)
+  expect(receipts).toBe(2)
+  expect(hostCalls).toBe(1)
+  expect(exchanges).toBe(1)
+  expect(await owner.journal.replace(owner.journal.scope, "replacement", input, replacement)).toEqual(result)
+  expect(hostCalls).toBe(1)
+}, 30_000)
 
 test("replacement intent is durable before hosting exchanges the old and captured trees", async () => {
   let calls = 0

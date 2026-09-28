@@ -62,6 +62,86 @@ import type { WireContext, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodePublicationProvision } from "./remote-source-publication-protocol"
 
+for (const failureAt of ["sync", "activate"] as const) for (const publicationSync of [true, false] as const) test(`unavailable host.${failureAt} with publication=${publicationSync} has the expected outcome`, async () => {
+  const machineId = "brian@dev.internal"
+  let syncs = 0, activations = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: async (method, raw) => {
+      const input = raw as Record<string, unknown>
+      if (method === "host.sync") {
+        syncs++
+        if (failureAt === "sync") throw new MachineUnavailable({ machineId })
+        return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: null }
+      }
+      if (method === "host.activate") { activations++; throw new MachineUnavailable({ machineId }) }
+      throw new Error("unexpected host call")
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
+  }
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    merger: createSnapshotMerger({ local: empty }),
+    gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
+    collectFiles: async () => [{ path: "tend.context.ts", contents: Buffer.from("fixture").toString("base64") }],
+  })
+  const input = { directoryName: "builder", directory: "/contexts/builder", contextId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  if (publicationSync) await expect(coordinator.syncContext(input, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
+  else await expect(coordinator.syncContext(input)).resolves.toBeUndefined()
+  expect(syncs).toBe(1)
+  expect(activations).toBe(failureAt === "activate" ? 1 : 0)
+  await coordinator.stop()
+})
+
+for (const publicationSync of [true, false] as const) test(`unavailable coordinator connection with publication=${publicationSync} has the expected outcome`, async () => {
+  const machineId = "brian@dev.internal"
+  let deployments = 0
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    merger: createSnapshotMerger({ local: empty }),
+    gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => {
+      deployments++
+      throw new MachineUnavailable({ machineId })
+    }, wrapAttach: command => command }), stop: async () => {} },
+    collectFiles: async () => [{ path: "tend.context.ts", contents: Buffer.from("fixture").toString("base64") }],
+  })
+  const input = { directoryName: "builder", directory: "/contexts/builder", contextId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  if (publicationSync) await expect(coordinator.syncContext(input, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
+  else await expect(coordinator.syncContext(input)).resolves.toBeUndefined()
+  expect(deployments).toBe(1)
+  await coordinator.stop()
+})
+
+for (const publicationSync of [true, false] as const) test(`unavailable confirmed host.activate with publication=${publicationSync} has the expected outcome`, async () => {
+  const machineId = "brian@dev.internal"
+  let activations = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: async (method, raw) => {
+      const input = raw as Record<string, unknown>
+      if (method === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: null }
+      if (method === "host.activate") {
+        activations++
+        if (activations === 2) throw new MachineUnavailable({ machineId })
+        return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+      }
+      throw new Error("unexpected host call")
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
+  }
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    merger: createSnapshotMerger({ local: empty }),
+    gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
+    collectFiles: async () => [{ path: "tend.context.ts", contents: Buffer.from("fixture").toString("base64") }],
+  })
+  const input = { directoryName: "builder", directory: "/contexts/builder", contextId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  await coordinator.syncContext(input)
+  if (publicationSync) await expect(coordinator.syncContext(input, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
+  else await expect(coordinator.syncContext(input)).resolves.toBeUndefined()
+  expect(activations).toBe(2)
+  await coordinator.stop()
+})
+
 test("publication deployment binds each active generation and returns the actual retained host receipt", async () => {
   const provisions: unknown[] = [], requests: Record<string, unknown>[] = []
   const peer = "brian@dev.internal", fingerprint = "a".repeat(64)
@@ -96,7 +176,7 @@ test("publication deployment binds each active generation and returns the actual
   expect(requests.at(-1)).toEqual({ invocationId: "publication-proof", acknowledgeAnswer: true })
   await coordinator.retirePublication("builder")
   expect(coordinator.ownershipForSource("builder")).toBeUndefined()
-  expect(coordinator.publicationOwnershipForSource("builder")).toEqual({ contextId: "builder", sourceDirectory: "/contexts/builder", machineId: peer, fingerprint })
+  expect(coordinator.publicationOwnershipForSource("builder")).toEqual({ contextId: "builder", sourceDirectory: "/contexts/builder", machineId: peer, fingerprint, host: "dev-brian" })
   const count = requests.length
   await coordinator.retirePublication("builder")
   expect(requests).toHaveLength(count)

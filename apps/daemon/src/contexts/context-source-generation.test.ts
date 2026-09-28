@@ -12,6 +12,7 @@ import { type ContextHost, type RemoteContextDelegate, type PreparedContextRepla
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
+import { MachineUnavailable } from "../machines/machine-failures"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import { fingerprintTestDirectories, prepareTestSource, startTestHosting, type TestHostingOptions } from "../test-support/test-daemon"
@@ -711,9 +712,13 @@ test.each(["stop", "root"] as const)("%s joins a held poll before refusing queue
   expect(await reservation).toBeInstanceOf(Error)
 }, 30_000)
 
-const replacementWorld = async (files: Record<string, string> = { ...sourceFiles, "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, overrides: HostOverrides = {}, originalController = controller) => {
-  const setup = await installWorld({ ...sourceFiles, "tend.context.ts": originalController, "tend.view.tsx": view }, "local", undefined, overrides)
-  const oldReceipt = await setup.host.installPreparedCreate(setup.input)
+const replacementWorld = async (files: Record<string, string> = { ...sourceFiles, "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, overrides: HostOverrides = {}, originalController = controller, remote?: RemoteContextDelegate) => {
+  const setup = await installWorld({ ...sourceFiles, "tend.context.ts": originalController, "tend.view.tsx": view }, "local", remote, overrides)
+  const createOwner = remote?.publicationReceipt ? setup.host.createSourcePublicationOwner() : undefined
+  const createHandle = createOwner && await setup.host.reserveSourcePublication(createOwner, publicationClaim(setup, "destination", "generation", "c".repeat(64)))
+  const oldReceipt = await setup.host.installPreparedCreate(createHandle && createOwner
+    ? { ...setup.input, reservation: { owner: createOwner, handle: createHandle } } : setup.input)
+  if (createHandle && createOwner) await setup.host.releaseSourcePublication(createOwner, createHandle)
   const source = capture(files)
   const prepared = await prepare(source, setup.paths.stateDirectory)
   const staging = join(setup.paths.root, "replacement")
@@ -740,6 +745,87 @@ const replacementWorld = async (files: Record<string, string> = { ...sourceFiles
   }
   return { ...setup, replacement, oldReceipt, preparedReplacement: prepared, exchanges: () => exchanges }
 }
+
+test.each(["sync", "activate", "arbitrary"] as const)("remote replacement handles %s failure within its bound publication", async failure => {
+  const machineId = "brian@dev.internal"
+  const sshController = controller.replace("defineContext, local", "defineContext, ssh")
+    .replace("local({ terminal })", 'ssh({ host: "dev-brian", terminal })')
+  let sourceDirectory = "", current = false, fail = false, calls = 0, activations = 0
+  const invocationIds: string[] = []
+  const remote: RemoteContextDelegate = {
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    publicationOwnershipForSource: () => current ? { contextId: "generation", sourceDirectory, machineId, fingerprint: "old", host: "dev-brian" } : undefined,
+    retirePublication: async () => { current = false },
+    syncContext: async (_input, _beforeSync, publication) => {
+      calls++
+      if (fail && failure === "sync" && calls === 2) {
+        expect(publication).toBe(true)
+        throw new MachineUnavailable({ machineId })
+      }
+      if (fail && failure === "arbitrary" && calls === 2) throw new Error("unsafe remote disagreement")
+    },
+    publicationReceipt: async (_id, fingerprint, invocationId) => {
+      activations++
+      invocationIds.push(invocationId)
+      if (fail && failure === "activate" && activations === 2) throw new MachineUnavailable({ machineId })
+      return { fingerprint, revision: fail ? 83 : 41, machine: machineId, viewStatus: "built" }
+    },
+    removeContext: async () => true, releaseContext: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+  }
+  const setup = await replacementWorld({ ...sourceFiles, "tend.context.ts": sshController,
+    "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, {}, sshController, remote)
+  sourceDirectory = setup.paths.canonical
+  current = true
+  fail = true
+  if (failure === "arbitrary") {
+    await expect(setup.host.installPreparedReplacement(setup.replacement)).rejects.toThrow("unsafe remote disagreement")
+    expect(setup.exchanges()).toBe(1)
+    expect(calls).toBe(2)
+    expect(activations).toBe(1)
+    return
+  }
+  const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+  if ("status" in receipt) throw new Error(receipt.reason)
+  expect(receipt).toMatchObject({ fingerprint: setup.replacement.generation.fingerprints.whole, revision: 83, machine: machineId })
+  expect(setup.exchanges()).toBe(1)
+  expect(calls).toBe(failure === "sync" ? 3 : 2)
+  expect(activations).toBe(failure === "sync" ? 2 : 3)
+  expect(new Set(invocationIds.slice(1)).size).toBe(1)
+  const retained = setup.writer.current().invocations[JSON.stringify(["context-source-replacement", setup.replacement.requestKey])]
+  expect(retained?.outcome).toBe("result")
+  if (retained?.outcome !== "result") throw new Error("missing historical receipt")
+  expect(retained.result).toMatchObject({ revision: 83 })
+  expect(await setup.host.installPreparedReplacement(setup.replacement)).toEqual(receipt)
+  expect(setup.exchanges()).toBe(1)
+}, 30_000)
+
+test.each(["context-id", "host"] as const)("remote replacement moving %s does not retry a typed outage", async change => {
+  const machineId = "brian@dev.internal"
+  const sshController = controller.replace("defineContext, local", "defineContext, ssh")
+    .replace("local({ terminal })", 'ssh({ host: "dev-brian", terminal })')
+  const replacementController = change === "context-id" ? sshController.replace('id: "generation"', 'id: "successor"')
+    : sshController.replace('host: "dev-brian"', 'host: "other-host"')
+  let sourceDirectory = "", current = false, fail = false, syncs = 0
+  const remote: RemoteContextDelegate = {
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    publicationOwnershipForSource: () => current ? { contextId: "generation", sourceDirectory, machineId, fingerprint: "old", host: "dev-brian" } : undefined,
+    retirePublication: async () => { current = false },
+    syncContext: async () => { syncs++; if (fail) throw new MachineUnavailable({ machineId }) },
+    publicationReceipt: async (_id, fingerprint) => {
+      current = true
+      return { fingerprint, revision: 41, machine: machineId, viewStatus: "built" }
+    },
+    removeContext: async () => true, releaseContext: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+  }
+  const setup = await replacementWorld({ ...sourceFiles, "tend.context.ts": replacementController,
+    "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, {}, sshController, remote)
+  sourceDirectory = setup.paths.canonical
+  current = true
+  fail = true
+  await expect(setup.host.installPreparedReplacement(setup.replacement)).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(syncs).toBe(2)
+  expect(setup.exchanges()).toBe(1)
+}, 30_000)
 
 test("prepared replacement keeps the old whole pair callable until the accepted handoff and retains one receipt", async () => {
   const setup = await replacementWorld()

@@ -57,7 +57,6 @@ import {
   SubagentDeck,
   Toast,
   type LifeState,
-  type MenuEntry,
   type MenuItem,
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
@@ -72,7 +71,7 @@ import { useFileDrop } from "./file-drop"
 import { shortModel } from "./names"
 import { askOf, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
-import { moreFactsOf, printFactsOf, settingRowsOf } from "./print-line"
+import { printFactsOf } from "./print-line"
 import { LevelSlider, modelKey } from "./model-menu"
 import { CombinedModelPicker } from "./combined-model-picker"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
@@ -377,7 +376,7 @@ function Connected({
   const [slashIndex, setSlashIndex] = useState(0)
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
-  const [popover, setPopover] = useState<"model" | "level" | "more" | null>(null)
+  const [popover, setPopover] = useState<"model" | "level" | null>(null)
   const [freshModels, setFreshModels] = useState<{ readonly sessionId: string; readonly epoch: typeof model.epoch; readonly rows: readonly ModelChoice[]; readonly catalog: ModelCatalogAge | null } | null>(null)
   const [failedModelRead, setFailedModelRead] = useState<string | null>(null)
   useEffect(() => {
@@ -1048,21 +1047,6 @@ function Connected({
       </div>
     )
   }
-  const moreFacts = moreFactsOf(model)
-  /* The program's settings, each under its own label, printed as given
-     (A21: "Model (next turn)" says so); a choice configures from its
-     submenu, a refusal toasts the program's sentence. Then the hand line. */
-  const settingItems: readonly MenuItem[] = settingRowsOf(model.program).map((row) =>
-    row.kind === "choice"
-      ? { label: row.label, choice: { value: row.value, options: row.options, onChoose: (value: string) => { void controller.configure({ setting: row.id, value }) } } }
-      : { label: row.label, fact: row.value, disabled: true },
-  )
-  const moreItems: readonly MenuEntry[] = [
-    ...settingItems,
-    ...(settingItems.length > 0 && moreFacts.length > 0 ? [{ separator: true } as const] : []),
-    ...(settingItems.length === 0 && moreFacts.length === 0 ? [{ label: "Nothing more", disabled: true }] : moreFacts.map((line) => ({ label: line, disabled: true }))),
-  ]
-
   const revive = () => {
     setWaking(true)
     void client.sessions.revive(sessionId).catch((error: unknown) => {
@@ -1169,8 +1153,9 @@ function Connected({
       sessionId={sessionId}
       active={surfaceActive}
       face={identityOf(glance)}
-      busy={busy || model.pendingRequests.length > 0}
-      busyReason={model.pendingRequests.length > 0 ? "Answer request first" : "Available when idle"}
+      busy={busy}
+      blocked={model.pendingRequests.length > 0}
+      busyReason="Answer request first"
       open={popover === "model"}
       onOpenChange={open => setPopover(open ? "model" : null)}
       modelName={shownModel || null}
@@ -1217,11 +1202,9 @@ function Connected({
     modelValue: model.modelValue, effort: model.effort,
     chips: model.chips, statusLine: model.statusLine,
     ...(modelLabel === undefined ? {} : { modelLabel }), ...(levelLabel === undefined ? {} : { levelLabel }),
-    more: popover === "more" ? <div ref={floating}><Menu label="More" items={moreItems} width={260} /></div> : undefined,
     modelOpen: popover === "model", levelOpen: popover === "level",
     onModel: () => setPopover(held => held === "model" ? null : "model"),
     ...(effortIsFact ? {} : { onLevel: openLevel }),
-    onMore: () => setPopover(held => held === "more" ? null : "more"),
   }
   const visibleDetails = model.details?.filter(item => item.field !== "widgets")
   const deferredWidgets = model.details?.find(item => item.field === "widgets")?.content
@@ -1468,7 +1451,6 @@ function Connected({
               />
             }
             float={float}
-            more={popover === "more" ? <div ref={floating}><Menu label="More" items={moreItems} width={260} /></div> : undefined}
             modelOpen={popover === "model"}
             levelOpen={popover === "level"}
             onSend={() => send("send")}
@@ -1477,7 +1459,6 @@ function Connected({
             onAttach={() => fileInput.current?.click()}
             onModel={() => setPopover((held) => (held === "model" ? null : "model"))}
             {...(effortIsFact ? {} : { onLevel: openLevel })}
-            onMore={() => setPopover((held) => (held === "more" ? null : "more"))}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />}

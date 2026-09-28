@@ -881,6 +881,42 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
   await expect(read({ ...summary, boards: {} })).rejects.toThrow(/unreachable/)
 })
 
+test("a remote conversation's reboot interruption crosses the board stream and malformed notices are refused", async () => {
+  const summary = { program: "pi", status: "idle", revision: 0, epoch: 4, pendingRequests: 0 }
+  const read = async (interruptedTurn: unknown, present = true) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson([
+        envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [{
+          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+          sessions: [{ id: "sess-1", displayName: "Worker", alive: false, machine: "brian@dev.internal", terminal: "zellij",
+            mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+            conversation: { ...summary, ...(present ? { interruptedTurn } : {}) } }],
+        }] } }),
+      ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => { seen.push(snapshot.contexts[0]?.sessions[0]?.conversation) },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  const lost = { kind: "lost-host", epoch: 3, observedAt: "2026-09-28T15:45:12.633Z" }
+  const shutdown = { kind: "shutdown", epoch: 3, observedAt: "2026-09-28T15:45:12.633Z" }
+  expect(await read(lost)).toEqual([{ ...summary, interruptedTurn: lost }])
+  expect(await read(shutdown)).toEqual([{ ...summary, interruptedTurn: shutdown }])
+  expect(await read(undefined, false)).toEqual([summary])
+  for (const invalid of [null, { ...lost, kind: "unknown" }, { ...lost, epoch: -1 },
+    { ...lost, observedAt: "yesterday" }, { ...lost, extra: true }, { kind: "lost-host", epoch: 3 }]) {
+    await expect(read(invalid)).rejects.toThrow(/unreachable/)
+  }
+})
+
 test("a hosting daemon's glance names its conversation's program by id and name, with an authored mark, and a malformed face refuses the stream", async () => {
   const summary = { program: "house-agent", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
   const read = async (conversation: unknown) => {

@@ -122,6 +122,7 @@ const decodeConversation = (
     ...CONVERSATION_PROGRAM_FACE_KEYS,
     "boards",
     "boardViewers",
+    "interruptedTurn",
   ]
   for (const key of Object.keys(value)) {
     if (!required.includes(key) && !optional.includes(key)) refuse()
@@ -161,6 +162,15 @@ const decodeConversation = (
   }
   if (Object.hasOwn(value, "ask")) {
     summary.ask = decodeConversationAsk(value.ask, "ask", refuse)
+  }
+  if (Object.hasOwn(value, "interruptedTurn")) {
+    const interruption = exact(value.interruptedTurn, ["kind", "epoch", "observedAt"])
+    if (interruption.kind !== "shutdown" && interruption.kind !== "lost-host") refuse()
+    summary.interruptedTurn = {
+      kind: interruption.kind,
+      epoch: expectRevision(interruption.epoch),
+      observedAt: expectStamp(interruption.observedAt),
+    }
   }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()

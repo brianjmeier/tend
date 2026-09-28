@@ -49,6 +49,7 @@ import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } fro
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect, Either } from "effect"
+import { MachineUnavailable } from "../machines/machine-failures"
 
 import {
   discoverStationDirectories,
@@ -448,7 +449,7 @@ export type RemoteContextDelegate = {
     readonly source?: { readonly destinationName: string; readonly sourceDigest: string; readonly manifest: CapturedContextSource["manifest"] }
     /** The owner's change log for the context, so the hosting daemon answers `contexts.history`. */
     readonly history?: readonly StationChange[]
-  }, beforeSync?: () => Promise<void | boolean>): Promise<void>
+  }, beforeSync?: () => Promise<void | boolean>, publication?: true): Promise<void>
   removeContext(contextId: string): Promise<boolean>
   releaseContext(contextId: string): Promise<void>
   setReloadFailure(contextId: string, detail: string | null): void
@@ -467,7 +468,7 @@ export type RemoteContextDelegate = {
   publicationReceipt?(contextId: string, fingerprint: string, invocationId: string): Promise<ContextReloadReceipt & {
     machine: string; viewStatus: "absent" | "built" | "failed"
   }>
-  publicationOwnershipForSource?(directoryName: string): { contextId: string; sourceDirectory: string; machineId: string; fingerprint: string } | undefined
+  publicationOwnershipForSource?(directoryName: string): { contextId: string; sourceDirectory: string; machineId: string; fingerprint: string; host?: string } | undefined
   retirePublication?(contextId: string): Promise<void>
 }
 
@@ -3859,10 +3860,35 @@ export const startContextHosting = (options: {
           assertPublished()
           const machine = generation.config.machine
           if (machine.transport !== "ssh") return refuse("the declared execution host changed")
-          await options.remoteContexts!.syncContext({ directoryName, directory: existing.directory, contextId: generation.config.id,
-            title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole, ...await shippedHistoryOf(generation.config.id) })
-          assertPublished()
-          const activated = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${requestKey}`)
+          const retryableRemote = oldActivation === undefined && oldRemote?.contextId === expectedContextId &&
+            generation.config.id === expectedContextId && oldRemote.host === machine.host
+          const syncInput = { directoryName, directory: existing.directory, contextId: generation.config.id,
+            title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole, ...await shippedHistoryOf(generation.config.id) }
+          let activated: Awaited<ReturnType<NonNullable<RemoteContextDelegate["publicationReceipt"]>>> | undefined
+          // The exchanged source and reservation remain held throughout this
+          // bounded retry. The remote host retains activation by invocation ID.
+          // Retry only a typed transport failure for the same identity on the
+          // same declared host; retirement/move disagreements stay fenced.
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              await options.remoteContexts!.syncContext(syncInput, undefined, true)
+              assertPublished()
+              break
+            } catch (error) {
+              if (!retryableRemote || !(error instanceof MachineUnavailable) || attempt === 1) throw error
+              assertPublished()
+            }
+          }
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              activated = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${requestKey}`)
+              break
+            } catch (error) {
+              if (!retryableRemote || !(error instanceof MachineUnavailable) || attempt === 1) throw error
+              assertPublished()
+            }
+          }
+          if (!activated) throw new Error("The execution host returned no publication receipt.")
           assertPublished()
           if (activated.fingerprint !== actual.whole || !activated.machine || activated.machine === "local" || !Number.isSafeInteger(activated.revision) || activated.revision < 1 ||
               !["absent", "built", "failed"].includes(activated.viewStatus)) refuse("the execution host returned an invalid receipt")
