@@ -68,8 +68,8 @@ const pickOpenCode = async (view: ReturnType<typeof newWorkerDraft>["view"]) => 
   fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
   fireEvent.click(await view.findByRole("tab", { name: "OpenCode" }))
   await waitFor(() => expect(view.getByText("No live opencode conversation")).toBeDefined())
-  fireEvent.change(view.getByRole("textbox", { name: "Exact model route" }), { target: { value: "opencode-go/gpt-5.6-luna" } })
-  fireEvent.click(view.getByRole("button", { name: "Use route" }))
+  fireEvent.change(view.getByRole("textbox", { name: "Exact model value" }), { target: { value: "opencode-go/gpt-5.6-luna" } })
+  fireEvent.click(view.getByRole("button", { name: "Use model" }))
 }
 
 const compose = (view: ReturnType<typeof newWorkerDraft>["view"], words: string) =>

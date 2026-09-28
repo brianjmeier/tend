@@ -29,9 +29,9 @@ const costOf = (value: unknown): Model["cost"] => {
  * catalog leaves exact route entry available, with its reason visible. */
 const catalogOf = (answer: object, program: string): Catalog => {
 	const row = answer as { status?: unknown; sourceProgram?: unknown; models?: unknown; message?: unknown };
-	if (row.sourceProgram !== program) return { models: [], message: "No model catalog is available for this provider. Enter an exact route you know." };
+	if (row.sourceProgram !== program) return { models: [], message: "No model catalog is available for this provider. Enter an exact model value you know." };
 	if (row.status !== "ok" || !Array.isArray(row.models)) {
-		return { models: [], message: typeof row.message === "string" ? row.message : "No model catalog is available for this provider. Enter an exact route you know." };
+		return { models: [], message: typeof row.message === "string" ? row.message : "No model catalog is available for this provider. Enter an exact model value you know." };
 	}
 	const models = row.models.flatMap((value: unknown): Model[] => {
 		if (typeof value !== "object" || value === null) return [];
@@ -39,7 +39,7 @@ const catalogOf = (answer: object, program: string): Catalog => {
 		const cost = costOf(model.cost);
 		return typeof model.id === "string" && typeof model.name === "string" ? [{ id: model.id, name: model.name, ...(cost === undefined ? {} : { cost }) }] : [];
 	});
-	return { models, message: models.length === 0 ? "This provider has no listed models. Enter an exact route you know." : null };
+	return { models, message: models.length === 0 ? "This provider has no listed models. Enter an exact model value you know." : null };
 };
 
 export function NewWorkerModelPicker({ contextId, start, program, model, blocked, dispatch, onChoose }: {
@@ -116,11 +116,11 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 					{row.cost === undefined ? null : <span className="font-mono text-fact text-muted">${row.cost.input} in · ${row.cost.output} out / 1M</span>}</button>)}
 				{catalog?.message === null && shown.length === 0 ? <p className="m-0 px-2 text-meta text-muted">No matching models</p> : null}
 				{catalog?.message ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{catalog.message}</p> : null}
-				<label className="flex flex-col gap-1 px-2 pt-2 text-meta text-muted">Exact model route
-					<input value={manual} onChange={(event) => setManual(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && available && manual.trim() !== "") { event.preventDefault(); choose(manual.trim()); } }} placeholder="provider/model" className="h-8 rounded-row border border-line-strong bg-card px-2 font-mono text-fact text-ink" />
+				<label className="flex flex-col gap-1 px-2 pt-2 text-meta text-muted">Exact model value
+					<input value={manual} onChange={(event) => setManual(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && available && manual.trim() !== "") { event.preventDefault(); choose(manual.trim()); } }} placeholder="model or provider/model" className="h-8 rounded-row border border-line-strong bg-card px-2 font-mono text-fact text-ink" />
 				</label>
 				<div className="flex flex-wrap gap-1 px-2 py-2">
-					<button type="button" disabled={!available || manual.trim() === ""} className="rounded-press border border-line px-2 py-1 text-ui text-ink disabled:opacity-40" onClick={() => choose(manual.trim())}>Use route</button>
+					<button type="button" disabled={!available || manual.trim() === ""} className="rounded-press border border-line px-2 py-1 text-ui text-ink disabled:opacity-40" onClick={() => choose(manual.trim())}>Use model</button>
 					<button type="button" disabled={!available} className="rounded-press border border-line px-2 py-1 text-ui text-ink disabled:opacity-40" onClick={() => choose("")}>Use {rows.find((row) => row.id === tab)?.label ?? tab} default</button>
 				</div>
 			</div>}
