@@ -2223,7 +2223,7 @@ test("a resting conversation can browse an unavailable target without an unsafe 
   expect(field(view).value).toBe("")
 })
 
-test("an unavailable target offers one explicit program switch using its default model", async () => {
+test("an unavailable target offers no model or program switch", async () => {
   const configures: unknown[] = []
   const { view } = mount({ status: "idle", items: [] }, {
     chat: {
@@ -2239,8 +2239,10 @@ test("an unavailable target offers one explicit program switch using its default
   const menu = await view.findByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
   expect(configures).toEqual([])
-  fireEvent.click(await within(menu).findByRole("button", { name: "Use Claude Code default model" }))
-  await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code" }]))
+  await waitFor(() => expect(menu.textContent).toContain("Model catalog unavailable for Claude Code."))
+  expect(within(menu).queryByRole("menuitemradio")).toBeNull()
+  expect(within(menu).queryByRole("button", { name: /Use .*default model/ })).toBeNull()
+  expect(configures).toEqual([])
 })
 
 test("an OpenCode session in a Pi station cannot set the station's Pi default model", async () => {
@@ -2260,21 +2262,21 @@ test("a Pi session in its Pi station retains the context-default star", async ()
   expect(within(menu).getByRole("button", { name: /Make Kimi K3 .*context's default/ })).toBeDefined()
 })
 
-test("a refused default-model program switch shows the controller's exact reason", async () => {
+test("a refused model and program switch shows the controller's exact reason", async () => {
   const { view } = mount({ status: "idle", items: [] }, {
     chat: {
       programs: async () => ({ currentProgram: "pi", programs: [
         { id: "pi", label: "Pi", state: "ready", available: true },
         { id: "claude-code", label: "Claude Code", state: "ready", available: true },
       ] }),
-      agentInfo: async (_id, program) => ({ status: "unavailable", sourceProgram: program, models: { models: [] } }),
+      agentInfo: async (_id, program) => ({ status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }),
       configure: async () => { throw new Error("Claude Code is not signed in.") },
     },
   })
   fireEvent.click(await view.findByRole("button", { name: /Provider and model: pi/ }))
   const menu = await view.findByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
-  fireEvent.click(await within(menu).findByRole("button", { name: "Use Claude Code default model" }))
+  fireEvent.click(await within(menu).findByRole("menuitemradio", { name: /Sonnet 5/ }))
   await waitFor(() => expect(within(menu).getAllByRole("status").map(row => row.textContent)).toContain("Claude Code is not signed in."))
   expect(view.getByRole("button", { name: /Provider and model: pi/i })).toBeDefined()
 })

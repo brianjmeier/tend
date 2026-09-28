@@ -29,8 +29,6 @@ export type CombinedModelPickerProps = {
   readonly loadCatalog: (program: string) => Promise<unknown>
   /** One catalogued configure with `setting: "program"` and `targetModel`. */
   readonly onProgramModel: (program: string, choice: ModelChoice) => Promise<boolean>
-  /** One catalogued program configure, using that program's default model. */
-  readonly onProgramDefault: (program: string) => Promise<boolean>
   /** The controller records a refusal notice before a configure returns false. */
   readonly failureReason?: () => string | null
   readonly note?: string
@@ -41,7 +39,7 @@ export type CombinedModelPickerProps = {
 
 const matches = (choice: ModelChoice, query: string): boolean => {
   const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
-  const haystack = `${choice.name} ${choice.provider}/${choice.id}`.toLocaleLowerCase()
+  const haystack = `${choice.name} ${choice.value} ${choice.provider}/${choice.id}`.toLocaleLowerCase()
   return terms.every(term => haystack.includes(term))
 }
 
@@ -135,7 +133,6 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const programs = availability.rows.length > 0 ? availability.rows : [{ id: face.program, label: programName, state: "ready" as const, available: true }]
   const selected = programs.find(row => row.id === tab)
   const targetReady = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "ok"
-  const defaultAvailable = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "unavailable"
   const awaitingGlance = optimistic !== null
   const listed = (tab === currentProgram ? rows : targetReady ? target.rows : []).filter(choice => matches(choice, query))
   const catalogNote = tab === currentProgram
@@ -176,10 +173,6 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
     if (onDefault === undefined || tab !== currentProgram || currentProgram !== face.program || inFlight.current || submitting || busy || blocked || disabled) return
     onDefault(choice)
   }
-  const chooseDefault = () => {
-    if (!defaultAvailable || busy || blocked || inFlight.current || submitting) return
-    void switchProgram(tab, "Default model", () => onProgramDefault(tab), "Could not switch program.")
-  }
 
   return <div ref={container} className="relative flex min-w-0 shrink-0 items-center" data-provider-control="">
     <button
@@ -208,15 +201,12 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       onSearch={setQuery}
       models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choose}
         {...(onDefault !== undefined && !busy && tab === currentProgram && currentProgram === face.program ? { onDefault: chooseCurrentDefault } : {})}
-        disabled={modelDisabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
+        disabled={modelDisabled} searching={query.trim() !== ""} {...(modelLabel === undefined ? {} : { label: modelLabel })}
         {...(catalogNote === undefined ? {} : { note: catalogNote })}
         emptyMessage={query ? "No matching models" : tab === currentProgram ? emptyMessage ?? "No models yet" : "No models offered by this program"} />}
       other={<div className="px-2 py-2 text-ui text-muted">
         <p className="m-0">{loadingModels ? "Loading models…" : `Model catalog unavailable for ${selected?.label ?? tab}.`}</p>
         {selected?.reason ? <p className="mt-2">{selected.reason}</p> : null}
-        {defaultAvailable ? <button type="button" disabled={submitting || busy} className={cx("mt-3 min-h-9 rounded-press border border-line-strong bg-card px-3 text-ui text-ink hover:bg-hover disabled:opacity-50 phone:min-h-11", FOCUS_RING)} onClick={chooseDefault}>
-          Use {selected?.label ?? tab} default model
-        </button> : null}
       </div>}
       status={<>
         {busy && tab !== currentProgram ? <p role="status" className="m-0 px-2 text-meta text-muted">Change programs after the current turn finishes.</p> : null}

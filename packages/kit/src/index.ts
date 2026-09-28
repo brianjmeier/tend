@@ -275,3 +275,4 @@ export {
   type ProgramMenuTimers,
 } from "./program-menu"
 export { ProviderModelMenu } from "./provider-model-menu"
+export { LegacyModelSection } from "./legacy-model-section"

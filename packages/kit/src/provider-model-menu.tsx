@@ -9,7 +9,7 @@ import { useOverlayFocus } from "./use-dismiss"
  * owns catalog reads and every write; changing tabs or search only changes
  * what is shown. A context view can supply its own model rows as `models`. */
 export function ProviderModelMenu({ programs, selectedId, currentId, showModels, onTab, search, onSearch, models, other, status }: {
-  readonly programs: readonly Pick<ConversationProgram, "id" | "label" | "icon">[]
+  readonly programs: readonly (Pick<ConversationProgram, "id" | "label" | "icon"> & { readonly available?: boolean; readonly reason?: string })[]
   readonly selectedId: string
   readonly currentId: string
   /** A target program has a safely read model catalog to inspect. */
@@ -28,7 +28,8 @@ export function ProviderModelMenu({ programs, selectedId, currentId, showModels,
   return <div ref={root} role="dialog" aria-label="Provider and model" aria-modal="true" tabIndex={-1} onKeyDown={onKeyDown} className="absolute bottom-full left-0 z-[5] mb-1 flex w-[min(520px,calc(100vw-24px))] max-h-[min(70vh,560px)] overflow-hidden rounded-menu bg-surface shadow-pop">
     <div role="tablist" aria-label="Providers" aria-orientation="vertical" className="w-[130px] shrink-0 overflow-y-auto border-r border-line bg-paper p-1 phone:w-[112px]">
       {programs.map((row, index) => <button key={row.id} type="button" role="tab" id={`${panelId}-${row.id}`} aria-controls={panelId} aria-selected={row.id === selectedId} aria-label={row.label}
-        aria-description={row.id === currentId ? "Current program" : undefined}
+        aria-description={[row.id === currentId ? "Current program" : null, row.available === false ? row.reason ?? "Unavailable" : null].filter(Boolean).join(" · ") || undefined}
+        title={row.available === false ? row.reason ?? "Unavailable" : undefined}
         tabIndex={row.id === selectedId ? 0 : -1}
         className={cx("flex min-h-10 w-full items-center gap-2 rounded-row border-0 bg-transparent px-2 text-left text-ui text-muted hover:bg-hover phone:min-h-11", row.id === selectedId && "bg-selected text-ink", FOCUS_RING)}
         onClick={() => onTab(row.id)}

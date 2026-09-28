@@ -29,7 +29,6 @@ function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {
     onDefault: choice => { calls.push(["default", choice?.value ?? null]) }, loadPrograms: async () => programs,
     loadCatalog: async program => ({ status: "unavailable", sourceProgram: program, models: { models: [] } }),
     onProgramModel: async (program, choice) => { calls.push(["program-model", program, choice.value]); return true },
-    onProgramDefault: async program => { calls.push(["program-default", program]); return true },
     ...overrides,
   }
   return { ...render(<CombinedModelPicker {...props} />), calls, props }
@@ -62,6 +61,19 @@ test("tabs and search browse without configuring the running program", async () 
   expect(within(dialog).getAllByRole("menuitemradio", { name: /DeepSeek/ })).toHaveLength(1)
   expect(within(dialog).getByRole("menuitemradio", { name: /DeepSeek/ }).textContent).toContain("$0.375 in · $1.5 out / 1M")
   expect(view.calls).toEqual([])
+})
+
+test("search reveals matching legacy models and an unavailable provider has no invented choice", async () => {
+  const view = mount({ rows: [{ ...rows[0]!, legacy: true }] })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  await within(dialog).findByRole("tab", { name: "Pi" })
+  expect(within(dialog).queryByRole("menuitemradio", { name: /DeepSeek/ })).toBeNull()
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: "fireworks" } })
+  expect(within(dialog).getByRole("menuitemradio", { name: /DeepSeek/ })).toBeDefined()
+  fireEvent.click(within(dialog).getByRole("tab", { name: "Claude Code" }))
+  await waitFor(() => expect(dialog.textContent).toContain("Model catalog unavailable"))
+  expect(within(dialog).queryByRole("button", { name: /Use .*default model/ })).toBeNull()
+  expect(within(dialog).queryByRole("menuitemradio")).toBeNull()
 })
 
 test("duplicate names keep route and input/output cost, and choose one exact route", async () => {
@@ -208,111 +220,13 @@ test.each([
   expect(within(dialog).queryByRole("menuitemradio")).toBeNull()
 })
 
-test("an unavailable catalog offers one explicit default-model switch and browsing stays read-only", async () => {
-  const view = mount({ modelName: "Kimi K3" })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  const fallback = await within(dialog).findByRole("button", { name: "Use Claude Code default model" })
-  expect(view.calls).toEqual([])
-  fireEvent.click(fallback)
-  await waitFor(() => expect(view.calls).toEqual([["program-default", "claude-code"]]))
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
-})
-
-test("a default-model switch refusal prints the controller's exact reason and keeps Pi", async () => {
-  const attempts: string[] = []
-  const view = mount({ modelName: "Kimi K3", onProgramDefault: async program => { attempts.push(program); return false }, failureReason: () => "Claude Code is not signed in." })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
-  await waitFor(() => expect(within(dialog).getByRole("status").textContent).toBe("Claude Code is not signed in."))
-  expect(attempts).toEqual(["claude-code"])
-  expect(view.getByRole("button", { name: "Provider and model: Pi, Kimi K3" })).toBeDefined()
-})
-
-test("the default-model switch ignores repeated presses until its one configure settles", async () => {
-  let release: (accepted: boolean) => void = () => {}
-  const attempts: string[] = []
-  const view = mount({ onProgramDefault: program => { attempts.push(program); return new Promise(resolve => { release = resolve }) } })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  const fallback = await within(dialog).findByRole("button", { name: "Use Claude Code default model" })
-  fireEvent.click(fallback)
-  fireEvent.click(fallback)
-  expect(attempts).toEqual(["claude-code"])
-  await act(async () => { release(true) })
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
-})
-
-test("an authoritative face and model that arrive before configure resolves win over the optimistic label", async () => {
-  let release: (accepted: boolean) => void = () => {}
-  const view = mount({ modelName: "Kimi K3", currentModel: "kimi", onProgramDefault: () => new Promise(resolve => { release = resolve }) })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
-  const face = { program: "claude-code", label: "Claude Code" }
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Sonnet 5" currentModel="sonnet" />)
-  await act(async () => { release(true) })
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Opus 5" currentModel="opus" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Opus 5" })).toBeDefined()
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="kimi" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Kimi K3" })).toBeDefined()
-})
-
-test("an optimistic label stays through a program-only face update, then yields to its model facts", async () => {
-  let release: (accepted: boolean) => void = () => {}
-  const view = mount({ modelName: "Kimi K3", currentModel: "kimi", onProgramDefault: () => new Promise(resolve => { release = resolve }) })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
-  await act(async () => { release(true) })
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
-  const face = { program: "claude-code", label: "Claude Code" }
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="kimi" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Sonnet 5" currentModel="sonnet" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
-})
-
-test("a same-label target model value arriving before configure resolves is authoritative", async () => {
-  let release: (accepted: boolean) => void = () => {}
-  const view = mount({ modelName: "Kimi K3", currentModel: "pi/kimi", onProgramDefault: () => new Promise(resolve => { release = resolve }) })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
-  const face = { program: "claude-code", label: "Claude Code" }
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="claude/kimi" />)
-  await act(async () => { release(true) })
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Kimi K3" })).toBeDefined()
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Opus 5" currentModel="opus" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Opus 5" })).toBeDefined()
-})
-
-test("a same-label target model value arriving after configure retires Default model", async () => {
-  let release: (accepted: boolean) => void = () => {}
-  const view = mount({ modelName: "Kimi K3", currentModel: "pi/kimi", onProgramDefault: () => new Promise(resolve => { release = resolve }) })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
-  await act(async () => { release(true) })
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
-  const face = { program: "claude-code", label: "Claude Code" }
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="pi/kimi" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="claude/kimi" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Kimi K3" })).toBeDefined()
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Opus 5" currentModel="opus" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Opus 5" })).toBeDefined()
-})
-
 test("browsing back during a target switch cannot submit a current model or context default", async () => {
   let release: (accepted: boolean) => void = () => {}
   const attempts: string[] = []
-  const view = mount({ onProgramDefault: program => { attempts.push(program); return new Promise(resolve => { release = resolve }) } })
+  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }), onProgramModel: (program, choice) => { attempts.push(`${program}/${choice.value}`); return new Promise(resolve => { release = resolve }) } })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
+  fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
   fireEvent.click(within(dialog).getByRole("tab", { name: "Pi" }))
   const model = within(dialog).getAllByRole("menuitemradio", { name: /DeepSeek/ })[0]!
   const star = within(dialog).getAllByRole("button", { name: /context's default/ })[0]!
@@ -320,7 +234,7 @@ test("browsing back during a target switch cannot submit a current model or cont
   expect(star.getAttribute("aria-disabled")).toBe("true")
   fireEvent.click(model)
   fireEvent.click(star)
-  expect(attempts).toEqual(["claude-code"])
+  expect(attempts).toEqual(["claude-code/sonnet"])
   expect(view.calls).toEqual([])
   await act(async () => { release(true) })
 })
@@ -328,7 +242,7 @@ test("browsing back during a target switch cannot submit a current model or cont
 test("the mounted dialog owns focus, traps Tab, and restores the opener", async () => {
   const Controlled = () => {
     const [open, setOpen] = useState(false)
-    return <CombinedModelPicker sessionId="focus" face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} onProgramDefault={async () => true} />
+    return <CombinedModelPicker sessionId="focus" face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} />
   }
   const view = render(<Controlled />)
   const trigger = view.getByRole("button", { name: /Provider and model:/ })

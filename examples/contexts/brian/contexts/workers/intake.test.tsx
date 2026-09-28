@@ -1,7 +1,7 @@
 import "../../testing/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { useState } from "react"
 
 import { TendViewProvider, type IntakePrefill, type TendBoardStation, type TendViewRuntime } from "tend/kit"
@@ -24,7 +24,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-const newWorkerDraft = (answer: (action: string, input: object) => Promise<object> = async () => ({ slot: "slot-1" }), prefill?: IntakePrefill, repositories: readonly string[] = ["brian/tend", "brian/kit"]) => {
+const newWorkerDraft = (answer: (action: string, input: object) => Promise<object> = async () => ({ slot: "slot-1" }), prefill?: IntakePrefill, repositories: readonly string[] = ["brian/tend", "brian/kit"], catalog?: (program: string) => object | Promise<object>, programList: readonly ConversationProgram[] = programs) => {
   const context: TendBoardStation = {
     id: "workers", title: "Workers", updatedRevision: 0,
     draw: { repositories, defaultRepository: repositories[0] ?? "", machine: "local" },
@@ -40,7 +40,7 @@ const newWorkerDraft = (answer: (action: string, input: object) => Promise<objec
     context, titleId: "workers-title", addsSessions: true,
     start: {
       agent: { program: "pi", label: "Pi" },
-      programs: async () => ({ currentProgram: "pi", programs }),
+      programs: async () => ({ currentProgram: "pi", programs: programList }),
       run: (program, submit) => { pickedProgram = program; return submit() },
     },
   }
@@ -52,9 +52,9 @@ const newWorkerDraft = (answer: (action: string, input: object) => Promise<objec
         if (action === "models") {
           reads.push(input)
           const program = (input as { program: string }).program
-          return program === "pi"
-            ? { status: "ok", sourceProgram: "pi", models: [{ id: "openai/gpt-5.6-terra", name: "GPT 5.6 Terra", cost: { input: 0.22, output: 0.66 } }] }
-            : { status: "unavailable", sourceProgram: program, message: `No live ${program} conversation` }
+          return catalog?.(program) ?? (program === "pi"
+            ? { status: "ok", sourceProgram: "pi", models: [{ value: "openai/gpt-5.6-terra", label: "GPT 5.6 Terra", cost: { input: 0.22, output: 0.66 } }] }
+            : { status: "ok", sourceProgram: "opencode", models: [{ value: "opencode-go/gpt-5.6-luna", label: "GPT 5.6 Luna" }] })
         }
         calls.push({ action, input, program: pickedProgram })
         return answer(action, input)
@@ -67,9 +67,7 @@ const newWorkerDraft = (answer: (action: string, input: object) => Promise<objec
 const pickOpenCode = async (view: ReturnType<typeof newWorkerDraft>["view"]) => {
   fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
   fireEvent.click(await view.findByRole("tab", { name: "OpenCode" }))
-  await waitFor(() => expect(view.getByText("No live opencode conversation")).toBeDefined())
-  fireEvent.change(view.getByRole("textbox", { name: "Exact model value" }), { target: { value: "opencode-go/gpt-5.6-luna" } })
-  fireEvent.click(view.getByRole("button", { name: "Use model" }))
+  fireEvent.click(await view.findByRole("button", { name: /GPT 5.6 Luna/ }))
 }
 
 const compose = (view: ReturnType<typeof newWorkerDraft>["view"], words: string) =>
@@ -149,18 +147,46 @@ test("the combined chat control reads exact routes for its provider and selects 
   expect(calls[0]).toMatchObject({ action: "delegate", program: null, input: { model: "openai/gpt-5.6-terra" } })
 })
 
-test("a program without a catalog can start on its own default from the combined control", async () => {
-  const { view, calls, reads } = newWorkerDraft()
+test("a program without a catalog shows an unavailable list with no manual or default action", async () => {
+  const { view, calls, reads } = newWorkerDraft(undefined, undefined, undefined, program => ({ status: "unavailable", sourceProgram: program, message: `No ${program} model catalog is available` }))
   fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
   fireEvent.click(await view.findByRole("tab", { name: "OpenCode" }))
   expect(view.getByRole("tab", { name: "Pi" }).querySelector('[title="Current program"]')).not.toBeNull()
   await waitFor(() => expect(reads).toContainEqual({ program: "opencode" }))
-  fireEvent.click(view.getByRole("button", { name: "Use OpenCode default" }))
-  compose(view, "Use OpenCode default")
-  fireEvent.click(view.getByRole("button", { name: "Send" }))
-  await waitFor(() => expect(calls).toHaveLength(1))
-  expect(calls[0]).toMatchObject({ action: "delegate", program: "opencode" })
-  expect(calls[0]!.input).not.toHaveProperty("model")
+  await waitFor(() => expect(view.getByText(/No opencode model catalog is available/)).toBeDefined())
+  expect(view.queryByRole("textbox", { name: "Exact model value" })).toBeNull()
+  expect(view.queryByRole("button", { name: /Use (model|OpenCode default)/ })).toBeNull()
+  expect(calls).toEqual([])
+})
+
+test("new Worker search reveals explicitly legacy models and picks their exact value in one click", async () => {
+  const { view } = newWorkerDraft(undefined, undefined, undefined, program => ({ status: "ok", sourceProgram: program, models: [
+    { value: "sonnet", label: "Sonnet" },
+    { value: "opus-old", label: "Opus Old", legacy: true },
+  ] }))
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  expect(view.queryByRole("button", { name: /Opus Old/ })).toBeNull()
+  fireEvent.change(view.getByRole("searchbox", { name: "Search models" }), { target: { value: "opus" } })
+  fireEvent.click(await view.findByRole("button", { name: /Opus Old/ }))
+  expect(view.getByRole("button", { name: "Provider and model: Pi, opus-old" })).toBeDefined()
+})
+
+test("new Worker shows loading before a catalog arrives and disables rows for an unavailable provider", async () => {
+  const held = deferred<object>()
+  const { view } = newWorkerDraft(undefined, undefined, undefined, program => program === "pi" ? held.promise : ({ status: "ok", sourceProgram: program, models: [{ value: "opencode-go/gpt-5.6-luna", label: "GPT 5.6 Luna" }] }), [
+    programs[0]!, { id: "opencode", label: "OpenCode", state: "installed", available: false, reason: "OpenCode is offline" },
+  ])
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  expect(view.getByText("Loading models…")).toBeDefined()
+  await act(async () => { held.resolve({ status: "ok", sourceProgram: "pi", models: [] }) })
+  const tab = await view.findByRole("tab", { name: "OpenCode" })
+  expect(tab.getAttribute("aria-description")).toContain("OpenCode is offline")
+  fireEvent.click(tab)
+  const row = await view.findByRole("button", { name: /GPT 5.6 Luna/ }) as HTMLButtonElement
+  expect(row.disabled).toBe(true)
+  expect(view.getByText("OpenCode is offline")).toBeDefined()
+  fireEvent.click(row)
+  expect(view.getByRole("button", { name: "Provider and model: Pi, default" })).toBeDefined()
 })
 
 test("a refused first send keeps the entire draft for retry and pending send dispatches once", async () => {
