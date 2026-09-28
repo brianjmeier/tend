@@ -104,6 +104,38 @@ export function patchAppleMain(text: string) {
   ].join("\n")
 }
 
+/** Tauri 2.11's Objective-C++ entry point cannot name a Swift class directly. */
+export function patchAppleMainMm(text: string) {
+  const startup = "ffi::start_app();"
+  const declaration = 'extern "C" void tend_edit_menu_bootstrap_start(void);\n'
+  if (text.split(startup).length !== 2 || !/\bint main\s*\([^)]*\)\s*\{/.test(text)) {
+    drift("one ffi::start_app() call inside main.mm")
+  }
+  const returnStartup = /^(\s*)return ffi::start_app\(\);$/m
+  if (!returnStartup.test(text)) drift("return ffi::start_app(); in main.mm")
+  if (text.includes(declaration) || text.includes("tend_edit_menu_bootstrap_start();")) {
+    if (!text.includes(declaration) || text.split("tend_edit_menu_bootstrap_start();").length !== 2 ||
+        !/tend_edit_menu_bootstrap_start\(\);\n\s*return ffi::start_app\(\);/.test(text)) {
+      drift("one Tend edit menu bootstrap before ffi::start_app() in main.mm")
+    }
+    return text
+  }
+  const main = /^int main\s*\([^)]*\)\s*\{/gm
+  if ([...text.matchAll(main)].length !== 1) drift("one main() in main.mm")
+  text = text.replace(main, (match) => declaration + "\n" + match)
+  return text.replace(returnStartup, (_match, indent: string) => `${indent}tend_edit_menu_bootstrap_start();\n${indent}return ffi::start_app();`)
+}
+
+export function findAppleMain(directory: string) {
+  const sources = join(directory, "Sources")
+  const candidates = readdirSync(sources, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => ["main.swift", "main.mm"].map((name) => join(sources, entry.name, name)))
+    .filter((candidate) => existsSync(candidate))
+  if (candidates.length !== 1) drift("exactly one Sources/*/main.swift or main.mm")
+  return candidates[0]!
+}
+
 if (import.meta.main) {
   const [platform, directory, signingMode = "debug"] = Bun.argv.slice(2)
   if (!directory) throw new Error("Usage: bun mobile-project.ts android|apple <generated-directory> [debug|unsigned]")
@@ -117,18 +149,12 @@ if (import.meta.main) {
   } else if (platform === "apple") {
     const project = join(directory, "project.yml")
     const patched = patchApple(readFileSync(project, "utf8"), process.env.APPLE_DEVELOPMENT_TEAM)
+    const entry = findAppleMain(directory)
+    const original = readFileSync(entry, "utf8")
+    const patchedMain = entry.endsWith(".mm") ? patchAppleMainMm(original) : patchAppleMain(original)
     writeFileSync(project, patched)
     writeFileSync(join(directory, "tauri"), '#!/usr/bin/env node\nimport "../../../../node_modules/@tauri-apps/cli/tauri.js"\n')
-    /* The generated entry point, wherever the template put it: one call
-       starts the edit menu's observer. A template that no longer has a
-       `main.swift` fails here rather than shipping an iPad with no verbs. */
-    const sources = join(directory, "Sources")
-    const main = readdirSync(sources, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(sources, entry.name, "main.swift"))
-      .find((candidate) => existsSync(candidate))
-    const entry: string = main ?? drift("a Sources/*/main.swift to start the edit menu from")
-    writeFileSync(entry, patchAppleMain(readFileSync(entry, "utf8")))
+    writeFileSync(entry, patchedMain)
   } else throw new Error("Expected android or apple")
   console.log(`gen-patch: ${platform} ok (${directory})`)
 }

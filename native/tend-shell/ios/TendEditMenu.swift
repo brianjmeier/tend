@@ -160,6 +160,13 @@ private extension WKWebView {
     }
 }
 
+/// Stable symbol for Tauri's Objective-C++ main.mm. It avoids relying on the
+/// generated Swift interoperability header or its target-dependent name.
+@_cdecl("tend_edit_menu_bootstrap_start")
+func tendEditMenuBootstrapStart() {
+    TendEditMenuBootstrap.start()
+}
+
 private func firstWebView(in view: UIView) -> WKWebView? {
     if let found = view as? WKWebView { return found }
     for child in view.subviews {
