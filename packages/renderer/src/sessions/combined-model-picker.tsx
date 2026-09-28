@@ -1,6 +1,6 @@
 /** One conversation control for program and model. Browsing is read-only;
  * a target model is chosen through one atomic program/model configure. */
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useProgramAvailability, type ProgramIdentity } from "../../../kit/src/index"
 import { useDismiss } from "../shell/use-dismiss"
@@ -50,6 +50,24 @@ type TargetCatalog = {
   readonly note?: string
 }
 
+type VisibleFacts = { readonly program: string; readonly modelName: string | null; readonly modelValue: string | null }
+type AcceptedChoice = {
+  readonly face: ProgramIdentity
+  readonly modelName: string
+  readonly before: VisibleFacts
+  readonly targetValue?: string
+}
+
+const authorityCaughtUp = (choice: AcceptedChoice, facts: VisibleFacts): boolean => {
+  if (facts.program !== choice.face.program) return facts.program !== choice.before.program
+  if (facts.modelName !== choice.before.modelName) return true
+  /* A model id may arrive before its printed name. Keep the optimistic
+     label until the words on the trigger can change without showing the
+     old program's model for a frame. */
+  return choice.before.modelName === null &&
+    (facts.modelValue !== choice.before.modelValue || (choice.targetValue !== undefined && facts.modelValue === choice.targetValue))
+}
+
 const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
   const info = typeof answer === "object" && answer !== null ? answer as Record<string, unknown> : {}
   if (info.status !== "ok" || info.sourceProgram !== program) return { program, status: "unavailable", rows: [], selectable: false }
@@ -66,11 +84,17 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const [target, setTarget] = useState<TargetCatalog | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [accepted, setAccepted] = useState<{ readonly face: ProgramIdentity; readonly modelName: string } | null>(null)
+  const [accepted, setAccepted] = useState<AcceptedChoice | null>(null)
   const container = useRef<HTMLDivElement | null>(null)
   const browsed = useRef(false)
   const inFlight = useRef(false)
   const live = useRef(true)
+  const initialProgram = useRef(face.program)
+  const faceMoved = useRef(false)
+  const faceMovedNow = faceMoved.current || face.program !== initialProgram.current
+  useLayoutEffect(() => { if (face.program !== initialProgram.current) faceMoved.current = true }, [face.program])
+  const facts = useRef<VisibleFacts>({ program: face.program, modelName, modelValue: currentModel })
+  useLayoutEffect(() => { facts.current = { program: face.program, modelName, modelValue: currentModel } }, [face.program, modelName, currentModel])
   const busyId = useId()
   const load = useCallback((signal: AbortSignal) => loadPrograms(signal), [loadPrograms])
   const shownOpen = open && !busy
@@ -78,7 +102,8 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   useDismiss(shownOpen, target => target instanceof Node && (container.current?.contains(target) ?? false), () => onOpenChange(false))
 
   useEffect(() => { if (busy && open) onOpenChange(false) }, [busy, open, onOpenChange])
-  useEffect(() => { setTab(face.program); setAccepted(null) }, [face.program, sessionId])
+  useEffect(() => { setTab(face.program) }, [face.program, sessionId])
+  useEffect(() => { setAccepted(null) }, [sessionId])
   useEffect(() => { if (!open) { setQuery(""); setFailure(null); browsed.current = false } }, [open])
   useEffect(() => {
     live.current = true
@@ -87,7 +112,11 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   useEffect(() => {
     if (shownOpen && availability.currentProgram && !browsed.current) setTab(availability.currentProgram)
   }, [shownOpen, availability.currentProgram])
-  const currentProgram = accepted?.face.program ?? (availability.currentProgram || face.program)
+  const authoritative = { program: face.program, modelName, modelValue: currentModel }
+  const caughtUp = accepted !== null && authorityCaughtUp(accepted, authoritative)
+  const optimistic = caughtUp ? null : accepted
+  useEffect(() => { if (caughtUp) setAccepted(null) }, [caughtUp])
+  const currentProgram = optimistic?.face.program ?? (faceMovedNow ? face.program : availability.currentProgram || face.program)
   useEffect(() => {
     if (!shownOpen || !active || tab === currentProgram) { setTarget(null); return }
     let cancelled = false
@@ -98,20 +127,21 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
     )
     return () => { cancelled = true }
   }, [shownOpen, active, tab, currentProgram, loadCatalog, sessionId])
-  const currentFace = accepted?.face ?? (shownOpen && availability.currentProgram ? faceOfRow(availability.rows, availability.currentProgram) : face)
+  const currentFace = optimistic?.face ?? (faceMovedNow ? face : shownOpen && availability.currentProgram ? faceOfRow(availability.rows, availability.currentProgram) : face)
   const programName = programNameOf(currentFace)
   const programs = availability.rows.length > 0 ? availability.rows : [{ id: face.program, label: programName, state: "ready" as const, available: true }]
   const selected = programs.find(row => row.id === tab)
   const targetReady = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "ok"
   const defaultAvailable = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "unavailable"
-  const awaitingGlance = accepted !== null && face.program !== accepted.face.program
+  const awaitingGlance = optimistic !== null
   const listed = (tab === currentProgram ? rows : targetReady ? target.rows : []).filter(choice => matches(choice, query))
   const catalogNote = tab === currentProgram ? note : target?.note
-  const modelDisabled = tab === currentProgram ? disabled : !target?.selectable || submitting
-  const shownModelName = accepted?.modelName ?? modelName
+  const modelDisabled = submitting || (tab === currentProgram ? disabled : !target?.selectable)
+  const shownModelName = optimistic?.modelName ?? modelName
   const loadingModels = (awaitingGlance && tab === currentProgram) || (target?.program === tab && target.status === "loading")
-  const switchProgram = async (program: string, nextModelName: string, configure: () => Promise<boolean>, fallbackFailure: string) => {
+  const switchProgram = async (program: string, nextModelName: string, configure: () => Promise<boolean>, fallbackFailure: string, targetValue?: string) => {
     if (inFlight.current) return
+    const before = facts.current
     inFlight.current = true
     setSubmitting(true)
     setFailure(null)
@@ -120,11 +150,13 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
     if (!live.current) return
     setSubmitting(false)
     if (!switched) { setFailure(props.failureReason?.() ?? fallbackFailure); return }
-    setAccepted({ face: faceOfRow(programs, program), modelName: nextModelName })
+    const choice: AcceptedChoice = { face: faceOfRow(programs, program), modelName: nextModelName, before, ...(targetValue === undefined ? {} : { targetValue }) }
+    setAccepted(authorityCaughtUp(choice, facts.current) ? null : choice)
     availability.accept(program)
     onOpenChange(false)
   }
   const choose = (choice: ModelChoice) => {
+    if (inFlight.current || submitting || busy) return
     if (tab === currentProgram) {
       if (disabled) return
       onModel(choice)
@@ -132,7 +164,11 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       return
     }
     if (!targetReady || !target.selectable) return
-    void switchProgram(tab, shortModel(choice.name), () => onProgramModel(tab, choice), "Could not switch program and model.")
+    void switchProgram(tab, shortModel(choice.name), () => onProgramModel(tab, choice), "Could not switch program and model.", choice.value)
+  }
+  const chooseCurrentDefault = (choice: ModelChoice | null) => {
+    if (inFlight.current || submitting || busy || disabled) return
+    onDefault(choice)
   }
   const chooseDefault = () => {
     if (!defaultAvailable) return
@@ -165,7 +201,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       search={query}
       onSearch={setQuery}
       models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choose}
-        {...(tab === currentProgram ? { onDefault } : {})}
+        {...(tab === currentProgram ? { onDefault: chooseCurrentDefault } : {})}
         disabled={modelDisabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
         {...(catalogNote === undefined ? {} : { note: catalogNote })}
         emptyMessage={query ? "No matching models" : tab === currentProgram ? emptyMessage ?? "No models yet" : "No models offered by this program"} />}
