@@ -20,6 +20,13 @@ export const qaPackage = (id: string) => {
   if (!/^[a-f0-9]{16}$/.test(id)) throw new Error("QA identifier must contain 16 lowercase hex digits")
   return `dev.tend.qa.r${id}`
 }
+export const boundLaunchActivity = (badging: string, packageName: string) => {
+  const activity = `${packageName}.MainActivity`
+  if (!badging.startsWith(`package: name='${packageName}' `) || !badging.includes(`launchable-activity: name='${activity}' `)) {
+    throw new Error("Built APK does not carry the unique QA package and launch activity")
+  }
+  return activity
+}
 export const emulatorRelayOrigin = (hostOrigin: string) => {
   const url = new URL(hostOrigin)
   if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port || url.pathname !== "/" || url.search || url.hash || url.username || url.password) {
@@ -29,8 +36,18 @@ export const emulatorRelayOrigin = (hostOrigin: string) => {
 }
 export const serials = (output: string) => new Set(output.split(/\r?\n/).slice(1).map(line => /^([^\s]+)\s+device(?:\s|$)/.exec(line)?.[1]).filter((value): value is string => !!value))
 export const listedSerials = (output: string) => new Set(output.split(/\r?\n/).slice(1).map(line => /^([^\s]+)\s+(?:device|offline|unauthorized)(?:\s|$)/.exec(line)?.[1]).filter((value): value is string => !!value))
-export const launcherVisible = (xml: string) => /(?:text|content-desc)="Pairing code"/.test(xml) && /(?:text|content-desc)="Scan"/.test(xml)
+export const launcherVisible = (xml: string) => /text="Enter the code or scan the QR code\."/.test(xml) &&
+  /class="android\.widget\.EditText"/.test(xml) && /text="Scan"/.test(xml)
+export const launcherCodeCenter = (xml: string) => {
+  if (!launcherVisible(xml)) throw new Error("Expected the native launcher before entering a code")
+  const bounds = /class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(xml)
+  if (!bounds) throw new Error("Launcher code field has no Android bounds")
+  const [x1, y1, x2, y2] = bounds.slice(1).map(Number)
+  return [Math.floor((x1! + x2!) / 2), Math.floor((y1! + y2!) / 2)] as const
+}
 export const lookupRefused = (xml: string) => /That code was not found\./.test(xml)
+export const completedUiDump = (returncode: number, output: string) =>
+  (returncode === 0 || returncode === 137) && output.includes("UI hierchary dumped to: /sdcard/tend-qa-window.xml")
 export const invalidCodeFor = (minted: string) => {
   if (!/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/.test(minted)) throw new Error("Private gateway returned an invalid pairing code")
   return minted === "AAAA-AAAA" ? "ZZZZZZZZ" : "AAAAAAAA"
@@ -85,7 +102,7 @@ const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 type Report = {
   status: "running" | "passed" | "failed"; scope: string; source: string; bundle: string; sourceHashes?: Record<string, string>
   qaBootstrapHashes?: Record<string, string>; qaConfigSha256?: string
-  packageName: string; relay: { host: string; lookupDoor: string; emulator: string; lookupReceipts?: LookupReceipt[] }; apk?: { path: string; sha256: string; launcherSha256: string; embeddedAssetSha256: string }
+  packageName: string; relay: { host: string; lookupDoor: string; emulator: string; lookupReceipts?: LookupReceipt[] }; apk?: { path: string; sha256: string; activity: string; launcherSha256: string; embeddedAssetSha256: string }
   devices: DeviceEvidence[]
   daemon?: unknown; primaryError?: string; cleanupErrors: string[]
 }
@@ -210,20 +227,20 @@ export async function build(run: string, prepared: Awaited<ReturnType<typeof pre
   if (apks.length !== 1 || !apks[0]!.includes("debug")) throw new Error(`Expected one debug APK, got ${apks.join(", ")}`)
   const buildTools = join(env.ANDROID_HOME!, "build-tools/35.0.0")
   const badging = (await call(command, run, env, "apk-badging", [join(buildTools, "aapt"), "dump", "badging", apks[0]!], 30, signal)).stdout
-  if (!badging.startsWith(`package: name='${packageName}' `)) throw new Error("Built APK does not carry the unique QA package")
+  const activity = boundLaunchActivity(badging, packageName)
   await call(command, run, env, "apk-signature", [join(buildTools, "apksigner"), "verify", apks[0]!], 30, signal)
   if (!same(sourceHashes(prepared.candidate), prepared.sourceHashes) || !same(sourceHashes(prepared.bootstrap), prepared.bootstrapHashes) || digest(prepared.config) !== prepared.configSha256) throw new Error("Source or QA flavor drifted during build")
   const apk = join(run, "tend-qa.apk")
   copyFileSync(apks[0]!, apk)
   const embedded = await verifyEmbeddedLauncher(run, apk, prepared.bootstrap, packageName, env, command, signal)
-  return { path: apk, sha256: digest(apk), ...embedded }
+  return { path: apk, sha256: digest(apk), activity, ...embedded }
 }
 
 const adbArgs = (adb: string, device: Device, ...args: string[]) => [adb, "-s", device.serial, ...args]
 type EmulatorChild = { pid: number; exitCode: number | null }
-/** Every destructive ADB operation gets a fresh child PID, console-port and AVD check. */
-export async function ownedAdbOperation(run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild,
-  name: string, args: string[], timeout: number, command: Command = execute): Promise<"ran" | "child-exited" | "ownership-lost"> {
+/** Every destructive or exception-path ADB operation gets a fresh child PID, console-port and AVD check. */
+export async function checkOwnedAdb(run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild,
+  name: string, command: Command = execute): Promise<"owned" | "child-exited" | "ownership-lost"> {
   if (child.exitCode !== null) return "child-exited"
   const port = await call(command, run, env, `${device.formFactor}-${name}-owner-port`, ["lsof", "-nP", "-a", "-p", String(child.pid), `-iTCP:${device.port}`, "-sTCP:LISTEN"], 10, undefined)
     .catch(() => null)
@@ -235,13 +252,27 @@ export async function ownedAdbOperation(run: string, env: NodeJS.ProcessEnv, adb
   const avd = await call(command, run, env, `${device.formFactor}-${name}-owner-avd`, adbArgs(adb, device, "emu", "avd", "name"), 10)
   if (child.exitCode !== null) return "child-exited"
   if (!avd.stdout.split(/\r?\n/).includes(device.avd)) return "ownership-lost"
+  return "owned"
+}
+export async function ownedAdbOperation(run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild,
+  name: string, args: string[], timeout: number, command: Command = execute): Promise<"ran" | "child-exited" | "ownership-lost"> {
+  const owner = await checkOwnedAdb(run, env, adb, device, child, name, command)
+  if (owner !== "owned") return owner
   await call(command, run, env, `${device.formFactor}-${name}`, adbArgs(adb, device, ...args), timeout)
   return "ran"
 }
-const uiXml = async (run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, label: string, signal?: AbortSignal, command: Command = execute) => {
-  await call(command, run, env, `${device.formFactor}-${label}-dump`, adbArgs(adb, device, "shell", "uiautomator", "dump", "/sdcard/tend-qa-window.xml"), 30, signal)
+const uiXml = async (run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild, packageName: string,
+  label: string, signal?: AbortSignal, command: Command = execute) => {
+  const dumped = await command(adbArgs(adb, device, "shell", "uiautomator", "dump", "/sdcard/tend-qa-window.xml"),
+    { cwd: run, env, log: join(run, `${device.formFactor}-${label}-dump.log`), timeout: 30, capture: true, check: false, signal })
+  if (!completedUiDump(dumped.returncode, dumped.stdout)) throw new Error(`Android UI dump did not complete on ${device.serial} (exit ${dumped.returncode})`)
+  const owner = await checkOwnedAdb(run, env, adb, device, child, `${label}-read`, command)
+  if (owner !== "owned") throw new Error(`Owned emulator changed before UI dump read: ${owner}`)
   const result = await call(command, run, env, `${device.formFactor}-${label}-xml`, adbArgs(adb, device, "exec-out", "cat", "/sdcard/tend-qa-window.xml"), 15, signal)
-  writeFileSync(join(run, `${device.formFactor}-${label}.xml`), result.stdout, { mode: 0o600 })
+  const xml = join(run, `${device.formFactor}-${label}.xml`)
+  writeFileSync(xml, result.stdout, { mode: 0o600 })
+  await call(command, run, env, `${device.formFactor}-${label}-validate-xml`, ["xmllint", "--noout", xml], 15, signal)
+  if (!result.stdout.includes(`package="${packageName}"`)) throw new Error(`UI dump is not the owned QA package on ${device.serial}`)
   return result.stdout
 }
 const screenshot = async (run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, name: string, signal?: AbortSignal, command: Command = execute) => {
@@ -256,7 +287,7 @@ const waitFor = async (predicate: () => Promise<boolean>, timeoutMs: number, sig
   throw new Error(`UI predicate timed out after ${timeoutMs} ms`)
 }
 
-export async function runDevice(run: string, device: Device, packageName: string, apk: string, invalidCode: string, env: NodeJS.ProcessEnv,
+export async function runDevice(run: string, device: Device, packageName: string, activity: string, apk: string, invalidCode: string, env: NodeJS.ProcessEnv,
   receipts: () => LookupReceipt[], signal?: AbortSignal, command: Command = execute) {
   if (!["AAAAAAAA", "ZZZZZZZZ"].includes(invalidCode)) throw new Error("Only a fixture-selected invalid code may be entered")
   const sdk = env.ANDROID_HOME!
@@ -283,21 +314,20 @@ export async function runDevice(run: string, device: Device, packageName: string
     }, 180_000, signal)
     await waitFor(async () => (await call(command, run, env, `${device.formFactor}-boot`, adbArgs(adb, device, "shell", "getprop", "sys.boot_completed"), 15, signal)).stdout.trim() === "1", 180_000, signal)
     await call(command, run, env, `${device.formFactor}-install`, adbArgs(adb, device, "install", "--no-streaming", apk), 120, signal)
-    await call(command, run, env, `${device.formFactor}-launch`, adbArgs(adb, device, "shell", "monkey", "-p", packageName, "-c", "android.intent.category.LAUNCHER", "1"), 30, signal)
+    const launched = (await call(command, run, env, `${device.formFactor}-launch`, adbArgs(adb, device, "shell", "am", "start", "-W", "-n", `${packageName}/${activity}`), 30, signal)).stdout
+    if (!/Status:\s+ok/.test(launched)) throw new Error(`QA activity did not report a successful launch on ${device.serial}`)
     const focus = (await call(command, run, env, `${device.formFactor}-focus`, adbArgs(adb, device, "shell", "dumpsys", "window"), 30, signal)).stdout
     if (!focus.includes(packageName)) throw new Error(`QA package is not the focused window on ${device.serial}`)
-    await waitFor(async () => launcherVisible(await uiXml(run, env, adb, device, "launcher", signal, command)), 30_000, signal)
+    await waitFor(async () => launcherVisible(await uiXml(run, env, adb, device, child, packageName, "launcher", signal, command)), 30_000, signal)
     outcome.launcher = true
     outcome.screenshots.push(await screenshot(run, env, adb, device, "launcher", signal, command))
     // Deliberately invalid: exercises the deployment lookup through 10.0.2.2 without issuing a device credential.
-    const xml = await uiXml(run, env, adb, device, "before-code", signal, command)
-    const bounds = /(?:text|content-desc)="Pairing code"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(xml)
-    if (!bounds) throw new Error("Pairing code field has no Android bounds")
-    const [x1, y1, x2, y2] = bounds.slice(1).map(Number)
+    const xml = await uiXml(run, env, adb, device, child, packageName, "before-code", signal, command)
+    const [x, y] = launcherCodeCenter(xml)
     const lookupBefore = receipts().length
-    await call(command, run, env, `${device.formFactor}-tap-code`, adbArgs(adb, device, "shell", "input", "tap", String(Math.floor((x1! + x2!) / 2)), String(Math.floor((y1! + y2!) / 2))), 15, signal)
+    await call(command, run, env, `${device.formFactor}-tap-code`, adbArgs(adb, device, "shell", "input", "tap", String(x), String(y)), 15, signal)
     await call(command, run, env, `${device.formFactor}-type-code`, adbArgs(adb, device, "shell", "input", "text", invalidCode), 15, signal)
-    await waitFor(async () => lookupRefused(await uiXml(run, env, adb, device, "lookup", signal, command)), 30_000, signal)
+    await waitFor(async () => lookupRefused(await uiXml(run, env, adb, device, child, packageName, "lookup", signal, command)), 30_000, signal)
     outcome.lookupReceipts = checkedLookupReceipts(receipts(), lookupBefore)
     outcome.rejectedCode = true
     outcome.screenshots.push(await screenshot(run, env, adb, device, "lookup", signal, command))
@@ -369,7 +399,7 @@ export async function runFixture(inputs: Inputs) {
           if (digest(report.apk!.path) !== report.apk!.sha256 || !same(sourceHashes(prepared.candidate), prepared.sourceHashes) || !same(sourceHashes(prepared.bootstrap), prepared.bootstrapHashes)) {
             throw new Error("QA APK or prepared source changed before emulator install")
           }
-          try { report.devices.push(await runDevice(run, device, packageName, report.apk!.path, invalidCode, env, lookupDoor.receipts, signal)) }
+          try { report.devices.push(await runDevice(run, device, packageName, report.apk!.activity, report.apk!.path, invalidCode, env, lookupDoor.receipts, signal)) }
           catch (error) {
             report.devices.push(failedDeviceEvidence(device, error))
             record(join(run, "fixture.json"), report)

@@ -53,6 +53,28 @@ a phone key on the relay origin. A future full run needs a production supported
 route that delivers the host minted sealed invitation into the Android app;
 then native enrollment, Home, Settings, relaunch, and revocation can be asserted.
 
+## Observed alpha.53 run
+
+`/private/tmp/tend-alpha53-android-native-20260928d` passed on the Pixel 7
+phone and Pixel Tablet AVDs against reviewed source
+`b00a536469e6cfd76df1542a2e78d8b85577d677` and the signed Desktop
+preview bundle. The QA APK SHA-256 was
+`40a85986753cc370ce55cb5a595e38d2bfc241ae71b5396f5ee51fb717575211`.
+Each device showed the launcher and invalid-code refusal, with one observed
+private lookup 404 and two screenshots. The four screenshots were inspected.
+Both QA packages were uninstalled, both owned AVDs shut down, their private
+data directories were removed, and the daemon reported no leftover endpoints;
+`adb devices` was empty afterward. The run did not pair a device.
+
+Android's UIAutomator tree exposed the launcher's input as an unlabeled
+`EditText` even though the HTML sets `aria-label="Pairing code"`. The fixture
+identifies it using the visible instruction, EditText, and Scan button; this
+native accessibility observation needs separate evaluation. On one boot,
+`uiautomator dump` returned 137 after reporting the XML write. The harness
+accepts only that exact completed-write marker and still verifies emulator
+ownership, parses the retrieved XML, checks the QA package, and asserts the
+expected UI before passing.
+
 Fixture logic tests (no emulator or daemon):
 
 ```sh

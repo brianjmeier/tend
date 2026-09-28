@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { brotliCompressSync } from "node:zlib"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { checkedLookupReceipts, createLookupHandler, devices, emulatorRelayOrigin, failedDeviceEvidence, invalidCodeFor, launcherVisible, listedSerials,
+import { boundLaunchActivity, checkedLookupReceipts, completedUiDump, createLookupHandler, devices, emulatorRelayOrigin, failedDeviceEvidence, invalidCodeFor, launcherCodeCenter, launcherVisible, listedSerials,
   lookupRefused, ownedAdbOperation, prepare, qaPackage, serials, verifyEmbeddedLauncher } from "./fixture"
 
 test("Android QA identity and host alias cannot be confused with a release package or public relay", () => {
@@ -14,6 +14,9 @@ test("Android QA identity and host alias cannot be confused with a release packa
   }
   expect(devices.map(device => device.serial)).toEqual(["emulator-5580", "emulator-5582"])
   expect(new Set(devices.map(device => device.avd)).size).toBe(2)
+  const badge = "package: name='dev.tend.qa.r1234567890abcdef' versionCode='1'\nlaunchable-activity: name='dev.tend.qa.r1234567890abcdef.MainActivity' label='Tend QA'"
+  expect(boundLaunchActivity(badge, qaPackage("1234567890abcdef"))).toBe("dev.tend.qa.r1234567890abcdef.MainActivity")
+  expect(() => boundLaunchActivity(badge, qaPackage("fedcba0987654321"))).toThrow("unique QA package")
 })
 
 test("ADB inventory distinguishes an owned serial from offline or unrelated devices", () => {
@@ -22,8 +25,14 @@ test("ADB inventory distinguishes an owned serial from offline or unrelated devi
 })
 
 test("launcher and failed lookup need actual accessibility text", () => {
-  const launcher = '<hierarchy><node text="" content-desc="Pairing code" bounds="[20,100][300,160]"/><node text="Scan"/></hierarchy>'
+  // Android WebView omits the input's HTML aria-label in uiautomator's tree.
+  const launcher = '<hierarchy><node text="Enter the code or scan the QR code."/><node class="android.widget.EditText" content-desc="" bounds="[20,100][300,160]"/><node text="Scan"/></hierarchy>'
   expect(launcherVisible(launcher)).toBe(true)
+  expect(launcherCodeCenter(launcher)).toEqual([160, 130])
+  expect(completedUiDump(137, "UI hierchary dumped to: /sdcard/tend-qa-window.xml\n")).toBe(true)
+  expect(completedUiDump(137, "killed before writing XML")).toBe(false)
+  expect(completedUiDump(251, "UI hierchary dumped to: /sdcard/tend-qa-window.xml\n")).toBe(false)
+  expect(launcherVisible('<node text="Pairing code"/><node text="Scan"/>')).toBe(false)
   expect(launcherVisible('<node text="Tend"/>')).toBe(false)
   expect(lookupRefused('<node text="That code was not found."/>')).toBe(true)
   expect(lookupRefused('<node text="Connecting…"/>')).toBe(false)
