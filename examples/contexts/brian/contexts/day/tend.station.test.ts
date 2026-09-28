@@ -9,7 +9,7 @@ import { canonicalJson, type ManagedWork, type SessionMessage, type Tend } from 
 import { requestTestKit, type RequestTestKit } from "tend/testing"
 
 import type { Block } from "./block"
-import { beginCalendarStep } from "./calendar/outbox"
+import { beginCalendarStep, type CalendarWrite } from "./calendar/outbox"
 import { back as endAfk, turnAfkOn } from "./afk"
 import { occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
 import { stepCalendar } from "./calendar/state"
@@ -327,13 +327,14 @@ test("yesterday's Log includes each double call beside the day's own events", as
 const utc = (iso: string): number => Date.parse(iso)
 const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) }, requests: requests.handle("day"), grants: { calls: async () => ({ calls: [], next: null }) } }) as unknown as Tend<DayDraw>
 const props = { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [] }
+const calendarVerb = { blockCut: "cut", blockMoved: "moved", blockDropped: "dropped" } as const
 
 test("a Day author can list calendars through a supplied connection without gog settings", async () => {
   const calendar = {
     listCalendars: async () => [{ id: "team", label: "Team calendar" }],
-    blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {},
+    apply: async () => {},
   }
-  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { calendar })
+  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { calendarFor: () => calendar })
   const answer = await station.actions!.listCalendars!.run(tendOf([]), {} as never, { ...props, caller: { kind: "user" } })
   expect(answer).toEqual({ calendars: [{ id: "team", label: "Team calendar" }] })
 })
@@ -874,7 +875,7 @@ describe("meeting AFK prompt", () => {
     title: "Product sync", start, end: start + 3_600_000, updatedAt: start - 60_000,
     response: "accepted", organizer: false, allDay: false, cancelled: false,
   }
-  const calendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {}, meetings: async () => ({ occurrences: [occurrence], syncedAt: start - 60_000 }) }
+  const calendar = { apply: async () => {}, meetings: async () => ({ occurrences: [occurrence], syncedAt: start - 60_000 }) }
 
   test("choosing calendars pulls the new selection without waiting on its own Day turn", async () => {
     const path = join(await mkdtemp(join(tmpdir(), "day-meeting-selection-")), "day.json")
@@ -884,11 +885,75 @@ describe("meeting AFK prompt", () => {
       return { occurrences: [occurrence], syncedAt: start - 60_000 }
     } }
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
-      now: () => start - 10 * 60_000, names: await namesOf(), calendar: selectedCalendar,
+      now: () => start - 10 * 60_000, names: await namesOf(), calendarFor: () => selectedCalendar,
     })
     await expect(station.actions!.selectCalendars!.run(tendOf([]), { calendarIds: ["work"] } as never, { ...props, caller: { kind: "user" } })).resolves.toEqual({})
     expect(pulls).toEqual([["work"]])
     expect((await createDayStore(path).load()).calendar.selectedCalendarIds).toEqual(["work"])
+  })
+
+  test("a forced new selection cannot publish an older in-flight calendar read", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-selection-race-")), "day.json")
+    await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
+    const oldPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
+    const newPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
+    const oldStarted = Promise.withResolvers<void>()
+    const newStarted = Promise.withResolvers<void>()
+    const calendar = { apply: async () => {}, meetings: (input: { calendarIds: readonly string[] }) => {
+      if (input.calendarIds[0] === "work") { oldStarted.resolve(); return oldPull.promise }
+      newStarted.resolve()
+      return newPull.promise
+    } }
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+      now: () => start - 10 * 60_000, names: await namesOf(), calendarFor: () => calendar,
+    })
+    const tend = tendOf([])
+    const oldRefresh = station.actions!.refresh!.run(tend, {} as never, { ...props, caller: { kind: "user" } })
+    await oldStarted.promise
+    const selected = station.actions!.selectCalendars!.run(tend, { calendarIds: ["personal"] } as never, { ...props, caller: { kind: "user" } })
+    await newStarted.promise
+    const personal = { ...occurrence, calendarId: "personal", eventId: "personal-one", uid: "personal-one", response: "declined" as const }
+    newPull.resolve({ occurrences: [personal], syncedAt: start - 60_000 })
+    await selected
+    oldPull.resolve({ occurrences: [occurrence], syncedAt: start })
+    await oldRefresh
+    const saved = (await createDayStore(path).load()).calendar
+    expect(saved.selectedCalendarIds).toEqual(["personal"])
+    expect(saved.occurrences).toEqual([personal])
+    expect(saved.syncedAt).toBe(start - 60_000)
+  })
+
+  test("selecting A again after an empty selection starts a new read", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "day-meeting-selection-return-")), "day.json")
+    await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"] } })
+    const oldPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
+    const freshPull = Promise.withResolvers<{ occurrences: CalendarOccurrence[]; syncedAt: number }>()
+    const oldStarted = Promise.withResolvers<void>()
+    const freshStarted = Promise.withResolvers<void>()
+    let reads = 0
+    const calendar = { apply: async () => {}, meetings: () => {
+      reads += 1
+      if (reads === 1) { oldStarted.resolve(); return oldPull.promise }
+      freshStarted.resolve()
+      return freshPull.promise
+    } }
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
+      now: () => start - 10 * 60_000, names: await namesOf(), calendarFor: () => calendar,
+    })
+    const tend = tendOf([])
+    const user = { ...props, caller: { kind: "user" as const } }
+    const oldRefresh = station.actions!.refresh!.run(tend, {} as never, user)
+    await oldStarted.promise
+    await station.actions!.selectCalendars!.run(tend, { calendarIds: [] } as never, user)
+    const selectedAgain = station.actions!.selectCalendars!.run(tend, { calendarIds: ["work"] } as never, user)
+    await freshStarted.promise
+    const fresh = { ...occurrence, title: "Fresh meeting", response: "declined" as const }
+    freshPull.resolve({ occurrences: [fresh], syncedAt: start - 60_000 })
+    await selectedAgain
+    oldPull.resolve({ occurrences: [occurrence], syncedAt: start })
+    await oldRefresh
+    expect(reads).toBe(2)
+    expect((await createDayStore(path).load()).calendar.occurrences).toEqual([fresh])
   })
 
   test("an empty saved selection stays empty even with a connected calendar", async () => {
@@ -899,7 +964,7 @@ describe("meeting AFK prompt", () => {
       return { occurrences: [occurrence], syncedAt: start - 60_000 }
     } }
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
-      now: () => start - 10_000, names: await namesOf(), calendar: selectedCalendar,
+      now: () => start - 10_000, names: await namesOf(), calendarFor: () => selectedCalendar,
     })
     await station.loop!.run(tendOf([]), props)
     expect(pulls).toEqual([])
@@ -914,7 +979,7 @@ describe("meeting AFK prompt", () => {
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
-      now: () => current, names: await namesOf(), calendar,
+      now: () => current, names: await namesOf(), calendarFor: () => calendar,
       sleep: (ms) => {
         let fire = () => {}
         const result = new Promise<void>((resolve) => { fire = resolve })
@@ -944,7 +1009,7 @@ describe("meeting AFK prompt", () => {
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
-      now: () => current, names: await namesOf(), calendar,
+      now: () => current, names: await namesOf(), calendarFor: () => calendar,
       sleep: (ms) => {
         let fire = () => {}
         const result = new Promise<void>((resolve) => { fire = resolve })
@@ -967,7 +1032,7 @@ describe("meeting AFK prompt", () => {
     const selected = { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 }
     const opened = stepCalendar(selected, { now: start, afkOn: false })
     await createDayStore(path).save({ ...EMPTY_STATE, calendar: opened.calendar })
-    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { now: () => start + 19_000, names: await namesOf(), calendar })
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { now: () => start + 19_000, names: await namesOf(), calendarFor: () => calendar })
     await station.loop!.run(tendOf([]), props)
     const stored = await createDayStore(path).load()
     expect(stored.afk).toEqual([])
@@ -986,9 +1051,9 @@ describe("meeting AFK prompt", () => {
     const timers: { ms: number; fire: () => void }[] = []
     let resolveDraw!: () => void
     const timerDrawn = new Promise<void>((resolve) => { resolveDraw = resolve })
-    const blockedCalendar = { ...calendar, blockDropped: async () => { throw new Error("Calendar unavailable") } }
+    const blockedCalendar = { ...calendar, apply: async (write: CalendarWrite) => { if (write.kind === "blockDropped") throw new Error("Calendar unavailable") } }
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
-      now: () => current, names: await namesOf(), calendar: blockedCalendar,
+      now: () => current, names: await namesOf(), calendarFor: () => blockedCalendar,
       sleep: (ms) => {
         let fire = () => {}
         const result = new Promise<void>((resolve) => { fire = resolve })
@@ -1016,14 +1081,14 @@ describe("meeting AFK prompt", () => {
     const checkpoint = { byCalendar: { work: { syncToken: "next-token" } } }
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
       now: () => start, names: await namesOf(),
-      calendar: {
+      calendarFor: () => ({
         ...calendar,
         meetings: async () => ({ occurrences: [occurrence], syncedAt: start - 60_000, checkpoint }),
         acknowledge: async (received) => {
           expect((await createDayStore(path).load()).calendar.occurrences).toEqual([occurrence])
           acknowledgments.push(received)
         },
-      },
+      }),
     })
     await station.loop!.run(tendOf([]), props)
     expect(acknowledgments).toEqual([checkpoint])
@@ -1048,7 +1113,7 @@ describe("a block cut by hand", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-cut",
-      calendar: { blockCut: async (block) => { written.push(block) }, blockMoved: async () => {}, blockDropped: async () => {} },
+      calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockCut") written.push(write.block) } }),
       names,
       ...seams,
     })
@@ -1181,7 +1246,7 @@ describe("a block carried by hand", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone, hours }, {}), statePath: path }, {
       now: () => utc(now),
       names: await namesOf(),
-      calendar: { blockCut: async () => {}, blockMoved: async (block) => { moved.push(block) }, blockDropped: async () => {} },
+      calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockMoved") moved.push(write.block) } }),
     })
     return { station, path, moved }
   }
@@ -1209,15 +1274,14 @@ describe("a block carried by hand", () => {
     const attempts: string[] = []
     let refuse = true
     const calendar = {
-      blockCut: async () => {}, blockDropped: async () => {},
-      blockMoved: async (_block: Block, write: { id: string; blockId: string }) => {
+      apply: async (write: CalendarWrite) => {
         attempts.push(write.id)
         expect(write.blockId).toBe("b-loop")
         if (refuse) throw new Error("Calendar unavailable")
       },
     }
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendar })
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarFor: () => calendar })
     const move = () => station.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
     await move()
     const pending = (await createDayStore(path).load()).calendarOutbox.writes[0]!
@@ -1231,7 +1295,7 @@ describe("a block carried by hand", () => {
     const synced = await createDayStore(path).load()
     expect(synced.calendarOutbox.writes).toEqual([])
     expect(synced.log.at(-1)!.what).toBe("Calendar synced · b-loop")
-    const restarted = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendar })
+    const restarted = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:13:00Z"), names: await namesOf(), calendarFor: () => calendar })
     await restarted.loop!.run(tendOf([]), props)
     expect(attempts).toHaveLength(2)
   })
@@ -1242,11 +1306,11 @@ describe("a block carried by hand", () => {
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
     const attempts: string[] = []
     let refuse = true
-    const calendar = { blockCut: async () => {}, blockDropped: async () => {}, blockMoved: async (_block: Block, write: { id: string }) => {
+    const calendar = { apply: async (write: CalendarWrite) => {
       attempts.push(write.id)
       if (refuse) throw new Error("Calendar unavailable")
     } }
-    const station = (provider?: typeof calendar) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS }, ...(provider === undefined ? {} : { calendar: provider }) })
+    const station = (provider?: typeof calendar) => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: { read: async () => NO_ITEMS }, ...(provider === undefined ? {} : { calendarFor: () => provider }) })
     const user = { ...props, caller: { kind: "user" as const } }
     const move = (from: ReturnType<typeof station>, start: number, end: number) => from.actions!.arrange!.run(tendOf([]), { id: "b-loop", start, end } as never, user)
     await move(station(calendar), utc("2026-09-21T17:00:00Z"), utc("2026-09-21T19:00:00Z"))
@@ -1262,8 +1326,8 @@ describe("a block carried by hand", () => {
     const path = join(process.env.XDG_STATE_HOME!, "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [LOOP] })
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const calendar = { blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {} }
-    const connected = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendar })
+    const calendar = { apply: async () => {} }
+    const connected = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf(), calendarFor: () => calendar })
     const user = { ...props, caller: { kind: "user" as const } }
     await connected.actions!.arrange!.run(tendOf([]), { id: "b-loop", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T19:00:00Z") } as never, user)
     expect((await createDayStore(path).load()).calendarOutbox).toMatchObject({ next: 2, writes: [] })
@@ -1278,14 +1342,15 @@ describe("a block carried by hand", () => {
     const attempts: string[] = []
     const effects = new Set<string>()
     let fail: "cut" | "drop" | null = "cut"
-    const record = (kind: "cut" | "drop") => async (block: Block, write: { id: string; blockId: string }) => {
-      expect(write.blockId).toBe(block.id)
+    const record = async (write: CalendarWrite) => {
+      const kind = write.kind === "blockCut" ? "cut" : "drop"
+      expect(write.blockId).toBe(write.block.id)
       attempts.push(write.id)
       if (fail === kind) throw new Error(`${kind} unavailable`)
       effects.add(write.id)
     }
-    const calendar = { blockCut: record("cut"), blockMoved: async () => {}, blockDropped: record("drop") }
-    const makeStation = () => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: { read: async () => NO_ITEMS }, calendar })
+    const calendar = { apply: record }
+    const makeStation = () => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:12:00Z"), newId: () => "b-cut", names: { read: async () => NO_ITEMS }, calendarFor: () => calendar })
     const station = makeStation()
     const user = { ...props, caller: { kind: "user" as const } }
     await station.actions!.cut!.run(tendOf([]), { name: "Build Day", start: utc("2026-09-21T16:00:00Z"), end: utc("2026-09-21T18:00:00Z") } as never, user)
@@ -1349,16 +1414,15 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
   type Call = [string, string, number]
   const stationOn = async (path: string, calls: Call[], at = "2026-09-21T13:12:00Z", refusal = "") => {
     const store = createDayStore(path)
-    const told = (kind: string) => async (block: Block) => {
-      const standing = (await store.load()).blocks.find((each) => each.id === block.id)
-      calls.push([kind, block.id, standing?.start ?? 0])
-      if (refusal !== "") throw new Error(refusal)
-    }
     return createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => utc(at),
       newId: () => "b-loop",
       names: await namesOf(),
-      calendar: { blockCut: told("cut"), blockMoved: told("moved"), blockDropped: told("dropped") },
+      calendarFor: () => ({ apply: async (write) => {
+        const standing = (await store.load()).blocks.find((each) => each.id === write.block.id)
+        calls.push([calendarVerb[write.kind], write.block.id, standing?.start ?? 0])
+        if (refusal !== "") throw new Error(refusal)
+      } }),
     })
   }
   const cutAndMove = async () => {
@@ -1436,8 +1500,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
     const effects = new Set<string>()
     let uncertain = true
     const calendar = {
-      blockCut: async () => {}, blockDropped: async () => {},
-      blockMoved: async (_block: Block, write: { id: string; blockId: string }) => {
+      apply: async (write: CalendarWrite) => {
         attempts.push(write.id)
         expect(write.blockId).toBe("b-loop")
         effects.add(write.id)
@@ -1445,7 +1508,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
       },
     }
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const station = () => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:20:00Z"), names: { read: async () => NO_ITEMS }, calendar })
+    const station = () => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => utc("2026-09-21T13:20:00Z"), names: { read: async () => NO_ITEMS }, calendarFor: () => calendar })
     await station().actions!.undo!.run(tendOf([]), {} as never, user)
     const pending = await createDayStore(path).load()
     expect(pending.undo.position).toBe(2)
@@ -1473,7 +1536,7 @@ describe("⌘Z and ⌘⇧Z walk the edit history", () => {
       now: () => utc("2026-09-21T13:12:00Z"),
       newId: () => "b-wire",
       names: await namesOf(),
-      calendar: { blockCut: async () => {}, blockMoved: () => held, blockDropped: async () => {} },
+      calendarFor: () => ({ apply: (write) => write.kind === "blockMoved" ? held : Promise.resolve() }),
     })
     const first = station.actions!.undo!.run(tendOf([]), {} as never, user)
     const cut = station.actions!.cut!.run(tendOf([]), { start: utc("2026-09-21T14:30:00Z"), end: utc("2026-09-21T15:00:00Z"), name: "Wire the cut" } as never, user)
@@ -1515,12 +1578,11 @@ describe("Later and Park", () => {
     const path = join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json")
     await createDayStore(path).save({ ...EMPTY_STATE, blocks: [DAY, LOOP], later })
     const calls: Call[] = []
-    const told = (kind: string) => async (block: Block) => { calls.push([kind, block.id]) }
     const requests = requestsOf()
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => utc("2026-09-21T13:12:00Z"),
       names: await namesOf(PUBLISHED),
-      calendar: { blockCut: told("cut"), blockMoved: told("moved"), blockDropped: told("dropped") },
+      calendarFor: () => ({ apply: async (write) => { calls.push([calendarVerb[write.kind], write.block.id]) } }),
     })
     const run = async (verb: string, id: string) => {
       const draws: DayDraw[] = []
@@ -1747,7 +1809,7 @@ describe("Start a worker from a block (A7)", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => clock.at,
       names: { read: async () => WITH_TICKET },
-      calendar: { blockCut: async (block) => { calls.push(`cut ${block.id}`) }, blockMoved: async () => {}, blockDropped: async () => {} },
+      calendarFor: () => ({ apply: async (write) => { if (write.kind === "blockCut") calls.push(`cut ${write.block.id}`) } }),
     })
     const run = async (verb: string, id: string) => {
       const draws: DayDraw[] = []
@@ -1863,7 +1925,7 @@ describe("Back-burner and Bring back (A8)", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => clock.at,
       names: await namesOf(),
-      calendar: { blockCut: async (block) => { calls.push(`cut ${block.id}`) }, blockMoved: async (block) => { calls.push(`moved ${block.id}`) }, blockDropped: async (block) => { calls.push(`dropped ${block.id}`) } },
+      calendarFor: () => ({ apply: async (write) => { calls.push(`${calendarVerb[write.kind]} ${write.block.id}`) } }),
     })
     const run = async (verb: string, input: Record<string, string> = {}) => {
       const draws: DayDraw[] = []
@@ -1956,7 +2018,7 @@ describe("Wrap up (A9)", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: at }, {
       now: () => clock.at,
       names: await namesOf(),
-      calendar: { blockCut: async (block) => { calls.push(`cut ${block.id}`) }, blockMoved: async (block) => { calls.push(`moved ${block.id}`) }, blockDropped: async (block) => { calls.push(`dropped ${block.id}`) } },
+      calendarFor: () => ({ apply: async (write) => { calls.push(`${calendarVerb[write.kind]} ${write.block.id}`) } }),
       report: { isWired: true, evening: async (day) => { reports.push(day) } },
       sleep: (ms) => {
         const fired = Promise.withResolvers<void>()
@@ -2007,15 +2069,14 @@ describe("Wrap up (A9)", () => {
     let refuse = true
     const attempts: string[] = []
     const calendar = {
-      blockCut: async () => {}, blockMoved: async () => {},
-      blockDropped: async (_block: Block, write: { id: string; blockId: string }) => {
+      apply: async (write: CalendarWrite) => {
         attempts.push(write.id)
         expect(write.blockId).toBe("b-loop")
         if (refuse) throw new Error("Calendar unavailable")
       },
     }
     const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }
-    const station = () => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => FIVE, names: { read: async () => NO_ITEMS }, calendar })
+    const station = () => createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), settings, { now: () => FIVE, names: { read: async () => NO_ITEMS }, calendarFor: () => calendar })
     await station().actions!.wrapUp!.run(tendOf([]), {} as never, user)
     const pending = await createDayStore(path).load()
     expect(pending.later.map((row) => row.id)).toEqual(["b-loop"])
@@ -2163,7 +2224,7 @@ describe("the AFK rail (A13)", () => {
     const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, {}), statePath: path }, {
       now: () => clock.at,
       names: await namesOf(),
-      calendar: { blockCut: async () => { calls.push("cut") }, blockMoved: async () => { calls.push("moved") }, blockDropped: async () => { calls.push("dropped") } },
+      calendarFor: () => ({ apply: async (write) => { calls.push(calendarVerb[write.kind]) } }),
     })
     const draws: DayDraw[] = []
     const run = async (verb: string, input: Record<string, unknown> = {}) => {

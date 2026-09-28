@@ -225,13 +225,17 @@ test("Log attributes the checker reason separately from the double's reading", (
 
 describe("meetings on the same Day clock", () => {
   test("all-day events use one collapsed row and never a timed meeting band", () => {
-    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, allDay: { count: 2, previews: [{ key: "one", title: "Conference" }, { key: "two", title: "Holiday" }] } } }
+    const allDay = [{ key: "one", title: "Conference" }, { key: "two", title: "Holiday" },
+      ...Array.from({ length: 10 }, (_, index) => ({ key: `more-${index}`, title: `Event ${index}` }))]
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, allDay } }
     const { view } = mount(shown)
     const shelf = q(view, "[data-all-day]")
-    expect(within(shelf).getByRole("button", { name: "All day · 2" }).getAttribute("aria-expanded")).toBe("false")
+    expect(within(shelf).getByRole("button", { name: "All day · 12" }).getAttribute("aria-expanded")).toBe("false")
     expect(view.queryByText("Conference")).toBeNull()
-    fireEvent.click(within(shelf).getByRole("button", { name: "All day · 2" }))
+    fireEvent.click(within(shelf).getByRole("button", { name: "All day · 12" }))
     expect(within(shelf).getByText("Conference")).toBeTruthy()
+    expect(within(shelf).getByText("Holiday")).toBeTruthy()
+    expect(within(shelf).getByText("Event 9")).toBeTruthy()
     expect(view.queryByRole("button", { name: "Take over" })).toBeNull()
     expect(qa(view, "[data-meeting]")).toEqual([])
   })

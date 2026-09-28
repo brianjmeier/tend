@@ -16,20 +16,20 @@ const allDay: CalendarAllDayEvent = { calendarId: "work", eventId: "away", uid: 
 
 test("all-day events are counted above the clock and never enter its meeting lane", () => {
   const screen = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work", "personal"], allDay: [allDay, { ...allDay, calendarId: "personal", eventId: "copy" }] }, clock, at("15:05"))
-  expect(screen.allDay).toEqual({ count: 1, previews: [{ key: '["away-uid","2026-09-21"]', title: "Conference" }] })
+  expect(screen.allDay).toEqual([{ key: '["away-uid","2026-09-21"]', title: "Conference" }])
   expect(screen.meetings).toEqual([])
   expect(screen.prompt).toBeNull()
   const nextDay = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], allDay: [allDay] }, clock, Date.parse("2026-09-22T15:05:00Z"))
   const afterEnd = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], allDay: [allDay] }, clock, Date.parse("2026-09-23T15:05:00Z"))
-  expect(nextDay.allDay.count).toBe(1)
-  expect(afterEnd.allDay.count).toBe(0)
+  expect(nextDay.allDay).toHaveLength(1)
+  expect(afterEnd.allDay).toEqual([])
 })
 
-test("a crowded all-day calendar sends only eight titles to Day's page", () => {
+test("a crowded all-day calendar keeps every title for the collapsed page row", () => {
   const events = Array.from({ length: 12 }, (_, index) => ({ ...allDay, eventId: `event-${index}`, uid: `event-${index}`, title: `Event ${index}` }))
   const screen = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], allDay: events }, clock, at("15:05"))
-  expect(screen.allDay.count).toBe(12)
-  expect(screen.allDay.previews).toHaveLength(8)
+  expect(screen.allDay).toHaveLength(12)
+  expect(screen.allDay.map((event) => event.title)).toContain("Event 11")
 })
 
 test("today's selected meetings stay on the rail after Skip, with the prompt separate", () => {

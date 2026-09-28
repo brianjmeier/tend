@@ -12,7 +12,7 @@ const settings = daySettingsOf(values)
 
 export default createDayContext(profile, settings, {
   settingsSchema: DAY_SETTINGS,
-  calendarFactory: settings.googleAccount.trim() === "" ? undefined : (tend) =>
+  calendarFor: settings.googleAccount.trim() === "" ? undefined : (tend) =>
     createGogDayCalendar({ account: settings.googleAccount, calendarId: settings.calendarId, now: Date.now }, tend),
   sweep: createReportSweep(),
 })

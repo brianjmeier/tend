@@ -43,7 +43,7 @@ meeting/all-day snapshot, applies replay-safe Day event writes and optionally
 acknowledges a cursor; another provider may implement the same port without
 installing `gog`. Only the machine hosting that adapter needs its executable
 and credentials. Day has a manual **Sync Day now** press. All-day events appear
-as one collapsed count above the clock, expanding to a bounded list of titles;
+as one collapsed count above the clock, expanding to a scrollable list of titles;
 they never fill timed lanes or trigger AFK. Brian will authorize the live
 calendar account later through a browser on the desktop, while the adapter and
 token remain on the hosting machine. The later connection UI must open that

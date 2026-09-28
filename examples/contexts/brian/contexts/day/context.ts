@@ -261,8 +261,7 @@ export type DaySeams = {
   names?: DayNames
   seats?: () => Promise<readonly Seat[]>
   workerFeed?: () => Promise<DayWorkerFeed>
-  calendar?: DayCalendar
-  calendarFactory?: (tend: Tend<DayDraw>) => DayCalendar
+  calendarFor?: (tend: Tend<DayDraw>) => DayCalendar
   settingsSchema?: SettingsSchema
   report?: DayReport
   sweep?: DayReportSweep
@@ -281,11 +280,10 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const dayId = profile.state.contextId("day")
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
-  const calendarEnabled = seams.calendar !== undefined || seams.calendarFactory !== undefined
+  const calendarEnabled = seams.calendarFor !== undefined
   const calendarFor = (tend: Tend<DayDraw>): DayCalendar => {
-    const calendar = seams.calendar ?? seams.calendarFactory?.(tend)
-    if (calendar === undefined) throw new Error("Day has no calendar connection configured.")
-    return calendar
+    if (seams.calendarFor === undefined) throw new Error("Day has no calendar connection configured.")
+    return seams.calendarFor(tend)
   }
   const report = seams.report ?? NO_REPORT
   const sweep = seams.sweep
@@ -480,7 +478,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         await finishCalendarStep(state)
         continue
       }
-      try { await calendarFor(tend)[write.kind](write.block, write, tend) }
+      try { await calendarFor(tend).apply(write) }
       catch (error) {
         await recordCalendarFailure(state, write, error)
         return
@@ -634,33 +632,43 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     )
   }
   /** A reconnect only ticks: it never manufactures a consent timer from an elapsed deadline. */
-  let lastCalendarPull = Number.NEGATIVE_INFINITY
-  let calendarPull: Promise<unknown> | undefined
+  type CalendarSnapshot = Awaited<ReturnType<NonNullable<DayCalendar["meetings"]>>>
+  let calendarSelectionEpoch = 0
+  const sameCalendarSelection = (left: readonly string[], right: readonly string[]): boolean =>
+    left.length === right.length && left.every((id, index) => id === right[index])
+  const calendarReadKey = (ids: readonly string[], start: Instant, end: Instant): string =>
+    JSON.stringify([calendarSelectionEpoch, ids, start, end])
+  let lastSavedCalendarPull: { key: string; at: Instant } | undefined
+  let pendingCalendarPull: { key: string; task: Promise<CalendarSnapshot> } | undefined
   const observeMeetings = async (tend: Tend<DayDraw>, force = false): Promise<void> => {
     if (!calendarEnabled) return
     const before = await store.load()
     const { start, end } = clock.boundsOf(clock.dayOf(now()))
     const cal = calendarFor(tend)
     const calendarIds = before.calendar.selectedCalendarIds
-    let snapshot: Awaited<ReturnType<NonNullable<DayCalendar["meetings"]>>> | undefined
+    const key = calendarReadKey(calendarIds, start, end)
+    let snapshot: CalendarSnapshot | undefined
     if (cal.meetings === undefined || calendarIds.length === 0) snapshot = undefined
-    else if (!force && now() - lastCalendarPull < 120_000) snapshot = undefined
+    else if (!force && lastSavedCalendarPull?.key === key && now() - lastSavedCalendarPull.at < 120_000) snapshot = undefined
     else {
-      if (calendarPull === undefined) {
-        lastCalendarPull = now()
-        calendarPull = cal.meetings({ calendarIds, priorOccurrences: before.calendar.occurrences, window: { from: start, to: end } }, tend)
+      const pending = pendingCalendarPull?.key === key ? pendingCalendarPull : {
+        key, task: cal.meetings({ calendarIds, priorOccurrences: before.calendar.occurrences, window: { from: start, to: end } }),
       }
-      snapshot = await quietly(calendarPull) as typeof snapshot
-      calendarPull = undefined
+      pendingCalendarPull = pending
+      snapshot = await quietly(pending.task)
+      if (pendingCalendarPull === pending) pendingCalendarPull = undefined
     }
     const prompt = await inTurn(async () => {
       const at = now()
       const state = await store.load()
       const selected = state.calendar
-      const current = snapshot === undefined ? selected : receiveCalendarSnapshot(selected, snapshot.occurrences, snapshot.syncedAt, snapshot.allDay)
+      const bounds = clock.boundsOf(clock.dayOf(at))
+      const stillCurrent = key === calendarReadKey(selected.selectedCalendarIds, bounds.start, bounds.end)
+      const current = snapshot === undefined || !stillCurrent ? selected : receiveCalendarSnapshot(selected, snapshot.occurrences, snapshot.syncedAt, snapshot.allDay)
       const step = stepCalendar(current, { now: at, afkOn: isAfkOn(state.afk) })
       await saveMeetingChange(state, step, at)
-      if (snapshot?.checkpoint !== undefined && current !== state.calendar) await cal.acknowledge?.(snapshot.checkpoint)
+      if (snapshot !== undefined && stillCurrent) lastSavedCalendarPull = { key, at }
+      if (snapshot?.checkpoint !== undefined && stillCurrent && current !== state.calendar) await cal.acknowledge?.(snapshot.checkpoint)
       return step.prompt
     })
     armMeeting(tend, prompt)
@@ -1009,7 +1017,9 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: async (tend, input: InferActionInput<typeof selectCalendarsInput>) => {
           await inTurn(async () => {
             const state = await store.load()
-            await store.save({ ...state, calendar: selectCalendars(state.calendar, input.calendarIds) })
+            const selected = selectCalendars(state.calendar, input.calendarIds)
+            await store.save({ ...state, calendar: selected })
+            if (!sameCalendarSelection(selected.selectedCalendarIds, state.calendar.selectedCalendarIds)) calendarSelectionEpoch += 1
           })
           await observeMeetings(tend, true)
           await drawn(tend)
@@ -1023,7 +1033,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           if (!calendarEnabled) throw new Error("Day has no calendar connection configured.")
           const provider = calendarFor(tend)
           if (provider.listCalendars === undefined) throw new Error("This calendar connection cannot list calendars.")
-          const calendars = await provider.listCalendars(tend)
+          const calendars = await provider.listCalendars()
           return { calendars }
         },
       },

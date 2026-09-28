@@ -26,17 +26,15 @@ export type MeetingPromptDraw = {
 
 export type CalendarScreen = {
   selectedCalendarIds: readonly string[]
-  allDay: { count: number; previews: { key: string; title: string }[] }
+  allDay: { key: string; title: string }[]
   meetings: MeetingBand[]
   prompt: MeetingPromptDraw | null
   freshness: { syncedAt: Instant | null; ageMinutes: number | null; stale: boolean }
 }
 
 export const NO_CALENDAR_SCREEN: CalendarScreen = {
-  selectedCalendarIds: [], allDay: { count: 0, previews: [] }, meetings: [], prompt: null, freshness: { syncedAt: null, ageMinutes: null, stale: true },
+  selectedCalendarIds: [], allDay: [], meetings: [], prompt: null, freshness: { syncedAt: null, ageMinutes: null, stale: true },
 }
-
-const ALL_DAY_PREVIEWS = 8
 
 /** The header says whether a selected calendar is fresh, stale or unsynced. */
 export const calendarSourceOf = (calendar: CalendarMemory, screen: CalendarScreen): string[] => {
@@ -79,7 +77,7 @@ export const calendarScreenOf = (calendar: CalendarMemory, clock: PlanningClock,
   const allDay = allDayEventsOn(calendar.allDay, calendar.selectedCalendarIds, today)
   return {
     selectedCalendarIds: calendar.selectedCalendarIds,
-    allDay: { count: allDay.length, previews: allDay.slice(0, ALL_DAY_PREVIEWS).map((event) => ({ key: JSON.stringify([event.uid, event.originalStartDate]), title: event.title || "Untitled event" })) },
+    allDay: allDay.map((event) => ({ key: JSON.stringify([event.uid, event.originalStartDate]), title: event.title || "Untitled event" })),
     meetings, prompt: promptOf(calendar, now, freshness.stale), freshness,
   }
 }

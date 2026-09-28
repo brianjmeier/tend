@@ -42,11 +42,6 @@ const eventOf = (write: CalendarWrite, id: string) => ({
 })
 
 export type CalendarWriteCall = (write: CalendarWrite) => Promise<void>
-export type GogCalendarWrites = {
-  blockCut: (block: CalendarWrite["block"], write: CalendarWrite) => Promise<void>
-  blockMoved: (block: CalendarWrite["block"], write: CalendarWrite) => Promise<void>
-  blockDropped: (block: CalendarWrite["block"], write: CalendarWrite) => Promise<void>
-}
 
 /** Fixed-method writer for queued cut/move/drop intentions. Error messages
  * never include command output, which may carry credentials or calendar data. */
@@ -90,15 +85,5 @@ export const createGogCalendarWriter = (options: { runner: ManagedCommandRunner;
       if (updateStatus.ok) return
     }
     throw new Error("gog could not write Google Calendar.")
-  }
-}
-
-/** Shape consumed by Day's existing calendar seam. */
-export const createGogCalendarWrites = (options: Parameters<typeof createGogCalendarWriter>[0]): GogCalendarWrites => {
-  const write = createGogCalendarWriter(options)
-  return {
-    blockCut: (_block, queued) => write(queued),
-    blockMoved: (_block, queued) => write(queued),
-    blockDropped: (_block, queued) => write(queued),
   }
 }
