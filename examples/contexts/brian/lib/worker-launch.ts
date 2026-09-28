@@ -113,27 +113,30 @@ export const createWorkerLaunches = ({
 }) => {
 	/** A profile's implicit model belongs to its declared program. A Worker
 	 * started on another program takes that program's own default instead. */
-	const modelFor = (program: string | undefined, requested: string | undefined): string | undefined => {
+	const modelFor = (program: string, requested: string | undefined): string | undefined => {
 		const admitted = resolveModel(requested, program);
-		return requested === undefined && program !== undefined && program !== policy.defaultProgram
+		return requested === undefined && program !== policy.defaultProgram
 			? undefined
 			: admitted;
 	};
-	const assertOfferedProgram = (program: string | undefined): void => {
+	/** An old recipe had no program field because its machine supplied one.
+	 *  On replay, the current declared default is the only program we can
+	 *  verify; both it and an explicit choice pass the same offer check. */
+	const programFor = (selected: string | undefined): string => {
+		const program = selected ?? policy.defaultProgram;
 		if (program === undefined) throw new Error("Workers offers no conversation program.");
 		if (!policy.offeredPrograms.includes(program)) {
 			throw new Error(`Workers does not offer the program "${program}". Choose one of: ${policy.offeredPrograms.join(", ")}.`);
 		}
+		return program;
 	};
-	const assertProgram = (selected?: string): void => assertOfferedProgram(selected ?? policy.defaultProgram);
 	type SelectionInput = Pick<DelegateWorkerInput, "program" | "model" | "thinkingLevel">;
-	type ValidatedSelection = { readonly program: string | undefined; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
+	type ValidatedSelection = { readonly program: string; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
 	const validatedSelections = new WeakSet<ValidatedSelection>();
 	/** The same program, policy and live catalog judgment used at admission,
 	 *  run before an authored workflow may reserve a handoff. */
 	const validateSelection = async (tend: WorkerTend, ctx: WorkerContext, input: SelectionInput): Promise<ValidatedSelection> => {
-		const program = input.program ?? policy.defaultProgram;
-		assertProgram(program);
+		const program = programFor(input.program);
 		modelFor(program, input.model);
 		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
 		const selected = { program, model: input.model, thinkingLevel: input.thinkingLevel };
@@ -200,7 +203,7 @@ export const createWorkerLaunches = ({
 	const accept = async (
 		ctx: WorkerContext,
 		input: DelegateWorkerInput,
-		program: string | undefined,
+		program: string,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
 		if (input.role !== "frontline" && input.role !== "background") {
@@ -249,7 +252,7 @@ export const createWorkerLaunches = ({
 		const root = supervising?.root ?? slot;
 		const launch: WorkerLaunch = {
 			workspace: choice,
-			...(program === undefined ? {} : { program }),
+			program,
 			...(model === undefined ? {} : { model }),
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
@@ -306,7 +309,7 @@ export const createWorkerLaunches = ({
 		retryOf?: string,
 		prevalidated?: ValidatedSelection,
 	): Promise<AcceptedLaunch> => {
-		const program = input.program ?? policy.defaultProgram;
+		const program = programFor(input.program);
 		const selected = prevalidated ?? await validateSelection(tend, ctx, input);
 		if (!validatedSelections.delete(selected) || selected.program !== program || selected.model !== input.model || selected.thinkingLevel !== input.thinkingLevel) {
 			throw new Error("The worker program and model selection changed after validation.");
@@ -382,10 +385,17 @@ export const createWorkerLaunches = ({
 		progress: Progress,
 	): Promise<Launched | undefined> => {
 		const { slot, launch } = accepted;
-		assertOfferedProgram(launch.program);
+		const program = programFor(launch.program);
 		const workspace = validWorkspaceChoice(launch.workspace, policy.catalog);
 		assertAllowedRepository(workspace);
-		const modelRoute = modelFor(launch.program, launch.model);
+		const modelRoute = modelFor(program, launch.model);
+		// A legacy recipe has no recorded program, so check its stored model
+		// against the current default's live catalog when one is available.
+		// Explicit recipes already passed that catalog at acceptance; a second
+		// read could revoke an accepted launch between admission and spawn.
+		if (launch.program === undefined) {
+			await validateModel(tend, ctx, program, launch.model, launch.thinkingLevel);
+		}
 		const provisioned = await provision(tend, slot, workspace);
 		progress.provisioned = provisioned;
 		if (control.retired()) return undefined;
@@ -409,7 +419,7 @@ export const createWorkerLaunches = ({
 		const session = await tend.sessions.spawn({
 			displayName: boundedDisplayName(workerIdentity(slot), goalTitle(entry.goal)),
 			subtitle: entry.goal,
-			conversation: conversationOf(entry, launch, provisioned.workspace.cwd, modelRoute),
+			conversation: conversationOf(entry, launch, program, provisioned.workspace.cwd, modelRoute),
 			...(launch.link === undefined ? {} : { link: launch.link }),
 			...(launch.refs === undefined ? {} : { refs: launch.refs }),
 			...(parent === undefined ? {} : { parent }),
@@ -433,11 +443,12 @@ export const createWorkerLaunches = ({
 	const conversationOf = (
 		entry: RosterEntry,
 		launch: WorkerLaunch,
+		program: string,
 		cwd: string,
 		modelRoute: string | undefined,
 	): Parameters<WorkerTend["sessions"]["spawn"]>[0]["conversation"] => ({
 		cwd,
-		...(launch.program === undefined ? {} : { program: launch.program }),
+		program,
 		...(launch.interactive === true
 			? {}
 			: {
