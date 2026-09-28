@@ -20,8 +20,8 @@ test("a committed double is adopted after restart and each claim mail keeps iden
   const ports = {
     dayId: "day", workersId: "workers", sessions,
     spawn: async (workerId: string) => { spawns += 1; return { id: `double-${workerId}` } },
-    rememberDouble: async () => { remembered = true },
-    mint: async (input: (typeof grants)[number]) => { if (!remembered) throw new Error("The grantee was not saved before mint."); grants.push(input); authorized = true; return { id: "grant-one" } },
+    rememberDouble: async (_workerId: string, _epoch: string, doubleId: string) => { expect(doubleId).toBe("double-worker-one"); remembered = true },
+    mint: async (input: (typeof grants)[number]) => { expect(remembered).toBe(true); grants.push(input); authorized = true; return { id: "grant-one" } },
     sendWhileOpen: async (_epoch: string, input: (typeof sent)[number]) => {
       if (!authorized) throw new Error("The double received work before authorization.")
       sent.push(input)

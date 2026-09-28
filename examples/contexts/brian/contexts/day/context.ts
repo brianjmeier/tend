@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type ActionProps, type ContextRequest, type GrantCallSummary, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
+import { defineStation, type ActionProps, type ContextRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import type { Asked, Opening } from "./asked"
@@ -28,8 +28,9 @@ import { closeDoubleEpochs } from "./doubles/close"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
 import { escalationStep } from "./doubles/escalation"
 import { doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
+import { createGrantCallArchive } from "./doubles/grant-calls"
 import { claimMailWasSent } from "./doubles/mailbox"
-import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, recordDoubleEscalation, rememberDoubleSession, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers, suppressClosedDoubleEscalations } from "./doubles/store"
+import { assignDoubleAndSave, claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, recordDoubleEscalation, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers, suppressClosedDoubleEscalations } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
@@ -364,7 +365,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       workersId: profile.state.contextId("workers"),
       sessions,
       spawn: (workerId) => tend.sessions.spawn({ displayName: `Double · ${workerId}`, refs: [{ kind: DOUBLE_REF_KIND, id: workerId }], conversation: {} }),
-      rememberDouble: (workerId, epoch, doubleId) => rememberDoubleSession(doubleRoot, workerId, epoch, doubleId).then(() => undefined),
+      rememberDouble: (workerId, epoch, doubleId) => assignDoubleAndSave(doubleRoot, workerId, epoch, doubleId).then(() => undefined),
       mint: (input) => inTurn(async () => (await isDoubleEpochOpen(input.epoch))
         ? tend.grants.mint({ sessionId: input.sessionId, for: "user", resources: [input.workerId], operations: input.operations, epoch: input.epoch })
         : null),
@@ -499,34 +500,27 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     await store.save(next)
     await drainCalendar(tend)
   }
-  const grantCallsForDay = async (tend: Tend<DayDraw>): Promise<GrantCallSummary[]> => {
-    const calls: GrantCallSummary[] = []
-    let after: string | undefined
-    const seen = new Set<string>()
-    for (;;) {
-      const page = await tend.grants.calls(after === undefined ? { limit: 100 } : { after, limit: 100 })
-      calls.push(...page.calls)
-      if (page.next === null) return calls
-      if (seen.has(page.next)) throw new Error("Day's grant-call read did not advance.")
-      seen.add(page.next)
-      after = page.next
-    }
-  }
-  const doubleRecordFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed): Promise<{ catchUp: DrawnCatchUp; log: DoubleLogEntry[] }> => {
+  // The v2 pages retain their predecessor cursor so unfinished outcomes can be refreshed.
+  const grantCalls = createGrantCallArchive(`${doubleRoot}/grant-calls-v2`, clock)
+  const doubleRecordFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed, askedDay = clock.dayOf(now())): Promise<{ catchUp: DrawnCatchUp; log: DoubleLogEntry[]; logDays: { day: PlanningDay; count: number }[]; hasHandover: boolean }> => {
     const window = state.afk.at(-1)
-    if (window === undefined) return { catchUp: EMPTY_CATCH_UP, log: [] }
+    if (window === undefined) return { catchUp: EMPTY_CATCH_UP, log: [], logDays: [], hasHandover: false }
     const book = await readDoubleClaimBook(doubleRoot)
-    const calls = book.claims.length === 0 ? [] : await grantCallsForDay(tend)
+    if (book.claims.length > 0) await grantCalls.sync((input) => tend.grants.calls(input))
+    const today = clock.dayOf(now())
+    const logDay = askedDay > today ? today : askedDay
     return {
-      catchUp: catchUpOf(book, calls, workers, clock, now(), window.epoch, profile.state.contextId("workers")),
-      log: doubleLogEntries(book, calls, dayId, profile.state.contextId("workers")),
+      catchUp: catchUpOf(book, grantCalls.forEpoch(window.epoch), workers, clock, now(), window.epoch, profile.state.contextId("workers")),
+      log: doubleLogEntries(book, grantCalls.forDay(logDay), dayId, profile.state.contextId("workers")),
+      logDays: grantCalls.dayCounts(),
+      hasHandover: book.decisions.length > 0,
     }
   }
   const drawn = async (tend: Tend<DayDraw>, workers?: DayWorkerFeed): Promise<void> => {
     const state = await store.load()
     const feed = workers ?? await currentWorkers()
     const record = await doubleRecordFor(tend, state, feed)
-    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log))
+    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover))
   }
   /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
@@ -1316,8 +1310,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         run: async (tend, input: InferActionInput<typeof logDayInput>) => {
           if (!isPlanningDay(input.day)) throw new Error(`A day of the log is a planning day, YYYY-MM-DD — got ${JSON.stringify(input.day)}.`)
           const state = await store.load()
-          const record = await doubleRecordFor(tend, state, await currentWorkers())
-          return { log: dayLogOf(state, clock, now(), input.day, record.log) }
+          const record = await doubleRecordFor(tend, state, await currentWorkers(), input.day)
+          return { log: dayLogOf(state, clock, now(), input.day, record.log, record.logDays) }
         },
       },
       redo: {

@@ -180,7 +180,9 @@ test("a forged issuer cannot survive a mint or a move", async () => {
   const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   const input = { sessionId: session.id, for: "user" as const, resources: ["recipient"],
     operations: ["sessions.send"], epoch: "forged", issuer: "planner" }
+  const redundant = { ...input, issuer: "workers" }
   await expect(host.verbsFor("workers").mintGrant!(input)).rejects.toThrow("issuer")
+  await expect(host.verbsFor("workers").mintGrant!(redundant)).rejects.toThrow("issuer")
   expect(await grantStore!.list()).toEqual([])
   const grant = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
     operations: ["sessions.send"], epoch: "clean" })

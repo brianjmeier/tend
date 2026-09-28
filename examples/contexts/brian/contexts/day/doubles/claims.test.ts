@@ -4,8 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
-import { claimSignals, EMPTY_DOUBLE_CLAIMS, settleClaim } from "./claims"
-import { claimAndSave, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision } from "./store"
+import { claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, settleClaim } from "./claims"
+import { assignDoubleAndSave, claimAndSave, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision } from "./store"
 
 const openedAt = Date.parse("2026-09-21T12:00:00Z")
 const window = { epoch: "afk-first", from: openedAt }
@@ -38,6 +38,28 @@ test("overlapping ticks serialize the durable claim", async () => {
     expect(results.flatMap((result) => result.added)).toHaveLength(1)
     expect((await readDoubleClaimBook(root)).claims).toHaveLength(1)
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("the assigned double identity survives a reload before a claim decision", async () => {
+  const root = await mkdtemp(join(tmpdir(), "day-double-assignment-"))
+  try {
+    const first = await claimAndSave(root, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window)
+    await assignDoubleAndSave(root, first.added[0]!.sessionId, window.epoch, "double-one")
+    const saved = await readDoubleClaimBook(root)
+    expect(saved.doubleSessions).toEqual([{ workerId: "s-1", epoch: window.epoch, doubleId: "double-one" }])
+    expect(saved.claims[0]?.doubleId).toBe("double-one")
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("per-claim legacy double IDs migrate once per Worker epoch and conflicting identities are refused", () => {
+  const first = claimSignals(EMPTY_DOUBLE_CLAIMS, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window).book
+  const second = claimSignals(first, feed("fresh", [worker("resting", "2026-09-21T12:02:00Z")]), window).book
+  const legacy = { ...second, doubleSessions: undefined, claims: second.claims.map((claim) => ({ ...claim, doubleId: "double-one" })) }
+  const decoded = decodeDoubleClaimBook(legacy)
+  expect(decoded.doubleSessions).toEqual([{ workerId: "s-1", epoch: window.epoch, doubleId: "double-one" }])
+  expect(decoded.claims.map((claim) => claim.doubleId)).toEqual(["double-one", "double-one"])
+  expect(() => decodeDoubleClaimBook({ ...legacy, claims: [{ ...legacy.claims[0] }, { ...legacy.claims[1], doubleId: "double-two" }] })).toThrow("double claims are malformed")
+  expect(() => decodeDoubleClaimBook({ ...legacy, doubleSessions: [{ workerId: "s-1", epoch: window.epoch, doubleId: "double-two" }] })).toThrow("double claims are malformed")
 })
 
 test("dialog wait is claimable; stale and missing feeds never claim", () => {

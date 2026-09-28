@@ -514,10 +514,11 @@ const stepOf = (clock: PlanningClock, day: PlanningDay | "", word: string, reaso
   day === "" ? { day, label: word, reason } : { day, label: `${word} · ${dayLabelOf(clock, day)}` }
 
 /** Log as the page draws it: one planning day — today unless an earlier one was asked for — and nothing past it, so a long history ships one day. */
-const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay | "", page: OnThePage, doubleLog: readonly DoubleLogEntry[] = []): DrawnLog => {
+const logDrawn = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay | "", page: OnThePage, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = []): DrawnLog => {
   const extra = doubleLog.map((entry): LogLine => ({ at: entry.at, what: entry.what, refers: NO_REFERENCE }))
   const fromDouble = new Map(extra.map((line, index) => [line, doubleLog[index]!] as const))
-  const shown = logPageOf([...state.log, ...extra], clock, asked, now)
+  const selected = asked === "" || asked > clock.dayOf(now) ? clock.dayOf(now) : asked
+  const shown = logPageOf([...state.log, ...extra], clock, asked, now, doubleDays.filter((entry) => entry.day !== selected))
   const dayLabel = dayLabelOf(clock, shown.day)
   const lines: DrawnLogLine[] = shown.lines.map((line, index) => {
     const call = fromDouble.get(line)
@@ -646,14 +647,14 @@ const onPageOf = (state: State, today: readonly Block[], burning: readonly Focus
 
 /** One viewer can ask for an earlier Log day without changing the shared
  * Day draw or another viewer's place in history. */
-export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay, doubleLog: readonly DoubleLogEntry[] = []): DrawnLog => {
+export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked: PlanningDay, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = []): DrawnLog => {
   const bounds = clock.boundsOf(clock.dayOf(now))
   const today = state.blocks.filter((block) => overlaps(block, bounds.start, bounds.end) && !isBackBurner(focusOf(state.focus, block.id)))
   const burning = state.focus.filter(isBackBurner)
-  return logDrawn(state, clock, now, asked, onPageOf(state, today, burning), doubleLog)
+  return logDrawn(state, clock, now, asked, onPageOf(state, today, burning), doubleLog, doubleDays)
 }
 
-export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP, doubleLog: readonly DoubleLogEntry[] = []): DayDrawLike => {
+export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = [], hasHandover = false): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const { start, end } = railOf(clock, day, hours)
@@ -687,7 +688,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     ],
     names: items.items.map(nameDrawn(items.source)),
     afk: isAfkOn(state.afk) ? "on" : "off",
-    doubled: doubledDrawn(state, clock, now, catchUp.waiting.length + catchUp.answered.length + catchUp.nothingNeeded > 0 || doubleLog.some((entry) => entry.settlement !== ""), doubleLog.length > 0),
+    doubled: doubledDrawn(state, clock, now, hasHandover || catchUp.waiting.length + catchUp.answered.length + catchUp.nothingNeeded > 0 || doubleLog.some((entry) => entry.settlement !== ""), doubleLog.length > 0 || doubleDays.some((entry) => entry.count > 0)),
     catchUp,
     blocks: today.map(blockDrawn(clock, now, items, state, repositories, knownWorkers)),
     later: state.later.map(laterDrawn(clock, now, items, repositories)),
@@ -698,6 +699,6 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     }))],
     wrapUp: wrapUpDrawn(state, clock, now, { start, end }, evening),
     corner: escalationCorner(catchUp, cornerOf(state.undo.last, now)),
-    log: logDrawn(state, clock, now, logDay, page, doubleLog),
+    log: logDrawn(state, clock, now, logDay, page, doubleLog, doubleDays),
   }
 }

@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test"
 
 import type { DoubleClaimBook, DoubleSignal } from "./claims"
-import { doubleSignalId, markDoubleEpochClosed, settleClaim } from "./claims"
+import { assignDouble, decodeDoubleClaimBook, doubleSignalId, markDoubleEpochClosed, settleClaim } from "./claims"
 import { closeDoubleEpochs } from "./close"
 import { DOUBLE_REF_KIND } from "./dispatch"
 
 const signal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Claim one" }
 const claim: DoubleSignal = { ...signal, id: doubleSignalId(signal) }
-const book: DoubleClaimBook = { claims: [claim], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [], escalations: [] }
+const book: DoubleClaimBook = { claims: [claim], doubleSessions: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [], escalations: [] }
 
 test("Back waits for a delivered claim's handover, then closes its authority", async () => {
   let sent = true
@@ -51,5 +51,49 @@ test("a filed decision identifies the exact double to revoke even if the session
     revoke: async (id, epoch) => { calls.push(`revoke:${id}:${epoch}`) },
     markClosed: async (worker, epoch) => { calls.push(`close:${worker}:${epoch}`) },
   }, decided)
+  expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
+})
+
+test("Back revokes an archived known double even when delivered mail has no handover", async () => {
+  const assigned = assignDouble(book, claim.sessionId, claim.epoch, "double-one")
+  const calls: string[] = []
+  const ports = {
+    sessions: [] as { id: string; displayName: string; alive: boolean; refs: { kind: string; id: string }[] }[],
+    isOpen: async () => false,
+    wasSent: async () => true,
+    revoke: async (id: string, epoch: string) => { calls.push(`revoke:${id}:${epoch}`) },
+    markClosed: async (worker: string, epoch: string) => { calls.push(`close:${worker}:${epoch}`) },
+  }
+  await closeDoubleEpochs(ports, assigned)
+  expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
+  ports.sessions.push({ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
+  await closeDoubleEpochs(ports, markDoubleEpochClosed(assigned, claim.sessionId, claim.epoch))
+  expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
+})
+
+test("a per-claim legacy double ID is enough to revoke an archived double", async () => {
+  const legacy: DoubleClaimBook = { ...book, doubleSessions: undefined, claims: [{ ...claim, doubleId: "double-one" }] }
+  const calls: string[] = []
+  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, wasSent: async () => true,
+    revoke: async (id, epoch) => { calls.push(`revoke:${id}:${epoch}`) },
+    markClosed: async (worker, epoch) => { calls.push(`close:${worker}:${epoch}`) },
+  }, legacy)
+  expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
+})
+
+test("a legacy claim with no surviving double identity stays open until restore reveals its session", async () => {
+  const calls: string[] = []
+  const ports = {
+    sessions: [] as { id: string; displayName: string; alive: boolean; refs: { kind: string; id: string }[] }[],
+    isOpen: async () => false,
+    wasSent: async () => false,
+    revoke: async (id: string, epoch: string) => { calls.push(`revoke:${id}:${epoch}`) },
+    markClosed: async (worker: string, epoch: string) => { calls.push(`close:${worker}:${epoch}`) },
+  }
+  const legacy = decodeDoubleClaimBook({ ...book, doubleSessions: undefined })
+  await expect(closeDoubleEpochs(ports, legacy)).rejects.toThrow("restore it")
+  expect(calls).toEqual([])
+  ports.sessions.push({ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
+  await closeDoubleEpochs(ports, legacy)
   expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
 })

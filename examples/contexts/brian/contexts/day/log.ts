@@ -44,16 +44,16 @@ export type LogPage = { day: PlanningDay; lines: LogLine[]; today: number; earli
 
 const byTime = (a: LogLine, b: LogLine): number => a.at - b.at
 
-export const logPageOf = (log: readonly LogLine[], clock: PlanningClock, asked: PlanningDay | "", now: Instant): LogPage => {
+export const logPageOf = (log: readonly LogLine[], clock: PlanningClock, asked: PlanningDay | "", now: Instant, otherDays: readonly { day: PlanningDay; count: number }[] = []): LogPage => {
   const today = clock.dayOf(now)
   const day = asked === "" || asked > today ? today : asked
   const dayed = log.map((line) => ({ line, day: clock.dayOf(line.at) }))
-  const days = [...new Set(dayed.map((each) => each.day))].sort()
+  const days = [...new Set([...dayed.map((each) => each.day), ...otherDays.filter((each) => each.count > 0).map((each) => each.day)])].sort()
   const ahead = [...days, today].filter((each) => each > day).sort()
   return {
     day,
     lines: dayed.filter((each) => each.day === day).map((each) => each.line).sort(byTime),
-    today: dayed.filter((each) => each.day === today).length,
+    today: dayed.filter((each) => each.day === today).length + otherDays.filter((each) => each.day === today).reduce((total, each) => total + each.count, 0),
     earlier: days.filter((each) => each < day).at(-1) ?? "",
     later: ahead[0] ?? "",
   }

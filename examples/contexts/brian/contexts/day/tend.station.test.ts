@@ -195,7 +195,7 @@ test("a checker conversation sees only the saved decision and its waits verdict 
     spawn: async ({ conversation }: { conversation: { prompt: string } }) => { spawns += 1; prompts.push(conversation.prompt); return { id: "checker-one" } },
     await: async () => ({ kind: "session", state: "resting" }),
     transcript: async () => ({ items: [{ item: { role: "agent", parts: [{ kind: "text", text: '{"verdict":"waits","reason":"The Goal line is missing."}' }] } }] }),
-  }, grants: { calls: async () => ({ calls, next: null }) } } as unknown as Tend<DayDraw>
+  }, grants: { calls: async (input?: { after?: string }) => ({ calls: input?.after === undefined ? calls : [], next: null }) } } as unknown as Tend<DayDraw>
   const double = { id: "double-one", machine: "m", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: "worker-one" }] }
   await station.actions!.recordDoubleDecision!.run(tend, input as never, { ...props, sessions: [double], caller: { kind: "agent", sessionId: "double-one" } })
   await waitFor(async () => (await readDoubleClaimBook(root)).checks.some((check) => check.verdict === "waits"))
@@ -326,9 +326,10 @@ test("Day reads a grant journal beyond 21 full pages before drawing verified cal
   let pages = 0
   const tend = { ...tendOf([]), grants: { calls: async ({ after }: { after?: string }) => {
     pages += 1
-    const start = after === undefined ? 0 : Number(after)
+    const start = after === undefined ? 0 : calls.findIndex((call) => call.id === after) + 1
+    if (start < 0) throw new Error("Unknown grant-call cursor.")
     const end = Math.min(start + 100, calls.length)
-    return { calls: calls.slice(start, end), next: end === calls.length ? null : String(end) }
+    return { calls: calls.slice(start, end), next: end === calls.length ? null : calls[end - 1]!.id }
   } } } as unknown as Tend<DayDraw>
   const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => openedAt + 180_000, names: await namesOf() })
   const answer = await station.actions!.showLogDay!.run(tend, { day: "2026-09-21" } as never, { ...props, caller: { kind: "user" } }) as { log: DayDraw["log"] }
@@ -353,8 +354,8 @@ test("Stands removes only a daemon-observed answer from Catch up and a retry doe
   await recordDoubleDecision(root, { claimId, workerId: "worker-one", outcome: "answered", question: "Keep the decoder?", options: ["keep", "replace"], answer: "Keep it.", reason: "Goal preserves behavior.", undo: "Revert reply.", reach: "local", performedOperation: "actions.workers.answer", performedInputJson }, "double-one", "2026-09-21T12:03:00Z")
   const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf(), workerFeed: async () => feed })
   const draws: DayDraw[] = []
-  const tend = { ...tendOf(draws), grants: { calls: async () => ({ calls: [{ id: "call-one", grantId: "grant-one", epoch: state.afk[0]!.epoch,
-    sessionId: "double-one", operation: "actions.workers.answer", resource: "worker-one", at: "2026-09-21T12:02:30Z", outcome: "succeeded" as const, inputHash: createHash("sha256").update(canonicalJson(JSON.parse(performedInputJson))).digest("hex") }], next: null }) } } as Tend<DayDraw>
+  const tend = { ...tendOf(draws), grants: { calls: async (input?: { after?: string }) => ({ calls: input?.after === undefined ? [{ id: "call-one", grantId: "grant-one", epoch: state.afk[0]!.epoch,
+    sessionId: "double-one", operation: "actions.workers.answer", resource: "worker-one", at: "2026-09-21T12:02:30Z", outcome: "succeeded" as const, inputHash: createHash("sha256").update(canonicalJson(JSON.parse(performedInputJson))).digest("hex") }] : [], next: null }) } } as Tend<DayDraw>
   const action = station.actions!.standDoubleAnswer!
   const user = { ...props, caller: { kind: "user" as const } }
   expect(await action.run(tend, { claimId } as never, user)).toEqual({ reviewed: 1 })
@@ -362,6 +363,37 @@ test("Stands removes only a daemon-observed answer from Catch up and a retry doe
   expect(draws.at(-1)!.log.lines.find((line) => line.key === "grant:call-one")).toMatchObject({ settlement: "answered", what: "Review · Keep the decoder? · answered · local" })
   expect((await readDoubleClaimBook(root)).reviewed).toEqual([claimId])
   expect(await action.run(tend, { claimId } as never, user)).toEqual({ reviewed: 0 })
+})
+
+test("a pending answer call becomes verified in Catch up and Log after the daemon finishes it", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const openedAt = utc("2026-09-21T12:00:00Z")
+  const now = utc("2026-09-21T12:05:00Z")
+  const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
+  await createDayStore(path).save(state)
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Keep the decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
+  const feed = { status: "fresh" as const, at: now, workers: [worker] }
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const claim = (await claimAndSave(root, feed, state.afk[0]!)).added[0]!
+  const performedInputJson = JSON.stringify({ workerId: "worker-one", answer: "Keep it." })
+  await recordDoubleDecision(root, { claimId: claim.id, workerId: claim.sessionId, outcome: "answered", question: "Keep the decoder?", options: ["keep"],
+    answer: "Keep it.", reason: "The Goal says keep it.", undo: "Revert the reply.", reach: "local",
+    performedOperation: "actions.workers.answer", performedInputJson }, "double-one", "2026-09-21T12:04:00Z")
+  const call = { id: "answer-call", grantId: "grant-one", epoch: claim.epoch, sessionId: "double-one",
+    operation: "actions.workers.answer", resource: claim.sessionId, at: "2026-09-21T12:03:00Z",
+    outcome: "admitted" as "admitted" | "succeeded", inputHash: createHash("sha256").update(canonicalJson(JSON.parse(performedInputJson))).digest("hex") }
+  const draws: DayDraw[] = []
+  const tend = { ...tendOf(draws), grants: { calls: async (input?: { after?: string }) => ({ calls: input?.after === undefined ? [call] : [], next: null }) } } as Tend<DayDraw>
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf(), workerFeed: async () => feed })
+  await station.loop!.run(tend, props)
+  expect(draws.at(-1)!.catchUp.waiting[0]?.state).toBe("unverified")
+  expect(draws.at(-1)!.log.lines.find((line) => line.key === "grant:answer-call")?.settlement).toBe("")
+  call.outcome = "succeeded"
+  await station.loop!.run(tend, props)
+  expect(draws.at(-1)!.catchUp.answered[0]?.state).toBe("answered")
+  expect(draws.at(-1)!.log.lines.find((line) => line.key === "grant:answer-call")?.settlement).toBe("answered")
 })
 
 test("yesterday's Log includes each double call beside the day's own events", async () => {
@@ -388,6 +420,42 @@ test("yesterday's Log includes each double call beside the day's own events", as
   expect(answer.log.lines.map((line) => line.key)).toContain("grant:read-one")
   expect(answer.log.lines.find((line) => line.key === "grant:handover-one")).toMatchObject({ settlement: "held", what: "Review decoder · Which API name? · double reported held · product", reading: "Recent transcript page: both names remained open." })
   expect(answer.log.filters.find((filter) => filter.value === "held")?.label).toBe("held 1")
+})
+
+test("a Day draw with more than 2,100 prior double calls catches up once and then follows only the journal tail", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const openedAt = utc("2026-09-20T10:00:00Z")
+  const now = utc("2026-09-21T12:00:00Z")
+  const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
+  await createDayStore(path).save(state)
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which decoder?", at: null, lifecycle: "resting", signalAt: "2026-09-20T11:00:00Z", children: [] }
+  await claimAndSave(dayDoubleRoot(process.env, profile.state.namespace("day")), { status: "fresh", at: openedAt + 60_000, workers: [worker] }, state.afk[0]!)
+  const calls = Array.from({ length: 2_101 }, (_, index) => ({
+    id: `call-${index}`, grantId: "grant-one", epoch: state.afk[0]!.epoch, sessionId: "double-one",
+    operation: "actions.workers.readWorkerTranscript", resource: "worker-one",
+    at: index < 2_100 ? "2026-09-20T12:00:00Z" : "2026-09-21T11:00:00Z",
+    outcome: "succeeded" as const, inputHash: `hash-${index}`,
+  }))
+  const reads: string[] = []
+  const draws: DayDraw[] = []
+  const tend = { ...tendOf(draws), grants: { calls: async (input?: { after?: string; limit?: number }) => {
+    reads.push(input?.after ?? "start")
+    const from = input?.after === undefined ? 0 : calls.findIndex((call) => call.id === input.after) + 1
+    const page = calls.slice(from, from + (input?.limit ?? 100))
+    return { calls: page, next: from + page.length < calls.length ? page.at(-1)!.id : null }
+  } } } as Tend<DayDraw>
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => now, names: await namesOf(), workerFeed: async () => ({ status: "missing", at: null, workers: [] }) })
+  await station.loop!.run(tend, props)
+  expect(reads).toHaveLength(22)
+  expect(draws.at(-1)!.log.lines.map((line) => line.key)).toContain("grant:call-2100")
+  calls.push({ ...calls.at(-1)!, id: "call-2101" })
+  reads.length = 0
+  await station.loop!.run(tend, props)
+  expect(reads).toEqual(["call-2100"])
+  expect(draws.at(-1)!.log.lines.map((line) => line.key)).toContain("grant:call-2101")
+  expect(draws.at(-1)!.log.earlier.day).toBe("2026-09-20")
 })
 
 const utc = (iso: string): number => Date.parse(iso)

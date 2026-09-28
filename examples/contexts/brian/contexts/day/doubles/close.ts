@@ -37,14 +37,22 @@ export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook
     const key = epochKey(claim.sessionId, claim.epoch)
     if (visited.has(key) || closed.has(key) || await ports.isOpen(claim.epoch)) continue
     visited.add(key)
-    const double = doubleFor(ports.sessions, claim.sessionId)
+    const assigned = book.doubleSessions?.find((entry) => entry.workerId === claim.sessionId && entry.epoch === claim.epoch)?.doubleId
     const siblings = book.claims.filter((entry) => entry.sessionId === claim.sessionId && entry.epoch === claim.epoch)
-    const knownDoubleIds = new Set([...siblings.flatMap((entry) => entry.doubleId === undefined ? [] : [entry.doubleId]),
-      ...book.decisions.filter((entry) => siblings.some((sibling) => sibling.id === entry.claimId)).map((entry) => entry.doubleId)])
-    if (knownDoubleIds.size > 1 || double !== undefined && knownDoubleIds.size > 0 && !knownDoubleIds.has(double.id)) {
+    const knownDoubleIds = new Set([
+      ...siblings.flatMap((entry) => entry.doubleId === undefined ? [] : [entry.doubleId]),
+      ...book.decisions.filter((entry) => siblings.some((sibling) => sibling.id === entry.claimId)).map((entry) => entry.doubleId),
+      ...(assigned === undefined ? [] : [assigned]),
+    ])
+    if (knownDoubleIds.size > 1) {
       throw new Error("Day's Worker epoch has conflicting double identities.")
     }
-    const doubleId = double?.id ?? [...knownDoubleIds][0]
+    const knownId = [...knownDoubleIds][0]
+    const double = knownId === undefined ? doubleFor(ports.sessions, claim.sessionId) : ports.sessions.find((session) => session.id === knownId)
+    const doubleId = knownId ?? double?.id
+    if (doubleId === undefined && book.doubleSessions === undefined) {
+      throw new Error("Day cannot identify a legacy double while it is archived; restore it so its epoch can close.")
+    }
     if (double !== undefined && await hasUnfinishedMail(ports, doubleId, siblings, decided)) continue
     if (doubleId !== undefined) await ports.revoke(doubleId, claim.epoch)
     await ports.markClosed(claim.sessionId, claim.epoch)

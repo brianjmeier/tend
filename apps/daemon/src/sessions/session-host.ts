@@ -842,23 +842,32 @@ export const createSessionHost = (options: {
     }
   }
 
-  const mintGrant = (contextId: string, input: GrantMintInput, lease?: MutationLease) => afterContextMove(contextId, () => withGrantTransition(input.sessionId, async () => {
-    lease?.assertLive()
-    const decoded = decodeTendToolInput("grants.mint", input) as GrantMintInput
-    const owner = requireSession(input.sessionId)
-    requireOwnership(input.sessionId, owner.contextId, contextId, "grants are issued by the session's owning context")
-    const store = grantsOr()
-    const grant = await store.mint({ ...decoded, issuer: contextId })
-    try {
-      lease?.assertLive()
-      const current = requireSession(input.sessionId)
-      requireOwnership(input.sessionId, current.contextId, contextId, "grants are issued by the session's owning context")
-    } catch (error) {
-      await store.revoke({ issuer: contextId, id: grant.id })
-      throw error
+  const mintGrant = async (contextId: string, input: GrantMintInput, lease?: MutationLease) => {
+    const decoded = decodeTendToolInput("grants.mint", input)
+    const mint: GrantMintInput = {
+      sessionId: decoded.sessionId as string,
+      for: decoded.for as "user" | "session",
+      resources: [...(decoded.resources as string[])],
+      operations: [...(decoded.operations as string[])],
+      epoch: decoded.epoch as string,
     }
-    return grant
-  }))
+    return afterContextMove(contextId, () => withGrantTransition(mint.sessionId, async () => {
+      lease?.assertLive()
+      const owner = requireSession(mint.sessionId)
+      requireOwnership(mint.sessionId, owner.contextId, contextId, "grants are issued by the session's owning context")
+      const store = grantsOr()
+      const grant = await store.mint({ ...mint, issuer: contextId })
+      try {
+        lease?.assertLive()
+        const current = requireSession(mint.sessionId)
+        requireOwnership(mint.sessionId, current.contextId, contextId, "grants are issued by the session's owning context")
+      } catch (error) {
+        await store.revoke({ issuer: contextId, id: grant.id })
+        throw error
+      }
+      return grant
+    }))
+  }
 
   const readGrantCalls = async (contextId: string, input: GrantCallsInput = {}, lease?: MutationLease) => {
     lease?.assertLive()

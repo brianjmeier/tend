@@ -47,6 +47,8 @@ export type DoubleDecision = DoubleDecisionInput & { readonly doubleId: string; 
 
 export type DoubleClaimBook = {
   readonly claims: readonly DoubleSignal[]
+  /** Committed before mint or mail, so archive cannot hide an active grant's owner. */
+  readonly doubleSessions?: readonly { workerId: string; epoch: string; doubleId: string }[]
   readonly retiredSlots: readonly string[]
   readonly decisions: readonly DoubleDecision[]
   /** Saved only after the daemon confirms that worker's epoch is revoked. */
@@ -58,7 +60,25 @@ export type DoubleClaimBook = {
 
 export type DoubleEscalation = { readonly claimId: string; readonly state: "pending" | "sent" | "suppressed"; readonly at?: string }
 
-export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [], escalations: [] }
+export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], doubleSessions: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [], escalations: [] }
+
+export const assignDouble = (book: DoubleClaimBook, workerId: string, epoch: string, doubleId: string): DoubleClaimBook => {
+  const claims = book.claims.filter((claim) => claim.sessionId === workerId && claim.epoch === epoch)
+  if (doubleId.length === 0 || doubleId.length > 200 || claims.length === 0) {
+    throw new Error("Day has no claim or double for that Worker epoch.")
+  }
+  const prior = book.doubleSessions?.find((entry) => entry.workerId === workerId && entry.epoch === epoch)
+  if (prior !== undefined && prior.doubleId !== doubleId ||
+      claims.some((claim) => claim.doubleId !== undefined && claim.doubleId !== doubleId) ||
+      book.decisions.some((decision) => claims.some((claim) => claim.id === decision.claimId) && decision.doubleId !== doubleId)) {
+    throw new Error("Day's Worker epoch has conflicting double identities.")
+  }
+  if (prior !== undefined && claims.every((claim) => claim.doubleId === doubleId)) return book
+  return { ...book,
+    claims: book.claims.map((claim) => claim.sessionId === workerId && claim.epoch === epoch ? { ...claim, doubleId } : claim),
+    doubleSessions: prior === undefined ? [...book.doubleSessions ?? [], { workerId, epoch, doubleId }] : book.doubleSessions,
+  }
+}
 
 export const attachDoubleCheckSession = (book: DoubleClaimBook, claimId: string, sessionId: string): DoubleClaimBook => {
   if (!book.decisions.some((decision) => decision.claimId === claimId) || sessionId.length === 0) throw new Error("The double check has no decision or session.")
@@ -278,14 +298,39 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
       !value.retiredSlots.every((slot: unknown) => isText(slot, 200))) throw malformedBook()
   const claims = value.claims.map(decodeSignal)
   const rawDecisions = value.decisions ?? []
+  const rawDoubleSessions = value.doubleSessions ?? []
   const rawClosed = value.closedEpochs ?? []
   const rawReviewed = value.reviewed ?? []
   const rawChecks = value.checks ?? []
   const rawEscalations = value.escalations ?? []
-  if (!Array.isArray(rawDecisions) || !Array.isArray(rawClosed) || !Array.isArray(rawReviewed) ||
+  if (!Array.isArray(rawDecisions) || !Array.isArray(rawDoubleSessions) || !Array.isArray(rawClosed) || !Array.isArray(rawReviewed) ||
       !Array.isArray(rawChecks) || !Array.isArray(rawEscalations) ||
       !rawReviewed.every((id: unknown) => isText(id, 128))) throw malformedBook()
+  const doubleSessions: NonNullable<DoubleClaimBook["doubleSessions"]>[number][] = rawDoubleSessions.map((entry: unknown) => {
+    if (!isRecord(entry) || !isText(entry.workerId, 200) || !isText(entry.epoch, 128) || !isText(entry.doubleId, 200) ||
+        entry.workerId.length === 0 || entry.epoch.length === 0 || entry.doubleId.length === 0 ||
+        !claims.some((claim) => claim.sessionId === entry.workerId && claim.epoch === entry.epoch)) throw malformedBook()
+    return { workerId: entry.workerId, epoch: entry.epoch, doubleId: entry.doubleId }
+  })
+  if (new Set(doubleSessions.map((entry) => JSON.stringify([entry.workerId, entry.epoch]))).size !== doubleSessions.length) throw malformedBook()
+  const assigned = new Map(doubleSessions.map((entry) => [JSON.stringify([entry.workerId, entry.epoch]), entry]))
+  for (const [index, raw] of value.claims.entries()) {
+    const legacyId = (raw as Record<string, unknown>).doubleId
+    if (legacyId === undefined || legacyId === null) continue
+    if (!isText(legacyId, 200) || legacyId.length === 0) throw malformedBook()
+    const claim = claims[index]!
+    const key = JSON.stringify([claim.sessionId, claim.epoch])
+    const prior = assigned.get(key)
+    if (prior !== undefined && prior.doubleId !== legacyId) throw malformedBook()
+    assigned.set(key, { workerId: claim.sessionId, epoch: claim.epoch, doubleId: legacyId })
+  }
+  const normalizedDoubleSessions = [...assigned.values()]
   const decisions = rawDecisions.map((entry) => decodeDecision(entry, claims))
+  for (const decision of decisions) {
+    const claim = claims.find((entry) => entry.id === decision.claimId)!
+    const double = assigned.get(JSON.stringify([claim.sessionId, claim.epoch]))
+    if (double !== undefined && double.doubleId !== decision.doubleId) throw malformedBook()
+  }
   const closedEpochs = rawClosed.map((entry) => decodeClosedEpoch(entry, claims))
   const checks = rawChecks.map((entry: unknown) => {
     if (!isRecord(entry) || !isText(entry.claimId, 128) ||
@@ -316,5 +361,5 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
       new Set(rawReviewed).size !== rawReviewed.length ||
       rawReviewed.some((id: string) => !decisions.some((decision) => decision.claimId === id &&
         (decision.outcome === "answered" || escalations.some((entry) => entry.claimId === id))))) throw malformedBook()
-  return { claims, retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[], checks, escalations }
+  return { claims, ...(value.doubleSessions === undefined && normalizedDoubleSessions.length === 0 ? {} : { doubleSessions: normalizedDoubleSessions }), retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[], checks, escalations }
 }

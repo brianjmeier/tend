@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
-import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "../lib/private-state"
-import { attachDoubleCheckSession, claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, rememberDouble, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
+import { ensurePrivateDirectory, readPrivateJson, stateRoot, syncPrivateDirectory, writePrivateJson } from "../lib/private-state"
+import { assignDouble, attachDoubleCheckSession, claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
 import type { DoubleCheckVerdict } from "./checker"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
@@ -23,6 +23,7 @@ export const readDoubleClaimBook = async (root: string): Promise<DoubleClaimBook
 export const saveDoubleClaimBook = async (root: string, book: DoubleClaimBook): Promise<void> => {
   const directory = await ensurePrivateDirectory(root, PRIVATE)
   await writePrivateJson(directory, FILE, book)
+  await syncPrivateDirectory(directory, PRIVATE)
 }
 
 const updateBook = async <T>(root: string, change: (book: DoubleClaimBook) => { book: DoubleClaimBook; answer: T }): Promise<T> => {
@@ -50,11 +51,11 @@ export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick
     return { book: result.book, answer: result }
   })
 
-/** Persist the grantee before mint or mail can commit. */
-export const rememberDoubleSession = (root: string, workerId: string, epoch: string, doubleId: string) =>
+/** Persist the double's identity before an epoch can mint authority or send mail. */
+export const assignDoubleAndSave = (root: string, workerId: string, epoch: string, doubleId: string) =>
   updateBook(root, (book) => {
-    const changed = rememberDouble(book, workerId, epoch, doubleId)
-    return { book: changed, answer: changed }
+    const assigned = assignDouble(book, workerId, epoch, doubleId)
+    return { book: assigned, answer: assigned }
   })
 
 /** A double's account is durable before its action returns. The daemon's
