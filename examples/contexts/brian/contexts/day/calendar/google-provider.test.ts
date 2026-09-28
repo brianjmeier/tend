@@ -94,6 +94,18 @@ describe("Google Calendar meeting pull", () => {
 describe("bounded Day-window pull", () => {
   const window = { from: at("00:00:00"), to: Date.parse("2026-09-24T00:00:00Z") }
 
+  test("all-day dates stay outside timed meetings and travel as a separate compact source", async () => {
+    const pulled = await pullGoogleMeetingsWindow({
+      calendarIds: ["work"], window, now: () => at("11:59:00"),
+      listPage: async () => ({ items: [
+        event(),
+        event({ id: "away", iCalUID: "away-uid", summary: "Conference", start: { date: "2026-09-23" }, end: { date: "2026-09-25" } }),
+      ] }),
+    })
+    expect(pulled.occurrences).toHaveLength(1)
+    expect(pulled.allDay).toMatchObject([{ title: "Conference", startDate: "2026-09-23", endDate: "2026-09-25" }])
+  })
+
   test("expands recurring instances on selected calendars and paginates every page without a sync cursor", async () => {
     const calls: GoogleListRequest[] = []
     const pulled = await pullGoogleMeetingsWindow({

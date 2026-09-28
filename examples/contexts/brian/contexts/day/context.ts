@@ -2,14 +2,14 @@
 
 import { randomUUID } from "node:crypto"
 
-import { defineStation, type ActionProps, type ContextRequest, type GrantCallSummary, type InferActionInput, type ManagedWork, type SessionSummary, type Tend } from "tend"
+import { defineStation, type ActionProps, type ContextRequest, type GrantCallSummary, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
 import { receiveCalendarSnapshot, selectCalendars, stepCalendar } from "./calendar/state"
-import { createGogDayCalendar, listDayGogCalendars } from "./calendar/gog-station"
+import type { DayCalendar } from "./calendar/port"
 import { eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
 import type { MeetingPromptAction, MeetingPromptStep } from "./calendar/prompt"
 import { dropBlock, dropRow, filedState, fileRow, isKeptForRow, parkBlock, parkRow, planRow, toLater, type Moved, type Planned } from "./later"
@@ -51,7 +51,7 @@ import { dayReportRoot, readReportBook, saveReportBook } from "./report-store"
 import { finishReportApply, pendingReportApplies, queueReportApply, type DayReportApply } from "./report-apply"
 import { readReportApplyBook, saveReportApplyBook } from "./report-apply-store"
 import { APPLY_REPORT, decodeApplyReportResult } from "./lib/report-apply"
-import { DAY_SETTINGS, type DaySettings } from "./settings"
+import { DAY_CORE_SETTINGS, type DaySettings } from "./settings"
 import { askStart, delegationOf, heardStarts, refusedAgain, type StartAsk } from "./start"
 import { createDayStore } from "./store"
 import { isPlanningDay, planningClockOf, type Instant, type PlanningDay } from "./time"
@@ -236,19 +236,6 @@ const reportApplyInput = { id: { type: "string", description: "The saved report 
 
 /** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the publisher through tend.requests. */
 export type DayNames = { read: () => Promise<Items> }
-/** The calendar Day owns (`Tend · Day`). Until the calendar slice fills it, a cut, a move or a drop is written nowhere else. An undo or a redo goes out through the same three verbs. */
-export type DayCalendar = {
-  /** Upsert/delete by `block.id`; replaying a `write.id` must have no second
-   * external effect after a crash between provider success and Day's save. */
-  blockCut: (block: Block, write: CalendarWrite, tend?: Tend<DayDraw>) => Promise<void>
-  blockMoved: (block: Block, write: CalendarWrite, tend?: Tend<DayDraw>) => Promise<void>
-  blockDropped: (block: Block, write: CalendarWrite, tend?: Tend<DayDraw>) => Promise<void>
-  /** A complete snapshot from the chosen calendar provider, when connected. */
-  meetings?: (input: { calendarIds: readonly string[]; priorOccurrences: readonly CalendarOccurrence[]; window: { from: Instant; to: Instant } }, tend?: Tend<DayDraw>) => Promise<{ occurrences: readonly CalendarOccurrence[]; syncedAt: Instant; checkpoint?: unknown }>
-  /** Advance a provider cursor only after Day's snapshot is durable. */
-  acknowledge?: (checkpoint: unknown) => Promise<void>
-}
-
 /** The evening report Wrap up triggers (B9). Until it is built none is wired, and the band does not promise one. */
 export type DayReport = { isWired: boolean; evening: (day: PlanningDay) => Promise<void> }
 /** A real sweep owns the interpretation of transcripts and returns words and
@@ -265,8 +252,22 @@ const sleepFor = (ms: number): ManagedWork<void> => {
   return { result, teardown: () => clearTimeout(timer) }
 }
 
-/** The seams a test stands in for: time, ids, published names, Workers' roster, the calendar, the evening report and timer. */
-export type DaySeams = { now?: () => Instant; newId?: () => string; newGoalId?: () => string; names?: DayNames; seats?: () => Promise<readonly Seat[]>; workerFeed?: () => Promise<DayWorkerFeed>; calendar?: DayCalendar; report?: DayReport; sweep?: DayReportSweep; sleep?: (ms: number) => ManagedWork<void> }
+/** Day's authored integrations and replaceable test ports. A station author
+ * may pass any DayCalendar here instead of configuring the gog example. */
+export type DaySeams = {
+  now?: () => Instant
+  newId?: () => string
+  newGoalId?: () => string
+  names?: DayNames
+  seats?: () => Promise<readonly Seat[]>
+  workerFeed?: () => Promise<DayWorkerFeed>
+  calendar?: DayCalendar
+  calendarFactory?: (tend: Tend<DayDraw>) => DayCalendar
+  settingsSchema?: SettingsSchema
+  report?: DayReport
+  sweep?: DayReportSweep
+  sleep?: (ms: number) => ManagedWork<void>
+}
 
 /** The kinds Day asks the publisher; it reads no request of its own. */
 const ASKS: readonly string[] = [RESOLVE_NAME, FILE_TICKET]
@@ -280,8 +281,12 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const dayId = profile.state.contextId("day")
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
-  const calendarEnabled = seams.calendar !== undefined || (settings.googleAccount.trim() !== "" && settings.calendarId.trim() !== "")
-  const calendarFor = (tend: Tend<DayDraw>): DayCalendar => seams.calendar ?? createGogDayCalendar({ account: settings.googleAccount, calendarId: settings.calendarId, now }, tend)
+  const calendarEnabled = seams.calendar !== undefined || seams.calendarFactory !== undefined
+  const calendarFor = (tend: Tend<DayDraw>): DayCalendar => {
+    const calendar = seams.calendar ?? seams.calendarFactory?.(tend)
+    if (calendar === undefined) throw new Error("Day has no calendar connection configured.")
+    return calendar
+  }
   const report = seams.report ?? NO_REPORT
   const sweep = seams.sweep
   const reportRoot = dayReportRoot(process.env, profile.state.namespace("day"))
@@ -632,6 +637,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   let lastCalendarPull = Number.NEGATIVE_INFINITY
   let calendarPull: Promise<unknown> | undefined
   const observeMeetings = async (tend: Tend<DayDraw>, force = false): Promise<void> => {
+    if (!calendarEnabled) return
     const before = await store.load()
     const { start, end } = clock.boundsOf(clock.dayOf(now()))
     const cal = calendarFor(tend)
@@ -651,7 +657,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       const at = now()
       const state = await store.load()
       const selected = state.calendar
-      const current = snapshot === undefined ? selected : receiveCalendarSnapshot(selected, snapshot.occurrences, snapshot.syncedAt)
+      const current = snapshot === undefined ? selected : receiveCalendarSnapshot(selected, snapshot.occurrences, snapshot.syncedAt, snapshot.allDay)
       const step = stepCalendar(current, { now: at, afkOn: isAfkOn(state.afk) })
       await saveMeetingChange(state, step, at)
       if (snapshot?.checkpoint !== undefined && current !== state.calendar) await cal.acknowledge?.(snapshot.checkpoint)
@@ -810,7 +816,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     id: dayId,
     title: "Day",
     icon: "clock",
-    settings: DAY_SETTINGS,
+    settings: seams.settingsSchema ?? DAY_CORE_SETTINGS,
     machine: profile.execution.machine(sweep !== undefined),
     loop: {
       every: "30s",
@@ -881,8 +887,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       refresh: {
-        description: "Draw the day again now.",
-        input: {}, title: "Refresh day", access: "user",
+        description: "Sync connected calendars and queued Day events, refresh Workers, and draw Day now.",
+        input: {}, title: "Sync Day now", access: "user",
         run: async (tend) => {
           await migrateGoals()
           await inTurn(() => drainCalendar(tend))
@@ -1011,11 +1017,13 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       listCalendars: {
-        description: "List Google Calendars available to Day's configured gog account.",
+        description: "List calendars available from Day's configured calendar connection.",
         input: listCalendarsInput, title: "List Day calendars", access: "user",
         run: async (tend) => {
-          if (settings.googleAccount.trim() === "") throw new Error("Day needs a Google account setting before it can list calendars.")
-          const calendars = await listDayGogCalendars(tend, settings.googleAccount)
+          if (!calendarEnabled) throw new Error("Day has no calendar connection configured.")
+          const provider = calendarFor(tend)
+          if (provider.listCalendars === undefined) throw new Error("This calendar connection cannot list calendars.")
+          const calendars = await provider.listCalendars(tend)
           return { calendars }
         },
       },

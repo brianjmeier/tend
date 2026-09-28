@@ -31,7 +31,7 @@ import { decisionInputHash } from "./doubles/verification"
 import type { WorkerStart } from "./start"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { createWorkflowProfile } from "./lib/workflow-profile"
-import { DAY_SETTINGS, daySettingsOf } from "./settings"
+import { DAY_CORE_SETTINGS, daySettingsOf } from "./settings"
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, {})
 
@@ -57,8 +57,8 @@ const requestsOf = (): RequestTestKit => requestTestKit({ contexts: ["day", "bac
 
 test("Day stands as a station of its own that declares the zone it keeps time in", () => {
   const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS)
-  expect(station).toMatchObject({ id: "day", title: "Day", icon: "clock", settings: DAY_SETTINGS })
-  expect(DAY_SETTINGS.zone).toMatchObject({ kind: "text", title: "Time zone — an IANA name like Europe/Madrid" })
+  expect(station).toMatchObject({ id: "day", title: "Day", icon: "clock", settings: DAY_CORE_SETTINGS })
+  expect(DAY_CORE_SETTINGS.zone).toMatchObject({ kind: "text", title: "Time zone — an IANA name like Europe/Madrid" })
 })
 
 test("Day runs where the profile's workers run, and spawns no agent of its own", () => {
@@ -327,6 +327,16 @@ test("yesterday's Log includes each double call beside the day's own events", as
 const utc = (iso: string): number => Date.parse(iso)
 const tendOf = (draws: DayDraw[], requests: RequestTestKit = requestsOf()) => ({ draw: async (draw: DayDraw) => { draws.push(draw) }, manage: (start: () => ManagedWork<unknown>) => { const work = start(); return work.result.finally(work.teardown) }, requests: requests.handle("day"), grants: { calls: async () => ({ calls: [], next: null }) } }) as unknown as Tend<DayDraw>
 const props = { machine: "m", id: "day", title: "Day", sessions: [], requests: [], asked: [] }
+
+test("a Day author can list calendars through a supplied connection without gog settings", async () => {
+  const calendar = {
+    listCalendars: async () => [{ id: "team", label: "Team calendar" }],
+    blockCut: async () => {}, blockMoved: async () => {}, blockDropped: async () => {},
+  }
+  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS, { calendar })
+  const answer = await station.actions!.listCalendars!.run(tendOf([]), {} as never, { ...props, caller: { kind: "user" } })
+  expect(answer).toEqual({ calendars: [{ id: "team", label: "Team calendar" }] })
+})
 /** Follow the durable report publication without imposing a short timing budget
  * on background work; the ordinary test timeout still catches a true stall. */
 const waitFor = async (ready: () => Promise<boolean>): Promise<void> => {
@@ -672,10 +682,10 @@ describe("Workers' lifecycle publication", () => {
   })
 })
 
-test("Refresh is Brian's press and draws the day again at once", async () => {
+test("Sync now is Brian's press and draws the day again at once", async () => {
   const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: join(await mkdtemp(join(tmpdir(), "day-station-")), "day.json") }, { now: () => utc("2026-09-21T13:12:00Z"), names: await namesOf() })
   const draws: DayDraw[] = []
-  expect(station.actions?.refresh).toMatchObject({ access: "user", title: "Refresh day" })
+  expect(station.actions?.refresh).toMatchObject({ access: "user", title: "Sync Day now" })
   await station.actions!.refresh!.run(tendOf(draws), {} as never, { ...props, caller: { kind: "user" } })
   expect(draws).toHaveLength(1)
 })
@@ -881,14 +891,14 @@ describe("meeting AFK prompt", () => {
     expect((await createDayStore(path).load()).calendar.selectedCalendarIds).toEqual(["work"])
   })
 
-  test("an empty saved selection stays empty even when the dedicated calendar id is configured", async () => {
+  test("an empty saved selection stays empty even with a connected calendar", async () => {
     const path = join(await mkdtemp(join(tmpdir(), "day-meeting-empty-selection-")), "day.json")
     const pulls: string[][] = []
     const selectedCalendar = { ...calendar, meetings: async (input: { calendarIds: readonly string[] }) => {
       pulls.push([...input.calendarIds])
       return { occurrences: [occurrence], syncedAt: start - 60_000 }
     } }
-    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path, calendarId: "work" }, {
+    const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, {
       now: () => start - 10_000, names: await namesOf(), calendar: selectedCalendar,
     })
     await station.loop!.run(tendOf([]), props)

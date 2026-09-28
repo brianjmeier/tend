@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { occurrenceKeyOf, type CalendarOccurrence } from "./occurrence"
+import { occurrenceKeyOf, type CalendarAllDayEvent, type CalendarOccurrence } from "./occurrence"
 import { calendarScreenOf, calendarSourceOf, type MeetingBand } from "./screen"
 import { EMPTY_CALENDAR } from "./state"
 import { planningClockOf } from "../time"
@@ -11,6 +11,25 @@ const meeting = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurrence 
   calendarId: "work", eventId: "provider-one", uid: "meeting-one", originalStart: at("15:00"),
   start: at("15:00"), end: at("16:00"), title: "Product sync", updatedAt: at("14:00"),
   response: "accepted", organizer: false, allDay: false, cancelled: false, ...changes,
+})
+const allDay: CalendarAllDayEvent = { calendarId: "work", eventId: "away", uid: "away-uid", originalStartDate: "2026-09-21", startDate: "2026-09-21", endDate: "2026-09-23", title: "Conference", response: "accepted", organizer: false, cancelled: false, updatedAt: at("14:00") }
+
+test("all-day events are counted above the clock and never enter its meeting lane", () => {
+  const screen = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work", "personal"], allDay: [allDay, { ...allDay, calendarId: "personal", eventId: "copy" }] }, clock, at("15:05"))
+  expect(screen.allDay).toEqual({ count: 1, previews: [{ key: '["away-uid","2026-09-21"]', title: "Conference" }] })
+  expect(screen.meetings).toEqual([])
+  expect(screen.prompt).toBeNull()
+  const nextDay = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], allDay: [allDay] }, clock, Date.parse("2026-09-22T15:05:00Z"))
+  const afterEnd = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], allDay: [allDay] }, clock, Date.parse("2026-09-23T15:05:00Z"))
+  expect(nextDay.allDay.count).toBe(1)
+  expect(afterEnd.allDay.count).toBe(0)
+})
+
+test("a crowded all-day calendar sends only eight titles to Day's page", () => {
+  const events = Array.from({ length: 12 }, (_, index) => ({ ...allDay, eventId: `event-${index}`, uid: `event-${index}`, title: `Event ${index}` }))
+  const screen = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], allDay: events }, clock, at("15:05"))
+  expect(screen.allDay.count).toBe(12)
+  expect(screen.allDay.previews).toHaveLength(8)
 })
 
 test("today's selected meetings stay on the rail after Skip, with the prompt separate", () => {

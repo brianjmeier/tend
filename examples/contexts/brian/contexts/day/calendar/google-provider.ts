@@ -4,14 +4,14 @@
 // persists that checkpoint only after Day's snapshot commits.
 
 import type { Instant } from "../time"
-import { latestCalendarOccurrences, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
+import { isCalendarDate, latestAllDayEvents, latestCalendarOccurrences, type CalendarAllDayEvent, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
 
 export type GoogleCalendarCheckpoint = { byCalendar: Record<string, { syncToken: string; occurrences: CalendarOccurrence[] }> }
 export const EMPTY_GOOGLE_CHECKPOINT: GoogleCalendarCheckpoint = { byCalendar: {} }
 export type GoogleListRequest = { calendarId: string; syncToken?: string; pageToken?: string; timeMin?: string; timeMax?: string }
 export type GoogleListPage = (request: GoogleListRequest) => Promise<unknown>
 export type GoogleMeetingPull = { occurrences: CalendarOccurrence[]; syncedAt: Instant; checkpoint: GoogleCalendarCheckpoint }
-export type GoogleWindowPull = { occurrences: CalendarOccurrence[]; syncedAt: Instant }
+export type GoogleWindowPull = { occurrences: CalendarOccurrence[]; allDay: CalendarAllDayEvent[]; syncedAt: Instant }
 
 const MAX_PAGES = 1_000
 const MAX_WINDOW_MS = 48 * 60 * 60 * 1_000
@@ -75,6 +75,27 @@ const responseOf = (value: unknown): CalendarResponse => {
   if (!isRecord(self)) return "needsAction"
   const response = self.responseStatus
   return response === "accepted" || response === "declined" || response === "tentative" || response === "needsAction" ? response : "needsAction"
+}
+
+/** Google dates have no time zone or hour. Keep them separate from meetings. */
+const allDayOf = (calendarId: string, raw: unknown): CalendarAllDayEvent | null => {
+  if (!isRecord(raw) || raw.status === "cancelled" || !isRecord(raw.start) || !isRecord(raw.end) ||
+      (raw.start.date === undefined && raw.end.date === undefined)) return null
+  if (raw.status !== undefined && raw.status !== "confirmed" && raw.status !== "tentative") {
+    return refuse("A Google Calendar all-day event has an unknown status.")
+  }
+  if (!isId(raw.id) || !isId(raw.iCalUID) || !isCalendarDate(raw.start.date) || !isCalendarDate(raw.end.date) || raw.end.date <= raw.start.date) {
+    return refuse("A Google Calendar all-day event has invalid dates or identity.")
+  }
+  const original = raw.originalStartTime === undefined ? raw.start.date : isRecord(raw.originalStartTime) ? raw.originalStartTime.date : undefined
+  if (!isCalendarDate(original)) return refuse("A Google Calendar all-day recurrence has no original date.")
+  return {
+    calendarId, eventId: raw.id, uid: raw.iCalUID, originalStartDate: original,
+    startDate: raw.start.date, endDate: raw.end.date,
+    title: typeof raw.summary === "string" ? raw.summary.slice(0, MAX_TITLE) : "",
+    response: responseOf(raw.attendees), organizer: isRecord(raw.organizer) && raw.organizer.self === true,
+    cancelled: false, updatedAt: timeOf(raw.updated),
+  }
 }
 
 /** A partial cancellation uses the old occurrence's UID and edges as a tombstone. */
@@ -191,10 +212,12 @@ export const pullGoogleMeetingsWindow = async (input: {
   if (!isInstant(pullAt)) return refuse("A Google Calendar pull needs a UTC instant.")
   const selected = [...new Set(input.calendarIds)]
   const complete: CalendarOccurrence[] = []
+  const allDay: CalendarAllDayEvent[] = []
   for (const calendarId of selected) {
     if (!isId(calendarId)) return refuse("A Google calendar needs an id.")
     const prior = new Map((input.priorOccurrences ?? []).filter((each) => each.calendarId === calendarId).map((each) => [each.eventId, each]))
     const events = new Map<string, CalendarOccurrence>()
+    const allDayEvents = new Map<string, CalendarAllDayEvent>()
     const seenPages = new Set<string>()
     let pageToken: string | undefined
     let finished = false
@@ -203,6 +226,12 @@ export const pullGoogleMeetingsWindow = async (input: {
       const page = pageOf(await input.listPage(request))
       for (const item of page.items) {
         const id = isRecord(item) && isId(item.id) ? item.id : undefined
+        const dateEvent = allDayOf(calendarId, item)
+        if (dateEvent !== null) {
+          allDayEvents.set(dateEvent.eventId, dateEvent)
+          continue
+        }
+        if (id !== undefined) allDayEvents.delete(id)
         const normalized = eventOf(calendarId, item, id === undefined ? undefined : prior.get(id), pullAt)
         if (normalized.occurrence === null) events.delete(normalized.id)
         else events.set(normalized.id, normalized.occurrence)
@@ -214,8 +243,9 @@ export const pullGoogleMeetingsWindow = async (input: {
     }
     if (!finished) return refuse(`Google Calendar events.list passed ${MAX_PAGES} pages.`)
     complete.push(...[...events.values()].filter((each) => each.end > from && each.start < to))
+    allDay.push(...allDayEvents.values())
   }
   const syncedAt = input.now()
   if (!isInstant(syncedAt)) return refuse("A Google Calendar pull needs a UTC instant.")
-  return { occurrences: latestCalendarOccurrences(complete), syncedAt }
+  return { occurrences: latestCalendarOccurrences(complete), allDay: latestAllDayEvents(allDay), syncedAt }
 }

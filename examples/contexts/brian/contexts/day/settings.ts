@@ -8,19 +8,25 @@ import { stateRoot } from "./lib/private-state"
 import { STATE } from "./memory"
 import { isLocalTime, planningClockOf, type LocalTime } from "./time"
 
-export const DAY_SETTINGS = {
+export const DAY_CORE_SETTINGS = {
   zone: setting.text({ title: "Time zone — an IANA name like Europe/Madrid" }),
   hours: setting.text({ title: "Working hours — HH:MM–HH:MM in that zone", default: "09:00–17:00" }),
   wrapUp: setting.text({ title: "Wrap up — HH:MM; empty ends with the working hours", default: "" }),
   repository: setting.text({ title: "Default repository — one Workers manages", default: "" }),
-  googleAccount: setting.text({ title: "Google account for gog Calendar — optional", default: "" }),
-  calendarId: setting.text({ title: "Day Google Calendar ID — optional", default: "" }),
+}
+
+/** The shipped station offers gog; Day's core accepts other calendar ports. */
+export const DAY_SETTINGS = {
+  ...DAY_CORE_SETTINGS,
+  googleAccount: setting.text({ title: "Google account for the optional gog connection", default: "" }),
+  calendarId: setting.text({ title: "Calendar ID for Day events through gog", default: "" }),
 }
 
 /** The rail's edges, two local times on the planning day. */
 export type WorkingHours = { from: LocalTime; to: LocalTime }
 
-export type DaySettings = Omit<SettingsOf<typeof DAY_SETTINGS>, "hours" | "wrapUp"> & { hours: WorkingHours; wrapUp: LocalTime; statePath: string }
+export type DaySettings = Omit<SettingsOf<typeof DAY_CORE_SETTINGS>, "hours" | "wrapUp"> & { hours: WorkingHours; wrapUp: LocalTime; statePath: string }
+export type GogDaySettings = DaySettings & Pick<SettingsOf<typeof DAY_SETTINGS>, "googleAccount" | "calendarId">
 
 const WORKING_HOURS = /^(\d{2}:\d{2})[–-](\d{2}:\d{2})$/
 
@@ -38,9 +44,14 @@ const wrapUpOf = (text: string, hours: WorkingHours): LocalTime => {
   return text
 }
 
-export const daySettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>> = process.env): DaySettings => {
-  const declared = settingsOf(DAY_SETTINGS, values, "day")
+const withDayClock = <T extends SettingsOf<typeof DAY_CORE_SETTINGS>>(declared: T, environment: Readonly<Record<string, string | undefined>>) => {
   planningClockOf(declared)
   const hours = workingHoursOf(declared.hours)
-  return { zone: declared.zone, hours, wrapUp: wrapUpOf(declared.wrapUp, hours), repository: declared.repository, googleAccount: declared.googleAccount, calendarId: declared.calendarId, statePath: join(stateRoot(environment, "day"), STATE.name) }
+  return { ...declared, hours, wrapUp: wrapUpOf(declared.wrapUp, hours), statePath: join(stateRoot(environment, "day"), STATE.name) }
 }
+
+export const dayCoreSettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>> = process.env): DaySettings =>
+  withDayClock(settingsOf(DAY_CORE_SETTINGS, values, "day"), environment)
+
+export const daySettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>> = process.env): GogDaySettings =>
+  withDayClock(settingsOf(DAY_SETTINGS, values, "day"), environment)

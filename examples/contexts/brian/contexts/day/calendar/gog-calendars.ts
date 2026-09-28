@@ -1,6 +1,5 @@
 import type { ManagedCommandRunner } from "../lib/managed-command"
-
-export type GoogleCalendarChoice = { id: string; label: string }
+import type { CalendarChoice } from "./port"
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
 const MAX_PAGES = 20
@@ -8,14 +7,14 @@ const TIMEOUT_MS = 20_000
 const usable = (value: unknown, limit: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= limit && value === value.trim() && !/[\u0000-\u001f\u007f]/.test(value)
 
-const pageOf = (stdout: string): { choices: GoogleCalendarChoice[]; next?: string } => {
+const pageOf = (stdout: string): { choices: CalendarChoice[]; next?: string } => {
   let parsed: unknown
   try { parsed = JSON.parse(stdout) } catch { throw new Error("gog returned an invalid Google Calendar list.") }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed) ||
       !Array.isArray((parsed as { items?: unknown }).items)) throw new Error("gog returned an invalid Google Calendar list.")
   const page = parsed as { items: unknown[]; nextPageToken?: unknown }
   if (page.nextPageToken !== undefined && !usable(page.nextPageToken, 1_024)) throw new Error("gog returned an invalid Google Calendar list.")
-  const choices = page.items.map((item): GoogleCalendarChoice => {
+  const choices = page.items.map((item): CalendarChoice => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) throw new Error("gog returned an invalid Google Calendar list.")
     const row = item as { id?: unknown; summary?: unknown; summaryOverride?: unknown }
     if (!usable(row.id, 1_024)) throw new Error("gog returned an invalid Google Calendar list.")
@@ -30,9 +29,9 @@ export const listGogCalendars = async (options: {
   runner: ManagedCommandRunner
   account: string
   executable?: string
-}): Promise<GoogleCalendarChoice[]> => {
+}): Promise<CalendarChoice[]> => {
   if (!usable(options.account, 320)) throw new Error("Day needs a Google account for gog.")
-  const choices = new Map<string, GoogleCalendarChoice>()
+  const choices = new Map<string, CalendarChoice>()
   const seen = new Set<string>()
   let pageToken: string | undefined
   for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber += 1) {

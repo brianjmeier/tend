@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { join } from "node:path"
 
-import { daySettingsOf } from "./settings"
+import { dayCoreSettingsOf, daySettingsOf } from "./settings"
 
 test("Day keeps its own zone, an IANA name, and its store under the state root", () => {
   const settings = daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/state" })
@@ -35,6 +35,13 @@ test("the repository a named block's worker starts in when what was published pl
 test("gog account and Day calendar settings are optional non-secret identifiers", () => {
   expect(daySettingsOf({ zone: "Europe/Madrid" }, {})).toMatchObject({ googleAccount: "", calendarId: "" })
   expect(daySettingsOf({ zone: "Europe/Madrid", googleAccount: "brian@example.com", calendarId: "day@example.com" }, {})).toMatchObject({ googleAccount: "brian@example.com", calendarId: "day@example.com" })
+})
+
+test("a Day station using another calendar connector has no gog settings", () => {
+  expect(dayCoreSettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/state" })).toEqual({
+    zone: "Europe/Madrid", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00",
+    repository: "", statePath: join("/state", "tend", "day", "day.json"),
+  })
 })
 
 test("the Wrap up time is Day's own setting, a local time, by default the end of the working hours", () => {

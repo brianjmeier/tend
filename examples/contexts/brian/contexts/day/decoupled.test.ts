@@ -37,5 +37,5 @@ test("no file of Day's own — code, types, store, tests or strings — names th
 })
 
 test("no code of Day's reads a ticket's id out of words: no key-dash-digits pattern", () => {
-  expect(holding(/-\\d/, OWN.filter(isCode))).toEqual([])
+  expect(holding(/[A-Z][A-Z0-9]+-\\d/, OWN.filter(isCode))).toEqual([])
 })

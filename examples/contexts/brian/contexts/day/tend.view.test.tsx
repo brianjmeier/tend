@@ -224,6 +224,17 @@ test("Log attributes the checker reason separately from the double's reading", (
 })
 
 describe("meetings on the same Day clock", () => {
+  test("all-day events use one collapsed row and never a timed meeting band", () => {
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, allDay: { count: 2, previews: [{ key: "one", title: "Conference" }, { key: "two", title: "Holiday" }] } } }
+    const { view } = mount(shown)
+    const shelf = q(view, "[data-all-day]")
+    expect(within(shelf).getByRole("button", { name: "All day · 2" }).getAttribute("aria-expanded")).toBe("false")
+    expect(view.queryByText("Conference")).toBeNull()
+    fireEvent.click(within(shelf).getByRole("button", { name: "All day · 2" }))
+    expect(within(shelf).getByText("Conference")).toBeTruthy()
+    expect(view.queryByRole("button", { name: "Take over" })).toBeNull()
+    expect(qa(view, "[data-meeting]")).toEqual([])
+  })
   const meeting = {
     key: '["meeting-one",1790002800000]', title: "Product sync", calendarId: "work",
     span: { start: utc("2026-09-21T16:30:00Z"), end: utc("2026-09-21T17:30:00Z") },
@@ -266,12 +277,12 @@ describe("the header", () => {
     const rail = slot.querySelector("[data-afk-rail]") as HTMLElement
     expect(rail.textContent).toBe("AFKoffon")
     expect(rail.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("off")
-    expect(slot.querySelector('button[aria-label="Refresh"]')).not.toBeNull()
+    expect(slot.querySelector('button[aria-label="Sync Day now"]')).not.toBeNull()
   })
 
-  test("↻ asks the daemon to draw the day again", () => {
+  test("↻ asks Day to sync now", () => {
     const { slot, dispatched } = mount(draw)
-    fireEvent.click(slot.querySelector('button[aria-label="Refresh"]') as HTMLElement)
+    fireEvent.click(slot.querySelector('button[aria-label="Sync Day now"]') as HTMLElement)
     expect(dispatched).toEqual([{ action: "refresh", input: {} }])
   })
 

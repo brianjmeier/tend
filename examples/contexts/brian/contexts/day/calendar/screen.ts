@@ -1,6 +1,6 @@
 // Day's calendar words and timed bands, derived from its saved snapshot.
 
-import { calendarFreshness, eligibleMeetings, occurrenceKeyOf } from "./occurrence"
+import { allDayEventsOn, calendarFreshness, eligibleMeetings, occurrenceKeyOf } from "./occurrence"
 import type { CalendarMemory } from "./state"
 import type { Instant, PlanningClock } from "../time"
 
@@ -26,14 +26,17 @@ export type MeetingPromptDraw = {
 
 export type CalendarScreen = {
   selectedCalendarIds: readonly string[]
+  allDay: { count: number; previews: { key: string; title: string }[] }
   meetings: MeetingBand[]
   prompt: MeetingPromptDraw | null
   freshness: { syncedAt: Instant | null; ageMinutes: number | null; stale: boolean }
 }
 
 export const NO_CALENDAR_SCREEN: CalendarScreen = {
-  selectedCalendarIds: [], meetings: [], prompt: null, freshness: { syncedAt: null, ageMinutes: null, stale: true },
+  selectedCalendarIds: [], allDay: { count: 0, previews: [] }, meetings: [], prompt: null, freshness: { syncedAt: null, ageMinutes: null, stale: true },
 }
+
+const ALL_DAY_PREVIEWS = 8
 
 /** The header says whether a selected calendar is fresh, stale or unsynced. */
 export const calendarSourceOf = (calendar: CalendarMemory, screen: CalendarScreen): string[] => {
@@ -66,11 +69,17 @@ const promptOf = (calendar: CalendarMemory, now: Instant, stale: boolean): Meeti
 
 /** Selected, accepted timed meetings on today's rail; skipped ones remain visible. */
 export const calendarScreenOf = (calendar: CalendarMemory, clock: PlanningClock, now: Instant): CalendarScreen => {
-  const day = clock.boundsOf(clock.dayOf(now))
+  const today = clock.dayOf(now)
+  const day = clock.boundsOf(today)
   const skipped = new Set(calendar.prompt.refused)
   const freshness = calendarFreshness(calendar.syncedAt, now)
   const meetings = eligibleMeetings(calendar.occurrences, calendar.selectedCalendarIds, [])
     .filter((meeting) => meeting.start < day.end && meeting.end > day.start)
     .map(meetingBand(clock, now, skipped, freshness))
-  return { selectedCalendarIds: calendar.selectedCalendarIds, meetings, prompt: promptOf(calendar, now, freshness.stale), freshness }
+  const allDay = allDayEventsOn(calendar.allDay, calendar.selectedCalendarIds, today)
+  return {
+    selectedCalendarIds: calendar.selectedCalendarIds,
+    allDay: { count: allDay.length, previews: allDay.slice(0, ALL_DAY_PREVIEWS).map((event) => ({ key: JSON.stringify([event.uid, event.originalStartDate]), title: event.title || "Untitled event" })) },
+    meetings, prompt: promptOf(calendar, now, freshness.stale), freshness,
+  }
 }

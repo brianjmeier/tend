@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { ManagedCommandRunner } from "../lib/managed-command"
-import { createGogDayCalendar, listDayGogCalendars } from "./gog-station"
+import { createGogDayCalendar } from "./gog-station"
 import { enqueueCalendarWrites } from "./outbox"
 
 const tend = {} as never
@@ -33,6 +33,7 @@ test("the calendar picker uses its supplied runner for gog", async () => {
     calls.push([...argv])
     return { exitCode: 0, stdout: '{"items":[{"id":"work","summary":"Work"}]}', stderr: "" }
   } }
-  await expect(listDayGogCalendars(tend, "brian@example.com", runner)).resolves.toEqual([{ id: "work", label: "Work" }])
+  const calendar = createGogDayCalendar({ account: "brian@example.com", calendarId: "day", now: Date.now }, tend, runner)
+  await expect(calendar.listCalendars!()).resolves.toEqual([{ id: "work", label: "Work" }])
   expect(calls[0]!.join(" ")).toContain("calendar.calendarList.list")
 })

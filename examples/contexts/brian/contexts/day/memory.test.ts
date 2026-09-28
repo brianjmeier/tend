@@ -42,7 +42,7 @@ describe("nothing in the store is a wall-clock string", () => {
       later: [{ ...IDEA, at: "2026-09-23T13:18:00.000Z" }],
       log: [{ at: "2026-09-23T12:05:00.000Z", what: "north agreed", refers: { kind: "north", id: "project:p-tend" } }],
       ran: { "wrap-up": "2026-09-22" },
-      calendar: { selectedCalendarIds: [], occurrences: [], syncedAt: null, prompt: { consumed: [], refused: [] } },
+      calendar: { selectedCalendarIds: [], occurrences: [], allDay: [], syncedAt: null, prompt: { consumed: [], refused: [] } },
       calendarOutbox: { next: 1, writes: [], step: null },
       goals: [],
       goalProposals: [],

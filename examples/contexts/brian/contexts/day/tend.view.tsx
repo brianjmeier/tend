@@ -2,12 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactF
 import { ContextMenu, controlKey, type Controls, cx, HourRail, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
-import type { MeetingBand, MeetingPromptDraw } from "./calendar/screen";
+import type { CalendarScreen, MeetingBand, MeetingPromptDraw } from "./calendar/screen";
 import { openOutside } from "./lib/open-outside";
 import { dayCommandCenter } from "./command-center";
 import { CalendarPicker } from "./calendar-picker";
 import { CatchUpView } from "./catch-up-view";
-import type { GoogleCalendarChoice } from "./calendar/gog-calendars";
+import type { CalendarChoice } from "./calendar/port";
 import { ReportDraftView } from "./report-view";
 import type { ReportDraft } from "./report";
 import type { DayReportApply } from "./report-apply";
@@ -746,6 +746,18 @@ function MeetingBand({ meeting, controls, afkOn }: { readonly meeting: MeetingBa
 	return <TimeBand span={meeting.span} data-planned-band="" data-meeting={meeting.key} className="min-h-fit border-accent bg-accent-wash"><div data-band-content=""><MeetingRow meeting={meeting} controls={controls} afkOn={afkOn} /></div></TimeBand>;
 }
 
+function AllDayShelf({ allDay }: { readonly allDay: CalendarScreen["allDay"] }) {
+	const [open, setOpen] = useState(false);
+	if (allDay.count === 0) return null;
+	return <div data-all-day="" className={cx(BOX, "mb-2 ml-[60px] phone:ml-0")}>
+		<button type="button" aria-expanded={open} className="rounded-press px-3 py-2 text-note text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent" onClick={() => setOpen(!open)}>All day · {allDay.count}</button>
+		{open ? <div className="border-t border-line px-3 pb-2 text-note text-ink">
+			{allDay.previews.map((event) => <div key={event.key} className="truncate py-1" title={event.title}>{event.title}</div>)}
+			{allDay.count > allDay.previews.length ? <div className="py-1 text-muted">{allDay.count - allDay.previews.length} more in your calendar</div> : null}
+		</div> : null}
+	</div>;
+}
+
 function MeetingPrompt({ prompt, controls }: { readonly prompt: MeetingPromptDraw; readonly controls: Controls }) {
 	const [remaining, setRemaining] = useState(prompt.remainingSeconds);
 	useEffect(() => {
@@ -998,7 +1010,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [reportFailure, setReportFailure] = useState("");
 	const [reportApply, setReportApply] = useState<DayReportApply | undefined>();
 	const [calendarPickerOpen, setCalendarPickerOpen] = useState(false);
-	const [calendarChoices, setCalendarChoices] = useState<GoogleCalendarChoice[]>([]);
+	const [calendarChoices, setCalendarChoices] = useState<CalendarChoice[]>([]);
 	const [calendarSelected, setCalendarSelected] = useState<string[]>([]);
 	const [calendarBusy, setCalendarBusy] = useState(false);
 	const [calendarError, setCalendarError] = useState("");
@@ -1089,7 +1101,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		try {
 			const answer = await dispatch("listCalendars", {});
 			if (!("calendars" in answer) || !Array.isArray(answer.calendars) || answer.calendars.some((choice) => typeof choice !== "object" || choice === null || typeof choice.id !== "string" || typeof choice.label !== "string")) throw new Error("Day returned no calendar choices.");
-			setCalendarChoices(answer.calendars as GoogleCalendarChoice[]);
+			setCalendarChoices(answer.calendars as CalendarChoice[]);
 		} catch (error) { setCalendarError(messageOf(error)); }
 		finally { setCalendarBusy(false); }
 	};
@@ -1107,6 +1119,13 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			await dispatch("selectCalendars", { calendarIds: calendarSelected });
 			setCalendarPickerOpen(false);
 		} catch (error) { setCalendarError(messageOf(error)); }
+		finally { setCalendarBusy(false); }
+	};
+	const syncCalendars = async () => {
+		setCalendarBusy(true);
+		setCalendarError("");
+		try { await dispatch("refresh", {}); }
+		catch (error) { setCalendarError(messageOf(error)); }
 		finally { setCalendarBusy(false); }
 	};
 	const [selected, setSelected] = useState("");
@@ -1308,7 +1327,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					<span className="text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">AFK</span>
 					<Segmented label="AFK" value={draw.afk} options={AFK_MODES} onChange={(value) => walk(AFK_ACTION[value])} />
 				</span>
-				<IconButton name="refresh" label="Refresh" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
+				<IconButton name="refresh" label="Sync Day now" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
 				<IconButton name="search" label="Day commands" size={14} disabled={stage?.openCommandCenter === undefined} reason="The command center is unavailable here." onClick={openDayCommands} />
 				<IconButton
 					name="dots"
@@ -1324,7 +1343,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
 			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError}
 				onToggle={(id, selected) => setCalendarSelected((current) => selected ? [...new Set([...current, id])] : current.filter((entry) => entry !== id))}
-				onRefresh={() => { void loadCalendars(); }} onSave={() => { void saveCalendars(); }} onCancel={() => setCalendarPickerOpen(false)}
+				onRefresh={() => { void loadCalendars(); }} onSync={() => { void syncCalendars(); }} onSave={() => { void saveCalendars(); }} onCancel={() => setCalendarPickerOpen(false)}
 				onSettings={() => { if (settings === undefined) { setCalendarError(NO_SETTINGS); return; } setCalendarPickerOpen(false); setIsConfiguring(true); }} /> : null}
 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]" onKeyDownCapture={pageKey}>
 				<div data-goals="" className="mb-2">
@@ -1346,6 +1365,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					<span />
 					<LaneHead lane="planned" word="Today" counts={[`${plannedCount} blocks`, ...(shownMeetings.length === 0 ? [] : [`${shownMeetings.length} meetings`]), `${workerCount(shownWorkers)} workers`, ...(needs.length + draw.proposals.length + draw.goalProposals.length === 0 ? [] : [`${needs.length + draw.proposals.length + draw.goalProposals.length} ${needs.length + draw.proposals.length + draw.goalProposals.length === 1 ? "needs" : "need"} you`])]} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
 				</div>
+				<AllDayShelf allDay={draw.calendar.allDay} />
 				<div data-refusals="" className="pb-2 pl-[60px] empty:hidden">
 					<Refusal text={cutting.failure} />
 					<Refusal text={arranging.failure} />

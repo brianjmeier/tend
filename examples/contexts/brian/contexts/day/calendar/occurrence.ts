@@ -19,6 +19,28 @@ export type CalendarOccurrence = OccurrenceIdentity & {
   updatedAt: Instant
 }
 
+/** Calendar-local dates stay dates: an all-day event has no clock instant to
+ * place on Day's timed rail. `endDate` is exclusive. */
+export type CalendarAllDayEvent = {
+  calendarId: string
+  eventId: string
+  uid: string
+  originalStartDate: string
+  startDate: string
+  endDate: string
+  title: string
+  response: CalendarResponse
+  organizer: boolean
+  cancelled: boolean
+  updatedAt: Instant
+}
+
+export const isCalendarDate = (value: unknown): value is string => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const at = Date.parse(`${value}T00:00:00Z`)
+  return Number.isSafeInteger(at) && new Date(at).toISOString().slice(0, 10) === value
+}
+
 /** A collision-free durable key, independent of the provider event id and moved start. */
 export const occurrenceKeyOf = ({ uid, originalStart }: OccurrenceIdentity): string => JSON.stringify([uid, originalStart])
 
@@ -37,6 +59,37 @@ const isTimed = (occurrence: CalendarOccurrence): boolean =>
   occurrence.uid !== "" && Number.isFinite(occurrence.originalStart) && Number.isFinite(occurrence.start) && Number.isFinite(occurrence.end) && Number.isFinite(occurrence.updatedAt) && occurrence.end > occurrence.start && !occurrence.allDay
 
 const lex = (left: string, right: string): number => left < right ? -1 : left > right ? 1 : 0
+
+const allDayKey = (event: CalendarAllDayEvent): string => JSON.stringify([event.uid, event.originalStartDate])
+
+/** A provider's complete window keeps the latest copy of each all-day event. */
+export const latestAllDayEvents = (events: readonly CalendarAllDayEvent[]): CalendarAllDayEvent[] => {
+  const current = new Map<string, CalendarAllDayEvent>()
+  for (const event of events) {
+    if (!isCalendarDate(event.startDate) || !isCalendarDate(event.endDate) ||
+        !isCalendarDate(event.originalStartDate) || event.endDate <= event.startDate) continue
+    const key = JSON.stringify([event.calendarId, allDayKey(event)])
+    const prior = current.get(key)
+    if (prior === undefined || event.updatedAt > prior.updatedAt ||
+        (event.updatedAt === prior.updatedAt && event.eventId > prior.eventId)) current.set(key, event)
+  }
+  return [...current.values()].sort((a, b) => lex(a.calendarId, b.calendarId) || lex(allDayKey(a), allDayKey(b)))
+}
+
+/** One visible copy per invitation; an all-day date never becomes an AFK cue. */
+export const allDayEventsOn = (events: readonly CalendarAllDayEvent[], selectedIds: readonly string[], day: string): CalendarAllDayEvent[] => {
+  const selected = new Set(selectedIds)
+  const visible = new Map<string, CalendarAllDayEvent>()
+  for (const event of latestAllDayEvents(events)) {
+    if (!selected.has(event.calendarId) || event.cancelled || event.response === "declined" ||
+        (event.response !== "accepted" && !event.organizer) || event.startDate > day || event.endDate <= day) continue
+    const key = allDayKey(event)
+    const prior = visible.get(key)
+    if (prior === undefined || event.updatedAt > prior.updatedAt ||
+        (event.updatedAt === prior.updatedAt && event.calendarId < prior.calendarId)) visible.set(key, event)
+  }
+  return [...visible.values()].sort((a, b) => lex(a.title, b.title) || lex(allDayKey(a), allDayKey(b)))
+}
 
 /** Provider copies with equal update instants still settle in stable order. */
 const copyOrder = (left: CalendarOccurrence, right: CalendarOccurrence): number => {

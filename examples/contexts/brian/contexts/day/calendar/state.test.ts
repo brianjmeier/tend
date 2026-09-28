@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeState, EMPTY_STATE, encodeState } from "../memory"
-import { eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./occurrence"
+import { eligibleMeetings, occurrenceKeyOf, type CalendarAllDayEvent, type CalendarOccurrence } from "./occurrence"
 import { EMPTY_CALENDAR, receiveCalendarSnapshot, selectCalendars, stepCalendar } from "./state"
 
 const at = (time: string): number => Date.parse(`2026-09-23T${time}Z`)
@@ -11,9 +11,18 @@ const meeting = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurrence 
   organizer: false, allDay: false, cancelled: false, updatedAt: at("11:00:00"), ...changes,
 })
 const prepared = () => receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), [meeting()], at("11:59:50"))
+const allDay: CalendarAllDayEvent = { calendarId: "work", eventId: "away", uid: "away-uid", originalStartDate: "2026-09-23", startDate: "2026-09-23", endDate: "2026-09-25", title: "Conference", response: "accepted", organizer: false, cancelled: false, updatedAt: at("11:00:00") }
 const restored = (calendar: typeof EMPTY_CALENDAR) => decodeState(JSON.parse(JSON.stringify(encodeState({ ...EMPTY_STATE, calendar })))).calendar
 
 describe("durable Day calendar", () => {
+  test("all-day dates survive restart without becoming a meeting or AFK start", () => {
+    const calendar = receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), [], at("11:59:50"), [allDay])
+    expect(restored(calendar).allDay).toEqual([allDay])
+    expect(stepCalendar(calendar, { now: at("12:00:00"), afkOn: false }).prompt).toBeNull()
+    const encoded = encodeState({ ...EMPTY_STATE, calendar })
+    const older = { ...encoded, calendar: { ...encoded.calendar, allDay: undefined } }
+    expect(decodeState(older).calendar.allDay).toEqual([])
+  })
   test("a repeated sync keeps one latest copy per calendar occurrence and preserves consumed starts", () => {
     const moved = meeting({ title: "Moved sync", start: at("14:00:00"), end: at("15:00:00"), updatedAt: at("11:30:00") })
     const shared = meeting({ calendarId: "personal", eventId: "copy-1", updatedAt: at("11:10:00") })

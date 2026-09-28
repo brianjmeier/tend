@@ -37,6 +37,19 @@ This plan says **what to build**. The drawings say **what it looks like**, and t
 
 Day is a calendar he works on. He cuts blocks by hand (`+` or a drag on empty time) or from a Later row (**Plan**), drags them to move and resize, and every block he cuts, moves or drops becomes an event in a Google calendar Day owns (`Tend · Day`), so his phone shows the arranged day. Meetings from his other calendars are drawn because they are happening; those calendars are read-only, except that a meeting can be dragged with one confirmation naming who else it moves.
 
+**Calendar connector ruling, 2026-09-27.** Google through `gog` is Brian's
+example adapter. Day's authored calendar port lists choices, supplies a bounded
+meeting/all-day snapshot, applies replay-safe Day event writes and optionally
+acknowledges a cursor; another provider may implement the same port without
+installing `gog`. Only the machine hosting that adapter needs its executable
+and credentials. Day has a manual **Sync Day now** press. All-day events appear
+as one collapsed count above the clock, expanding to a bounded list of titles;
+they never fill timed lanes or trigger AFK. Brian will authorize the live
+calendar account later through a browser on the desktop, while the adapter and
+token remain on the hosting machine. The later connection UI must open that
+browser flow from Day or the provider's auth screen and return its result to
+the hosting adapter; entering a calendar ID is not a substitute for consent.
+
 Six things an engineer must hold before the stories make sense:
 
 1. **There is no agent on the page.** Day is a decided render: rules, timers and a decider fill the words. What a model concluded rides a block's headline after the dot. Nothing on the page is a chat.
@@ -44,7 +57,7 @@ Six things an engineer must hold before the stories make sense:
 3. **AFK is a two-stop rail and it is the state**: `off · on`. `on` means every worker is doubled. A meeting turns it on unless a corner prompt (18 s) is refused; **Take over** turns it on early; flipping the rail turns it on; only **Back** turns it off.
 4. **A double** is a session that answers in Brian's name for exactly one worker — modelled as that **worker's counterpart** (Brian's ruling, 2026-09-23): spawned with the worker's scope, reading the same north from the same place, retiring with it. Its relationship to its worker is the shape a worker has with a subworker, **inverted and invisible** — the double reads and answers, and the worker never learns of it. Where the supervisor relationship already gives that plumbing for free (the transcript read `recipientOf` grants, the mail path), take it; **no supervisor edge is ever written to the roster**, because an edge would be visible. It is spawned the first time that worker **comes to rest or starts waiting on a dialog** while AFK is on (one trigger, two shapes — a worker blocked on a permission dialog never reaches rest, so the dialog door would otherwise be missed), reads the worker's transcript in chunks through a door Workers owns, and answers, finds nothing needed, escalates, holds or declines. It never learns it is a double's audience; the worker never learns it was doubled. Every call a double makes is journalled by the daemon under a **grant**, and **Catch up** is where he reviews it, leading with what waited for him.
 5. **Determinism is a control point.** Timers, routing, ordering, eligibility, the access check and the ledger are `if`s. Only wording and judgement (the double's reach, the report's sentences, the north proposal) are a model's.
-6. **Day and its doubles run on dev-brian**, on the same daemon and disk as Workers. Google OAuth lives there. The Mac only draws the page.
+6. **Day and its doubles run on dev-brian**, on the same daemon and disk as Workers. A configured calendar adapter and its credential live on that host; the Mac draws the page and opens the consent browser.
 
 **Reports** are a fourth thing: a sweep of every running agent (through the projections Day already reads) plus cycle/project state as Backlog publishes it, written as a plain recap with proposed ticket changes that apply on one press — through Backlog, never by Day writing a tracker (ruling 0, 2026-09-23). They fire at Wrap up, at 08:00 local, before standup, and on demand, and live as entries in Log.
 

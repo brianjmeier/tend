@@ -4,17 +4,18 @@
 
 import { boundedLine, exactKeys, isRecord, isTimestamp } from "../lib/decode"
 import { writtenOf, type Instant } from "../time"
-import { isOccurrenceKey, latestCalendarOccurrences, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
+import { isCalendarDate, isOccurrenceKey, latestAllDayEvents, latestCalendarOccurrences, type CalendarAllDayEvent, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
 import { EMPTY_PROMPT_STATE, stepMeetingPrompt, type MeetingPromptInput, type MeetingPromptState, type MeetingPromptStep, type PendingMeetingPrompt } from "./prompt"
 
 export type CalendarMemory = {
   selectedCalendarIds: string[]
   occurrences: CalendarOccurrence[]
+  allDay: CalendarAllDayEvent[]
   syncedAt: Instant | null
   prompt: MeetingPromptState
 }
 
-export const EMPTY_CALENDAR: CalendarMemory = { selectedCalendarIds: [], occurrences: [], syncedAt: null, prompt: EMPTY_PROMPT_STATE }
+export const EMPTY_CALENDAR: CalendarMemory = { selectedCalendarIds: [], occurrences: [], allDay: [], syncedAt: null, prompt: EMPTY_PROMPT_STATE }
 
 const STORE = "day.json"
 const MAX_ID = 1_024
@@ -34,10 +35,10 @@ export const selectCalendars = (calendar: CalendarMemory, selectedCalendarIds: r
 }
 
 /** A committed complete sync replaces its predecessor; an older generation cannot roll it back. */
-export const receiveCalendarSnapshot = (calendar: CalendarMemory, occurrences: readonly CalendarOccurrence[], syncedAt: Instant): CalendarMemory => {
+export const receiveCalendarSnapshot = (calendar: CalendarMemory, occurrences: readonly CalendarOccurrence[], syncedAt: Instant, allDay: readonly CalendarAllDayEvent[] = []): CalendarMemory => {
   if (!isInstant(syncedAt)) throw new Error("A calendar sync needs a UTC instant.")
   if (calendar.syncedAt !== null && syncedAt < calendar.syncedAt) return calendar
-  return { ...calendar, occurrences: latestCalendarOccurrences(occurrences), syncedAt }
+  return { ...calendar, occurrences: latestCalendarOccurrences(occurrences), allDay: latestAllDayEvents(allDay), syncedAt }
 }
 
 /** Commit `calendar` and any AFK-on request in one store turn. Reconnect calls ordinary tick. */
@@ -69,6 +70,21 @@ const decodeOccurrence = (value: unknown): CalendarOccurrence => {
   }
 }
 
+const encodeAllDay = (event: CalendarAllDayEvent) => ({ ...event, updatedAt: writtenOf(event.updatedAt) })
+
+const decodeAllDay = (value: unknown): CalendarAllDayEvent => {
+  if (!isRecord(value) || !exactKeys(value, ["calendarId", "eventId", "uid", "originalStartDate", "startDate", "endDate", "title", "response", "organizer", "cancelled", "updatedAt"]) ||
+      !isId(value.calendarId) || !isId(value.eventId) || !isId(value.uid) || !isTitle(value.title) ||
+      !isCalendarDate(value.originalStartDate) || !isCalendarDate(value.startDate) || !isCalendarDate(value.endDate) ||
+      value.endDate <= value.startDate || !isTimestamp(value.updatedAt) || !RESPONSES.includes(value.response as CalendarResponse) ||
+      typeof value.organizer !== "boolean" || typeof value.cancelled !== "boolean") throw new Error(`An all-day calendar event in ${STORE} is malformed.`)
+  return {
+    calendarId: value.calendarId, eventId: value.eventId, uid: value.uid, originalStartDate: value.originalStartDate,
+    startDate: value.startDate, endDate: value.endDate, title: value.title, response: value.response as CalendarResponse,
+    organizer: value.organizer, cancelled: value.cancelled, updatedAt: Date.parse(value.updatedAt),
+  }
+}
+
 const encodePending = (pending: PendingMeetingPrompt) => ({
   key: pending.key, title: pending.title, meetingStart: writtenOf(pending.meetingStart), openedAt: writtenOf(pending.openedAt), mode: pending.mode,
   ...(pending.mode === "countdown" ? { expiresAt: writtenOf(pending.expiresAt) } : {}),
@@ -96,21 +112,25 @@ const decodePrompt = (value: unknown): MeetingPromptState => {
 }
 
 export const encodeCalendar = (calendar: CalendarMemory) => ({
-  selectedCalendarIds: [...calendar.selectedCalendarIds], occurrences: calendar.occurrences.map(encodeOccurrence),
+  selectedCalendarIds: [...calendar.selectedCalendarIds], occurrences: calendar.occurrences.map(encodeOccurrence), allDay: calendar.allDay.map(encodeAllDay),
   syncedAt: calendar.syncedAt === null ? null : writtenOf(calendar.syncedAt), prompt: encodePrompt(calendar.prompt),
 })
 
 /** A pre-calendar Day file reads as an empty calendar. A malformed new one fails closed. */
 export const decodeCalendar = (value: unknown): CalendarMemory => {
   if (value === undefined) return EMPTY_CALENDAR
-  if (!isRecord(value) || !exactKeys(value, ["selectedCalendarIds", "occurrences", "syncedAt", "prompt"]) ||
+  if (!isRecord(value) || !exactKeys(value, ["selectedCalendarIds", "occurrences", "syncedAt", "prompt"], ["allDay"]) ||
     !Array.isArray(value.selectedCalendarIds) || !value.selectedCalendarIds.every(isId) || !unique(value.selectedCalendarIds) ||
-    !Array.isArray(value.occurrences) || (value.syncedAt !== null && !isTimestamp(value.syncedAt))) throw new Error(`Day's calendar in ${STORE} is not one: selected ids, a complete snapshot, a UTC sync instant and prompt marks are required.`)
+    !Array.isArray(value.occurrences) || (value.allDay !== undefined && !Array.isArray(value.allDay)) ||
+    (value.syncedAt !== null && !isTimestamp(value.syncedAt))) throw new Error(`Day's calendar in ${STORE} is not one: selected ids, a complete snapshot, a UTC sync instant and prompt marks are required.`)
   const occurrences = value.occurrences.map(decodeOccurrence)
   const canonical = latestCalendarOccurrences(occurrences)
   if (canonical.length !== occurrences.length) throw new Error(`Day's calendar in ${STORE} holds two versions of one occurrence on one calendar.`)
+  const allDay = (value.allDay ?? []).map(decodeAllDay)
+  const canonicalAllDay = latestAllDayEvents(allDay)
+  if (canonicalAllDay.length !== allDay.length) throw new Error(`Day's calendar in ${STORE} holds two versions of one all-day event on one calendar.`)
   return {
-    selectedCalendarIds: [...value.selectedCalendarIds], occurrences: canonical,
+    selectedCalendarIds: [...value.selectedCalendarIds], occurrences: canonical, allDay: canonicalAllDay,
     syncedAt: value.syncedAt === null ? null : Date.parse(value.syncedAt), prompt: decodePrompt(value.prompt),
   }
 }
