@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**239 open tickets of 288 ticket files** (reconciled 2026-09-27 from `Status:`: 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**240 open tickets of 289 ticket files** (288 reconciled 2026-09-27, plus CH-11 filed from alpha.52 QA; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -275,6 +275,7 @@ as code, from the 2026-09-10 SDK audit.
 | [CH-08 — An attachment sent during a run is queued, not refused](chat-surface/issues/08-attachment-during-run-queues.md) | bug | done |
 | [CH-09 — The sidebar "+" starts a conversation on a non-pi station](chat-surface/issues/09-station-plus-starts-conversation.md) | bug | done (PR #282) |
 | [CH-10 — An open conversation paints new replies after a daemon restart](chat-surface/issues/10-replies-paint-after-daemon-restart.md) | bug | ready-for-agent |
+| [CH-11 — A Pi Worker can open its model catalog from chat](chat-surface/issues/11-resting-model-catalog-visible.md) | bug | ready-for-agent |
 
 ## Releases
 

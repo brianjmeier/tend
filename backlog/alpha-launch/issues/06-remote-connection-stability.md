@@ -58,3 +58,14 @@ the TypeScript and Rust connection state. Focused synthetic tests and type and
 boundary checks pass. Alpha.51's installed Backlog frame displayed the typed
 reason during reconnect attempt 208. Human sign-in and the loaded recovery
 proof remain; the machine is not yet reachable.
+
+2026-09-28 — Brian completed interactive IAP reauthentication. A
+noninteractive SSH probe then succeeded, the Mac and dev-brian daemons both
+reported alpha.52/ready, and all six station frames cleared. In installed
+computer-use QA later that night, one existing Shell session remained
+`alive` in the board snapshot while its attachment showed
+`closed · dev-brian`. One UI Retry moved through `opening` and restored
+terminal output and a prompt without sending input or restarting the shell.
+This proves that instance reattached; it does not identify the initial close
+cause or satisfy the loaded-soak and process-reaping criteria. Capture the next
+episode's typed reason and SSH-master lifetime before changing retry policy.

@@ -81,6 +81,7 @@ chat-surface/issues/07-skill-trace.md,CH-07,"CH-07 — Print a skill load as its
 chat-surface/issues/08-attachment-during-run-queues.md,CH-08,"CH-08 — An attachment sent during a run is queued, not refused",both,done,done,done,closed,
 chat-surface/issues/09-station-plus-starts-conversation.md,CH-09,"CH-09 — The sidebar ""+"" starts a conversation on a non-pi station",main,done (PR #282),,done (PR #282),closed,
 chat-surface/issues/10-replies-paint-after-daemon-restart.md,CH-10,CH-10 — An open conversation paints new replies after a daemon restart,backlog-branch,,ready-for-agent,ready-for-agent,alpha,product
+chat-surface/issues/11-resting-model-catalog-visible.md,CH-11,CH-11 — A Pi Worker can open its model catalog from chat,new-qa,,,ready-for-agent,alpha,model-catalog
 cli-first-citizen/issues/01-first-non-pi-agent.md,AG-01,AG-01 — Support a first agent program beyond Pi,both,in-progress — PR #282,needs-triage,in-progress,alpha,harness
 cli-first-citizen/issues/02-workers-on-any-program.md,AG-02,AG-02 — Run the Workers station on any program the menu offers,main,done (PR #282),,done (PR #282),closed,
 cli-first-citizen/issues/03-pick-agent-at-start.md,AG-03,AG-03 — Pick the agent program when a session starts,both,done,ready-for-agent,done,closed,

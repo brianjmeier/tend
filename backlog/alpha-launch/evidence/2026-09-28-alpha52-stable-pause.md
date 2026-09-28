@@ -42,11 +42,11 @@ REL-02's seven-minute target.
   `byte-limit`, the explicit bounded-walk partial reason.
 - Computer use rendered Home, Settings, Workers and one existing Shell terminal.
   The Shell attached and showed a prompt without input or process changes.
-  The computer-use auto-review rejected opening an existing Worker's region
-  picker with `JavaScript execution did not receive approval`; therefore the
-  installed file-tree search UI was not visually proven. No terminal paste,
-  copy, ANSI/truecolor comparison, new Worker prompt or active-turn resume was
-  attempted on the daily driver.
+  An initial computer-use auto-review rejected opening an existing Worker's
+  region picker with `JavaScript execution did not receive approval`. A later
+  explicit E2E retry was allowed and proved folder-name search and browsing.
+  No terminal paste, copy, ANSI/truecolor comparison, new Worker prompt or
+  active-turn resume was attempted on the daily driver.
 - ai-sharing main is clean after `67de234bb` mirrored the 16 reviewed Workers
   source paths and `db9442313` committed the separate Layagrep docs/permission
   edit. Day source was excluded.
@@ -55,6 +55,46 @@ The private rollback at `/private/tmp/tend-alpha52-rollback.D2uPkL/` holds a
 verified alpha.51 app and checksummed stopped-state archives. The prior app
 also remains at `/Applications/.Tend-alpha51-held-D2uPkL.app`. Keep those
 receipts until the workday version has proved itself.
+
+## Follow-up installed computer-use E2E
+
+Brian asked for a second app-level check before using Tend for work. The
+installed window opened visually, and Settings → Updates reported
+`0.0.1-alpha.52`. Home, Backlog, Pull Requests, Retrospective, Shells and
+Workers rendered; the latter four showed their existing content without any
+new session or prompt. Tunnels rendered but reported missing tunnel
+configuration and an SSH hostname failure with no tunnel up, matching the
+known AL-01 personal-source setup gap. One PR row carried a stale fix-start
+error banner; this observation was not diagnosed as an alpha.52 regression.
+
+A resting Worker desk showed its Conversation and Revive controls. The region
+picker opened on this retry; a harmless `docs` folder-name search returned a
+folder and browsing opened its listing. No file contents were opened. The
+Board region rendered its canvas, zoom controls and drawing toolbar without
+edits. Session Rename opened from the row menu without clicking through into
+chat, and title double-click opened its inline editor; both were canceled.
+
+An existing Shell session was still marked live by the daemon but its
+attachment initially displayed `closed · dev-brian`. One UI Retry went
+through `opening` and restored visible terminal output and a prompt; no input
+was sent. This proves reattachment on that instance, not the DK-27 clipboard,
+paste, or ANSI/color contract.
+
+The user-scoped `sessions.agentInfo` read for a stopped Pi Worker returned
+33 fresh, selectable cached LiteLLM models. Fireworks
+`global/deepseek-v4-1-flash` cost $0.22 in / $0.66 out per million tokens;
+Venice `us/deepseek-v4-1-flash` cost $0.375 in / $1.50 out. The read uses
+the authored public cache and did not invoke its credential refresh.
+The New Worker intake offered Pi, Claude Code, Codex and OpenCode, but its
+Model field was free text for both Pi and OpenCode, without catalog suggestions;
+that intake behavior is a separate choice from the chat-menu bug.
+However, eight distinct existing Pi Worker desks showed the provider switch
+and no current-model/Model-menu button. Since only five of the 12 Pi sessions
+lack a recorded model, this is a reproducible UI exposure gap. [CH-11](../../chat-surface/issues/11-resting-model-catalog-visible.md)
+owns the installed menu proof and fix. No model was changed.
+
+The app was left on Home with existing tabs intact. No settings, files,
+sessions, models or remote processes were changed during computer-use QA.
 
 ## Not shipped and not proved
 
@@ -90,7 +130,8 @@ receipts until the workday version has proved itself.
   A-06, A-10, A-11, A-12 and A-13 remain proposals in
   [choices-for-brian](../choices-for-brian.md).
 
-For the broader 288-ID split, see [inventory](../inventory-2026-09-26.csv) and
+For the current 289-ID split (288 reconciled plus CH-11), see
+[inventory](../inventory-2026-09-26.csv) and
 [progress](../progress-2026-09-27.md). The next implementation session should
 first address the remote transaction-lock blocker and the Board A11 decision,
 then resume stock station and device/MCP launch gates from the alpha ledger.
