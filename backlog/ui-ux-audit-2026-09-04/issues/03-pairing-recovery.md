@@ -23,7 +23,7 @@ Implement Fable’s Connections settings proposal and verify pairing with clear 
 
 - [ ] TDA-19: implement Connections settings as a coherent control/state/explanation group, with pairing code when enabled.
 
-- [ ] Exercise empty, partial, complete, invalid and expired codes, paste and retry on iOS and Android.
+- [ ] Exercise empty, partial, complete, invalid and expired codes, paste and retry on iOS and Android, each on a phone and tablet layout.
 - [ ] Verify Scan → Cancel preserves manual input, camera denial has a manual recovery path and a stale reconnect cannot override explicit input.
 - [ ] Record successful pairing and failure feedback using the isolated audit environment.
 - [ ] Obtain or explicitly leave pending Brian’s physical iPad draft → Scan → Cancel → QR result; emulator tests do not prove camera capture.
@@ -66,3 +66,20 @@ Needs Brian:
 - Physical iPad camera QR capture (draft → Scan → Cancel → QR) explicitly requires Brian; the ticket already anticipates leaving this pending if unavailable.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 2026-09-28 — alpha.53 emulator scope
+
+Brian asked that QA cover phones and tablets. The isolated alpha.53 launcher
+smoke passed on iPhone 17 Pro, iPad Pro 11-inch M5, Pixel 7 and Pixel Tablet.
+The Android run also proved an invalid-code refusal on both layouts. The
+iPhone paired attempt failed before enrollment; no tablet paired attempt ran.
+None of the four devices has current successful sealed pairing, relaunch,
+Home or Settings proof. The typed-code route did not carry the host-minted
+QR's seal fingerprint, so a relay page cannot substitute for a pinned native
+handoff. See [emulator evidence](../../../.scratch/alpha53-worker-qa/2026-09-28-mobile-emulators.md).
+
+Keep the successful-pairing criteria open. The next native run should exercise
+each form factor and reject a wrong fingerprint. Android also exposed the
+pairing field as an unlabeled `EditText`; check its accessible name as part of
+the interaction pass. The product choice between a fingerprint-required app
+handoff and real camera/device QR verification remains open.
