@@ -174,18 +174,20 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
-  const root = session("s1", options.alive, options.machine)
+  const base = session("s1", options.alive, options.machine)
+  const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
   const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }) } }
+  const station: TendBoardStation = { ...context(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }) }
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
+    { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [station] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
   const surface = (
-    <SessionSurface presentation={options.presentation} client={client} session={home} context={context(options.draw)} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
+    <SessionSurface presentation={options.presentation} client={client} session={home} context={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
   const view = render(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
@@ -2242,6 +2244,23 @@ test("an unavailable target offers one explicit program switch using its default
   expect(configures).toEqual([])
   fireEvent.click(await within(menu).findByRole("button", { name: "Use Claude Code default model" }))
   await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code" }]))
+})
+
+test("an OpenCode session in a Pi station cannot set the station's Pi default model", async () => {
+  const openCode = { settings: [{ id: "model", label: "Model", kind: "choice" as const, value: "opencode-go/gpt-5.6-luna", options: [{ value: "opencode-go/gpt-5.6-luna", label: "GPT 5.6 Luna" }] }], commands: [], chips: [] }
+  const { view } = mount({ status: "idle", items: [], program: openCode }, { agent: "pi", sessionProgram: "opencode" })
+  fireEvent.click(await view.findByRole("button", { name: /Provider and model: opencode/ }))
+  const menu = await view.findByRole("dialog", { name: "Provider and model" })
+  expect(await within(menu).findByRole("menuitemradio", { name: /GPT 5.6 Luna/ })).toBeDefined()
+  expect(within(menu).queryByRole("button", { name: /context's default/ })).toBeNull()
+})
+
+test("a Pi session in its Pi station retains the context-default star", async () => {
+  const { view } = mount({ status: "idle", items: [] }, { agent: "pi" })
+  fireEvent.click(await view.findByRole("button", { name: /Provider and model: pi/ }))
+  const menu = await view.findByRole("dialog", { name: "Provider and model" })
+  expect(await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })).toBeDefined()
+  expect(within(menu).getByRole("button", { name: /Make Kimi K3 .*context's default/ })).toBeDefined()
 })
 
 test("a refused default-model program switch shows the controller's exact reason", async () => {

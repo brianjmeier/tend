@@ -21,7 +21,8 @@ export type CombinedModelPickerProps = {
   readonly rows: readonly ModelChoice[]
   readonly defaultKey: string | null
   readonly onModel: (choice: ModelChoice) => void
-  readonly onDefault: (choice: ModelChoice | null) => void
+  /** Present only when this session may edit its station's declared default. */
+  readonly onDefault?: (choice: ModelChoice | null) => void
   readonly loadPrograms: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly loadCatalog: (program: string) => Promise<unknown>
   /** One catalogued configure with `setting: "program"` and `targetModel`. */
@@ -166,7 +167,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
     void switchProgram(tab, shortModel(choice.name), () => onProgramModel(tab, choice), "Could not switch program and model.", choice.value)
   }
   const chooseCurrentDefault = (choice: ModelChoice | null) => {
-    if (inFlight.current || submitting || busy || disabled) return
+    if (onDefault === undefined || tab !== currentProgram || currentProgram !== face.program || inFlight.current || submitting || busy || disabled) return
     onDefault(choice)
   }
   const chooseDefault = () => {
@@ -200,7 +201,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       search={query}
       onSearch={setQuery}
       models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choose}
-        {...(tab === currentProgram ? { onDefault: chooseCurrentDefault } : {})}
+        {...(onDefault !== undefined && tab === currentProgram && currentProgram === face.program ? { onDefault: chooseCurrentDefault } : {})}
         disabled={modelDisabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
         {...(catalogNote === undefined ? {} : { note: catalogNote })}
         emptyMessage={query ? "No matching models" : tab === currentProgram ? emptyMessage ?? "No models yet" : "No models offered by this program"} />}

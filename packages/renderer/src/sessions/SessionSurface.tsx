@@ -1166,7 +1166,7 @@ function Connected({
       rows={modelRows}
       defaultKey={defaultKey}
       onModel={chooseModel}
-      onDefault={setDefault}
+      {...(context.agent === glance.program ? { onDefault: setDefault } : {})}
       loadPrograms={loadPrograms}
       loadCatalog={loadProgramCatalog}
       onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}
