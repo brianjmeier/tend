@@ -1,5 +1,5 @@
 /** Build and exercise a separate QA iOS app using Bun and installed Xcode tooling. */
-import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync,
+import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync,
   realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { createHash, randomUUID } from "node:crypto"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -153,8 +153,61 @@ export function treeHashes(root: string, excluded: readonly string[] = []): Hash
   walk(root)
   return result
 }
-export const sourceHashes = (candidate: string) => treeHashes(candidate, [".git", "node_modules", ".cache", "native/tend-shell/gen",
-  "native/tend-shell/binaries", "apps/desktop/dist", "apps/mobile/dist", "apps/mobile/web/dist"])
+const sourceExclusions = [".git", "node_modules", ".cache", "native/tend-shell/gen", "native/tend-shell/binaries",
+  "apps/desktop/dist", "apps/mobile/dist", "apps/mobile/web/dist"] as const
+
+export function sourceHashes(candidate: string): Hashes {
+  const root = realpathSync(candidate)
+  if (!statSync(root).isDirectory()) throw new Error(`Missing source directory: ${candidate}`)
+  const result: Hashes = {}, directories = new Set<string>([""]), files = new Set<string>()
+  const links: { name: string; path: string; target: string }[] = []
+  const edges = new Map<string, string[]>()
+  const excluded = (name: string) => name.split(sep).some(part => part === ".git" || part === "node_modules" || part === ".cache") ||
+    sourceExclusions.some(prefix => name === prefix || name.startsWith(prefix + sep))
+  const inside = (path: string) => {
+    const name = relative(root, path)
+    return name !== ".." && !name.startsWith(`..${sep}`) && !isAbsolute(name) ? name : null
+  }
+  const addEdge = (from: string, target: string) => {
+    const children = edges.get(from) ?? []
+    children.push(target)
+    edges.set(from, children)
+  }
+  const walk = (directory: string) => {
+    const parent = relative(root, directory)
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+      const path = join(directory, entry.name), name = relative(root, path)
+      if (excluded(name)) continue
+      if (entry.isSymbolicLink()) links.push({ name, path, target: readlinkSync(path) })
+      else if (entry.isDirectory()) { directories.add(name); addEdge(parent, name); walk(path) }
+      else { files.add(name); result[name] = digest(path) }
+    }
+  }
+  walk(root)
+  for (const link of links) {
+    const lexical = inside(resolve(dirname(link.path), link.target))
+    let canonical: string
+    try { canonical = realpathSync(link.path) } catch { throw new Error(`Unbound source symlink: ${link.path}`) }
+    const target = inside(canonical)
+    if (lexical === null || excluded(lexical) || target === null || excluded(target) ||
+      (!directories.has(target) && !files.has(target))) throw new Error(`Unbound source symlink: ${link.path}`)
+    const kind = directories.has(target) ? "directory" : "file"
+    result[link.name] = createHash("sha256").update("source-symlink\0").update(link.target).update("\0")
+      .update(target).update("\0").update(kind).digest("hex")
+    if (kind === "directory") addEdge(relative(root, dirname(link.path)), target)
+  }
+  const visited = new Set<string>(), active = new Set<string>()
+  const checkCycles = (directory: string) => {
+    if (active.has(directory)) throw new Error(`Directory symlink cycle in source: ${directory || "."}`)
+    if (visited.has(directory)) return
+    active.add(directory)
+    for (const target of edges.get(directory) ?? []) checkCycles(target)
+    active.delete(directory)
+    visited.add(directory)
+  }
+  checkCycles("")
+  return result
+}
 
 export function prepareBootstrap(run: string, origin: string) {
   if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(origin)) throw new Error("QA relay origin must be an explicit http://127.0.0.1:<port> loopback origin")

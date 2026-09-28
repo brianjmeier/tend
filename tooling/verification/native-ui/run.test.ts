@@ -435,6 +435,57 @@ test("bootstrap flavor is loopback-only, exact and bound before launch", async (
   }
 })
 
+test("source snapshot binds an in-tree directory alias without following it", () => {
+  const f = fixture(), candidate = join(f.root, "candidate")
+  f.write("candidate/examples/contexts/brian/lib/shared.ts", "shared source")
+  mkdirSync(join(candidate, "examples/contexts/brian/contexts/backlog"), { recursive: true })
+  symlinkSync("../../lib", join(candidate, "examples/contexts/brian/contexts/backlog/lib"))
+  const hashes = sourceHashes(candidate)
+  expect(hashes["examples/contexts/brian/lib/shared.ts"]).toBe(digest(join(candidate, "examples/contexts/brian/lib/shared.ts")))
+  expect(hashes["examples/contexts/brian/contexts/backlog/lib"]).toMatch(/^[0-9a-f]{64}$/)
+  expect(hashes["examples/contexts/brian/contexts/backlog/lib/shared.ts"]).toBeUndefined()
+  expect(() => treeHashes(candidate)).toThrow("Unbound directory symlink")
+})
+
+test("source snapshot binds alias target even when target bytes match", () => {
+  const f = fixture(), candidate = join(f.root, "candidate"), alias = join(candidate, "alias")
+  f.write("candidate/one/shared.ts", "same source")
+  f.write("candidate/two/shared.ts", "same source")
+  symlinkSync("one", alias)
+  const first = sourceHashes(candidate)
+  rmSync(alias)
+  symlinkSync("two", alias)
+  const second = sourceHashes(candidate)
+  expect(first.one).toBeUndefined()
+  expect(first.alias).not.toBe(second.alias)
+  expect(first["one/shared.ts"]).toBe(second["one/shared.ts"])
+  expect(first["two/shared.ts"]).toBe(second["two/shared.ts"])
+})
+
+test("source snapshot refuses external, escaped, and excluded symlink targets", () => {
+  const f = fixture(), candidate = join(f.root, "candidate"), alias = join(candidate, "alias")
+  f.write("outside.txt", "external")
+  f.write("candidate/node_modules/private.ts", "excluded")
+  f.write("candidate/.git/config", "excluded")
+  for (const target of [join(f.root, "outside.txt"), "../outside.txt", "node_modules", ".git/config"]) {
+    symlinkSync(target, alias)
+    expect(() => sourceHashes(candidate)).toThrow(/symlink/)
+    rmSync(alias)
+  }
+})
+
+test("source snapshot refuses directory alias cycles", () => {
+  const f = fixture(), candidate = join(f.root, "candidate")
+  mkdirSync(join(candidate, "one"))
+  mkdirSync(join(candidate, "two"))
+  symlinkSync("..", join(candidate, "one/root"))
+  expect(() => sourceHashes(candidate)).toThrow(/cycle/)
+  rmSync(join(candidate, "one/root"))
+  symlinkSync("../two", join(candidate, "one/other"))
+  symlinkSync("../one", join(candidate, "two/other"))
+  expect(() => sourceHashes(candidate)).toThrow(/cycle/)
+})
+
 test("pairing secrets live only in the mode-0600 execution spec and overrides do not mutate preparation", async () => {
   const f = fixture(); f.manifest.mode = "paired"
   class PairingCommands extends AppearanceCommands {
