@@ -152,6 +152,8 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     if (action === "showLogDay") return { log: logAnswer ?? drawn?.log }
     if (action === "showReport") return { draft: reportAnswer }
     if (action === "listCalendars") return { calendars: [{ id: "work", label: "Team" }, { id: "personal", label: "Personal" }] }
+    if (action === "beginCalendarAuthorization") return { url: "https://accounts.google.com/o/oauth2/v2/auth?state=transient" }
+    if (action === "completeCalendarAuthorization") return { connected: true }
     if (action === "editReportDraft" && reportAnswer !== undefined) return { draft: { ...reportAnswer, ...input, revision: reportAnswer.revision + 1 } }
     return {}
   }
@@ -332,6 +334,22 @@ describe("the header", () => {
     fireEvent.click(view.getByRole("button", { name: "Save calendars" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "selectCalendars", input: { calendarIds: ["work", "personal"] } }))
     expect(view.queryByRole("dialog")).toBeNull()
+  })
+
+  test("calendar connection dispatches only the ephemeral consent URL and pasted redirect", async () => {
+    const shown = { ...draw, calendarConnection: "Google Calendar" }
+    const { view, slot, dispatched } = mount(shown)
+    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
+    fireEvent.click(view.getByRole("menuitem", { name: "Calendars" }))
+    fireEvent.click(view.getByRole("button", { name: "Open consent" }))
+    await waitFor(() => expect(opened).toEqual(["https://accounts.google.com/o/oauth2/v2/auth?state=transient"]))
+    expect(dispatched).toContainEqual({ action: "beginCalendarAuthorization", input: {} })
+    fireEvent.change(view.getByRole("textbox", { name: "Complete browser redirect URL" }), { target: { value: "http://localhost:1/?state=s&code=private-code" } })
+    fireEvent.click(view.getByRole("button", { name: "Finish connection" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "completeCalendarAuthorization", input: { redirect: "http://localhost:1/?state=s&code=private-code" } }))
+    await waitFor(() => expect(within(q(view, "[data-calendar-picker]")).getByRole("status").textContent).toContain("connected"))
+    expect(dispatched.filter(({ action }) => action === "listCalendars")).toHaveLength(2)
+    expect(view.container.textContent).not.toContain("private-code")
   })
 
   test("after the automatic run, Wrap up now remains available for a later manual pass", () => {

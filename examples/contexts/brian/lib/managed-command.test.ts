@@ -16,6 +16,19 @@ test("a caller abort retires and reaps its managed subprocess", async () => {
   await expect(running).rejects.toThrow("cancelled");
 });
 
+test("the managed runner passes explicit gog identity to a real child", async () => {
+  const host: ManagedCommandHost = { manage: async (start) => {
+    const work = start();
+    try { return await work.result; }
+    finally { await work.teardown(); }
+  } };
+  const result = await createManagedCommandRunner(host).run([process.execPath, "-e", "console.log(process.env.GOG_CLIENT + '|' + process.env.GOG_HOME)"], {
+    env: { GOG_CLIENT: "day-qa", GOG_HOME: "/private/day-qa-gog" }, timeoutMs: 10_000,
+  });
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.trim()).toBe("day-qa|/private/day-qa-gog");
+});
+
 test("the actual child exit remains joinable when managed work settles before teardown", async () => {
   let retire!: () => Promise<void>;
   const host: ManagedCommandHost = {

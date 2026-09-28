@@ -5,14 +5,17 @@ import type { DayCalendar } from "./port"
 import { createGogEventsPage } from "./gog-provider"
 import { listGogCalendars } from "./gog-calendars"
 import { pullGoogleMeetingsWindow } from "./google-provider"
+import { createGogCalendarAuthorization } from "./gog-auth"
 
-export type GogStationSettings = { account: string; now: () => number }
+export type GogStationSettings = { account: string; now: () => number; client?: string; home?: string }
 
 export const createGogDayCalendar = (settings: GogStationSettings, tend: Tend<unknown>, runner: ManagedCommandRunner = createManagedCommandRunner(tend)): DayCalendar => {
+  const identity = { client: settings.client, home: settings.home }
   return {
-    listCalendars: () => listGogCalendars({ runner, account: settings.account }),
+    authorization: createGogCalendarAuthorization({ runner, account: settings.account, ...identity }),
+    listCalendars: () => listGogCalendars({ runner, account: settings.account, ...identity }),
     meetings: async ({ calendarIds, priorOccurrences, window }) => {
-      const pulled = await pullGoogleMeetingsWindow({ calendarIds, priorOccurrences, window, listPage: createGogEventsPage({ runner, account: settings.account }), now: settings.now })
+      const pulled = await pullGoogleMeetingsWindow({ calendarIds, priorOccurrences, window, listPage: createGogEventsPage({ runner, account: settings.account, ...identity }), now: settings.now })
       return pulled
     },
   }

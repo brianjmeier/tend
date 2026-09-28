@@ -1,4 +1,5 @@
 import type { ManagedCommandRunner } from "../lib/managed-command"
+import { gogClientArgs, gogHomeOverride, type GogIdentity } from "./gog-identity"
 import type { CalendarChoice } from "./port"
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
@@ -29,17 +30,17 @@ export const listGogCalendars = async (options: {
   runner: ManagedCommandRunner
   account: string
   executable?: string
-}): Promise<CalendarChoice[]> => {
+} & GogIdentity): Promise<CalendarChoice[]> => {
   if (!usable(options.account, 320)) throw new Error("Day needs a Google account for gog.")
   const choices = new Map<string, CalendarChoice>()
   const seen = new Set<string>()
   let pageToken: string | undefined
   for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber += 1) {
     const params = { maxResults: 250, minAccessRole: "reader", ...(pageToken === undefined ? {} : { pageToken }) }
-    const argv = [options.executable ?? "gog", "--account", options.account, "--readonly", "--no-input", "--json",
+    const argv = [options.executable ?? "gog", ...gogClientArgs(options), "--account", options.account, "--readonly", "--no-input", "--json",
       "api", "call", "calendar", "v3", "calendar.calendarList.list", "--scope", SCOPE, "--params", JSON.stringify(params)]
     let result
-    try { result = await options.runner.run(argv, { timeoutMs: TIMEOUT_MS, source: "day-calendar-list" }) }
+    try { result = await options.runner.run(argv, { timeoutMs: TIMEOUT_MS, source: "day-calendar-list", ...gogHomeOverride(options) }) }
     catch { throw new Error("gog could not list Google Calendars.") }
     if (result.exitCode !== 0) throw new Error("gog could not list Google Calendars.")
     const page = pageOf(result.stdout)

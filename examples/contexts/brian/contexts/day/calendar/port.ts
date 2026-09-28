@@ -9,6 +9,12 @@ export type CalendarChoice = { id: string; label: string }
  * IDs and occurrences are provider-neutral after ingress. Write support is
  * optional; the included gog connector exposes reads only. */
 export type DayCalendar = {
+  /** Optional transient, user-only authorization. No URL or redirect enters Day state. */
+  authorization?: {
+    label: string
+    begin: () => Promise<{ url: string }>
+    complete: (redirect: string) => Promise<{ connected: true }>
+  }
   /** A connected provider offers this for Day's calendar picker. */
   listCalendars?: () => Promise<CalendarChoice[]>
   /** For a separately reviewed write-capable connector only. */

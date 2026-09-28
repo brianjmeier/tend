@@ -73,7 +73,7 @@ Retest a fix against the same starting state.
 | C4a | Seed a durable pending Day calendar write and pending undo step in the isolated preview; activate Day, refresh, restart, then replace the adapter in test. | No adapter `apply` call occurs. Pending entries are retired durably with a visible Log fact and never replay silently after mode changes. The uncertain undo step does not land its local half. |
 | C5 | Let the calendar become older than 30 minutes, then sync. | Staleness is visible without hiding meetings; a successful sync clears the mark. |
 | C6 | Change a Day event externally between syncs, then sync Day. | **Deferred to the connector research project.** Day alpha has no write adapter; a future connector needs an outside-edit conflict flow and conditional writes before this can pass. |
-| C7 | Begin authorization on devbox and open consent on Mac; finish the handoff. | Only the authorization URL/redirect crosses devices; gog and refresh token stay on devbox. **Blocked until connection UI and test OAuth client are ready.** |
+| C7 | Begin authorization on devbox and open consent on Mac; paste the complete browser redirect into Day. | Only the authorization URL/redirect crosses devices; gog and refresh token stay on devbox. **Local read-only connection UI exists; dedicated test OAuth client and live QA remain open.** |
 
 ### AFK, doubles and review
 

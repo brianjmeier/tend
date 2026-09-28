@@ -474,6 +474,33 @@ test("a Day author can list calendars through a supplied connection without gog 
   const answer = await station.actions!.listCalendars!.run(tendOf([]), {} as never, { ...props, caller: { kind: "user" } })
   expect(answer).toEqual({ calendars: [{ id: "team", label: "Team calendar" }] })
 })
+
+test("Day's optional authorization actions are user-only and never save redirects", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "auth-day.json")
+  const calls: string[] = []
+  const calendar = { apply: async () => {}, authorization: { label: "Google Calendar",
+    begin: async () => { calls.push("begin"); return { url: "https://accounts.google.com/auth?state=ephemeral" } },
+    complete: async (redirect: string) => { calls.push(redirect); return { connected: true as const } },
+  } }
+  const station = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), { ...SETTINGS, statePath: path }, { calendarFor: () => calendar })
+  expect(station.actions!.beginCalendarAuthorization).toMatchObject({ access: "user" })
+  expect(station.actions!.beginCalendarAuthorization).not.toHaveProperty("delegable")
+  expect(station.actions!.completeCalendarAuthorization).toMatchObject({ access: "user" })
+  expect(station.actions!.completeCalendarAuthorization).not.toHaveProperty("delegable")
+  const tend = tendOf([])
+  const caller = { ...props, caller: { kind: "user" as const } }
+  expect(await station.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).toEqual({ url: "https://accounts.google.com/auth?state=ephemeral" })
+  expect(await station.actions!.completeCalendarAuthorization!.run(tend, { redirect: "http://localhost:1/?state=s&code=c" } as never, caller)).toEqual({ connected: true })
+  expect(calls).toEqual(["begin", "http://localhost:1/?state=s&code=c"])
+  expect(JSON.stringify(await createDayStore(path).load())).not.toContain("code=c")
+  const draws: DayDraw[] = []
+  await station.loop!.run(tendOf(draws), props)
+  expect(draws.at(-1)?.calendarConnection).toBe("Google Calendar")
+  expect(JSON.stringify(draws.at(-1))).not.toContain("code=c")
+  const without = createDayContext(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS)
+  await expect(without.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).rejects.toThrow("no calendar connection")
+  await expect(without.actions!.completeCalendarAuthorization!.run(tend, { redirect: "secret" } as never, caller)).rejects.toThrow("no calendar connection")
+})
 /** Follow the durable report publication without imposing a short timing budget
  * on background work; the ordinary test timeout still catches a true stall. */
 const waitFor = async (ready: () => Promise<boolean>): Promise<void> => {

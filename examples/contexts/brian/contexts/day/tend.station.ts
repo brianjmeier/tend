@@ -14,6 +14,7 @@ export default createDayContext(profile, settings, {
   settingsSchema: DAY_SETTINGS,
   calendarMode: "read-only",
   calendarFor: settings.googleAccount.trim() === "" ? undefined : (tend) =>
-    createGogDayCalendar({ account: settings.googleAccount, now: Date.now }, tend),
+    createGogDayCalendar({ account: settings.googleAccount, now: Date.now,
+      client: process.env.GOG_CLIENT, home: process.env.GOG_HOME }, tend),
   sweep: createReportSweep(),
 })

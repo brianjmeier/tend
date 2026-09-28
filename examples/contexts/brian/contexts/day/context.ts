@@ -211,6 +211,9 @@ const selectCalendarsInput = {
   calendarIds: { type: "array", items: "string", description: "The calendars Day may watch for meeting starts; an empty list watches none." },
 } as const
 const listCalendarsInput = {}
+const completeCalendarAuthorizationInput = {
+  redirect: { type: "string", description: "The complete, transient browser redirect URL after Google consent." },
+} as const
 
 const skipMeetingInput = {
   key: { type: "string", description: "The UID and original-start key of the meeting to skip." },
@@ -546,7 +549,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     const state = await store.load()
     const feed = workers ?? await currentWorkers()
     const record = await doubleRecordFor(tend, state, feed)
-    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode))
+    await tend.draw({ ...dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode),
+      calendarConnection: calendarEnabled ? calendarFor(tend).authorization?.label ?? null : null })
   }
   /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
@@ -1057,6 +1061,24 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
           if (provider.listCalendars === undefined) throw new Error("This calendar connection cannot list calendars.")
           const calendars = await provider.listCalendars()
           return { calendars }
+        },
+      },
+      beginCalendarAuthorization: {
+        description: "Begin this authored calendar connection on Day's machine and return its transient browser URL.",
+        input: {}, title: "Connect Google Calendar", access: "user",
+        run: async (tend) => {
+          const authorization = calendarFor(tend).authorization
+          if (authorization === undefined) throw new Error("This calendar connection cannot authorize from Day.")
+          return authorization.begin()
+        },
+      },
+      completeCalendarAuthorization: {
+        description: "Complete calendar consent on Day's machine using the pasted browser redirect; never save it in Day.",
+        input: completeCalendarAuthorizationInput, title: "Finish Google Calendar connection", access: "user",
+        run: async (tend, input: InferActionInput<typeof completeCalendarAuthorizationInput>) => {
+          const authorization = calendarFor(tend).authorization
+          if (authorization === undefined) throw new Error("This calendar connection cannot authorize from Day.")
+          return authorization.complete(input.redirect)
         },
       },
       skipMeeting: {

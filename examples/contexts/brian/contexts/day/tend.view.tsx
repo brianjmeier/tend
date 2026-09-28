@@ -1127,6 +1127,19 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		catch (error) { setCalendarError(messageOf(error)); }
 		finally { setCalendarBusy(false); }
 	};
+	const calendarConnection = draw?.calendarConnection === undefined || draw.calendarConnection === null ? undefined : {
+		label: draw.calendarConnection,
+		begin: async () => {
+			const answer = await dispatch("beginCalendarAuthorization", {});
+			if (!("url" in answer) || typeof answer.url !== "string" || answer.url.length === 0) throw new Error("Day returned no consent URL.");
+			return answer.url;
+		},
+		complete: async (redirect: string) => {
+			const answer = await dispatch("completeCalendarAuthorization", { redirect });
+			if (!("connected" in answer) || answer.connected !== true) throw new Error("Day did not confirm the calendar connection.");
+		},
+		open: (url: string) => openOutside(openExternal, url),
+	};
 	const [selected, setSelected] = useState("");
 	const [onlyNeeds, setOnlyNeeds] = useState(false);
 	const commandDisposer = useRef<() => void>(() => {});
@@ -1340,7 +1353,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				/>
 			</RegionActions>
 			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
-			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError}
+			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError} connection={calendarConnection}
 				onToggle={(id, selected) => setCalendarSelected((current) => selected ? [...new Set([...current, id])] : current.filter((entry) => entry !== id))}
 				onRefresh={() => { void loadCalendars(); }} onSync={() => { void syncCalendars(); }} onSave={() => { void saveCalendars(); }} onCancel={() => setCalendarPickerOpen(false)}
 				onSettings={() => { if (settings === undefined) { setCalendarError(NO_SETTINGS); return; } setCalendarPickerOpen(false); setIsConfiguring(true); }} /> : null}

@@ -174,6 +174,8 @@ export type DayDrawLike = {
   readonly calendar: CalendarScreen
   readonly calendarMode: "read-only" | "read-write"
   readonly retiredCalendarWrites: number
+  /** An optional authored connection's name. It is presentation, not auth state. */
+  readonly calendarConnection?: string | null
   /** Workers' managed repository names, offered as optional Goal context. */
   readonly repositories: readonly string[]
   /** Independent Goals; any number may share one repository. */

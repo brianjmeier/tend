@@ -38,3 +38,14 @@ automatically if the station's mode changes later. Local block edits and undo
 remain available and do not sync to Google. **Reload calendar list** only refreshes the picker choices. All-day
 events appear as one collapsed row above the clock; expansion scrolls through
 every title without growing the agenda. They never occupy a timed lane or start AFK.
+
+An authored connector may expose `authorization: { label, begin, complete }`.
+The user-only Day actions carry `begin()`'s short-lived browser URL to the
+view, then pass the complete pasted redirect to `complete()` on Day's machine.
+Neither value enters Day's store or draw. The included gog adapter uses gog's
+read-only remote two-step PKCE flow; its OAuth client, state and tokens stay in gog's
+home on the machine hosting Day. The station gives the same optional
+`GOG_CLIENT` and `GOG_HOME` to authorization, list and read commands.
+A connector without `authorization` has no connection section in the picker.
+The shipped gog adapter has no write method, and Day's read-only mode retires
+old queued changes before any provider call. Live consent still needs C7 QA.
