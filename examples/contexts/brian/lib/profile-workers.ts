@@ -60,6 +60,7 @@ const checkoutsHeldBy = async (roots: readonly string[], catalog: ManagedReposit
 };
 
 export const admissionPolicyOf = (profile: WorkflowProfile): WorkerAdmissionPolicy => ({
+	defaultProgram: profile.execution.machine().agent?.id,
 	defaultRepository: profile.repositories.default,
 	allowedRepositories: profile.repositories.allowed,
 	catalog: profile.repositories.catalog,

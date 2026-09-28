@@ -33,6 +33,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			displayName: string;
 			subtitle?: string;
 			conversation: {
+				program?: string;
 				prompt?: string;
 				cwd?: string;
 				model?: { provider: string; modelId: string };

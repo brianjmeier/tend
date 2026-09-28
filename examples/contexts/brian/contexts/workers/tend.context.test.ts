@@ -113,6 +113,65 @@ test("the five actions stand beside every Workers action that was there, with th
   expect(context.machine.transport).toBe("ssh")
 })
 
+test("Workers discovers only the selected program's routes and admits an OpenCode Go start beside a live Pi conversation", async () => {
+  process.env.XDG_STATE_HOME = temp("tend-state-models-")
+  const profile = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] }))
+  const context = createWorkersContext(profile)
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  const pi = {
+    id: "sess-pi", displayName: "Pi", alive: true,
+    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+  } as const
+  const live: unknown[] = [pi]
+  const readIds: string[] = []
+  const spawned: unknown[] = []
+  const sessions = {
+    agentInfo: async ({ id }: { id: string }) => {
+      readIds.push(id)
+      if (id === "sess-open") return { models: { models: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "GPT 5.6 Luna" }] }, thinkingLevels: { levels: [] } }
+      return { models: { models: [
+        { provider: "fireworks", id: "same", name: "Same" },
+        { provider: "venice", id: "same", name: "Same" },
+      ] }, thinkingLevels: { levels: ["off", "high"] } }
+    },
+    spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-new" } },
+  }
+  const tend = { manage: () => Promise.resolve(), sessions } as unknown as Tend<WorkerRegion, WorkerCard>
+  const props = (program?: string): ActionProps => ({
+    id: "workers", title: "Workers", machine: "local", sessions: live as never,
+    requests: [], asked: [], caller: { kind: "user" },
+    ...(program === undefined ? {} : { start: { program } }),
+  })
+  const models = (input: object, program?: string) => context.actions!.models!.run(tend, input as never, props(program))
+  const delegate = (model: string, program: string) => context.actions!.delegate!.run(tend, {
+    role: "frontline", goal: "Answer in one sentence", model,
+    workspace: { mode: "isolated", repository: "tend", branch: "main" },
+  } as never, props(program))
+
+  expect(await models({}, "pi")).toMatchObject({
+    status: "ok", sourceProgram: "pi", sourceSessionId: "sess-pi",
+    models: [{ id: "fireworks/same" }, { id: "venice/same" }],
+  })
+  expect(await models({ program: "opencode" })).toMatchObject({ status: "unavailable", sourceProgram: "opencode" })
+  expect(readIds).toEqual(["sess-pi"])
+  await expect(delegate("unknown/model", "pi")).rejects.toThrow("Unknown or disallowed configured model")
+  expect(readIds).toEqual(["sess-pi", "sess-pi"])
+  expect(await roster.entries()).toEqual([])
+  expect(spawned).toEqual([])
+  const accepted = await delegate("opencode-go/gpt-5.6-luna", "opencode")
+  expect(accepted).toMatchObject({ status: "accepted" })
+  const entries = await roster.entries()
+  expect(entries).toHaveLength(1)
+  expect(entries[0]?.launch).toMatchObject({ program: "opencode", model: "opencode-go/gpt-5.6-luna" })
+  expect(readIds).toEqual(["sess-pi", "sess-pi"])
+  expect(spawned).toEqual([])
+  live.push({ id: "sess-open", displayName: "OpenCode", alive: true, conversation: { program: "opencode", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } })
+  expect(await models({ program: "opencode" })).toMatchObject({ status: "ok", sourceProgram: "opencode", sourceSessionId: "sess-open", models: [{ id: "opencode-go/gpt-5.6-luna" }] })
+  await expect(delegate("opencode-go/unknown", "opencode")).rejects.toThrow("Unknown or disallowed configured model")
+  expect((await roster.entries())).toHaveLength(1)
+  expect(readIds.at(-1)).toBe("sess-open")
+})
+
 test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud extension, a Workers with neither carries neither", () => {
   const on = createWorkersContext(work())
   expect(on.actions).toHaveProperty("requestTunnel")

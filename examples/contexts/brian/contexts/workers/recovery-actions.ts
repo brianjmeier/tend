@@ -19,9 +19,9 @@ export const recoveryActions = (workerController: WorkerDelegation): Record<stri
 	},
 	models: {
 		description:
-			"Discover configured model ids and names from a live conversation, filtered by this profile. Use exact ids for delegate/retry; thinkingLevels describes the source conversation, not every target model.",
+			"Discover exact model routes from a live conversation on the requested program, filtered by this profile. The answer names its source program; thinkingLevels describes that conversation, not every target model.",
 		input: modelsInput,
-		run: (tend, input: InferActionInput<typeof modelsInput>, ctx) => workerController.models(tend, ctx, input.sessionId),
+		run: (tend, input: InferActionInput<typeof modelsInput>, ctx) => workerController.models(tend, ctx, { ...input, program: input.program ?? ctx.start?.program }),
 	},
 	logs: {
 		description:

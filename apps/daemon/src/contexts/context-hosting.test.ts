@@ -2428,10 +2428,11 @@ describe("the walking skeleton", () => {
           actions: {
             chat: {
               description: "Start a conversation", input: {},
-              async run(tend) {
+              async run(tend, _input, ctx) {
                 const symbol = Symbol.for("ag03-prepared")
                 Reflect.set(globalThis, symbol, (Reflect.get(globalThis, symbol) ?? 0) + 1)
-                return tend.sessions.spawn({ displayName: "Chat", conversation: {} })
+                const spawned = await tend.sessions.spawn({ displayName: "Chat", conversation: {} })
+                return { ...spawned, selectedProgram: ctx.start?.program ?? null }
               },
             },
           },
@@ -2449,8 +2450,8 @@ describe("the walking skeleton", () => {
           return { id: `conv-${spawned.length}` }
         },
       } as never)
-      expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1" })
-      expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex" })).toEqual({ id: "conv-2" })
+      expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1", selectedProgram: null })
+      expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex" })).toEqual({ id: "conv-2", selectedProgram: "codex" })
       expect(Reflect.get(globalThis, prepared)).toBe(2)
       /* A program the context does not offer refuses before the action
          prepares anything: nothing runs, nothing spawns. */

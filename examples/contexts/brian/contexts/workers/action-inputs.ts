@@ -42,19 +42,19 @@ export const delegateInput = (profile: WorkflowProfile) =>
 			type: "string",
 			optional: true,
 			description:
-				"Run this Worker on an explicit Pi provider/model route permitted by this profile. Defaults to the profile's own main model.",
+				"Run this Worker on an exact provider/model route admitted by its selected program and this profile. Defaults to the program's own model.",
 		},
 		thinkingLevel: {
 			type: "string",
 			optional: true,
 			description:
-				"Run this Worker at an explicit Pi reasoning level, such as xhigh. Defaults to the model profile's own level.",
+				"Run this Worker at an explicit reasoning level, such as xhigh. Defaults to the model profile's own level.",
 		},
 		interactive: {
 			type: "boolean",
 			optional: true,
 			description:
-				"Start this Worker with no brief: Pi opens waiting and the goal is spoken at the terminal. The Board's + uses this; an agent delegating real work should not.",
+				"Start this Worker with no brief: the program opens waiting and the goal is spoken in the conversation. An agent delegating real work should not.",
 		},
 		link: {
 			type: "object",
@@ -115,7 +115,10 @@ export const delegateInput = (profile: WorkflowProfile) =>
 		},
 	}) as const;
 
-export const modelsInput = { sessionId: { type: "string", optional: true } } as const;
+export const modelsInput = {
+	program: { type: "string", optional: true, description: "Discover routes for this program. Defaults to the selected start program, then the context's declared program." },
+	sessionId: { type: "string", optional: true, description: "Read this live conversation's catalog; its program must match the requested program." },
+} as const;
 export const workerIdInput = {
 	workerId: {
 		type: "string",

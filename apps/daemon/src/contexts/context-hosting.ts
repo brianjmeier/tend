@@ -1209,7 +1209,7 @@ export const startContextHosting = (options: {
     const result = await action.run(
       activation.handleFor(actorOf(caller, props), start),
       decoded as never,
-      { ...props, caller },
+      { ...props, caller, ...(start === undefined ? {} : { start: { program: start.program } }) },
     )
     /* A JSON result (§6): normalized by the same walk a draw takes, so a
        value JSON cannot carry refuses with its path named. */

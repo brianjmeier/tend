@@ -171,6 +171,7 @@ export const createWorkerLaunches = ({
 	const accept = async (
 		ctx: WorkerContext,
 		input: DelegateWorkerInput,
+		program: string | undefined,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
 		if (input.role !== "frontline" && input.role !== "background") {
@@ -219,6 +220,7 @@ export const createWorkerLaunches = ({
 		const root = supervising?.root ?? slot;
 		const launch: WorkerLaunch = {
 			workspace: choice,
+			...(program === undefined ? {} : { program }),
 			...(model === undefined ? {} : { model }),
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
@@ -238,6 +240,7 @@ export const createWorkerLaunches = ({
 				const activeRecipe = existing.launch ?? existing.recipe;
 				if (
 					activeRecipe?.model !== launch.model ||
+					activeRecipe?.program !== launch.program ||
 					activeRecipe?.thinkingLevel !== launch.thinkingLevel
 				)
 					throw new Error(
@@ -273,8 +276,12 @@ export const createWorkerLaunches = ({
 		input: DelegateWorkerInput,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
-		await validateModel(tend, ctx, input.model, input.thinkingLevel);
-		return accept(ctx, input, retryOf);
+		const program = input.program ?? policy.defaultProgram;
+		// Policy and syntax are authoritative even when the selected program has
+		// no live catalog yet. A different program's catalog has no vote.
+		resolveModel(input.model);
+		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
+		return accept(ctx, input, program, retryOf);
 	};
 
 	type LaunchControl = { retired(): boolean };
@@ -399,6 +406,7 @@ export const createWorkerLaunches = ({
 		modelRoute: string | undefined,
 	): Parameters<WorkerTend["sessions"]["spawn"]>[0]["conversation"] => ({
 		cwd,
+		...(launch.program === undefined ? {} : { program: launch.program }),
 		...(launch.interactive === true
 			? {}
 			: {

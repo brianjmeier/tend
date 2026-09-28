@@ -61,3 +61,20 @@ Tend returned to Home. No retry or alternate model was sent. The exact
 read-only `actions.workers.models` result was `status: ok`, 33 models,
 zero OpenCode Go routes. The installed Mac and dev-brian daemons stayed
 `alpha.52 / ready`; Workers remained at 12 sessions.
+
+### Invocation contract for the fix
+
+`contexts.start` already validates the selected program against the context's
+machine and binds it to an unnamed conversation spawn. Its action also needs
+to know that selection *before* accepting a durable Worker recipe. The daemon
+stamps `ActionProps.start?: { program }` only for that invocation; ordinary
+actions and loops receive no selection. This is read-only invocation context,
+not a new SDK verb or an action input an agent can forge. Workers records the
+chosen program in its launch recipe and names it on spawn, including replay
+after activation replacement. Ordinary `actions.workers.delegate` calls use
+the context's declared program. `actions.workers.models` takes an optional
+`program` and reports `sourceProgram`; its live catalog must come from a
+conversation on that program. A program with no matching live catalog is
+validated by its own launch handshake and model configuration before a
+session stands; a background launch records that precise refusal on its
+Worker entry.

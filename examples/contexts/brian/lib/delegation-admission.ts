@@ -24,8 +24,10 @@ export type DelegateWorkerInput = {
 	role: WorkerRole;
 	goal: string;
 	origin: WorkerOrigin;
+	/** Internal retry hint from the durable recipe. The action schema does not accept it. */
+	program?: string;
 	workspace?: WorkspaceChoice;
-	/** An explicit Pi model route for this Worker, e.g. `provider/model`.
+	/** An explicit model route for this Worker's program, e.g. `provider/model`.
 	 *  Absent means the launching model profile's own main model. */
 	model?: string;
 	/** Per-lane Pi reasoning level. A caller override wins over the factory
@@ -166,6 +168,8 @@ export const validWorkspaceChoice = (
 
 /** The profile-specific boundary around every durable Worker launch. */
 export type WorkerAdmissionPolicy = {
+	/** The declared conversation program when no start selected another. */
+	defaultProgram?: string;
 	defaultRepository?: ManagedRepository;
 	allowedRepositories: readonly ManagedRepository[];
 	catalog: ManagedRepositories;
