@@ -93,7 +93,9 @@ export const createSourcePublicationRelay = (options: {
             const readOnlyTrigger = publicationHash({ authority: options.authority.reconciliationTrigger(peerMachineId),
               machineReferences, loadReferences, remoteReferences: remoteReferenceDigest })
             if (options.authority.pending() === undefined && reconciliationTriggers.get(peerMachineId) === readOnlyTrigger) return
-            await options.machines.withPublicationAuthorityGate(peerMachineId, references => options.loads.withPublicationAuthorityGate!(async loadGrantIds => {
+            // Acquire the load gate first: an active replacement may still need
+            // remote sync, which the remote ownership gate would refuse.
+            await options.loads.withPublicationAuthorityGate(loadGrantIds => options.machines.withPublicationAuthorityGate!(peerMachineId, async references => {
               const protectedGrantIds = [...new Set([...options.authority.issuedGrantIdsFor(peerMachineId, loadGrantIds), ...options.authority.issuedGrantIds(peerMachineId, references)])]
               const pending = options.authority.pending()
               if (pending && pending.machineId !== peerMachineId) throw new Error(`Publication recovery is pending for ${pending.machineId}.`)
