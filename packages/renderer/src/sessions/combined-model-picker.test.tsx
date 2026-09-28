@@ -88,8 +88,10 @@ test("a stale nonselectable catalog remains visible and cannot configure", async
 })
 
 test("a target model choice makes one atomic program/model call after browse", async () => {
-  const target = { value: "anthropic/claude-sonnet-5", provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5", cost: { input: 3, output: 15 } }
-  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: target.provider, id: target.id, name: target.name, cost: target.cost }] } }) })
+  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [
+    { value: "sonnet", label: "Sonnet 5", cost: { input: 3, output: 15 } },
+    { value: "litellm/fireworks/global/deepseek-v4-1-flash", label: "DeepSeek V4.1 Flash", provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", cost: { input: 0.22, output: 0.66 } },
+  ] } }) })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   expect(view.calls).toEqual([])
@@ -97,8 +99,13 @@ test("a target model choice makes one atomic program/model call after browse", a
   expect(current.getAttribute("aria-description")).toBe("Current program")
   expect(within(current).getByTitle("Current program")).toBeDefined()
   const choice = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
+  expect(choice.textContent).toContain("sonnet")
+  expect(choice.textContent).toContain("$3 in · $15 out / 1M")
+  const routed = within(dialog).getByRole("menuitemradio", { name: /DeepSeek V4.1 Flash/ })
+  expect(routed.textContent).toContain("litellm/fireworks/global")
+  expect(routed.textContent).toContain("$0.22 in · $0.66 out / 1M")
   fireEvent.click(choice)
-  await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", target.value]]))
+  await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "sonnet"]]))
   expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
 })
 

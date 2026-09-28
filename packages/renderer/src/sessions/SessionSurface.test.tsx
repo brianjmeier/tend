@@ -2233,7 +2233,7 @@ test("choosing a model on another program tab sends one atomic catalogued config
         { id: "claude-code", label: "Claude Code", state: "ready", available: true },
       ] }),
       agentInfo: async (_id, program) => program === "claude-code"
-        ? { status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }
+        ? { status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }
         : { models: { models: [] } },
       configure: async (_id, change) => { configures.push(change) },
     },
@@ -2243,7 +2243,7 @@ test("choosing a model on another program tab sends one atomic catalogued config
   fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
   expect(configures).toEqual([])
   fireEvent.click(await within(menu).findByRole("menuitemradio", { name: /Sonnet 5/ }))
-  await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code", targetModel: { value: "anthropic/claude-sonnet-5" } }]))
+  await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code", targetModel: { value: "sonnet" } }]))
 })
 
 test("a resting Pi worker with no model name still opens its model catalog", async () => {

@@ -22,6 +22,8 @@ test("the model menu prints upstream provider and input/output price for same-na
   expect(choices.map(choice => choice.getAttribute("aria-checked"))).toEqual(["true", "false"])
   expect(view.getByRole("menu", { name: "Model" }).className).toContain("w-full max-w-[360px]")
   expect(view.getAllByRole("button", { name: /Make DeepSeek/ })).toHaveLength(2)
+  expect(choices[0]!.className).toContain("phone:min-h-11")
+  expect(view.getAllByRole("button", { name: /Make DeepSeek/ })[0]!.className).toContain("phone:size-11")
   expect(choices[0]!.querySelectorAll("span.block")).toHaveLength(3)
   expect(choices[0]!.getAttribute("aria-description")).toBe("Context 128,000 tokens · Output up to 8,192 tokens · Reasoning")
 })

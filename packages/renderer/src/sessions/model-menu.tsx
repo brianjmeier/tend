@@ -13,8 +13,9 @@ import type { ModelChoice } from "./use-chat"
 
 export const modelKey = (choice: ModelChoice): string => choice.value
 
-/** Keep the upstream route: LiteLLM's Fireworks and Venice models may share a name. */
+/** Keep upstream routes for same-name models; a bare alias prints its exact setting value. */
 export const modelProviderLabel = (choice: ModelChoice): string => {
+  if (choice.provider === "") return choice.value
   const slash = choice.id.lastIndexOf("/")
   return slash < 0 ? choice.provider : `${choice.provider}/${choice.id.slice(0, slash)}`
 }
@@ -84,7 +85,7 @@ export function ModelMenu({
               aria-checked={chosen}
               aria-disabled={disabled || undefined}
               {...(details === null ? {} : { title: details, "aria-description": details })}
-              className={cx("flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover", disabled && "cursor-not-allowed opacity-60", FOCUS_RING)}
+              className={cx("flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover phone:min-h-11", disabled && "cursor-not-allowed opacity-60", FOCUS_RING)}
               onClick={() => { if (!disabled) onChoose(choice) }}
             >
               <span className="w-3 text-accent">{chosen ? <Icon name="check" size={12} /> : null}</span>
@@ -100,7 +101,7 @@ export function ModelMenu({
               aria-disabled={disabled || undefined}
               aria-label={isDefault ? `${choice.name} (${provider}) is the context's default` : `Make ${choice.name} (${provider}) the context's default`}
               className={cx(
-                "size-6 flex-none cursor-pointer rounded-chip border-0 bg-transparent text-[13px] hover:bg-hover",
+                "size-6 flex-none cursor-pointer rounded-chip border-0 bg-transparent text-[13px] hover:bg-hover phone:size-11",
                 isDefault ? "text-accent" : "text-faint",
                 FOCUS_RING,
               )}
