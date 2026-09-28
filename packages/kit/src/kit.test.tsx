@@ -374,13 +374,11 @@ describe("the conversation", () => {
 
   /* Brian (2026-09-23): the phone's line is [mark] [model] [effort],
      whatever the model is called. A long name ends in an ellipsis inside
-     its own press; the mark, the effort, the facts and the ⋯ never give
-     way to it (the reviewer measured the mark drawn over and the ⋯ pushed
-     off a 390px phone before). */
+     its own press; the mark, effort and facts keep their places. */
   test("on the phone a long model name truncates in its press and the mark, effort and facts keep their places", () => {
     const view = render(
       <Composer phone model="Qwen3-Coder-480B-A35B-Instruct-FP8" level="high" facts={["context 41.2k / 1m (4%)"]} state="settled" word="settled"
-        provider={<div data-provider-control="" className="shrink-0">mark</div>} onMore={() => {}} />,
+        provider={<div data-provider-control="" className="shrink-0">mark</div>} />,
     )
     const line = view.container.querySelector("[data-print-line]")!
     const model = view.getByRole("button", { name: "Qwen3-Coder-480B-A35B-Instruct-FP8" })
@@ -397,9 +395,10 @@ describe("the conversation", () => {
     expect(effort.className).toMatch(/\bshrink-0\b/)
     /* The facts are what give way (they wrap), never the three boxes. */
     expect(view.getByText("context 41.2k / 1m (4%)").parentElement!.className).not.toMatch(/\bshrink-0\b/)
-    /* In order, on the one line: mark, model, effort, facts, ⋯. */
+    /* In order, on the one line: mark, model, effort, facts. */
     const order = [...line.querySelectorAll("[data-provider-control], button, [data-level-fact]")].map((node) => node.getAttribute("aria-label") ?? node.textContent)
-    expect(order).toEqual(["mark", "Qwen3-Coder-480B-A35B-Instruct-FP8", "high", "Print line"])
+    expect(order).toEqual(["mark", "Qwen3-Coder-480B-A35B-Instruct-FP8", "high"])
+    expect(view.queryByRole("button", { name: "Print line" })).toBeNull()
   })
 
   test("a primary verb replaces the send circle", () => {

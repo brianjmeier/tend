@@ -2091,27 +2091,13 @@ describe("a program's settings wear its own labels (A21)", () => {
     chips: [],
   }
 
-  test("the print line's ⋯ lists every setting under the program's label, as given; choosing an option sends that setting's exact value", async () => {
-    const configures: unknown[] = []
-    const { view } = mount({ status: "idle", items: [], program: NEXT_TURN, statusLine: "thinking about the index" }, {
-      chat: { configure: async (_id, change) => { configures.push(change) } },
-    })
+  test("the composer keeps one provider and thinking control without a print-line menu", async () => {
+    const { view } = mount({ status: "idle", items: [], program: NEXT_TURN, statusLine: "thinking about the index" })
     await waitFor(() => expect(view.getByRole("button", { name: /Provider and model: .*gpt-5/ })).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Print line" }))
-    const menu = await view.findByRole("menu", { name: "More" })
-    const rows = within(menu).getAllByRole("menuitem").map((row) => row.textContent)
-    expect(rows.filter((row) => row?.includes("(next turn)"))).toEqual([
-      "Model (next turn)gpt-5",
-      "Reasoning (next turn)medium",
-      "Service tier (next turn)flex",
-      "Approvals (next turn)on-request",
-    ])
-    /* An action has its own gesture; the hand line still closes the menu. */
-    expect(rows.some((row) => row?.includes("Compact the context"))).toBe(false)
-    expect(rows.at(-1)).toBe("thinking about the index")
-    fireEvent.click(within(menu).getByRole("menuitem", { name: /Approvals \(next turn\)/ }))
-    fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "never" }))
-    await waitFor(() => expect(configures).toEqual([{ setting: "permissionMode", value: "never" }]))
+    expect(view.getAllByRole("button", { name: /Provider and model:/ })).toHaveLength(1)
+    expect(view.getAllByRole("button", { name: "medium" })).toHaveLength(1)
+    expect(view.queryByRole("button", { name: "Print line" })).toBeNull()
+    expect(view.queryByRole("menu", { name: "More" })).toBeNull()
   })
 
   test("the model menu and the thinking popover wear the program's labels as their names", async () => {
@@ -2192,12 +2178,10 @@ describe("a program's settings wear its own labels (A21)", () => {
     expect(configured).toEqual([])
   })
 
-  test("a program with plain labels keeps the plain titles, and an empty ⋯ says so", async () => {
+  test("a program with no settings has no print-line menu", async () => {
     const { view } = mount({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } })
-    await waitFor(() => expect(view.getByRole("button", { name: "Print line" })).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Print line" }))
-    const menu = await view.findByRole("menu", { name: "More" })
-    expect(within(menu).getAllByRole("menuitem").map((row) => row.textContent)).toEqual(["Nothing more"])
+    await waitFor(() => expect(view.getByRole("button", { name: /Provider and model:/ })).toBeDefined())
+    expect(view.queryByRole("button", { name: "Print line" })).toBeNull()
   })
 })
 
@@ -2607,21 +2591,13 @@ describe("the phone's sheets (UX-20)", () => {
     expect(sheet()).toBeNull()
   })
 
-  test("the print line's ⋯ sheet holds facts, not picks: a tap on a row leaves the sheet standing; the scrim closes it", async () => {
+  test("the phone print line keeps the composer controls without a ⋯ sheet", async () => {
     setScreenWidth(390)
     const { view } = mount({ status: "idle", revision: 1, items: [], statusLine: "lsp: 2 servers" })
     await ready(view)
-    fireEvent.click(view.getByRole("button", { name: "Print line" }))
-    const rows = sheet()
-    expect(rows).not.toBeNull()
-    expect(view.container.contains(rows)).toBe(false)
-    expect(rows!.getAttribute("aria-label")).toBe("More")
-    const fact = within(rows!).getByRole("menuitem", { name: "lsp: 2 servers" }) as HTMLButtonElement
-    expect(fact.disabled).toBe(true)
-    tap(fact)
-    expect(sheet()).toBe(rows)
-    expect(within(sheet()!).getByRole("menuitem", { name: "lsp: 2 servers" })).toBe(fact)
-    fireEvent.pointerDown(document.querySelector("[data-scrim]")!, { pointerType: "touch", isPrimary: true })
+    expect(view.getAllByRole("button", { name: /Provider and model:/ })).toHaveLength(1)
+    expect(view.getAllByRole("button", { name: "high" })).toHaveLength(1)
+    expect(view.queryByRole("button", { name: "Print line" })).toBeNull()
     expect(sheet()).toBeNull()
   })
 })

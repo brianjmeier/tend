@@ -4,8 +4,7 @@
  * extension's status, whatever it chose to show — every one printed as
  * given, `label value`, none matched on. The model and the effort are not
  * chips: the composer wears them from the reserved settings. Lifecycle
- * state belongs to the session header; the agent's hand line goes behind
- * ⋯. Pure.
+ * state belongs to the session header. Pure.
  */
 
 import type { ChatModel } from "../chat/chat-session"
@@ -30,25 +29,3 @@ export const printFactsOf = (model: ChatModel, previous: readonly string[] = [])
   if (rate !== undefined) facts.push(rate)
   return [facts.join(" · ")]
 }
-
-/** What the print line's ⋯ holds: the agent's own hand line. */
-export const moreFactsOf = (model: ChatModel): readonly string[] =>
-  model.statusLine === null || model.statusLine.trim() === "" ? [] : [model.statusLine]
-
-/** One row of the ⋯ menu per program setting, wearing the program's own
- *  label as given — "Model (next turn)" where a program says a change
- *  applies from the next turn on (A21). A choice is a row whose submenu
- *  configures it; a text setting is printed as a fact; an action (compact,
- *  fork) has its own gesture and is no row here. */
-export type SettingRow =
-  | { readonly kind: "choice"; readonly id: string; readonly label: string; readonly value: string; readonly options: readonly { readonly value: string; readonly label: string }[] }
-  | { readonly kind: "fact"; readonly id: string; readonly label: string; readonly value: string }
-
-export const settingRowsOf = (program: ChatModel["program"]): readonly SettingRow[] =>
-  program.settings.flatMap((setting): SettingRow[] => {
-    if (setting.kind === "choice") {
-      return [{ kind: "choice", id: setting.id, label: setting.label, value: setting.value ?? "", options: setting.options.map((option) => ({ value: option.value, label: option.label })) }]
-    }
-    if (setting.kind === "text") return [{ kind: "fact", id: setting.id, label: setting.label, value: setting.value ?? "" }]
-    return []
-  })

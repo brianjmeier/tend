@@ -334,7 +334,6 @@ export function Composer({
   above,
   chips,
   float,
-  more,
   textareaRef,
   modelOpen,
   modelInProvider,
@@ -349,7 +348,6 @@ export function Composer({
 	attachable = true,
   onModel,
   onLevel,
-  onMore,
   onKeyDown,
   onPaste,
   padding = "px-4 pb-[6px] pt-2",
@@ -380,8 +378,6 @@ export function Composer({
   /** What floats over the card's top edge: a menu, the slider, the slash
    *  rows, the fork picker. */
   readonly float?: ReactNode
-  /** The print line's ⋯ (extension facts), while open. */
-  readonly more?: ReactNode
   readonly textareaRef?: Ref<HTMLTextAreaElement>
   readonly modelOpen?: boolean
   /** The supplied provider control contains the model trigger too. */
@@ -404,7 +400,6 @@ export function Composer({
 	readonly attachable?: boolean
   readonly onModel?: () => void
   readonly onLevel?: () => void
-  readonly onMore?: () => void
   /** The field's keys, when the caller owns them (the session surface). */
   readonly onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
   readonly onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void
@@ -467,7 +462,7 @@ export function Composer({
             </Press>
           )}
         </div>
-        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
+        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel }} /> : footer}
       </div>
     )
   }
@@ -532,7 +527,7 @@ export function Composer({
           )}
         </div>
       </div>
-      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
+      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel }} /> : footer}
     </div>
   )
 }
@@ -546,7 +541,6 @@ export type ComposerFooterProps = {
   readonly facts?: readonly string[]
   readonly state?: DotState
   readonly word?: string
-  readonly more?: ReactNode
   readonly modelOpen?: boolean
   /** The supplied provider control contains the model trigger too. */
   readonly modelInProvider?: boolean
@@ -559,7 +553,6 @@ export type ComposerFooterProps = {
   readonly provider?: ReactNode
   readonly onModel?: () => void
   readonly onLevel?: () => void
-  readonly onMore?: () => void
 }
 
 /** The effort on the line when there is nothing to pick — a program that
@@ -574,7 +567,7 @@ function LevelFact({ level, label, className }: { readonly level: string; readon
   )
 }
 
-export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, more, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }: ComposerFooterProps) {
+export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel }: ComposerFooterProps) {
   if (phone) return <>
         {bare ? <div className="h-2" /> : (
         <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
@@ -605,12 +598,6 @@ export function ComposerFooter({ phone, bare, model, level, facts = [], state, w
               <span key={fact}>{fact}</span>
             ))}
           </span>
-          {onMore === undefined ? null : (
-            <>
-              <IconButton name="dots" label="Print line" size={12} box={20} active={more !== undefined} onClick={onMore} />
-              {more === undefined ? null : <div className="absolute bottom-full right-0 z-[3] mb-1">{more}</div>}
-            </>
-          )}
         </div>
         )}
   </>
@@ -625,14 +612,6 @@ export function ComposerFooter({ phone, bare, model, level, facts = [], state, w
         {facts.map((fact) => (
           <span key={fact}>{fact}</span>
         ))}
-        {onMore === undefined ? null : (
-          <>
-            <span className="flex-1" />
-            {/* Inside the line's 14.7px: the drawing's print line has no ⋯. */}
-            <IconButton name="dots" label="Print line" size={12} box={14} active={more !== undefined} onClick={onMore} />
-            {more === undefined ? null : <div className="absolute bottom-full right-0 z-[3] mb-1">{more}</div>}
-          </>
-        )}
       </div>
   )
 }
