@@ -2,10 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
 	Composer,
 	IntakeChoice,
-	IntakeInput,
 	Loader,
 	Press,
-	ProgramPicker,
 	refusalOf,
 	StateDot,
 	type IntakePrefill,
@@ -16,6 +14,7 @@ import {
 } from "tend/kit";
 
 import type { WorkerRegion } from "./controller";
+import { NewWorkerModelPicker } from "./new-worker-model-picker";
 
 type Draft = {
 	readonly message: string;
@@ -134,16 +133,14 @@ export function NewWorker({
 					<div className="flex min-w-[180px] flex-1 flex-col gap-1 text-meta text-muted"><span>Repository</span>
 						<IntakeChoice value={repository} icon="git" options={repositories.map((name) => ({ label: name, value: name }))} onChoose={setRepository} />
 					</div>
-					<label className="flex min-w-[210px] flex-1 flex-col gap-1 text-meta text-muted">Model
-						<IntakeInput value={model} placeholder="provider/model · blank uses program default" mono disabled={pending} onInput={setModel} />
-					</label>
-					{start === undefined ? null : <div className="flex flex-col gap-1 text-meta text-muted"><span>Provider</span><ProgramPicker contextId={context.id} agent={start.agent} value={program} onPick={setProgram} load={start.programs} blocked={pending} /></div>}
 				</div>}
 				{starting ? null : <p className="m-0 pt-2 text-note text-muted">A fresh clone gives this Worker its own checkout, separate from your existing working trees. It starts from main when you send the first message.</p>}
 			</div>
 			{refusal === null ? null : <p role="alert" className="mx-auto w-full max-w-[680px] px-4 text-meta text-red">{refusal}</p>}
 			<div className="mx-auto w-full max-w-[680px]">
-				<Composer value={message} onChange={setMessage} textareaRef={textarea} placeholder="Message your new Worker…" model="" level="" disabled={pending || starting} attachable={false} phone={phone} onSend={() => void send()} footer={pending || starting ? <p role="status" className="m-0 px-4 py-2 text-note text-muted">Starting worker…</p> : null} />
+				<Composer value={message} onChange={setMessage} textareaRef={textarea} placeholder="Message your new Worker…" model="" level="" modelInProvider disabled={pending || starting} attachable={false} phone={phone} onSend={() => void send()}
+					provider={start === undefined || starting ? undefined : <NewWorkerModelPicker contextId={context.id} start={start} program={program} model={model} blocked={pending} dispatch={dispatch} onChoose={(picked, route) => { setProgram(picked === start.agent.program ? null : picked); setModel(route); }} />}
+					footer={pending || starting ? <p role="status" className="m-0 px-4 py-2 text-note text-muted">Starting worker…</p> : undefined} />
 			</div>
 		</div>
 	</section>;

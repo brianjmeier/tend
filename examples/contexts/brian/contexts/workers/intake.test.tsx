@@ -34,6 +34,7 @@ const newWorkerDraft = (answer: (action: string, input: object) => Promise<objec
   }
   let pickedProgram: string | null = null
   const calls: Array<{ action: string; input: object; program: string | null }> = []
+  const reads: object[] = []
   const accepted: Array<{ goal: string; slot: string | null }> = []
   const runtime: TendViewRuntime = {
     context, titleId: "workers-title", addsSessions: true,
@@ -48,17 +49,27 @@ const newWorkerDraft = (answer: (action: string, input: object) => Promise<objec
     return <TendViewProvider runtime={runtime}>
       <button onClick={() => setOpen(true)}>Reopen draft</button>
       <NewWorker open={open} prefill={prefill} onClose={() => setOpen(false)} dispatch={async (action, input) => {
+        if (action === "models") {
+          reads.push(input)
+          const program = (input as { program: string }).program
+          return program === "pi"
+            ? { status: "ok", sourceProgram: "pi", models: [{ id: "openai/gpt-5.6-terra", name: "GPT 5.6 Terra" }] }
+            : { status: "unavailable", sourceProgram: program, message: `No live ${program} conversation` }
+        }
         calls.push({ action, input, program: pickedProgram })
         return answer(action, input)
       }} onAccepted={(goal, slot) => accepted.push({ goal, slot })} />
     </TendViewProvider>
   }
-  return { view: render(<Harness />), calls, accepted }
+  return { view: render(<Harness />), calls, reads, accepted }
 }
 
 const pickOpenCode = async (view: ReturnType<typeof newWorkerDraft>["view"]) => {
-  fireEvent.click(view.getByRole("button", { name: "Provider: Pi" }))
-  fireEvent.click(await view.findByRole("menuitemradio", { name: "OpenCode" }))
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  fireEvent.click(await view.findByRole("tab", { name: "OpenCode" }))
+  await waitFor(() => expect(view.getByText("No live opencode conversation")).toBeDefined())
+  fireEvent.change(view.getByRole("textbox", { name: "Exact model route" }), { target: { value: "opencode-go/gpt-5.6-luna" } })
+  fireEvent.click(view.getByRole("button", { name: "Use route" }))
 }
 
 const compose = (view: ReturnType<typeof newWorkerDraft>["view"], words: string) =>
@@ -70,18 +81,17 @@ test("new Worker opens a draft chat, keeps its choices and unsent words after ba
   expect(view.queryByText("Where")).toBeNull()
   expect(view.queryByText("Shared checkout")).toBeNull()
   expect(view.queryByRole("button", { name: "Attach" })).toBeNull()
+  expect(view.queryByRole("textbox", { name: "Model" })).toBeNull()
   expect(view.getByText("A fresh clone gives this Worker its own checkout, separate from your existing working trees. It starts from main when you send the first message.")).toBeDefined()
   await pickOpenCode(view)
-  fireEvent.input(view.getByRole("textbox", { name: "Model" }), { target: { value: "opencode-go/gpt-5.6-luna" } })
   fireEvent.click(view.getByRole("button", { name: "brian/tend" }))
   fireEvent.click(view.getByRole("menuitem", { name: "brian/kit" }))
   compose(view, "Keep these words")
   fireEvent.click(view.getByRole("button", { name: "Workers" }))
   fireEvent.click(view.getByRole("button", { name: "Reopen draft" }))
   expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Keep these words")
-  expect((view.getByRole("textbox", { name: "Model" }) as HTMLInputElement).value).toBe("opencode-go/gpt-5.6-luna")
   expect(view.getByRole("button", { name: "brian/kit" })).toBeDefined()
-  expect(view.getByRole("button", { name: "Provider: OpenCode" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Provider and model: OpenCode, opencode-go/gpt-5.6-luna" })).toBeDefined()
   expect(calls).toHaveLength(0)
 })
 
@@ -101,15 +111,13 @@ test("an unsent draft restores after the Workers view remounts and clears only o
   await pickOpenCode(first.view)
   fireEvent.click(first.view.getByRole("button", { name: "brian/tend" }))
   fireEvent.click(first.view.getByRole("menuitem", { name: "brian/kit" }))
-  fireEvent.input(first.view.getByRole("textbox", { name: "Model" }), { target: { value: "opencode-go/gpt-5.6-luna" } })
   compose(first.view, "Continue after navigation")
   first.view.unmount()
 
   const second = newWorkerDraft()
   expect((second.view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Continue after navigation")
-  expect((second.view.getByRole("textbox", { name: "Model" }) as HTMLInputElement).value).toBe("opencode-go/gpt-5.6-luna")
   expect(second.view.getByRole("button", { name: "brian/kit" })).toBeDefined()
-  expect(second.view.getByRole("button", { name: "Provider: opencode" })).toBeDefined()
+  expect(second.view.getByRole("button", { name: "Provider and model: opencode, opencode-go/gpt-5.6-luna" })).toBeDefined()
   fireEvent.click(second.view.getByRole("button", { name: "Send" }))
   await waitFor(() => expect(second.accepted).toHaveLength(1))
   await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull())
@@ -118,7 +126,6 @@ test("an unsent draft restores after the Workers view remounts and clears only o
 test("first send is one authored delegate goal, with the selected program, model, and isolated repository", async () => {
   const { view, calls, accepted } = newWorkerDraft()
   await pickOpenCode(view)
-  fireEvent.input(view.getByRole("textbox", { name: "Model" }), { target: { value: "opencode-go/gpt-5.6-luna" } })
   compose(view, "  Fix the focus ring  ")
   fireEvent.click(view.getByRole("button", { name: "Send" }))
   await waitFor(() => expect(accepted).toEqual([{ goal: "Fix the focus ring", slot: "slot-1" }]))
@@ -128,6 +135,30 @@ test("first send is one authored delegate goal, with the selected program, model
     model: "opencode-go/gpt-5.6-luna",
   } }])
   expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("")
+})
+
+test("the combined chat control reads exact routes for its provider and selects one before first send", async () => {
+  const { view, calls, reads } = newWorkerDraft()
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  await waitFor(() => expect(reads).toContainEqual({ program: "pi" }))
+  fireEvent.click(await view.findByRole("button", { name: "GPT 5.6 Terra openai/gpt-5.6-terra" }))
+  compose(view, "Use the catalog route")
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ action: "delegate", program: null, input: { model: "openai/gpt-5.6-terra" } })
+})
+
+test("a program without a catalog can start on its own default from the combined control", async () => {
+  const { view, calls, reads } = newWorkerDraft()
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  fireEvent.click(await view.findByRole("tab", { name: "OpenCode" }))
+  await waitFor(() => expect(reads).toContainEqual({ program: "opencode" }))
+  fireEvent.click(view.getByRole("button", { name: "Use OpenCode default" }))
+  compose(view, "Use OpenCode default")
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ action: "delegate", program: "opencode" })
+  expect(calls[0]!.input).not.toHaveProperty("model")
 })
 
 test("a refused first send keeps the entire draft for retry and pending send dispatches once", async () => {
@@ -141,6 +172,6 @@ test("a refused first send keeps the entire draft for retry and pending send dis
   attempt.reject(new Error("Repository unavailable"))
   await waitFor(() => expect(view.getByRole("alert").textContent).toBe("Repository unavailable"))
   expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Do not lose this")
-  expect(view.getByRole("button", { name: "Provider: OpenCode" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Provider and model: OpenCode, opencode-go/gpt-5.6-luna" })).toBeDefined()
   expect(accepted).toHaveLength(0)
 })
