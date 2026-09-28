@@ -26,8 +26,9 @@ const hasUnfinishedMail = async (
   return false
 }
 
-/** Back admits no new claim. A delivered claim keeps its grant until its
- * double files a handover; unsent claims never hold authority open. */
+/** Back admits no new claim. A present double with delivered mail keeps its
+ * grant until handover. An archived or moved double cannot finish that handover,
+ * so Back revokes its remembered grant before closing the epoch. */
 export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook): Promise<void> => {
   const decided = new Set(book.decisions.map((decision) => decision.claimId))
   const closed = new Set(book.closedEpochs.map((entry) => epochKey(entry.workerId, entry.epoch)))

@@ -183,6 +183,7 @@ export const createWorkerLaunches = ({
 		ctx: WorkerContext,
 		input: DelegateWorkerInput,
 		program: string | undefined,
+		model: string | undefined,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
 		if (input.role !== "frontline" && input.role !== "background") {
@@ -193,7 +194,6 @@ export const createWorkerLaunches = ({
 		}
 		const goal = validGoal(input.goal);
 		const origin = validOrigin(input.origin);
-		const model = modelFor(program, input.model);
 		const laneThinkingLevel =
 			input.thinkingLevel === undefined
 				? thinkingLevel
@@ -292,9 +292,9 @@ export const createWorkerLaunches = ({
 		const program = input.program ?? policy.defaultProgram;
 		// Policy and syntax are authoritative even when the selected program has
 		// no live catalog yet. A different program's catalog has no vote.
-		modelFor(program, input.model);
+		const model = modelFor(program, input.model);
 		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
-		return accept(ctx, input, program, retryOf);
+		return accept(ctx, input, program, model, retryOf);
 	};
 
 	type LaunchControl = { retired(): boolean };
