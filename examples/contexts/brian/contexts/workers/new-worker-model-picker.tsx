@@ -26,6 +26,14 @@ const costOf = (value: unknown): Model["cost"] => {
 		: undefined;
 };
 
+/** Keep the upstream path that distinguishes routes with the same name. */
+const routeLabel = (row: Model): string => {
+	if (row.provider === undefined) return row.value;
+	const route = row.value.startsWith(`${row.provider}/`) ? row.value.slice(row.provider.length + 1) : row.value;
+	const slash = route.lastIndexOf("/");
+	return slash < 0 ? row.provider : `${row.provider}/${route.slice(0, slash)}`;
+};
+
 /** Only a catalog for the selected program may supply exact model values. */
 const catalogOf = (answer: object, program: string): Catalog => {
 	const row = answer as { status?: unknown; sourceProgram?: unknown; models?: unknown; message?: unknown };
@@ -40,7 +48,7 @@ const catalogOf = (answer: object, program: string): Catalog => {
 		if (exact === null) return [];
 		const name = typeof model.label === "string" && model.label !== "" ? model.label : typeof model.name === "string" && model.name !== "" ? model.name : exact;
 		const cost = costOf(model.cost);
-		return [{ value: exact, name, ...(typeof model.provider === "string" && model.provider !== "" ? { provider: model.provider } : {}), ...(model.legacy === true ? { legacy: true } : {}), ...(cost === undefined ? {} : { cost }) }];
+		return [{ value: exact, name, ...(typeof model.provider === "string" && model.provider !== "" ? { provider: model.provider } : {}), ...(typeof model.legacy === "boolean" ? { legacy: model.legacy } : {}), ...(cost === undefined ? {} : { cost }) }];
 	});
 	return { program, models, message: models.length === 0 ? "No models are listed for this provider." : null };
 };
@@ -69,13 +77,15 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	useEffect(() => {
 		if (!open) return;
 		const abort = new AbortController();
+		setPrograms([]);
+		setProgramFailure(null);
 		setProgramLoading(true);
 		void start.programs(abort.signal).then((answer) => {
 			if (abort.signal.aborted) return;
 			setPrograms(answer.programs.map((row) => ({ id: row.id, label: row.label, available: row.available, ...(row.reason === undefined ? {} : { reason: row.reason }), ...(row.icon === undefined ? {} : { icon: row.icon }) })));
 			setProgramFailure(null);
 			setProgramLoading(false);
-		}, (error: unknown) => { if (!abort.signal.aborted) { setProgramFailure(messageOf(error)); setProgramLoading(false); } });
+		}, (error: unknown) => { if (!abort.signal.aborted) { setPrograms([]); setProgramFailure(messageOf(error)); setProgramLoading(false); } });
 		return () => abort.abort();
 	}, [open, contextId, start.programs]);
 	useEffect(() => {
@@ -96,18 +106,18 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	useEffect(() => { if (blocked) setOpen(false); }, [blocked]);
 	const rows = programs.some((row) => row.id === selected)
 		? programs
-		: [{ id: selected, label: selected === start.agent.program ? start.agent.label ?? selected : selected, available: true, ...(start.agent.icon === undefined || selected !== start.agent.program ? {} : { icon: start.agent.icon }) }, ...programs];
+		: [{ id: selected, label: selected === start.agent.program ? start.agent.label ?? selected : selected, available: false, reason: "Provider availability is not confirmed.", ...(start.agent.icon === undefined || selected !== start.agent.program ? {} : { icon: start.agent.icon }) }, ...programs];
 	const face = rows.find((row) => row.id === selected)!;
-	const available = rows.find((row) => row.id === tab)?.available === true;
+	const available = !programLoading && programFailure === null && programs.find((row) => row.id === tab)?.available === true;
 	const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
 	const displayedCatalog = catalog?.program === tab ? catalog : null;
 	const shown = (displayedCatalog?.models ?? []).filter((row) => terms.every((term) => `${row.name} ${row.value} ${row.provider ?? ""}`.toLocaleLowerCase().includes(term)));
 	const current = shown.filter((row) => row.legacy !== true);
 	const legacy = shown.filter((row) => row.legacy === true);
 	const choose = (route: string) => { if (!available || !displayedCatalog?.models.some((row) => row.value === route)) return; onChoose(tab, route); setOpen(false); };
-	const modelRow = (row: Model) => <button key={row.value} type="button" aria-pressed={tab === selected && row.value === model} disabled={!available}
+	const modelRow = (row: Model) => <button key={row.value} type="button" aria-pressed={tab === selected && row.value === model} aria-label={`${row.name}, ${row.value}`} title={row.value} disabled={!available}
 		className={cx("flex min-h-11 w-full flex-col rounded-row border-0 bg-transparent px-2 py-2 text-left text-ui text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40", FOCUS_RING)}
-		onClick={() => choose(row.value)}><span>{row.name}</span><span className="break-all font-mono text-fact text-muted">{row.provider === undefined ? row.value : `${row.provider} · ${row.value}`}</span>
+		onClick={() => choose(row.value)}><span>{row.name}</span><span className="break-all font-mono text-fact text-muted">{routeLabel(row)}</span>
 		{row.cost === undefined ? null : <span className="font-mono text-fact text-muted">${row.cost.input} in · ${row.cost.output} out / 1M</span>}</button>;
 	return <div ref={container} className="relative flex min-w-0 items-center" data-new-worker-model-picker="">
 		<button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`Provider and model: ${face.label}, ${model || "default"}`} disabled={blocked}
@@ -123,10 +133,10 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 			models={<div className="flex flex-col gap-1">
 				{displayedCatalog === null ? <p role="status" className="m-0 px-2 py-2 text-meta text-muted">Loading models…</p> : null}
 				{current.map(modelRow)}
-				<LegacyModelSection count={legacy.length} searching={query.trim() !== ""} initiallyExpanded={tab === selected && legacy.some((row) => row.value === model)}>{legacy.map(modelRow)}</LegacyModelSection>
+				<LegacyModelSection key={tab} count={legacy.length} searching={query.trim() !== ""} initiallyExpanded={tab === selected && legacy.some((row) => row.value === model)}>{legacy.map(modelRow)}</LegacyModelSection>
 				{displayedCatalog?.message === null && shown.length === 0 ? <p className="m-0 px-2 text-meta text-muted">No matching models</p> : null}
 				{displayedCatalog?.message ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{displayedCatalog.message}</p> : null}
-				{!available ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{rows.find((row) => row.id === tab)?.reason ?? "This provider is unavailable."}</p> : null}
+				{!available && !programLoading && programFailure === null ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{rows.find((row) => row.id === tab)?.reason ?? "This provider is unavailable."}</p> : null}
 			</div>}
 			status={<>{programLoading ? <p role="status" className="m-0 px-2 text-meta text-muted">Loading providers…</p> : null}{programFailure === null ? null : <p role="status" className="m-0 px-2 text-meta text-red">{programFailure}</p>}</>}
 		/> : null}

@@ -16,14 +16,14 @@ import { BUDGET_EXHAUSTED, diagnosticText, modelsFromInfo, resultFromTranscript,
 
 test("Worker discovery keeps exact Claude/Codex aliases and Pi routes with public cost only", () => {
 	const models = modelsFromInfo({ models: { models: [
-		{ value: "sonnet", label: "Claude Sonnet", apiKey: "private" },
+		{ value: "sonnet", label: "Claude Sonnet", legacy: true, apiKey: "private" },
 		{ value: "gpt-5.3-codex", label: "Codex 5.3", endpoint: "private" },
-		{ value: "litellm/fireworks/global/flash", label: "Flash", provider: "litellm", id: "fireworks/global/flash", cost: { input: 0.2, output: 0.8, cacheRead: 0.1 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], apiKey: "private" },
+		{ value: "litellm/fireworks/global/flash", label: "Flash", provider: "litellm", id: "fireworks/global/flash", legacy: false, cost: { input: 0.2, output: 0.8, cacheRead: 0.1 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], apiKey: "private" },
 	] } });
 	expect(models).toEqual([
-		{ id: "sonnet", value: "sonnet", label: "Claude Sonnet", name: "Claude Sonnet" },
+		{ id: "sonnet", value: "sonnet", label: "Claude Sonnet", name: "Claude Sonnet", legacy: true },
 		{ id: "gpt-5.3-codex", value: "gpt-5.3-codex", label: "Codex 5.3", name: "Codex 5.3" },
-		{ id: "litellm/fireworks/global/flash", value: "litellm/fireworks/global/flash", label: "Flash", name: "Flash", provider: "litellm", modelId: "fireworks/global/flash", cost: { input: 0.2, output: 0.8 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], image: true },
+		{ id: "litellm/fireworks/global/flash", value: "litellm/fireworks/global/flash", label: "Flash", name: "Flash", provider: "litellm", modelId: "fireworks/global/flash", legacy: false, cost: { input: 0.2, output: 0.8 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], image: true },
 	]);
 	expect(JSON.stringify(models)).not.toContain("private");
 });

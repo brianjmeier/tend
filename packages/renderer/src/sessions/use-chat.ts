@@ -171,6 +171,7 @@ export const paletteOf = (program: ProgramDescription): AgentPalette => {
             ...(facts?.maxTokens === undefined ? {} : { maxTokens: facts.maxTokens }),
             ...(facts?.reasoning === undefined ? {} : { reasoning: facts.reasoning }),
             ...(facts?.images === undefined ? {} : { images: facts.images }),
+            ...(facts?.legacy === undefined ? {} : { legacy: facts.legacy }),
           }
         })
       : [],

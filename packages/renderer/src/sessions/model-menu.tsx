@@ -104,7 +104,7 @@ export function ModelMenu({
       {note === undefined ? null : <p role="status" className="m-0 px-[10px] py-1 text-meta text-muted">{note}</p>}
       {rows.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">{emptyMessage ?? "No models yet"}</div> : null}
       {currentRows.map(renderRow)}
-      <LegacyModelSection count={legacyRows.length} searching={searching} initiallyExpanded={legacyRows.some(choice => choice.value === current || choice.id === current)}>{legacyRows.map(renderRow)}</LegacyModelSection>
+      <LegacyModelSection count={legacyRows.length} searching={searching} initiallyExpanded={legacyRows.some(choice => choice.value === current || choice.id === current || choice.value === defaultKey)}>{legacyRows.map(renderRow)}</LegacyModelSection>
     </div>
   )
 }

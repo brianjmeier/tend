@@ -58,3 +58,10 @@ test("the selected legacy model is visible when the menu opens", () => {
   expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
   expect(view.getByRole("menuitemradio", { name: /Opus Old/ }).getAttribute("aria-checked")).toBe("true")
 })
+
+test("a starred legacy default is visible when the menu opens", () => {
+  const row: ModelChoice = { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true }
+  const view = render(<ModelMenu rows={[row]} current={null} defaultKey={row.value} onChoose={() => {}} onDefault={() => {}} />)
+  expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
+  expect(view.getByRole("button", { name: /Opus Old.*is the context's default/ })).toBeDefined()
+})

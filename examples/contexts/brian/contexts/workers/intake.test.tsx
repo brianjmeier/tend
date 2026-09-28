@@ -24,7 +24,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-const newWorkerDraft = (answer: (action: string, input: object) => Promise<object> = async () => ({ slot: "slot-1" }), prefill?: IntakePrefill, repositories: readonly string[] = ["brian/tend", "brian/kit"], catalog?: (program: string) => object | Promise<object>, programList: readonly ConversationProgram[] = programs) => {
+const newWorkerDraft = (answer: (action: string, input: object) => Promise<object> = async () => ({ slot: "slot-1" }), prefill?: IntakePrefill, repositories: readonly string[] = ["brian/tend", "brian/kit"], catalog?: (program: string) => object | Promise<object>, programList: readonly ConversationProgram[] = programs, loadPrograms?: () => Promise<readonly ConversationProgram[]>) => {
   const context: TendBoardStation = {
     id: "workers", title: "Workers", updatedRevision: 0,
     draw: { repositories, defaultRepository: repositories[0] ?? "", machine: "local" },
@@ -40,7 +40,7 @@ const newWorkerDraft = (answer: (action: string, input: object) => Promise<objec
     context, titleId: "workers-title", addsSessions: true,
     start: {
       agent: { program: "pi", label: "Pi" },
-      programs: async () => ({ currentProgram: "pi", programs: programList }),
+      programs: async () => ({ currentProgram: "pi", programs: await (loadPrograms?.() ?? Promise.resolve(programList)) }),
       run: (program, submit) => { pickedProgram = program; return submit() },
     },
   }
@@ -140,7 +140,7 @@ test("the combined chat control reads exact routes for its provider and selects 
   fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
   await waitFor(() => expect(reads).toContainEqual({ program: "pi" }))
   expect(view.getByText("$0.22 in · $0.66 out / 1M")).toBeDefined()
-  fireEvent.click(await view.findByRole("button", { name: /GPT 5.6 Terra openai\/gpt-5\.6-terra/ }))
+  fireEvent.click(await view.findByRole("button", { name: /GPT 5.6 Terra, openai\/gpt-5\.6-terra/ }))
   compose(view, "Use the catalog route")
   fireEvent.click(view.getByRole("button", { name: "Send" }))
   await waitFor(() => expect(calls).toHaveLength(1))
@@ -169,6 +169,68 @@ test("new Worker search reveals explicitly legacy models and picks their exact v
   fireEvent.change(view.getByRole("searchbox", { name: "Search models" }), { target: { value: "opus" } })
   fireEvent.click(await view.findByRole("button", { name: /Opus Old/ }))
   expect(view.getByRole("button", { name: "Provider and model: Pi, opus-old" })).toBeDefined()
+})
+
+test("new Worker distinguishes same-name LiteLLM routes with upstream and price, then submits the exact route", async () => {
+  const routes = [
+    { value: "litellm/fireworks/global/deepseek-v4-1-flash", label: "DeepSeek V4.1 Flash", provider: "litellm", cost: { input: 0.22, output: 0.66 } },
+    { value: "litellm/venice/us/deepseek-v4-1-flash", label: "DeepSeek V4.1 Flash", provider: "litellm", cost: { input: 0.375, output: 1.5 } },
+  ]
+  const { view, calls } = newWorkerDraft(undefined, undefined, undefined, program => ({ status: "ok", sourceProgram: program, models: routes }))
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  const first = await view.findByRole("button", { name: `DeepSeek V4.1 Flash, ${routes[0]!.value}` })
+  const second = view.getByRole("button", { name: `DeepSeek V4.1 Flash, ${routes[1]!.value}` })
+  expect(first.textContent).toBe("DeepSeek V4.1 Flashlitellm/fireworks/global$0.22 in · $0.66 out / 1M")
+  expect(second.textContent).toBe("DeepSeek V4.1 Flashlitellm/venice/us$0.375 in · $1.5 out / 1M")
+  expect(second.getAttribute("title")).toBe(routes[1]!.value)
+  fireEvent.change(view.getByRole("searchbox", { name: "Search models" }), { target: { value: "venice/us/deepseek" } })
+  expect(view.queryByRole("button", { name: `DeepSeek V4.1 Flash, ${routes[0]!.value}` })).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: `DeepSeek V4.1 Flash, ${routes[1]!.value}` }))
+  compose(view, "Use the Venice route")
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ input: { model: routes[1]!.value } })
+})
+
+test("legacy expansion resets on each New Worker provider tab and a selected legacy row opens visible", async () => {
+  const { view } = newWorkerDraft(undefined, undefined, undefined, program => ({ status: "ok", sourceProgram: program, models: [
+    { value: `${program}/current`, label: "Current" }, { value: `${program}/old`, label: "Old", legacy: true },
+  ] }))
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  const piLegacy = await view.findByRole("button", { name: /Legacy models/ })
+  expect(piLegacy.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(piLegacy)
+  fireEvent.click(view.getByRole("tab", { name: "OpenCode" }))
+  await waitFor(() => expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("false"))
+  fireEvent.click(view.getByRole("tab", { name: "Pi" }))
+  await waitFor(() => expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("false"))
+  fireEvent.click(view.getByRole("button", { name: /Legacy models/ }))
+  fireEvent.click(view.getByRole("button", { name: "Old, pi/old" }))
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, pi/old" }))
+  await waitFor(() => expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true"))
+  expect(view.getByRole("button", { name: "Old, pi/old" })).toBeDefined()
+})
+
+test("an unverified selected provider stays visible but cannot offer a choice", async () => {
+  const held = deferred<readonly ConversationProgram[]>()
+  const { view } = newWorkerDraft(undefined, undefined, undefined, program => ({ status: "ok", sourceProgram: program, models: [{ value: "pi/current", label: "Current" }] }), programs, () => held.promise)
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  const pending = await view.findByRole("button", { name: "Current, pi/current" }) as HTMLButtonElement
+  expect(pending.disabled).toBe(true)
+  expect(view.getByText("Loading providers…")).toBeDefined()
+  await act(async () => held.resolve([{ id: "pi", label: "Pi", state: "missing", available: false, reason: "Pi is offline" }]))
+  expect((view.getByRole("button", { name: "Current, pi/current" }) as HTMLButtonElement).disabled).toBe(true)
+  expect(view.getByText("Pi is offline")).toBeDefined()
+})
+
+test("a failed provider read never makes the synthesized selected provider selectable", async () => {
+  const held = deferred<readonly ConversationProgram[]>()
+  const { view } = newWorkerDraft(undefined, undefined, undefined, program => ({ status: "ok", sourceProgram: program, models: [{ value: "pi/current", label: "Current" }] }), programs, () => held.promise)
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  await view.findByRole("button", { name: "Current, pi/current" })
+  await act(async () => held.reject(new Error("Provider read failed")))
+  expect((view.getByRole("button", { name: "Current, pi/current" }) as HTMLButtonElement).disabled).toBe(true)
+  expect(view.getByText("Provider read failed")).toBeDefined()
 })
 
 test("new Worker shows loading before a catalog arrives and disables rows for an unavailable provider", async () => {

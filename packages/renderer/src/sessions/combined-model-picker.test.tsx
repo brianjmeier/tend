@@ -76,6 +76,21 @@ test("search reveals matching legacy models and an unavailable provider has no i
   expect(within(dialog).queryByRole("menuitemradio")).toBeNull()
 })
 
+test("legacy expansion resets when the provider tab changes", async () => {
+  const view = mount({
+    rows: [{ ...rows[0]!, legacy: true }],
+    loadCatalog: async program => ({ status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet-old", label: "Sonnet Old", legacy: true }] } }),
+  })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  const section = await within(dialog).findByRole("button", { name: /Legacy models/ })
+  fireEvent.click(section)
+  expect(section.getAttribute("aria-expanded")).toBe("true")
+  fireEvent.click(within(dialog).getByRole("tab", { name: "Claude Code" }))
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("false"))
+  fireEvent.click(within(dialog).getByRole("tab", { name: "Pi" }))
+  expect(within(dialog).getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("false")
+})
+
 test("duplicate names keep route and input/output cost, and choose one exact route", async () => {
   const view = mount()
   const dialog = view.getByRole("dialog", { name: "Provider and model" })

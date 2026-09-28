@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { createModelCatalog } from "./model-catalog";
 import type { WorkerContext, WorkerTend } from "./worker-tend";
 
@@ -31,4 +32,25 @@ test("expired catalog rows remain visible but cannot reject a current model", as
 	expect(await catalog.models(tend, ctx)).toMatchObject({ status: "ok", selectable: false,
 		catalog: { stale: true, selectable: false }, models: [{ id: "sonnet" }] });
 	await expect(catalog.validateModel(tend, ctx, "claude-code", "currently-worn")).resolves.toBeUndefined();
+});
+
+test("the Workers models action carries explicit legacy metadata from live agentInfo", async () => {
+	const catalog = createModelCatalog({
+		isAdmittedRoute: () => true,
+		policy: { defaultProgram: "pi" },
+	} as never);
+	const tend = { sessions: { agentInfo: async () => ({
+		status: "ok", sourceProgram: "pi", sourceSessionId: "session-pi",
+		models: { models: [
+			{ value: "sonnet", label: "Sonnet", legacy: true },
+			{ value: "litellm/fireworks/global/flash", label: "Flash", legacy: false },
+			{ value: "litellm/venice/us/flash", label: "Flash" },
+		] },
+	}) } } as unknown as WorkerTend;
+	const answer = await catalog.models(tend, { sessions: [{ id: "session-pi", alive: true, conversation: { program: "pi" } }] } as never);
+	expect(answer.status).toBe("ok");
+	if (answer.status !== "ok") return;
+	expect(answer.models.map(model => [model.value, model.legacy])).toEqual([
+		["sonnet", true], ["litellm/fireworks/global/flash", false], ["litellm/venice/us/flash", undefined],
+	]);
 });
