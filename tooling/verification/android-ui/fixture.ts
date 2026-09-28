@@ -1,6 +1,7 @@
 /** Isolated Android native launcher proof. The emulator never receives a production credential. */
 import { createHash, randomUUID } from "node:crypto"
 import { homedir } from "node:os"
+import { brotliDecompressSync } from "node:zlib"
 import { closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import { isAbsolute, join, relative, resolve } from "node:path"
@@ -34,6 +35,32 @@ export const invalidCodeFor = (minted: string) => {
   if (!/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/.test(minted)) throw new Error("Private gateway returned an invalid pairing code")
   return minted === "AAAA-AAAA" ? "ZZZZZZZZ" : "AAAAAAAA"
 }
+export type LookupReceipt = { sequence: number; status: number }
+export const checkedLookupReceipts = (receipts: readonly LookupReceipt[], before: number) => {
+  const received = receipts.filter(receipt => receipt.sequence > before)
+  if (received.length !== 1 || received[0]?.status !== 404) throw new Error(`Expected one private relay lookup refusal, got ${JSON.stringify(received)}`)
+  return received
+}
+/** A narrow loopback door makes the launcher's exact private lookup observable. */
+export const createLookupHandler = (relayOrigin: string, upstream: (request: Request) => Promise<Response> = fetch) => {
+  emulatorRelayOrigin(relayOrigin)
+  const receipts: LookupReceipt[] = []
+  const handle = async (request: Request) => {
+    const url = new URL(request.url)
+    if (url.pathname !== "/pair-lookup" || !["OPTIONS", "POST"].includes(request.method)) return new Response(null, { status: 404 })
+    let response: Response
+    try { response = await upstream(new Request(`${relayOrigin}/pair-lookup`, request)) }
+    catch { response = new Response(null, { status: 502, headers: { "access-control-allow-origin": "*" } }) }
+    if (request.method === "POST") receipts.push({ sequence: receipts.length + 1, status: response.status })
+    return response
+  }
+  return { fetch: handle, receipts: () => [...receipts] }
+}
+export const startLookupDoor = (relayOrigin: string) => {
+  const handler = createLookupHandler(relayOrigin)
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, development: false, fetch: handler.fetch })
+  return { url: `http://127.0.0.1:${server.port}`, receipts: handler.receipts, stop: () => Promise.race([server.stop(true), Bun.sleep(1_000)]) }
+}
 const digest = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex")
 const sourceHashes = (root: string): Record<string, string> => {
   const hashes: Record<string, string> = {}
@@ -58,9 +85,19 @@ const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 type Report = {
   status: "running" | "passed" | "failed"; scope: string; source: string; bundle: string; sourceHashes?: Record<string, string>
   qaBootstrapHashes?: Record<string, string>; qaConfigSha256?: string
-  packageName: string; relay: { host: string; emulator: string }; apk?: { path: string; sha256: string }
-  devices: { formFactor: string; serial: string; launcher: boolean; rejectedCode: boolean; screenshots: string[]; shutdown: boolean }[]
+  packageName: string; relay: { host: string; lookupDoor: string; emulator: string; lookupReceipts?: LookupReceipt[] }; apk?: { path: string; sha256: string; launcherSha256: string; embeddedAssetSha256: string }
+  devices: DeviceEvidence[]
   daemon?: unknown; primaryError?: string; cleanupErrors: string[]
+}
+export type DeviceEvidence = { formFactor: string; serial: string; status: "running" | "passed" | "failed"; launcher: boolean; rejectedCode: boolean;
+  lookupReceipts: LookupReceipt[]; screenshots: string[]; shutdown: boolean; skippedCleanup: string[]; cleanupErrors: string[]; primaryError?: string }
+export const failedDeviceEvidence = (device: Device, error: unknown): DeviceEvidence => {
+  if (error && typeof error === "object" && "evidence" in error) {
+    const evidence = error.evidence as DeviceEvidence
+    if (evidence.formFactor === device.formFactor && evidence.serial === device.serial && evidence.status === "failed") return evidence
+  }
+  return { formFactor: device.formFactor, serial: device.serial, status: "failed", launcher: false, rejectedCode: false,
+    lookupReceipts: [], screenshots: [], shutdown: false, skippedCleanup: [], cleanupErrors: [], primaryError: message(error) }
 }
 type Inputs = { run: string; source: string; bundle: string; signal?: AbortSignal }
 const androidEnv = (run: string): NodeJS.ProcessEnv => {
@@ -94,6 +131,32 @@ const androidEnv = (run: string): NodeJS.ProcessEnv => {
 }
 const call = (command: Command, run: string, env: NodeJS.ProcessEnv, name: string, args: string[], timeout: number, signal?: AbortSignal, cwd = run) =>
   command(args, { cwd, env, log: join(run, name + ".log"), timeout, capture: true, signal })
+
+/** Verify the actual APK contains the exact prepared launcher and its private origin. */
+export async function verifyEmbeddedLauncher(run: string, apk: string, bootstrap: string, packageName: string, env: NodeJS.ProcessEnv, command: Command = execute, signal?: AbortSignal) {
+  const config = JSON.parse((await call(command, run, env, "embedded-config", ["unzip", "-p", apk, "assets/tauri.conf.json"], 30, signal)).stdout)
+  if (config.identifier !== packageName || config.build?.frontendDist !== bootstrap) throw new Error("APK embedded Tauri config does not bind the QA package and bootstrap")
+  const source = readFileSync(join(bootstrap, "launcher.js"))
+  const buildRoot = join(env.CARGO_TARGET_DIR!, "aarch64-linux-android/debug/build")
+  const assetDirs = readdirSync(buildRoot).filter(name => name.startsWith("tend-native-")).map(name => join(buildRoot, name, "out/tauri-codegen-assets")).filter(existsSync)
+  const matches: Buffer[] = []
+  for (const directory of assetDirs) for (const name of readdirSync(directory).filter(name => name.endsWith(".js"))) {
+    const compressed = readFileSync(join(directory, name))
+    let plain: Buffer
+    try { plain = brotliDecompressSync(compressed) } catch { continue }
+    if (plain.equals(source)) matches.push(compressed)
+  }
+  if (matches.length !== 1) throw new Error(`Expected one codegen copy of the exact QA launcher, found ${matches.length}`)
+  const native = join(run, "apk-native-library.so")
+  try {
+    await command(["unzip", "-p", apk, "lib/arm64-v8a/libtend_native.so"], { cwd: run, env, log: native, timeout: 60, signal })
+    const library = readFileSync(native)
+    if (!library.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])) || library.indexOf(matches[0]!) < 0) {
+      throw new Error("APK native library does not embed the exact QA launcher asset")
+    }
+  } finally { rmSync(native, { force: true }) }
+  return { launcherSha256: createHash("sha256").update(source).digest("hex"), embeddedAssetSha256: createHash("sha256").update(matches[0]!).digest("hex") }
+}
 
 /** Preparation binds one immutable first-party snapshot and one QA bootstrap flavor. */
 export async function prepare(run: string, source: string, relayOrigin: string, packageName: string, env: NodeJS.ProcessEnv, command: Command = execute, signal?: AbortSignal) {
@@ -152,10 +215,29 @@ export async function build(run: string, prepared: Awaited<ReturnType<typeof pre
   if (!same(sourceHashes(prepared.candidate), prepared.sourceHashes) || !same(sourceHashes(prepared.bootstrap), prepared.bootstrapHashes) || digest(prepared.config) !== prepared.configSha256) throw new Error("Source or QA flavor drifted during build")
   const apk = join(run, "tend-qa.apk")
   copyFileSync(apks[0]!, apk)
-  return { path: apk, sha256: digest(apk) }
+  const embedded = await verifyEmbeddedLauncher(run, apk, prepared.bootstrap, packageName, env, command, signal)
+  return { path: apk, sha256: digest(apk), ...embedded }
 }
 
 const adbArgs = (adb: string, device: Device, ...args: string[]) => [adb, "-s", device.serial, ...args]
+type EmulatorChild = { pid: number; exitCode: number | null }
+/** Every destructive ADB operation gets a fresh child PID, console-port and AVD check. */
+export async function ownedAdbOperation(run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild,
+  name: string, args: string[], timeout: number, command: Command = execute): Promise<"ran" | "child-exited" | "ownership-lost"> {
+  if (child.exitCode !== null) return "child-exited"
+  const port = await call(command, run, env, `${device.formFactor}-${name}-owner-port`, ["lsof", "-nP", "-a", "-p", String(child.pid), `-iTCP:${device.port}`, "-sTCP:LISTEN"], 10, undefined)
+    .catch(() => null)
+  if (child.exitCode !== null) return "child-exited"
+  if (!port || !port.stdout.includes(`:${device.port} (LISTEN)`)) return "ownership-lost"
+  const inventory = await call(command, run, env, `${device.formFactor}-${name}-owner-devices`, [adb, "devices"], 10)
+  if (child.exitCode !== null) return "child-exited"
+  if (!serials(inventory.stdout).has(device.serial)) return "ownership-lost"
+  const avd = await call(command, run, env, `${device.formFactor}-${name}-owner-avd`, adbArgs(adb, device, "emu", "avd", "name"), 10)
+  if (child.exitCode !== null) return "child-exited"
+  if (!avd.stdout.split(/\r?\n/).includes(device.avd)) return "ownership-lost"
+  await call(command, run, env, `${device.formFactor}-${name}`, adbArgs(adb, device, ...args), timeout)
+  return "ran"
+}
 const uiXml = async (run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, label: string, signal?: AbortSignal, command: Command = execute) => {
   await call(command, run, env, `${device.formFactor}-${label}-dump`, adbArgs(adb, device, "shell", "uiautomator", "dump", "/sdcard/tend-qa-window.xml"), 30, signal)
   const result = await call(command, run, env, `${device.formFactor}-${label}-xml`, adbArgs(adb, device, "exec-out", "cat", "/sdcard/tend-qa-window.xml"), 15, signal)
@@ -174,11 +256,13 @@ const waitFor = async (predicate: () => Promise<boolean>, timeoutMs: number, sig
   throw new Error(`UI predicate timed out after ${timeoutMs} ms`)
 }
 
-export async function runDevice(run: string, device: Device, packageName: string, apk: string, invalidCode: string, env: NodeJS.ProcessEnv, signal?: AbortSignal, command: Command = execute) {
+export async function runDevice(run: string, device: Device, packageName: string, apk: string, invalidCode: string, env: NodeJS.ProcessEnv,
+  receipts: () => LookupReceipt[], signal?: AbortSignal, command: Command = execute) {
   if (!["AAAAAAAA", "ZZZZZZZZ"].includes(invalidCode)) throw new Error("Only a fixture-selected invalid code may be entered")
   const sdk = env.ANDROID_HOME!
   const adb = join(sdk, "platform-tools/adb"), emulator = join(sdk, "emulator/emulator")
-  const outcome = { formFactor: device.formFactor, serial: device.serial, launcher: false, rejectedCode: false, screenshots: [] as string[], shutdown: false }
+  const outcome: DeviceEvidence = { formFactor: device.formFactor, serial: device.serial, status: "running", launcher: false, rejectedCode: false,
+    lookupReceipts: [], screenshots: [], shutdown: false, skippedCleanup: [], cleanupErrors: [] }
   const active = listedSerials((await call(command, run, env, `${device.formFactor}-devices-before`, [adb, "devices"], 15, signal)).stdout)
   if (active.has(device.serial)) throw new Error(`${device.serial} already exists; refusing to claim it`)
   const data = join(run, `${device.formFactor}-data`)
@@ -187,6 +271,7 @@ export async function runDevice(run: string, device: Device, packageName: string
   let child: ReturnType<typeof Bun.spawn>
   try { child = Bun.spawn([emulator, "-avd", device.avd, "-port", String(device.port), "-datadir", data, "-read-only", "-no-snapstorage", "-no-window", "-no-audio", "-no-boot-anim"],
     { cwd: run, env, stdin: "ignore", stdout: log, stderr: log, detached: true }) }
+  catch (error) { rmSync(data, { recursive: true, force: true }); throw error }
   finally { closeSync(log) }
   let primary: unknown, ownedConnected = false
   try {
@@ -209,24 +294,38 @@ export async function runDevice(run: string, device: Device, packageName: string
     const bounds = /(?:text|content-desc)="Pairing code"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(xml)
     if (!bounds) throw new Error("Pairing code field has no Android bounds")
     const [x1, y1, x2, y2] = bounds.slice(1).map(Number)
+    const lookupBefore = receipts().length
     await call(command, run, env, `${device.formFactor}-tap-code`, adbArgs(adb, device, "shell", "input", "tap", String(Math.floor((x1! + x2!) / 2)), String(Math.floor((y1! + y2!) / 2))), 15, signal)
     await call(command, run, env, `${device.formFactor}-type-code`, adbArgs(adb, device, "shell", "input", "text", invalidCode), 15, signal)
     await waitFor(async () => lookupRefused(await uiXml(run, env, adb, device, "lookup", signal, command)), 30_000, signal)
+    outcome.lookupReceipts = checkedLookupReceipts(receipts(), lookupBefore)
     outcome.rejectedCode = true
     outcome.screenshots.push(await screenshot(run, env, adb, device, "lookup", signal, command))
   } catch (error) { primary = error }
-  const cleanup: string[] = []
-  const safely = async (label: string, work: () => Promise<unknown>) => { try { await work() } catch (error) { cleanup.push(`${label}: ${message(error)}`) } }
-  if (ownedConnected) {
-    await safely("owned temp XML", () => call(command, run, env, `${device.formFactor}-remove-xml`, adbArgs(adb, device, "shell", "rm", "-f", "/sdcard/tend-qa-window.xml"), 15))
-    await safely("QA package uninstall", () => call(command, run, env, `${device.formFactor}-uninstall`, adbArgs(adb, device, "uninstall", packageName), 30))
-    await safely("owned emulator shutdown", () => call(command, run, env, `${device.formFactor}-kill`, adbArgs(adb, device, "emu", "kill"), 30))
+  const safely = async (label: string, args: string[], timeout: number) => {
+    try {
+      const result = await ownedAdbOperation(run, env, adb, device, child, label, args, timeout, command)
+      if (result !== "ran") outcome.skippedCleanup.push(`${label}: ${result}`)
+    } catch (error) { outcome.cleanupErrors.push(`${label}: ${message(error)}`) }
   }
-  const joined = await Promise.race([child.exited.then(() => true), pause(30_000).then(() => false)])
-  if (!joined) { try { process.kill(-child.pid, "SIGTERM") } catch (error) { cleanup.push(`emulator process signal: ${message(error)}`) } }
+  if (ownedConnected) {
+    await safely("remove-xml", ["shell", "rm", "-f", "/sdcard/tend-qa-window.xml"], 15)
+    await safely("uninstall", ["uninstall", packageName], 30)
+    await safely("kill", ["emu", "kill"], 30)
+  } else outcome.skippedCleanup.push("ADB cleanup: owned serial never connected")
+  const joinChild = (ms: number) => Promise.race([child.exited.then(() => true), pause(ms).then(() => false)])
+  let joined = await joinChild(30_000)
+  for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+    if (joined || child.exitCode !== null) break
+    outcome.cleanupErrors.push(`emulator required ${signal} after ADB shutdown did not join`)
+    try { process.kill(-child.pid, signal) } catch (error) { outcome.cleanupErrors.push(`emulator ${signal}: ${message(error)}`) }
+    joined = await joinChild(5_000)
+  }
   outcome.shutdown = joined
-  if (joined) { try { rmSync(data, { recursive: true, force: true }) } catch (error) { cleanup.push(`private data removal: ${message(error)}`) } }
-  if (primary || cleanup.length || !joined) throw new AggregateError([primary, ...cleanup, ...joined ? [] : ["Owned emulator did not join"]].filter(Boolean), `${message(primary ?? cleanup[0] ?? "Owned emulator did not join")}; ${device.serial}`)
+  if (joined) { try { rmSync(data, { recursive: true, force: true }) } catch (error) { outcome.cleanupErrors.push(`private data removal: ${message(error)}`) } }
+  outcome.status = primary || outcome.cleanupErrors.length || outcome.skippedCleanup.length || !joined ? "failed" : "passed"
+  if (primary) outcome.primaryError = message(primary)
+  if (outcome.status === "failed") throw Object.assign(new Error(`${outcome.primaryError ?? outcome.cleanupErrors[0] ?? outcome.skippedCleanup[0] ?? "Owned emulator did not join"}; ${device.serial}`), { evidence: outcome })
   return outcome
 }
 
@@ -239,8 +338,11 @@ export async function runFixture(inputs: Inputs) {
   await mkdir(run, { mode: 0o700 })
   const env = androidEnv(run), packageName = qaPackage(randomUUID().replaceAll("-", "").slice(0, 16))
   const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+  let lookupDoor: ReturnType<typeof startLookupDoor>
+  try { lookupDoor = startLookupDoor(relay.url) }
+  catch (error) { await relay.stop(); throw error }
   const report: Report = { status: "running", scope: "Android launcher and rejected-code lookup; no enrollment or Home/Settings", source, bundle,
-    packageName, relay: { host: relay.url, emulator: emulatorRelayOrigin(relay.url) }, devices: [], cleanupErrors: [] }
+    packageName, relay: { host: relay.url, lookupDoor: lookupDoor.url, emulator: emulatorRelayOrigin(lookupDoor.url) }, devices: [], cleanupErrors: [] }
   let primary: unknown
   try {
     record(join(run, "fixture.json"), report)
@@ -267,13 +369,20 @@ export async function runFixture(inputs: Inputs) {
           if (digest(report.apk!.path) !== report.apk!.sha256 || !same(sourceHashes(prepared.candidate), prepared.sourceHashes) || !same(sourceHashes(prepared.bootstrap), prepared.bootstrapHashes)) {
             throw new Error("QA APK or prepared source changed before emulator install")
           }
-          report.devices.push(await runDevice(run, device, packageName, report.apk!.path, invalidCode, env, signal))
+          try { report.devices.push(await runDevice(run, device, packageName, report.apk!.path, invalidCode, env, lookupDoor.receipts, signal)) }
+          catch (error) {
+            report.devices.push(failedDeviceEvidence(device, error))
+            record(join(run, "fixture.json"), report)
+            throw error
+          }
           record(join(run, "fixture.json"), report)
         }
       } },
     })
   } catch (error) { primary = error; report.primaryError = message(error); if (error && typeof error === "object" && "report" in error) report.daemon = error.report }
   finally {
+    report.relay.lookupReceipts = lookupDoor.receipts()
+    try { await lookupDoor.stop() } catch (error) { report.cleanupErrors.push(`lookup door: ${message(error)}`) }
     try { await relay.stop() } catch (error) { report.cleanupErrors.push(`relay: ${message(error)}`) }
     report.status = primary || report.cleanupErrors.length ? "failed" : "passed"
     try { record(join(run, "fixture.json"), report) } catch (error) { report.cleanupErrors.push(`report: ${message(error)}`); report.status = "failed" }

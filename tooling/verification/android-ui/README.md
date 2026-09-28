@@ -4,7 +4,9 @@ This fixture builds a separate `dev.tend.qa.r<random>` debug APK from an immutab
 source snapshot. It never invokes the release build scripts or writes their
 artifacts. The build has a private Cargo target, a copy-on-write Cargo registry,
 and a copy-on-write Gradle cache; Cargo and Gradle run offline. No packages are
-installed. All files produced by the build stay under the fresh run directory.
+installed. Build outputs are directed under the fresh run directory. The
+snapshot's `node_modules` is a symlink to the reviewed checkout's existing
+dependencies; this fixture does not copy or hash their contents.
 
 After a signed Desktop bundle and source checkout have been reviewed together:
 
@@ -18,24 +20,31 @@ bun tooling/verification/android-ui/fixture.ts \
 The run directory must not exist. `fixture.json` binds the source hashes, QA
 package, APK SHA-256, private relay endpoints, signed private-daemon report,
 per-device assertions, and cleanup outcome. Stage logs, accessibility XML, and
-screenshots remain there. The host relay listens on `127.0.0.1:<allocated>`;
-the QA bootstrap contains the emulator's exact `10.0.2.2:<same-port>` alias.
-The packaged daemon uses its own private state and Unix socket and connects to
-that relay. This fixture never reads or writes `~/.config/tend/`.
+screenshots remain there. The host relay listens on `127.0.0.1:<allocated>`.
+A separate loopback lookup door forwards only `/pair-lookup` to it and records
+response status, never the code. The QA bootstrap contains the emulator's exact
+`10.0.2.2:<lookup-port>` alias. The APK check verifies that the compiled native
+library embeds the exact prepared launcher and that its Tauri config names the
+QA bootstrap. The packaged daemon uses its own private state and Unix socket
+and connects to the relay. This fixture never reads or writes `~/.config/tend/`.
 
 The harness starts only `tend-phone` at `emulator-5580` and `tend-tablet` at
 `emulator-5582`, sequentially. It refuses a serial already connected. Each AVD
 starts with a private `-datadir`, read-only AVD access, and snapshot storage
-disabled, so the existing AVD data is not saved over. It installs only the unique QA package, checks the launcher’s
-Pairing code field and Scan button, enters a deliberately invalid code, and
-checks the relay lookup refusal. It screenshots both states. It removes its
-temporary XML and QA package, shuts down its owned emulator process, removes
-its private emulator data directory, and stops
-the private daemon and relay. Cleanup failures make the fixture fail.
+disabled, so the existing AVD data is not saved over. It installs only the
+unique QA package, checks the launcher's Pairing code field and Scan button,
+enters a deliberately invalid code, and requires one observed 404 at the
+private lookup door. It screenshots both states. It removes its temporary XML
+and QA package, shuts down its owned emulator process, removes its private
+emulator data directory, and stops the private daemon and relay. Before each
+cleanup ADB operation it checks the owned child PID, listening console port,
+explicit serial, and AVD name. Ownership loss skips that operation and fails
+the fixture; cleanup failures and skips remain in `fixture.json`.
 
 **Proof limit:** This is native launcher and failed-code lookup QA, not full
-Android pairing or Home/Settings QA. A typed code leads to a relay page at
-`http://10.0.2.2`, which is not a secure WebCrypto origin. The production QR
+Android pairing or Home/Settings QA. A valid typed code on a raw emulator relay
+route would lead to a page at `http://10.0.2.2`, which is not a secure
+WebCrypto origin. The production QR
 has the host's seal fingerprint and opens a native sealed line whose page is
 served from `127.0.0.1` on the device. Android has no supported incoming-URL
 handoff for that QR, and the emulator cannot download the ML Kit decoder needed
