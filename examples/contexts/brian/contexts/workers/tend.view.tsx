@@ -340,7 +340,13 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const [acceptedDraft, setAcceptedDraft] = useState<{ readonly slot: string } | null>(null);
 	const handledIntake = useRef<number | null>(null);
 	useEffect(() => {
-		if (intakeRequest === undefined || handledIntake.current === intakeRequest.id) return;
+		if (intakeRequest === undefined) {
+			// Shell resets request ids after consumption. A later request may use
+			// the same number, so the empty interval ends this admission.
+			handledIntake.current = null;
+			return;
+		}
+		if (handledIntake.current === intakeRequest.id) return;
 		handledIntake.current = intakeRequest.id;
 		setDraftPrefill(intakeRequest.prefill);
 		setDraftOpen(true);

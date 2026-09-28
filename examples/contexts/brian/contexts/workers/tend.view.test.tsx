@@ -29,7 +29,7 @@ import type { WorkflowRecord } from "./workflows/workflow-record"
 import { planKey, workflowKey } from "./workflows/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
 
-afterEach(() => { cleanup(); cloneDeletion.dismiss(); })
+afterEach(() => { cleanup(); cloneDeletion.dismiss(); window.sessionStorage.removeItem("tend.workers.new-draft.v1:workers"); })
 
 const machine = "brian@dev.internal"
 
@@ -140,21 +140,41 @@ test("New worker opens the draft chat in place and its accepted first send opens
   titleActions.remove()
 })
 
-test("a requested Worker draft leaves the current desk and carries a board shape's words into chat", async () => {
+test("consumed Worker draft requests may reuse id 1 and carry each board shape's own prefill", async () => {
   const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend" })
   const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
+  const stage = stageOf(opened, [], sessionKey(fix.id))
+  const calls: object[] = []
+  const dispatch = async (_action: string, input: object) => { calls.push(input); return { slot: "new-slot" } }
   let consumed = 0
+  const context = { ...runtime.context, draw: region, sessions: [fix, bare] }
+  const consumeIntake = () => { consumed++ }
   const view = render(<TendViewProvider runtime={{
     ...runtime,
-    context: { ...runtime.context, draw: region, sessions: [fix, bare] },
+    context,
     intakeRequest: { id: 1, prefill: { prompt: "Look at this shape", link: { session: "owner", board: "board-1", shape: "shape-1" } } },
-    consumeIntake: () => { consumed++ },
+    consumeIntake,
   }}>
-    <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf(opened, [], sessionKey(fix.id))} />
+    <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stage} />
   </TendViewProvider>)
   await waitFor(() => expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Look at this shape"))
   expect(opened).toContainEqual({ key: "(closed)", how: undefined })
   expect(consumed).toBe(1)
+  view.rerender(<TendViewProvider runtime={{ ...runtime, context, consumeIntake }}>
+    <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stage} />
+  </TendViewProvider>)
+  fireEvent.click(view.getByRole("button", { name: "Workers" }))
+  view.rerender(<TendViewProvider runtime={{
+    ...runtime, context, consumeIntake,
+    intakeRequest: { id: 1, prefill: { prompt: "Review the second shape", link: { session: "owner", board: "board-2", shape: "shape-2" } } },
+  }}>
+    <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stage} />
+  </TendViewProvider>)
+  await waitFor(() => expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Review the second shape"))
+  expect(consumed).toBe(2)
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ goal: "Review the second shape", link: { session: "owner", board: "board-2", shape: "shape-2" } })
 })
 
 /* ————— the page ————— */
