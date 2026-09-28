@@ -61,10 +61,9 @@ type AcceptedChoice = {
 const authorityCaughtUp = (choice: AcceptedChoice, facts: VisibleFacts): boolean => {
   if (facts.program !== choice.face.program) return facts.program !== choice.before.program
   if (facts.modelName !== choice.before.modelName) return true
-  /* A model id may arrive before its printed name. Keep the optimistic
-     label until the words on the trigger can change without showing the
-     old program's model for a frame. */
-  return choice.before.modelName === null &&
+  /* A target can use the same printed name as the source. Its setting
+     value still identifies the new model once that name is present. */
+  return facts.modelName !== null &&
     (facts.modelValue !== choice.before.modelValue || (choice.targetValue !== undefined && facts.modelValue === choice.targetValue))
 }
 

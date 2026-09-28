@@ -232,10 +232,39 @@ test("an optimistic label stays through a program-only face update, then yields 
   const face = { program: "claude-code", label: "Claude Code" }
   view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="kimi" />)
   expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
-  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="sonnet" />)
-  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
   view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Sonnet 5" currentModel="sonnet" />)
   expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
+})
+
+test("a same-label target model value arriving before configure resolves is authoritative", async () => {
+  let release: (accepted: boolean) => void = () => {}
+  const view = mount({ modelName: "Kimi K3", currentModel: "pi/kimi", onProgramDefault: () => new Promise(resolve => { release = resolve }) })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
+  const face = { program: "claude-code", label: "Claude Code" }
+  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="claude/kimi" />)
+  await act(async () => { release(true) })
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Kimi K3" })).toBeDefined()
+  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Opus 5" currentModel="opus" />)
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Opus 5" })).toBeDefined()
+})
+
+test("a same-label target model value arriving after configure retires Default model", async () => {
+  let release: (accepted: boolean) => void = () => {}
+  const view = mount({ modelName: "Kimi K3", currentModel: "pi/kimi", onProgramDefault: () => new Promise(resolve => { release = resolve }) })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Use Claude Code default model" }))
+  await act(async () => { release(true) })
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
+  const face = { program: "claude-code", label: "Claude Code" }
+  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="pi/kimi" />)
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Default model" })).toBeDefined()
+  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Kimi K3" currentModel="claude/kimi" />)
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Kimi K3" })).toBeDefined()
+  view.rerender(<CombinedModelPicker {...view.props} face={face} modelName="Opus 5" currentModel="opus" />)
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Opus 5" })).toBeDefined()
 })
 
 test("browsing back during a target switch cannot submit a current model or context default", async () => {
