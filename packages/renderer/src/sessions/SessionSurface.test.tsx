@@ -209,7 +209,7 @@ const neverVerbs = {
 }
 
 const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
-const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: "Kimi K3" })).toBeDefined())
+const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: /Provider and model: pi, Kimi K3/i })).toBeDefined())
 /** One turn of the event loop: every continuation of a promise that has
  *  already settled has run, and nothing still waiting has. What a
  *  "nothing more happens" assertion stands on. */
@@ -1975,8 +1975,8 @@ test("the provider chooser refuses switching while an ask is pending", async () 
   const request = { requestId: "pending-provider", kind: "select", title: "Which provider?", ...opts(["A", "B"]) }
   const { view } = mount({ status: "idle", items: [], pendingRequests: [request] })
   await ready(view)
-  await waitFor(() => expect((view.getByRole("button", { name: "Provider: pi" }) as HTMLButtonElement).disabled).toBe(true))
-  const chooser = view.getByRole("button", { name: "Provider: pi" }) as HTMLButtonElement
+  await waitFor(() => expect((view.getByRole("button", { name: /Provider and model: pi/ }) as HTMLButtonElement).disabled).toBe(true))
+  const chooser = view.getByRole("button", { name: /Provider and model: pi/ }) as HTMLButtonElement
   const reason = document.getElementById(chooser.getAttribute("aria-describedby") ?? "")
   expect(reason?.textContent).toBe("Answer request first")
   expect(reason?.classList.contains("sr-only")).toBe(true)
@@ -1985,7 +1985,7 @@ test("the provider chooser refuses switching while an ask is pending", async () 
 test("the provider chooser stays enabled without a pending ask", async () => {
   const { view } = mount({ status: "idle", items: [], pendingRequests: [] })
   await ready(view)
-  await waitFor(() => expect(view.getByRole("button", { name: "Provider: pi" }).getAttribute("aria-disabled")).toBeNull())
+  await waitFor(() => expect(view.getByRole("button", { name: /Provider and model: pi/ }).getAttribute("aria-disabled")).toBeNull())
 })
 
 describe("a provider's own requests are the person's to answer (C7)", () => {
@@ -2094,7 +2094,7 @@ describe("a program's settings wear its own labels (A21)", () => {
     const { view } = mount({ status: "idle", items: [], program: NEXT_TURN, statusLine: "thinking about the index" }, {
       chat: { configure: async (_id, change) => { configures.push(change) } },
     })
-    await waitFor(() => expect(view.getByRole("button", { name: "gpt-5" })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("button", { name: /Provider and model: .*gpt-5/ })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Print line" }))
     const menu = await view.findByRole("menu", { name: "More" })
     const rows = within(menu).getAllByRole("menuitem").map((row) => row.textContent)
@@ -2114,7 +2114,7 @@ describe("a program's settings wear its own labels (A21)", () => {
 
   test("the model menu and the thinking popover wear the program's labels as their names", async () => {
     const { view } = mount({ status: "idle", items: [], program: NEXT_TURN })
-    fireEvent.click(await view.findByRole("button", { name: "gpt-5" }))
+    fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*gpt-5/ }))
     await waitFor(() => expect(view.getByRole("menu", { name: "Model (next turn)" })).toBeDefined())
     expect(within(view.getByRole("menu", { name: "Model (next turn)" })).getByRole("menuitemradio", { name: /gpt-5-mini/ })).toBeDefined()
     fireEvent.keyDown(field(view), { key: "Escape" })
@@ -2133,7 +2133,7 @@ describe("a program's settings wear its own labels (A21)", () => {
         ] } }
       } },
     })
-    const open = async () => fireEvent.click(await view.findByRole("button", { name: "gpt-5" }))
+    const open = async () => fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*gpt-5/ }))
     await open()
     await waitFor(() => expect(within(view.getByRole("menu", { name: "Model (next turn)" })).getAllByRole("menuitemradio")).toHaveLength(2))
     expect(reads).toBe(1)
@@ -2153,7 +2153,7 @@ describe("a program's settings wear its own labels (A21)", () => {
         configure: async (_id, change) => { configured.push(change) },
       },
     })
-    fireEvent.click(await view.findByRole("button", { name: "Kimi K3" }))
+    fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*Kimi K3/ }))
     const menu = await view.findByRole("menu", { name: "Model" })
     const row = await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })
     expect(row.textContent).toContain("litellm/moonshot/us")
@@ -2167,7 +2167,7 @@ describe("a program's settings wear its own labels (A21)", () => {
     const { view } = mount({ status: "exited", items: [], program: {
       settings: [{ id: "model", label: "Model", kind: "choice", value: "litellm/moonshot/us/kimi-k3", options: [{ value: "litellm/moonshot/us/kimi-k3", label: "Kimi K3" }] }], commands: [], chips: [],
     } }, { alive: false, chat: { agentInfo: async () => { throw new Error("private credential") } } })
-    fireEvent.click(await view.findByRole("button", { name: "Kimi K3" }))
+    fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*Kimi K3/ }))
     const menu = await view.findByRole("menu", { name: "Model" })
     await waitFor(() => expect(menu.textContent).toContain("Model catalog unavailable; retry shortly"))
     expect(within(menu).queryAllByRole("menuitemradio")).toHaveLength(0)
@@ -2181,7 +2181,7 @@ describe("a program's settings wear its own labels (A21)", () => {
       chat: { agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3", cost: { input: 0.6, output: 2.4 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: false } } }),
         configure: async (_id, change) => { configured.push(change) } },
     })
-    fireEvent.click(await view.findByRole("button", { name: "Kimi K3" }))
+    fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*Kimi K3/ }))
     const menu = await view.findByRole("menu", { name: "Model" })
     const row = await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })
     expect(row.getAttribute("aria-disabled")).toBe("true")
@@ -2199,7 +2199,7 @@ describe("a program's settings wear its own labels (A21)", () => {
   })
 })
 
-test("a resting conversation offers the chooser, says a switch wakes it, and a choice sends the configure and names the new program (C1, A1)", async () => {
+test("a resting conversation can browse another program without an unsafe intermediate switch", async () => {
   const configures: unknown[] = []
   const programs = {
     currentProgram: "pi",
@@ -2213,26 +2213,35 @@ test("a resting conversation offers the chooser, says a switch wakes it, and a c
     chat: { programs: async () => programs, configure: async (_id, change) => { configures.push(change) } },
   })
   await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
-  const chooser = view.getByRole("button", { name: "Provider: pi" }) as HTMLButtonElement
+  const chooser = view.getByRole("button", { name: /Provider and model: pi/ }) as HTMLButtonElement
   expect(chooser.getAttribute("aria-disabled")).toBeNull()
   fireEvent.click(chooser)
-  const menu = await view.findByRole("menu", { name: "Provider" })
-  expect(menu.textContent).toContain("Switching wakes this conversation on the program you choose.")
-  fireEvent.click(await view.findByRole("menuitemradio", { name: "Claude Code" }))
-  await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code" }]))
-  await waitFor(() => expect(view.getByRole("button", { name: "Provider: Claude Code" })).toBeDefined())
-  /* The words the person left are still theirs to send; nothing was
-     prompted by the switch itself. */
+  const menu = await view.findByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
+  expect(menu.textContent).toContain("Choosing one will switch the program and model together.")
+  expect(configures).toEqual([])
+  expect(view.getByRole("button", { name: /Provider and model: pi/i })).toBeDefined()
   expect(field(view).value).toBe("")
+})
+
+test("a resting Pi worker with no model name still opens its model catalog", async () => {
+  const { view } = mount({ status: "exited", items: [], program: { settings: [], commands: [], chips: [] } }, {
+    alive: false,
+    chat: { agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3" }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } } }) },
+  })
+  const trigger = await view.findByRole("button", { name: "Provider and model: pi, choose model" })
+  fireEvent.click(trigger)
+  const catalog = await view.findByRole("dialog", { name: "Provider and model" })
+  expect(await within(catalog).findByRole("menuitemradio", { name: /Kimi K3/ })).toBeDefined()
 })
 
 test("a live conversation's chooser carries no waking hint", async () => {
   const programs = { currentProgram: "pi", programs: [{ id: "pi", label: "Pi", state: "ready" as const, available: true }] }
   const { view } = mount({ status: "idle", items: [], pendingRequests: [] }, { chat: { programs: async () => programs } })
   await ready(view)
-  fireEvent.click(view.getByRole("button", { name: "Provider: pi" }))
-  const menu = await view.findByRole("menu", { name: "Provider" })
-  await view.findByRole("menuitemradio", { name: "Pi" })
+  fireEvent.click(view.getByRole("button", { name: /Provider and model: pi/ }))
+  const menu = await view.findByRole("dialog", { name: "Provider and model" })
+  await within(menu).findByRole("tab", { name: "Pi" })
   expect(menu.textContent).not.toContain("Switching wakes")
 })
 
@@ -2241,14 +2250,14 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     const root = session("s1")
     return { ...root, conversation: { ...root.conversation!, ...also } } as TendBoardSession
   }
-  /* The composer's line, from the glance alone: [mark] [model] [effort],
+  /* The composer's line, from the glance alone: [mark + model] [effort],
      before the program described itself and before the menu ever opened. */
   const line = async (view: ReturnType<typeof render>) => {
-    const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: Claude Code" }))
+    const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
     const toolbar = trigger.closest("[data-composer]") as HTMLElement
     expect(trigger.querySelector("svg[data-program-mark='claude-code'][data-mark='path']")).not.toBeNull()
-    expect(trigger.getAttribute("title")).toBe("Claude Code")
-    expect(within(toolbar).getByRole("button", { name: "Opus 5" })).toBeDefined()
+    expect(trigger.getAttribute("title")).toBe("Claude Code · Opus 5")
+    expect(trigger.textContent).toContain("Opus 5")
     /* The effort is read from the glance: a fact until the program lists
        something to pick, a press once it does. */
     expect(within(toolbar).getByText("high")).toBeDefined()
@@ -2258,8 +2267,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     /* In that order, the mark first. */
     const marks = [...toolbar.querySelectorAll("button, [data-level-fact]")].map((each) => each.getAttribute("aria-label") ?? each.textContent)
     const at = (name: string) => marks.findIndex((entry) => entry === name)
-    expect(at("Provider: Claude Code")).toBeLessThan(at("Opus 5"))
-    expect(at("Opus 5")).toBeLessThan(at("high"))
+    expect(at("Provider and model: Claude Code, Opus 5")).toBeLessThan(at("high"))
   }
 
   test("on the desktop the trigger, the model and the effort stand in the composer's line, drawn from the glance before any read", async () => {
@@ -2298,7 +2306,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       { chat: chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
     const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
-    const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: Acme agent" }))
+    const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Acme agent/ }))
     expect(trigger.querySelector("path")?.getAttribute("d")).toBe(d)
   })
 
@@ -2317,8 +2325,8 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     await line(view)
     /* The stream's description arrived (the picker lists the program's
        models) and the line still reads the glance's facts. */
-    await waitFor(() => expect(view.getByRole("button", { name: "Opus 5" })).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Opus 5" }))
+    await waitFor(() => expect(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ }))
     expect(await view.findByText("Sonnet")).toBeDefined()
   })
 
@@ -2341,9 +2349,9 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
     /* The stream's description arrived: the program's effort, over the
        glance's, beside the model — read, not pressed. */
-    const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: Claude Code" }))
+    const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
     const toolbar = trigger.closest("[data-composer]") as HTMLElement
-    await waitFor(() => expect(within(toolbar).getByRole("button", { name: "Opus" })).toBeDefined())
+    await waitFor(() => expect(within(toolbar).getByRole("button", { name: /Provider and model: Claude Code, Opus/ })).toBeDefined())
     const effort = within(toolbar).getByText("high")
     expect(effort.closest("button")).toBeNull()
     expect(within(toolbar).queryByRole("button", { name: "high" })).toBeNull()
@@ -2388,9 +2396,9 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
         },
       )
       const view = render(<SessionSurface client={client} session={home} context={context()} sessions={new Map([[home.id, home]])} now={() => Date.parse("2026-09-03T12:00:00Z")} />)
-      const trigger = await waitFor(() => view.getByRole("button", { name: "Provider: pi" }))
+      const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: pi/ }))
       const toolbar = trigger.closest("[data-composer]") as HTMLElement
-      expect(within(toolbar).getByRole("button", { name: "Kimi K2" })).toBeDefined()
+      expect(within(toolbar).getByRole("button", { name: /Provider and model: .*Kimi K2/ })).toBeDefined()
       /* The effort is a press, not a fact: this program picks its effort,
          and the line does not claim otherwise before it has said so. */
       const press = within(toolbar).getByRole("button", { name: "high" })
@@ -2412,7 +2420,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       /* The description lands: the same element — nothing swapped under
          the pointer — now opens the picker with the program's levels. */
       act(() => release())
-      await waitFor(() => expect(within(toolbar).getByRole("button", { name: "Kimi K3" })).toBeDefined())
+      await waitFor(() => expect(within(toolbar).getByRole("button", { name: /Provider and model: .*Kimi K3/ })).toBeDefined())
       expect(within(toolbar).getByRole("button", { name: "high" })).toBe(press)
       expect(toolbar.querySelector("[data-level-fact]")).toBeNull()
       fireEvent.click(press)
@@ -2426,7 +2434,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
   /* The control reaches the screen in every state it did before it moved
      into the composer's line: once, never twice. */
   const oneTrigger = (view: ReturnType<typeof render>) => {
-    expect(view.getAllByRole("button", { name: "Provider: pi" })).toHaveLength(1)
+    expect(view.getAllByRole("button", { name: /Provider and model: pi/ })).toHaveLength(1)
     expect(view.container.querySelectorAll("[data-provider-control]")).toHaveLength(1)
   }
 
@@ -2451,9 +2459,8 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       expect(silent.view.container.querySelector("[data-provider-line] [data-provider-control]")).not.toBeNull()
       oneTrigger(silent.view)
       cleanup()
-      /* One that redraws the default line from its facts draws the whole
-         [mark] [model] [effort] line — the mark is among the facts it is
-         handed — and gets no second control above the composer. */
+      /* One that redraws the default line from its facts keeps the
+         combined control and gets no second one above the composer. */
       const redrawn = mount({ status: "idle", items: [] }, { presentation: { Footer: (facts) => <div data-authored=""><DefaultConversationFooter {...facts} /></div> } })
       await waitFor(() => expect(redrawn.view.container.querySelector("[data-authored] [data-print-line] [data-provider-control]")).not.toBeNull())
       expect(redrawn.view.container.querySelector("[data-provider-line]")).toBeNull()
@@ -2468,7 +2475,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     }
   })
 
-  test("while the controls are deferred over the view budget the program can still be switched", async () => {
+  test("while controls are deferred over the view budget the catalog trigger remains reachable", async () => {
     const snapshot = paged(20, 30)
     const { view } = mount({ ...snapshot, draft: "", page: { ...snapshot.page, details: [{ field: "draft", content: { id: "draft-ref", byteLength: 200000 } }] } })
     await view.findByText(/Conversation controls are unavailable/)
