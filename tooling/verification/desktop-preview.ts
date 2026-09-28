@@ -20,14 +20,14 @@ export const createPlan = (root: string, home: string, nonce: string) => {
   }
   const identifier = `dev.tend.qa.${nonce}`
   return {
-    version: 1, profile: "debug", root, nonce, identifier,
+    version: 2, profile: "debug", root, nonce, identifier,
     // Tauri app_config_dir/app_local_data_dir both use this macOS dirs location.
     appData: join(home, "Library/Application Support", identifier),
-    contexts: join(root, "contexts"), bundle: join(root, "Tend Preview.app"),
+    contexts: join(root, "contexts"), stateHome: join(root, "state"), bundle: join(root, "Tend Preview.app"),
   } as const
 }
 type Plan = ReturnType<typeof createPlan>
-type Manifest = Plan & { hashes?: Record<string, string> }
+type Manifest = Plan & { hashes?: Record<string, string>; legacyStateHome?: boolean }
 type IdentifierReader = (plan: Plan) => string
 const json = async (path: string): Promise<Record<string, unknown>> => {
   const value: unknown = JSON.parse(await readFile(path, "utf8"))
@@ -41,20 +41,33 @@ const regular = async (path: string, directory = false) => {
     throw new Error(`Preview path is not an owned regular ${directory ? "directory" : "file"}: ${path}`)
   }
 }
+const privateDirectory = async (path: string) => {
+  await regular(path, true)
+  const info = await lstat(path)
+  const uid = process.getuid?.()
+  if (uid === undefined || info.uid !== uid || (info.mode & 0o777) !== 0o700) {
+    throw new Error(`Preview path is not an owned private directory: ${path}`)
+  }
+}
 const digest = async (path: string) => {
   await regular(path)
   return createHash("sha256").update(await readFile(path)).digest("hex")
 }
-const readPlan = async (root: string, home: string): Promise<Manifest> => {
+const readPlan = async (root: string, home: string, allowLegacyStateHome = false): Promise<Manifest> => {
   await regular(root, true)
   await regular(join(root, manifestName))
   const value = await json(join(root, manifestName))
   if (typeof value.nonce !== "string") throw new Error("Preview nonce is missing.")
   const expected = createPlan(root, home, value.nonce)
+  const legacyStateHome = value.version === 1 && value.stateHome === undefined
+  if (legacyStateHome && !allowLegacyStateHome) {
+    throw new Error("Preview manifest predates private XDG_STATE_HOME; it can only be cleaned up.")
+  }
   for (const [key, answer] of Object.entries(expected)) {
+    if (legacyStateHome && (key === "version" || key === "stateHome")) continue
     if (value[key] !== answer) throw new Error(`Preview manifest ${key} does not match its isolated debug build.`)
   }
-  if (value.hashes === undefined) return expected
+  if (value.hashes === undefined) return { ...expected, legacyStateHome }
   if (value.hashes === null || typeof value.hashes !== "object" || Array.isArray(value.hashes)) throw new Error("Preview artifact hashes are invalid.")
   const hashes: Record<string, string> = {}
   for (const path of artifactPaths) {
@@ -62,7 +75,11 @@ const readPlan = async (root: string, home: string): Promise<Manifest> => {
     if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) throw new Error("Preview artifact hash is missing.")
     hashes[path] = hash
   }
-  return { ...expected, hashes }
+  return { ...expected, hashes, legacyStateHome }
+}
+const checkStateHome = async (plan: Plan) => {
+  await privateDirectory(plan.root)
+  await privateDirectory(plan.stateHome)
 }
 const checkOwner = async (plan: Plan) => {
   await regular(plan.appData, true)
@@ -94,7 +111,8 @@ const refuseSymlinkAncestors = async (path: string) => {
 }
 
 export const seedPreview = async (plan: Plan) => {
-  await regular(plan.root, true)
+  await privateDirectory(plan.root)
+  await mkdir(plan.stateHome, { mode: 0o700 })
   await refuseSymlinkAncestors(dirname(plan.appData))
   await mkdir(dirname(plan.appData), { recursive: true })
   await regular(dirname(plan.appData), true)
@@ -105,6 +123,7 @@ export const seedPreview = async (plan: Plan) => {
   await writeJson(join(plan.appData, ownerName), { root: plan.root, identifier: plan.identifier })
   await writeJson(join(plan.appData, "settings.json"), { appearance: "system", contextsDirectory: plan.contexts })
   await checkSettings(plan)
+  await checkStateHome(plan)
 }
 
 export const buildCommands = (plan: Plan, repo: string, bun: string) => [
@@ -149,9 +168,10 @@ const checkStopped = async (plan: Plan) => {
     if (alive(owner.pid)) throw new Error("A preview process is still running; quit it before starting or cleaning up.")
   }
 }
-export const prepareStart = async (root: string, home = homedir(), readIdentifier: IdentifierReader = bundleIdentifier) => {
+export const prepareStart = async (root: string, home = homedir(), readIdentifier: IdentifierReader = bundleIdentifier, source: NodeJS.ProcessEnv = process.env) => {
   const plan = await readPlan(root, home)
   await checkSettings(plan)
+  await checkStateHome(plan)
   await checkStopped(plan)
   if (Buffer.byteLength(join(plan.appData, "tend.sock")) >= 104) throw new Error("Preview socket path is too long for macOS.")
   await regular(join(plan.bundle, "Contents/Info.plist"))
@@ -159,11 +179,11 @@ export const prepareStart = async (root: string, home = homedir(), readIdentifie
   for (const path of artifactPaths) {
     if (plan.hashes?.[path] !== await digest(join(plan.bundle, path))) throw new Error("Preview artifacts no longer match the captured debug build.")
   }
-  const environment: NodeJS.ProcessEnv = { ...process.env, TEND_ALLOW_SECOND_INSTANCE: "1", TEND_GATEWAY_BIND: "127.0.0.1", TEND_RELAY_URL: "ws://127.0.0.1:1" }
+  const environment: NodeJS.ProcessEnv = { ...source, XDG_STATE_HOME: plan.stateHome, TEND_ALLOW_SECOND_INSTANCE: "1", TEND_GATEWAY_BIND: "127.0.0.1", TEND_RELAY_URL: "ws://127.0.0.1:1" }
   return { argv: [join(plan.bundle, "Contents/MacOS/tend-native")], environment }
 }
-const withPreviewAdmission = async <T>(root: string, home: string, operation: (plan: Manifest) => Promise<T>): Promise<T> => {
-  const plan = await readPlan(root, home)
+const withPreviewAdmission = async <T>(root: string, home: string, operation: (plan: Manifest) => Promise<T>, allowLegacyStateHome = false): Promise<T> => {
+  const plan = await readPlan(root, home, allowLegacyStateHome)
   const path = join(root, "start.lock")
   const lock = await open(path, "wx", 0o600).catch(error => {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("Preview start or cleanup is already in progress.")
@@ -181,10 +201,12 @@ const withPreviewAdmission = async <T>(root: string, home: string, operation: (p
 export const cleanupPreview = async (root: string, home = homedir()) => withPreviewAdmission(root, home, async plan => {
   await checkOwner(plan)
   await checkStopped(plan)
+  if (!plan.legacyStateHome) await checkStateHome(plan)
+  if (!plan.legacyStateHome) await rm(plan.stateHome, { recursive: true })
   await rm(plan.appData, { recursive: true })
-  await writeJson(join(root, "cleanup.json"), { appDataRemoved: plan.appData, at: new Date().toISOString() })
+  await writeJson(join(root, "cleanup.json"), { appDataRemoved: plan.appData, stateHomeRemoved: plan.legacyStateHome ? null : plan.stateHome, at: new Date().toISOString() })
   // Preserve the staged app, fixture and build/run evidence. Never kill a PID.
-})
+}, true)
 
 export const verifyPreviewRuntime = async (runtime: {
   platform: NodeJS.Platform

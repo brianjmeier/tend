@@ -67,7 +67,8 @@ signed product executable; the build gate supplies the latter.
 
 The command prints a fresh `/private/tmp/tend-preview-<random>` root. It creates:
 
-- In that root: `contexts/` (empty, disposable), `tauri.preview.json`,
+- In that root: `contexts/` (empty, disposable), `state/` (private mode `0700`
+  `XDG_STATE_HOME`), `tauri.preview.json`,
   `preview.json`, ownership/build/run records and logs, and `Tend Preview.app`.
 - `~/Library/Application Support/dev.tend.qa.<8-hex>/`: a fresh private directory
   containing `.preview-owner.json` and `settings.json`. The settings name only
@@ -96,9 +97,14 @@ its child to exit. If recording fails after spawn, start terminates and joins
 that exact child before releasing admission.
 
 Start rechecks identifier/profile, captured artifact hashes, ownership, seed,
-context directory and process state. Missing or invalid settings, escaped paths,
-symlinks and running owners refuse launch. The child uses only loopback gateway
-and relay addresses. No default relay is contacted. Keep contexts disposable;
+context directory, the owned canonical private `state/` directory and process
+state. Missing or invalid settings, escaped paths, symlinks, permissive state
+permissions and running owners refuse launch. The app and its supervised daemon
+receive `XDG_STATE_HOME=<preview-root>/state` even if the caller has a different
+value; `HOME` remains unchanged. Authored context state under
+`$XDG_STATE_HOME/tend/` therefore stays inside the disposable preview root.
+The child uses only loopback gateway and relay addresses. No default relay is
+contacted. Keep contexts disposable;
 if needed, add only reviewed test fixtures beneath the printed `contexts/`.
 Confirm bootstrap settings and socket match the manifest before driving UI.
 Do not use directory completion or change settings to daily-driver paths.
@@ -113,9 +119,13 @@ The harness waits for its process and records output. Then:
 Cleanup refuses live build/app/daemon PIDs or mismatched ownership. It never
 kills a PID or calls launchctl. An admission file left by an abruptly terminated
 harness is refused conservatively; review its ownership before any manual recovery.
-Cleanup removes only the exact owned app-data directory,
-retaining the staged app, fixtures, manifest and evidence. After cleanup, start
-refuses the missing seed; create a fresh build for another isolated instance.
+Cleanup removes the exact owned app-data directory and private `state/`
+directory, retaining the staged app, fixtures, manifest and evidence. Its
+`cleanup.json` records both removed paths. After cleanup, start refuses the
+missing seed; create a fresh build for another isolated instance. A version 1
+manifest from before private state isolation cannot start with this harness;
+cleanup still accepts it and records `stateHomeRemoved: null`. Existing preview
+roots should be cleaned up, then rebuilt before another UI run.
 The root and identifier-specific WebKit caches can be retained as evidence;
 this command does not search for or delete system caches.
 
