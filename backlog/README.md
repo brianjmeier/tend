@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**241 open tickets of 290 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**242 open tickets of 291 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA and WC-21 filed from alpha.53 feedback; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -494,6 +494,7 @@ artboard.
 | [WC-18 — Captured source resolves a code module beside settings.json](workers-collaboration/issues/18-captured-source-settings-ambiguous.md) | bug | ready-for-human |
 | [WC-19 — The daemon authors a send made inside an agent-called action as that agent](workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md) | feature | needs-triage |
 | [WC-20 — `tend-replacement-review` commits with the change entry's subject, body and digests](workers-collaboration/issues/20-review-commits-from-the-change-entry.md) | feature | needs-triage |
+| [WC-21 — Babysitting starts without a raw request popup](workers-collaboration/issues/21-babysit-starts-without-manual-request.md) | bug | needs-triage |
 
 ## Inbox: human requests and replies
 
