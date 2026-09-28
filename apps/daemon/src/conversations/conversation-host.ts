@@ -3490,8 +3490,21 @@ export const createConversationHost = (options: {
          and where all of it still is, and the switch is not refused (C1). */
       let history: ConversationRow[] | undefined
       let unread: HandoffUnread | undefined
+      /* A model choice may still be refused by the target after it starts.
+         A source whose history lives only inside its program would need a
+         durable revive merely to inspect that history. Keep the resting
+         source whole until the person revives it deliberately; a file-backed
+         source can be read without changing its lifecycle. */
+      const restingForModel = options?.targetModel !== undefined && entry === undefined
+        ? await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
+            speakably(`The conversation's history could not be read whole (${messageOf(error)}); the program was not switched.`)
+          })
+        : undefined
+      if (restingForModel?.kind === "inside") {
+        speakably("Revive this conversation before choosing a model on another program; its history lives inside the current program.")
+      }
       if (entry === undefined) {
-        const resting = await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
+        const resting = restingForModel ?? await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
           speakably(`The conversation's history could not be read whole (${messageOf(error)}); the program was not switched.`)
         })
         if (resting.kind === "rows") {
