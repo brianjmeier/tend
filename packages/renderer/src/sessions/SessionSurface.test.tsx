@@ -2110,6 +2110,19 @@ describe("a program's settings wear its own labels (A21)", () => {
     await waitFor(() => expect(view.getByRole("dialog", { name: "Reasoning (next turn)" })).toBeDefined())
   })
 
+  test("a running turn can set its current program's next-turn model", async () => {
+    const configures: unknown[] = []
+    const { view } = mount({ status: "running", items: [], program: NEXT_TURN }, {
+      chat: { configure: async (_id, change) => { configures.push(change) } },
+    })
+    const trigger = await view.findByRole("button", { name: /Provider and model: .*gpt-5/ }) as HTMLButtonElement
+    expect(trigger.disabled).toBe(false)
+    fireEvent.click(trigger)
+    const menu = await view.findByRole("menu", { name: "Model (next turn)" })
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: /gpt-5-mini/ }))
+    await waitFor(() => expect(configures).toEqual([{ setting: "model", value: "openai/gpt-5-mini" }]))
+  })
+
   test("opening the model menu asks the live program again, including newly exposed routes", async () => {
     let reads = 0
     const { view } = mount({ status: "idle", items: [], program: NEXT_TURN }, {

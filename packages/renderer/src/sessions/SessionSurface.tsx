@@ -1141,8 +1141,9 @@ function Connected({
       sessionId={sessionId}
       active={surfaceActive}
       face={identityOf(glance)}
-      busy={busy || model.pendingRequests.length > 0}
-      busyReason={model.pendingRequests.length > 0 ? "Answer request first" : "Available when idle"}
+      busy={busy}
+      blocked={model.pendingRequests.length > 0}
+      busyReason="Answer request first"
       open={popover === "model"}
       onOpenChange={open => setPopover(open ? "model" : null)}
       modelName={shownModel || null}

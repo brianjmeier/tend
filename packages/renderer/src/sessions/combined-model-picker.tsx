@@ -13,6 +13,8 @@ export type CombinedModelPickerProps = {
   readonly face: ProgramIdentity
   readonly active: boolean
   readonly busy: boolean
+  /** A pending answer must be resolved before opening this control. */
+  readonly blocked?: boolean
   readonly busyReason?: string
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
@@ -78,7 +80,7 @@ const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
 }
 
 export function CombinedModelPicker(props: CombinedModelPickerProps) {
-  const { sessionId, face, active, busy, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, onProgramDefault, note, emptyMessage, modelLabel, disabled = false } = props
+  const { sessionId, face, active, busy, blocked = false, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, onProgramDefault, note, emptyMessage, modelLabel, disabled = false } = props
   const [tab, setTab] = useState(face.program)
   const [query, setQuery] = useState("")
   const [target, setTarget] = useState<TargetCatalog | null>(null)
@@ -88,6 +90,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const container = useRef<HTMLDivElement | null>(null)
   const browsed = useRef(false)
   const inFlight = useRef(false)
+  const selectedCurrent = useRef(false)
   const live = useRef(true)
   const initialProgram = useRef(face.program)
   const faceMoved = useRef(false)
@@ -97,14 +100,14 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   useLayoutEffect(() => { facts.current = { program: face.program, modelName, modelValue: currentModel } }, [face.program, modelName, currentModel])
   const busyId = useId()
   const load = useCallback((signal: AbortSignal) => loadPrograms(signal), [loadPrograms])
-  const shownOpen = open && !busy
+  const shownOpen = open && !blocked
   const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load })
   useDismiss(shownOpen, target => target instanceof Node && (container.current?.contains(target) ?? false), () => onOpenChange(false))
 
-  useEffect(() => { if (busy && open) onOpenChange(false) }, [busy, open, onOpenChange])
+  useEffect(() => { if (blocked && open) onOpenChange(false) }, [blocked, open, onOpenChange])
   useEffect(() => { setTab(face.program) }, [face.program, sessionId])
   useEffect(() => { setAccepted(null) }, [sessionId])
-  useEffect(() => { if (!open) { setQuery(""); setFailure(null); browsed.current = false } }, [open])
+  useEffect(() => { if (!open) { setQuery(""); setFailure(null); browsed.current = false; selectedCurrent.current = false } }, [open])
   useEffect(() => {
     live.current = true
     return () => { live.current = false }
@@ -135,8 +138,10 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const defaultAvailable = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "unavailable"
   const awaitingGlance = optimistic !== null
   const listed = (tab === currentProgram ? rows : targetReady ? target.rows : []).filter(choice => matches(choice, query))
-  const catalogNote = tab === currentProgram ? note : target?.note
-  const modelDisabled = submitting || (tab === currentProgram ? disabled : !target?.selectable)
+  const catalogNote = tab === currentProgram
+    ? [note, busy ? "Model changes apply to the next turn." : null].filter(Boolean).join(" · ") || undefined
+    : target?.note
+  const modelDisabled = submitting || (tab === currentProgram ? disabled : busy || !target?.selectable)
   const shownModelName = optimistic?.modelName ?? modelName
   const loadingModels = (awaitingGlance && tab === currentProgram) || (target?.program === tab && target.status === "loading")
   const switchProgram = async (program: string, nextModelName: string, configure: () => Promise<boolean>, fallbackFailure: string, targetValue?: string) => {
@@ -156,22 +161,23 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
     onOpenChange(false)
   }
   const choose = (choice: ModelChoice) => {
-    if (inFlight.current || submitting || busy) return
+    if (inFlight.current || submitting || blocked) return
     if (tab === currentProgram) {
-      if (disabled) return
+      if (disabled || selectedCurrent.current) return
+      selectedCurrent.current = true
       onModel(choice)
       onOpenChange(false)
       return
     }
-    if (!targetReady || !target.selectable) return
+    if (busy || !targetReady || !target.selectable) return
     void switchProgram(tab, shortModel(choice.name), () => onProgramModel(tab, choice), "Could not switch program and model.", choice.value)
   }
   const chooseCurrentDefault = (choice: ModelChoice | null) => {
-    if (onDefault === undefined || tab !== currentProgram || currentProgram !== face.program || inFlight.current || submitting || busy || disabled) return
+    if (onDefault === undefined || tab !== currentProgram || currentProgram !== face.program || inFlight.current || submitting || busy || blocked || disabled) return
     onDefault(choice)
   }
   const chooseDefault = () => {
-    if (!defaultAvailable) return
+    if (!defaultAvailable || busy || blocked || inFlight.current || submitting) return
     void switchProgram(tab, "Default model", () => onProgramDefault(tab), "Could not switch program.")
   }
 
@@ -181,8 +187,8 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       aria-haspopup="dialog"
       aria-expanded={shownOpen}
       aria-label={`Provider and model: ${programName}, ${shownModelName || "choose model"}`}
-      aria-describedby={busy ? busyId : undefined}
-      disabled={busy}
+      aria-describedby={blocked ? busyId : undefined}
+      disabled={blocked}
       title={`${programName} · ${shownModelName || "Choose model"}`}
       className={cx("flex h-6 min-w-0 max-w-[200px] cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-[6px] text-meta text-muted hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50", shownOpen && "bg-selected", FOCUS_RING)}
       onClick={() => onOpenChange(!open)}
@@ -191,7 +197,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       <span className="truncate text-ui text-ink">{shownModelName || "Model"}</span>
       <Icon name="chevron_d" size={10} />
     </button>
-    {busy ? <span id={busyId} className="sr-only">{props.busyReason ?? "Available when idle"}</span> : null}
+    {blocked ? <span id={busyId} className="sr-only">{props.busyReason ?? "Answer request first"}</span> : null}
     {shownOpen ? <ProviderModelMenu
       programs={programs}
       selectedId={tab}
@@ -201,18 +207,19 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       search={query}
       onSearch={setQuery}
       models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choose}
-        {...(onDefault !== undefined && tab === currentProgram && currentProgram === face.program ? { onDefault: chooseCurrentDefault } : {})}
+        {...(onDefault !== undefined && !busy && tab === currentProgram && currentProgram === face.program ? { onDefault: chooseCurrentDefault } : {})}
         disabled={modelDisabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
         {...(catalogNote === undefined ? {} : { note: catalogNote })}
         emptyMessage={query ? "No matching models" : tab === currentProgram ? emptyMessage ?? "No models yet" : "No models offered by this program"} />}
       other={<div className="px-2 py-2 text-ui text-muted">
         <p className="m-0">{loadingModels ? "Loading models…" : `Model catalog unavailable for ${selected?.label ?? tab}.`}</p>
         {selected?.reason ? <p className="mt-2">{selected.reason}</p> : null}
-        {defaultAvailable ? <button type="button" disabled={submitting} className={cx("mt-3 min-h-9 rounded-press border border-line-strong bg-card px-3 text-ui text-ink hover:bg-hover disabled:opacity-50 phone:min-h-11", FOCUS_RING)} onClick={chooseDefault}>
+        {defaultAvailable ? <button type="button" disabled={submitting || busy} className={cx("mt-3 min-h-9 rounded-press border border-line-strong bg-card px-3 text-ui text-ink hover:bg-hover disabled:opacity-50 phone:min-h-11", FOCUS_RING)} onClick={chooseDefault}>
           Use {selected?.label ?? tab} default model
         </button> : null}
       </div>}
       status={<>
+        {busy && tab !== currentProgram ? <p role="status" className="m-0 px-2 text-meta text-muted">Change programs after the current turn finishes.</p> : null}
         {availability.loading ? <p role="status" className="m-0 px-2 text-meta text-muted">Loading providers…</p> : null}
         {availability.error ? <p role="status" className="m-0 px-2 text-meta text-red">{availability.error}</p> : null}
         {failure ? <p role="status" className="m-0 px-2 text-meta text-red">{failure}</p> : null}
