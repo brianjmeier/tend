@@ -29,6 +29,7 @@ import { nodeContextId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
+import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
 
@@ -124,16 +125,21 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   } as const
   const live: unknown[] = [pi]
   const readIds: string[] = []
+  let wrongSource = false
+  let wrongProgram = false
+  let catalogStatus: "ok" | "unavailable" = "ok"
   const spawned: unknown[] = []
   const sessions = {
-    agentInfo: async ({ id }: { id: string }) => {
+    agentInfo: async ({ id, program }: { id: string; program: string }) => {
       readIds.push(id)
-      if (id === "sess-open") return { models: { models: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "GPT 5.6 Luna" }] }, thinkingLevels: { levels: [] } }
-      if (id === "sess-claude") return { models: { models: [{ value: "sonnet", label: "Claude Sonnet" }] }, thinkingLevels: { levels: [] } }
-      return { models: { models: [
+      const source = { status: catalogStatus, sourceProgram: wrongProgram ? "another-program" : program, sourceSessionId: wrongSource ? "sess-wrong" : id }
+      if (id === "sess-open") return { ...source, models: { models: publicModelChoices([{ value: "opencode-go/gpt-5.6-luna", label: "GPT 5.6 Luna" }], { models: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "GPT 5.6 Luna" }] }) }, thinkingLevels: { levels: [] } }
+      if (id === "sess-claude") return { ...source, models: { models: publicModelChoices([{ value: "sonnet", label: "Claude Sonnet" }], { models: [{ value: "sonnet", label: "Claude Sonnet" }] }) }, thinkingLevels: { levels: [] } }
+      return { ...source, models: { models: publicModelChoices([{ value: "fireworks/same", label: "Same" }, { value: "venice/same", label: "Same" }], { models: [
         { provider: "fireworks", id: "same", name: "Same", cost: { input: 0.2, output: 0.8 } },
         { provider: "venice", id: "same", name: "Same", cost: { input: 0.3, output: 0.9 } },
-      ] }, thinkingLevels: { levels: ["off", "high"] } }
+        { provider: "fireworks", id: "ghost", name: "Ghost", cost: { input: 0.1, output: 0.1 } },
+      ] }) }, thinkingLevels: { levels: ["off", "high"] } }
     },
     spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-new" } },
   }
@@ -156,7 +162,8 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   expect(await models({ program: "opencode" })).toMatchObject({ status: "unavailable", sourceProgram: "opencode" })
   expect(readIds).toEqual(["sess-pi"])
   await expect(delegate("unknown/model", "pi")).rejects.toThrow("Unknown or disallowed configured model")
-  expect(readIds).toEqual(["sess-pi", "sess-pi"])
+  await expect(delegate("fireworks/ghost", "pi")).rejects.toThrow("Unknown or disallowed configured model")
+  expect(readIds).toEqual(["sess-pi", "sess-pi", "sess-pi"])
   expect(await roster.entries()).toEqual([])
   expect(spawned).toEqual([])
   const accepted = await delegate("opencode-go/gpt-5.6-luna", "opencode")
@@ -164,7 +171,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   const entries = await roster.entries()
   expect(entries).toHaveLength(1)
   expect(entries[0]?.launch).toMatchObject({ program: "opencode", model: "opencode-go/gpt-5.6-luna" })
-  expect(readIds).toEqual(["sess-pi", "sess-pi"])
+  expect(readIds).toEqual(["sess-pi", "sess-pi", "sess-pi"])
   expect(spawned).toEqual([])
   live.push({ id: "sess-open", displayName: "OpenCode", alive: true, conversation: { program: "opencode", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } })
   expect(await models({ program: "opencode" })).toMatchObject({ status: "ok", sourceProgram: "opencode", sourceSessionId: "sess-open", models: [{ id: "opencode-go/gpt-5.6-luna" }] })
@@ -176,6 +183,14 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   await expect(delegate("sonnet", "pi")).rejects.toThrow("refused by policy")
   expect(await delegate("sonnet", "claude-code")).toMatchObject({ status: "accepted" })
   expect((await roster.entries())).toHaveLength(2)
+  wrongSource = true
+  expect(await models({ program: "pi" })).toMatchObject({ status: "unavailable", sourceProgram: "pi", code: "model_catalog_unavailable" })
+  wrongSource = false
+  wrongProgram = true
+  expect(await models({ program: "pi" })).toMatchObject({ status: "unavailable", sourceProgram: "pi", code: "model_catalog_unavailable" })
+  wrongProgram = false
+  catalogStatus = "unavailable"
+  expect(await models({ program: "pi" })).toMatchObject({ status: "unavailable", sourceProgram: "pi", code: "model_catalog_unavailable" })
 })
 
 test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud extension, a Workers with neither carries neither", () => {

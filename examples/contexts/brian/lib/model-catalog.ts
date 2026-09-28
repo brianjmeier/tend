@@ -25,7 +25,14 @@ export const createModelCatalog = ({ isAdmittedRoute, policy }: Pick<WorkerAdmis
 					`Model discovery needs a live ${program ?? "selected-program"} conversation in this context. Open one and retry models; do not guess a route.`,
 			};
 		try {
-			const info = await tend.sessions.agentInfo({ id: session.id });
+			const info = await tend.sessions.agentInfo({ id: session.id, program });
+			if (info.status !== "ok" || info.sourceProgram !== program || info.sourceSessionId !== session.id) {
+				return {
+					status: "unavailable" as const, sourceProgram: program,
+					code: "model_catalog_unavailable", retryable: true,
+					message: "The selected program's live model catalog could not be verified. Retry models before choosing a value.",
+				};
+			}
 			const discovered = modelsFromInfo(info);
 			return {
 				status: "ok" as const,

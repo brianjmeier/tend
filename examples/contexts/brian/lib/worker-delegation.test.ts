@@ -97,9 +97,9 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	let prepared = 0
 	const spawned: any[] = []
 	const tend = { sessions: {
-		agentInfo: async ({ id }: { id: string }) => {
+		agentInfo: async ({ id, program }: { id: string; program: string }) => {
 			expect(id).toBe("sess-pi")
-			return { models: { models: [{ provider: "litellm", id: "pi-only", name: "Pi only" }] }, thinkingLevels: { levels: ["off"] } }
+			return { status: "ok", sourceProgram: program, sourceSessionId: id, models: { models: [{ value: "litellm/pi-only", label: "Pi only", provider: "litellm", id: "pi-only" }] }, thinkingLevels: { levels: ["off"] } }
 		},
 		spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-open" } },
 		draw: async () => {},
