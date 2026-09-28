@@ -15,7 +15,8 @@ import { messageOf } from "./lib/errors";
 
 type Program = { readonly id: string; readonly label: string; readonly icon?: string; readonly available: boolean; readonly reason?: string };
 type Model = { readonly value: string; readonly name: string; readonly provider?: string; readonly legacy?: boolean; readonly cost?: { readonly input: number; readonly output: number } };
-type Catalog = { readonly program: string; readonly models: readonly Model[]; readonly message: string | null };
+type Catalog = { readonly program: string; readonly models: readonly Model[]; readonly selectable: boolean; readonly note: string | null; readonly message: string | null };
+const unavailableCatalog = (program: string): Catalog => ({ program, models: [], selectable: false, note: null, message: "Model catalog unavailable for this provider." });
 
 const costOf = (value: unknown): Model["cost"] => {
 	if (typeof value !== "object" || value === null) return undefined;
@@ -36,11 +37,19 @@ const routeLabel = (row: Model): string => {
 
 /** Only a catalog for the selected program may supply exact model values. */
 const catalogOf = (answer: object, program: string): Catalog => {
-	const row = answer as { status?: unknown; sourceProgram?: unknown; models?: unknown; message?: unknown };
-	if (row.sourceProgram !== program) return { program, models: [], message: "Model catalog unavailable for this provider." };
+	const row = answer as { status?: unknown; sourceProgram?: unknown; models?: unknown; catalog?: unknown; selectable?: unknown };
+	if (row.sourceProgram !== program) return unavailableCatalog(program);
 	if (row.status !== "ok" || !Array.isArray(row.models)) {
-		return { program, models: [], message: typeof row.message === "string" ? `Model catalog unavailable. ${row.message}` : "Model catalog unavailable for this provider." };
+		return unavailableCatalog(program);
 	}
+	const age = typeof row.catalog === "object" && row.catalog !== null ? row.catalog as { updatedAt?: unknown; stale?: unknown; selectable?: unknown } : null;
+	const updatedAt = age !== null && typeof age.updatedAt === "string" && Number.isFinite(Date.parse(age.updatedAt)) &&
+		typeof age.stale === "boolean" && typeof age.selectable === "boolean" ? new Date(age.updatedAt).toISOString() : null;
+	const selectable = row.selectable === true && updatedAt !== null && age?.selectable === true;
+	const freshness = age?.selectable === false ? " · too old to select; waiting for refresh" :
+		!selectable ? " · selection unavailable; waiting for refresh" : age?.stale ? " · may be stale" : "";
+	const note = updatedAt === null ? "Catalog freshness is unverified; retry shortly." :
+		`Catalog updated ${updatedAt.slice(0, 16).replace("T", " ")} UTC${freshness}`;
 	const models = row.models.flatMap((value: unknown): Model[] => {
 		if (typeof value !== "object" || value === null) return [];
 		const model = value as { id?: unknown; value?: unknown; name?: unknown; label?: unknown; provider?: unknown; legacy?: unknown; cost?: unknown };
@@ -50,7 +59,7 @@ const catalogOf = (answer: object, program: string): Catalog => {
 		const cost = costOf(model.cost);
 		return [{ value: exact, name, ...(typeof model.provider === "string" && model.provider !== "" ? { provider: model.provider } : {}), ...(typeof model.legacy === "boolean" ? { legacy: model.legacy } : {}), ...(cost === undefined ? {} : { cost }) }];
 	});
-	return { program, models, message: models.length === 0 ? "No models are listed for this provider." : null };
+	return { program, models, selectable, note, message: models.length === 0 ? "No models are listed for this provider." : null };
 };
 
 export function NewWorkerModelPicker({ contextId, start, program, model, blocked, dispatch, onChoose }: {
@@ -94,7 +103,7 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 		setCatalog(null);
 		void dispatchRef.current("models", { program: tab }).then(
 			(answer) => { if (!cancelled) setCatalog(catalogOf(answer, tab)); },
-			(error: unknown) => { if (!cancelled) setCatalog({ program: tab, models: [], message: `Model catalog unavailable. ${messageOf(error)}` }); },
+			() => { if (!cancelled) setCatalog(unavailableCatalog(tab)); },
 		);
 		return () => { cancelled = true; };
 	}, [open, tab]);
@@ -111,11 +120,12 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	const available = !programLoading && programFailure === null && programs.find((row) => row.id === tab)?.available === true;
 	const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
 	const displayedCatalog = catalog?.program === tab ? catalog : null;
+	const canChoose = available && displayedCatalog?.selectable === true;
 	const shown = (displayedCatalog?.models ?? []).filter((row) => terms.every((term) => `${row.name} ${row.value} ${row.provider ?? ""}`.toLocaleLowerCase().includes(term)));
 	const current = shown.filter((row) => row.legacy !== true);
 	const legacy = shown.filter((row) => row.legacy === true);
-	const choose = (route: string) => { if (!available || !displayedCatalog?.models.some((row) => row.value === route)) return; onChoose(tab, route); setOpen(false); };
-	const modelRow = (row: Model) => <button key={row.value} type="button" aria-pressed={tab === selected && row.value === model} aria-label={`${row.name}, ${row.value}`} title={row.value} disabled={!available}
+	const choose = (route: string) => { if (!canChoose || !displayedCatalog.models.some((row) => row.value === route)) return; onChoose(tab, route); setOpen(false); };
+	const modelRow = (row: Model) => <button key={row.value} type="button" aria-pressed={tab === selected && row.value === model} aria-label={`${row.name}, ${row.value}`} title={row.value} disabled={!canChoose}
 		className={cx("flex min-h-11 w-full flex-col rounded-row border-0 bg-transparent px-2 py-2 text-left text-ui text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40", FOCUS_RING)}
 		onClick={() => choose(row.value)}><span>{row.name}</span><span className="break-all font-mono text-fact text-muted">{routeLabel(row)}</span>
 		{row.cost === undefined ? null : <span className="font-mono text-fact text-muted">${row.cost.input} in · ${row.cost.output} out / 1M</span>}</button>;
@@ -135,6 +145,7 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 				{current.map(modelRow)}
 				<LegacyModelSection key={tab} count={legacy.length} searching={query.trim() !== ""} initiallyExpanded={tab === selected && legacy.some((row) => row.value === model)}>{legacy.map(modelRow)}</LegacyModelSection>
 				{displayedCatalog?.message === null && shown.length === 0 ? <p className="m-0 px-2 text-meta text-muted">No matching models</p> : null}
+				{displayedCatalog?.note ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{displayedCatalog.note}</p> : null}
 				{displayedCatalog?.message ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{displayedCatalog.message}</p> : null}
 				{!available && !programLoading && programFailure === null ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{rows.find((row) => row.id === tab)?.reason ?? "This provider is unavailable."}</p> : null}
 			</div>}
