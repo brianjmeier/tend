@@ -18,6 +18,12 @@ test("qualified choices keep Claude and Codex aliases exactly, using only the pr
   expect(JSON.stringify(choices)).not.toContain("private")
 })
 
+test("qualified choices keep an explicit legacy marker from an offered program model", () => {
+  expect(publicModelChoices([{ value: "gpt-5.6-sol", label: "GPT-5.6 Sol" }], {
+    models: [{ value: "gpt-5.6-sol", legacy: true, apiKey: "private" }],
+  })).toEqual([{ value: "gpt-5.6-sol", label: "GPT-5.6 Sol", name: "GPT-5.6 Sol", legacy: true }])
+})
+
 test("qualified Pi routes keep validated public metadata and omit arbitrary or invalid fields", () => {
   const choices = publicModelChoices([
     { value: "litellm/fireworks/global/flash", label: "Flash" },
