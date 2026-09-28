@@ -129,9 +129,10 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
     agentInfo: async ({ id }: { id: string }) => {
       readIds.push(id)
       if (id === "sess-open") return { models: { models: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "GPT 5.6 Luna" }] }, thinkingLevels: { levels: [] } }
+      if (id === "sess-claude") return { models: { models: [{ value: "sonnet", label: "Claude Sonnet" }] }, thinkingLevels: { levels: [] } }
       return { models: { models: [
-        { provider: "fireworks", id: "same", name: "Same" },
-        { provider: "venice", id: "same", name: "Same" },
+        { provider: "fireworks", id: "same", name: "Same", cost: { input: 0.2, output: 0.8 } },
+        { provider: "venice", id: "same", name: "Same", cost: { input: 0.3, output: 0.9 } },
       ] }, thinkingLevels: { levels: ["off", "high"] } }
     },
     spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-new" } },
@@ -150,7 +151,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
 
   expect(await models({}, "pi")).toMatchObject({
     status: "ok", sourceProgram: "pi", sourceSessionId: "sess-pi",
-    models: [{ id: "fireworks/same" }, { id: "venice/same" }],
+    models: [{ id: "fireworks/same", cost: { input: 0.2, output: 0.8 } }, { id: "venice/same", cost: { input: 0.3, output: 0.9 } }],
   })
   expect(await models({ program: "opencode" })).toMatchObject({ status: "unavailable", sourceProgram: "opencode" })
   expect(readIds).toEqual(["sess-pi"])
@@ -170,6 +171,11 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   await expect(delegate("opencode-go/unknown", "opencode")).rejects.toThrow("Unknown or disallowed configured model")
   expect((await roster.entries())).toHaveLength(1)
   expect(readIds.at(-1)).toBe("sess-open")
+  live.push({ id: "sess-claude", displayName: "Claude", alive: true, conversation: { program: "claude-code", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } })
+  expect(await models({ program: "claude-code" })).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: [{ id: "sonnet", value: "sonnet", label: "Claude Sonnet" }] })
+  await expect(delegate("sonnet", "pi")).rejects.toThrow("refused by policy")
+  expect(await delegate("sonnet", "claude-code")).toMatchObject({ status: "accepted" })
+  expect((await roster.entries())).toHaveLength(2)
 })
 
 test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud extension, a Workers with neither carries neither", () => {

@@ -211,7 +211,10 @@ const decodeCache = (value: unknown, now: number): AgentModelCatalog => {
     const cost = record(model.cost);
     if (Object.keys(cost).sort().join(",") !== "cacheRead,cacheWrite,input,output" || Object.values(cost).some(value => publicRate(value) === undefined) || seen.has(model.id)) throw unavailable();
     seen.add(model.id);
-    return { provider: "litellm", id: model.id, name: model.name, cost: { input: cost.input as number, output: cost.output as number } };
+    return { provider: "litellm", id: model.id, name: model.name,
+      contextWindow: model.contextWindow as number, maxTokens: model.maxTokens as number,
+      reasoning: model.reasoning as boolean, input: model.input as ("text" | "image")[],
+      cost: { input: cost.input as number, output: cost.output as number } };
   });
   return { rows, updatedAt: cache.updatedAt, stale: now - observed >= LITELLM_CATALOG_REFRESH_MS,
     selectable: now - observed <= 2 * LITELLM_CATALOG_REFRESH_MS };

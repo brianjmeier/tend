@@ -27,7 +27,8 @@ export type DelegateWorkerInput = {
 	/** Internal retry hint from the durable recipe. The action schema does not accept it. */
 	program?: string;
 	workspace?: WorkspaceChoice;
-	/** An explicit model route for this Worker's program, e.g. `provider/model`.
+	/** An exact model choice for this Worker's program, e.g. `provider/model`
+	 * or a bare alias that program lists and the profile admits.
 	 *  Absent means the launching model profile's own main model. */
 	model?: string;
 	/** Per-lane Pi reasoning level. A caller override wins over the factory
@@ -173,8 +174,11 @@ export type WorkerAdmissionPolicy = {
 	defaultRepository?: ManagedRepository;
 	allowedRepositories: readonly ManagedRepository[];
 	catalog: ManagedRepositories;
-	/** Returns the route a Worker may launch with, or refuses the request. */
+	/** Returns an admitted routed model, or refuses the request. */
 	resolveModel(requested?: string): string | undefined;
+	/** Explicit authored policy for a program's bare model aliases. Absent
+	 * keeps them refused; Pi always requires its provider/model route. */
+	allowBareModel?(program: string, value: string): boolean;
 };
 
 /** The repository a workspace choice resolves to — its own, else the policy's
@@ -203,7 +207,15 @@ export const admissionOf = (policy: WorkerAdmissionPolicy) => {
 		}
 	}
 
-	const resolveModel = (requested: string | undefined): string | undefined => {
+	const resolveModel = (requested: string | undefined, program?: string): string | undefined => {
+		if (requested !== undefined && !requested.includes("/")) {
+			if (program === undefined || program === "pi" ||
+				!policy.allowBareModel?.(program, requested) ||
+				requested.length > 200 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(requested)) {
+				throw new Error("The worker model is refused by policy.");
+			}
+			return requested;
+		}
 		const resolved = policy.resolveModel(requested);
 		if (resolved === undefined) {
 			if (requested !== undefined) throw new Error("The worker model is refused by policy.");
@@ -213,9 +225,9 @@ export const admissionOf = (policy: WorkerAdmissionPolicy) => {
 	};
 
 	/** A catalog route the policy admits as itself. */
-	const isAdmittedRoute = (route: string): boolean => {
+	const isAdmittedRoute = (route: string, program?: string): boolean => {
 		try {
-			return resolveModel(route) === route;
+			return resolveModel(route, program) === route;
 		} catch {
 			return false;
 		}

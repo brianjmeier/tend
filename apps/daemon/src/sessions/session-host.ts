@@ -93,6 +93,8 @@ import { decodeTendToolInput } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
   initialConversationState,
+  RESERVED_SETTINGS,
+  settingOf,
   withItems,
   type ConversationRow,
   type ConversationState,
@@ -101,7 +103,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
 import { readRestingModelCatalog } from "../conversations/resting-model-catalog"
-import { splitModelValue } from "../conversations/program-palette"
+import { publicModelChoices, splitModelValue } from "../conversations/program-palette"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -1215,20 +1217,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (live !== undefined) {
         try {
           const info = await conversationsOr().agentInfo(live.id)
-          const rows = isRecord(info.models) ? info.models.models : info.models
-          if (Array.isArray(rows) && rows.length > 0 && rows.length <= 512) {
-            const clean = (value: unknown, maximum: number): value is string =>
-              typeof value === "string" && value.length <= maximum && !/[\x00-\x1f\x7f]/.test(value)
-            const models = rows.flatMap(row => {
-              if (!isRecord(row) || !clean(row.provider, 64) || !clean(row.id, 200) || row.id.length === 0) return []
-              return [{
-                provider: row.provider, id: row.id,
-                name: clean(row.name, 200) && row.name.length > 0 ? row.name : row.id,
-                ...(typeof row.reasoning === "boolean" ? { reasoning: row.reasoning } : {}),
-              }]
-            })
+          const description = conversationsOr().transcript(live.id)?.program
+          const model = description === undefined ? undefined : settingOf(description, RESERVED_SETTINGS.model)
+          if (model?.kind === "choice") {
+            const models = publicModelChoices(model.options, info.models)
             const rawLevels = isRecord(info.thinkingLevels) ? info.thinkingLevels.levels : undefined
-            const levels = Array.isArray(rawLevels) ? rawLevels.filter(level => clean(level, 80) && level.length > 0).slice(0, 64) : []
+            const levels = Array.isArray(rawLevels) ? rawLevels.filter(level => typeof level === "string" && level.length > 0 && level.length <= 80 && !/[\x00-\x1f\x7f]/.test(level)).slice(0, 64) : []
             if (models.length > 0) return {
               status: "ok", sourceProgram: program.id, sourceSessionId: live.id,
               commands: { commands: [] }, models: { models }, thinkingLevels: { levels }, stats: null,
@@ -1238,8 +1232,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
       if (program.modelCatalog !== undefined) {
         try {
-          const info = await readRestingModelCatalog(program.modelCatalog)
-          return { ...info, status: "ok", sourceProgram: program.id }
+          const info = await readRestingModelCatalog(program.modelCatalog, true)
+          const raw = isRecord(info.models) ? info.models.models : undefined
+          const options = Array.isArray(raw) ? raw.flatMap(row => isRecord(row) && typeof row.provider === "string" && typeof row.id === "string" && typeof row.name === "string"
+            ? [{ value: `${row.provider}/${row.id}`, label: row.name }] : []) : []
+          const models = publicModelChoices(options, info.models)
+          if (models.length === 0) return unavailable()
+          return { ...info, status: "ok", sourceProgram: program.id, models: { ...(isRecord(info.models) ? info.models : {}), models } }
         } catch { return unavailable() }
       }
       return unavailable()

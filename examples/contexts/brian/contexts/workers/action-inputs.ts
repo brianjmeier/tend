@@ -42,7 +42,7 @@ export const delegateInput = (profile: WorkflowProfile) =>
 			type: "string",
 			optional: true,
 			description:
-				"Run this Worker on an exact provider/model route admitted by its selected program and this profile. Defaults to the program's own model.",
+				"Run this Worker on an exact model value admitted by its selected program and this profile. Use models for choices; routed models look like provider/model, while some programs offer bare aliases. Defaults to the program's own model.",
 		},
 		thinkingLevel: {
 			type: "string",

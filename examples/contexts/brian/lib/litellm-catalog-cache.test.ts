@@ -61,7 +61,8 @@ test("the single managed catalog read publishes 33 public routes, then removes a
     const first = await reader.read({ signal: new AbortController().signal });
     expect(first.rows).toHaveLength(33);
     expect(first).toMatchObject({ updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true });
-    expect(first.rows[0]).toEqual({ provider: "litellm", id: "openai/us/model-0", name: "Named openai/us/model-0", cost: { input: 1, output: 2 } });
+    expect(first.rows[0]).toEqual({ provider: "litellm", id: "openai/us/model-0", name: "Named openai/us/model-0", cost: { input: 1, output: 2 },
+      contextWindow: 32_000, maxTokens: 1_024, reasoning: false, input: ["text"] });
     expect(first.rows.at(-1)).toMatchObject({ id: "openai/us/model-9", cost: { input: 1.09, output: 2 } });
     expect(world.requests.sort()).toEqual(LITELLM_CATALOG_PATHS.map(path => `${LITELLM_CATALOG_ORIGIN}${path}`).sort());
     const cachePath = join(world.root, "tend", "workers", "model-catalog", "catalog.json");

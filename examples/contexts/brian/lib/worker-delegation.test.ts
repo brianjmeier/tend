@@ -151,6 +151,16 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(spawned[1].conversation.program).toBe("opencode")
 	expect(spawned[1].conversation).not.toHaveProperty("model")
 	expect(entries[1].recipe).not.toHaveProperty("model")
+	const aliases = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		createSlot: () => "slot-claude",
+		policy,
+	})
+	await expect(aliases.delegate(tend, ctx, { role: "frontline", goal: "Pi alias", origin: { kind: "user" }, program: "pi", model: "sonnet", workspace: { mode: "attached", cwd: "/work/pi" } })).rejects.toThrow("refused by policy")
+	await aliases.delegate(tend, ctx, { role: "frontline", goal: "Claude alias", origin: { kind: "user" }, program: "claude-code", model: "sonnet", workspace: { mode: "attached", cwd: "/work/claude" } })
+	expect(spawned[2].conversation).toMatchObject({ program: "claude-code", model: { provider: "", modelId: "sonnet" } })
 })
 
 test("a Worker delegated on a ticket wears the ref from spawn: it rides the durable launch recipe, is bounded like the daemon bounds it, and is absent when none was given", async () => {

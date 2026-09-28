@@ -120,7 +120,9 @@ test("a resting conversation reads its authored program catalog without waking a
     ...program("pi"),
     modelCatalog: async () => {
       reads++
-      return { rows: [{ provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 }, baseUrl: "must-not-leak", apiKey: "must-not-leak" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+      return { rows: [{ provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 },
+        contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"] as const,
+        baseUrl: "must-not-leak", apiKey: "must-not-leak" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
     },
   }] }))
   const answer = await host.userVerbs().agentInfo({ id: "sess-conversation" })
@@ -136,11 +138,14 @@ test("a target program read uses only that program's authored catalog, reports i
   host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), {
     ...program("opencode"), modelCatalog: async () => {
       reads++
-      return { rows: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "Go Luna", cost: { input: 1, output: 2 }, apiKey: "private", baseUrl: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+      return { rows: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "Go Luna", cost: { input: 1, output: 2 },
+        contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"] as const,
+        apiKey: "private", baseUrl: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
     },
   }] }))
   const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
-  expect(answer).toMatchObject({ status: "ok", sourceProgram: "opencode", models: { models: [{ provider: "opencode-go", id: "gpt-5.6-luna" }] } })
+  expect(answer).toMatchObject({ status: "ok", sourceProgram: "opencode", models: { models: [{ value: "opencode-go/gpt-5.6-luna", label: "Go Luna", provider: "opencode-go", id: "gpt-5.6-luna",
+    cost: { input: 1, output: 2 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], image: true }] } })
   expect(JSON.stringify(answer)).not.toContain("private")
   expect(reads).toBe(1)
   await expect(host.verbsFor("another").agentInfo({ id: "sess-conversation", program: "opencode" })).rejects.toThrow(/own sessions/)
@@ -173,11 +178,72 @@ test("a target read may use an existing live conversation only when its recorded
   host.wireConversations({ agentInfo: async (id: string) => {
     seen.push(id)
     return { commands: {}, models: { models: [{ provider: "opencode-go", id: "gpt-5.6-luna", apiKey: "private", baseUrl: "private" }] }, thinkingLevels: {}, stats: null }
-  } } as unknown as ConversationCustody)
+  }, transcript: () => ({ program: { settings: [{ id: "model", kind: "choice", options: [{ value: "opencode-go/gpt-5.6-luna", label: "Go Luna" }] }] } }) } as unknown as ConversationCustody)
   const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
-  expect(answer).toMatchObject({ status: "ok", sourceProgram: "opencode", sourceSessionId: "sess-open" })
+  expect(answer).toMatchObject({ status: "ok", sourceProgram: "opencode", sourceSessionId: "sess-open", models: { models: [{ value: "opencode-go/gpt-5.6-luna", label: "Go Luna" }] } })
   expect(JSON.stringify(answer)).not.toContain("private")
   expect(seen).toEqual(["sess-open"])
+})
+
+test.each([
+  { programId: "claude-code", value: "sonnet", label: "Claude Sonnet" },
+  { programId: "codex", value: "gpt-5.3-codex", label: "Codex 5.3" },
+])("a live $programId catalog returns its exact bare model setting values, not a guessed route", async ({ programId, value, label }) => {
+  const { host, writer } = await world()
+  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => {
+    const existing = context.sessions[0]!
+    if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
+    return { ...context, sessions: [...context.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: programId })), id: "sess-target" }] }
+  }) }))
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program(programId)] }))
+  host.wireConversations({
+    agentInfo: async () => ({ commands: {}, models: { models: [{ value, label: "Provider label", apiKey: "private" }, { value: "unoffered", label: "Ghost" }] }, thinkingLevels: {}, stats: null }),
+    transcript: () => ({ program: { settings: [{ id: "model", kind: "choice", options: [{ value, label }] }] } }),
+  } as unknown as ConversationCustody)
+  const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: programId })
+  expect(answer).toMatchObject({ status: "ok", sourceProgram: programId, sourceSessionId: "sess-target", models: { models: [{ value, label, name: label }] } })
+  expect((answer.models as { models: unknown[] }).models).toHaveLength(1)
+  expect(JSON.stringify(answer)).not.toContain("private")
+  expect(JSON.stringify(answer)).not.toContain("unoffered")
+  expect(JSON.stringify(answer)).not.toContain('"provider"')
+})
+
+test("a live Pi catalog returns separate exact LiteLLM options with bounded public metadata", async () => {
+  const { host } = await world()
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi")] }))
+  host.wireConversations({
+    agentInfo: async () => ({ commands: {}, models: { models: [
+      { provider: "litellm", id: "fireworks/global/flash", cost: { input: 0.2, output: 0.8, cacheRead: 0.1 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], apiKey: "private" },
+      { provider: "litellm", id: "venice/global/flash", cost: { input: 0.3, output: 0.9 }, contextWindow: Infinity, maxTokens: -1, reasoning: false, endpoint: "private" },
+    ] }, thinkingLevels: { levels: ["off", "high"] }, stats: null }),
+    transcript: () => ({ program: { settings: [{ id: "model", kind: "choice", options: [
+      { value: "litellm/fireworks/global/flash", label: "Flash" },
+      { value: "litellm/venice/global/flash", label: "Flash" },
+    ] }] } }),
+  } as unknown as ConversationCustody)
+  const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "pi" })
+  expect((answer.models as { models: unknown[] }).models).toEqual([
+    { value: "litellm/fireworks/global/flash", label: "Flash", name: "Flash", provider: "litellm", id: "fireworks/global/flash", cost: { input: 0.2, output: 0.8 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], image: true },
+    { value: "litellm/venice/global/flash", label: "Flash", name: "Flash", provider: "litellm", id: "venice/global/flash", cost: { input: 0.3, output: 0.9 }, reasoning: false },
+  ])
+  expect(JSON.stringify(answer)).not.toContain("private")
+})
+
+test("a qualified read cannot borrow a live target session from another context", async () => {
+  const { host, writer } = await world()
+  await writer.write(document => {
+    const workers = document.contexts[0]!
+    const existing = workers.sessions[0]!
+    if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
+    const other = { ...workers, id: "other", sessions: [{ ...mapConversationRun(existing, run => ({ ...run, program: "claude-code" })), id: "sess-other" }] }
+    return { ...document, contexts: [...document.contexts, other] }
+  })
+  const seen: string[] = []
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("claude-code")] }))
+  host.wireConversations({ agentInfo: async (id: string) => { seen.push(id); return { commands: {}, models: { models: [{ value: "sonnet", label: "Sonnet" }] }, thinkingLevels: {}, stats: null } } } as unknown as ConversationCustody)
+  expect(await host.userVerbs().agentInfo({ id: "sess-conversation", program: "claude-code" })).toMatchObject({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })
+  expect(seen).toEqual([])
+  await expect(host.verbsFor("other").agentInfo({ id: "sess-conversation", program: "claude-code" })).rejects.toThrow(/own sessions/)
 })
 
 test("a standing conversation keeps its own description authoritative", async () => {

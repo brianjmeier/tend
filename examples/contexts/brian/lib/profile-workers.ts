@@ -65,6 +65,7 @@ export const admissionPolicyOf = (profile: WorkflowProfile): WorkerAdmissionPoli
 	allowedRepositories: profile.repositories.allowed,
 	catalog: profile.repositories.catalog,
 	resolveModel: profile.models.resolve,
+	allowBareModel: (program) => program !== "pi",
 });
 
 /**

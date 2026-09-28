@@ -32,7 +32,7 @@ export const createModelCatalog = ({ isAdmittedRoute, policy }: Pick<WorkerAdmis
 				sourceProgram: program,
 				sourceSessionId: session.id,
 				hasModelCatalog: discovered.length > 0,
-				models: discovered.filter((m) => isAdmittedRoute(m.id)),
+				models: discovered.filter((m) => isAdmittedRoute(m.id, program)),
 				thinkingLevels: info.thinkingLevels,
 			};
 		} catch (error) {

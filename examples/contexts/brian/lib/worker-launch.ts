@@ -114,7 +114,7 @@ export const createWorkerLaunches = ({
 	/** A profile's implicit model belongs to its declared program. A Worker
 	 * started on another program takes that program's own default instead. */
 	const modelFor = (program: string | undefined, requested: string | undefined): string | undefined => {
-		const admitted = resolveModel(requested);
+		const admitted = resolveModel(requested, program);
 		return requested === undefined && program !== undefined && program !== policy.defaultProgram
 			? undefined
 			: admitted;
@@ -423,7 +423,7 @@ export const createWorkerLaunches = ({
 						...(entry.supervisor === null ? {} : { supervisor: entry.supervisor }),
 					}),
 				}),
-		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) }),
+		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { provider: "", modelId: modelRoute } }),
 		...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
 	});
 
