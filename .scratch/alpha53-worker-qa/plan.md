@@ -18,6 +18,7 @@
 6. Run iOS and Android phone/tablet emulator builds and smoke tests, then record any mobile-only failures.
 
 Worker-slice results and remaining QA are recorded in [2026-09-28-worker-preview.md](./2026-09-28-worker-preview.md).
+Phone/tablet emulator evidence and limits are recorded in [2026-09-28-mobile-emulators.md](./2026-09-28-mobile-emulators.md).
 
 ## Decisions and unresolved questions
 

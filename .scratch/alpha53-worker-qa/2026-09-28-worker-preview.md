@@ -3,8 +3,8 @@
 ## Reviewed code and local gates
 
 - Isolated convergence branch: `codex/alpha53-convergence`; installed alpha.52 was not replaced.
-- Five test shards: 9,563 passed, 0 failed, 139 expected skips, 18 TODOs (`/private/tmp/tend-alpha53-test-rerun.log`). This preceded the final small menu, naming and preview-harness fixes; those have focused checks and need a final combined pass before a release.
-- Packaged gate: 169 passed, 0 failed, 11 loopback-SSH environment skips (`/private/tmp/tend-alpha53-gate-chrome.log`). Rust: 221 passed, 0 failed, 3 ignored (`/private/tmp/tend-alpha53-rust-test-escalated.log`). Types, dependency/runtime ownership, desktop web build, sidecar build and alpha.53 release version check passed.
+- Final Worker candidate five-shard run: 9,585 passed, 0 failed, 139 expected skips, 18 TODOs (`/private/tmp/tend-alpha53-final-test.log`). The later mobile-only QA harness and launcher changes have focused checks and need to be included in the final combined Day/release pass.
+- Final Worker candidate packaged gate: 169 passed, 0 failed, 11 loopback-SSH environment skips (`/private/tmp/tend-alpha53-final-gate.log`). Rust: 221 passed, 0 failed, 3 ignored (`/private/tmp/tend-alpha53-rust-test-escalated.log`). Types, dependency/runtime ownership, desktop web build, sidecar build and alpha.53 release version check passed.
 - Independent reviews caught and prompted fixes for repeated intake IDs, cross-program catalog scope, resting refusal state, menu focus/default scope and optimistic-label races. Current named model clicks make one atomic `sessions.configure` call; target catalogs carry exact program values and validated public model facts.
 
 ## Disposable Desktop preview
@@ -19,5 +19,5 @@
 ## Still required
 
 - Review and run the Day PR's own QA plan once the other session opens it, then repeat integrated Worker/Day smoke. PR #395 remains on hold.
-- Finish the final fixed-tree local gates after the last fixes and run the iOS/Android phone-and-tablet emulator pass separately. Mobile failures must not block the Desktop readiness decision.
+- Review the iOS/Android [phone-and-tablet emulator evidence](./2026-09-28-mobile-emulators.md). The final combined Day/release tree still needs its own fixed-tree gates. Mobile failures must not block the Desktop readiness decision.
 - Native-window computer-use QA remains indirect because the API failed and the targeted window capture was dark; preserve that limitation when reporting Desktop readiness.
