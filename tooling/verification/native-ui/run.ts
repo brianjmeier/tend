@@ -160,14 +160,14 @@ export function prepareBootstrap(run: string, origin: string) {
   if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(origin)) throw new Error("QA relay origin must be an explicit http://127.0.0.1:<port> loopback origin")
   const port = Number(origin.slice(origin.lastIndexOf(":") + 1))
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("QA relay origin must be an explicit loopback port")
-  const source = join(run, "candidate/apps/mobile/bootstrap"), entry = join(source, "index.html")
+  const source = join(run, "candidate/apps/mobile/bootstrap"), entry = join(source, "launcher.js")
   const literal = 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";'
   const text = readFileSync(entry, "utf8")
   if (text.split(literal).length !== 2) throw new Error("Expected exactly one deployment relay-origin literal")
   const target = join(run, "qa-bootstrap")
   if (existsSync(target)) throw new Error("QA bootstrap already exists; prepare a fresh run")
   cpSync(source, target, { recursive: true, errorOnExist: true, force: false })
-  writeFileSync(join(target, "index.html"), text.replace(literal, () => `const RELAY_ORIGIN = ${JSON.stringify(origin)};`))
+  writeFileSync(join(target, "launcher.js"), text.replace(literal, () => `const RELAY_ORIGIN = ${JSON.stringify(origin)};`))
   return { origin, original: treeHashes(source), prepared: treeHashes(target) }
 }
 const signingHashes = (run: string): Hashes => Object.fromEntries(["qa.entitlements", "qa-project.json"].map(name => [name, digest(join(run, name))]))

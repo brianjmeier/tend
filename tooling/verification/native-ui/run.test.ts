@@ -404,22 +404,35 @@ test("version failure creates no simulator; uncertain creation reconciles only i
 
 test("bootstrap flavor is loopback-only, exact and bound before launch", async () => {
   const f = fixture(), original = 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";\n'
-  f.write("candidate/apps/mobile/bootstrap/index.html", original)
+  const bootstrap = join(f.root, "candidate/apps/mobile/bootstrap")
+  f.write("candidate/apps/mobile/bootstrap/index.html", '<script type="module" src="./launcher.js"></script>\n')
+  f.write("candidate/apps/mobile/bootstrap/launcher.js", original)
   f.write("candidate/apps/mobile/bootstrap/pair-url.js", "unchanged companion")
   for (const origin of ["https://example.com", "http://localhost:1234", "http://127.0.0.1:1234/path", "http://127.0.0.1:1234/", "http://user@127.0.0.1:1234", "http://127.0.0.1:1234?x=1"]) {
     expect(() => prepareBootstrap(f.root, origin)).toThrow("loopback")
   }
   const flavor = prepareBootstrap(f.root, "http://127.0.0.1:49152")
-  expect(readFileSync(join(f.root, "candidate/apps/mobile/bootstrap/index.html"), "utf8")).toBe(original)
-  expect(readFileSync(join(f.root, "qa-bootstrap/index.html"), "utf8")).toContain('"http://127.0.0.1:49152"')
+  expect(readFileSync(join(bootstrap, "launcher.js"), "utf8")).toBe(original)
+  expect(readFileSync(join(f.root, "qa-bootstrap/launcher.js"), "utf8")).toBe('const RELAY_ORIGIN = "http://127.0.0.1:49152";\n')
+  expect(readFileSync(join(f.root, "qa-bootstrap/index.html"), "utf8")).toBe(readFileSync(join(bootstrap, "index.html"), "utf8"))
+  expect(readFileSync(join(f.root, "qa-bootstrap/pair-url.js"), "utf8")).toBe("unchanged companion")
   expect(flavor.origin).toBe("http://127.0.0.1:49152")
+  expect(flavor.original).toEqual(treeHashes(bootstrap))
+  expect(flavor.prepared).toEqual(treeHashes(join(f.root, "qa-bootstrap")))
+  expect(Object.keys(flavor.original).sort()).toEqual(["index.html", "launcher.js", "pair-url.js"])
+  expect(Object.entries(flavor.prepared).filter(([path, hash]) => hash !== flavor.original[path]).map(([path]) => path)).toEqual(["launcher.js"])
   recordBuild(f.root, f.manifest, "app", appInputs(f.root), f.app, { signing: SIGNING })
   f.write("qa-bootstrap/pair-url.js", "changed companion")
   const commands = new Commands()
   await expect(f.native(commands)).rejects.toThrow("input drift")
   expect(commands.calls).toEqual([])
-  const bad = fixture(); bad.write("candidate/apps/mobile/bootstrap/index.html", "no literal")
-  expect(() => prepareBootstrap(bad.root, "http://127.0.0.1:49152")).toThrow("exactly one")
+  for (const launcher of ["no literal", original + original]) {
+    const bad = fixture()
+    bad.write("candidate/apps/mobile/bootstrap/index.html", '<script type="module" src="./launcher.js"></script>\n')
+    bad.write("candidate/apps/mobile/bootstrap/launcher.js", launcher)
+    expect(() => prepareBootstrap(bad.root, "http://127.0.0.1:49152")).toThrow("exactly one")
+    expect(existsSync(join(bad.root, "qa-bootstrap"))).toBe(false)
+  }
 })
 
 test("pairing secrets live only in the mode-0600 execution spec and overrides do not mutate preparation", async () => {
