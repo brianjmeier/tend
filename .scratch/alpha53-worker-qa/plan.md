@@ -17,9 +17,13 @@
 5. Review the Day PR when declared ready, run its QA plan, and repeat integrated Worker/Day smoke tests.
 6. Run iOS and Android phone/tablet emulator builds and smoke tests, then record any mobile-only failures.
 
+Worker-slice results and remaining QA are recorded in [2026-09-28-worker-preview.md](./2026-09-28-worker-preview.md).
+
 ## Decisions and unresolved questions
 
 - Brian chose one-click provider/model selection and removal of shared checkout from new Worker starts. Stored shared Workers remain readable.
 - Single-device Where is hidden. Multi-device ownership/placement remains an architecture decision; see the existing A04 review before implementing it.
 - Pi can expose its authored resting model catalog. OpenCode, Claude Code and Codex currently expose model options only after a live child has described itself. Their tabs must state when no safe catalog exists. A bounded daemon cache of prior live descriptions may resolve this later, with exact provisional validation at click time; that cache design is not yet approved.
+- Pending Brian's answer, the combined menu provisionally offers one explicit provider-default action when a target catalog is unavailable. Named target rows still use the atomic program/model SDK change.
+- A resting source whose history lives only inside its current program refuses a combined switch before any state change, asking the user to revive it first. Supporting one-click there needs provisional source-history access without a durable source revival; Brian has been asked whether that is an alpha.53 release gate.
 - Daily-driver alpha.52 build/install is frozen for Brian's workday. The Day session will open a PR when ready; its PR QA plan is the handoff contract.
