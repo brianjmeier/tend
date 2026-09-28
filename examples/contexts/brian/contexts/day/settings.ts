@@ -19,7 +19,7 @@ export const DAY_CORE_SETTINGS = {
 export const DAY_SETTINGS = {
   ...DAY_CORE_SETTINGS,
   googleAccount: setting.text({ title: "Google account for the optional gog connection", default: "" }),
-  calendarId: setting.text({ title: "Calendar ID for Day events through gog", default: "" }),
+  calendarId: setting.text({ title: "Previous Day event calendar ID — unused while read-only", default: "" }),
 }
 
 /** The rail's edges, two local times on the planning day. */

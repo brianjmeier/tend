@@ -14,7 +14,14 @@ export type CalendarWrite = Outbound & {
   lastError?: string
 }
 export type CalendarStep = { direction: Direction; position: number; at: Instant; writeIds: string[] }
-export type CalendarOutbox = { next: number; writes: CalendarWrite[]; step: CalendarStep | null }
+export type CalendarOutbox = {
+  next: number
+  writes: CalendarWrite[]
+  step: CalendarStep | null
+  /** Intents present when Day entered read-only mode. They are evidence, never replay input. */
+  retired?: CalendarWrite[]
+  retiredSteps?: CalendarStep[]
+}
 export const EMPTY_CALENDAR_OUTBOX: CalendarOutbox = { next: 1, writes: [], step: null }
 
 const MAX_WRITES = 1_000
@@ -52,6 +59,18 @@ export const calendarStepReady = (outbox: CalendarOutbox): boolean =>
 
 export const clearCalendarStep = (outbox: CalendarOutbox): CalendarOutbox => ({ ...outbox, step: null })
 
+/** Make old pending work permanently ineligible for replay, including an
+ * unfinished undo/redo whose provider result may already be uncertain. */
+export const retireCalendarWrites = (outbox: CalendarOutbox): CalendarOutbox => {
+  if (outbox.writes.length === 0 && outbox.step === null) return outbox
+  return {
+    ...outbox,
+    writes: [], step: null,
+    retired: [...(outbox.retired ?? []), ...outbox.writes],
+    retiredSteps: [...(outbox.retiredSteps ?? []), ...(outbox.step === null ? [] : [outbox.step])],
+  }
+}
+
 const writtenBlock = (block: Block) => ({ ...block, name: encodeName(block.name), start: writtenOf(block.start), end: writtenOf(block.end) })
 const writtenWrite = (write: CalendarWrite) => ({
   ...write, block: writtenBlock(write.block), queuedAt: writtenOf(write.queuedAt),
@@ -62,6 +81,8 @@ export const encodeCalendarOutbox = (outbox: CalendarOutbox): unknown => ({
   next: outbox.next,
   writes: outbox.writes.map(writtenWrite),
   step: outbox.step === null ? null : { ...outbox.step, at: writtenOf(outbox.step.at) },
+  ...(outbox.retired === undefined ? {} : { retired: outbox.retired.map(writtenWrite) }),
+  ...(outbox.retiredSteps === undefined ? {} : { retiredSteps: outbox.retiredSteps.map((step) => ({ ...step, at: writtenOf(step.at) })) }),
 })
 
 const blockOf = (value: unknown): Block => {
@@ -105,5 +126,14 @@ export const decodeCalendarOutbox = (value: unknown): CalendarOutbox => {
       !Array.isArray(value.writes) || value.writes.length > MAX_WRITES) throw new Error("Day's calendar write queue is malformed.")
   const writes = value.writes.map(writeOf)
   if (new Set(writes.map((write) => write.id)).size !== writes.length) throw new Error("Day's calendar write queue repeats an id.")
-  return { next: value.next as number, writes, step: stepOf(value.step) }
+  if (value.retired !== undefined && (!Array.isArray(value.retired) || !value.retired.every(isRecord))) throw new Error("Day's retired calendar writes are malformed.")
+  if (value.retiredSteps !== undefined && !Array.isArray(value.retiredSteps)) throw new Error("Day's retired calendar steps are malformed.")
+  return {
+    next: value.next as number, writes, step: stepOf(value.step),
+    ...(value.retired === undefined ? {} : { retired: value.retired.map(writeOf) }),
+    ...(value.retiredSteps === undefined ? {} : { retiredSteps: value.retiredSteps.map(stepOf).map((step) => {
+      if (step === null) throw new Error("Day's retired calendar step is malformed.")
+      return step
+    }) }),
+  }
 }

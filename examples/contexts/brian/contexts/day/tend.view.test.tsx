@@ -41,6 +41,8 @@ const draw: DayDrawLike = {
   day: { label: "Mon 21 Sep", now: NOW, nowLabel: "10:12", rail: RAIL, hours: HOURS },
   zone: "America/Argentina/Buenos_Aires",
   calendar: NO_CALENDAR_SCREEN,
+  calendarMode: "read-only",
+  retiredCalendarWrites: 0,
   repositories: ["tend", "monorepo"],
   goals: [],
   norths: [
@@ -224,6 +226,14 @@ test("Log attributes the checker reason separately from the double's reading", (
 })
 
 describe("meetings on the same Day clock", () => {
+  test("read-only status explains local blocks and retired writes without disabling planning", () => {
+    const { view } = mount({ ...draw, retiredCalendarWrites: 2 })
+    expect(q(view, "[data-calendar-read-only]").textContent).toContain("Day blocks and edits stay here and do not sync to calendars")
+    expect(q(view, "[data-calendar-read-only]").textContent).toContain("2 earlier calendar changes have unconfirmed sync status")
+    expect(view.getByRole("button", { name: "Cut a block" }).hasAttribute("disabled")).toBe(false)
+    expect(view.getByRole("button", { name: "Sync Day now" }).hasAttribute("disabled")).toBe(false)
+  })
+
   test("all-day events use one collapsed row and never a timed meeting band", () => {
     const allDay = [{ key: "one", title: "Conference" }, { key: "two", title: "Holiday" },
       ...Array.from({ length: 10 }, (_, index) => ({ key: `more-${index}`, title: `Event ${index}` }))]

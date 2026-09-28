@@ -2339,6 +2339,8 @@ const dayScene = (time: string, blocks: readonly DayBlock[], workers: readonly D
   day: { label: "Mon 21 Sep", now: dayAt(time), nowLabel: time, rail: DAY_RAIL, hours: DAY_HOURS },
   zone: DAY_ZONE,
   calendar: NO_CALENDAR_SCREEN,
+  calendarMode: "read-only",
+  retiredCalendarWrites: 0,
   repositories: ["tend", "monorepo", "ai-sharing", "michiadas"],
   goals: [],
   norths,

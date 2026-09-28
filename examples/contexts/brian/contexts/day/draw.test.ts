@@ -51,10 +51,11 @@ describe("the day as the daemon draws it", () => {
     expect(cornerFor("answered").key).toBe("")
   })
 
-  test("a failed calendar write stays visible in Day's header until it syncs", () => {
+  test("a queued calendar write reads as unconfirmed in read-only mode, never waiting to sync", () => {
     const calendarOutbox = enqueueCalendarWrites(EMPTY_STATE.calendarOutbox, [{ kind: "blockMoved", block: state.blocks[1]! }], NOW)
     const waiting = dayDrawOf({ ...state, calendarOutbox }, clock, HOURS, NOW, NO_ITEMS, REPOS)
-    expect(waiting.sources).toContain("Calendar 1 change waiting to sync")
+    expect(waiting.sources).not.toContain("Calendar 1 change waiting to sync")
+    expect(waiting.retiredCalendarWrites).toBe(1)
     expect(dayDrawOf(state, clock, HOURS, NOW, NO_ITEMS, REPOS).sources).not.toContain("Calendar 1 change waiting to sync")
   })
 

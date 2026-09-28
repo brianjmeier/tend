@@ -6,12 +6,13 @@ export type CalendarChoice = { id: string; label: string }
 
 /** Day's calendar boundary. An author may provide any implementation from
  * tend.station.ts; gog is one adapter, not a dependency of the Day workflow.
- * IDs, occurrences and write receipts are provider-neutral after ingress. */
+ * IDs and occurrences are provider-neutral after ingress. Write support is
+ * optional; the included gog connector exposes reads only. */
 export type DayCalendar = {
   /** A connected provider offers this for Day's calendar picker. */
   listCalendars?: () => Promise<CalendarChoice[]>
-  /** A replayed write id must not produce a second external effect. */
-  apply: (write: CalendarWrite) => Promise<void>
+  /** For a separately reviewed write-capable connector only. */
+  apply?: (write: CalendarWrite) => Promise<void>
   /** A complete bounded snapshot of the selected calendars. */
   meetings?: (input: {
     calendarIds: readonly string[]

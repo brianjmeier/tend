@@ -1345,6 +1345,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				onRefresh={() => { void loadCalendars(); }} onSync={() => { void syncCalendars(); }} onSave={() => { void saveCalendars(); }} onCancel={() => setCalendarPickerOpen(false)}
 				onSettings={() => { if (settings === undefined) { setCalendarError(NO_SETTINGS); return; } setCalendarPickerOpen(false); setIsConfiguring(true); }} /> : null}
 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]" onKeyDownCapture={pageKey}>
+				{draw.calendarMode === "read-only" ? <div data-calendar-read-only="" role="status" className="mb-2 ml-[60px] text-note text-muted">Calendar read-only · Day blocks and edits stay here and do not sync to calendars.{draw.retiredCalendarWrites > 0 ? ` ${draw.retiredCalendarWrites} earlier calendar ${draw.retiredCalendarWrites === 1 ? "change has" : "changes have"} unconfirmed sync status; see Log.` : ""}</div> : null}
 				<div data-goals="" className="mb-2">
 					{draw.goals.map((goal) => <GoalLine key={goal.id} goal={goal} controls={controls} />)}
 					<AddGoal controls={controls} repositories={draw.repositories} />

@@ -12,7 +12,7 @@ daily Tend installation or use a personal calendar for write tests.
 | Code | PR head recorded before testing; CI Bun 1.4.2 |
 | App | Isolated desktop preview with its own bundle ID and state directory |
 | Agent | OpenCode Go `opencode-go/gpt-6-luna` for live Worker and double smoke |
-| Calendar | Dedicated writable `Tend · Day QA` calendar plus one readable meeting calendar |
+| Calendar | One readable test meeting calendar; Day alpha makes no calendar writes |
 | Remote | Day and `gog` on devbox; consent browser on Mac; token stays on devbox |
 | Devices | Desktop, phone viewport, and wide iPad viewport or devices |
 
@@ -66,12 +66,13 @@ Retest a fix against the same starting state.
 
 | ID | Steps | Expected |
 | --- | --- | --- |
-| C1 | Configure the dedicated Day calendar and select one readable meeting calendar in Day. | Calendar choices come from the selected adapter. Another authored adapter works without `gog` or gog settings. |
+| C1 | Configure a read-only Day calendar connection and select one readable meeting calendar in Day. | Calendar choices come from the selected adapter. Another authored adapter works without `gog` or gog settings; the page identifies calendar read-only mode. |
 | C2 | Press **Sync Day now** in the header and **Sync saved calendars** in the picker; leave Day open afterward. | Manual press updates immediately; the connected calendar continues its ordinary automatic refresh. |
 | C3 | Add a timed meeting, a recurring instance, a declined invitation and an all-day event; sync. | Eligible timed meetings appear once at their hours. All-day events appear only under collapsed **All day · N**; expansion can scroll to every title; neither declined nor all-day events trigger AFK. |
-| C4 | Cut, move and drop a Day block; interrupt and retry a write; restart between provider success and Day save. | The dedicated calendar reflects one event per block, with no duplicate after retry. Other calendars are read-only. |
+| C4 | Cut, move, drop, undo and redo a Day block; restart Day. | All local planning and Goals remain usable. No provider write occurs and no Google event is created. The page says changes stay in Day. Write and retry acceptance is deferred to the connector project. |
+| C4a | Seed a durable pending Day calendar write and pending undo step in the isolated preview; activate Day, refresh, restart, then replace the adapter in test. | No adapter `apply` call occurs. Pending entries are retired durably with a visible Log fact and never replay silently after mode changes. The uncertain undo step does not land its local half. |
 | C5 | Let the calendar become older than 30 minutes, then sync. | Staleness is visible without hiding meetings; a successful sync clears the mark. |
-| C6 | Change a Day event externally between syncs, then sync Day. | Day reports the outside change in Log and does not silently overwrite it. **Blocked:** the current writer has no external revision precondition or conflict decision flow. |
+| C6 | Change a Day event externally between syncs, then sync Day. | **Deferred to the connector research project.** Day alpha has no write adapter; a future connector needs an outside-edit conflict flow and conditional writes before this can pass. |
 | C7 | Begin authorization on devbox and open consent on Mac; finish the handoff. | Only the authorization URL/redirect crosses devices; gog and refresh token stay on devbox. **Blocked until connection UI and test OAuth client are ready.** |
 
 ### AFK, doubles and review
@@ -90,15 +91,15 @@ Retest a fix against the same starting state.
 | ID | Steps | Expected |
 | --- | --- | --- |
 | R1 | Navigate Day and the calendar picker with keyboard and a screen reader. | Focus order follows the page; collapsed All day reports its expanded state; button names say what they do. |
-| R2 | Restart the daemon with pending calendar writes, a meeting prompt, an unfinished Worker launch and an AFK handover. | Durable state resumes without duplicate event writes, Worker launches, or answers; failures stay visible and retryable. |
-| R3 | Disable the calendar adapter or lose its network temporarily, then restore it. | Day's own blocks remain; queued writes and stale source are visible; restoration syncs them through the same path. |
+| R2 | Restart the daemon with a retired calendar intent, a meeting prompt, an unfinished Worker launch and an AFK handover. | Local plan and other durable state resume; retired intent remains visible and never writes an event. |
+| R3 | Disable the calendar adapter or lose its network temporarily, then restore it. | Day's own blocks remain; stale calendar source is visible; restoration refreshes meeting reads without sending block edits. |
 
 ## Current release blockers to verify separately
 
-Live calendar writes also remain open: the current writer uses a stable event
-ID for retry safety but does not detect an outside edit before update or delete
-(C6). Verify the conflict decision flow with a dedicated test calendar before
-accepting calendar writes.
+Calendar writes are deferred for this read-only alpha. A separate connector
+research project must establish conditional revision writes and a conflict
+decision flow before C6 or any live write acceptance. Retired outbox entries
+are evidence of unconfirmed intent, never an automatic replay queue.
 
 The plan still exposes disabled or unfinished controls for **Re-cut the day**,
 **Pull from Backlog** on the empty rail, and the direct **Open last night's

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import type { Block } from "../block"
 import {
   beginCalendarStep, decodeCalendarOutbox, EMPTY_CALENDAR_OUTBOX, encodeCalendarOutbox,
-  enqueueCalendarWrites, failedCalendarWrite, sentCalendarWrite,
+  enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite,
 } from "./outbox"
 
 const AT = Date.parse("2026-09-21T13:12:00Z")
@@ -31,4 +31,13 @@ test("one undo claim keeps its outbound ids until every provider write has lande
   expect(decodeCalendarOutbox(encodeCalendarOutbox(claimed))).toEqual(claimed)
   expect(() => beginCalendarStep(claimed, [{ kind: "blockDropped", block }], "redo", 2, AT + 1)).toThrow("already pending")
   expect(sentCalendarWrite(claimed, claimed.writes[0]!.id)).toMatchObject({ writes: [], step: { direction: "undo", position: 2 } })
+})
+
+test("read-only retirement persists write evidence and never puts it back in the replay queue", () => {
+  const queued = beginCalendarStep(EMPTY_CALENDAR_OUTBOX, [{ kind: "blockMoved", block }], "undo", 2, AT)
+  const retired = retireCalendarWrites(queued)
+  expect(retired).toMatchObject({ next: 2, writes: [], step: null, retired: queued.writes, retiredSteps: [queued.step] })
+  expect(decodeCalendarOutbox(encodeCalendarOutbox(retired))).toEqual(retired)
+  expect(retireCalendarWrites(retired)).toBe(retired)
+  expect(enqueueCalendarWrites(retired, [{ kind: "blockCut", block }], AT + 1).writes.map((write) => write.id)).toEqual(["calendar:block-one:2"])
 })

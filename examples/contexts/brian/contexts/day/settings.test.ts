@@ -32,7 +32,7 @@ test("the repository a named block's worker starts in when what was published pl
   expect(daySettingsOf({ zone: "Europe/Madrid", repository: "tend" }, {}).repository).toBe("tend")
 })
 
-test("gog account and Day calendar settings are optional non-secret identifiers", () => {
+test("gog account is optional and an older Day event calendar ID remains admitted but unused", () => {
   expect(daySettingsOf({ zone: "Europe/Madrid" }, {})).toMatchObject({ googleAccount: "", calendarId: "" })
   expect(daySettingsOf({ zone: "Europe/Madrid", googleAccount: "brian@example.com", calendarId: "day@example.com" }, {})).toMatchObject({ googleAccount: "brian@example.com", calendarId: "day@example.com" })
 })

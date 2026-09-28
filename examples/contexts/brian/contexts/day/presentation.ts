@@ -172,6 +172,8 @@ export type DayDrawLike = {
   }
   readonly zone: string
   readonly calendar: CalendarScreen
+  readonly calendarMode: "read-only" | "read-write"
+  readonly retiredCalendarWrites: number
   /** Workers' managed repository names, offered as optional Goal context. */
   readonly repositories: readonly string[]
   /** Independent Goals; any number may share one repository. */

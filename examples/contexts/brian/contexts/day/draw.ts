@@ -654,7 +654,7 @@ export const dayLogOf = (state: State, clock: PlanningClock, now: Instant, asked
   return logDrawn(state, clock, now, asked, onPageOf(state, today, burning), doubleLog, doubleDays)
 }
 
-export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = [], hasHandover = false): DayDrawLike => {
+export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHours, now: Instant, items: Items, repositories: DayRepositories, evening: Evening = { time: hours.to, isReportWired: false }, logDay: PlanningDay | "" = "", workerFeed: DayWorkerFeed = { status: "missing", at: null, workers: [] }, catchUp: DrawnCatchUp = EMPTY_CATCH_UP, doubleLog: readonly DoubleLogEntry[] = [], doubleDays: readonly { day: PlanningDay; count: number }[] = [], hasHandover = false, calendarMode: "read-only" | "read-write" = "read-only"): DayDrawLike => {
   const day = clock.dayOf(now)
   const bounds = clock.boundsOf(day)
   const { start, end } = railOf(clock, day, hours)
@@ -676,6 +676,8 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     },
     zone: clock.zone,
     calendar,
+    calendarMode,
+    retiredCalendarWrites: (state.calendarOutbox.retired?.length ?? 0) + (calendarMode === "read-only" ? waitingCalendarWrites : 0),
     repositories: Object.keys(repositories.catalog),
     goals: [...state.goals].sort((a, b) => a.history[0]!.at - b.history[0]!.at).map(goalDrawn(clock, now)),
     goalProposals: state.goalProposals.map(goalProposalDrawn(state)),
@@ -683,7 +685,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     proposals: state.proposals.map(proposalDrawn(clock, now, state)),
     sources: [
       ...calendarSourceOf(state.calendar, calendar),
-      ...(waitingCalendarWrites === 0 ? [] : [`Calendar ${waitingCalendarWrites} ${waitingCalendarWrites === 1 ? "change" : "changes"} waiting to sync`]),
+      ...(calendarMode === "read-only" || waitingCalendarWrites === 0 ? [] : [`Calendar ${waitingCalendarWrites} ${waitingCalendarWrites === 1 ? "change" : "changes"} waiting to sync`]),
       ...sourcesOf(items, now),
     ],
     names: items.items.map(nameDrawn(items.source)),

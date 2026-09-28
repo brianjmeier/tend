@@ -7,7 +7,7 @@ import { defineStation, type ActionProps, type ContextRequest, type InferActionI
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
-import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
+import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
 import { receiveCalendarSnapshot, selectCalendars, stepCalendar } from "./calendar/state"
 import type { DayCalendar } from "./calendar/port"
 import { eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./calendar/occurrence"
@@ -263,6 +263,8 @@ export type DaySeams = {
   seats?: () => Promise<readonly Seat[]>
   workerFeed?: () => Promise<DayWorkerFeed>
   calendarFor?: (tend: Tend<DayDraw>) => DayCalendar
+  /** Defaults to read-only. Only authored station code may opt into writes. */
+  calendarMode?: "read-only" | "read-write"
   settingsSchema?: SettingsSchema
   report?: DayReport
   sweep?: DayReportSweep
@@ -282,6 +284,8 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const backlogId = profile.state.contextId("backlog")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
   const calendarEnabled = seams.calendarFor !== undefined
+  const calendarMode = seams.calendarMode ?? "read-only"
+  const calendarWritable = calendarMode === "read-write"
   const calendarFor = (tend: Tend<DayDraw>): DayCalendar => {
     if (seams.calendarFor === undefined) throw new Error("Day has no calendar connection configured.")
     return seams.calendarFor(tend)
@@ -444,7 +448,15 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     return next
   }
   const noPendingCalendarStep = (state: State): void => {
+    if (!calendarWritable) return
     if (state.calendarOutbox.step !== null) throw new Error("An undo or redo is waiting for Calendar; Day will retry it on the next tick.")
+  }
+  const retirePendingCalendar = (state: State, at: Instant): State => {
+    const pending = state.calendarOutbox
+    if (pending.writes.length === 0 && pending.step === null) return state
+    const lines = pending.writes.map((write) => lineOf(at, `Calendar change unconfirmed · ${write.id} · Day is read-only; no retry`, refersTo(write.blockId)))
+    if (pending.step !== null) lines.push(lineOf(at, `Calendar ${pending.step.direction} not applied locally · external result unconfirmed`))
+    return { ...state, calendarOutbox: retireCalendarWrites(pending), log: [...state.log, ...lines] }
   }
   const calendarFailure = (error: unknown): string => messageOf(error).replace(/\s+/g, " ").trim().slice(0, 200) || "Calendar write failed."
   const finishCalendarStep = async (state: State): Promise<void> => {
@@ -467,9 +479,15 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     }
     await store.save(next)
   }
-  /** A persisted write may be replayed after an uncertain crash. The provider
-   * uses the block identity and operation token to make that replay harmless. */
+  /** Read-only mode retires old intents before any provider call. A separately
+   * reviewed write-mode connector owns idempotent replay. */
   const drainCalendar = async (tend: Tend<DayDraw>): Promise<void> => {
+    if (!calendarWritable) {
+      const state = await store.load()
+      const retired = retirePendingCalendar(state, now())
+      if (retired !== state) await store.save(retired)
+      return
+    }
     if (!calendarEnabled) return
     while (true) {
       const state = await store.load()
@@ -480,7 +498,11 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         await finishCalendarStep(state)
         continue
       }
-      try { await calendarFor(tend).apply(write) }
+      try {
+        const provider = calendarFor(tend)
+        if (provider.apply === undefined) throw new Error("This calendar connection cannot write Day events.")
+        await provider.apply(write)
+      }
       catch (error) {
         await recordCalendarFailure(state, write, error)
         return
@@ -494,6 +516,10 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     }
   }
   const saveWithCalendar = async (tend: Tend<DayDraw>, state: State, calls: readonly Outbound[], at: Instant): Promise<void> => {
+    if (!calendarWritable) {
+      await store.save(retirePendingCalendar(state, at))
+      return
+    }
     const hasUnsentCalendarWork = state.calendarOutbox.writes.length > 0
     const hasCalendarHistory = state.calendarOutbox.next > 1
     const next = calendarEnabled || hasUnsentCalendarWork || hasCalendarHistory ? { ...state, calendarOutbox: enqueueCalendarWrites(state.calendarOutbox, calls, at) } : state
@@ -520,7 +546,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
     const state = await store.load()
     const feed = workers ?? await currentWorkers()
     const record = await doubleRecordFor(tend, state, feed)
-    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover))
+    await tend.draw(dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode))
   }
   /** A fresh Workers publication moves only stamps it explicitly accounts for. */
   const observeWorkers = (): Promise<DayWorkerFeed> => inTurn(async () => {
@@ -790,7 +816,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       await store.save(refusedStep(state, walked, "Calendar changes are waiting to sync.", at))
     } else {
       const calls = outboundOf(state.blocks, walked)
-      if (!calendarEnabled || calls.length === 0) await store.save(steppedState(state, walked, at))
+      if (!calendarWritable || !calendarEnabled || calls.length === 0) await store.save(steppedState(state, walked, at))
       else {
         await store.save({ ...state, calendarOutbox: beginCalendarStep(state.calendarOutbox, calls, direction, state.undo.position, at) })
         await drainCalendar(tend)
@@ -891,7 +917,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       refresh: {
-        description: "Sync connected calendars and queued Day events, refresh Workers, and draw Day now.",
+        description: calendarWritable ? "Sync connected calendars and queued Day events, refresh Workers, and draw Day now." : "Read connected calendars, refresh Workers, and draw Day now. Day calendar changes remain local.",
         input: {}, title: "Sync Day now", access: "user",
         run: async (tend) => {
           await migrateGoals()
@@ -1300,7 +1326,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       undo: {
-        description: "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it.",
+        description: calendarWritable ? "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it." : "Walk the local Day edit history back one act; calendars are read-only.",
         input: {}, title: "Undo", access: "user",
         run: (tend) => step(tend, "undo"),
       },
@@ -1315,7 +1341,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       redo: {
-        description: "Walk the edit history forward one act again, told to the calendar first like any other change.",
+        description: calendarWritable ? "Walk the edit history forward one act again, told to the calendar first like any other change." : "Walk the local Day edit history forward one act; calendars are read-only.",
         input: {}, title: "Redo", access: "user",
         run: (tend) => step(tend, "redo"),
       },
