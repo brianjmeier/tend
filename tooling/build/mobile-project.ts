@@ -108,22 +108,25 @@ export function patchAppleMain(text: string) {
 export function patchAppleMainMm(text: string) {
   const startup = "ffi::start_app();"
   const declaration = 'extern "C" void tend_edit_menu_bootstrap_start(void);\n'
-  if (text.split(startup).length !== 2 || !/\bint main\s*\([^)]*\)\s*\{/.test(text)) {
-    drift("one ffi::start_app() call inside main.mm")
+  /* Both known Tauri entries have only startup in main: the current void
+     call followed by return 0, or the earlier return-style call. */
+  const main = /^(int main\s*\([^)]*\)\s*\{\n)([ \t]*)(tend_edit_menu_bootstrap_start\(\);\n\2)?((?:ffi::start_app\(\);\n\2return 0;|return ffi::start_app\(\);)\n\})$/gm
+  const matches = [...text.matchAll(main)]
+  if (matches.length !== 1 || text.split(startup).length !== 2 ||
+      [...text.matchAll(/^int main\s*\(/gm)].length !== 1) {
+    drift("one known main.mm template with one ffi::start_app() call")
   }
-  const returnStartup = /^(\s*)return ffi::start_app\(\);$/m
-  if (!returnStartup.test(text)) drift("return ffi::start_app(); in main.mm")
-  if (text.includes(declaration) || text.includes("tend_edit_menu_bootstrap_start();")) {
-    if (!text.includes(declaration) || text.split("tend_edit_menu_bootstrap_start();").length !== 2 ||
-        !/tend_edit_menu_bootstrap_start\(\);\n\s*return ffi::start_app\(\);/.test(text)) {
-      drift("one Tend edit menu bootstrap before ffi::start_app() in main.mm")
-    }
+  const match = matches[0]!
+  const alreadyPatched = Boolean(match[3])
+  const declarations = text.split(declaration).length - 1
+  const calls = text.split("tend_edit_menu_bootstrap_start();").length - 1
+  if (alreadyPatched) {
+    if (declarations !== 1 || calls !== 1) drift("one Tend edit menu bootstrap before ffi::start_app() in main.mm")
     return text
   }
-  const main = /^int main\s*\([^)]*\)\s*\{/gm
-  if ([...text.matchAll(main)].length !== 1) drift("one main() in main.mm")
-  text = text.replace(main, (match) => declaration + "\n" + match)
-  return text.replace(returnStartup, (_match, indent: string) => `${indent}tend_edit_menu_bootstrap_start();\n${indent}return ffi::start_app();`)
+  if (declarations !== 0 || calls !== 0) drift("unpatched edit menu bootstrap in main.mm")
+  const replacement = `${declaration}\n${match[1]}${match[2]}tend_edit_menu_bootstrap_start();\n${match[2]}${match[4]}`
+  return text.slice(0, match.index) + replacement + text.slice(match.index! + match[0].length)
 }
 
 export function findAppleMain(directory: string) {

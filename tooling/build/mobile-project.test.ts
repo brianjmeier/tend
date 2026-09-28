@@ -87,7 +87,15 @@ import Tauri
 
 UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(AppDelegate.self))
 `
-  const mainMm = `#import <UIKit/UIKit.h>
+  // Byte-for-byte Tauri 2.11 generated entry from the paired iOS fixture.
+  const mainMm = `#include "bindings/bindings.h"
+
+int main(int argc, char * argv[]) {
+	ffi::start_app();
+	return 0;
+}
+`
+  const returnMainMm = `#import <UIKit/UIKit.h>
 
 int main(int argc, char * argv[]) {
   return ffi::start_app();
@@ -119,14 +127,20 @@ int main(int argc, char * argv[]) {
   test("Objective-C++ entry calls the stable Swift shim before Tauri starts", () => {
     const patched = patchAppleMainMm(mainMm)
     expect(patched).toContain('extern "C" void tend_edit_menu_bootstrap_start(void);')
-    expect(patched.indexOf("tend_edit_menu_bootstrap_start();")).toBeLessThan(patched.indexOf("return ffi::start_app();"))
+    expect(patched).toContain("\ttend_edit_menu_bootstrap_start();\n\tffi::start_app();\n\treturn 0;")
+    expect(patchAppleMainMm(patched)).toBe(patched)
+  })
+
+  test("earlier return-style Objective-C++ entry stays supported", () => {
+    const patched = patchAppleMainMm(returnMainMm)
+    expect(patched).toContain("  tend_edit_menu_bootstrap_start();\n  return ffi::start_app();")
     expect(patchAppleMainMm(patched)).toBe(patched)
   })
 
   test("Objective-C++ entry refuses changed or ambiguous startup anchors", () => {
     expect(() => patchAppleMainMm("int main() { return other::start_app(); }")).toThrow("main.mm")
-    expect(() => patchAppleMainMm(mainMm.replace("return ffi::start_app();", "ffi::start_app();"))).toThrow("main.mm")
-    expect(() => patchAppleMainMm(mainMm.replace("return ffi::start_app();", "return ffi::start_app();\n  return ffi::start_app();"))).toThrow("main.mm")
+    expect(() => patchAppleMainMm(mainMm.replace("\treturn 0;", "\treturn 1;"))).toThrow("main.mm")
+    expect(() => patchAppleMainMm(mainMm.replace("\treturn 0;", "\tffi::start_app();\n\treturn 0;"))).toThrow("main.mm")
     expect(() => patchAppleMainMm(mainMm + "\ntend_edit_menu_bootstrap_start();\n")).toThrow("main.mm")
   })
 
