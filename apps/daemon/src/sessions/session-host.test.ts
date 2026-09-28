@@ -133,6 +133,7 @@ const openWorld = async (
     orphanCleanupCapacity?: number
     timers?: Timers
     grants?: boolean
+    grantReadWork?: (kind: "visited" | "cloned") => void
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
@@ -146,8 +147,8 @@ const openWorld = async (
   }))
   const fake = fakeTerminal()
   const grantStore = options.grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
-  const grantJournal = options.grants ? await openGrantJournal({ path: join(directory, "grant-calls.json") }) : undefined
-  const { grants: _grants, ...hostOptions } = options
+  const grantJournal = options.grants ? await openGrantJournal({ path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
+  const { grants: _grants, grantReadWork: _grantReadWork, ...hostOptions } = options
   const host = sessionHost({
     writer,
     report: reports.report,
@@ -157,7 +158,7 @@ const openWorld = async (
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
-  return { writer, host, fake, reports, grantStore, grantJournal }
+  return { directory, writer, host, fake, reports, grantStore, grantJournal }
 }
 
 test("a context can grant only its own session, and a foreign context cannot revoke it", async () => {
@@ -441,6 +442,59 @@ test("a context reviews its delegates' calls after Back without seeing another c
   await expect(planner.grants.calls({ after: first.id })).rejects.toThrow("unknown grant-call cursor")
   await expect(workers.grants.calls({ limit: 101 })).rejects.toThrow("limit from 1 to 100")
   expect(JSON.stringify(page)).not.toContain("private words")
+})
+
+test("grant-call tail reads touch only their page across issuers, outcomes, moves, and restart", async () => {
+  const work = { visited: 0, cloned: 0 }
+  const observeRead = (kind: "visited" | "cloned") => { work[kind]++ }
+  const { directory, writer, host, grantJournal } = await openWorld({ grants: true, grantReadWork: observeRead })
+  host.wireHosting(hostingPort({ declaredFacts: (contextId) =>
+    contextId === "workers" || contextId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
+  const workers = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
+  const planner = makeTendHandle({ contextId: "planner", writer, sessionVerbs: host.verbsFor("planner") })
+  const worker = await workers.sessions.spawn({ displayName: "Worker", launch: { executable: "/bin/sh" } })
+  const plannerSession = await planner.sessions.spawn({ displayName: "Planner", launch: { executable: "/bin/sh" } })
+  const workerGrant = await workers.grants.mint({ sessionId: worker.id, for: "user", resources: ["opaque"], operations: ["actions.workers.answer"], epoch: "worker-epoch" })
+  const plannerGrant = await planner.grants.mint({ sessionId: plannerSession.id, for: "user", resources: ["opaque"], operations: ["actions.planner.answer"], epoch: "planner-epoch" })
+  let cursor = ""
+  let last = ""
+  for (let index = 0; index < 2_101; index++) {
+    const own = index % 2 === 0
+    const call = await grantJournal!.admit({ grantId: own ? workerGrant.id : plannerGrant.id,
+      sessionId: own ? worker.id : plannerSession.id, operation: own ? "actions.workers.answer" : "actions.planner.answer",
+      resource: "opaque", input: { private: `answer-${index}` }, at: `instant-${index}` })
+    if (index < 2_100) await grantJournal!.finish(call.id, "succeeded")
+    if (index === 2_098) cursor = call.id
+    if (index === 2_100) last = call.id
+  }
+  work.visited = 0
+  work.cloned = 0
+  const tail = await workers.grants.calls({ after: cursor, limit: 1 })
+  expect(tail).toMatchObject({ calls: [{ id: last, outcome: "admitted", epoch: "worker-epoch" }], next: null })
+  expect(JSON.stringify(tail)).not.toContain("answer-2100")
+  expect(work).toEqual({ visited: 1, cloned: 1 })
+  work.visited = 0
+  work.cloned = 0
+  expect(await workers.grants.calls({ after: last, limit: 1 })).toEqual({ calls: [], next: null })
+  expect(work).toEqual({ visited: 0, cloned: 0 })
+  await expect(planner.grants.calls({ after: cursor, limit: 1 })).rejects.toThrow("unknown grant-call cursor")
+
+  await grantJournal!.finish(last, "refused")
+  await workers.grants.revoke({ id: workerGrant.id })
+  await host.userVerbs().move(worker.id, "planner")
+  work.visited = 0
+  work.cloned = 0
+  expect(await workers.grants.calls({ after: cursor, limit: 1 })).toMatchObject({ calls: [{ id: last, outcome: "refused" }], next: null })
+  expect(work).toEqual({ visited: 1, cloned: 1 })
+
+  const grantStoreAfterRestart = await openSessionGrantStore({ path: join(directory, "grants.json") })
+  const grantJournalAfterRestart = await openGrantJournal({ path: join(directory, "grant-calls.json"), observeRead })
+  const restartedHost = sessionHost({ writer, grantStore: grantStoreAfterRestart, grantJournal: grantJournalAfterRestart })
+  const restartedWorkers = makeTendHandle({ contextId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
+  work.visited = 0
+  work.cloned = 0
+  expect(await restartedWorkers.grants.calls({ after: cursor, limit: 1 })).toMatchObject({ calls: [{ id: last, outcome: "refused" }], next: null })
+  expect(work).toEqual({ visited: 1, cloned: 1 })
 })
 
 test("Back closes the double's grant epoch even if the mint result was lost", async () => {

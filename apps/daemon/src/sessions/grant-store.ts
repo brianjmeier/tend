@@ -165,6 +165,8 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     grants,
     revokedEpochs,
   }), false)
+  // Issuer and epoch are immutable grant identity, including after revocation.
+  const identityById = new Map(document.grants.map((grant) => [grant.id, { issuer: grant.issuer, epoch: grant.epoch }]))
   let recordCount = stored.records.length
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
@@ -229,6 +231,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       const path = await append({ kind: "grant", grant })
       stored.grantPaths.push(path)
       document.grants.push(grant)
+      identityById.set(id, { issuer: grant.issuer, epoch: grant.epoch })
       return { id }
     }),
     revoke: (input: { issuer: string; id: string }): Promise<void> => serialize(async () => {
@@ -269,6 +272,11 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       if (fenced) throw refused()
       return document.grants.map((grant) => ({ ...grant, resources: [...grant.resources], operations: [...grant.operations] }))
     }),
+    /** Immutable metadata for the journal's private issuer index. */
+    identity: (id: string): { issuer: string; epoch: string } | undefined => {
+      if (fenced) throw refused()
+      return identityById.get(id)
+    },
     resolve,
     authorize: async (use: GrantUse): Promise<boolean> => (await resolve(use)) !== undefined,
   }

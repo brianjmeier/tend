@@ -55,7 +55,7 @@ import type {
 import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
 import type { GrantJournal } from "./grant-journal"
-import { issuedGrantCalls } from "./grant-call-projection"
+import { grantCallPageSize, projectGrantCallPage } from "./grant-call-projection"
 import { clampDetail } from "../contexts/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../contexts/program-preflight"
 import { realTimers, type Timers } from "../runtime/timers"
@@ -527,6 +527,9 @@ export const createSessionHost = (options: {
   report?: Report
 }): SessionHost => {
   const { writer, socketPath } = options
+  if (options.grantStore !== undefined && options.grantJournal !== undefined) {
+    options.grantJournal.indexIssuers(options.grantStore.identity)
+  }
   const report = reporterOf(options.report)
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers ?? realTimers
@@ -873,12 +876,10 @@ export const createSessionHost = (options: {
     lease?.assertLive()
     const decoded = decodeTendToolInput("grants.calls", input)
     const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
-    /* Read journal first: every call in that snapshot already had a durable
-     * grant, which the later grant snapshot must include. */
-    const calls = await journal.list()
-    const grants = await grantsOr().list()
+    const limit = grantCallPageSize(decoded.limit as number | undefined)
+    const page = await journal.issuerPage(contextId, decoded.after as string | undefined, limit)
     lease?.assertLive()
-    return issuedGrantCalls(grants, calls, contextId, { after: decoded.after as string | undefined, limit: decoded.limit as number | undefined })
+    return { calls: projectGrantCallPage(page.calls, contextId, grantsOr().identity), next: page.next }
   }
 
   /** Move's one wider door: a context also moves the sessions of a context

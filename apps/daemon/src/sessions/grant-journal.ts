@@ -26,7 +26,13 @@ export type GrantCall = {
   outcome: GrantCallOutcome
 }
 type Document = { version: 1; calls: GrantCall[] }
-type JournalOptions = { path: string; write?: typeof writeOwnerFile; id?: () => string }
+type JournalOptions = {
+  path: string
+  write?: typeof writeOwnerFile
+  id?: () => string
+  /** Test seam: counts rows touched by an issuer read, independent of timing. */
+  observeRead?: (kind: "visited" | "cloned") => void
+}
 type Admission = Omit<GrantCall, "id" | "outcome">
 
 const invalid = (): Error => new Error("The grant invocation journal is invalid or unsafe.")
@@ -114,6 +120,18 @@ export const openGrantJournal = async (options: JournalOptions) => {
     if (calls[index]!.outcome === "admitted") await write(paths[index]!, JSON.stringify(recovered[index]), 0o600)
   }
   const history = recovered
+  const positionById = new Map(history.map((call, index) => [call.id, index]))
+  let issuerOfGrant: ((grantId: string) => { issuer: string; epoch: string } | undefined) | undefined
+  let positionsByIssuer: Map<string, number[]> | undefined
+  let cursorById: Map<string, { issuer: string; position: number }> | undefined
+  const indexCall = (call: GrantCall, index: number, knownIdentity?: { issuer: string; epoch: string }): void => {
+    const identity = knownIdentity ?? issuerOfGrant?.(call.grantId)
+    if (identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${call.grantId}.`)
+    const positions = positionsByIssuer!.get(identity.issuer) ?? []
+    cursorById!.set(call.id, { issuer: identity.issuer, position: positions.length })
+    positions.push(index)
+    positionsByIssuer!.set(identity.issuer, positions)
+  }
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
@@ -126,11 +144,28 @@ export const openGrantJournal = async (options: JournalOptions) => {
     catch (error) { fenced = true; throw error }
   }
   return {
+    /** Build the private issuer index once, after both durable stores open.
+     * Restart already reads every journal record; subsequent reads use only
+     * cursor and issuer maps plus the requested page. */
+    indexIssuers: (lookup: (grantId: string) => { issuer: string; epoch: string } | undefined): void => {
+      issuerOfGrant = lookup
+      positionsByIssuer = new Map()
+      cursorById = new Map()
+      try { history.forEach((call, index) => indexCall(call, index)) }
+      catch (error) {
+        issuerOfGrant = undefined
+        positionsByIssuer = undefined
+        cursorById = undefined
+        throw error
+      }
+    },
     admit: (input: Admission): Promise<GrantCall> => serialize(async () => {
       if (fenced) throw invalid()
       if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input)) throw new Error("Invalid grant invocation.")
       const id = options.id?.() ?? randomUUID()
       if (!validLabel(id) || ids.has(id)) throw new Error("Invocation id must be fresh.")
+      const identity = issuerOfGrant?.(input.grantId)
+      if (issuerOfGrant !== undefined && identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${input.grantId}.`)
       const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome: "admitted" }
       const text = JSON.stringify(call)
       if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
@@ -146,12 +181,14 @@ export const openGrantJournal = async (options: JournalOptions) => {
       paths.push(path)
       ids.add(id)
       history.push(call)
+      positionById.set(id, history.length - 1)
+      if (positionsByIssuer !== undefined) indexCall(call, history.length - 1, identity)
       return call
     }),
     finish: (id: string, outcome: Exclude<GrantCallOutcome, "admitted">): Promise<void> => serialize(async () => {
       if (fenced) throw invalid()
-      const index = history.findIndex((call) => call.id === id)
-      if (index < 0 || history[index]!.outcome !== "admitted") throw new Error("Invocation is not unfinished.")
+      const index = positionById.get(id)
+      if (index === undefined || history[index]!.outcome !== "admitted") throw new Error("Invocation is not unfinished.")
       const call = { ...history[index]!, outcome }
       if (index < legacy.calls.length) {
         const next = history.slice(0, legacy.calls.length).map((entry, i) => i === index ? call : entry)
@@ -160,6 +197,22 @@ export const openGrantJournal = async (options: JournalOptions) => {
         await save(paths[index]!, JSON.stringify(call))
       }
       history[index] = call
+    }),
+    issuerPage: (issuer: string, after: string | undefined, limit: number): Promise<{ calls: GrantCall[]; next: string | null }> => serialize(async () => {
+      if (fenced) throw invalid()
+      if (positionsByIssuer === undefined || cursorById === undefined) throw new Error("The grant-call issuer index is unavailable.")
+      const cursor = after === undefined ? undefined : cursorById.get(after)
+      if (after !== undefined && cursor?.issuer !== issuer) throw new Error("The issuer has an unknown grant-call cursor.")
+      const positions = positionsByIssuer.get(issuer) ?? []
+      const start = cursor === undefined ? 0 : cursor.position + 1
+      const selected = positions.slice(start, start + limit)
+      const calls = selected.map((index) => {
+        options.observeRead?.("visited")
+        const clone = JSON.parse(JSON.stringify(history[index])) as GrantCall
+        options.observeRead?.("cloned")
+        return clone
+      })
+      return { calls, next: start + calls.length < positions.length ? calls.at(-1)!.id : null }
     }),
     list: (): Promise<GrantCall[]> => serialize(async () => {
       if (fenced) throw invalid()
