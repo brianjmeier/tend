@@ -1,5 +1,5 @@
 import { exactKeys, isRecord, opt } from "./decode";
-import { isManagedRepository, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
+import type { ManagedRepositories } from "./managed-workspaces";
 import type {
 	CleanupIntent,
 	RosterEntry,
@@ -102,10 +102,7 @@ const exactWorkspace = (value: unknown): WorkerWorkspace => {
 	return shape();
 };
 
-const managedRepository = (value: unknown, catalog: ManagedRepositories): ManagedRepository =>
-	isManagedRepository(value, catalog) ? value : shape();
-
-const exactLaunchWorkspace = (value: unknown, catalog: ManagedRepositories): WorkerLaunchWorkspace => {
+const exactLaunchWorkspace = (value: unknown): WorkerLaunchWorkspace => {
 	const record = exactly(value, ["mode"], ["repository", "branch", "cwd"]);
 	if (record.mode === "conversation") {
 		exactly(value, ["mode"]);
@@ -119,7 +116,9 @@ const exactLaunchWorkspace = (value: unknown, catalog: ManagedRepositories): Wor
 	exactly(value, ["mode"], ["repository", "branch"]);
 	return {
 		mode: record.mode,
-		...optional(record, "repository", (candidate) => managedRepository(candidate, catalog)),
+		/* A saved recipe is history. Current settings govern new launches, but
+		   removing a repository must not make the entire roster unreadable. */
+		...optional(record, "repository", text),
 		...optional(record, "branch", text),
 	};
 };
@@ -150,10 +149,10 @@ const exactLaunchRef = (value: unknown): WorkerLaunchRef => {
 
 const exactLaunchRefs = (value: unknown): WorkerLaunchRef[] => (Array.isArray(value) ? value.map(exactLaunchRef) : shape());
 
-const exactLaunch = (value: unknown, catalog: ManagedRepositories): WorkerLaunch => {
+const exactLaunch = (value: unknown): WorkerLaunch => {
 	const record = exactly(value, ["workspace"], ["model", "thinkingLevel", "interactive", "link", "refs", "node", "handoff"]);
 	return {
-		workspace: exactLaunchWorkspace(record.workspace, catalog),
+		workspace: exactLaunchWorkspace(record.workspace),
 		...optional(record, "model", text),
 		...optional(record, "thinkingLevel", text),
 		...optional(record, "interactive", flag),
@@ -283,9 +282,9 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...fields(record, COUNT_FIELDS, count),
 		...fields(record, FLAG_FIELDS, flag),
 		...optional(record, "workspace", exactWorkspace),
-		...optional(record, "launch", (candidate) => exactLaunch(candidate, catalog)),
+		...optional(record, "launch", exactLaunch),
 		...optional(record, "launchFailure", exactLaunchFailure),
-		...optional(record, "recipe", (candidate) => exactLaunch(candidate, catalog)),
+		...optional(record, "recipe", exactLaunch),
 		...optional(record, "result", exactResult),
 		...optional(record, "outcome", exactOutcome),
 		...optional(record, "cloneRetention", exactCloneRetention),

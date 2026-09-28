@@ -11,7 +11,7 @@ import { Chip, FOCUS_RING, Icon, IconButton, Press, cx, refusalOf } from "tend/k
 import { decodeListAnswer } from "./desk-answers"
 import { foldersAbove, repoWordOf, type Standing, type TreeStatus, type useFileIndex } from "./desk-tree-status"
 import { fuzzyRank } from "../lib/fuzzy"
-import type { FileChange, FileChangeKind, FilesListAnswer } from "../lib/desk-types"
+import type { FileChange, FileChangeKind, FilesIndexRow, FilesListAnswer } from "../lib/desk-types"
 
 type Dispatch = (action: string, input: object) => Promise<object>
 
@@ -159,7 +159,7 @@ export function FileTree({
   /** A finger presses these rows: a phone's or an iPad's (DK-06). */
   readonly touch: boolean
 }) {
-  const { listings: folders, list, refresh } = listings
+  const { listings: folders, list, reach, refresh } = listings
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const [filter, setFilter] = useState("")
   /* Which folds are open, read by the re-list above without making it run
@@ -309,21 +309,21 @@ export function FileTree({
   const indexed = index.index?.kind === "loaded" ? index.index.answer : null
   const { matches, listed } = useMemo(() => {
     if (needle === "") return { matches: null, listed: 0 }
-    if (indexed !== null) return { matches: fuzzyRank(needle, indexed.paths, (path) => path, FILTER_ROWS).map((hit) => hit.path), listed: 0 }
+    if (indexed !== null) return { matches: fuzzyRank(needle, indexed.rows, (row) => row.path, FILTER_ROWS).map((hit) => hit.item), listed: 0 }
     const loaded = [...folders.entries()].filter((entry): entry is [string, Extract<Listing, { kind: "loaded" }>] => entry[1].kind === "loaded")
     const folded = fold(needle)
     const found = loaded
-      .flatMap(([path, listing]) => listing.answer.entries.filter((entry) => entry.kind === "file").map((entry) => (path === "" ? entry.name : `${path}/${entry.name}`)))
-      .filter((full) => fold(full).includes(folded))
-      .sort()
+      .flatMap(([path, listing]) => listing.answer.entries.filter((entry) => entry.kind === "file" || entry.kind === "directory").map((entry): FilesIndexRow => ({ path: path === "" ? entry.name : `${path}/${entry.name}`, kind: entry.kind as "file" | "directory" })))
+      .filter((row) => fold(row.path).includes(folded))
+      .sort((a, b) => a.path.localeCompare(b.path))
     return { matches: found, listed: loaded.length }
   }, [needle, indexed, folders])
   const filterNote = (): string => {
     if (matches === null) return ""
-    if (indexed === null) return `${matches.length} of the files in ${listed} listed ${listed === 1 ? "folder" : "folders"} match — indexing the whole tree…`
-    const partly = indexed.truncated ? " (partly indexed)" : ""
-    if (matches.length === FILTER_ROWS) return `The ${FILTER_ROWS} best matches across the tree${partly}`
-    return `${matches.length} ${matches.length === 1 ? "file matches" : "files match"} across the tree${partly}`
+    if (indexed === null) return `${matches.length} of the files and folders in ${listed} listed ${listed === 1 ? "folder" : "folders"} match — indexing the whole tree…`
+    const partly = indexed.truncated ? ` · partial: ${indexed.partialReasons.map((reason) => reason.kind).join(", ")}` : ""
+    if (matches.length === FILTER_ROWS) return `The ${FILTER_ROWS} best file and folder matches across the tree${partly}`
+    return `${matches.length} ${matches.length === 1 ? "file or folder match" : "files and folders match"} across the tree${partly}`
   }
   const treeBody = (): ReactNode => {
     if (root === null) return null
@@ -333,11 +333,18 @@ export function FileTree({
         <div className={cx(noteClass, "px-2 text-muted")} data-desk-filter-note="">
           {filterNote()}
         </div>
-        {matches.map((full) => (
-          <button key={full} type="button" aria-current={current === full ? "true" : undefined} className={cx(rowClass, "px-2", current === full && "bg-selected")} title={full} onClick={() => onOpen(full)}>
-            <Icon name="file" size={12} className="text-faint" />
-            <span className="truncate">{full}</span>
-            <ChangeMark change={status?.byPath.get(full)} />
+        {matches.map((row) => (
+          <button key={row.path} type="button" aria-current={current === row.path ? "true" : undefined} className={cx(rowClass, "px-2", current === row.path && "bg-selected")} title={row.path} onClick={() => {
+            if (row.kind === "directory") {
+              const chain = [...foldersAbove(row.path), row.path]
+              for (const path of chain) reach(path)
+              setExpanded((held) => new Set([...held, ...chain]))
+              setFilter("")
+            } else onOpen(row.path)
+          }}>
+            <Icon name={row.kind === "directory" ? "chevron_r" : "file"} size={12} className="text-faint" />
+            <span className="truncate">{row.path}</span>
+            {row.kind === "file" ? <ChangeMark change={status?.byPath.get(row.path)} /> : null}
           </button>
         ))}
       </>

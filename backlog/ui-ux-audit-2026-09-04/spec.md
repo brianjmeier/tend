@@ -54,3 +54,19 @@ visual detail, subject to Brian's confirmed product decisions.
 adds Fable-built wind motion, editable source and a Lottie deliverable, plus the
 migration of generic loaders to the shared leaf. It joins the kit/conversation
 passes and retains meaningful status text and reduced-motion behavior.
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [UX-11 — Capture reusable Blender workflow learnings](issues/11-blender-workflow-learnings.md) | ready-for-agent |
+| [UX-12 — The live harness boots from the repo: `live.html` points at the real entry](issues/12-live-harness-boots.md) | ready-for-agent |
+| [UX-13 — iPad: the header's recovery verbs are 24px presses on a touch screen](issues/13-tablet-header-verbs-are-touch-sized.md) | ready-for-human |
+| [UX-14 — The rail's section label truncates at the 244px rail](issues/14-rail-section-label-truncates.md) | needs-triage |
+| [UX-15 — Harness drift: `state=shell&layout=s2contexts` crashes the example PRs view](issues/15-harness-s2contexts-crashes-prs.md) | ready-for-agent |
+| [UX-16 — A native device pass for the failed-view recovery states (iPhone, iPad, VoiceOver, touch)](issues/16-native-device-pass-for-recovery.md) | ready-for-human |
+| [UX-17 — A context reload in flight shows nothing on the page](issues/17-reload-in-flight-is-visible.md) | needs-triage |
+| [UX-18 — A Codex review pass for UX-09 (TDA-01 recovery)](issues/18-codex-review-of-ux09.md) | done |
+| [UX-20 — On the phone, ⋯ → Move to… lists the destinations](issues/20-phone-move-to-lists-destinations.md) | ready-for-agent |

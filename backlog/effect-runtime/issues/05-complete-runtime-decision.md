@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [EFF-02](02-runtime-and-supervision.md), [EFF-03](03-context-lifetimes.md), [EFF-04](04-session-and-stream-lifetimes.md)
 Spec: [Effect runtime direction](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -88,3 +91,26 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress (3 of 7 criteria closed per 2026-09-09 comment; 4 remain, several blocked on native/device or TEL)**.
+Ranked **#98 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-cutting runtime finish line touching telemetry, benchmarks and doc/architecture alignment across the whole daemon; real ambiguity in what 'finish' means until TEL-01/02 land.
+
+Definition gaps:
+
+- Criteria 1, 4 and 6 are explicitly still open per the 2026-09-09 comment but the ticket gives no target date or owner for the native/device and Mac-matched-comparison work — it depends on hardware access only Brian has.
+- Criterion 7 (telemetry alignment) is blocked on TEL-01/02, which are unstarted; worth an explicit Blocked-by line pointing to TEL-01/02 rather than only prose in Comments.
+
+Proposed acceptance criteria:
+
+- [ ] Add TEL-01/TEL-02 to the Blocked-by header line since criterion 7 cannot close without them.
+
+Needs Brian:
+
+- Brian's Mac/devbox hardware access is needed for the native/device gates and the Mac-matched performance comparison; no agent can substitute for this.
+
+Still waits on: EFF-02, EFF-03, EFF-04.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

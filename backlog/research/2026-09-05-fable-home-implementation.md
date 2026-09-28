@@ -313,3 +313,5 @@ composition test, not a screenshot; a real daemon network arm was not exercised.
   landing is a product question, not answered here.
 - **UX-04 stays open**: `contexts.load` / CB-01 integration and device acceptance
   are incomplete.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

@@ -6,7 +6,7 @@ Design: https://claude.ai/artifact/AvpvQoEwHqjS9qgETZfQGe (v51)
 Build plan (user stories, flows, gaps): https://claude.ai/artifact/QFjtqqpgaGKYdczn3pQiHQ (v4) — read this one first; it carries the readiness review's corrections
 Ruling record: `~/.claude/projects/-Users-brianmeier-dev-tend/memory/tend-day-station-review-20260921.md`
 Prototype baseline: `proto/day-station-codex` @ `784dddd4`
-Depends on: CS-16, WC-13 (both filed; Brian's ruling: fix them in the same PR as Day)
+Depends on: CS-23, WC-13 (both filed; Brian's ruling: fix them in the same PR as Day)
 
 ## What you are building
 
@@ -106,7 +106,7 @@ lead press, the return-queue question that the Fourth scene already answers, and
 
 | | What | Verified |
 |---|---|---|
-| D1 | **CS-16** — mail committed before a restart is never delivered | `apps/daemon/src/sessions/mail-delivery.ts:139` (the ticket says `:136`; it is 139 at HEAD) |
+| D1 | **CS-23** — mail committed before a restart is never delivered | `apps/daemon/src/sessions/mail-delivery.ts:139` (the ticket says `:136`; it is 139 at HEAD) |
 | D2 | **WC-13** — a replayed delegate request starts a second worker | `worker-launch.ts:214` vs `delegate-requests.ts:69` |
 | D3 | A durable store the daemon may write (the ledger) | no store on the handle; `backlog/sdk-generality/issues/06-context-store.md` is `ready-for-agent`, unbuilt |
 | D4 | The grant, end to end, plus an ADR | `packages/tend/src/context-config.ts:28-30`, `:47-71`; `packages/tend/src/handle.ts:95` |
@@ -131,7 +131,7 @@ comparator; the kit pieces; and **WC-13**, so `Start` cannot double-launch.
 counts, and double retirement. Boundary-mail outbox lands here.
 *Decide first:* Q7, Q8; the projection schema and path; the rest-**or**-dialog-waiting trigger
 (a worker blocked on a permission dialog never reaches `rest` — `worker-projection.ts:113`); and
-**CS-16**, since block-end mail is the first mail whose loss is a correctness bug.
+**CS-23**, since block-end mail is the first mail whose loss is a correctness bug.
 
 **Slice 3 — the calendar, both ways, and the prompt.** OAuth on dev-brian; occurrence identity is
 UID + original start; consumed-once starts; the eligibility filter; `calendar Nm old`; Day's own

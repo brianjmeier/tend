@@ -10,6 +10,9 @@ Priority: {"lane": "later", "rank": 61000, "note": "Brian paused and deprioritiz
 Blocked by: none
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Brian (human)
+Effort: high
 
 
 ## Current handoff — paused 2026-09-14
@@ -17,12 +20,12 @@ Success: [Scoped completion proof and evidence gate](../../success.md#ticket-com
 This decision supersedes historical launch-blocker and provisional art-selection
 notes below. The ticket is unfinished, deprioritized, and preserved for later.
 
-- [Complete progress and resume guide](../../../.scratch/leaf-animation/README.md)
-- [Latest sketch flight](../../../.scratch/leaf-animation/sketch-flight.md): ivory
+- Complete progress and resume guide (`../../../.scratch/leaf-animation/README.md`; historical local artifact not committed)
+- Latest sketch flight (`../../../.scratch/leaf-animation/sketch-flight.md`; historical local artifact not committed): ivory
   paper, graphite contour, crease folds, forward rider camera, short wind lines,
   then camera landing and leaf docking into the top-left logo.
-- [Latest editable source](../../../.scratch/leaf-animation/sketch-flight.blend)
-  and [eight-second preview](../../../.scratch/leaf-animation/sketch-flight.mp4).
+- Latest editable source (`../../../.scratch/leaf-animation/sketch-flight.blend`; historical local artifact not committed)
+  and eight-second preview (`../../../.scratch/leaf-animation/sketch-flight.mp4`; historical local artifact not committed).
 - Earlier traveling/circular studies, Astra xhigh A/B/C exploration, first filled
   arrival study, and actual-size/static-mode QA are retained and indexed.
 - Brian liked the earlier traveling basics, but did not accept A/B/C or the green
@@ -92,3 +95,29 @@ Source: coordinator’s 2026-09-13 backlog freshness audit (historical handoff; 
 
 Astra uses Blender through computer use to create the leaf animation, iterating on concrete previews with Brian. Coordinate tokens and integration with the design-system chat.
 Latest saved Brian decisions govern any conflicting historical proposals above.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent (paused)**.
+Ranked **#104 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Brian (human) · high effort — Blocked on Brian's iterative visual-direction decisions; an agent can prepare the 31-site migration and reduced-motion/device evidence work once art is approved, and should first check the three unmerged related branches for salvageable work.
+
+Out of date:
+
+- packages/kit/motion/leaf-loader.ts, leaf-loader.json and a loader component exist (packages/kit/src/loader.tsx) — the shared component is built, consistent with the ticket's own 'Partly delivered' freshness note; the 31-site migration itself is not evidenced in the tree beyond the loader component's existence.
+- Remote branches origin/codex/drop-leaf-loader-rawr, origin/codex/defer-leaf-animation and origin/fix/leaf-stays-in-its-box exist but are not merged to main and not referenced by the ticket — worth checking before resuming, since one may already contain unmerged migration or fix work.
+
+Definition gaps:
+
+- The ticket is unusually well self-documented (extensive Comments/Workflow JSON tracking Brian's iterative art feedback), so remaining gaps are less about definition and more about scope size: the 31-site migration, reduced-motion/device evidence, and edit/export instructions are still explicitly open per the 2026-09-13 freshness review embedded in the ticket.
+
+Needs Brian:
+
+- Final art direction and default-animation acceptance is explicitly Brian's; ticket is paused until he resumes it.
+- Brian should say whether the three unmerged remote branches (drop-leaf-loader-rawr, defer-leaf-animation, fix-leaf-stays-in-its-box) contain work that should be reviewed/merged before resuming.
+
+Split: Split into (a) resume Blender art iteration with Brian (human-in-the-loop, stays paused until resumed) and (b) once art is accepted, the mechanical 31-site loader migration + reduced-motion/device evidence (agent-doable, sonnet/fable).
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian ruled: see decisions.md (2026-09-23, before leaving).

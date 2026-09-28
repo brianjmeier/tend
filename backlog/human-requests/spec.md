@@ -9,11 +9,19 @@ Brian clarified two distinct interactions during the sweep:
 - **Mail:** agent-to-agent coordination between workers.
 - **Human request:** an agent calls for the human's attention and receives a
   response. It could be a question, permission request or whatever the context
-  chooses it to mean. Brian retained the name Inbox for this purpose.
+  chooses it to mean.
 
-Use **Inbox** as the confirmed shipped navigation label. Ordinary conversation
-and batch diff comments remain chat. Merely reading a request is different from
-answering it. Agent mail must not masquerade as a human interruption.
+A request is shown and answered **where it appears**: on the asking session's
+row or card, in the station that owns it, and in the quick reply
+([ST-04](../stations/issues/04-quick-reply.md)). There is no separate feed of
+requests. Ordinary conversation and batch diff comments remain chat. Seeing a
+request is not the same as answering it. Agent mail must not look like a human
+interruption.
+
+2026-09-23: there is no Inbox on main, and Brian removed the concept from the
+backlog. Earlier versions of this spec made an Inbox the home for requests.
+Whether Tend ever gets such a place again is
+[IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).
 
 ## Governing architecture
 
@@ -21,7 +29,7 @@ Contexts define the actions exposed as agent tools and the meaning of the reques
 and response. Keep the Tend SDK minimal: no built-in ask-permission, approve-plan,
 workflow-pause or particular workflow verbs, no implied authority from displaying
 an approval button, and no automatic policy engine. Reuse existing authored
-actions, draws/inbox projection, user-only response actions, request adapters and
+actions, draws, user-only response actions, request adapters and
 conversation controls before proposing new neutral machinery.
 
 Tend should provide reliable presentation and delivery facts: which request is
@@ -47,9 +55,9 @@ must remain editable and usable through the same public surface as user code.
 ## Required experience
 
 1. A worker invokes a context-defined tool requesting human input.
-2. Inbox shows the unresolved item on phone, iPad and desktop, with its
-   originating context/session and a route to relevant chat/board/reference.
-3. Opening it marks it seen but leaves it unresolved. The context-supplied UI
+2. The asking session's row or card shows the unresolved request on phone,
+   iPad and desktop, with a route to the relevant chat, board or reference.
+3. Opening it leaves it unresolved. The context-supplied UI
    presents valid choices or free text without core inference of its purpose.
 4. The human responds once. All clients see accepted, pending-delivery,
    delivered or failed state as appropriate; the context receives the result
@@ -69,4 +77,5 @@ frontend; Codex owns architecture, integration and independent verification.
 ## Tickets
 
 - [HR-01 — Prove authored human requests and reliable replies](issues/01-authored-request-reply.md)
-- [HR-02 — Resolve human requests across devices](issues/02-requests-surface.md)
+- [HR-02 — Answer a request on every device, where it appears](issues/02-requests-surface.md)
+- [HR-03 — A failed station action shows where it happened](issues/03-failures-where-they-happen.md)

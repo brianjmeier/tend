@@ -339,7 +339,7 @@ nativeTest("status answers git's branch, head and changes for the session's own 
   await expect(backend.status({ sessionId: "pending", root: "worker:pending" }, ctx)).rejects.toThrow(NO_WORKSPACE)
 })
 
-nativeTest("index lists every file under the root: git's tracked and untracked paths (ignored and deleted left out) in a repository, a bounded walk of the folders outside one", async () => {
+nativeTest("index lists typed files and folders from the held root, including ignored entries and excluding git metadata", async () => {
   const { roots, ctx } = fixture()
   const backend = createDeskBackend(tend, { rootFor: (sessionId) => roots[sessionId] ?? null, commands: spawning })
   const one = roots.one!.absolutePath
@@ -354,15 +354,25 @@ nativeTest("index lists every file under the root: git's tracked and untracked p
   git(one, "commit", "-q", "-m", "first")
   writeFileSync(join(one, "untracked.md"), "new\n")
   unlinkSync(join(one, "a.ts"))
-  expect(await backend.index({ sessionId: "one", root: "worker:one" }, ctx)).toEqual({ paths: [".gitignore", "lib/deep/b.ts", "untracked.md"], truncated: false, source: "git" })
-  /* Two's root is no repository: the same rooted lister the tree uses
-     walks it, skipping what an ignore file would have. */
+  const oneIndex = await backend.index({ sessionId: "one", root: "worker:one" }, ctx)
+  expect(oneIndex.paths).toEqual([".gitignore", "ignored.log", "lib/deep/b.ts", "node_modules/dep/index.js", "untracked.md"])
+  expect(oneIndex.rows).toContainEqual({ path: "lib", kind: "directory" })
+  expect(oneIndex.rows).toContainEqual({ path: "lib/deep", kind: "directory" })
+  expect(oneIndex.rows.some((row) => row.path === ".git" || row.path.startsWith(".git/"))).toBe(false)
+  expect(oneIndex.partialReasons).toEqual([])
+  /* Two's root is no repository; the same root-bound lister finds ignored
+     and empty directories as well as files. */
   const two = roots.two!.absolutePath
   mkdirSync(join(two, "src", "x"), { recursive: true })
   mkdirSync(join(two, "node_modules"), { recursive: true })
   writeFileSync(join(two, "src", "x", "c.ts"), "c\n")
   writeFileSync(join(two, "node_modules", "d.js"), "d\n")
-  expect(await backend.index({ sessionId: "two", root: "worker:two" }, ctx)).toEqual({ paths: ["src/x/c.ts", "a.ts"], truncated: false, source: "walk" })
+  const twoIndex = await backend.index({ sessionId: "two", root: "worker:two" }, ctx)
+  expect(twoIndex.paths).toEqual(["a.ts", "node_modules/d.js", "src/x/c.ts"])
+  expect(twoIndex.rows).toContainEqual({ path: "src", kind: "directory" })
+  expect(twoIndex.rows).toContainEqual({ path: "src/x", kind: "directory" })
+  expect(twoIndex.rows).toContainEqual({ path: "node_modules", kind: "directory" })
+  expect(twoIndex.partialReasons).toEqual([])
   await expect(backend.index({ sessionId: "pending", root: "worker:pending" }, ctx)).rejects.toThrow(NO_WORKSPACE)
 })
 

@@ -2,9 +2,10 @@
    read into plain graphs — nodes, edges and a direction per diagram — and
    the canonical spelling `flowchartSource` writes back. Lenient where
    Mermaid is: `graph` and `flowchart` with any direction, chains and `&`,
-   every link style, round, stadium, circle and cylinder nodes, quoted labels,
-   bare-id targets, `%%` comments and styling lines. Strict where the board
-   cannot follow: each refusal names the construct it refused and the
+   plain links, round, stadium, circle and cylinder nodes, quoted labels,
+   bare-id targets and `%%` comments. Strict where the board cannot follow:
+   styling, links, directives and alternate strokes refuse by name; each
+   refusal names the construct it refused and the
    spelling that is accepted. Nothing here draws. */
 
 /** Which way ranks run: down, across, and their reverses. */
@@ -23,19 +24,19 @@ const NODE_ID = /[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*/y
 const MAX_LABEL = 120
 const CONTROL = /[\x00-\x1f\x7f]/
 
-/** What the source said that the drawing does not show: comments, styling,
- *  link styles. The caller hands it back beside the drawing. */
+/** Nonvisual source comments the drawing cannot show. */
 export type Unsaid = string[]
 
 const DIRECTIONS: Record<string, Direction> = { TD: "TD", TB: "TD", LR: "LR", RL: "RL", BT: "BT" }
 const DIRECTION_SPELLING = "flowchart TD, TB, BT, LR or RL (graph works too)"
-/** Styling, behaviour and accessibility lines: read past, never drawn. */
-const IGNORED_LINE = /^(?:(?:style|classDef|class|click|linkStyle)\s+(?![\s\-=&<~])|(?:accTitle|accDescr)\s*[:{])/
+/** Semantic lines with no lossless native Board representation. The guard
+ *  keeps a node literally named `class` legal in `class --> B`. */
+const UNSUPPORTED_LINE = /^(?:(?:style|classDef|class|click|linkStyle)\s+(?![\s\-=&<~])|(?:accTitle|accDescr)\s*[:{])/
 
 type Section = { direction: Direction; statements: string[] }
 
 /** Split one line on `;` outside quotes. */
-function statementsOf(line: string): string[] {
+export function statementsOf(line: string): string[] {
   const parts: string[] = []
   let start = 0
   let quoted = false
@@ -53,6 +54,7 @@ function sections(source: string, unsaid: Unsaid): Section[] {
   const found: Section[] = []
   for (const line of source.split(/\r?\n|\r/)) {
     const trimmed = line.trim()
+    if (trimmed.startsWith("%%{")) refuse(`the Mermaid directive "${trimmed.slice(0, 120)}" cannot be preserved as editable Board shapes; remove it.`)
     if (trimmed.startsWith("%%")) { unsaid.push(`not drawn: the comment ${trimmed}`); continue }
     for (const statement of statementsOf(trimmed)) {
       const header = /^(flowchart|graph)(?:\s+(\S+))?$/i.exec(statement)
@@ -210,7 +212,7 @@ type Parsed = {
 }
 
 /** One node reference: an ID, maybe a shape with its label, maybe a class. */
-function readNode(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid): string {
+function readNode(reader: Reader, parsed: Parsed, budget: Budget): string {
   reader.skipSpace()
   NODE_ID.lastIndex = reader.at
   const match = NODE_ID.exec(reader.statement)
@@ -245,18 +247,17 @@ function readNode(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid
   }
   const className = /^:::([A-Za-z0-9_-]+)/.exec(reader.rest)
   if (className !== null) {
-    reader.at += className[0].length
-    unsaid.push(`not drawn: the class ${className[1]} on ${id}`)
+    refuse(`the class ${className[1]} on ${id} cannot be preserved as an editable Board shape; remove it or apply Board colour after insertion.`)
   }
   return id
 }
 
 /** Nodes joined by `&`. */
-function readGroup(reader: Reader, parsed: Parsed, budget: Budget, unsaid: Unsaid): string[] {
-  const group = [readNode(reader, parsed, budget, unsaid)]
+function readGroup(reader: Reader, parsed: Parsed, budget: Budget): string[] {
+  const group = [readNode(reader, parsed, budget)]
   for (reader.skipSpace(); reader.statement[reader.at] === "&"; reader.skipSpace()) {
     reader.at++
-    group.push(readNode(reader, parsed, budget, unsaid))
+    group.push(readNode(reader, parsed, budget))
   }
   return group
 }
@@ -267,18 +268,16 @@ type Budget = { nodes: number; edges: number }
 export const spellEdge = (edge: Edge): string => `${edge.from} ${edge.line ? "---" : "-->"} ${edge.to}`
 
 /** One diagram's statements; the budget spans the whole source, so the totals are its totals. */
-function parseSection(section: Section, budget: Budget, unsaid: Unsaid): Graph {
+function parseSection(section: Section, budget: Budget): Graph {
   const parsed: Parsed = { nodes: new Map(), order: new Set(), edges: [], pairs: new Set() }
   for (const statement of section.statements) {
-    if (IGNORED_LINE.test(statement)) {
-      unsaid.push(`not drawn: ${statement}`)
-      continue
-    }
+    if (UNSUPPORTED_LINE.test(statement)) refuse(`the Mermaid statement "${statement}" cannot be preserved as editable Board shapes; remove it or make the equivalent Board edit after insertion.`)
     const reader = new Reader(statement)
-    let group = readGroup(reader, parsed, budget, unsaid)
+    let group = readGroup(reader, parsed, budget)
     while (!reader.done()) {
       const link = readLink(reader, group[group.length - 1]!)
-      const next = readGroup(reader, parsed, budget, unsaid)
+      if (link.style !== undefined) refuse(`the ${link.style} link in "${statement}" cannot be preserved as an editable Board connector; use a plain --> or --- link.`)
+      const next = readGroup(reader, parsed, budget)
       for (const from of group) {
         for (const to of next) {
           const edge: Edge = { from, to, ...(link.text === undefined ? {} : { text: link.text }), ...(link.line ? { line: true as const } : {}) }
@@ -288,7 +287,6 @@ function parseSection(section: Section, budget: Budget, unsaid: Unsaid): Graph {
           parsed.pairs.add(pair)
           parsed.edges.push(edge)
           if (++budget.edges > 120) refuse("at most 120 edges are supported.")
-          if (link.style !== undefined) unsaid.push(`not drawn: ${pair} is ${link.style}; it is drawn as a plain ${link.line ? "line" : "arrow"}`)
         }
       }
       group = next
@@ -305,7 +303,7 @@ function parseSection(section: Section, budget: Budget, unsaid: Unsaid): Graph {
 export function readFlowchart(source: string): { graphs: Graph[]; unsaid: Unsaid } {
   const budget: Budget = { nodes: 0, edges: 0 }
   const unsaid: Unsaid = []
-  const graphs = sections(source, unsaid).map(section => parseSection(section, budget, unsaid))
+  const graphs = sections(source, unsaid).map(section => parseSection(section, budget))
   return { graphs, unsaid }
 }
 

@@ -1,6 +1,6 @@
-# CS-16 — Mail committed just before a restart is never delivered
+# CS-23 — Mail committed just before a restart is never delivered
 
-ID: CS-16
+ID: CS-23
 Status: needs-triage
 Type: bug
 Priority: unprioritized

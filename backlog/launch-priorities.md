@@ -1,5 +1,9 @@
 # Launch priorities
 
+> Superseded in order by [the 2026-09-22 prioritization](prioritization-2026-09-22.md),
+> which re-ranks every ticket after a spec review and accounts for the open PRs.
+> The reasoning below still stands where that page does not contradict it.
+
 Ranked 2026-09-16 from the ticket files, `main`'s history since 2026-09-09,
 and the `.scratch/` evidence. The launch bar is the launch-decoupling spec's:
 **a stranger installs and runs Tend** — one verified release, a page that gets
@@ -64,9 +68,9 @@ In order. Each is bounded and needs no product decision.
 | --- | --- |
 | [REL-04](releases/issues/04-app-updates.md) | The in-app updater is built and unit-proven (2026-09-16); the installed N→N+1 proof waits on REL-01's key and first tag, plus the updater key, the rolling `updates` release and the repository going public (`docs/releases.md`, "One-time updater setup"). |
 | [REL-01](releases/issues/01-configure-release-credentials.md) / [LD-01](launch-decoupling/issues/01-first-release.md) | Signing credentials in Actions secrets, then the first tag. Everything downstream (DMG, notarization, TestFlight, APK, the download step of getting-started) waits here. The one agent-side piece, per-platform independent uploads in `release.yml`, can be prepared before the tag. |
-| [LD-07](launch-decoupling/issues/07-drop-page-door.md) | Decide the durable machine seal: a phone reaching an independently credentialed remote with the Mac absent lost its plaintext route in #186 and has no sealed one (`.scratch/installation-updates/ld07b-verification.md`). LD-07b is built on `codex/installation-ld07-daemon-cleanup` and blocked on that. |
+| LD-07 (closed 2026-09-23) | No longer waiting. LD-07b had landed as `df15b5ae` in #201 (2026-09-14) together with the sealed machine path. Brian's Mac-off ruling is filed as [LD-10](launch-decoupling/issues/10-phone-reaches-machines-mac-off.md). |
 | [CS-08](core-stability/issues/08-worker-process-reaping.md) | The Linux proof on `dev-brian`. |
-| [HR-03](human-requests/issues/03-inbox-action-failure-noise.md) | Two decisions in the ticket's "Open decisions" (whether failed invocations leave Inbox for caller diagnostics; retention and the initial filter). High for launch — it is the stranger's first Inbox — and an agent can implement the day after the decision. |
+| [HR-03](human-requests/issues/03-failures-where-they-happen.md) | ~~Two decisions in the ticket's "Open decisions" (whether failed invocations leave Inbox for caller diagnostics; retention and the initial filter). High for launch — it is the stranger's first Inbox — and an agent can implement the day after the decision.~~ Decided 2026-09-23: a failed station action shows where it happened. There is no Inbox, so the retention and filter questions are void ([IR-01](inbox-revisit/issues/01-a-place-for-what-needs-you.md)). Now agent work. |
 | [DK-09](desk/issues/09-one-way-in.md) | Ready-for-human as filed. |
 
 ## Lane C — ready, not on the launch path

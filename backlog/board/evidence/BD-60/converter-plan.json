@@ -1,0 +1,78 @@
+{
+  "source": "flowchart LR\n  A[Receive request] --> B{Ready?}\n  B -->|yes| C[Publish]",
+  "basedOnRevision": 4,
+  "patch": {
+    "session": "sess-plan",
+    "board": "plan",
+    "ops": [
+      {
+        "op": "add",
+        "shape": {
+          "id": "bd60:0:node:A",
+          "kind": "rect",
+          "text": "Receive request",
+          "x": 60,
+          "y": 60,
+          "w": 121,
+          "h": 44
+        }
+      },
+      {
+        "op": "add",
+        "shape": {
+          "id": "bd60:0:node:B",
+          "kind": "diamond",
+          "text": "Ready?",
+          "x": 237,
+          "y": 60,
+          "w": 96,
+          "h": 44
+        }
+      },
+      {
+        "op": "add",
+        "shape": {
+          "id": "bd60:0:node:C",
+          "kind": "rect",
+          "text": "Publish",
+          "x": 389,
+          "y": 60,
+          "w": 96,
+          "h": 44
+        }
+      },
+      {
+        "op": "add",
+        "shape": {
+          "id": "bd60:0:edge:0",
+          "kind": "arrow",
+          "from": "bd60:0:node:A",
+          "to": "bd60:0:node:B",
+          "route": "auto"
+        }
+      },
+      {
+        "op": "add",
+        "shape": {
+          "id": "bd60:0:edge:1",
+          "kind": "arrow",
+          "from": "bd60:0:node:B",
+          "to": "bd60:0:node:C",
+          "route": "auto",
+          "text": "yes"
+        }
+      }
+    ]
+  },
+  "extent": {
+    "x": 60,
+    "y": 60,
+    "w": 425,
+    "h": 44
+  },
+  "origin": {
+    "x": 60,
+    "y": 60
+  },
+  "unsaid": []
+}

@@ -8,6 +8,9 @@ Created: 2026-09-17
 Blocked by: none
 Spec: [Workers collaboration](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -101,3 +104,71 @@ Run on the owner's machine, the draft's suite is green except one assertion
 carry; `draftsFlipped` beside it already pins the undraft). The landing goes
 through the owner's checkout; the last acceptance criterion stays open until
 WC-07 lets a devbox Worker land.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: S · Haiku 4.5 · low effort — Only a closing pass is needed now: verify the merged self-review lane against the five acceptance boxes and flip Status to done with the commit shas as evidence — no remaining design or code work.
+
+Out of date:
+
+- File's Status line still reads ready-for-agent, but the self-review lane is built and merged: commit 5e355683/a0d856c6 'feat(workers): one `message` verb... a Worker's PR is opened and handed to babysit as a DRAFT that PRs' self-review marks ready (WC-05)'.
+- The ticket's own comments record the first live use of the replacement flow succeeding end to end (2026-09-19 01:35Z, per WC-07's log) and note 'the acceptance criterion on WC-05 ... is met once the Worker hears the receipt' — which WC-11 confirms happened for the landing itself (only the tool-call notification was separately lost, tracked as its own bug).
+- Later commits (87802df7 'the self-review of your drafts is 100% internal', 930caad6 'a self-review never waits for a click') show WC-05's mechanism has since been refined further on main, well past 'ready-for-agent'.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — live check: **criterion 5 (a Worker lands a change through the replacement flow)
+PASS locally** on the real app (main 615df5b3, alpha.46).
+
+- **Setup.** A local Worker ("WC-05: land a change to Shells", `sess-eed84201-10cb`) ran on the
+  scripted fake pi, which cannot call tools. Its tool calls were therefore made through the same
+  `tend` CLI with that Worker's own session credential. The daemon scoped them exactly as it scopes
+  the agent's calls, and history names the session as the author.
+- **The flow.** `contextSource` → the button label edited to "Open shell · landed by a Worker" →
+  `replaceContext` (ask `98bb6bde`, `875512e8 → 5ca2bce2`) → Brian's real **Yes** on the Worker's row.
+- **The receipt.** `landReplacement` returned it **3.75 s** after the press: activation revision
+  66, `viewStatus: built`, `change.author = {session sess-eed84201-10cb, machine local}`, with the
+  subject and body. A second identical call returned the same receipt.
+- **The record.** `contexts.history(shells)` holds the entry, and the Shells header button reads
+  "Open shell · landed by a Worker".
+- **Before the press,** `landReplacement` answered "Ask … is still open: the person has not
+  pressed" every time, as it should.
+
+The self-review change itself landed from the owner's checkout on 2026-09-17 (above). This run
+proves the flow the criterion names, not that particular change.
+
+Evidence ([workers-collaboration/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+[ask on the row](../evidence/2026-09-23-live/wc-05-a-02-ask-on-worker-row.png),
+[after Yes](../evidence/2026-09-23-live/wc-05-b-02-after-press-yes.png),
+["landed by a Worker"](../evidence/2026-09-23-live/wc-05-b-03-shells-after-landing.png),
+the calls and receipt wc-05-land-receipt.log (`../evidence/2026-09-23-live/wc-05-land-receipt.log`; historical local artifact not committed),
+and the video [wc-05-local-press-and-land.webm](../evidence/2026-09-23-live/wc-05-local-press-and-land.webm).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-workers`** (not merged yet):
+  - Outcome row 6: a landed self-review reads `Ready · <verdict> · <why>` on the PR's row until the
+    head moves, and Auto merge still outranks it (ce700c6b).
+  - The review fix (4d838f0c) says the verdict once on the desk.
+  - A note on AC3 ("post one himself", superseded by the 2026-09-22 ruling) was added on the branch.
+- **Needs Brian:**
+  - (a) AC5: accept the 2026-09-23 local live check above as AC5. A Worker's own credential went
+    through `contextSource` → `replaceContext` → his Yes → `landReplacement`, and the receipt came
+    back in 3.75 s. That proves the flow, not the WC-05 change itself. Or accept the devbox landings
+    recorded in WC-07, or waive AC5.
+  - (b) #1: say why Shape 1 was chosen, or accept that no reason is recorded.
+  - (c) The Ready row reaches his running `prs` context only once it is ported to ai-sharing or
+    landed through the replacement flow.
+- **Closes when `claude/close-gaps-workers` merges and he accepts AC5.**
+
+### Historical planning branch comments retained at reconciliation
+
+Evidence ([workers-collaboration/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+[ask on the row](../evidence/2026-09-23-live/wc-05-a-02-ask-on-worker-row.png),
+[after Yes](../evidence/2026-09-23-live/wc-05-b-02-after-press-yes.png),
+["landed by a Worker"](../evidence/2026-09-23-live/wc-05-b-03-shells-after-landing.png),
+the calls and receipt wc-05-land-receipt.log (`../evidence/2026-09-23-live/wc-05-land-receipt.log`; historical local artifact not committed),
+and the video [wc-05-local-press-and-land.webm](../evidence/2026-09-23-live/wc-05-local-press-and-land.webm).

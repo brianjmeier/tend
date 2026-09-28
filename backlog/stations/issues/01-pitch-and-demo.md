@@ -6,6 +6,9 @@ Type: task
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
 Was: PO-01
+Difficulty: S
+Model: Brian (human)
+Effort: medium
 
 ## Problem
 
@@ -46,3 +49,25 @@ first and the code last.
 2026-09-18 — Filed from the canvas (PO-01) into the Stations project. Not
 tickets but for Brian, from the same call: add Tiago to the repo with read
 access, "not for work" said aloud (45:57).
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-human**.
+Ranked **#31 (P1)** in the 2026-09-22 prioritization.
+Assignment: S · Brian (human) · medium effort — Only Brian can write the sentence and run/validate the live demo; an agent can draft the comparison table and the written demo order.
+
+Out of date:
+
+- References `defineContext` for frame 4:00's screenshot; the shipped primary export is now `defineStation` (packages/tend/src/context-config.ts:316), with `defineContext` only a deprecated alias.
+
+Definition gaps:
+
+- Frame 0:00 of the demo depends on ST-04 (quick reply), which is unbuilt and itself blocked by HR-01 (also unbuilt) — the ticket doesn't say what the demo does if ST-04 isn't ready.
+- Frame 4:00 depends on ST-11's one-screen file; ST-11 is now essentially done (packages/tend/src/context-config.ts), which the ticket doesn't reflect.
+
+Needs Brian:
+
+- Brian writes the pitch sentence himself.
+- Brian runs the live demo on the installed alpha.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

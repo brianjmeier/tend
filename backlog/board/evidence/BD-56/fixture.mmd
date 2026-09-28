@@ -1,0 +1,17 @@
+stateDiagram-v2
+  direction TB
+  [*] --> Draft
+  Draft --> Review : submit
+  state Decision <<choice>>
+  Review --> Decision
+  Decision --> Fix : revise
+  Fix --> Review : resubmit
+  Decision --> Approved : accept
+  state Split <<fork>>
+  Approved --> Split
+  Split --> Published
+  Split --> Archived
+  state Merge <<join>>
+  Published --> Merge
+  Archived --> Merge
+  Merge --> [*]

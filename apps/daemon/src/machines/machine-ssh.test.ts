@@ -48,6 +48,7 @@ import {
   createSshConnectionPool,
   createBunSshProcessRunner,
   createSshProcessRetirer,
+  classifySshMasterFailure,
   resolveSshIdentity,
   SSH_LIVENESS_OPTIONS,
   type SshCommandResult,
@@ -133,6 +134,88 @@ test("the production runner carries stdin as bytes and exposes supervised proces
 
   const process = production.spawn(["/usr/bin/true"])
   await expect(process.exited).resolves.toBe(0)
+  expect(process.stderr).toBeUndefined()
+  const diagnosed = production.spawn(
+    ["/bin/sh", "-c", "printf 'diagnostic' >&2"],
+    { captureStderr: true },
+  )
+  if (diagnosed.stderr === undefined) throw new Error("captured SSH stderr stream missing")
+  await expect(diagnosed.exited).resolves.toBe(0)
+  await expect(new Response(diagnosed.stderr).text()).resolves.toBe("diagnostic")
+})
+
+test("the SSH master classifier names only the observed IAP interactive reauthentication failure", () => {
+  const signature = "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution."
+  expect(classifySshMasterFailure(signature)).toBe("auth-required")
+  expect(classifySshMasterFailure("Permission denied (publickey).")).toBeUndefined()
+  expect(classifySshMasterFailure("gcloud.compute.start-iap-tunnel: network unavailable")).toBeUndefined()
+  expect(classifySshMasterFailure("Reauthentication failed; cannot prompt during non-interactive execution")).toBeUndefined()
+  expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) Other refresh failure: Reauthentication failed. cannot prompt during non-interactive execution.")).toBeUndefined()
+  expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) tunnel unavailable\nReauthentication failed.\ncannot prompt during non-interactive execution.")).toBeUndefined()
+})
+
+test("an SSH master IAP reauthentication refusal becomes a typed machine failure without retaining stderr", async () => {
+  const signature = "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution."
+  const stderr = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(signature))
+    },
+    cancel: () => new Promise<void>(() => {}),
+  })
+  const runtimeDirectory = await privateRuntimeDirectory()
+  const pool = createSshConnectionPool({
+    scope: poolScope,
+    runtimeDirectory,
+    uid: process.getuid?.() ?? 0,
+    runner: {
+      run: async (argv) => argv[1] === "-G"
+        ? { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        : { exitCode: 1, stdout: "", stderr: "" },
+      spawn: () => ({ exited: Promise.resolve(255), stderr, kill: () => {} }),
+    },
+  })
+  const connection = await pool.connection("dev-brian")
+  const failure = await Promise.race([
+    connection.ensureMaster().catch(error => error),
+    Bun.sleep(500).then(() => new Error("SSH master diagnostic did not settle after process exit")),
+  ])
+  await pool.stop()
+  expect(failure).toBeInstanceOf(Error)
+  expect(failure).toMatchObject({ reason: "auth-required" })
+  expect((failure as Error).message).not.toContain("gcloud")
+  expect((failure as Error).message).not.toContain("Reauthentication")
+  expect(failure).not.toHaveProperty("cause")
+})
+
+test("an SSH master stderr read failure before startup cleanup stays generic and handled", async () => {
+  const stderr = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.error(new Error("stderr-secret-marker"))
+    },
+  })
+  const runtimeDirectory = await privateRuntimeDirectory()
+  const pool = createSshConnectionPool({
+    scope: poolScope,
+    runtimeDirectory,
+    uid: process.getuid?.() ?? 0,
+    runner: {
+      run: async (argv) => {
+        if (argv[1] === "-G") {
+          return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        }
+        await Bun.sleep(0)
+        return { exitCode: 1, stdout: "", stderr: "" }
+      },
+      spawn: () => ({ exited: Promise.resolve(255), stderr, kill: () => {} }),
+    },
+  })
+  const connection = await pool.connection("dev-brian")
+  const failure = await connection.ensureMaster().catch(error => error)
+  await pool.stop()
+  expect(failure).toBeInstanceOf(Error)
+  expect(Reflect.get(failure, "reason")).toBeUndefined()
+  expect((failure as Error).message).not.toContain("stderr-secret-marker")
+  expect(failure).not.toHaveProperty("cause")
 })
 
 test("owned SSH production acquisition observes an abort raised by spawn", async () => {
@@ -1579,7 +1662,7 @@ describe("one supervised SSH master per machine", () => {
     let finishRemote!: (exitCode: number) => void
     const remoteKills: string[] = []
     const spawnModes: Array<
-      { readonly holdStdinOpen?: true } | undefined
+      { readonly holdStdinOpen?: true; readonly captureStderr?: true } | undefined
     > = []
     const spawnArgv: string[][] = []
     const transport: SshProcessRunner = {
@@ -1620,7 +1703,7 @@ describe("one supervised SSH master per machine", () => {
 
     await pool.stop()
 
-    expect(spawnModes).toEqual([undefined, { holdStdinOpen: true }])
+    expect(spawnModes).toEqual([{ captureStderr: true }, { holdStdinOpen: true }])
     expect(spawnArgv[1]).toEqual(
       expect.arrayContaining([
         "-o",

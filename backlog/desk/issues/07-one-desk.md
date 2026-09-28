@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: low
 
 ## Motivation
 
@@ -105,3 +108,44 @@ ticked now against the branch as it stands, each one re-checked rather than reme
 - [`dk-07-desk-light.png`](../evidence/dk-07-desk-light.png) and
   [`dk-07-desk-dark.png`](../evidence/dk-07-desk-dark.png) — the one desk, at
   `visual.html?state=desk-workers&layout=x1workers`, in both appearances.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: S · Haiku 4.5 · low effort — Closing pass; confirmed via git log (696394e1).
+
+Out of date:
+
+- The ticket's own file-path citations (lib/pairing-desk.tsx -> lib/worker-desk.tsx) reflect the pre-2026-09-21 layout; the file has since moved again to examples/contexts/brian/contexts/workers/desk/worker-desk.tsx (commit cba74dea and the station-rename/desk-split #269-274). Cosmetic only — the deletion this ticket describes is still true.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (not merged yet):
+  - #6b and #7: the body of `examples/contexts/brian/docs/pairing-on-workers.md` no longer names a
+    deleted path, and the banner keeps the history (18fd368f).
+  - #9: this ticket's three `lib/worker-desk.tsx` paths now name
+    `contexts/workers/desk/worker-desk.tsx` (aa777141, edited on the branch).
+- **Closes when `claude/close-gaps-desk` merges.** Nothing is needed from Brian.
+
+### Historical planning branch comments retained at reconciliation
+
+- `examples/contexts/brian/contexts/pairing/` and `examples/contexts/pairing/` are both gone.
+- The backend half stands as `examples/contexts/files/` (`tend.context.ts`, `backend.ts`,
+  `types.ts`, and its own test), so the two acceptance suites that build their world from it —
+  and with them SS-01's remote file-custody proof — still have something to build from.
+- `lib/worker-desk.tsx` exports `WorkerDesk` and marks `data-worker-desk`. `lib/desk-types.ts` and
+  `lib/desk-backend.ts` are what `pairing-types` / `pairing-backend` became; the ticket said they
+  would keep their names this round, and in the event the rename was cheap and they did not.
+- The harness has no `desk-pairing` state and no `x1files` / `x1region` layout. The one remaining
+  mention is a comment in `visual-fixtures.test.ts` saying where those fixtures went — a signpost,
+  not a fixture.
+- Outside `backlog/`, one file still names the old paths: `examples/contexts/brian/docs/
+  pairing-on-workers.md`, which opens with a banner saying that everything below it describing
+  `contexts/pairing/*` is history. That is the plan document by which the desk became the Worker's;
+  it is deliberately kept as a record, not a stale reference.
+- `bun run test:ui` on this branch: **1303 pass / 0 fail** and **398 pass / 7 skip / 0 fail**
+  (examples).

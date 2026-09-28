@@ -547,10 +547,17 @@ export const movedShape = (shape: BoardShape, dx: number, dy: number): BoardShap
   return op === undefined || op.op !== "set" ? shape : ({ ...shape, ...op.fields } as BoardShape)
 }
 
+/** A hand-routed self-loop has one bound owner. Its control points belong to
+ *  that box's local drawing when the box moves; ordinary and auto edges keep
+ *  their existing independent routes. */
+const followsMovedBox = (shape: BoardShape, ids: ReadonlySet<string>): boolean =>
+  shape.kind === "arrow" && shape.route === "hand" && shape.points !== undefined &&
+  typeof shape.from === "string" && shape.from === shape.to && ids.has(shape.from)
+
 /** The selection nudged by one step: one set per shape that can move. */
 export const nudgeOps = (shapes: readonly BoardShape[], ids: ReadonlySet<string>, dx: number, dy: number): BoardOp[] =>
   shapes.flatMap((shape) => {
-    if (!ids.has(shape.id)) return []
+    if (!ids.has(shape.id) && !followsMovedBox(shape, ids)) return []
     const op = moveOp(shape, dx, dy)
     return op === undefined ? [] : [op]
   })
@@ -563,6 +570,9 @@ export const duplicateOps = (
   ids: ReadonlySet<string>,
   id: () => string = newShapeId,
 ): { ops: BoardOp[]; ids: string[] } => {
+  if (shapes.some((shape) => ids.has(shape.id) && shape.kind === "mermaid")) {
+    throw new Error("Older Mermaid blocks cannot be duplicated as editable shapes.")
+  }
   const copies = new Map<string, string>()
   for (const shape of shapes) if (ids.has(shape.id)) copies.set(shape.id, id())
   const anchor = (held: BoardAnchor): BoardAnchor =>
@@ -1399,7 +1409,9 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
       const end = gesture.snap?.to ?? gesture.to
       const dx = end.x - gesture.from.x
       const dy = end.y - gesture.from.y
-      return gesture.ids.flatMap((moved) => {
+      const selected = new Set(gesture.ids)
+      const moving = [...gesture.ids, ...world.shapes.filter(shape => !selected.has(shape.id) && followsMovedBox(shape, selected)).map(shape => shape.id)]
+      return moving.flatMap((moved) => {
         const shape = world.shapes.find((candidate) => candidate.id === moved)
         if (shape === undefined || moveOp(shape, dx, dy) === undefined) return []
         return [movedShape(shape, dx, dy)]

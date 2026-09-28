@@ -336,3 +336,16 @@ test("the canvas and the image place every edge label at the same rect, over the
   }
   expect(labels).toBeGreaterThan(20)
 })
+
+test("an opt-in ER relationship label survives storage and the image keeps it beside the line", () => {
+  const line = { id: "relation", kind: "line" as const, from: { x: 0, y: 100 }, to: { x: 240, y: 100 }, text: "1 places 0..*", labelBeside: true as const }
+  const stored = JSON.parse(JSON.stringify(board([line]))) as BoardRecord
+  const route = boardArrowRoute(line, new Map([[line.id, line]]))!
+  const label = boardArrowLabel(line, routeMidpoint(route), stored.shapes)
+  expect(Math.abs(label.y - 100)).toBeGreaterThan(label.height / 2)
+  const svg = boardToSvg(stored).svg
+  const printed = /<text x="([^"]+)" y="([^"]+)"[^>]*stroke="#fff"[^>]*>1 places 0\.\.\*<\/text>/.exec(svg)
+  expect(printed).not.toBeNull()
+  expect(Number(printed![1])).toBe(label.x)
+  expect(Number(printed![2])).toBe(label.y)
+})

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -37,3 +40,30 @@ Preserves candidate UX02 from the [original research map](../map.md). Read that 
 
 Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#83 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Frontend verification/fix work on composer and terminal surfaces across iOS/Android/tablet.
+
+Out of date:
+
+- No commits reference this ticket or its TDA proposals; unimplemented, matching ready-for-agent.
+
+Definition gaps:
+
+- No criterion states what counts as a 'reproduced failure' worth fixing vs an acceptable platform limitation (e.g. known OS keyboard quirks).
+- Physical iPad checks are called out as owed from the release follow-up but the ticket doesn't say who signs off when physical access isn't available (compare UX-03's explicit 'leave pending Brian' clause).
+
+Proposed acceptance criteria:
+
+- [ ] Add an explicit fallback clause: if physical iPad access is unavailable, the ticket may close with emulator evidence plus an explicit note of what remains pending Brian, mirroring UX-03.
+
+Needs Brian:
+
+- Physical iPad/Android device access, if unavailable to the agent, needs Brian to either provide it or accept simulator-only evidence.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

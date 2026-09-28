@@ -45,3 +45,22 @@ cleanup, so these remain questions rather than verified defects.
 - [WC-12 — A background Worker that reported by queue mail still triggers "came to rest without reporting"](issues/12-reported-by-mail-still-alarms.md)
 - [WC-13 — A replayed delegate request starts a second Worker](issues/13-delegate-request-replay-starts-a-second-worker.md)
 - [WC-18 — Captured source resolves a code module beside settings.json](issues/18-captured-source-settings-ambiguous.md)
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [WC-06 — A context draft's tests run before the press](issues/06-draft-tests-run-somewhere.md) | ready-for-agent |
+| [WC-07 — A hosted Worker's `landReplacement` is refused by the publication authority](issues/07-hosted-worker-landing-refused.md) | ready-for-human |
+| [WC-08 — Every in-place context change carries a commit message and leaves a git-styled record](issues/08-context-change-record.md) | ready-for-agent |
+| [WC-09 — A Worker standing in a workflow node is away, not departed: sub-workers keep their supervisor and their node](issues/09-workflows-on-sub-workers.md) | ready-for-agent |
+| [WC-10 — A Worker gone between the glance and the read is a departure, not a naming failure on Workers' frame](issues/10-departed-worker-naming-frame.md) | ready-for-agent |
+| [WC-11 — A Worker's tool call in flight across a daemon restart wedges the session](issues/11-tool-call-lost-across-restart.md) | ready-for-agent |
+| [WC-14 — PRs reads nothing from its process environment: `PRS_*` onto the station's declarations](issues/14-prs-variables-off-the-environment.md) | needs-triage |
+| [WC-15 — The Workers gcloud sign-in and CFG-05 credentials: move it, or say why not](issues/15-gcloud-sign-in-and-credentials.md) | needs-triage |
+| [WC-16 — A remote replacement's own history entry reaches its devbox only on the next sync](issues/16-remote-history-entry-lags-a-sync.md) | needs-triage |
+| [WC-17 — `register-owner` calls from the source publication relay fail in bursts](issues/17-register-owner-bursts.md) | needs-triage |
+| [WC-19 — The daemon authors a send made inside an agent-called action as that agent](issues/19-in-action-send-authored-as-the-agent.md) | needs-triage |
+| [WC-20 — `tend-replacement-review` commits with the change entry's subject, body and digests](issues/20-review-commits-from-the-change-entry.md) | needs-triage |

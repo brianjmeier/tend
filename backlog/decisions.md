@@ -39,7 +39,7 @@ questions. This log complements the [product decisions](sweep.md),
 | D-03 | Ephemeral contexts use approved `contexts.load`, including devbox source → Mac canonical publication → normal deployment. | One source authority, immediate usable creation, honest offline failure. See [approved primitive](context-builder/primitive-proposal.md). |
 | D-04 | Fable writes all frontend code; this is Brian's fixed model requirement. Codex verifies code, integration and behavior. | Latest clarification removes the earlier frontend model fallback. [All 42 proposals and earlier explorations](research/2026-09-05-fable-design-audit.md); artifact detail stays in the artifact. |
 | D-05 | Board-visible pairing, real file editing/LSP, batched diff comments, frozen evidence with explicit refresh, focus-preserving agent reveal. | Human and agent communicate engineering visually; no snippets or Accept/Reject Git mutations. |
-| D-06 | Inbox is agent → human attention → response; Mail is agent ↔ agent. Context code chooses meaning, expiry and response behavior. | Read state is separate from resolution; no automatic policy inferred from text or draw. |
+| D-06 | ~~Inbox is agent → human attention → response;~~ Mail is agent ↔ agent. Context code chooses meaning, expiry and response behavior. | Read state is separate from resolution; no automatic policy inferred from text or draw. **2026-09-23:** there is no Inbox. An agent’s request for the person is answered where it appears (HR-01, HR-02, ST-04); revisit in [IR-01](inbox-revisit/issues/01-a-place-for-what-needs-you.md). |
 | D-07 | Equivalent phone/iPad/desktop capabilities; actual native and input evidence required where relevant. | A responsive screenshot does not prove keyboard, camera, browser or remote-machine behavior. |
 | D-08 | Technical telemetry with a local viewer; broad benchmark/load/stress/soak and resulting optimization run last. | Diagnose the completed product; retain bounded resource use and basic responsiveness throughout. |
 | D-09 | Default delegated Codex work to Astra Medium; increase to High only after observed shortcomings, recording the reason. Other suitable available models are allowed. | Brian adopted [Keyan Zhang's guidance](https://x.com/keyanzhang/status/2096057707275161724) on 2026-09-05. Do not inherit Ultra by default or treat long duration alone as a reason to escalate. D-04 still governs frontend work. |
@@ -243,6 +243,131 @@ He answered the three questions from BD-53 and BD-55:
 - The reviewed Pencil probe code may merge after local CI. BD-52 stays open for Brian's real iPad Safari and Pencil measurements; emulated touch/pen proof does not close that human device run.
 
 
+## 2026-09-24 — Brian: SDK-08 follow-up rulings (#335)
+
+- **Verb names:** the verbs stay `tend.requests.open`, `settle`, `forget` and
+  `list`. They are not `tend.contexts.request`, because `contexts` is the
+  deprecated alias and a workflow's owned stations cannot call `stations.*`.
+- **GitHub budget:** the shared GitHub budget in `lib/github-service.ts` and
+  `lib/github-budget.ts` keeps its process global for now. That SDK-08
+  criterion stays open, so a `gh` call gains no latency. Revisit it if the
+  global causes trouble.
+- **Refuse by hand:** the person can refuse a pending request in the app.
+  Each pending row gets a Refuse action that asks for a one-line reason, so
+  the request is refused as the person.
+- **Default taken:** #335 conflicts with current main. Main's new Day station
+  still imports `lib/requests.ts`. #335 is replayed as a linear copy onto
+  current main, with Day moved to the verb and the Refuse action added. #335
+  is then closed as superseded.
+
+## 2026-09-24 — Brian: LD-10's D038 precondition uses one origin and one key per route
+
+- **The ruling:** phone credentials are isolated by origin.
+  - Each route (the home, machine A, machine B) gets its own browser origin
+    and its own device key.
+  - Key sync carries each route's key to that route's gateway document.
+  - Revoking a phone removes every key it holds.
+- **Rejected:** audience binding alone, where one key signs route-named
+  proofs. Brian chose the stronger isolation: a page can never touch another
+  route's key.
+- **Recording and order:** the choice is recorded as an amendment to D038 in
+  `docs/decisions.md` by LD-10a. LD-10a is the precondition: per-route
+  origins in the native launcher, per-route keys, and the refusal test. It
+  lands before LD-10b: enrollment at normal setup, sync and revoke, the
+  machine link, and phone failover.
+
+## 2026-09-24 — Brian re-answered two questions (these supersede the entries above)
+
+Brian re-answered after selecting the earlier options by accident.
+
+- **LD-10 / D038: bind the audience.** This supersedes "one origin and one
+  key per route".
+  - The phone keeps one device key.
+  - The signed proof names the route (the home, or the machine's route id) and
+    that route's seal fingerprint. It is versioned, so an old client gets a
+    clear refusal.
+  - Each gateway checks that the route and the fingerprint are its own, and
+    refuses a proof made for another route.
+  - No per-route origins.
+  - LD-10a records this as the D038 amendment.
+- **GitHub budget global: replace it in a follow-up PR.** This supersedes
+  "keeps its process global for now".
+  - The follow-up is stacked on the SDK-08 copy.
+  - The PRs station answers the other stations' `github` requests, and the
+    `globalThis` gates in `lib/github-service.ts` and `lib/github-budget.ts`
+    go.
+  - A `gh` call routed that way waits up to one PRs loop; that is accepted.
+  - SDK-08's "no globalThis in lib" criterion closes with that PR.
+
+## 2026-09-24 — Brian: new tasks use Opus at medium effort
+
+- Every new task runs on Opus at medium effort: builds, reviews, simplify
+  passes, landing and backlog work alike.
+- This replaces the earlier per-ticket model and effort choices, including
+  Fable for frontend under D-04.
+- Workflows already running keep the settings they started with.
+
+## 2026-09-24 — Brian: continuation rulings on landing and open work
+
+- **Reviewed work may be committed, pushed and merged.** GitHub Actions has no
+  credits for this project and Brian will not add them. Run CI locally; after
+  review and local verification, use the administrator bypass to merge in
+  dependency order. Never treat a job that failed before a runner started as
+  a code failure.
+- **Dependencies:** installing versions already in `bun.lock` for local CI is
+  allowed. Adding a new package still needs Brian's approval. The installed
+  Tend configuration under `~/.config/tend/` remains out of bounds.
+- **LD-10 / D038:** after audience binding left the shared-origin key risk,
+  Brian chose to isolate machine-served code from the origin holding the phone
+  key (option 1 in D038's amendment). The native door supplies trusted app
+  assets; machine data reaches it through canonical `/v1/` routes, and
+  authored views run in an opaque sandboxed frame. This does not itself turn
+  on automatic machine doors; normal enrollment, grant sync/revoke, failover
+  and release proof remain LD-10b work.
+- **SDK-08 GitHub follow-up:** PRs answers only the two reviewed Workers reads,
+  `gh pr view` and `gh pr checks`. Arbitrary managed `gh` commands are not
+  proxied through PRs; generic writes need a separate authored protocol with
+  an explicit uncertain-outcome rule.
+- **CS-22:** replace the remaining 250–500 ms real-time liveness races with
+  deterministic progress checks. Preserve the behavioral claim — work held
+  behind a gate does not block the next operation, and it proceeds when the
+  event is released — without preserving an incidental numeric wall-clock
+  bound. This supersedes the ticket's earlier "no assertion weakened" wording
+  for those short deadlines; the other assertions remain.
+- **AG-03:** when two New-session intakes submit while the first is still
+  awaiting authored validation or spawn, queue the second behind it. Each
+  retains the program picked at its own press; neither may inherit the
+  other's program.
+- **BD-42 / BD-52:** the reviewed Pencil probe code may merge after local CI.
+  BD-52 remains open for Brian's real iPad Safari and Pencil measurements;
+  emulated touch/pen proof does not close that human device run.
+- **LD-10b Linux linger:** ordinary managed setup treats a persistent
+  `systemd --user` manager with linger enabled as a one-time host prerequisite.
+  If it is absent, Tend gives an explicit prerequisite refusal. Normal setup
+  does not request sudo or run `loginctl enable-linger` itself.
+- **LD-10b offline revoke:** the home records a phone revocation and advances
+  its grant revision immediately. The action reports each enrolled machine as
+  pending until that machine durably applies the removal and acknowledges the
+  exact revision; an offline machine is never reported as fully revoked.
+  Reconnect catch-up clears the pending state only after acknowledgment.
+- **LD-10b off-gateway enrollment:** when Mac phone access is disabled,
+  ordinary setup prepares and proves the persistent machine service locally.
+  Relay enrollment waits until phone access is enabled; setup does not open a
+  registration-only relay connection while the gateway is off.
+- **Provider state migration:** Brian's installed daily driver has run only
+  main or released builds, never the prerelease #307/#231/#282 provider
+  branches. Schema v4 therefore means the SDK-08 request document written by
+  main; the provider replacement migrates that v4 through its later rungs.
+  Actual-main-v4 fixture restoration remains the proof.
+- **LD-10b pairing and shared relay:** every phone pairing starts from a QR
+  minted by the trusted Tend installation on a Mac or Linux PC. Only that
+  installation root may mint a pairing invitation; a relay webpage and an
+  enrolled machine cannot mint one or create the phone key. Scanning opens the
+  pinned native home door before the phone key is created. Typed relay-page
+  pairing is not a Mac-off fallback. A shared relay may host multiple users,
+  so cross-installation and peer-machine authorization/refusal must be proven
+  before any automatic machine door is enabled. The gate remains closed.
+
 ## 2026-09-25 — Brian: board baseline and Mermaid size rulings
 
 - **BD-24 generator baseline:** use the immediate pre-#313 output for causal
@@ -273,3 +398,174 @@ handles existing blocks; BD-54–57 and [BD-62](board/issues/62-mermaid-sequence
 grow accepted native syntax. A diagram type without a truthful native converter
 must return a specific refusal and leave the board unchanged until its converter
 ships.
+
+## Historical readiness notes carried from 242d0cac4
+
+2026-09-23 — Brian's rulings for autonomous delivery:
+- **CI.** GitHub Actions stays off until the repository is public. The gate is
+  a local run of every CI job with bun 1.4.2: the five test shards, the gate,
+  the fault harness, streaming performance, check-types and check-deps. Each
+  failure is either fixed or shown to reproduce identically on main.
+- **Merging.** At most 10 open PRs at a time. Claude merges a PR when it is
+  green: local CI as above, an adversarial review, a /simplify pass, and
+  visual proof in the PR body.
+- **Visual proof** for every PR and every closed ticket: screenshots or video
+  of the running app for anything a person sees, and terminal captures for
+  backend and test work. It is committed under `backlog/<feature>/evidence/`.
+- **Defaults.** For a question Brian has not answered, a sensible default is
+  taken only when it is easy to change and isolated, so that reversing it
+  costs minimal rework; otherwise the work waits for him. Every default is
+  written on its ticket.
+- **Models.** Sonnet and Haiku take no real work. Opus implements; Fable
+  implements and reviews frontend.
+- **ST-02 closed.** The rename to Station is done.
+- **#282 rulings accepted:**
+  - Providers own their permission policy: Tend never auto-declines and never
+    forces a policy. This supersedes Lane 0's "never bypass".
+  - Tend's guidance reaches a program only through launch flags. Tend never
+    edits a user's provider setup.
+  - Switching provider always works, for any conversation.
+  - A missing program is not a Tend error.
+  - AG-01 is no longer excluded.
+- **The board is a priority.** In this order of pain: direct manipulation,
+  agent drawings, and Apple Pencil and ink feel. A board project is filed for
+  it.
+- **ST-03 decided** (later the same day): the first launch is stock, with
+  the built-in stations Workers, Pull requests and Tunnels. Customization
+  ships alongside it behind one beta setting flag. Only the flag's label,
+  the docs and the README say it is beta and that the SDK may break, like pi
+  packages; nothing else in the UI is marked. One name. ST-05, ST-06, ST-07 and CB-01 are beta features of
+  launch 1, not parked. See the launch-decoupling spec.
+
+2026-09-23 — Brian on #289 (HTML shapes and board comments). He wants the
+feature and trusts its logic; the UI was not there yet.
+- **After a batch is sent,** each comment stays as a pin anchored to its
+  shape or element. It shows it was sent, the agent's reply threads under it,
+  and the user or the agent resolves it. Resolved pins hide behind a filter.
+- **Drafts** are synced through the daemon with the board, so they carry
+  across devices. The agent never sees a draft until it is sent.
+- **Comment mode** is a tool in the toolbar with its own key. Pins are always
+  visible.
+- **HTML shapes** scroll only when not commenting (Brian revised this the
+  same day, dropping the fully live preview). The content scrolls inside its
+  box and hover styles show; links, forms and clicks do nothing. There are no
+  scripts, no network access and no navigation. Dragging anywhere on the shape
+  moves it.
+
+2026-09-23 — Brian, more rulings:
+- **CFG-05:** each host holds its own credentials. Settings shows which hosts
+  lack one. Nothing secret travels between machines.
+- **SDK-08:** build the SDK verb (a daemon-held, restart-safe request that
+  carries its sender's identity and is visible to Tend). The receiver reads
+  pending requests through its ordinary loop, with no new section. The
+  userland `lib/requests.ts` becomes an adapter and then goes.
+- **ST-16:** Tend does not call a model directly for now; the ticket is
+  parked until a feature cannot live without it.
+- **Live checks:** a local Docker devbox (systemd and sshd in a container,
+  torn down afterwards) is allowed for remote-machine checks. This session's
+  Claude credentials may be passed to a local test daemon in this container
+  for live agent checks; they never leave the container.
+- **LD-07:** Brian notes the relay already lets a phone connect without the
+  Mac, and the Mac is only needed to start (pair) it. To be verified against
+  the blocked LD-07b branch before re-asking.
+
+2026-09-23 — Brian, before leaving:
+- **Board helpers** (boardPlace, boardFlowchart, readDestination) move into
+  `tend/kit`, not the SDK (B10). This covers ST-08, SDK-09 and WB-07.
+- **File cards on the board** show the file's current lines at their range,
+  with a "changed" flag when those lines differ from when the card was
+  pinned; one click shows the original (B15, WB-04).
+- **Starting a session** offers the same provider picker the conversation
+  has, defaulting to the station's configured agent. This is filed as AG-03 (renumbered from AG-02, which #307 uses for "Workers on any program")
+  and follows #282.
+- **A failed station action** shows where it happened (on the row or card
+  that ran it) (B12, HR-03). *(Amended the same day: the Inbox half of this
+  ruling (never in the Inbox, 7-day history, default filter "Needs you") is
+  void; see the entry "there is no Inbox on main" below.)*
+- **Phone and remote machines:** the Mac is needed only to pair. After that,
+  the phone reaches a remote machine through the sealed relay pipe with the
+  Mac off. If today's code cannot, that is a bug to fix before LD-07b drops
+  the old path (B17).
+- **The leaf loader stays paused** (UX-10, UX-11). An agent only lists what
+  its three branches contain.
+- **Nothing is off limits while he is away.** The execution plan runs under
+  the agreed rules.
+
+2026-09-23 — Brian: phone→remote with the Mac off is automatic (when Tend
+sets up any remote machine, with the Mac on and once, it registers that
+machine with the relay, gives it the phones the Mac has paired and keeps that
+list in step, including revocations; when the Mac is unreachable, the phone
+switches to that machine by itself and shows its stations); LD-07 closed
+(landed in #201).
+- **The answer was "Automatic".** It replaces B17's default ("unsupported at
+  launch"). The work is filed as
+  [LD-10](launch-decoupling/issues/10-phone-reaches-machines-mac-off.md) and
+  is launch work.
+- **D038's precondition comes first.** Phone credentials must be isolated by
+  origin or audience before automatic setup installs a machine phone door.
+  The native launcher does not do this yet: it isolates one installation from
+  another, but the home and its machines share one origin, and the device
+  proof names no audience.
+- **LD-07 is closed.** LD-07b landed as `df15b5ae` in #201 (2026-09-14),
+  together with `34a2507e` "Restore sealed machine access". The branch
+  `codex/installation-ld07-daemon-cleanup` is stale. Delete it; do not
+  merge it.
+
+2026-09-23 — Brian: there is no Inbox on main; the concept is removed from the
+backlog; see [IR-01 — Revisit: a place for what needs you (an Inbox)](inbox-revisit/issues/01-a-place-for-what-needs-you.md).
+- The native Inbox left the shell on 2026-09-13 (`0830cbb9`, PR #173). Its
+  daemon feed, wire types, SDK `inbox(draw)` projector and example
+  projections are still on main as residue, and a separate code PR removes
+  them.
+- D-06 keeps only its Mail half. An agent's request for the person is shown
+  and answered where it appears: the asking row or card, and the quick reply
+  (HR-01, HR-02, ST-04).
+- A failed station action shows where it happened (HR-03). The Inbox half of
+  the earlier ruling is void.
+- Rewritten without the Inbox (IDs kept): HR-01, HR-02, HR-03, SDK-04,
+  WC-04, CFG-04, ST-06, ST-10 and the human-requests, SDK-generality,
+  configuration and launch-decoupling specs. No ticket existed only for the
+  Inbox, so none was deleted. Historical records (research, closing proof,
+  dated entries, done tickets) carry a dated note instead.
+- 2026-09-23: the Inbox residue was removed from main in
+  [PR #290](https://github.com/brianjmeier/tend/pull/290) (main `e35a31b0`);
+  details on [IR-01](inbox-revisit/issues/01-a-place-for-what-needs-you.md).
+
+2026-09-23 — Brian, on PRs (replaces the earlier merge rulings):
+- **No PR cap, and nothing is merged by agents or by Claude.** PRs are opened
+  and left open for Brian. Work that depends on an unmerged PR stacks on that
+  PR's branch.
+- **Never** force-push, merge `main` into a PR branch, or rewrite a pushed
+  branch to satisfy GitHub's rebase-merge. None of that is needed when nothing
+  merges.
+- The gates stay: an adversarial review, /simplify, local CI and visual proof
+  in every PR body.
+
+2026-09-23 — Brian, board and PR shape:
+- **Every PR is linear, with no merge commits**, because rebase-merge is the
+  only way anything will ever merge. A PR that has a merge from main gets a
+  linear copy: its commits are replayed onto main on a new branch, checked
+  tree-identical to the tested head, and the old PR is closed as superseded.
+  This applies to #282, #289 and #230 once each workflow pushes its final
+  state, and to the four close-now gap PRs.
+- BD-22: a frame, not a group.
+- BD-29: a new `elbow` route.
+- BD-35: boxes take S/M/L text sizes.
+- BD-48: no per-point pressure for now.
+
+2026-09-23 — Brian, on #307 (the linear copy of #282):
+- **A18 is kept as #307 has it.** When OpenCode cannot load a session on
+  revive, Tend refuses in OpenCode's words and keeps the recorded session. A
+  fresh session starts only on an explicit request, when the session is truly
+  gone.
+- **A move takes a switched conversation as it is.** The conversation keeps
+  its program; a station's agent is only the default for new sessions.
+- **Providers are identified by their icon, like T3 Code, never by their
+  name.** Wherever a program appears, Tend shows the provider's icon, then the
+  model, then the effort level. There is no program-name text and no
+  endpoint or region text. The full name is in the tooltip and the accessible
+  label. The data comes from the conversation's snapshot from first paint.
+  This is built inside #307, which also gets a complete visual tour of every
+  UI surface it adds.
+- The spawn-time picker is AG-03. It was renumbered from AG-02, which #307
+  uses for "Workers on any program".

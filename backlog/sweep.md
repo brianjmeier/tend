@@ -78,7 +78,7 @@ are not approvals and research alone does not prove implemented behavior.
 | Diff review | GitHub-style highlight and comment. Remove Accept/Reject, staging/reverting and universal commit gating from this feature. Comments here are Tend discussion, not automatic GitHub posts. | SS-02 |
 | Review submission | Collect draft comments and submit them together into the human-agent conversation. Do not deliver human review comments through agent mail. | SS-02, WC-04 |
 | Mail | Agent-to-agent coordination. Make this distinction clearer in the shipped experience/docs; mailbox-capacity changes are excluded from this delivery. | WC-01, WC-04 |
-| Human attention | Keep the name Inbox for agent → human requests → responses; context actions define their meaning. Mail remains agent-to-agent. | HR-01/02, WC-04 |
+| Human attention | ~~Keep the name Inbox for agent → human requests → responses;~~ context actions define their meaning. Mail remains agent-to-agent. **2026-09-23:** there is no Inbox; a request is answered where it appears ([IR-01](inbox-revisit/issues/01-a-place-for-what-needs-you.md)). | HR-01/02, WC-04 |
 | Browser scope | Both development previews and ordinary websites, including signed-in sites. Prove browser session isolation and device behavior. | SS-03, WB-05 |
 | Ephemeral contexts | Workers may create, activate/hot-reload and immediately use ordinary contexts when their current context exposes that tool. Brian's personal Workers enables it; Planner does not. No core name-based rule or mandatory builder session. | CB-02, WF-01–05, CA-03 |
 | Primitive approval | Every new SDK verb must be planned and explicitly approved by Brian before implementation. No privileged endpoint workaround. This does not impose a human prompt on every use of an already-authorized authored tool. | All capability work |
@@ -146,6 +146,7 @@ pass. New telemetry must be bounded and cannot become an operational dependency.
 now feed the existing feature passes. The newer audit adds UX-09 for view recovery;
 it does not replace the file/diff/browser work or introduce core PR/profile policy.
 Inbox remains the confirmed human-attention name, Mail agent-to-agent.
+*(2026-09-23: superseded. There is no Inbox; see [IR-01](inbox-revisit/issues/01-a-place-for-what-needs-you.md).)*
 
 ## Product clarification — no workflow model
 

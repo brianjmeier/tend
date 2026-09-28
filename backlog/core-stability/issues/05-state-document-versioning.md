@@ -347,3 +347,5 @@ Verification (in the worktree, after the fixes):
 - No Rust touched; Cargo gates not run.
 
 2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

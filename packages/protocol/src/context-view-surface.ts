@@ -159,6 +159,14 @@ export const STATION_VIEW_MODULES: Readonly<
      `RegionIntake`…) alike; a view composes these and never a class of
      its own (h1 kit-first). */
   "tend/kit": Object.freeze([
+    "classSource",
+    "erSource",
+    "mermaidClass",
+    "mermaidEr",
+    "readClassDiagram",
+    "readEr",
+    "reviseClass",
+    "reviseEr",
     "BoardTabs",
     "Dock",
     "Banner",

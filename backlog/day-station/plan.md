@@ -4,7 +4,7 @@ Rewritten 2026-09-23 from the design (v51), the ruling record (`~/.claude/projec
 
 Build target: **`examples/contexts/brian/contexts/day/`** with `tend.station.ts` (`defineStation`). Not `stations/` — no such directory exists; every station lives under `examples/contexts/brian/contexts/<id>/` and carries **`lib -> ../../lib` as a symlink**, which is the only way `lib/asks`, `lib/private-state` and `worker-projection` resolve. Create the symlink with the directory or nothing imports.
 
-**The delivery route is build-in-examples, then mirror** (Brian's ruling): Day is written, tested and screenshotted in the Tend repo under `examples/`, and only then copied into `ai-sharing/brian-setup/tend/contexts/day/` so it runs on the installed app. One source, two homes — and the same `examples/` copy is what `tooling/visual/fixture-views.ts` builds the harness view from, so nothing has to exist in ai-sharing before a flow can be verified. The mirror is a **second PR in a second repo**, not a step inside a story: `cp -RL` snapshot, de-sanitise the identity that the examples copy carries, keep the Workers `settings.json` overlay, then `host.reload` with retries. An ai-sharing PR touching only `brian-setup/` is Brian's to merge, rebase-style. One gate to remember: a mirrored view runs against the **installed** app's kit, so any new kit export Day's view needs must already be in the alpha he is running — otherwise the view fails to load on the real app while it renders fine in the harness. Depends on CS-16 and WC-13, fixed in the same PR. `docs/rebuild-plan.md` is law; `AGENTS.md` is the contract; behaviour-first TDD, plain `bun test`; evidence by screenshot through `tooling/visual/fixture-views.ts` + `bun run dev --port 5199` + `tooling/visual/shot.mjs`.
+**The delivery route is build-in-examples, then mirror** (Brian's ruling): Day is written, tested and screenshotted in the Tend repo under `examples/`, and only then copied into `ai-sharing/brian-setup/tend/contexts/day/` so it runs on the installed app. One source, two homes — and the same `examples/` copy is what `tooling/visual/fixture-views.ts` builds the harness view from, so nothing has to exist in ai-sharing before a flow can be verified. The mirror is a **second PR in a second repo**, not a step inside a story: `cp -RL` snapshot, de-sanitise the identity that the examples copy carries, keep the Workers `settings.json` overlay, then `host.reload` with retries. An ai-sharing PR touching only `brian-setup/` is Brian's to merge, rebase-style. One gate to remember: a mirrored view runs against the **installed** app's kit, so any new kit export Day's view needs must already be in the alpha he is running — otherwise the view fails to load on the real app while it renders fine in the harness. Depends on CS-23 and WC-13, fixed in the same PR. `docs/rebuild-plan.md` is law; `AGENTS.md` is the contract; behaviour-first TDD, plain `bun test`; evidence by screenshot through `tooling/visual/fixture-views.ts` + `bun run dev --port 5199` + `tooling/visual/shot.mjs`.
 
 ---
 
@@ -27,7 +27,7 @@ This plan says **what to build**. The drawings say **what it looks like**, and t
 | Why a double is the safer shape, and where the check belongs | *Why a manager is the safer shape* |
 | The grant, and the signal, as figures | *Two designs to settle before the build* |
 
-**In the repo:** `backlog/day-station/handoff.md` (the same slices, plus the working rules), `backlog/core-stability/issues/16-…` (CS-16) and `backlog/workers-collaboration/issues/13-…` (WC-13) — the two tickets this depends on and that Brian ruled are fixed in the same PR. `AGENTS.md` is the contract, `docs/rebuild-plan.md` the law.
+**In the repo:** `backlog/day-station/handoff.md` (the same slices, plus the working rules), `backlog/core-stability/issues/23-committed-mail-stranded-across-restart.md` (CS-23) and `backlog/workers-collaboration/issues/13-delegate-request-replay-starts-a-second-worker.md` (WC-13) — the two tickets this depends on and that Brian ruled are fixed in the same PR. `AGENTS.md` is the contract, `docs/rebuild-plan.md` the law.
 
 **Not drawn yet**, and a builder should ask before inventing: the ghost-day re-cut (B6a), the undo corner line (A3a), `changes asked` on a row (B4), the report entry with its `Apply` list (B8), and the first-run empty day.
 
@@ -67,7 +67,7 @@ Six things an engineer must hold before the stories make sense:
 
 Slices (from the handoff): **1** the page · **2** the projection · **3** the calendar and the prompt · **4** the double.
 
-**Core is touched before slice 4, three times** — the earlier claim was wrong: CS-16 is `apps/daemon/` (slice 2), the hour rail and time band are `packages/kit/` (slice 1), and the sidebar count may be `packages/renderer/` (slice 2). CFG-05 is a fourth, now ruled to land ahead of slice 3. What is still true: nothing before slice 4 changes the **protocol** — no new caller kind, no new conversation verb, no grant.
+**Core is touched before slice 4, three times** — the earlier claim was wrong: CS-23 is `apps/daemon/` (slice 2), the hour rail and time band are `packages/kit/` (slice 1), and the sidebar count may be `packages/renderer/` (slice 2). CFG-05 is a fourth, now ruled to land ahead of slice 3. What is still true: nothing before slice 4 changes the **protocol** — no new caller kind, no new conversation verb, no grant.
 
 Every story: `As Brian, I want …, so that …` · acceptance checklist · slice · a constraint it must not break.
 
@@ -316,7 +316,7 @@ As Brian, I want a worker mailed only about its own block ending or a north chan
 - [ ] Heads-ups to `working` sessions only; a `resting` recipient is skipped as a courtesy — `sessions.send` revives what it delivers to (`handle.ts:450`), so this is not a guarantee and the page says so.
 - [ ] Body is fixed prose: `your block ends in 10m · <title>` / `north (<scope>): "<line>" (rev N)` / `report where you are rather than starting a new step`; calendar text never travels in an instruction envelope.
 - [ ] Undelivered steering shows on the page; a full mailbox is told apart from a gone recipient.
-- [ ] **CS-16 fixed in this PR**: the boot watermark seeded from each mailbox's latest revision strands committed mail (`mail-delivery.ts:139`); persist delivery progress and seed from it; a test commits, restarts and expects delivery.
+- [ ] **CS-23 fixed in this PR**: the boot watermark seeded from each mailbox's latest revision strands committed mail (`mail-delivery.ts:139`); persist delivery progress and seed from it; a test commits, restarts and expects delivery.
 - Must not break: at-least-once, said plainly; exactly-once is not asked for.
 
 **B8. The morning cut and a pressed re-cut**
@@ -620,7 +620,7 @@ Verified at HEAD of this worktree, 2026-09-23.
 
 | | What | Where |
 |---|---|---|
-| T1 | **CS-16** — delivery watermark seeded from each mailbox's latest revision strands mail committed before a restart | `apps/daemon/src/sessions/mail-delivery.ts:139` (`handed.set(session.id, session.mail?.revision ?? 0)`); ticket `backlog/core-stability/issues/16-committed-mail-stranded-across-restart.md` (needs-triage) |
+| T1 | **CS-23** — delivery watermark seeded from each mailbox's latest revision strands mail committed before a restart | `apps/daemon/src/sessions/mail-delivery.ts:139` (`handed.set(session.id, session.mail?.revision ?? 0)`); ticket `backlog/core-stability/issues/23-committed-mail-stranded-across-restart.md` (needs-triage) |
 | T2 | **WC-13** — slot minted at admission, request settled after; a crash between replays into a second worker | `examples/contexts/brian/lib/worker-launch.ts:214` (`createSlot()`) vs `examples/contexts/brian/lib/delegate-requests.ts:69` (`inbox.settle`); ticket `backlog/workers-collaboration/issues/13-…md` (needs-triage) |
 | T3 | A durable store the daemon may write (the ledger) | no store on the handle; `backlog/sdk-generality/issues/06-context-store.md` is `ready-for-agent`, unbuilt |
 | T4 | The grant end to end + ADR | `ActionCaller` is `user \| agent` at `packages/tend/src/context-config.ts:28-30`; `access` does both jobs at `:55-57`; conversation verbs barred to agents at `packages/tend/src/handle.ts:95`; `respond`'s sentence at `handle.ts:473-474`; `answer` is `access: "user"` and stamps `by: {kind: "you"}` at `examples/contexts/brian/lib/asks-actions.ts:188, :196`; `Party` admits `{kind: "session", id}` at `lib/asks.ts:14` |

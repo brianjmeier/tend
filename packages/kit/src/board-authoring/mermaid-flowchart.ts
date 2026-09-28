@@ -1,5 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_ID_CHARS, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
+import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import {
   BOARD_BOX_TEXT_INSET_PX, BOARD_LABEL_CHAR_PX, boardTextColumns, fitBoxToText,
@@ -41,11 +41,11 @@ const BOX_MIN = { w: 96, h: 44 } as const
  *  whole rank. Curved and diamond outlines keep their extra horizontal room. */
 const BOX_MAX_WIDTH = 200
 /** Space between ranks, and between neighbours in a rank (BD-25). */
-const RANK_GAP = 56
-const NODE_GAP = 48
+export const RANK_GAP = 56
+export const NODE_GAP = 48
 /** Space between disconnected parts of one diagram: twice a neighbour's, so
  *  each reads as its own block. */
-const COMPONENT_GAP = 2 * NODE_GAP
+export const COMPONENT_GAP = 2 * NODE_GAP
 /** How far new geometry steps past an obstacle it would land on. */
 export const BOX_GAP = 70
 /** How far a self-cycle reaches out of its box: half the tighter gap, so
@@ -257,6 +257,7 @@ export function mermaidFlowchart(source: string, input: FlowchartInput): {
 
   const { graphs, unsaid } = readFlowchart(source)
   const drawn = graphs.reduce((sum, graph) => sum + graph.nodes.length + graph.edges.length, 0)
+  if (drawn > BOARD_MAX_OPS_PER_PATCH) refuse(`insertion would exceed ${BOARD_MAX_OPS_PER_PATCH} operations in one patch.`)
   if (input.board.shapes.length + drawn > BOARD_MAX_SHAPES) refuse(`destination would exceed ${BOARD_MAX_SHAPES} shapes.`)
   const reserve = reserverOver(input.board.shapes.map(shape => shape.id))
   const stacked = stackDiagrams(graphs, namespace, origin, reserve, occupiedBy(input.board.shapes))

@@ -8,6 +8,9 @@ Created: 2026-09-13 as REL-02 on `codex/launch-coordination`; renumbered 2026-09
 Blocked by: [REL-01](01-configure-release-credentials.md) for the installed proof — a signing key, a public channel and a first tagged release
 Project: [Stations](../../stations/spec.md)
 Spec: none (releases has no spec)
+Difficulty: L
+Model: Brian (human)
+Effort: high
 
 ## Outcome
 
@@ -103,3 +106,27 @@ key, create the `updates` release once, make the repository public and fill
 `endpoints`, then two tagged releases for the N→N+1 proof on a Mac and on
 each Linux format — with the rpm version-encoding check before the first
 Linux release.
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress** (launch-critical).
+Ranked **#13 (P0)** in the 2026-09-22 prioritization.
+Assignment: L · Brian (human) · high effort — Code is done (opus-level work already merged); what remains is entirely the human release/security-key setup and the installed-proof, which no agent can perform.
+
+Out of date:
+
+- Confirmed all the code the ticket's 2026-09-16 comment claims: native/tend-shell/src/desktop/updates.rs, updater.rs, packages/renderer/src/shell/UpdateSettings.tsx, and tooling/release/updater.ts all exist as named. tauri.conf.json's plugins.updater.endpoints is empty as documented (repo still private).
+
+Definition gaps:
+
+- The one remaining unchecked box ("Prove an installed release can update to a newer release on macOS and Linux without manual replacement") is an installed-proof that structurally requires two real tagged releases and a public repo — not something verifiable by reading code.
+
+Needs Brian:
+
+- Generate/store the Tauri updater signing key, make the repo public, cut two tagged releases for the N→N+1 proof — per docs/releases.md's 'One-time updater setup', all Brian-only steps.
+
+Still waits on: REL-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

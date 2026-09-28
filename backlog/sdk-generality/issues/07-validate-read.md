@@ -6,6 +6,9 @@ Type: task
 Created: 2026-09-09
 Project: [Stations](../../stations/spec.md)
 Spec: [SDK generality](../spec.md)
+Difficulty: M
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -69,3 +72,17 @@ action, the same scope `load` has.
 ## Comments
 
 2026-09-09 — Opened from the SDK generality audit.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent**.
+Ranked **#38 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Sonnet 5 · medium effort — Bounded: reuses the daemon's existing compile/view pipeline as a dry-run rather than inventing new machinery, with a clear one-package-plus-callsite-deletion shape and concrete acceptance tests (one issue of each kind).
+
+Definition gaps:
+
+- Confirmed unbuilt: no `validate` under `contexts` and no `ContextValidation` type in packages/tend/src/index.ts; examples/contexts/context-builder/compile.ts (323 lines) still exists as the ticket describes, duplicating the daemon's fences.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

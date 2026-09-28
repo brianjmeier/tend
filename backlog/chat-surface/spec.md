@@ -23,3 +23,12 @@ polish that the M0 sign-off never saw and nothing depends on.
 | [CH-06 — Remove a queued prompt](issues/06-queue-removal.md) | task | needs-info |
 | [CH-07 — Print a skill load as its own trace, not a file read](issues/07-skill-trace.md) | task | done |
 | [CH-08 — An attachment sent during a run is queued, not refused](issues/08-attachment-during-run-queues.md) | bug | done |
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [CH-09 — The sidebar "+" starts a conversation on a non-pi station](issues/09-station-plus-starts-conversation.md) | done (PR #282) |
+| [CH-10 — An open conversation paints new replies after a daemon restart](issues/10-replies-paint-after-daemon-restart.md) | ready-for-agent |

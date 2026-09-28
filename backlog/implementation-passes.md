@@ -47,7 +47,7 @@ they touch a large file, or split responsibility across pass-through wrappers.
 - Begin UX-01–08 as one shared fixture/device audit, tracking separate findings.
   UX-09 adds a focused view-recovery slice, coordinated with authored reload.
 - HR-01 proves registration, settlement, long waits and result acknowledgement
-  before broad Inbox UI work; coordinate its generic action/Pi transport with CFG-02.
+  before broad request UI work (ST-04, HR-02); coordinate its generic action/Pi transport with CFG-02.
 - SS-03's browser proof and SS-04's editor/LSP proof are isolated experiments
   before broad UI investment. Browser input/picking/session isolation and native
   keyboard/completion must work on supported surfaces; source research alone
@@ -70,8 +70,9 @@ or synchronization designs.
   commits clearly under the same owner.
 - CFG-03 supplies user-owned guidance for all later authoring/pairing work.
 - CFG-04 plus WC-04 correct authored presentation and agent-mail terminology.
-  HR-02 shares this Inbox contract/projection/UI pass after HR-01, with read state
-  separate from unresolved human requests. Agent Mail remains separate.
+  HR-02 answers requests where they appear, on every device, after HR-01 and
+  ST-04. Agent Mail remains separate. (2026-09-23: there is no Inbox; this pass
+  used to share an Inbox contract/projection/UI. See [IR-01](inbox-revisit/issues/01-a-place-for-what-needs-you.md).)
 - TEL-01 plus minimum TEL-03 capture/local visualization deliver one useful
   rename trace. TEL-02 instrumentation joins the corresponding owner migration
   when practical; full TEL-03 adds supported configuration and cross-device
@@ -135,7 +136,7 @@ a narrow supported view contract where needed.
 Use the [complete audit disposition](research/2026-09-05-fable-design-audit.md).
 UX-09/06 share view recovery; UX-04/05/07 join navigation and Context Builder;
 CA-02/03/04 own authored resilience and phone rows; CFG-01 owns conversation
-defaults; HR-02/CFG-04/WC-04 own Inbox semantics and presentation. UX-08 owns
+defaults; HR-02/CFG-04/WC-04 own request and attention semantics and presentation (no Inbox since 2026-09-23). UX-08 owns
 shared token/type/filter/empty-state work once, with consumer changes in their
 feature pass. These fixes land while their owners are open, not as a second
 end-of-project redesign. Fable builds and verifies pixel-perfect design against
@@ -210,7 +211,7 @@ Readiness describes the brief, not completion. Dependencies still govern start.
 | [EFF-04](effect-runtime/issues/04-session-and-stream-lifetimes.md) | 1 · runtime/configuration | ready-for-agent | EFF-02 |
 | [EFF-05](effect-runtime/issues/05-complete-runtime-decision.md) | 1 · runtime/configuration | ready-for-agent | EFF-02, EFF-03, EFF-04 |
 | [HR-01](human-requests/issues/01-authored-request-reply.md) | 0 → 1 · authored result / Pi transport | ready-for-agent | none |
-| [HR-02](human-requests/issues/02-requests-surface.md) | 1 · Inbox / CFG-04 / WC-04 | ready-for-agent | HR-01, CFG-04 |
+| [HR-02](human-requests/issues/02-requests-surface.md) | 1 · requests / CFG-04 / WC-04 (was: Inbox) | ready-for-agent | HR-01, ST-04 |
 | [PERF-01](performance/issues/01-responsiveness-baseline.md) | 5 · performance harness/report | ready-for-agent | none |
 | [PERF-02](performance/issues/02-persistence-growth.md) | 5 · performance harness/report | ready-for-agent | PERF-01, PERF-03 |
 | [PERF-03](performance/issues/03-load-and-stress.md) | 5 · performance harness/report | ready-for-agent | PERF-01 |
@@ -239,10 +240,10 @@ Readiness describes the brief, not completion. Dependencies still govern start.
 | [WB-03](whiteboard/issues/03-mermaid-to-shapes.md) | 3 · author helpers | ready-for-agent | none |
 | [WB-04](whiteboard/issues/04-file-evidence-cards.md) | 2 · shared references | ready-for-agent | SS-01 |
 | [WB-05](whiteboard/issues/05-page-evidence-cards.md) | 2 · shared references | needs-triage | SS-03 |
-| [WC-01](workers-collaboration/issues/01-mailbox-capacity.md) | Excluded from this delivery | needs-info | none |
+| WC-01 (closed 2026-09-23) | Excluded from this delivery | needs-info | none |
 | [WC-02](workers-collaboration/issues/02-cross-context-delegation.md) | 0 → 3 · workflow custody | ready-for-agent | none |
 | [WC-03](workers-collaboration/issues/03-remaining-live-checks.md) | 4 · integrated Pi verification | ready-for-agent | none |
-| [WC-04](workers-collaboration/issues/04-agent-mail-and-human-chat.md) | 1 · Inbox / mail / chat | ready-for-agent | none |
+| [WC-04](workers-collaboration/issues/04-agent-mail-and-human-chat.md) | 1 · mail / chat (was: Inbox / mail / chat) | ready-for-agent | none |
 | [WF-01](workflow-visualization/issues/01-workflow-model.md) | 0 → 3 · authored workflow | ready-for-agent | none |
 | [WF-02](workflow-visualization/issues/02-stage-entry-and-routing.md) | 3 · authored workflow | ready-for-agent | WF-01 |
 | [WF-03](workflow-visualization/issues/03-live-workflow-map.md) | 3 · authored workflow | ready-for-agent | WF-01 |

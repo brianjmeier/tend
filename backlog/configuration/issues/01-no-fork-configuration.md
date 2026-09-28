@@ -8,6 +8,9 @@ Blocked by: none
 Project: [Stations](../../stations/spec.md)
 Spec: [Audit and proposed solution](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -71,3 +74,27 @@ the UI follow-up was still in progress when inspected.
 
 Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
 Engineering evidence: [research brief](../../research/2026-09-05-workflows-configuration.md).
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **needs-triage** (launch-critical).
+Ranked **#45 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Mostly a reconciliation/verification pass against already-landed code and an existing ADR — bounded, low ambiguity, not a fresh design task.
+
+Out of date:
+
+- spec.md still opens with 'Status: proposal for discussion, not an adopted architecture or implementation plan', and the ticket's Status: line reads ready-for-agent, but docs/adr/2026-09-14-conversation-composition.md (commit 27c8a4d4, 2026-09-14, on main) records this as implemented, with an authored-view ConversationPresentation contract, Footer/Activity/InitialLoading/Widget parts, and a documented precedence model — largely superseding the 'proposal' framing.
+
+Definition gaps:
+
+- Unclear which of the eleven acceptance bullets (TDA-06/08-10/12/24/36-37, phone/iPad/desktop verification, ADR/doc recording) the landed 2026-09-14 slice actually closes versus what CH-01/CA-02 still owe
+- No record found of the phone/iPad/desktop verification pass being run against the landed composition contract
+
+Proposed acceptance criteria:
+
+- [ ] Cross-check the landed composition slice against the Fable design-audit's TDA assignment table (backlog/research/2026-09-05-fable-design-audit.md) and list which TDA items remain open
+- [ ] Run and record the phone/iPad/desktop verification pass named in the ADR's 'Verification covers ... desktop/tablet/phone rendering' line
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Fable 5.1 at the same effort.

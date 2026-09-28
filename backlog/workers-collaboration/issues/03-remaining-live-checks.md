@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -51,3 +54,21 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#69 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Bounded verification work against existing fake-agent test infrastructure with a named scope; some judgment on what counts as 'genuinely physical/human-only' but not daemon-lifecycle or protocol work.
+
+Definition gaps:
+
+- No acceptance criterion names a concrete pass/fail signal (e.g., a specific test file or a specific manual script) — 'execute the smallest isolated verification for each retained gap' leaves the verification's shape to the implementer, which is fine for a research ticket but means 'done' can't be checked mechanically.
+
+Proposed acceptance criteria:
+
+- [ ] For each of the four named residual checks (Pi tool discovery/scope-after-move, model/provider routing, non-Tend Pi coexistence, one qualitative skill/review exercise), the ticket records either a passing isolated test (named) or an explicit 'no test access, manual result: <finding>' line — no check left silently unaddressed.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

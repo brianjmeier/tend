@@ -12,6 +12,11 @@ test("the baseline it writes is the one committed beside the scorecard", () => {
   expect(baselineText(scoreCorpus(loadCorpus()))).toBe(readFileSync(BASELINE_FILE, "utf8"))
 })
 
+test("the native six-class fixture has no connector through a box", () => {
+  const score = scoreCorpus(loadCorpus())["15-class-inheritance"]!
+  expect({ nodes: score.nodes, edges: score.edges, through: score.through }).toEqual({ nodes: 6, edges: 7, through: 0 })
+})
+
 test("the table has one row per fixture under its header", () => {
   const scores = scoreCorpus(loadCorpus())
   const lines = table(scores).split("\n")

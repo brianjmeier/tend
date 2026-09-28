@@ -130,6 +130,110 @@ const face = (view: ReturnType<typeof render>, id = "flow") => view.container.qu
 const source = (view: ReturnType<typeof render>) => view.queryByRole("textbox", { name: DIAGRAM_EDITOR_LABEL }) as HTMLTextAreaElement | null
 
 describe("a Mermaid diagram on the Board", () => {
+  test("warns that deleting a saved block clears the whole Undo history", async () => {
+    const it = world()
+    const previous = window.confirm
+    const messages: string[] = []
+    let allow = false
+    window.confirm = (message) => { messages.push(String(message)); return allow }
+    try {
+      const view = open(it, recording().renderer, { revision: 2, shapes: [diagram], selection: ["flow"] })
+      const svg = view.getByRole("img", { name: "plan" })
+      fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+      await settle()
+      expect((view.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(false)
+      fireEvent.keyDown(window, { key: "Delete" })
+      expect(messages).toEqual(["Delete this older Mermaid block? This clears the board's entire Undo and Redo history; this removal cannot be undone."])
+      expect(it.patches).toHaveLength(1)
+      expect((view.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(false)
+      allow = true
+      fireEvent.keyDown(window, { key: "Delete" })
+      await settle()
+      expect(it.patches.at(-1)?.ops).toEqual([{ op: "remove", id: "flow" }])
+      expect((view.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true)
+    } finally {
+      window.confirm = previous
+    }
+  })
+
+  test("a refused legacy deletion keeps earlier Undo history and restores the block", async () => {
+    const previous = window.confirm
+    window.confirm = () => true
+    const patches: BoardPatchInput[] = []
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        patches.push(input)
+        return input.ops.some((op) => op.op === "remove" && op.id === "flow")
+          ? Promise.reject(new Error("deletion refused"))
+          : Promise.resolve()
+      },
+    })
+    try {
+      const view = render(<BoardCanvas client={client} session={session({ revision: 2, shapes: [diagram], selection: ["flow"] })} initialCamera={flat} diagrams={recording().renderer} />)
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      const svg = view.getByRole("img", { name: "plan" })
+      fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+      await settle()
+      const undo = view.getByRole("button", { name: "Undo" }) as HTMLButtonElement
+      expect(undo.disabled).toBe(false)
+      fireEvent.keyDown(window, { key: "Delete" })
+      await settle()
+      expect(view.getByRole("status").textContent).toBe("deletion refused")
+      expect(view.container.querySelector('[data-shape="flow"]')).not.toBeNull()
+      expect(undo.disabled).toBe(false)
+      fireEvent.click(undo)
+      expect(patches.at(-1)?.ops).toEqual([{ op: "replace", shape: diagram }])
+    } finally {
+      window.confirm = previous
+    }
+  })
+
+  test("a stroke made while legacy deletion is pending keeps its Undo after acceptance", async () => {
+    const previous = window.confirm
+    window.confirm = () => true
+    let acceptDeletion!: () => void
+    const patches: BoardPatchInput[] = []
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        patches.push(input)
+        return input.ops.some((op) => op.op === "remove" && op.id === "flow")
+          ? new Promise<void>((resolve) => { acceptDeletion = resolve })
+          : Promise.resolve()
+      },
+    })
+    try {
+      const view = render(<BoardCanvas client={client} session={session({ revision: 2, shapes: [diagram], selection: ["flow"] })} initialCamera={flat} diagrams={recording().renderer} />)
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      const svg = view.getByRole("img", { name: "plan" })
+      fireEvent.pointerDown(svg, { clientX: 200, clientY: 150, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: 260, clientY: 190, pointerId: 1 })
+      await settle()
+      fireEvent.keyDown(window, { key: "Delete" })
+      expect(patches.at(-1)?.ops).toEqual([{ op: "remove", id: "flow" }])
+      fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
+      fireEvent.pointerDown(svg, { clientX: 500, clientY: 80, button: 0, pointerId: 2 })
+      fireEvent.pointerMove(svg, { clientX: 550, clientY: 120, pointerId: 2 })
+      fireEvent.pointerUp(svg, { clientX: 550, clientY: 120, pointerId: 2 })
+      await settle()
+      const newStroke = patches.at(-1)?.ops
+      expect(newStroke?.[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
+      await act(async () => { acceptDeletion() })
+      const undo = view.getByRole("button", { name: "Undo" }) as HTMLButtonElement
+      expect(undo.disabled).toBe(false)
+      fireEvent.click(undo)
+      expect(patches.at(-1)?.ops).toEqual([{ op: "remove", id: (newStroke![0] as { shape: { id: string } }).shape.id }])
+      await settle()
+      expect((view.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true)
+    } finally {
+      window.confirm = previous
+    }
+  })
+
   test("is drawn once, fitted in its box under the shape's own id, and a move, a resize, a pan and a pinch never draw it again", async () => {
     const it = world()
     const draws = recording()

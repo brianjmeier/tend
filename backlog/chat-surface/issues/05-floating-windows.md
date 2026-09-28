@@ -5,6 +5,9 @@ Status: needs-triage
 Type: task
 Created: 2026-09-09
 Spec: [Chat surface](../spec.md)
+Difficulty: XS
+Model: Brian (human)
+Effort: low
 
 ## Problem
 
@@ -24,3 +27,25 @@ if so ship it on the detached-window mechanism `desktop/mod.rs` already has.
 ## Comments
 
 2026-09-09 — Opened from LD-06 (D7).
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage**.
+Ranked **#107 (P3)** in the 2026-09-22 prioritization.
+Assignment: XS · Brian (human) · low effort — Product decision gated on DK-01's outcome; nothing for an agent to build until that lands.
+
+Definition gaps:
+
+- The ticket explicitly cannot be triaged until DK-01 lands; DK-01's Status: line is still ready-for-agent (not done) in backlog/README.md, so this ticket is correctly un-actionable right now, but nothing tracks that dependency as a formal blocker
+
+Proposed acceptance criteria:
+
+- [ ] Record the triage decision here once DK-01 closes, referencing its final region model
+
+Needs Brian:
+
+- Whether a detached conversation window is still wanted once DK-01's peer-region desk ships
+
+Still waits on: DK-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

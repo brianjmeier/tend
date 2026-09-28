@@ -42,6 +42,27 @@ const sent = (tape: readonly OpencodeTapeLine[], from: number, count = 2): unkno
 /* ————— the recorded tape ————— */
 
 describe("decode folds the recording into Tend's events", () => {
+  test("a legacy OpenCode ACP session refuses before a model can be silently misrouted", () => {
+    const initialized = transport.decode({ jsonrpc: "2.0", id: "legacy#init", result: { agentInfo: { name: "OpenCode", version: "0.0.0-dev-202603071928" } } }, transport.memo0)
+    const opened = transport.decode({ jsonrpc: "2.0", id: "legacy#new", result: {
+      sessionId: "ses_legacy",
+      models: { currentModelId: "opencode-go/gpt-5.6-luna", availableModels: [{ modelId: "opencode-go/gpt-5.6-luna", name: "GPT 5.6 Luna" }] },
+      modes: { currentModeId: "build", availableModes: [{ id: "build", name: "Build" }] },
+    } }, initialized.memo)
+    expect(opened.events).toEqual([{ kind: "refused", commandId: "legacy", message: expect.stringContaining("session/set_config_option") }])
+    expect(of(opened.events, "accepted")).toEqual([])
+    const loaded = transport.decode({ jsonrpc: "2.0", id: "legacy#load", result: {
+      sessionId: "ses_legacy", models: { currentModelId: "opencode-go/gpt-5.6-luna", availableModels: [] },
+    } }, { ...(initialized.memo as OpencodeMemo), loading: true })
+    expect(loaded.events).toEqual([{ kind: "refused", commandId: "legacy", message: expect.stringContaining("session/set_config_option") }])
+    expect((loaded.memo as OpencodeMemo).loading).toBe(false)
+    const withOpen = transport.decode({ jsonrpc: "2.0", id: "legacy#load", result: {
+      sessionId: "ses_legacy", models: { currentModelId: "opencode-go/gpt-5.6-luna", availableModels: [] },
+    } }, { ...(initialized.memo as OpencodeMemo), loading: true, open: { role: "agent", parts: [{ kind: "text", text: "Prior item" }] } } as OpencodeMemo)
+    expect(withOpen.events.map((event) => event.kind)).toEqual(["item", "refused"])
+    expect((withOpen.memo as OpencodeMemo).open).toBeUndefined()
+  })
+
   test("the probe's handshake is initialize then session/new, and the session's answer is the description, the resume and the acceptance", () => {
     expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, { commandId: "tend-cmd-1" })).toEqual(sent(OPENCODE_TAPE, 0))
     const { events, memo } = fold(OPENCODE_TAPE.slice(2, 4))

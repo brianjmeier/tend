@@ -64,6 +64,12 @@ describe("decodeBoardShape", () => {
     ).toEqual({ id: "curve", kind: "arrow", from: "a", to: { x: 240, y: 0 }, points })
   })
 
+  test("a line may request beside-stroke text, and false is not a stored spelling", () => {
+    const side: BoardShape = { id: "relation", kind: "line", from: "a", to: "b", text: "places", labelBeside: true }
+    expect(decodeBoardShape(side, "s", refuse)).toEqual(side)
+    expect(() => decodeBoardShape({ ...side, labelBeside: false }, "s", refuse)).toThrow("labelBeside must be true")
+  })
+
   test("a board copy owns its curved arrow route", () => {
     const original: BoardRecord = {
       revision: 1,

@@ -334,7 +334,7 @@ describe("terminal attachment controller", () => {
     expect(controller.getState()).toEqual({ status: "ready" })
   })
 
-  test("removes ANSI background colors while preserving foreground styles", async () => {
+  test("preserves ANSI standard, indexed, and truecolor backgrounds", async () => {
     const harness = createOutputHarness()
 
     await harness.controller.start("review-attachment", { rows: 30, cols: 100 })
@@ -349,11 +349,14 @@ describe("terminal attachment controller", () => {
     })
 
     expect(harness.text()).toBe(
-      "\u001b[31;1mstandardbrightindexedrgbcolon-indexedcolon-rgbbareplain\u001b[0m",
+      "\u001b[31;42;1mstandard\u001b[104mbright\u001b[48;5;22mindexed" +
+        "\u001b[48;2;0;128;0mrgb\u001b[48:5:255mcolon-indexed" +
+        "\u001b[48:2:0:255:0mcolon-rgb\u001b[48mbare" +
+        "\u001b[49mplain\u001b[0m",
     )
   })
 
-  test("sanitizes a background SGR sequence split across native chunks", async () => {
+  test("preserves a background SGR sequence split across native chunks", async () => {
     const harness = createOutputHarness()
 
     await harness.controller.start("review-attachment", { rows: 30, cols: 100 })
@@ -363,7 +366,7 @@ describe("terminal attachment controller", () => {
     })
     harness.emit({ kind: "chunk", bytes: textBytes(";0;1mafter") })
 
-    expect(harness.text()).toBe("before\u001b[38;5;196;1mafter")
+    expect(harness.text()).toBe("before\u001b[38;5;196;48;2;0;128;0;1mafter")
   })
 
   test("preserves foreground, OSC, cursor, and UTF-8 output byte-for-byte", async () => {
@@ -390,7 +393,7 @@ describe("terminal attachment controller", () => {
     expect(harness.text()).toBe("fresh")
   })
 
-  test("sanitizes an oversized split CSI without dropping its other styles", async () => {
+  test("preserves an oversized split CSI without dropping its background", async () => {
     const harness = createOutputHarness()
     const prefix = `before\u001b[48;${"0;".repeat(2050)}`
 
@@ -398,7 +401,7 @@ describe("terminal attachment controller", () => {
     harness.emit({ kind: "chunk", bytes: textBytes(prefix) })
     harness.emit({ kind: "chunk", bytes: textBytes("31mafter") })
 
-    expect(harness.text()).toBe(`${prefix}31m\u001b[49mafter`)
+    expect(harness.text()).toBe(`${prefix}31mafter`)
   })
 
   test("preserves an oversized split foreground SGR", async () => {
@@ -423,7 +426,7 @@ describe("terminal attachment controller", () => {
     expect(harness.text()).toBe(`${prefix} mafter`)
   })
 
-  test("resynchronizes while streaming an oversized CSI", async () => {
+  test("resynchronizes an oversized CSI without rewriting a following background", async () => {
     const harness = createOutputHarness()
     const prefix = `before\u001b[${"0;".repeat(2050)}`
 
@@ -431,7 +434,7 @@ describe("terminal attachment controller", () => {
     harness.emit({ kind: "chunk", bytes: textBytes(prefix) })
     harness.emit({ kind: "chunk", bytes: textBytes("\u001b[41mafter") })
 
-    expect(harness.text()).toBe(`${prefix}\u001b[49mafter`)
+    expect(harness.text()).toBe(`${prefix}\u001b[41mafter`)
   })
 
   test("resynchronizes an incomplete CSI at the next escape sequence", async () => {

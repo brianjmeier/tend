@@ -13,9 +13,11 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "kebab-case")]
 pub enum FailureReason {
     Transport,
+    Backpressure,
     Deadline,
     Refused,
     Skew,
+    AuthRequired,
     Local,
     DaemonNotRunning,
 }
@@ -24,9 +26,11 @@ impl FailureReason {
     fn clause(self) -> &'static str {
         match self {
             FailureReason::Transport => "the connection dropped",
+            FailureReason::Backpressure => "the stream is busy; retrying",
             FailureReason::Deadline => "the connection went silent past its deadline",
             FailureReason::Refused => "the daemon refused the connection",
             FailureReason::Skew => "the daemon is another Tend build",
+            FailureReason::AuthRequired => "SSH credentials need interactive reauthentication",
             FailureReason::Local => "this side failed before reaching it",
             FailureReason::DaemonNotRunning => "no Tend daemon is running there",
         }

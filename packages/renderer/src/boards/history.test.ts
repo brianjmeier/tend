@@ -171,3 +171,37 @@ test("a set of a Mermaid diagram's source inverts to the prior shape whole", () 
   expect(undone.ops).toEqual([{ op: "replace", shape: diagram }])
   expect(applyOpsLocally(after, undone.ops!)!.shapes).toEqual([diagram])
 })
+
+test("removing an older Mermaid block has no impossible add inverse or Undo entry", () => {
+  const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: "pie\n  \"A\" : 1\n" }
+  const held: BoardRecord = { revision: 1, shapes: [diagram, { id: "box", kind: "rect", x: 500, y: 0, w: 100, h: 60 }] }
+  for (const ops of [
+    [{ op: "remove" as const, id: "m" }],
+    [{ op: "remove" as const, id: "box" }, { op: "remove" as const, id: "m" }],
+    [{ op: "clear" as const }],
+  ]) {
+    expect(inverseOf(held, ops)).toEqual([])
+    expect(record(EMPTY_HISTORY, held, ops)).toEqual(EMPTY_HISTORY)
+  }
+  const prior = record(EMPTY_HISTORY, held, [{ op: "set", id: "box", fields: { x: 520 } }])
+  expect(prior.undo).toHaveLength(1)
+  expect(record(prior, held, [{ op: "remove", id: "m" }])).toEqual(EMPTY_HISTORY)
+})
+
+/* BD-61: conversion has the same undo boundary as deletion. Its native adds
+   are ordinary and reversible, but restoring the removed source would be a
+   forbidden new Mermaid shape, so the whole atomic conversion has no hand
+   history entry under BD-60's writer contract. */
+test("converting a legacy Mermaid block cannot make a partial or impossible Undo entry", () => {
+  const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: "flowchart TD\nA[Start]" }
+  const held: BoardRecord = { revision: 1, shapes: [diagram] }
+  const conversion = [
+    { op: "remove" as const, id: "m" },
+    { op: "add" as const, shape: { id: "legacy0:a", kind: "rect" as const, x: 0, y: 0, w: 120, h: 48, text: "Start" } },
+  ]
+
+  expect(inverseOf(held, conversion)).toEqual([])
+  expect(record(EMPTY_HISTORY, held, conversion)).toEqual(EMPTY_HISTORY)
+  const earlier = record(EMPTY_HISTORY, held, [{ op: "set", id: "m", fields: { x: 20 } }])
+  expect(record(earlier, held, conversion)).toEqual(EMPTY_HISTORY)
+})

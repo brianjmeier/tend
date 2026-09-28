@@ -116,6 +116,83 @@ const own = { kind: "agent", sessionId: "sess-plan" } as const
 const worker = { kind: "agent", sessionId: "sess-worker" } as const
 
 describe("board.patch", () => {
+  test("an exact revision guards the whole patch, including a board's first creation", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const add = (id: string) => ({ op: "add" as const, shape: rect(id) })
+
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, expectedRevision: 0, ops: [add("first")] }, user)
+    expect(boardsOf("sess-plan")?.plan?.revision).toBe(1)
+    await boards.patch({ session: "sess-plan", board: "plan", expectedRevision: 1, ops: [add("second")] }, user)
+    const before = writer.current()
+
+    await expect(boards.patch({ session: "sess-plan", board: "plan", expectedRevision: 1, ops: [
+      add("would-be-partial"), { op: "remove", id: "first" },
+    ] }, user)).rejects.toThrow('The board "plan" is at revision 2, not expected revision 1.')
+    expect(writer.current()).toBe(before)
+    expect(boardsOf("sess-plan")?.plan?.shapes.map((shape) => shape.id)).toEqual(["first", "second"])
+
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [add("unguarded")] }, user)
+    expect(boardsOf("sess-plan")?.plan?.revision).toBe(3)
+    await writer.close()
+  })
+
+  test("a missing board still requires create when guarded at revision zero", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const before = writer.current()
+    await expect(boards.patch({ session: "sess-plan", board: "new", create: true, expectedRevision: 1, ops: [
+      { op: "add", shape: rect("a") },
+    ] }, user)).rejects.toThrow('The board "new" is at revision 0, not expected revision 1.')
+    expect(writer.current()).toBe(before)
+    expect(boardsOf("sess-plan")).toBeUndefined()
+
+    await expect(boards.patch({ session: "sess-plan", board: "new", expectedRevision: 0, ops: [
+      { op: "add", shape: rect("a") },
+    ] }, user)).rejects.toThrow(/send "create": true to start one/)
+    expect(writer.current()).toBe(before)
+
+    await boards.patch({ session: "sess-plan", board: "new", create: true, expectedRevision: 0, ops: [
+      { op: "add", shape: rect("a") },
+    ] }, user)
+    await expect(boards.patch({ session: "sess-plan", board: "new", create: true, expectedRevision: 0, ops: [
+      { op: "add", shape: rect("b") },
+    ] }, user)).rejects.toThrow('The board "new" is at revision 1, not expected revision 0.')
+    expect(boardsOf("sess-plan")?.new?.shapes.map((shape) => shape.id)).toEqual(["a"])
+    await writer.close()
+  })
+
+  test("two queued patches with one expected revision commit at most one", async () => {
+    const { writer, boards, boardsOf } = await world()
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "clear" }] }, user)
+    const before = writer.current().revision
+    const patch = (id: string) => boards.patch({ session: "sess-plan", board: "plan", expectedRevision: 1, ops: [
+      { op: "add", shape: rect(id) },
+    ] }, user)
+    const outcomes = await Promise.allSettled([patch("one"), patch("two")])
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "rejected"])
+    expect((outcomes[1] as PromiseRejectedResult).reason.message).toContain('The board "plan" is at revision 2, not expected revision 1.')
+    expect(writer.current().revision).toBe(before + 1)
+    expect(boardsOf("sess-plan")?.plan).toMatchObject({ revision: 2, shapes: [{ id: "one" }] })
+    await writer.close()
+  })
+
+  test("the same guard covers context boards and refuses invalid revisions", async () => {
+    const { writer, boards } = await world()
+    const add = { op: "add" as const, shape: rect("a") }
+    for (const expectedRevision of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
+      await expect(boards.patch({ context: "planner", board: "notes", create: true, expectedRevision, ops: [add] }, user))
+        .rejects.toThrow(/expectedRevision must be a nonnegative safe integer/)
+    }
+    await boards.patch({ context: "planner", board: "notes", create: true, expectedRevision: 0, ops: [add] }, user)
+    const before = writer.current()
+    await expect(boards.patch({ context: "planner", board: "notes", expectedRevision: 0, ops: [
+      { op: "remove", id: "a" },
+    ] }, user)).rejects.toThrow('The board "notes" is at revision 1, not expected revision 0.')
+    expect(writer.current()).toBe(before)
+    await boards.patch({ context: "planner", board: "notes", expectedRevision: 1, ops: [{ op: "remove", id: "a" }] }, user)
+    expect(writer.current().contexts[0]?.boards?.notes).toMatchObject({ revision: 2, shapes: [] })
+    await writer.close()
+  })
+
   test("inherited object names are ordinary board ids, not phantom boards", async () => {
     const { boards, boardsOf } = await world()
     for (const id of ["__proto__", "constructor"]) {
@@ -1158,6 +1235,15 @@ describe("Mermaid diagrams", () => {
   const rows: TypeRow[] = JSON.parse(readFileSync(join(fixtures, "types.json"), "utf8"))
   const sources = rows.map((row) => ({ id: row.id.replace(/[^A-Za-z0-9]/g, "_"), source: readFileSync(join(fixtures, row.fixture), "utf8") }))
   const diagram = (id: string, source: string, x = 0) => ({ id, kind: "mermaid" as const, x, y: 0, w: 640, h: 400, source })
+  const seedLegacy = (writer: StateWriter, shapes: BoardShape[]) => writer.write((document: StateDocument) => ({
+    ...document,
+    contexts: document.contexts.map((context) => ({
+      ...context,
+      sessions: context.sessions.map((session): SessionRecord => session.id === "sess-plan" && session.run?.kind === "conversation"
+        ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), plan: { revision: 1, shapes } } } } as SessionRecord
+        : session),
+    })),
+  }))
   /* The variants a source may arrive in, none of them trimmed or normalised. */
   const crlf = (source: string) => source.replace(/\r?\n/g, "\r\n")
   const decorated = (source: string) =>
@@ -1182,10 +1268,7 @@ describe("Mermaid diagrams", () => {
     }))
     let boards = createSessionBoards({ writer })
     expect(sources).toHaveLength(38)
-    await boards.patch({
-      session: "sess-plan", board: "plan", create: true,
-      ops: sources.map(({ id, source }, index) => ({ op: "add", shape: diagram(id, source, index * 700) })),
-    }, own)
+    await seedLegacy(writer, sources.map(({ id, source }, index) => diagram(id, source, index * 700)))
     expect(sourcesOf(await shapesOf(boards))).toEqual(sources.map(({ id, source }) => [id, source]))
 
     await boards.patch({ board: "plan", ops: sources.map(({ id, source }) => ({ op: "set", id, fields: { source: crlf(source) } })) }, own)
@@ -1224,7 +1307,7 @@ describe("Mermaid diagrams", () => {
       await expect(attempt([{ op: "add", shape: rect("a") }, { op: "add", shape: { ...diagram("d", "pie"), ...extra } }])).rejects.toThrow(refusal)
     }
     expect(boardsOf("sess-plan")).toBeUndefined()
-    await attempt([{ op: "add", shape: diagram("d", "pie\n") }])
+    await seedLegacy(writer, [diagram("d", "pie\n")])
     await expect(attempt([{ op: "set", id: "d", fields: { color: "brick" } }])).rejects.toThrow(/unknown key "color"/)
     await expect(attempt([{ op: "set", id: "d", fields: { source: "" } }])).rejects.toThrow(/source must not be empty/)
     await expect(attempt([{ op: "set", id: "d", fields: { w: 0 } }])).rejects.toThrow(/w must be above 0/)
@@ -1234,32 +1317,18 @@ describe("Mermaid diagrams", () => {
 
   test("a diagram may stand for a session, and an arrow binds to it as to a box", async () => {
     const { writer, boards, boardsOf } = await world()
-    await boards.patch({
-      session: "sess-plan", board: "plan", create: true,
-      ops: [
-        { op: "add", shape: diagram("d", "sequenceDiagram\n  A->>B: hi\n") },
-        { op: "add", shape: rect("r", 900) },
-        { op: "add", shape: { id: "r-d", kind: "arrow", from: "r", to: "d" } },
-        { op: "link", id: "d", session: "sess-worker" },
-      ],
-    }, user)
+    await seedLegacy(writer, [diagram("d", "sequenceDiagram\n  A->>B: hi\n"), rect("r", 900), { id: "r-d", kind: "arrow", from: "r", to: "d" }])
+    await boards.patch({ board: "plan", ops: [{ op: "link", id: "d", session: "sess-worker" }] }, own)
     const shapes = boardsOf("sess-plan")?.plan?.shapes ?? []
     expect(shapes[0]).toEqual({ ...diagram("d", "sequenceDiagram\n  A->>B: hi\n"), link: { session: "sess-worker" } })
-    expect(shapes[2]).toMatchObject({ from: "r", to: "d", route: "auto" })
+    expect(shapes[2]).toMatchObject({ from: "r", to: "d" })
     await writer.close()
   })
 
   test("the image draws each diagram as its labelled placeholder, whatever the source", async () => {
     const { writer, boards } = await world()
     const pick = (id: string) => sources.find((entry) => entry.id === id)!.source
-    await boards.patch({
-      session: "sess-plan", board: "plan", create: true,
-      ops: [
-        { op: "add", shape: diagram("seq", pick("sequence")) },
-        { op: "add", shape: diagram("pie", pick("pie"), 700) },
-        { op: "add", shape: diagram("broken", "gantt\n  title Broken plan\n  this is not ::: gantt\n", 1400) },
-      ],
-    }, user)
+    await seedLegacy(writer, [diagram("seq", pick("sequence")), diagram("pie", pick("pie"), 700), diagram("broken", "gantt\n  title Broken plan\n  this is not ::: gantt\n", 1400)])
     const image = await boards.read({ board: "plan", as: "image" }, own)
     if (!("data" in image)) throw new Error("expected the image answer")
     expect(image.mimeType).toBe("image/png")
@@ -1275,15 +1344,30 @@ describe("Mermaid diagrams", () => {
     await writer.close()
   })
 
-  test("diagrams count toward the board's byte bound: the sixth full-size one refuses in words", async () => {
+  test("new Mermaid blocks refuse through every writer path; a mixed patch is atomic", async () => {
     const { writer, boards, boardsOf } = await world()
-    const full = (id: string, x: number) => diagram(id, `pie\n${"x".repeat(BOARD_MAX_MERMAID_CHARS - 4)}`, x)
-    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [0, 1, 2, 3, 4].map((index) => ({ op: "add", shape: full(`d${index}`, index * 700) })) }, user)
-    expect(boardsOf("sess-plan")?.plan?.shapes).toHaveLength(5)
-    await expect(boards.patch({ board: "plan", ops: [{ op: "add", shape: full("d5", 3500) }] }, own)).rejects.toThrow(
-      new RegExp(`The board "plan" would be \\d+ bytes; a board is at most ${BOARD_MAX_BYTES} bytes\\.`),
-    )
-    expect(boardsOf("sess-plan")?.plan?.shapes).toHaveLength(5)
+    const legacy = diagram("old", "pie\n  \"A\" : 1\n")
+    await seedLegacy(writer, [legacy, rect("r", 900)])
+    const before = boardsOf("sess-plan")?.plan
+    const attempt = (ops: unknown[]) => boards.patch({ board: "plan", ops }, own)
+    await expect(attempt([{ op: "add", shape: rect("fresh") }, { op: "add", shape: diagram("new", "pie\n") }])).rejects.toThrow(/new Mermaid blocks are unavailable/)
+    await expect(attempt([{ op: "replace", shape: diagram("r", "pie\n") }])).rejects.toThrow(/new Mermaid blocks are unavailable/)
+    await expect(attempt([{ op: "set", id: "r", fields: { kind: "mermaid", source: "pie\n", w: 640, h: 400 } }])).rejects.toThrow(/cannot change "kind"/)
+    await expect(attempt([{ op: "remove", id: "old" }, { op: "add", shape: legacy }])).rejects.toThrow(/new Mermaid blocks are unavailable/)
+    expect(boardsOf("sess-plan")?.plan).toEqual(before)
+    await boards.patch({ board: "plan", ops: [{ op: "set", id: "old", fields: { source: "pie\n  \"B\" : 2\n" } }] }, own)
+    await boards.patch({ board: "plan", ops: [{ op: "replace", shape: diagram("old", "sequenceDiagram\n A->>B: hi\n") }] }, own)
+    expect(sourcesOf(await shapesOf(boards))).toEqual([["old", "sequenceDiagram\n A->>B: hi\n"]])
+    await writer.close()
+  })
+
+  test("an archived board restores its previously saved Mermaid block without creating a new one", async () => {
+    const { writer, boards } = await world()
+    const legacy = diagram("old", "sequenceDiagram\n A->>B: hi\n")
+    await seedLegacy(writer, [legacy])
+    await boards.patch({ board: "plan", ops: [{ op: "drop" }] }, own)
+    await boards.patch({ board: "plan", ops: [{ op: "restore" }] }, own)
+    expect(sourcesOf(await shapesOf(boards))).toEqual([["old", legacy.source]])
     await writer.close()
   })
 })

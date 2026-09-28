@@ -241,3 +241,32 @@ file and refused, asks again and opens it at the lines the card names.*
 The two standing frames above were re-shot the same day: the fixture's reachable cards had said
 `local` while the Extract Worker moved to `dev-brian`, so they had been drawing as "not on this
 machine" since; they name the Worker's own machine now.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+**Not shot: the same board after the file arrives.** The criterion asked for it; staging a fixture
+whose tree changes mid-frame is not something the camera can do, so the after-state is proved in
+`worker-desk.test.tsx` instead — the card goes from written-off back to openable on the agent's
+word, and the folders are asked for again. Said here rather than left looking photographed.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: M · Haiku 4.5 · low effort — Confirmed in code (onThisMachine in apps/daemon/src/sessions/session-boards.ts, tested in session-boards.test.ts); closing pass only.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (not merged yet):
+  - #7b: the `tend-board` skill and the `filesMoved` description now say how a change made outside
+    Tend reaches the desk (the git poll, and the agent's word). A test in `agents.test.ts` pins it.
+  - #9b: "the same board after the file arrives" is shot as `dk-12-card-not-on-disk.png` and
+    `dk-12-cards-arrived.png`.
+  - Found while shooting, and fixed: the editor re-reads a file it could not read when the tree
+    moves. The fixture's cards now name the Worker's machine, and the light and dark frames are
+    re-shot.
+  - The ticket-text edits were made on the branch.
+- **Closes when `claude/close-gaps-desk` merges.** Nothing is needed from Brian.

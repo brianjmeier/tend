@@ -104,3 +104,11 @@ agent-facing authoring path. Every proposed new SDK verb must be presented to
 Brian and explicitly approved before implementation. Do not bypass that rule
 with special endpoints or implied powers. Context configuration determines
 whether an already-approved capability needs human input during ordinary use.
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [CA-05 — A context's sections are born or refuse in their own words](issues/05-rules-not-ifs.md) | needs-triage |

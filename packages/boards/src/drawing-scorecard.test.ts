@@ -311,6 +311,7 @@ describe("the scorer counts each defect once", () => {
 type Origin = { by: "helper" } | { by: "hand" } | { by: "mixed"; user: readonly string[] }
 const HELPER: Origin = { by: "helper" }
 const HAND: Origin = { by: "hand" }
+const OUTSIDE_AUDIT = ["15-class-inheritance"]
 
 /** The audit's 14 boards (2026-09-23, `backlog/board/evidence/2026-09-23-audit/agent-drawings/`),
  *  drawn by the audit's own script, which BD-24 pointed at `tend/kit`
@@ -333,6 +334,10 @@ const CORPUS: Record<string, Origin> = {
   "12-revised-flowchart": HELPER,
   "13-worker-lifecycle": HELPER,
   "14-two-diagrams": HELPER,
+  /* BD-55 added this native-class fixture after the immediate pre-#313
+     generated baseline was frozen. Its measured score is in the current
+     baseline, but it has no historical pre-#313 score to compare. */
+  "15-class-inheritance": HELPER,
 }
 
 /** Fixtures `tend/kit` draws differently from the audit (the generator,
@@ -348,7 +353,7 @@ const CORPUS: Record<string, Origin> = {
  *  channel apart, and every board routed from its boxes alone. */
 const REROUTED = ["03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "09-fanout-join-td", "12-revised-flowchart", "13-worker-lifecycle"]
 const REGENERATED: Record<string, string> = Object.fromEntries(
-  Object.entries(CORPUS).filter(([, origin]) => origin.by !== "hand").map(([name]) => [name, REROUTED.includes(name) ? "BD-28" : "BD-26"]))
+  Object.entries(CORPUS).filter(([name, origin]) => origin.by !== "hand" && !OUTSIDE_AUDIT.includes(name)).map(([name]) => [name, REROUTED.includes(name) ? "BD-28" : "BD-26"]))
 
 const FIXTURES = join(import.meta.dir, "drawing-scorecard-fixtures")
 const fixture = (name: string): BoardRecord => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as BoardRecord
@@ -416,7 +421,7 @@ const TARGETS: Record<string, Target> = {
     says: "keeps every edge label on its arrow", meets: (s) => s.leaders === 0, reads: wholeBoard,
     /* BD-27: a label tries places along its own shaft before any step
        sideways, against the other shafts themselves, not their boxes. */
-    todo: {},
+    todo: helperIn(["15-class-inheritance"], "BD-27"),
   },
   strays: {
     says: "keeps every edge label plainly its own arrow's", meets: (s) => s.strays === 0, reads: wholeBoard,
@@ -450,7 +455,10 @@ const TARGETS: Record<string, Target> = {
     /* A layered layout centres a parent over its children and a join under
        its parents, so its arrows fan; the router draws a clear fan straight
        (diagonal) until BD-29's elbow route. */
-    todo: helperIn(["01-guidance-sigterm-flowchart", "03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-29"),
+    todo: {
+      ...helperIn(["01-guidance-sigterm-flowchart", "03-flowchart-decision-loop", "04-architecture-lr", "05-architecture-td", "06-comparison-options", "09-fanout-join-td", "11-beside-user-drawing", "12-revised-flowchart", "13-worker-lifecycle", "14-two-diagrams"], "BD-29"),
+      ...helperIn(["15-class-inheritance"], "BD-29"),
+    },
   },
   /* BD-33's acceptance criteria own this target outright. A hand-placed
      board is its author's frozen geometry, which no ticket lays out again,
@@ -571,8 +579,8 @@ describe("baseline", () => {
     "14-two-diagrams diagonalPct: 25 → 50": "BD-29",
   }
 
-  test("the immediate pre-#313 generated score baseline covers every fixture", () => {
-    expect(Object.keys(BEFORE_LAYOUT).sort()).toEqual(Object.keys(CORPUS).sort())
+  test("the immediate pre-#313 generated score baseline covers every fixture it predates", () => {
+    expect(Object.keys(BEFORE_LAYOUT).sort()).toEqual(Object.keys(CORPUS).filter((name) => !OUTSIDE_AUDIT.includes(name)).sort())
   })
 
   test("measured from the helpers immediately before #313, only the recorded cells are worse, each a todo of its ticket", () => {
@@ -745,6 +753,7 @@ describe("reconciliation with the audit", () => {
     const wider: string[] = []
     for (const [name, origin] of Object.entries(CORPUS)) {
       if (origin.by === "hand") continue
+      if (OUTSIDE_AUDIT.includes(name)) continue
       const [w, h] = AUDIT[name]!.extent.split("x").map(Number) as [number, number]
       const now = scored.get(name)!.extent
       expect({ name, smaller: now.w * now.h < w * h }).toEqual({ name, smaller: true })

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: high
 
 ## Problem
 
@@ -40,3 +43,27 @@ Preserves candidate UX06 from the [original research map](../map.md). Read that 
 
 Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#80 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · high effort — This is an audit of status-ownership boundaries across daemon connection state, process state and authored workflow state — cross-package reasoning with real ambiguity about which layer owns which fact, closer to a research/architecture judgment than bounded UI work.
+
+Out of date:
+
+- UX-09 (the failed-view recovery this ticket is meant to coordinate with) is done and shipped (see UX-09).
+
+Definition gaps:
+
+- Says 'Coordinate failed-view recovery with UX-09' as if UX-09 were still open; UX-09 is done, so this ticket should verify against the actual shipped HeaderState/RegionView failure-slot behavior rather than treat it as a coordination dependency.
+- No concrete list of the 'distinct process and authored facts' to check (resting/settled/needs-you vs daemon-connection vs render failure) — the taxonomy exists in prose but isn't turned into a table an agent can walk through.
+
+Proposed acceptance criteria:
+
+- [ ] Enumerate the specific status facts and their owners (client render, daemon connection, process state, authored workflow state) as a table, each with where it is currently surfaced, before assessing confusability.
+- [ ] Verify against the already-shipped UX-09 HeaderState/rail-cue behavior, not a hypothetical pending one.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

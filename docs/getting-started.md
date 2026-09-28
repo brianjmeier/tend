@@ -34,15 +34,24 @@ Install the multiplexer on the machine that will run sessions: the desktop for a
 
 ## 3. First run
 
+A **station** is your configurable view and actions over sessions. Tend ships
+Workers today; Pull requests and Tunnels are planned. You can configure or
+customize Workers and write stations of your own. Tend renders the workflow you
+write; it does not prescribe one. Managed source updates with the app.
+**Customize** copies Workers under the same name into your stations directory;
+the copy takes over, keeps your settings, and stops updating with Tend. There
+is no return-to-managed action yet; the proposed flow would keep your copy as a
+backup before switching back.
+
 1. Open Tend. The app starts one durable daemon for your user and shows Home.
    The connection state in the header names what it is waiting on; a daemon
    that failed to start leaves its reason in the log under the state directory
-   (`tend diagnose` prints its tail). The shipped station — Workers — runs on
-   this machine as soon as the app opens; add your GitHub login and a
-   repository in Settings › Stations (or `workers/settings.json`) before
-   delegating. **Customize** copies it into your stations directory (your copy
-   is the configuration), then **Configure** in Settings › Stations writes its
-   `settings.json` — `machine` names where Workers runs (`local` is this
+   (`tend diagnose` prints its tail). The app carries Workers as managed
+   source. When no user copy shadows it, Workers runs on this machine as soon
+   as the app opens. Configure a repository in Settings › Stations (or
+   `workers/settings.json`) before delegating; the GitHub login setting is
+   optional. **Configure** saves Workers' `settings.json` in your stations
+   directory — `machine` names where Workers runs (`local` is this
    machine, macOS or Linux, with zellij on PATH; a host name means ssh).
    `program` names what new Workers start on — `pi` (the default),
    `claude-code`, `codex` or `opencode` — and its delegations need that
@@ -53,16 +62,17 @@ Install the multiplexer on the machine that will run sessions: the desktop for a
    `OPENCODE_CONFIG_CONTENT` layer; nothing is written into your provider
    setup. Without the named program, Workers still opens, and a delegation
    refuses on that one session with what to install (see *Bring your own
-   pi* below). Your own contexts can run any program too.
-2. Home is empty until a context exists. Choose **New context…**: the shipped
-   Context builder is installed through the same path every context uses and
-   opens as a session.
-3. Tell the builder what the context is for. It writes a context directory
-   under your contexts root, and Tend activates it as soon as the source
-   compiles; a refused source shows the field and line on the context's frame,
-   and the last good version keeps running.
-4. Open the new context. Spawn its first session from the action the context
-   declares; the session's terminal opens in the multiplexer the context named.
+   pi* below). Your own stations can run any program too.
+2. The app packages Station builder source and copies it into the stations
+   directory during initial setup. When that station is installed, **New
+   station…** opens it. If it is absent, Settings › Stations offers available
+   packaged sources or a source-directory field; choose Station builder source
+   and press **New station…** to copy and activate it. Tend opens the page after
+   the source compiles; a refusal shows the field and line on its frame, and the
+   last good version keeps running.
+3. Once the new station appears on Home, open it and spawn a session from one
+   of its declared actions; the session's terminal opens in the multiplexer
+   the station named.
    If the program the session needs (pi by default) or that multiplexer is
    missing, that one session refuses to start and says what to install; the
    rest of Tend is unaffected. Install it and spawn again. A missing agent

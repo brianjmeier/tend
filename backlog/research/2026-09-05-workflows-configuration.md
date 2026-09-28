@@ -336,3 +336,5 @@ No full suite, type/build gate, device smoke, performance run or live agent chec
 was run. The testing-strategy skill was read; the explicit bounded research-test
 scope and Tend's plain `bun test` contract apply instead of its generic Turbo
 monorepo command. No implementation source was edited.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

@@ -4,6 +4,9 @@ ID: REL-01
 Status: ready-for-human
 Type: task
 Created: 2026-09-09
+Difficulty: L
+Model: Brian (human)
+Effort: high
 
 ## Outcome
 
@@ -50,3 +53,19 @@ scoped typechecking, and workflow/shell lint passed. The separate tooling
 migration reports passing focused tests, typechecks, boundaries, and frontend
 builds; the broad suite was stopped after an unrelated delivery-workflow view
 timeout reproduced. A full green suite is not claimed.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-human** (launch-critical).
+Ranked **#11 (P0)** in the 2026-09-22 prioritization.
+Assignment: L · Brian (human) · high effort — Entirely credential/account work with a real irreversible tag push; explicitly the gate everything else (LD-01, REL-04's installed proof) waits on.
+
+Out of date:
+
+- Ticket's own comment ("no signed CI release or Apple upload has been executed") still holds — no alpha tags exist in git tag -l, confirming this remains unstarted.
+
+Needs Brian:
+
+- Apple Developer account/certificates, App Store Connect app record and TestFlight group, Android release keystore — all require Brian's accounts and cannot be delegated.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

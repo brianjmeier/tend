@@ -41,7 +41,8 @@ export const createTerminalAttachmentController = ({
   let detached = false
   let generation = 0
   let pendingResize: TerminalSize | undefined
-  const sanitizer = createAnsiBackgroundSanitizer()
+  /* Keep stream framing protection, but preserve every app-supplied SGR color. */
+  const sanitizer = createAnsiBackgroundSanitizer({ preserveBackgroundColors: true })
   let state: TerminalAttachmentState = { status: "connecting" }
   const updateState = (nextState: TerminalAttachmentState) => {
     state = nextState

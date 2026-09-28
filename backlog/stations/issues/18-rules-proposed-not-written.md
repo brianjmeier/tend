@@ -7,6 +7,9 @@ Created: 2026-09-19
 Blocked by: [ST-12](12-determinism-line-adr.md)
 Spec: [Stations](../spec.md)
 Was: new; Brian's idea of 2026-09-19 — a model finds the rule, code generation locks it, the runtime only ever runs committed code
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -53,3 +56,18 @@ in the tick.
   path: it adds no runtime mechanism, and the output is the code that is
   written by hand today. ST-14's ledger and presses become the fixture source
   for these PRs rather than an eval harness for a runtime model.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent (blocked, unchanged)**.
+Ranked **#93 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-cutting: report contract change, an agent-opened PR flow with a self-check, and a judgment/rail boundary.
+
+Definition gaps:
+
+- Depends on ST-12's ADR (unsigned) and ST-14's labeled set (unbuilt) as its fixture source.
+- Confirmed the Retrospective's report/edit type currently has no `kind` discriminator (grepped report.ts) — still one shape, so the ticket's premise holds.
+
+Still waits on: ST-12, ST-14.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

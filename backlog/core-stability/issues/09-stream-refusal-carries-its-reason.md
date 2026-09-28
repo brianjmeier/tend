@@ -8,6 +8,9 @@ Created: 2026-09-17
 Blocked by: none
 Spec: [Core stability](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -107,3 +110,21 @@ those close producers of the refusal; this one is the general fix neither took,
 and the decode-side gap that proves the per-producer approach does not hold.
 Evidence for the incident is in the #223 description: reproduction command,
 the wire frame, and the transport measurements that ruled out a real drop.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#53 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Verified live in code (grep confirms stream-objects.ts:197 still erases the reason exactly as described) and touches protocol-level backpressure semantics across three consumers plus an unresolved concurrency question (deadlock risk on decode-side waiting) — real ambiguity, not just bounded plumbing.
+
+Definition gaps:
+
+- Open question 'Does waiting on decode deadlock?' is unresolved and directly gates acceptance criterion 5 ('decide the decode side explicitly'); an agent must resolve this before it can pick reject-with-reason vs. wait-with-admission for the decode path.
+- 'Should allowTruncatedClose survive at all once the reason is carried?' is an open naming/design question not yet settled, and the answer changes the shape of the fix.
+
+Proposed acceptance criteria:
+
+- [ ] The decode-budget-fill test (already named in the ticket) passes: filling packages/protocol/src/stream-objects.ts's sharedBudget causes the remote board stream's consumer (apps/daemon/src/transport/daemon-channel-client.ts:887) to report a distinguishable backpressure outcome, verified by a unit test asserting it is not read as reason: "transport".
+- [ ] connection-state-cases.json gains a case for the new/reused backpressure reason with its exact rendered sentence, distinct from the transport-drop sentence for the same subject.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

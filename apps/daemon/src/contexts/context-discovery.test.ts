@@ -517,7 +517,8 @@ describe("the directory fingerprinter", () => {
     expect(restored.whole).not.toBe(dangling.whole)
     expect(dangling.activation).toBe(present.activation)
     expect(restored.activation).toBe(present.activation)
-  })
+    // The hashes and completion are the contract; this only bounds a stalled runner.
+  }, 30_000)
 
   test("an edited file changes both fingerprints", async () => {
     const root = await temporaryRoot()

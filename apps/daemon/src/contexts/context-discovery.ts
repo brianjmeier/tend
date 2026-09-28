@@ -13,11 +13,12 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * *file*, not every source file: a context's behavior can read its own
  * notes, and a changed input is a changed context. Two fingerprints come
  * out of one walk: `whole` (every file) answers "did anything change", and
- * `activation` (the entry's Bun-resolved import graph) answers "does the
- * change reach the context itself" — a view and the helpers only it imports
+ * `activation` (the entry's Bun-resolved import graph plus settings.json,
+ * which builds the virtual tend/settings module) answers "does the change
+ * reach the context itself" — a view and the helpers only it imports
  * rebundle without reactivating the context. A side-effect import is still
- * an edge; Bun's own graph is the authority, the same resolver activation
- * builds with.
+ * an edge; Bun's own graph is the authority for source imports, the same
+ * resolver activation builds with.
  *
  * Content identity comes only from bytes. Metadata can be restored or
  * preserved across a real rewrite, so every discovery pass reads every
@@ -63,6 +64,7 @@ import {
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-dispatch"
 import type { ContextDiscoveryWorker } from "./context-discovery-worker-protocol"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
+import { stationSettingsFilename } from "./station-settings"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
 export const CONTEXT_VIEW_FILENAME = "tend.view.tsx"
@@ -1311,6 +1313,14 @@ export const collectContextTransferSnapshotInProcess = async (
         ])
       },
     )
+    /* The built-in tend/settings module is generated from this file, outside
+       Bun's entry graph. Its bytes must therefore select controller bytes too. */
+    const settingsFile = fileByPath.get(stationSettingsFilename)
+    activationHashes.push([
+      "builtin\u0000tend/settings",
+      settingsFile === undefined ? "" : targetIdentity(settingsFile.realPath),
+      hashByLogicalPath.get(stationSettingsFilename) ?? "",
+    ])
     if (snapshotViewGraph !== undefined) {
       recordGraph(
         snapshotViewGraph,

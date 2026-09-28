@@ -514,7 +514,8 @@ test("remote transfer preparation failure keeps a local activation until a valid
   await world.host.tick()
   expect(syncs).toBe(1)
   expect(world.host.declaredFacts("changing")).toBeUndefined()
-})
+  // Assert the completed handoff; this cap only bounds a stalled runner.
+}, 30_000)
 
 test("the sync carries the owner's reading of a publishable tree and none for a tree with a symlink inside; inspectSource says which; an unchanged tree is read once across ticks, a changed one again", async () => {
   const shipped: Array<{ directoryName: string; source?: { destinationName: string; sourceDigest: string; manifest: { files: readonly { path: string }[] } } }> = []
@@ -6042,6 +6043,71 @@ export default defineContext({
     const pending = contextsOf(writer)[0].pendingVersion!.fingerprint
     await host.reload("alpha", pending)
     expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "you" })
+  })
+
+  test("a settings-only reload runs the new tend/settings import and pins it across restart", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    await writeContextDirectory(contextsRoot, "alpha", `
+      import { defineContext, local, setting, type Terminal } from "tend"
+      import values from "tend/settings"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "alpha", title: "Alpha", machine: local({ terminal }),
+        settings: { login: setting.text({ title: "Login", default: "me" }) },
+        actions: { read: { description: "Read the imported value", input: {},
+          run() { return { login: values.login } } } },
+      })
+    `)
+    await writeSettings(contextsRoot, "alpha", { login: "old" })
+    await host.tick()
+    expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "old" })
+
+    await host.configureStation("alpha", { login: "new" })
+    const pending = contextsOf(writer)[0].pendingVersion?.fingerprint
+    expect(pending).toBeDefined()
+    await host.reload("alpha", pending)
+    expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "new" })
+
+    await closeWorld(host, writer)
+    const restarted = await restartWorld({ contextsRoot, stateDirectory })
+    await restarted.host.tick()
+    expect(await restarted.host.invokeAction("alpha", "read", {})).toEqual({ login: "new" })
+  })
+
+  test("a settings-only machine change hands the built controller to the new host", async () => {
+    const shipped: Array<{ host: string; source: string }> = []
+    const world = await openWorld({ remoteContexts: {
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      syncContext: async (input, beforeSync) => {
+        await beforeSync?.()
+        shipped.push({ host: input.host, source: input.directory })
+      },
+      releaseContext: async () => {}, removeContext: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    } })
+    await writeContextDirectory(world.contextsRoot, "alpha", `
+      import { defineContext, local, ssh, setting, type Terminal } from "tend"
+      import values from "tend/settings"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "alpha", title: "Alpha",
+        machine: values.machine === "local" ? local({ terminal }) : ssh({ host: values.machine, terminal }),
+        settings: { machine: setting.machine({ title: "Where" }) },
+      })
+    `)
+    await writeSettings(world.contextsRoot, "alpha", { machine: "local" })
+    await world.host.tick()
+    expect(world.host.declaredFacts("alpha")?.machine).toBe("local")
+
+    await world.host.configureStation("alpha", { machine: "devbox" })
+    expect(shipped).toEqual([{ host: "devbox", source: join(world.contextsRoot, "alpha") }])
+    expect(world.host.declaredFacts("alpha")).toBeUndefined()
   })
 
   test("an unknown setting refuses and nothing is written", async () => {

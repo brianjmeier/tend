@@ -1,0 +1,291 @@
+path,id,title,source,main_status,backlog_branch_status,reconciled_status,lane,gate
+alpha-launch/issues/01-stock-station-quality.md,AL-01,"AL-01 — Ship a clean, portable stock station set",new-plan,,,ready-for-agent,alpha,stations
+alpha-launch/issues/02-customization-and-station-story.md,AL-02,AL-02 — Explain stations and make Customize and return understandable,new-plan,,,ready-for-agent,alpha,stations
+alpha-launch/issues/03-board-based-workflow-proof.md,AL-03,AL-03 — Prove a visual workflow built from the Board,new-plan,,,ready-for-agent,alpha,workflow
+alpha-launch/issues/04-worker-device-choice.md,AL-04,AL-04 — A Worker can choose its device in the UI and authored action,new-plan,,,ready-for-agent,alpha,device
+alpha-launch/issues/05-tend-mcp-server.md,AL-05,AL-05 — Serve Tend's one tool catalogue as modern MCP,new-plan,,,ready-for-agent,alpha,harness
+alpha-launch/issues/06-remote-connection-stability.md,AL-06,AL-06 — Explain and stop the recurring remote reconnect loop,new-plan,,,ready-for-agent,alpha,connection
+alpha-launch/issues/07-remote-daemon-update-proof.md,AL-07,AL-07 — A host update brings each enrolled remote daemon forward,new-plan,,,ready-for-agent,alpha,release
+alpha-launch/issues/08-reconcile-backlog-branches.md,AL-08,AL-08 — Reconcile the two backlog inventories without losing tickets,new-plan,,,done,closed,
+board/issues/01-harness-mounts-once.md,BD-01,BD-01 — The visual harness mounts the app once,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/02-board-proof-script.md,BD-02,"BD-02 — One script proves a board change with a mouse, a finger and a Pencil",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/03-tool-letters-switch-tools.md,BD-03,BD-03 — Tool letters switch tools; a keypress never replaces a shape's text,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/04-opens-in-select.md,BD-04,"BD-04 — The board opens in Select; a still mouse or finger press picks, and a double-click edits, in any tool",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/05-drag-renders-what-moved.md,BD-05,"BD-05 — A drag re-renders what moved, not the whole board",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/06-live-move-and-connectors.md,BD-06,"BD-06 — Moving and resizing show the real shape, and its arrows follow every frame",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/07-shift-resize-keeps-aspect.md,BD-07,BD-07 — Shift while resizing keeps the aspect ratio,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/08-arrow-endpoint-handles.md,BD-08,BD-08 — Arrows can be re-pointed: endpoint handles and a bind-target highlight,both,done,done,done,closed,
+board/issues/09-snapping-and-guides.md,BD-09,"BD-09 — Snapping and alignment guides when moving, resizing and creating",both,done,done,done,closed,
+board/issues/10-hit-areas-in-screen-pixels.md,BD-10,"BD-10 — Hit areas are measured in screen pixels, and handles are finger-sized",both,done,done,done,closed,
+board/issues/11-double-tap-edits.md,BD-11,BD-11 — A double-tap edits a shape's text on touch,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/12-text-editor-keys.md,BD-12,"BD-12 — The text editor selects its text, Enter adds a line, and a double-click on empty sheet writes text",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/13-lasso-selection.md,BD-13,BD-13 — A Lasso tool selects by loop and drags what it selected,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/14-marquee-stays-linear.md,BD-14,BD-14 — Marquee and hit tests stay linear in the number of shapes,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/15-nudges-coalesce.md,BD-15,BD-15 — A burst of nudges is one undo step,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/16-clipboard.md,BD-16,"BD-16 — Copy, cut and paste shapes, within a board and across boards",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/17-alt-drag-and-restack.md,BD-17,"BD-17 — Alt-drag duplicates, and the bracket keys restack",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/18-context-menu.md,BD-18,BD-18 — A context menu on right-click and long-press,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/19-hover-outline.md,BD-19,BD-19 — The shape under the pointer is outlined in Select,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/20-island-touch-and-placement.md,BD-20,BD-20 — The selection island is finger-sized on iPad and keeps clear of the board's own chrome,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/21-keyboard-zoom-and-presets.md,BD-21,"BD-21 — Keyboard zoom, and zoom presets that keep the view's centre",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/22-groups.md,BD-22,BD-22 — Groups: should the board keep them?,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/23-drawing-scorecard.md,BD-23,BD-23 — A geometric scorecard gates agent drawings (the machine half of ST-09),both,done,done,done,closed,
+board/issues/24-sources-on-first-rank.md,BD-24,"BD-24 — Every source node starts on the first rank, and a join sits below all its parents",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/25-boxes-sized-to-labels.md,BD-25,"BD-25 — Boxes are sized to their own labels, with compact gaps",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/26-layered-layout.md,BD-26,"BD-26 — Parents sit centred over their children, and crossings are reduced",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/27-edge-labels-on-their-arrow.md,BD-27,BD-27 — Edge labels stay on their arrow and clear of each other,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/28-ports-and-separate-channels.md,BD-28,BD-28 — Arrows spread along a side and never share a trunk,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/29-one-connector-style.md,BD-29,BD-29 — An arrow keeps one connector style: flowchart arrows stay elbowed,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/30-lenient-mermaid.md,BD-30,BD-30 — The flowchart reader accepts the Mermaid agents actually write,both,done,done,done,closed,
+board/issues/31-beside-avoids-everything.md,BD-31,"BD-31 — ""Beside"" avoids every shape on the board, ink included",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/32-reveal-agent-additions.md,BD-32,BD-32 — What an agent adds is revealed where the person is looking,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/33-wrap-long-flows.md,BD-33,BD-33 — A long flow wraps into rows so a diagram reads at Fit,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/34-real-glyph-widths.md,BD-34,BD-34 — Board text measures real glyph widths and balances its lines,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/35-box-label-sizes.md,BD-35,BD-35 — Box labels take a size,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/36-guidance-checks-content.md,BD-36,"BD-36 — The board guidance asks agents to check content, not repair layout, and flowcharts take a title",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/37-subgraph-frames.md,BD-37,BD-37 — `subgraph … end` draws a titled frame around its nodes,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/38-incremental-revision.md,BD-38,BD-38 — Revising a flowchart keeps the drawing's lines straight,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/39-one-file-card-face.md,BD-39,BD-39 — The file card looks the same in the agent's image and on the canvas,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/40-distinct-board-colours.md,BD-40,"BD-40 — Board colours stay distinct in dark mode, and selection has its own colour",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/41-solid-ink.md,BD-41,BD-41 — Ink is drawn solid while the pen is down,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/42-pencil-device-probe.md,BD-42,BD-42 — A Pencil probe page reports what Safari gives the board,both,done,done,done,closed,
+board/issues/43-wet-ink-layer.md,BD-43,"BD-43 — Wet ink is drawn outside React, from every coalesced sample",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/44-palm-rejection.md,BD-44,BD-44 — A resting palm never marks the sheet or pans it,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/45-pen-keeps-its-tool.md,BD-45,"BD-45 — The Pencil keeps its own tool, and fingers navigate",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/46-safari-touch-safety.md,BD-46,"BD-46 — Safari cannot scroll, zoom or call out the page from the board's chrome",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/47-eraser-sweeps.md,BD-47,BD-47 — The eraser catches a fast swipe and shows its reach,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/48-pressure-per-point.md,BD-48,BD-48 — Paths keep the pen's pressure per point,both,wontfix,wontfix,wontfix,closed,
+board/issues/49-variable-width-ink.md,BD-49,"BD-49 — Ink renders as a smooth, variable-width outline on the canvas and in the agent's image",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/50-pencil-hover-mark.md,BD-50,"BD-50 — Pencil hover shows the ink's colour and width, or the eraser's reach",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/51-agents-read-ink.md,BD-51,BD-51 — Agents read the person's ink by what it touches,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+board/issues/52-pencil-probe-runs.md,BD-52,"BD-52 — Brian runs the Pencil probe on his iPad, before and after the ink work",both,ready-for-human,ready-for-human,ready-for-human,alpha,board
+board/issues/53-mermaid-diagram-shapes.md,BD-53,BD-53 — Every Mermaid diagram type renders on the board as one diagram shape,both,done,ready-for-agent,done,closed,
+board/issues/54-mermaid-er-native.md,BD-54,BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines,both,done,ready-for-agent,done,closed,
+board/issues/55-mermaid-class-native.md,BD-55,BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows,both,done,ready-for-agent,done,closed,
+board/issues/56-mermaid-state-native.md,BD-56,BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows,both,done,ready-for-agent,done,closed,
+board/issues/57-mermaid-mindmap-native.md,BD-57,BD-57 — `mindmap` converts to native shapes: nodes are boxes and branches are lines,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/58-arrow-ends-and-dash.md,BD-58,BD-58 — Arrows and lines take a head at each end and an optional dash,both,done,ready-for-agent,done,closed,
+board/issues/59-release-without-long-task.md,BD-59,BD-59 — Releasing a drag on a 384-shape board runs no long task,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+board/issues/60-mermaid-native-only.md,BD-60,BD-60 — Mermaid is an input language for editable Board shapes,main,done,,done,closed,
+board/issues/61-convert-existing-mermaid-shapes.md,BD-61,BD-61 — Convert an existing Mermaid block into native elements explicitly,main,ready-for-agent,,ready-for-agent,alpha,board
+board/issues/62-mermaid-sequence-native.md,BD-62,BD-62 — A sequence diagram becomes editable participants and messages,main,ready-for-agent,,ready-for-agent,defer,
+board/issues/63-bound-offset-anchors.md,BD-63,BD-63 — A connector can attach at an offset on a native shape,main,ready-for-agent,,ready-for-agent,defer,
+board/issues/64-mermaid-native-coverage.md,BD-64,BD-64 — Map every remaining Mermaid type to editable Board elements,main,ready-for-agent,,ready-for-agent,defer,
+chat-surface/issues/01-kit-promotion.md,CH-01,CH-01 — Promote the chat components to the kit with pins,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+chat-surface/issues/02-drain-on-shutdown.md,CH-02,CH-02 — Drain an in-flight turn on daemon shutdown,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,release
+chat-surface/issues/03-fork-tree-ui.md,CH-03,CH-03 — Fork and branch tree in the transcript,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+chat-surface/issues/04-extension-surfaces.md,CH-04,"CH-04 — Extension surfaces in the transcript: widgets, highlighting, bash",both,needs-triage,needs-triage,needs-triage,defer,
+chat-surface/issues/05-floating-windows.md,CH-05,CH-05 — Floating chat windows,both,needs-triage,needs-triage,needs-triage,defer,
+chat-surface/issues/06-queue-removal.md,CH-06,CH-06 — Remove a queued prompt,both,needs-info,needs-info,needs-info,defer,
+chat-surface/issues/07-skill-trace.md,CH-07,"CH-07 — Print a skill load as its own trace, not a file read",both,done,done,done,closed,
+chat-surface/issues/08-attachment-during-run-queues.md,CH-08,"CH-08 — An attachment sent during a run is queued, not refused",both,done,done,done,closed,
+chat-surface/issues/09-station-plus-starts-conversation.md,CH-09,"CH-09 — The sidebar ""+"" starts a conversation on a non-pi station",main,done (PR #282),,done (PR #282),closed,
+chat-surface/issues/10-replies-paint-after-daemon-restart.md,CH-10,CH-10 — An open conversation paints new replies after a daemon restart,backlog-branch,,ready-for-agent,ready-for-agent,alpha,product
+chat-surface/issues/11-resting-model-catalog-visible.md,CH-11,CH-11 — A Pi Worker can open its model catalog from chat,new-qa,,,ready-for-agent,alpha,model-catalog
+cli-first-citizen/issues/01-first-non-pi-agent.md,AG-01,AG-01 — Support a first agent program beyond Pi,both,in-progress — PR #282,needs-triage,in-progress,alpha,harness
+cli-first-citizen/issues/02-workers-on-any-program.md,AG-02,AG-02 — Run the Workers station on any program the menu offers,main,done (PR #282),,done (PR #282),closed,
+cli-first-citizen/issues/03-pick-agent-at-start.md,AG-03,AG-03 — Pick the agent program when a session starts,both,done,ready-for-agent,done,closed,
+cli-first-citizen/issues/04-revive-refusal-names-the-real-cause.md,AG-04,"AG-04 — A revive refusal names the real cause, not ""does not speak the transport""",both,done,ready-for-agent,done,closed,
+cli-first-citizen/issues/05-worker-model-admission-selected-program.md,AG-05,AG-05 — A Worker model is checked against its selected program,new-qa,,,ready-for-agent,alpha,model-admission
+configuration/issues/01-no-fork-configuration.md,CFG-01,CFG-01 — Customize conversation presentation without a fork,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+configuration/issues/02-pi-extension-integrations.md,CFG-02,CFG-02 — Make Pi extension interpretation configurable,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+configuration/issues/03-user-owned-guidance.md,CFG-03,CFG-03 — Make agent guidance selectable and user-owned,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+configuration/issues/04-authored-presentation-facts.md,CFG-04,"CFG-04 — Respect authored names, navigation and attention",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+configuration/issues/05-provider-credentials.md,CFG-05,"CFG-05 — Provider credentials: one seam, every host",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+configuration/issues/06-daemon-wide-time-zone.md,CFG-06,"CFG-06 — One time zone for every station, held by the daemon",main,needs-triage,,needs-triage,defer,
+context-authoring/issues/01-authoring-friction.md,CA-01,CA-01 — Audit and measure context-authoring friction,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+context-authoring/issues/02-editable-examples.md,CA-02,CA-02 — Ship editable examples that fit Tend across surfaces,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+context-authoring/issues/03-context-preview.md,CA-03,CA-03 — Preview arbitrary contexts across layouts and states,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+context-authoring/issues/04-authoring-guidance.md,CA-04,CA-04 — Teach and verify context authoring for humans and agents,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+context-authoring/issues/05-rules-not-ifs.md,CA-05,CA-05 — A context's sections are born or refuse in their own words,both,needs-triage,needs-triage,needs-triage,defer,
+context-builder/issues/01-context-builder.md,CB-01,CB-01 — Create a context through an agent session,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+context-builder/issues/02-worker-created-contexts.md,CB-02,CB-02 — Let authorized workers create and immediately use contexts,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+core-stability/issues/01-diagnostics-and-fatal-errors.md,CS-01,CS-01 — Persist daemon diagnostics and survive fatal errors,both,done,done,done,closed,
+core-stability/issues/02-error-model-rules.md,CS-02,CS-02 — Make the error model mechanical in Effect and Rust,both,done,done,done,closed,
+core-stability/issues/03-connection-deadlines-and-states.md,CS-03,CS-03 — Put a deadline on every connection wait and name the states,both,done,done,done,closed,
+core-stability/issues/04-version-skew.md,CS-04,CS-04 — Order build versions and refuse silent downgrade,both,done,done,done,closed,
+core-stability/issues/05-state-document-versioning.md,CS-05,CS-05 — Version and quarantine the state document,both,done,done,done,closed,
+core-stability/issues/06-consolidate-idioms.md,CS-06,CS-06 — Consolidate the stability idioms into shared modules,both,done,done,done,closed,
+core-stability/issues/07-fault-harness.md,CS-07,CS-07 — Fault-injection harness for reconnect and restart,both,done,done,done,closed,
+core-stability/issues/08-worker-process-reaping.md,CS-08,CS-08 — Reap the processes a worker leaves behind,both,ready-for-human,ready-for-human,ready-for-human,alpha,connection
+core-stability/issues/09-stream-refusal-carries-its-reason.md,CS-09,"CS-09 — A refused stream object says why, instead of reading as a dead socket",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,connection
+core-stability/issues/10-work-resumes-after-reset.md,CS-10,CS-10 — Every Worker that was running is working again after a reset,both,needs-triage,needs-triage,needs-triage,alpha,release
+core-stability/issues/11-agent-hears-the-refusal.md,CS-11,"CS-11 — An agent hears the daemon's sentence, not ""Tend's agent tools are unavailable.""",both,done,done,done,closed,
+core-stability/issues/12-full-suite-in-minutes.md,CS-12,"CS-12 — The full suite answers in minutes, not half an hour",both,needs-triage,needs-triage,needs-triage,alpha,release
+core-stability/issues/13-boot-revive-outlives-the-handover.md,CS-13,CS-13 — The boot sweep's revive outlives the remote handover,both,needs-triage,needs-triage,needs-triage,alpha,release
+core-stability/issues/14-remote-spawn-waits-for-the-agent.md,CS-14,"CS-14 — A remote spawn or revive waits for the agent to stand, not five seconds",both,done,done,done,closed,
+core-stability/issues/15-the-hosting-daemon-revives-what-it-stopped.md,CS-15,CS-15 — The hosting daemon revives what it stopped: an update needs no client,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,release
+core-stability/issues/16-hosted-transfer-refused-once-per-change.md,CS-16,CS-16 — A hosted context's first transfer after a source change is refused without a reason,both,needs-triage,needs-triage,needs-triage,alpha,connection
+core-stability/issues/17-sigterm-during-discovery-exits-zero.md,CS-17,"CS-17 — A SIGTERM during a discovery pass exits 0, not 1",backlog-branch,,ready-for-agent,ready-for-agent,alpha,release
+core-stability/issues/18-machine-refusal-names-its-check.md,CS-18,"CS-18 — A machine Tend refuses says which check failed, instead of ""the connection dropped""",backlog-branch,,ready-for-agent,ready-for-agent,alpha,connection
+core-stability/issues/19-split-request-body-reset.md,CS-19,CS-19 — The daemon answers a request whose body arrives after its headers,backlog-branch,,ready-for-agent,ready-for-agent,defer,
+core-stability/issues/20-false-no-daemon-after-press.md,CS-20,"CS-20 — The CLI says ""no daemon"" on a hosted Worker's first `landReplacement` after the press, though the daemon is up",backlog-branch,,ready-for-agent,ready-for-agent,alpha,connection
+core-stability/issues/21-context-boards-survive-reconciliation.md,CS-21,CS-21 — A station's boards survive reconciliation,backlog-branch,,done,done,closed,
+core-stability/issues/22-tests-race-short-real-sleeps.md,CS-22,CS-22 — No test races its result against a short real sleep,both,done,ready-for-agent,done,closed,
+core-stability/issues/23-committed-mail-stranded-across-restart.md,CS-23,CS-23 — Mail committed just before a restart is never delivered,main,needs-triage,,needs-triage,alpha,connection
+desk/issues/01-peer-regions.md,DK-01,DK-01 — Size and tuck the desk's regions; retire the layout presets,both,ready-for-human,ready-for-agent,ready-for-human,defer,
+desk/issues/02-open-a-region.md,DK-02,"DK-02 — Open a file with no board, and give every region a door",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+desk/issues/03-file-surface.md,DK-03,"DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark",both,built — evidence below,built — evidence below,built — evidence below,defer,
+desk/issues/04-cards-are-a-drag.md,DK-04,"DK-04 — Drag a selection, or a whole file, onto the board",both,ready-for-human,built — evidence below,ready-for-human,defer,
+desk/issues/05-one-destination.md,DK-05,"DK-05 — One destination from the Worker row, and the stage methods it deletes",main,ready-for-agent,,ready-for-agent,defer,
+desk/issues/06-ipad.md,DK-06,"DK-06 — The desk on iPad, both orientations",both,ready-for-human,built — evidence below,ready-for-human,defer,
+desk/issues/07-one-desk.md,DK-07,"DK-07 — One desk: the pairing contexts go, the Worker keeps it",both,built — evidence below,built — evidence below,built — evidence below,defer,
+desk/issues/08-the-desk-remembers.md,DK-08,"DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened",both,built — evidence below,ready-for-agent,built — evidence below,defer,
+desk/issues/09-one-way-in.md,DK-09,"DK-09 — One way in: opening a session opens its desk, everywhere",both,ready-for-human,ready-for-human,ready-for-human,alpha,product
+desk/issues/10-classes-that-never-compile.md,DK-10,DK-10 — Half the desk's classes never compile: a `[` in code swallows the rest of the file,main,built — evidence below,,built — evidence below,defer,
+desk/issues/11-the-row-measures-itself.md,DK-11,"DK-11 — The row measures its own box, so a desk that is not the screen lays out honestly",main,built — evidence below,,built — evidence below,defer,
+desk/issues/12-a-card-can-name-what-is-not-there.md,DK-12,"DK-12 — A card may name a file that is not on disk, and everyone should know it",both,built — evidence below,built — evidence below,built — evidence below,defer,
+desk/issues/13-a-session-desk-tab-leaves-with-the-session.md,DK-13,DK-13 — A session's desk tab leaves with the session,both,done,done,done,closed,
+desk/issues/14-restored-old-tab-paints-its-neighbour.md,DK-14,DK-14 — A restored `s:` or old-key tab also paints the pane's inactive tab under it,backlog-branch,,ready-for-agent,ready-for-agent,alpha,product
+desk/issues/15-old-tab-wears-its-raw-name.md,DK-15,DK-15 — An old-format session tab shows the raw `worker:<slot> · goal` name,backlog-branch,,ready-for-agent,ready-for-agent,alpha,product
+desk/issues/16-shared-pointer-drag.md,DK-16,DK-16 — One `usePointerDrag` for the hand-rolled pointer gestures,backlog-branch,,ready-for-agent,ready-for-agent,defer,
+desk/issues/17-touch-rules-on-the-screen-mark.md,DK-17,"DK-17 — Key the editor's touch rules on the screen mark, not a React-toggled class",backlog-branch,,needs-info,needs-info,defer,
+desk/issues/18-bubble-placed-by-useinview.md,DK-18,"DK-18 — The selection bubble is placed by the kit's `useInView`, not a second placement rule",backlog-branch,,ready-for-agent,ready-for-agent,defer,
+desk/issues/19-bubble-remeasure-test-seam.md,DK-19,DK-19 — A test seam for the bubble's re-measure when the editor's box changes,backlog-branch,,ready-for-agent,ready-for-agent,defer,
+desk/issues/20-session-shape-by-omission.md,DK-20,DK-20 — Derive the authored session shape from the wire session by omission,backlog-branch,,ready-for-agent,ready-for-agent,defer,
+desk/issues/21-shell-b-key-over-a-desk.md,DK-21,DK-21 — Decide what the shell's B key does over a view's own desk,backlog-branch,,needs-info,needs-info,defer,
+desk/issues/22-a-context-posts-a-line-to-a-conversation.md,DK-22,"DK-22 — A context can post a line into a session's conversation, so the agent's file-open and the cue leave a trace",backlog-branch,,ready-for-agent,ready-for-agent,defer,
+desk/issues/23-copy-link-copies-a-link.md,DK-23,DK-23 — Copy link in the selection bubble's `⋯` copies a link that opens the lines in Tend,backlog-branch,,needs-info,needs-info,defer,
+desk/issues/24-shell-wide-keymap.md,DK-24,DK-24 — A shell-wide keymap takes the desk's keys,backlog-branch,,needs-triage,needs-triage,defer,
+desk/issues/25-bind-cmd-l-and-cmd-t.md,DK-25,"DK-25 — Bind `⌘L` and `⌘T` on the desk, or record that they stay unbound",backlog-branch,,needs-info,needs-info,defer,
+desk/issues/26-terminal-region.md,DK-26,"DK-26 — The desk's terminal region has an owner, and the web region a home",backlog-branch,,needs-triage,needs-triage,alpha,product
+desk/issues/27-shell-terminal-clipboard-and-colour.md,DK-27,"DK-27 — Shell terminal copy, paste, and application colours",backlog-branch,,ready-for-agent,ready-for-agent,alpha,product
+desk/issues/28-worker-terminals-and-placement.md,DK-28,DK-28 — Workers can own several terminals beside their work,backlog-branch,,needs-triage,needs-triage,alpha,product
+desk/issues/29-file-explorer-reach-and-authoring.md,DK-29,DK-29 — The Worker file explorer reaches paths and creates and renames entries,backlog-branch,,needs-triage,needs-triage,alpha,product
+effect-runtime/issues/01-supervisor-and-decision.md,EFF-01,EFF-01 — Convert the remote supervisor and decide adoption,both,done,done,done,closed,
+effect-runtime/issues/02-runtime-and-supervision.md,EFF-02,EFF-02 — Establish daemon runtime ownership and integrate supervision,both,done,done,done,closed,
+effect-runtime/issues/03-context-lifetimes.md,EFF-03,EFF-03 — Migrate context activation and managed work,both,done,done,done,closed,
+effect-runtime/issues/04-session-and-stream-lifetimes.md,EFF-04,"EFF-04 — Migrate session, terminal and stream orchestration",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+effect-runtime/issues/05-complete-runtime-decision.md,EFF-05,EFF-05 — Finish the chosen runtime model and remove transitional machinery,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+effect-runtime/issues/06-effect-native-pi-client.md,EFF-06,EFF-06 — An Effect-native pi client: the child as an acquired resource,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+human-requests/issues/01-authored-request-reply.md,HR-01,HR-01 — Prove authored human requests and reliable replies,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+human-requests/issues/02-requests-surface.md,HR-02,"HR-02 — Answer a request on every device, where it appears",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+human-requests/issues/03-failures-where-they-happen.md,HR-03,HR-03 — A failed station action shows where it happened,both,needs-triage,ready-for-agent,ready-for-agent,alpha,product
+inbox-revisit/issues/01-a-place-for-what-needs-you.md,IR-01,IR-01 — Revisit: a place for what needs you (an Inbox),backlog-branch,,needs-triage,needs-triage,defer,
+launch-decoupling/issues/01-first-release.md,LD-01,LD-01 — Cut and verify the first signed release,both,ready-for-human,ready-for-human,ready-for-human,alpha,release
+launch-decoupling/issues/02-getting-started.md,LD-02,LD-02 — Desktop getting-started for a stranger,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+launch-decoupling/issues/03-relay-posture.md,LD-03,"LD-03 — Make the relay a chosen host, like the terminal",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,phone
+launch-decoupling/issues/04-personal-vocabulary.md,LD-04,LD-04 — Remove personal vocabulary and stale versions from core and docs,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+launch-decoupling/issues/05-machine-roles.md,LD-05,LD-05 — Generalize the Mac/devbox roles the backlog assumes,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+launch-decoupling/issues/06-chat-surface-tickets.md,LD-06,LD-06 — Bring the chat-surface arc into the backlog,both,done,done,done,closed,
+launch-decoupling/issues/07-drop-page-door.md,LD-07,LD-07 — Drop the relay's browser page door,main,needs-info,,needs-info,defer,
+launch-decoupling/issues/08-source-daemon-launcher.md,LD-08,LD-08 — A daemon run from source writes a `tend` launcher that runs,main,needs-triage,,needs-triage,defer,
+launch-decoupling/issues/09-fresh-workers-draws.md,LD-09,LD-09 — A fresh install's Workers draws instead of failing on unset facts,both,done,ready-for-agent,done,closed,
+launch-decoupling/issues/10-phone-reaches-machines-mac-off.md,LD-10,LD-10 — A phone reaches any remote machine with the Mac off,backlog-branch,,ready-for-agent,ready-for-agent,alpha,phone
+launch-decoupling/issues/11-one-durable-object-per-home.md,LD-11,LD-11 — One Durable Object per home on the Cloudflare relay,backlog-branch,,needs-triage (later),ready-for-agent,alpha,phone
+performance/issues/01-responsiveness-baseline.md,PERF-01,PERF-01 — Build the benchmark harness and first end-to-end baseline,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,release
+performance/issues/02-persistence-growth.md,PERF-02,PERF-02 — Evaluate persistence growth and the case for SQLite,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+performance/issues/03-load-and-stress.md,PERF-03,PERF-03 — Build configurable load and stress scenarios,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+performance/issues/04-soak-and-recovery.md,PERF-04,PERF-04 — Add soak and recovery testing,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,release
+performance/issues/05-reports-and-findings.md,PERF-05,PERF-05 — Report regressions and turn findings into backlog tickets,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+releases/issues/01-configure-release-credentials.md,REL-01,REL-01 — Configure signing credentials and verify the first release,both,ready-for-human,ready-for-human,ready-for-human,alpha,release
+releases/issues/02-fast-alpha-gate.md,REL-02,"REL-02 — The alpha gate runs in minutes, not half an hour",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,release
+releases/issues/04-app-updates.md,REL-04,REL-04 — Update Tend without manually replacing the app,both,in-progress,in-progress,in-progress,alpha,release
+sdk-generality/issues/01-await-and-spawn-key.md,SDK-01,"SDK-01 — Await a conversation's progress, and an idempotent spawn key",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,workflow
+sdk-generality/issues/02-opaque-conversation-verbs.md,SDK-02,SDK-02 — Conversation verbs opaque to the program,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,harness
+sdk-generality/issues/03-agent-program-transport.md,SDK-03,SDK-03 — AgentProgram is pluggable: the transport contract,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,harness
+sdk-generality/issues/04-life-marks.md,SDK-04,"SDK-04 — Life marks carry a tone and a word, not workflow words",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+sdk-generality/issues/05-names-are-text.md,SDK-05,SDK-05 — Names are authored text: delete the join-key parser and the personal examples,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+sdk-generality/issues/06-context-store.md,SDK-06,SDK-06 — A durable per-context store,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,workflow
+sdk-generality/issues/07-validate-read.md,SDK-07,SDK-07 — A validate read for context source,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+sdk-generality/issues/08-inter-context-requests.md,SDK-08,SDK-08 — A durable request from one context to another,both,done,done,done,closed,
+sdk-generality/issues/09-board-authoring-verbs.md,SDK-09,SDK-09 — Board-authoring verbs in the kit,both,needs-triage,done,done,closed,
+sdk-generality/issues/10-core-not-user-config.md,SDK-10,"SDK-10 — What belongs to Tend's core, not to a user's configuration",both,needs-triage,needs-triage,needs-triage,defer,
+sdk-generality/issues/14-provider-record-cleanup.md,SDK-14,SDK-14 — Clean up the records a provider keeps after Tend is done with them,main,needs-triage,,needs-triage,defer,
+session-sheets/issues/01-file-sheets.md,SS-01,SS-01 — Show and discuss files beside a session,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+session-sheets/issues/02-diff-review.md,SS-02,SS-02 — Highlight and comment on diffs,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+session-sheets/issues/03-browser-sheets.md,SS-03,SS-03 — Show and inspect browser pages beside a session,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+session-sheets/issues/04-human-code-contributions.md,SS-04,SS-04 — Write code and discuss it through the board,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+session-sheets/issues/05-visual-pairing-skills.md,SS-05,SS-05 — Teach and verify visual pairing through agent skills,both,needs-triage,needs-triage,needs-triage,defer,
+stations/issues/01-pitch-and-demo.md,ST-01,ST-01 — The pitch sentence and the five-minute demo,both,ready-for-human,ready-for-human,ready-for-human,alpha,stations
+stations/issues/02-the-name.md,ST-02,ST-02 — The name: choose it,main,done,,done,closed,
+stations/issues/03-two-launches.md,ST-03,"ST-03 — Two launches: stock first, customizable second",main,ready-for-human,,done,closed,
+stations/issues/04-quick-reply.md,ST-04,ST-04 — Answer a worker where you are: the quick reply,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+stations/issues/05-two-doors.md,ST-05,ST-05 — Two doors on first run / detach,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+stations/issues/06-native-switches.md,ST-06,ST-06 — Native contexts are switches in Settings,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+stations/issues/07-install-from-url.md,ST-07,ST-07 — Install a context from a URL,both,needs-triage,needs-triage,needs-triage,alpha,stations
+stations/issues/08-board-authoring-is-tends.md,ST-08,"ST-08 — Board authoring is Tend's: boardPlace, boardFlowchart and readDestination leave the examples",both,ready-for-agent,done,done,closed,
+stations/issues/09-drawing-benchmark.md,ST-09,ST-09 — Is a drawing better than typing: a benchmark for agent diagrams,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+stations/issues/10-no-agent-context.md,ST-10,"ST-10 — A context that holds no agent: rows from elsewhere, verbs that are not spawns",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,stations
+stations/issues/11-define-context-one-screen.md,ST-11,ST-11 — defineContext reads in one screen,both,done,ready-for-agent,done,closed,
+stations/issues/12-determinism-line-adr.md,ST-12,ST-12 — The determinism line: an ADR for models in stations,both,ready-for-human,ready-for-human,ready-for-human,defer,
+stations/issues/13-words-only-improver.md,ST-13,ST-13 — A context without a view: the default decided face,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+stations/issues/14-honest-eval-set.md,ST-14,ST-14 — An honest eval set: labels from the ledger and from Brian's presses,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+stations/issues/15-typed-verdict-tools.md,ST-15,"ST-15 — Typed verdict tools: one review tool, a verdict the rail checks",both,needs-triage,needs-triage,needs-triage,defer,
+stations/issues/16-inference-endpoint.md,ST-16,ST-16 — A first-party inference endpoint for the daemon,both,needs-info,needs-info,needs-info,defer,
+stations/issues/17-jev-ledger-spike.md,ST-17,ST-17 — Jev spike: replay the prs ledger's landings through the six hold criteria,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+stations/issues/18-rules-proposed-not-written.md,ST-18,"ST-18 — Rules proposed, not written: the Retrospective opens a PR with a situation, its rule and its fixture",both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+stations/issues/19-fix-with-an-agent.md,ST-19,ST-19 — Fix with an agent: a station that cannot run still gets one,both,done,in-progress,done,closed,
+stations/issues/20-compose-in-memory.md,ST-20,"ST-20 — A shipped station composed in memory, not on disk",both,needs-triage,needs-triage,needs-triage,defer,
+stations/issues/21-inference-key-as-credential.md,ST-21,"ST-21 — ST-16's inference key is a credential, entered in Settings › Credentials",main,needs-triage,,needs-triage,defer,
+stations/issues/22-settings-reach-running-code.md,ST-22,ST-22 — Saved station settings reach the running code,backlog-branch,,ready-for-agent,ready-for-agent,alpha,stations
+stations/issues/23-roster-survives-repositories-change.md,ST-23,ST-23 — Removing a repository from Workers' settings leaves the roster readable,backlog-branch,,ready-for-agent,ready-for-agent,alpha,stations
+stations/issues/24-repair-reaches-a-station-without-an-agent.md,ST-24,ST-24 — Fix with an agent reaches a running station that declares no agent program,backlog-branch,,needs-triage,needs-triage,defer,
+stations/issues/25-load-path-speaks-station.md,ST-25,"ST-25 — The sentences on a station's load path still say ""context"" and ""defineContext""",backlog-branch,,ready-for-agent,ready-for-agent,alpha,stations
+stations/issues/26-a-whole-custody-for-tests.md,ST-26,"ST-26 — The repair-spawn tests wire a whole `ConversationCustody`, not a one-member partial",backlog-branch,,needs-triage,needs-triage,defer,
+stations/issues/27-stations-list-refusal.md,ST-27,ST-27 — Settings says when the station list cannot be read,both,done,ready-for-agent,done,closed,
+stations/issues/28-public-station-contract.md,ST-28,ST-28 — One public station contract,main,ready-for-agent,,ready-for-agent,alpha,stations
+stations/issues/29-authored-station-source.md,ST-29,ST-29 — Station names for authored source and its roots,main,ready-for-agent,,ready-for-agent,alpha,stations
+stations/issues/30-station-code-owners.md,ST-30,ST-30 — Name station owners in daemon and renderer code,main,ready-for-agent,,ready-for-agent,alpha,stations
+stations/issues/31-versioned-station-state-and-wire.md,ST-31,ST-31 — Versioned station state and wire across devices,main,ready-for-agent,,ready-for-agent,alpha,stations
+stations/issues/32-installed-station-cutover.md,ST-32,ST-32 — Cut over the installed stations with a proved rollback,main,ready-for-agent,,ready-for-agent,alpha,stations
+stations/issues/33-station-docs-and-gates.md,ST-33,ST-33 — One station vocabulary in current docs and gates,main,ready-for-agent,,ready-for-agent,alpha,stations
+stations/issues/34-retire-context-aliases.md,ST-34,ST-34 — Retire the legacy Tend-context aliases,main,ready-for-agent,,ready-for-agent,alpha,stations
+telemetry/issues/01-contract-and-traced-interaction.md,TEL-01,TEL-01 — Define shared signals and trace one complete interaction,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,connection
+telemetry/issues/02-resource-and-lifecycle-signals.md,TEL-02,"TEL-02 — Instrument resources, queues, failures and lifecycle transitions",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,connection
+telemetry/issues/03-configurable-capture-and-inspection.md,TEL-03,TEL-03 — Deliver configurable capture and diagnostic inspection,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/01-touch-targets.md,UX-01,UX-01 — Verify touch controls on mobile,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+ui-ux-audit-2026-09-04/issues/02-software-keyboard.md,UX-02,UX-02 — Verify composer and terminal with the software keyboard,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+ui-ux-audit-2026-09-04/issues/03-pairing-recovery.md,UX-03,"UX-03 — Verify pairing, scanning and recovery",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+ui-ux-audit-2026-09-04/issues/04-home-entry.md,UX-04,UX-04 — Verify Home with empty and populated workspaces,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/05-dense-navigation.md,UX-05,UX-05 — Verify session identity in dense navigation,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/06-status-clarity.md,UX-06,"UX-06 — Verify process, activity and connection status",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+ui-ux-audit-2026-09-04/issues/07-keyboard-accessibility.md,UX-07,UX-07 — Verify keyboard and assistive navigation,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+ui-ux-audit-2026-09-04/issues/08-type-and-hierarchy.md,UX-08,"UX-08 — Verify hierarchy, type scaling and contrast",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,product
+ui-ux-audit-2026-09-04/issues/09-context-view-recovery.md,UX-09,UX-09 — Recover visibly from a failed context view,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/10-leaf-loader.md,UX-10,UX-10 — Improve the leaf animation and use it as Tend’s shared loader,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/11-blender-workflow-learnings.md,UX-11,UX-11 — Capture reusable Blender workflow learnings,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/12-live-harness-boots.md,UX-12,UX-12 — The live harness boots from the repo: `live.html` points at the real entry,backlog-branch,,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/13-tablet-header-verbs-are-touch-sized.md,UX-13,UX-13 — iPad: the header's recovery verbs are 24px presses on a touch screen,backlog-branch,,ready-for-human,ready-for-human,alpha,product
+ui-ux-audit-2026-09-04/issues/14-rail-section-label-truncates.md,UX-14,UX-14 — The rail's section label truncates at the 244px rail,backlog-branch,,needs-triage,needs-triage,defer,
+ui-ux-audit-2026-09-04/issues/15-harness-s2contexts-crashes-prs.md,UX-15,UX-15 — Harness drift: `state=shell&layout=s2contexts` crashes the example PRs view,backlog-branch,,ready-for-agent,ready-for-agent,defer,
+ui-ux-audit-2026-09-04/issues/16-native-device-pass-for-recovery.md,UX-16,"UX-16 — A native device pass for the failed-view recovery states (iPhone, iPad, VoiceOver, touch)",backlog-branch,,ready-for-human,ready-for-human,alpha,product
+ui-ux-audit-2026-09-04/issues/17-reload-in-flight-is-visible.md,UX-17,UX-17 — A context reload in flight shows nothing on the page,backlog-branch,,needs-triage,needs-triage,alpha,product
+ui-ux-audit-2026-09-04/issues/18-codex-review-of-ux09.md,UX-18,UX-18 — A Codex review pass for UX-09 (TDA-01 recovery),both,done,ready-for-agent,done,closed,
+ui-ux-audit-2026-09-04/issues/19-refusal-toast-wraps.md,UX-19,UX-19 — A refusal toast wraps to the screen instead of running off it,both,done,ready-for-agent,done,closed,
+ui-ux-audit-2026-09-04/issues/20-phone-move-to-lists-destinations.md,UX-20,"UX-20 — On the phone, ⋯ → Move to… lists the destinations",backlog-branch,,ready-for-agent,ready-for-agent,alpha,product
+whiteboard/issues/01-spawn-from-shape.md,WB-01,WB-01 — Start a session from a whiteboard shape,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+whiteboard/issues/02-relative-placement.md,WB-02,WB-02 — Place shapes relative to existing shapes,both,built — evidence below,ready-for-agent (reopened 2026-09-23 on agent discoverability: the live try-it failed),ready-for-agent (reopened 2026-09-23 on agent discoverability: the live try-it failed),defer,
+whiteboard/issues/03-mermaid-to-shapes.md,WB-03,WB-03 — Convert Mermaid diagrams into editable shapes,both,built — evidence below,built — evidence below,built — evidence below,alpha,board
+whiteboard/issues/04-file-evidence-cards.md,WB-04,WB-04 — Pin file ranges onto a board,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+whiteboard/issues/05-page-evidence-cards.md,WB-05,WB-05 — Pin browser snapshots onto a board,both,needs-triage,needs-triage,needs-triage,defer,
+whiteboard/issues/06-mermaid-round-trip.md,WB-06,"WB-06 — Editing a drawing through Mermaid, not only creating one with it",both,built — evidence below,built — evidence below,built — evidence below,alpha,board
+whiteboard/issues/07-board-helper-reuse.md,WB-07,WB-07 — The board helpers re-derive what the boards package already knows,both,needs-triage,done,done,closed,
+whiteboard/issues/10-unknown-board-id-refuses.md,WB-10,WB-10 — `board.patch` to an unknown board id creates a board silently,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+whiteboard/issues/11-agents-find-board-placement.md,WB-11,WB-11 — An agent asked to place a shape beside another does not find `boardPlace`,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,board
+whiteboard/issues/12-reordered-diagrams-keep-their-shapes.md,WB-12,WB-12 — Reordering diagrams in a multi-diagram source keeps their shapes,backlog-branch,,needs-triage,needs-triage,defer,
+workers-collaboration/issues/01-mailbox-capacity.md,WC-01,WC-01 — Assess mailbox capacity for long-lived coordinators,main,needs-info,,needs-info,defer,
+workers-collaboration/issues/02-cross-context-delegation.md,WC-02,WC-02 — Clarify delegation across contexts,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+workers-collaboration/issues/03-remaining-live-checks.md,WC-03,WC-03 — Identify remaining live collaboration checks,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+workers-collaboration/issues/04-agent-mail-and-human-chat.md,WC-04,WC-04 — Clarify agent mail and human conversation,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+workers-collaboration/issues/05-self-review-before-undraft.md,WC-05,WC-05 — A Worker's PR is self-reviewed before it is undrafted,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+workers-collaboration/issues/06-draft-tests-run-somewhere.md,WC-06,WC-06 — A context draft's tests run before the press,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+workers-collaboration/issues/07-hosted-worker-landing-refused.md,WC-07,WC-07 — A hosted Worker's `landReplacement` is refused by the publication authority,both,ready-for-human,ready-for-human,ready-for-human,alpha,connection
+workers-collaboration/issues/08-context-change-record.md,WC-08,WC-08 — Every in-place context change carries a commit message and leaves a git-styled record,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+workers-collaboration/issues/09-workflows-on-sub-workers.md,WC-09,"WC-09 — A Worker standing in a workflow node is away, not departed: sub-workers keep their supervisor and their node",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,workflow
+workers-collaboration/issues/10-departed-worker-naming-frame.md,WC-10,"WC-10 — A Worker gone between the glance and the read is a departure, not a naming failure on Workers' frame",both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,workflow
+workers-collaboration/issues/11-tool-call-lost-across-restart.md,WC-11,WC-11 — A Worker's tool call in flight across a daemon restart wedges the session,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,release
+workers-collaboration/issues/12-reported-by-mail-still-alarms.md,WC-12,"WC-12 — A background Worker that reported by queue mail still triggers ""came to rest without reporting""",both,in-progress,in-progress,in-progress,alpha,workflow
+workers-collaboration/issues/13-delegate-request-replay-starts-a-second-worker.md,WC-13,WC-13 — A delegate request replayed after a restart starts a second Worker,main,done,,done,closed,
+workers-collaboration/issues/14-prs-variables-off-the-environment.md,WC-14,WC-14 — PRs reads nothing from its process environment: `PRS_*` onto the station's declarations,main,needs-triage,,needs-triage,alpha,stations
+workers-collaboration/issues/15-gcloud-sign-in-and-credentials.md,WC-15,"WC-15 — The Workers gcloud sign-in and CFG-05 credentials: move it, or say why not",main,needs-triage,,needs-triage,defer,
+workers-collaboration/issues/16-remote-history-entry-lags-a-sync.md,WC-16,WC-16 — A remote replacement's own history entry reaches its devbox only on the next sync,backlog-branch,,needs-triage,needs-triage,defer,
+workers-collaboration/issues/17-register-owner-bursts.md,WC-17,WC-17 — `register-owner` calls from the source publication relay fail in bursts,backlog-branch,,needs-triage,needs-triage,alpha,connection
+workers-collaboration/issues/18-captured-source-settings-ambiguous.md,WC-18,WC-18 — Captured source resolves a code module beside settings.json,both,ready-for-human,ready-for-agent,ready-for-human,alpha,stations
+workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md,WC-19,WC-19 — The daemon authors a send made inside an agent-called action as that agent,backlog-branch,,needs-triage,needs-triage,alpha,stations
+workers-collaboration/issues/20-review-commits-from-the-change-entry.md,WC-20,"WC-20 — `tend-replacement-review` commits with the change entry's subject, body and digests",backlog-branch,,needs-triage,needs-triage,defer,
+workflow-visualization/issues/01-workflow-model.md,WF-01,WF-01 — Prove visible collaboration using ordinary contexts,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,workflow
+workflow-visualization/issues/02-stage-entry-and-routing.md,WF-02,WF-02 — Make authored moves and spawns recoverable,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,workflow
+workflow-visualization/issues/03-live-workflow-map.md,WF-03,WF-03 — Show context relationships and session movement,both,ready-for-agent,ready-for-agent,ready-for-agent,alpha,workflow
+workflow-visualization/issues/04-workflow-steering.md,WF-04,WF-04 — Steer sessions through context-defined controls,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,
+workflow-visualization/issues/05-authoring-and-retention.md,WF-05,WF-05 — Teach agents to compose and evolve contexts,both,ready-for-agent,ready-for-agent,ready-for-agent,defer,

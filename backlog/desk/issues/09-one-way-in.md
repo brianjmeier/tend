@@ -201,3 +201,131 @@ The other two findings above are unchanged and still belong to DK-05 and to whoe
 2026-09-24 — #295's code proof is replayed on current main, including the
 shell's Open board delivery and a no-Desk view's session key. Brian's final
 acceptance of the one-way-in behavior remains open.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+- **`⋯` → Open board is dead on a desk.** `sessionMenuItems`' board verb opens the tab and toggles the
+  session pane's sheet; a *view's* desk (Workers) draws its own board region and never reads that
+  state, so the verb only opens the tab. This is DK-05's, not this ticket's — DK-05 first made a row
+  open a desk — and [DK-08](08-the-desk-remembers.md) owns where a desk's board region lives.
+- **`RegionView` refuses `stage.open` for a view with no `Desk`** (`RegionView.tsx:529`, a console
+  warning). A view with no desk can therefore reach a session desk only through `openSession`, never
+  through `open(sessionKey(id))`. Harmless today, because the shell always lends `openSession`, and
+  the harness path in `delivery-workflow` is the only caller of the other shape.
+- **A view bundle that fails to load still wins over a session key**: `DeskStage` prints "This
+  context's desk failed — …" rather than the session. ~~That note is a fact about the context, not
+  the dead end this ticket deleted, so it stands~~ — **fixed after review, see below.**
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: S · Brian (human) · low effort — The work reads complete; keeping model=human here only because the ticket's own Status/launch-priorities both say ready-for-human and no evidence in this review explains why — flagging for Brian's one-line confirmation rather than silently overriding a filed human-gate.
+
+Out of date:
+
+- Status: ready-for-human likely stale for the same reason as DK-01/02/05/08 — recommend Brian or a closing pass confirm and flip to done rather than treating it as awaiting his input.
+
+Definition gaps:
+
+- No unresolved decision is stated anywhere in the ticket body — all acceptance boxes are checked, two review rounds (#113 and a follow-up) recorded as fixed, and sessionKey/sessionOfKey exist in packages/kit/src/session-key.ts today. The ready-for-human status appears to be the same forgotten-Status-update pattern as DK-01/02/05/08 rather than a live Brian-blocker; see indexMismatches.
+
+Needs Brian:
+
+- Brian should confirm there's no residual reason this is 'ready-for-human' (e.g. an unrecorded verbal note) before an agent auto-closes it, since launch-priorities.md repeats the classification rather than contradicting it.
+
+Still waits on: DK-08.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — There is no Inbox on main, and Brian removed the concept from the backlog. "Inbox rows" in the callers listed above are gone. See [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).
+
+### 2026-09-23 — live check
+
+**PASS for every entry point the UI offers**, on the real app (main 615df5b3, build alpha.46, an
+isolated world, and a Worker on the scripted fake pi). For each entry I read the pane tree from the
+page's saved document:
+
+- **Desktop, one Worker, same tab every time.** The Workers list row opens
+  `d:workers/session:<id>`. The sidebar row and `⌘K` after it land on that same tab, with no second
+  tab; the tree stays `[d:workers/session:…, workers]`. The sidebar row and `⌘K` from a clean
+  workspace also open `d:workers/session:…`.
+- **Shells (a view with no `Desk`).** The list row, the sidebar row and `⌘K` all open
+  `d:shells/session:<id>`: the session header over a live terminal, with no refusal note.
+- **A no-desk view calling `stage.openSession(id)`** opens `d:<context>/session:<id>` with the
+  session.
+- **Placements.** The sidebar ⋯ "Open beside" and "Open below", and `⌘↵` in the palette, open a
+  second pane holding `d:workers/session:…`.
+- **Saved trees.** A saved `s:<id>` tab and an old `d:workers/<id>` key both decode and render the
+  session, but see the two new bugs below.
+- **Phone** (paired over the loopback gateway, 390×844). The Home row for the Worker opens its
+  conversation, the Home row for the shell opens its terminal, and "Jump to…" search lands on
+  `d:workers/session:…`.
+
+**Not applicable on main:**
+
+- **Deep links.** No URL route opens a session. `live.tsx`/`main.tsx` read only `?detached=` for
+  board windows, and there is no `tend://` session scheme. Neither this ticket nor any other ticket
+  asks for one, so none was filed. It is out of scope here.
+- **The inbox row** named among the callers above is moot. There is no Inbox
+  ([IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md)). A real ask recorded as the
+  Worker's agent was returned by `inbox.list` with `target: {kind: "session"}`, but no surface
+  mounts it.
+
+**Remaining live checks (not run).** These need linked cards or subagents, which the fake pi
+cannot produce:
+
+- a card's take-over;
+- a board window's linked card;
+- the header chip that jumps to a linked shape;
+- the subagent `⋯` menu inside a conversation.
+
+**Both known bugs from the 2026-09-10 comments reproduce.** Fixes are on branch
+`claude/close-gaps-desk`.
+
+1. **⋯ → Open board does nothing on a view's own desk (Workers).** The tree is unchanged and no
+   board region appears. The desk's own header button "Open the board · B" works.
+2. **`stage.open("session:<id>")` from a view with no `Desk` opens nothing.** The console says
+   "The view for … exports no Desk", and `stage.openSession(id)` from the same row works.
+
+**Two new bugs.**
+
+- [DK-14](14-restored-old-tab-paints-its-neighbour.md): a restored `s:` or old-key tab also paints
+  the pane's inactive tab underneath, as two 422 px panels. The new key draws one.
+- [DK-15](15-old-tab-wears-its-raw-name.md): an old-format tab shows the raw
+  `worker:<slot> · goal` name. The acceptance box above says it "keeps its name"; live, it does not.
+
+Evidence ([desk/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+- Desktop entry points:
+  [list row](../evidence/2026-09-23-live/dk-09-b-01-worker-from-list-row.png),
+  [sidebar, same tab](../evidence/2026-09-23-live/dk-09-b-02-worker-from-sidebar-same-tab.png),
+  [⌘K, same tab](../evidence/2026-09-23-live/dk-09-b-04-worker-from-palette-same-tab.png),
+  [shell desk](../evidence/2026-09-23-live/dk-09-b-07-shell-from-list-row-terminal.png),
+  [open beside](../evidence/2026-09-23-live/dk-09-h-01-open-beside.png),
+  and the video [dk-09-entry-points-desktop.webm](../evidence/2026-09-23-live/dk-09-entry-points-desktop.webm).
+- Phone:
+  [worker row](../evidence/2026-09-23-live/dk-09-e-03-phone-worker-from-row.png),
+  [shell row](../evidence/2026-09-23-live/dk-09-e-04-phone-shell-from-row.png),
+  [search](../evidence/2026-09-23-live/dk-09-f-02-phone-worker-from-search.png).
+- Known bugs:
+  [session menu](../evidence/2026-09-23-live/dk-09-g-02-bug1-session-menu.png),
+  [Open board: nothing](../evidence/2026-09-23-live/dk-09-g-03-bug1-after-open-board-nothing.png),
+  [header button control](../evidence/2026-09-23-live/dk-09-g-04-bug1-control-desk-board-button.png),
+  [stage.open: nothing](../evidence/2026-09-23-live/dk-09-g-06-bug2-after-stage-open-nothing.png),
+  [openSession control](../evidence/2026-09-23-live/dk-09-g-07-bug2-control-openSession-desk.png).
+- Saved trees:
+  [s: tab](../evidence/2026-09-23-live/dk-09-b-11-saved-s-tab.png),
+  [old key](../evidence/2026-09-23-live/dk-09-b-12-old-desk-key.png),
+  [new-key control](../evidence/2026-09-23-live/dk-09-c-02-control-after-reload.png).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (not merged yet):
+  - #11: `⋯ → Open board` now reaches a view's own desk. The shell hands the desk a request that is
+    delivered once and is dropped when the session leaves the board.
+  - #12: `RegionView`'s stage, for a view with no `Desk`, forwards a key that names a session.
+  - The branch also adds dated "Fixed 2026-09-23" notes under the two Comments findings.
+- **New follow-up:** [DK-21](21-shell-b-key-over-a-desk.md) (`needs-info`). It asks what the
+  shell's B key does over a view's own desk.
+- **Needs Brian:** #13, the ticket's own yes. It is filed `ready-for-human`, and prioritization row
+  122 asks for it. Both live findings are fixed.
+- **Closes when `claude/close-gaps-desk` merges and Brian says yes.**

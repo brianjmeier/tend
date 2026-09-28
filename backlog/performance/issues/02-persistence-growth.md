@@ -7,6 +7,9 @@ Priority: final phase (after retained features)
 Blocked by: [PERF-01](01-responsiveness-baseline.md), [PERF-03](03-load-and-stress.md)
 Spec: [Performance direction and stack evaluation](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: xhigh
 
 ## Problem
 
@@ -62,3 +65,21 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#102 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · xhigh effort — A storage-architecture research/ADR decision with irreversible downstream consequences (migration effort, durability guarantees) if it recommends change — design-level ambiguity, not bounded coding.
+
+Definition gaps:
+
+- Blocked-by PERF-01 and PERF-03, both still open, so this ticket cannot start with real evidence yet; the ticket doesn't flag that dependency as currently unmet (it just lists it).
+
+Needs Brian:
+
+- Any decision to actually migrate to SQLite in production requires a separate architecture-decision ticket and Brian's sign-off, as the ticket itself states.
+
+Still waits on: PERF-01, PERF-03.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

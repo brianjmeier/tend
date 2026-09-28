@@ -173,7 +173,9 @@ export type StreamObjectConsumerOptions = {
   budget?: StreamObjectBudget
   onObject(value: unknown): void | Promise<void>
   onFailure(error: StreamObjectError): void
-  onClosed?(): void
+  /** A live stream may end normally, or close transiently because capacity
+   *  refused an object. Keep that reason so a healthy peer is not called lost. */
+  onClosed?(reason?: StreamObjectError): void
 }
 export type StreamObjectConsumer = { receive(bytes: Uint8Array): Promise<void> | void; closed(): Promise<void> | void; cancel(): void }
 /** One active assembly, one bounded input queue, and no decoded event queue. */
@@ -194,7 +196,7 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
   const fail = (error: unknown) => {
     if (stopped) return
     cleanup()
-    if (error instanceof StreamObjectError && error.code === "resource-busy" && options.allowTruncatedClose) options.onClosed?.()
+    if (error instanceof StreamObjectError && error.code === "resource-busy" && options.allowTruncatedClose) options.onClosed?.(error)
     else options.onFailure(error instanceof StreamObjectError ? error : new StreamObjectError("malformed-transfer", error instanceof Error ? error.message : "Invalid stream object."))
   }
   const expireTransfer = () => {
@@ -226,6 +228,9 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
       if (active) refusal("malformed-transfer", "A stream transfer began before the previous transfer finished.")
       if (!integer(r.decodedBytes) || r.decodedBytes === 0 || !integer(r.blocks) || r.blocks !== Math.ceil(r.decodedBytes / STREAM_BLOCK_BYTES)) refusal("malformed-transfer", "Invalid stream transfer totals.")
       if (r.decodedBytes > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
+      /* Decode keeps a bounded refusing admission: waiting here can stall
+         this stream's read loop while other incomplete transfers hold room.
+         Live callers receive resource-busy and retry on a fresh stream. */
       const release = budget.reserve(r.decodedBytes)
       try { active = { id: r.transferId, bytes: new Uint8Array(r.decodedBytes), offset: 0, index: 0, blocks: r.blocks, release } } catch (e) { release(); throw e }
       armTransferTimer()

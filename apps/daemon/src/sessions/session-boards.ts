@@ -253,6 +253,21 @@ export const resolveBoardOwner = (
 const ownBoard = (boards: BoardsRecord | undefined, id: string): BoardRecord | undefined =>
   boards !== undefined && Object.hasOwn(boards, id) ? boards[id] : undefined
 
+/** Run within the writer's serialized update, before applying any op. A
+ * missing live board has revision zero, including a closed board awaiting
+ * restore; `create` and restore still enforce their own addressing rules. */
+const assertExpectedBoardRevision = (
+  boards: BoardsRecord | undefined,
+  boardId: string,
+  expectedRevision: number | undefined,
+): void => {
+  if (expectedRevision === undefined) return
+  const revision = ownBoard(boards, boardId)?.revision ?? 0
+  if (revision !== expectedRevision) {
+    speakably(`The board "${boardId}" is at revision ${revision}, not expected revision ${expectedRevision}.`)
+  }
+}
+
 /** The scope rule (Q12b), in one place: the user and context code draw
  *  anywhere; a session draws on its own boards and on any board it is
  *  linked on. */
@@ -585,6 +600,9 @@ export const applyBoardPatch = (
     const where = `ops[${at}] (${op.op})`
     switch (op.op) {
       case "add": {
+        if (op.shape.kind === "mermaid") {
+          speakably(`${where}: new Mermaid blocks are unavailable; convert supported Mermaid with boardMermaid to editable shapes.`)
+        }
         if (board.shapes.some((shape) => shape.id === op.shape.id)) {
           speakably(`${where}: the board already holds a shape "${op.shape.id}".`)
         }
@@ -605,6 +623,9 @@ export const applyBoardPatch = (
       case "replace": {
         const index = shapeAt(op.shape.id, where)
         const standing = board.shapes[index]!
+        if (op.shape.kind === "mermaid" && standing.kind !== "mermaid") {
+          speakably(`${where}: new Mermaid blocks are unavailable; replace may edit only an existing Mermaid block under the same id.`)
+        }
         const same =
           (standing.link === undefined && op.shape.link === undefined) ||
           (standing.link !== undefined && op.shape.link !== undefined && standing.link.session === op.shape.link.session)
@@ -631,6 +652,9 @@ export const applyBoardPatch = (
           `${where}.fields`,
           refuse,
         )
+        if (merged.kind === "mermaid" && standing.kind !== "mermaid") {
+          speakably(`${where}: new Mermaid blocks are unavailable; set may edit only an existing Mermaid block under the same id.`)
+        }
         replace(index, merged)
         touched.add(op.id)
         moved = true
@@ -783,6 +807,13 @@ export const createSessionBoards = (options: {
     }
     const ops = decodeOps(decoded.ops as unknown[])
     const create = decoded.create === true
+    const expectedRevision = decoded.expectedRevision as number | undefined
+    if (
+      expectedRevision !== undefined &&
+      (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
+    ) {
+      speakably("board.patch expectedRevision must be a nonnegative safe integer.")
+    }
     if (create && ops.some((op) => op.op === "restore")) {
       speakably('A restore brings back a closed board; it does not take "create".')
     }
@@ -799,6 +830,7 @@ export const createSessionBoards = (options: {
       if (holder.kind === "context") {
         const { context } = holder
         assertMayDrawContextBoard(document, context, boardId, caller)
+        assertExpectedBoardRevision(context.boards, boardId, expectedRevision)
         if (ops.some((op) => op.op === "restore")) {
           speakably("A context's boards keep no history; there is nothing to restore.")
         }
@@ -826,6 +858,7 @@ export const createSessionBoards = (options: {
       }
       const { sessionId, run } = holder
       assertMayDraw(run, sessionId, boardId, caller)
+      assertExpectedBoardRevision(run.boards, boardId, expectedRevision)
       /* Judged here, inside the write, because this is where the document —
          and so the session's machine — is in hand. A retried write simply
          answers again from the document it was handed. */

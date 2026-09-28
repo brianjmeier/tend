@@ -17,15 +17,30 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**199 open tickets of 238 ticket files** (counted 2026-09-26 from `Status:`: 38 done, one wontfix; nine marked built still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**241 open tickets of 290 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
-proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) owns their coverage. WC-01 (mailbox capacity) is excluded by Brian; AG-01 (non-Pi support) was, and is now in progress in PR #282.
+proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) owns their coverage. WC-01 (mailbox capacity) is excluded by Brian; AG-01 (non-Pi support) was excluded earlier and remains in progress under its ticket. PR #282 is closed and historical.
 
 Use the [local issue conventions](../docs/agents/issue-tracker.md) and
 [triage labels](../docs/agents/triage-labels.md). New ideas become tickets here;
 completed work can be removed once its history is committed, as Brian requested.
+
+## Alpha launch
+
+[One cross-project release bar](alpha-launch/spec.md); [proposed choices for Brian](alpha-launch/choices-for-brian.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [AL-01 — Ship a clean, portable stock station set](alpha-launch/issues/01-stock-station-quality.md) | task | ready-for-agent |
+| [AL-02 — Explain stations and make Customize and return understandable](alpha-launch/issues/02-customization-and-station-story.md) | task | ready-for-agent |
+| [AL-03 — Prove a visual workflow built from the Board](alpha-launch/issues/03-board-based-workflow-proof.md) | feature | ready-for-agent |
+| [AL-04 — A Worker can choose its device in the UI and authored action](alpha-launch/issues/04-worker-device-choice.md) | task | ready-for-agent |
+| [AL-05 — Serve Tend's one tool catalogue as modern MCP](alpha-launch/issues/05-tend-mcp-server.md) | task | ready-for-agent |
+| [AL-06 — Explain and stop the recurring remote reconnect loop](alpha-launch/issues/06-remote-connection-stability.md) | bug | ready-for-agent |
+| [AL-07 — A host update brings each enrolled remote daemon forward](alpha-launch/issues/07-remote-daemon-update-proof.md) | task | ready-for-agent |
+| [AL-08 — Reconcile the two backlog inventories without losing tickets](alpha-launch/issues/08-reconcile-backlog-branches.md) | task | done |
 
 ## Board
 
@@ -102,13 +117,13 @@ and get an explicit conversion path in [BD-61](board/issues/61-convert-existing-
 | [BD-51 — Agents read the person's ink by what it touches](board/issues/51-agents-read-ink.md) | task | ready-for-agent |
 | [BD-52 — Brian runs the Pencil probe on his iPad, before and after the ink work](board/issues/52-pencil-probe-runs.md) | task | ready-for-human |
 | [BD-53 — Every Mermaid diagram type renders on the board as one diagram shape](board/issues/53-mermaid-diagram-shapes.md) | task | done |
-| [BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines](board/issues/54-mermaid-er-native.md) | task | ready-for-agent |
-| [BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows](board/issues/55-mermaid-class-native.md) | task | ready-for-agent |
-| [BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows](board/issues/56-mermaid-state-native.md) | task | ready-for-agent |
+| [BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines](board/issues/54-mermaid-er-native.md) | task | done |
+| [BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows](board/issues/55-mermaid-class-native.md) | task | done |
+| [BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows](board/issues/56-mermaid-state-native.md) | task | done |
 | [BD-57 — `mindmap` converts to native shapes: nodes are boxes and branches are lines](board/issues/57-mermaid-mindmap-native.md) | task | ready-for-agent |
 | [BD-58 — Arrows and lines take a head at each end and an optional dash](board/issues/58-arrow-ends-and-dash.md) | task | done |
 | [BD-59 — Releasing a drag on a 384-shape board runs no long task](board/issues/59-release-without-long-task.md) | task | ready-for-agent |
-| [BD-60 — Mermaid is an input language for editable Board shapes](board/issues/60-mermaid-native-only.md) | task | ready-for-agent |
+| [BD-60 — Mermaid is an input language for editable Board shapes](board/issues/60-mermaid-native-only.md) | task | done |
 | [BD-61 — Convert an existing Mermaid block into native elements explicitly](board/issues/61-convert-existing-mermaid-shapes.md) | task | ready-for-agent |
 | [BD-62 — A sequence diagram becomes editable participants and messages](board/issues/62-mermaid-sequence-native.md) | task | ready-for-agent |
 | [BD-63 — A connector can attach at an offset on a native shape](board/issues/63-bound-offset-anchors.md) | task | ready-for-agent |
@@ -132,14 +147,14 @@ for Brian to re-rank.
 | --- | --- | --- |
 | [ST-01 — The pitch sentence and the five-minute demo](stations/issues/01-pitch-and-demo.md) | task | ready-for-human |
 | [ST-02 — The name: choose it](stations/issues/02-the-name.md) | research | done |
-| [ST-03 — Two launches: stock first, customizable second](stations/issues/03-two-launches.md) | decision | ready-for-human |
+| [ST-03 — Two launches: stock first, customizable second](stations/issues/03-two-launches.md) | decision | done |
 | [ST-04 — Answer a worker where you are: the quick reply](stations/issues/04-quick-reply.md) | task | ready-for-agent |
 | [ST-05 — Two doors on first run / detach](stations/issues/05-two-doors.md) | task | ready-for-agent |
 | [ST-06 — Native contexts are switches in Settings](stations/issues/06-native-switches.md) | task | ready-for-agent |
 | [ST-07 — Install a context from a URL](stations/issues/07-install-from-url.md) | task | needs-triage |
-| [ST-08 — Board authoring is Tend's: boardPlace, boardFlowchart and readDestination leave the examples](stations/issues/08-board-authoring-is-tends.md) | task | ready-for-agent |
+| [ST-08 — Board authoring is Tend's: boardPlace, boardFlowchart and readDestination leave the examples](stations/issues/08-board-authoring-is-tends.md) | task | done |
 | [ST-09 — Is a drawing better than typing: a benchmark for agent diagrams](stations/issues/09-drawing-benchmark.md) | research | ready-for-agent |
-| [ST-10 — A context that holds no agent](stations/issues/10-no-agent-context.md) | research | ready-for-agent |
+| [ST-10 — A context that holds no agent: rows from elsewhere, verbs that are not spawns](stations/issues/10-no-agent-context.md) | research | ready-for-agent |
 | [ST-11 — defineContext reads in one screen](stations/issues/11-define-context-one-screen.md) | task | done |
 | [ST-12 — The determinism line: an ADR for models in stations](stations/issues/12-determinism-line-adr.md) | decision | ready-for-human |
 | [ST-13 — A context without a view: the default decided face](stations/issues/13-words-only-improver.md) | task | ready-for-agent |
@@ -149,7 +164,13 @@ for Brian to re-rank.
 | [ST-17 — Jev spike: replay the prs ledger's landings through the six hold criteria](stations/issues/17-jev-ledger-spike.md) | research | ready-for-agent |
 | [ST-18 — Rules proposed, not written: the Retrospective opens a PR with a situation, its rule and its fixture](stations/issues/18-rules-proposed-not-written.md) | task | ready-for-agent |
 | [ST-19 — Fix with an agent: a station that cannot run still gets one](stations/issues/19-fix-with-an-agent.md) | task | done |
+| [ST-20 — A shipped station composed in memory, not on disk](stations/issues/20-compose-in-memory.md) | task | needs-triage |
 | [ST-21 — ST-16's inference key is a credential, entered in Settings › Credentials](stations/issues/21-inference-key-as-credential.md) | task | needs-triage |
+| [ST-22 — Saved station settings reach the running code](stations/issues/22-settings-reach-running-code.md) | bug | ready-for-agent |
+| [ST-23 — Removing a repository from Workers' settings leaves the roster readable](stations/issues/23-roster-survives-repositories-change.md) | bug | ready-for-agent |
+| [ST-24 — Fix with an agent reaches a running station that declares no agent program](stations/issues/24-repair-reaches-a-station-without-an-agent.md) | task | needs-triage |
+| [ST-25 — The sentences on a station's load path still say "context" and "defineContext"](stations/issues/25-load-path-speaks-station.md) | task | ready-for-agent |
+| [ST-26 — The repair-spawn tests wire a whole `ConversationCustody`, not a one-member partial](stations/issues/26-a-whole-custody-for-tests.md) | task | needs-triage |
 | [ST-27 — Settings says when the station list cannot be read](stations/issues/27-stations-list-refusal.md) | task | done |
 | [ST-28 — One public station contract](stations/issues/28-public-station-contract.md) | task | ready-for-agent |
 | [ST-29 — Station names for authored source and its roots](stations/issues/29-authored-station-source.md) | task | ready-for-agent |
@@ -178,11 +199,22 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-05 — Version and quarantine the state document](core-stability/issues/05-state-document-versioning.md) | task | done |
 | [CS-06 — Consolidate the stability idioms into shared modules](core-stability/issues/06-consolidate-idioms.md) | task | done |
 | [CS-07 — Fault-injection harness for reconnect and restart](core-stability/issues/07-fault-harness.md) | task | done |
-| [CS-08 — Reap the processes a worker leaves behind](core-stability/issues/08-worker-process-reaping.md) | task | ready-for-human |
+| [CS-08 — Reap the processes a worker leaves behind](core-stability/issues/08-worker-process-reaping.md) | bug | ready-for-human |
 | [CS-09 — A refused stream object says why, instead of reading as a dead socket](core-stability/issues/09-stream-refusal-carries-its-reason.md) | bug | ready-for-agent |
 | [CS-10 — Every Worker that was running is working again after a reset](core-stability/issues/10-work-resumes-after-reset.md) | feature | needs-triage |
+| [CS-11 — An agent hears the daemon's sentence, not "Tend's agent tools are unavailable."](core-stability/issues/11-agent-hears-the-refusal.md) | bug | done |
+| [CS-12 — The full suite answers in minutes, not half an hour](core-stability/issues/12-full-suite-in-minutes.md) | task | needs-triage |
+| [CS-13 — The boot sweep's revive outlives the remote handover](core-stability/issues/13-boot-revive-outlives-the-handover.md) | bug | needs-triage |
+| [CS-14 — A remote spawn or revive waits for the agent to stand, not five seconds](core-stability/issues/14-remote-spawn-waits-for-the-agent.md) | bug | done |
+| [CS-15 — The hosting daemon revives what it stopped: an update needs no client](core-stability/issues/15-the-hosting-daemon-revives-what-it-stopped.md) | feature | ready-for-agent |
 | [CS-16 — A hosted context's first transfer after a source change is refused without a reason](core-stability/issues/16-hosted-transfer-refused-once-per-change.md) | bug | needs-triage |
+| [CS-17 — A SIGTERM during a discovery pass exits 0, not 1](core-stability/issues/17-sigterm-during-discovery-exits-zero.md) | bug | ready-for-agent |
+| [CS-18 — A machine Tend refuses says which check failed, instead of "the connection dropped"](core-stability/issues/18-machine-refusal-names-its-check.md) | bug | ready-for-agent |
+| [CS-19 — The daemon answers a request whose body arrives after its headers](core-stability/issues/19-split-request-body-reset.md) | bug | ready-for-agent |
+| [CS-20 — The CLI says "no daemon" on a hosted Worker's first `landReplacement` after the press, though the daemon is up](core-stability/issues/20-false-no-daemon-after-press.md) | bug | ready-for-agent |
+| [CS-21 — A station's boards survive reconciliation](core-stability/issues/21-context-boards-survive-reconciliation.md) | bug | done |
 | [CS-22 — No test races its result against a short real sleep](core-stability/issues/22-tests-race-short-real-sleeps.md) | bug | done |
+| [CS-23 — Mail committed just before a restart is never delivered](core-stability/issues/23-committed-mail-stranded-across-restart.md) | bug | needs-triage |
 
 ## Launch decoupling
 
@@ -203,6 +235,8 @@ assumes, and the chat-surface arc as rankable tickets.
 | [LD-07 — Drop the relay's browser page door](launch-decoupling/issues/07-drop-page-door.md) | task | needs-info |
 | [LD-08 — A daemon run from source writes a `tend` launcher that runs](launch-decoupling/issues/08-source-daemon-launcher.md) | bug | needs-triage |
 | [LD-09 — A fresh install's Workers draws instead of failing on unset facts](launch-decoupling/issues/09-fresh-workers-draws.md) | bug | done |
+| [LD-10 — A phone reaches any remote machine with the Mac off](launch-decoupling/issues/10-phone-reaches-machines-mac-off.md) | feature | ready-for-agent |
+| [LD-11 — One Durable Object per home on the Cloudflare relay](launch-decoupling/issues/11-one-durable-object-per-home.md) | task | ready-for-agent |
 
 ## SDK generality
 
@@ -215,13 +249,14 @@ as code, from the 2026-09-10 SDK audit.
 | [SDK-01 — Await a conversation's progress, and an idempotent spawn key](sdk-generality/issues/01-await-and-spawn-key.md) | task | ready-for-agent |
 | [SDK-02 — Conversation verbs opaque to the program](sdk-generality/issues/02-opaque-conversation-verbs.md) | task | ready-for-agent |
 | [SDK-03 — AgentProgram is pluggable: the transport contract](sdk-generality/issues/03-agent-program-transport.md) | task | ready-for-agent |
-| [SDK-04 — Inbox rows and life marks carry icon and tone, not workflow words](sdk-generality/issues/04-inbox-and-life-marks.md) | task | ready-for-agent |
+| [SDK-04 — Life marks carry a tone and a word, not workflow words](sdk-generality/issues/04-life-marks.md) | task | ready-for-agent |
 | [SDK-05 — Names are authored text: delete the join-key parser and the personal examples](sdk-generality/issues/05-names-are-text.md) | task | ready-for-agent |
 | [SDK-06 — A durable per-context store](sdk-generality/issues/06-context-store.md) | task | ready-for-agent |
 | [SDK-07 — A validate read for context source](sdk-generality/issues/07-validate-read.md) | task | ready-for-agent |
 | [SDK-08 — A durable request from one context to another](sdk-generality/issues/08-inter-context-requests.md) | task | done |
-| [SDK-09 — Board-authoring verbs in the kit](sdk-generality/issues/09-board-authoring-verbs.md) | task | needs-triage |
-| [SDK-14 — Clean up the records a provider keeps after Tend is done with them](sdk-generality/issues/14-provider-record-cleanup.md) | task | needs-triage (deferred; PR #282) |
+| [SDK-09 — Board-authoring verbs in the kit](sdk-generality/issues/09-board-authoring-verbs.md) | task | done |
+| [SDK-10 — What belongs to Tend's core, not to a user's configuration](sdk-generality/issues/10-core-not-user-config.md) | task | needs-triage |
+| [SDK-14 — Clean up the records a provider keeps after Tend is done with them](sdk-generality/issues/14-provider-record-cleanup.md) | task | needs-triage |
 
 ## Chat surface
 
@@ -237,7 +272,10 @@ as code, from the 2026-09-10 SDK audit.
 | [CH-05 — Floating chat windows](chat-surface/issues/05-floating-windows.md) | task | needs-triage |
 | [CH-06 — Remove a queued prompt](chat-surface/issues/06-queue-removal.md) | task | needs-info |
 | [CH-07 — Print a skill load as its own trace, not a file read](chat-surface/issues/07-skill-trace.md) | task | done |
-| [CH-09 — The sidebar "+" starts a conversation on a non-pi station](chat-surface/issues/09-station-plus-starts-conversation.md) | bug | done |
+| [CH-08 — An attachment sent during a run is queued, not refused](chat-surface/issues/08-attachment-during-run-queues.md) | bug | done |
+| [CH-09 — The sidebar "+" starts a conversation on a non-pi station](chat-surface/issues/09-station-plus-starts-conversation.md) | bug | done (PR #282) |
+| [CH-10 — An open conversation paints new replies after a daemon restart](chat-surface/issues/10-replies-paint-after-daemon-restart.md) | bug | ready-for-agent |
+| [CH-11 — A Pi Worker can open its model catalog from chat](chat-surface/issues/11-resting-model-catalog-visible.md) | bug | ready-for-agent |
 
 ## Releases
 
@@ -311,6 +349,7 @@ one possible configuration scope, not the required owner of every preference.
 | [CFG-02 — Make Pi extension interpretation configurable](configuration/issues/02-pi-extension-integrations.md) | task | ready-for-agent |
 | [CFG-03 — Make agent guidance selectable and user-owned](configuration/issues/03-user-owned-guidance.md) | task | ready-for-agent |
 | [CFG-04 — Respect authored names, navigation and attention](configuration/issues/04-authored-presentation-facts.md) | task | ready-for-agent |
+| [CFG-05 — Provider credentials: one seam, every host](configuration/issues/05-provider-credentials.md) | task | ready-for-agent |
 | [CFG-06 — One time zone for every station, held by the daemon](configuration/issues/06-daemon-wide-time-zone.md) | task | needs-triage |
 
 ## Context authoring
@@ -344,10 +383,11 @@ tools and author guidance for humans and the Context Builder agent.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [AG-01 — Support a first agent program beyond Pi](cli-first-citizen/issues/01-first-non-pi-agent.md) | task | in-progress — PR #282 |
-| [AG-02 — Run the Workers station on any program the menu offers](cli-first-citizen/issues/02-workers-on-any-program.md) | task | done |
+| [AG-01 — Support a first agent program beyond Pi](cli-first-citizen/issues/01-first-non-pi-agent.md) | task | in-progress |
+| [AG-02 — Run the Workers station on any program the menu offers](cli-first-citizen/issues/02-workers-on-any-program.md) | task | done (PR #282) |
 | [AG-03 — Pick the agent program when a session starts](cli-first-citizen/issues/03-pick-agent-at-start.md) | feature | done |
-| [AG-04 — A revive refusal names the real cause](cli-first-citizen/issues/04-revive-refusal-names-the-real-cause.md) | bug | done |
+| [AG-04 — A revive refusal names the real cause, not "does not speak the transport"](cli-first-citizen/issues/04-revive-refusal-names-the-real-cause.md) | bug | done |
+| [AG-05 — A Worker model is checked against its selected program](cli-first-citizen/issues/05-worker-model-admission-selected-program.md) | bug | ready-for-agent |
 
 ## Session sheets
 
@@ -381,18 +421,35 @@ artboard.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | ready-for-agent |
+| [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | ready-for-human |
 | [DK-02 — Open a file with no board, and give every region a door](desk/issues/02-open-a-region.md) | task | ready-for-agent |
-| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | built — evidence in ticket |
-| [DK-04 — Drag a selection, or a whole file, onto the board](desk/issues/04-cards-are-a-drag.md) | task | built — evidence in ticket |
+| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | built — evidence below |
+| [DK-04 — Drag a selection, or a whole file, onto the board](desk/issues/04-cards-are-a-drag.md) | task | ready-for-human |
 | [DK-05 — One destination from the Worker row, and the stage methods it deletes](desk/issues/05-one-destination.md) | task | ready-for-agent |
-| [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | built — evidence in ticket |
-| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | built — evidence in ticket |
-| [DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened](desk/issues/08-the-desk-remembers.md) | task | ready-for-agent |
+| [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | ready-for-human |
+| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | built — evidence below |
+| [DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened](desk/issues/08-the-desk-remembers.md) | task | built — evidence below |
 | [DK-09 — One way in: opening a session opens its desk, everywhere](desk/issues/09-one-way-in.md) | task | ready-for-human |
-| [DK-10 — Half the desk's classes never compile](desk/issues/10-classes-that-never-compile.md) | task | built — evidence in ticket |
-| [DK-11 — The row measures its own box](desk/issues/11-the-row-measures-itself.md) | task | built — evidence in ticket |
-| [DK-12 — A card may name a file that is not on disk](desk/issues/12-a-card-can-name-what-is-not-there.md) | task | built — evidence in ticket |
+| [DK-10 — Half the desk's classes never compile: a `\[` in code swallows the rest of the file](desk/issues/10-classes-that-never-compile.md) | bug | built — evidence below |
+| [DK-11 — The row measures its own box, so a desk that is not the screen lays out honestly](desk/issues/11-the-row-measures-itself.md) | task | built — evidence below |
+| [DK-12 — A card may name a file that is not on disk, and everyone should know it](desk/issues/12-a-card-can-name-what-is-not-there.md) | task | built — evidence below |
+| [DK-13 — A session's desk tab leaves with the session](desk/issues/13-a-session-desk-tab-leaves-with-the-session.md) | bug | done |
+| [DK-14 — A restored `s:` or old-key tab also paints the pane's inactive tab under it](desk/issues/14-restored-old-tab-paints-its-neighbour.md) | bug | ready-for-agent |
+| [DK-15 — An old-format session tab shows the raw `worker:<slot> · goal` name](desk/issues/15-old-tab-wears-its-raw-name.md) | bug | ready-for-agent |
+| [DK-16 — One `usePointerDrag` for the hand-rolled pointer gestures](desk/issues/16-shared-pointer-drag.md) | task | ready-for-agent |
+| [DK-17 — Key the editor's touch rules on the screen mark, not a React-toggled class](desk/issues/17-touch-rules-on-the-screen-mark.md) | task | needs-info |
+| [DK-18 — The selection bubble is placed by the kit's `useInView`, not a second placement rule](desk/issues/18-bubble-placed-by-useinview.md) | task | ready-for-agent |
+| [DK-19 — A test seam for the bubble's re-measure when the editor's box changes](desk/issues/19-bubble-remeasure-test-seam.md) | task | ready-for-agent |
+| [DK-20 — Derive the authored session shape from the wire session by omission](desk/issues/20-session-shape-by-omission.md) | task | ready-for-agent |
+| [DK-21 — Decide what the shell's B key does over a view's own desk](desk/issues/21-shell-b-key-over-a-desk.md) | task | needs-info |
+| [DK-22 — A context can post a line into a session's conversation, so the agent's file-open and the cue leave a trace](desk/issues/22-a-context-posts-a-line-to-a-conversation.md) | task | ready-for-agent |
+| [DK-23 — Copy link in the selection bubble's `⋯` copies a link that opens the lines in Tend](desk/issues/23-copy-link-copies-a-link.md) | task | needs-info |
+| [DK-24 — A shell-wide keymap takes the desk's keys](desk/issues/24-shell-wide-keymap.md) | task | needs-triage |
+| [DK-25 — Bind `⌘L` and `⌘T` on the desk, or record that they stay unbound](desk/issues/25-bind-cmd-l-and-cmd-t.md) | task | needs-info |
+| [DK-26 — The desk's terminal region has an owner, and the web region a home](desk/issues/26-terminal-region.md) | task | needs-triage |
+| [DK-27 — Shell terminal copy, paste, and application colours](desk/issues/27-shell-terminal-clipboard-and-colour.md) | bug | ready-for-agent |
+| [DK-28 — Workers can own several terminals beside their work](desk/issues/28-worker-terminals-and-placement.md) | task | needs-triage |
+| [DK-29 — The Worker file explorer reaches paths and creates and renames entries](desk/issues/29-file-explorer-reach-and-authoring.md) | task | needs-triage |
 
 ## Whiteboard
 
@@ -401,14 +458,15 @@ artboard.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [WB-01 — Start a session from a whiteboard shape](whiteboard/issues/01-spawn-from-shape.md) | task | ready-for-agent |
-| [WB-02 — Place shapes relative to existing shapes](whiteboard/issues/02-relative-placement.md) | task | built — evidence in ticket |
-| [WB-03 — Convert Mermaid diagrams into editable shapes](whiteboard/issues/03-mermaid-to-shapes.md) | task | built — evidence in ticket |
+| [WB-02 — Place shapes relative to existing shapes](whiteboard/issues/02-relative-placement.md) | task | ready-for-agent (reopened 2026-09-23 on agent discoverability: the live try-it failed) |
+| [WB-03 — Convert Mermaid diagrams into editable shapes](whiteboard/issues/03-mermaid-to-shapes.md) | task | built — evidence below |
 | [WB-04 — Pin file ranges onto a board](whiteboard/issues/04-file-evidence-cards.md) | task | ready-for-agent |
 | [WB-05 — Pin browser snapshots onto a board](whiteboard/issues/05-page-evidence-cards.md) | task | needs-triage |
-| [WB-06 — Editing a drawing through Mermaid, not only creating one with it](whiteboard/issues/06-mermaid-round-trip.md) | task | needs-triage |
-| [WB-07 — The board helpers re-derive what the boards package already knows](whiteboard/issues/07-board-helper-reuse.md) | task | needs-triage |
+| [WB-06 — Editing a drawing through Mermaid, not only creating one with it](whiteboard/issues/06-mermaid-round-trip.md) | task | built — evidence below |
+| [WB-07 — The board helpers re-derive what the boards package already knows](whiteboard/issues/07-board-helper-reuse.md) | task | done |
 | [WB-10 — `board.patch` to an unknown board id creates a board silently](whiteboard/issues/10-unknown-board-id-refuses.md) | bug | ready-for-agent |
 | [WB-11 — An agent asked to place a shape beside another does not find `boardPlace`](whiteboard/issues/11-agents-find-board-placement.md) | bug | ready-for-agent |
+| [WB-12 — Reordering diagrams in a multi-diagram source keeps their shapes](whiteboard/issues/12-reordered-diagrams-keep-their-shapes.md) | task | needs-triage |
 
 ## Workers collaboration
 
@@ -416,22 +474,26 @@ artboard.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [WC-01 — Assess mailbox capacity for long-lived coordinators](workers-collaboration/issues/01-mailbox-capacity.md) | research | needs-info (excluded) |
+| [WC-01 — Assess mailbox capacity for long-lived coordinators](workers-collaboration/issues/01-mailbox-capacity.md) | research | needs-info |
 | [WC-02 — Clarify delegation across contexts](workers-collaboration/issues/02-cross-context-delegation.md) | research | ready-for-agent |
 | [WC-03 — Identify remaining live collaboration checks](workers-collaboration/issues/03-remaining-live-checks.md) | research | ready-for-agent |
 | [WC-04 — Clarify agent mail and human conversation](workers-collaboration/issues/04-agent-mail-and-human-chat.md) | task | ready-for-agent |
 | [WC-05 — A Worker's PR is self-reviewed before it is undrafted](workers-collaboration/issues/05-self-review-before-undraft.md) | feature | ready-for-agent |
 | [WC-06 — A context draft's tests run before the press](workers-collaboration/issues/06-draft-tests-run-somewhere.md) | feature | ready-for-agent |
-| [WC-07 — A hosted Worker's landReplacement is refused by the publication authority](workers-collaboration/issues/07-hosted-worker-landing-refused.md) | bug | ready-for-agent |
+| [WC-07 — A hosted Worker's `landReplacement` is refused by the publication authority](workers-collaboration/issues/07-hosted-worker-landing-refused.md) | bug | ready-for-human |
 | [WC-08 — Every in-place context change carries a commit message and leaves a git-styled record](workers-collaboration/issues/08-context-change-record.md) | feature | ready-for-agent |
 | [WC-09 — A Worker standing in a workflow node is away, not departed: sub-workers keep their supervisor and their node](workers-collaboration/issues/09-workflows-on-sub-workers.md) | bug | ready-for-agent |
 | [WC-10 — A Worker gone between the glance and the read is a departure, not a naming failure on Workers' frame](workers-collaboration/issues/10-departed-worker-naming-frame.md) | bug | ready-for-agent |
 | [WC-11 — A Worker's tool call in flight across a daemon restart wedges the session](workers-collaboration/issues/11-tool-call-lost-across-restart.md) | bug | ready-for-agent |
-| [WC-12 — Queue mail still alarms after a Worker reported](workers-collaboration/issues/12-reported-by-mail-still-alarms.md) | bug | in-progress |
-| [WC-13 — A replayed delegate request starts a second Worker](workers-collaboration/issues/13-delegate-request-replay-starts-a-second-worker.md) | bug | done |
+| [WC-12 — A background Worker that reported by queue mail still triggers "came to rest without reporting"](workers-collaboration/issues/12-reported-by-mail-still-alarms.md) | bug | in-progress |
+| [WC-13 — A delegate request replayed after a restart starts a second Worker](workers-collaboration/issues/13-delegate-request-replay-starts-a-second-worker.md) | bug | done |
 | [WC-14 — PRs reads nothing from its process environment: `PRS_*` onto the station's declarations](workers-collaboration/issues/14-prs-variables-off-the-environment.md) | task | needs-triage |
 | [WC-15 — The Workers gcloud sign-in and CFG-05 credentials: move it, or say why not](workers-collaboration/issues/15-gcloud-sign-in-and-credentials.md) | task | needs-triage |
+| [WC-16 — A remote replacement's own history entry reaches its devbox only on the next sync](workers-collaboration/issues/16-remote-history-entry-lags-a-sync.md) | bug | needs-triage |
+| [WC-17 — `register-owner` calls from the source publication relay fail in bursts](workers-collaboration/issues/17-register-owner-bursts.md) | bug | needs-triage |
 | [WC-18 — Captured source resolves a code module beside settings.json](workers-collaboration/issues/18-captured-source-settings-ambiguous.md) | bug | ready-for-human |
+| [WC-19 — The daemon authors a send made inside an agent-called action as that agent](workers-collaboration/issues/19-in-action-send-authored-as-the-agent.md) | feature | needs-triage |
+| [WC-20 — `tend-replacement-review` commits with the change entry's subject, body and digests](workers-collaboration/issues/20-review-commits-from-the-change-entry.md) | feature | needs-triage |
 
 ## Inbox: human requests and replies
 
@@ -441,8 +503,16 @@ Inbox holds human attention and replies; Mail is agent-to-agent coordination.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [HR-01 — Prove authored human requests and reliable replies](human-requests/issues/01-authored-request-reply.md) | task | ready-for-agent |
-| [HR-02 — Resolve human requests across devices](human-requests/issues/02-requests-surface.md) | task | ready-for-agent |
-| [HR-03 — Stop flooding the human inbox with action failures](human-requests/issues/03-inbox-action-failure-noise.md) | task | needs-triage |
+| [HR-02 — Answer a request on every device, where it appears](human-requests/issues/02-requests-surface.md) | task | ready-for-agent |
+| [HR-03 — A failed station action shows where it happened](human-requests/issues/03-failures-where-they-happen.md) | task | ready-for-agent |
+
+## Inbox revisit
+
+[The scope of what needs the person](inbox-revisit/spec.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [IR-01 — Revisit: a place for what needs you (an Inbox)](inbox-revisit/issues/01-a-place-for-what-needs-you.md) | research | needs-triage |
 
 ## Desktop and mobile UX
 
@@ -459,9 +529,17 @@ Inbox holds human attention and replies; Mail is agent-to-agent coordination.
 | [UX-07 — Verify keyboard and assistive navigation](ui-ux-audit-2026-09-04/issues/07-keyboard-accessibility.md) | research | ready-for-agent |
 | [UX-08 — Verify hierarchy, type scaling and contrast](ui-ux-audit-2026-09-04/issues/08-type-and-hierarchy.md) | task | ready-for-agent |
 | [UX-09 — Recover visibly from a failed context view](ui-ux-audit-2026-09-04/issues/09-context-view-recovery.md) | task | ready-for-agent |
-| [UX-10 — Make the wind-blown leaf Tend's shared loader](ui-ux-audit-2026-09-04/issues/10-leaf-loader.md) | task | ready-for-agent (paused by Brian 2026-09-14) |
-| [UX-11 — Capture reusable Blender workflow learnings](ui-ux-audit-2026-09-04/issues/11-blender-workflow-learnings.md) | task | ready-for-agent (later) |
-| [UX-19 — A refusal toast wraps to the screen](ui-ux-audit-2026-09-04/issues/19-refusal-toast-wraps.md) | bug | done |
+| [UX-10 — Improve the leaf animation and use it as Tend’s shared loader](ui-ux-audit-2026-09-04/issues/10-leaf-loader.md) | task | ready-for-agent |
+| [UX-11 — Capture reusable Blender workflow learnings](ui-ux-audit-2026-09-04/issues/11-blender-workflow-learnings.md) | task | ready-for-agent |
+| [UX-12 — The live harness boots from the repo: `live.html` points at the real entry](ui-ux-audit-2026-09-04/issues/12-live-harness-boots.md) | bug | ready-for-agent |
+| [UX-13 — iPad: the header's recovery verbs are 24px presses on a touch screen](ui-ux-audit-2026-09-04/issues/13-tablet-header-verbs-are-touch-sized.md) | task | ready-for-human |
+| [UX-14 — The rail's section label truncates at the 244px rail](ui-ux-audit-2026-09-04/issues/14-rail-section-label-truncates.md) | bug | needs-triage |
+| [UX-15 — Harness drift: `state=shell&layout=s2contexts` crashes the example PRs view](ui-ux-audit-2026-09-04/issues/15-harness-s2contexts-crashes-prs.md) | bug | ready-for-agent |
+| [UX-16 — A native device pass for the failed-view recovery states (iPhone, iPad, VoiceOver, touch)](ui-ux-audit-2026-09-04/issues/16-native-device-pass-for-recovery.md) | task | ready-for-human |
+| [UX-17 — A context reload in flight shows nothing on the page](ui-ux-audit-2026-09-04/issues/17-reload-in-flight-is-visible.md) | task | needs-triage |
+| [UX-18 — A Codex review pass for UX-09 (TDA-01 recovery)](ui-ux-audit-2026-09-04/issues/18-codex-review-of-ux09.md) | task | done |
+| [UX-19 — A refusal toast wraps to the screen instead of running off it](ui-ux-audit-2026-09-04/issues/19-refusal-toast-wraps.md) | bug | done |
+| [UX-20 — On the phone, ⋯ → Move to… lists the destinations](ui-ux-audit-2026-09-04/issues/20-phone-move-to-lists-destinations.md) | bug | ready-for-agent |
 
 ## Performance
 
@@ -476,7 +554,7 @@ consistency decision, with performance evidence required at its first gate.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [PERF-01 — Build the benchmark harness and first end-to-end baseline](performance/issues/01-responsiveness-baseline.md) | task | ready-for-agent |
+| [PERF-02 — Evaluate persistence growth and the case for SQLite](performance/issues/02-persistence-growth.md) | research | ready-for-agent |
 | [PERF-03 — Build configurable load and stress scenarios](performance/issues/03-load-and-stress.md) | task | ready-for-agent |
 | [PERF-04 — Add soak and recovery testing](performance/issues/04-soak-and-recovery.md) | task | ready-for-agent |
 | [PERF-05 — Report regressions and turn findings into backlog tickets](performance/issues/05-reports-and-findings.md) | task | ready-for-agent |
-| [PERF-02 — Evaluate persistence growth and the case for SQLite](performance/issues/02-persistence-growth.md) | research | ready-for-agent |

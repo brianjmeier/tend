@@ -1,0 +1,29 @@
+classDiagram
+  direction TB
+  class Animal {
+    <<abstract>>
+    +String name
+    +move() void
+  }
+  class Mammal {
+    +feed() void
+  }
+  class Bird {
+    +fly() void
+  }
+  class Dog {
+    +bark() void
+  }
+  class Cat {
+    +purr() void
+  }
+  class Eagle {
+    +hunt() void
+  }
+  Animal <|-- Mammal
+  Animal <|-- Bird
+  Mammal <|-- Dog
+  Mammal <|-- Cat
+  Bird <|-- Eagle
+  Dog "1" --> "*" Cat : knows
+  Eagle ..> Cat : watches

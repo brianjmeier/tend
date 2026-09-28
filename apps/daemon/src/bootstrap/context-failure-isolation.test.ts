@@ -39,6 +39,15 @@ const launch = (root: string) => {
 }
 
 type Board = { contexts: Array<{ id: string; title: string; frame: { kind: string; detail: string } | null }> }
+const waitForHealth = async (daemon: ReturnType<typeof launch>): Promise<Response> => {
+  for (;;) {
+    const health = await daemon.request("/v1/health").catch(() => undefined)
+    if (health?.ok) return health
+    if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+    await Bun.sleep(25)
+  }
+}
+
 const snapshot = async (request: ReturnType<typeof launch>["request"]): Promise<Board> => {
   const response = await request("/v1/board/stream")
   expect(response.ok).toBe(true)
@@ -71,15 +80,9 @@ test("an isolated daemon serves healthy work and actionable context failures, th
   await writeFile(transferPath, 'import "../outside"\n' + contextSource("transfer"))
   const daemon = launch(root)
   try {
-    let health: Response | undefined
-    for (let attempt = 0; attempt < 200; attempt++) {
-      health = await daemon.request("/v1/health").catch(() => undefined)
-      if (health?.ok) break
-      if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
-      await Bun.sleep(25)
-    }
-    expect(health?.ok).toBe(true)
-    const identity = await health!.json() as { daemonInstanceId: string }
+    const health = await waitForHealth(daemon)
+    expect(health.ok).toBe(true)
+    const identity = await health.json() as { daemonInstanceId: string }
     const first = await snapshot(daemon.request)
     expect(first.contexts.find(c => c.id === "healthy")?.frame).toBeNull()
     expect(first.contexts.find(c => c.id === "dir:transfer")).toMatchObject({
@@ -113,12 +116,8 @@ test("an unsafe state-document.json is set aside and the daemon still serves hea
   await writeFile(join(root, "state", "state-document.json"), "{invalid", { mode: 0o600 })
   const daemon = launch(root)
   try {
-    let health: Response | undefined
-    for (let attempt = 0; attempt < 100 && !health?.ok; attempt++) {
-      health = await daemon.request("/v1/health").catch(() => undefined)
-      if (!health?.ok) await Bun.sleep(50)
-    }
-    expect(health?.ok).toBe(true)
+    const health = await waitForHealth(daemon)
+    expect(health.ok).toBe(true)
     expect((await snapshot(daemon.request)).contexts).toEqual([])
     const rejected = (await readdir(join(root, "state"))).filter((name) => name.startsWith("state-document.json.rejected-"))
     expect(rejected).toHaveLength(1)

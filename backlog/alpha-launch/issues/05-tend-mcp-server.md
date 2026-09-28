@@ -1,0 +1,62 @@
+# AL-05 — Serve Tend's one tool catalogue as modern MCP
+
+ID: AL-05
+Status: ready-for-agent
+Type: task
+Priority: alpha
+Created: 2026-09-26
+Blocked by: AG-01 real-harness proof and a launch-local MCP version probe for each advertised program
+Spec: [Alpha launch](../spec.md)
+
+## Problem
+
+Pi has a built-in Tend tool; Claude Code, Codex and OpenCode use a credentialed
+`tend` CLI plus injected prose. Tend registers no MCP server. That makes tool
+discovery and typed use less smooth across harnesses even though the daemon
+already has one descriptor catalogue.
+
+## Outcome and acceptance
+
+- [ ] Expose the existing catalogue through a per-session local MCP stdio
+  server. Support stable protocol revision `2026-07-28` (`server/discover`,
+  per-request `_meta`, `tools/list`, `tools/call`) and negotiate an older
+  revision where a shipped harness requires it. No separate list of Tend
+  verbs or workflow-specific MCP implementation. Modern results carry the
+  required `resultType`; cacheable `tools/list` results declare truthful
+  `ttlMs` and `cacheScope` for their authorization scope.
+- [ ] A tool list is scoped to the actual session credential on every
+  request; a move/reload changes visibility correctly. Missing, invalid,
+  expired or rotated credentials refuse startup/list/call, including after
+  revive. The MCP bridge must never take the CLI's missing-token fallback to
+  user authority. Calls use the same
+  daemon action/verb implementation, input schema, author stamp, limits and
+  refusal text as the UI and CLI. A guessed session ID or copied tool name
+  grants nothing. Credentials stay local and never enter tool results/logs.
+- [ ] Publish a modern `subscriptions/listen` tool-list change when the
+  authorization scope changes, and prove clients refetch rather than serve a
+  stale cached list. Test context move, reload, credential rotation and both
+  negotiated protocol eras. Lists are authorization-scoped per request, not
+  kept as connection-global mutable state.
+- [ ] Run real-binary discovery, a permitted call, an out-of-scope refusal,
+  and a catalogue change with Pi, Claude Code, Codex and OpenCode. Before
+  picking the server entry point, record each harness's launch-local MCP
+  registration and negotiated-version probe. Preserve
+  each provider's own permissions and configuration; do not edit provider
+  homes. A harness that lacks modern MCP gets a clear negotiated fallback.
+- [ ] Keep the `tend` CLI as a supported direct path and verify exact parity.
+  Do not add a package without Brian's separate dependency approval.
+
+The [official 2026-07-28 changelog](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/changelog.mdx)
+defines the stateless request model; the [TypeScript SDK version guide](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/protocol-versions.md)
+documents modern/legacy negotiation. MCP resources, prompts and a remotely
+exposed HTTP server can follow alpha.
+
+## Comments
+
+2026-09-27 — A [launch-local MCP probe](../evidence/2026-09-27-al05-mcp-probe.md)
+records the installed Pi, Claude Code, Codex and OpenCode registration
+surfaces without reading credentials. Claude Code, Codex and OpenCode expose
+local stdio registration; Pi's installed package says MCP is extension based.
+No real client revision negotiation or Tend server call was run. The memo
+maps the daemon's dynamic authorized catalogue to a fail-closed stdio bridge
+and keeps A-06's remote endpoint scope unapproved. This ticket stays open.

@@ -5,6 +5,9 @@ Status: ready-for-agent
 Type: task
 Created: 2026-09-09
 Spec: [Launch decoupling](../spec.md)
+Difficulty: XS
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -78,3 +81,26 @@ three words, an empty list absent), shows the facts beside the relay field
 in Settings › Phone, and logs one `info` line at link-up naming the relay
 URL, build and doors (CS-01). The core's injected timer already fires inside
 the Durable Object, so no alarm was added.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done** (launch-critical).
+Assignment: XS · Haiku 4.5 · low effort — Only a status-line/README closing pass is left — mechanical.
+
+Out of date:
+
+- Every acceptance box is met in the tree though the Status: line still says ready-for-agent: apps/relay/README.md:67-90 documents the three-host catalogue (Worker, Fly, Bun-local) each with one deploy command and Tailscale guidance; apps/daemon/src/phone/relay-link.ts implements the hello-verify (RelayFacts with build+doors, logged at link-up per relay-link.ts:78); apps/relay/README.md:74 states the default is now "the Worker on the Tend account" (not Brian's personal account); README.md:269-274 and apps/relay/README.md:83-90 carry the privacy note that the relay reads no door and states what Workers observability retains. This matches the ticket's own 2026-09-16 comment describing the verify-step branch as merged.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **No code branch.**
+- **Moved:** #11, "one Durable Object per home is a Later ticket" → [LD-11](11-one-durable-object-per-home.md)
+  (`needs-triage (later)`).
+- **Needs Brian:** #9 (AC5), whose account the default relay runs on for launch: his until CD,
+  then Tend-owned, or something else. The answer is recorded here. Today `apps/relay/README.md:73`
+  says "the Tend account", while `launch-priorities.md:57` says Brian's.
+- **Not closable until that decision is recorded.**

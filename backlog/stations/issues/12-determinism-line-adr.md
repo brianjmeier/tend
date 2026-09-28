@@ -6,6 +6,9 @@ Type: decision
 Created: 2026-09-18
 Spec: [Stations](../spec.md)
 Was: new, from Brian's ruling of 2026-09-18
+Difficulty: XS
+Model: Brian (human)
+Effort: low
 
 ## Problem
 
@@ -110,3 +113,29 @@ not.
 
 2026-09-18 — Filed from Brian's ruling of the same day into the Stations
 project. Needs Brian: the text.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-human** (launch-critical).
+Ranked **#14 (P0)** in the 2026-09-22 prioritization.
+Assignment: XS · Brian (human) · low effort — The draft is fully written; only Brian's sign-off/edit is needed — an agent can create docs/adr/2026-09-18-determinism-line.md the moment it's approved.
+
+Needs Brian:
+
+- Brian reads, edits if needed, and formally accepts the ADR draft already written inline in the ticket.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 2026-09-23 — defaults taken (Brian: no preference)
+
+Brian gave no preference on the four ST-13 questions, so the isolated
+defaults stand:
+- **ST-12:** the inline ADR draft is signed as written. It is copied into
+  `docs/adr/` when ST-13 starts, and it can be amended later without touching
+  code.
+- **ST-13 scope:** step 1 only, the deterministic default face with no model
+  and no endpoint. Step 2 stays in this ticket, unbuilt.
+- **First customer:** tunnels only. Its view files are deleted, and its
+  existing tests prove the same rows and verbs. Retrospective follows as its
+  own PR only if tunnels lands well.
+- **Order:** after the board's first wave has merged.

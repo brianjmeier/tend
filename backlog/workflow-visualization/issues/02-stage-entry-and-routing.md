@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [WF-01](01-workflow-model.md)
 Spec: [Visible collaboration through contexts](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -62,3 +65,27 @@ work and prove behavior rather than treating mockups as implementation evidence.
 2026-09-05 — Brian corrected the run/retention framing: workflows are just groups
 of contexts and tools that move sessions or spawn new ones. This replaces the
 earlier proposed shared run model/journal, even as a required authored package.
+
+### 2026-09-22 — spec review
+
+Spec: **stale**. Proposed status: **needs-triage (same evidence-reconciliation gap as WF-01)**.
+Ranked **#29 (P1)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Once WF-01's reconciliation happens, closing WF-02 is largely verifying existing tests against the criteria list — bounded, low-ambiguity work.
+
+Out of date:
+
+- Zero comments reference the landed delivery-workflow/delivery-coordinator recovery code (BEGIN IMMEDIATE lock, source-fingerprint-before-load, incomplete-spawn reconciliation via displayName, per delivery-workflow/README.md's 'Recovery and custody' section) despite it directly answering several of this ticket's criteria.
+
+Definition gaps:
+
+- No acceptance criterion currently says which of the six checkboxes the existing fixture already satisfies vs. which need net-new work (e.g., destination setup failure and reload behavior are explicitly covered in delivery-workflow's README 'Recovery and custody' section, but this isn't reflected in the ticket).
+
+Proposed acceptance criteria:
+
+- [ ] Walk each of WF-02's six criteria against delivery-workflow's context.test.ts/state.test.ts and mark closed/open per item in a Comment before further implementation.
+
+Still waits on: WF-01.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

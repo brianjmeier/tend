@@ -7,6 +7,9 @@ Priority: high (core product motivation)
 Blocked by: none
 Spec: [Context authoring by people and workers](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -96,7 +99,7 @@ mandatory human prompt for every context creation once the author has allowed it
 
 ## Evidence and delivery
 
-[Host reload authority](../../../apps/daemon/src/transport/procedures.ts:484),
+[Host reload authority](../../../apps/daemon/src/transport/procedures.ts),
 [hosting and discovery](../../../apps/daemon/src/contexts/context-hosting.ts),
 and the [authored reload ADR](../../../docs/adr/2026-09-05-authored-context-reload.md)
 establish the present foundations and user-only boundary. This source review
@@ -151,3 +154,22 @@ SSH→local→SSH handoff, and recovery after remote retirement before source ex
 See [the round-trip evidence](../../research/2026-09-05-remote-source-publication-round-trip.md).
 CB-02 remains open: this is not actual Linux SSH/packaged-artifact proof, a real
 worker move/spawn demonstration, or the phone/iPad/desktop authoring workflow.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#59 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-machine primitive (devbox source → Mac canonical publish → activation) with restart/interruption recovery requirements and an already-approved but intricate primitive design (contexts.load design A) — daemon lifecycle and cross-package integration, matching the opus bucket; real ambiguity remains in proving the create-from-nothing path that the current shipped replace-only capability doesn't cover.
+
+Definition gaps:
+
+- The ticket's comment log (last entry 2026-09-05) doesn't reflect that examples/contexts/brian/contexts/workers ships a real, documented `contextSource`/`replaceContext`/`landReplacement` skill (tend-guidance.ts, dated 2026-09-21) that lands context source changes through `tend.contexts.load` behind one human press in production — this is evidence toward (not proof of) CB-02's ask, since it replaces the context a worker is already running rather than creating one from nothing.
+- No evidence found of a worker action that creates a context that did not exist before (as opposed to replacing/reloading an existing one's source) — the acceptance criterion 'start with no destination context... an existing worker creates it on the fly' is still open.
+- Remote devbox→Mac source publication and the phone/iPad-observed workflow criteria are still only proven in isolated two-process backend tests per the ticket's own last comment, not in a real client walkthrough.
+
+Proposed acceptance criteria:
+
+- [ ] A worker action creates a context directory that did not previously exist (not just replaces a running one's own source), then the same or a spawned session moves into and uses it, tested end to end.
+- [ ] The devbox→Mac publish→activate path is demonstrated once through the real managed connection (not only the isolated two-process harness), with the human observing from phone/iPad/desktop per success.md's device boundary.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

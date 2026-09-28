@@ -98,8 +98,7 @@ ends; \`green\` shipped, \`amber\` open, \`muted\` done or aside.
   to be.
 
 Tend also ships board actions a station may offer: placement beside a shape,
-flowcharts drawn, read back and revised as source, and any Mermaid diagram put
-on the board. A station offers them
+flowcharts drawn, read back and revised as source. A station offers them
 only when its code includes them, so first look:
 \`tend tools | grep board\` lists what your station has. The catalogue names
 each one under the station's id — \`actions.<station>.boardPlace\`, where
@@ -133,18 +132,16 @@ tool: \`{"command": "actions.<station>.boardPlace", "input": {...}}\`, or
   back as source from the drawing as it is now, and the whole source as it
   should now read patches only the difference: what stays keeps its place,
   colour, link and route.
-- **\`actions.<station>.boardMermaid\`** — any Mermaid diagram onto the board.
-  A flowchart becomes native editable shapes, exactly as \`boardFlowchart\`
-  draws them; every other type — sequence, ER, class, state, gantt, pie,
-  mindmap, timeline and the rest — becomes one diagram shape that keeps its
-  source and is drawn by Mermaid on the person's screen. A flowchart the
-  native reader cannot keep whole goes in as a diagram too, and the answer's
-  \`because\` says why. You read a diagram as its source through
-  \`board.read\`, and edit it by rewriting that source with \`board.patch\`
-  \`set {id, fields: {source}}\`. The board image shows a diagram only as a
-  labelled box, because the drawing is made on the person's screen: Tend
-  cannot tell you whether it drew, and an error shows on the shape, to the
-  person.
+- **\`actions.<station>.boardMermaid\`** — supported Mermaid flowcharts, graphs,
+  ER diagrams, class diagrams, state diagrams and mindmaps become separate,
+  editable native shapes. Mindmap nodes become boxes or bare text, with bound
+  lines from each parent to its children; class relation ends and dashes stay native. Unsupported
+  types or constructs refuse without changing the board; do not send them as
+  opaque \`mermaid\` shapes through \`board.patch\`. For a type without a native
+  converter, draw ordinary Board shapes directly. Read the resulting geometry
+  through \`board.read\`; read or revise a converted namespace with
+  \`actions.<station>.boardMermaidSource\` and
+  \`actions.<station>.boardMermaidRevise\`. The flowchart-named actions remain aliases.
 
 Where your catalogue has none of these, \`board.patch\` draws everything.
 Read your tool catalogue and pick what suits the drawing in front of you.
@@ -221,11 +218,9 @@ you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
   read as when you took those lines: a FACT TO COMPARE, so a reader can be
   told the file has moved on, never an address to fetch. Give it only
   beside a range, and only for bytes you actually read.
-- \`mermaid\`: \`{id, kind, x, y, w, h, source}\` — a Mermaid diagram of any
-  type, kept whole as its \`source\` (up to 50,000 characters, exactly as you
-  wrote it) and drawn by Mermaid inside the box on the person's screen. It
-  takes no \`color\` and no \`text\`; \`set {id, fields: {source}}\` rewrites
-  it. \`boardMermaid\` makes one for you where your station offers it.
+- Existing \`mermaid\` blocks still read and can be edited by \`set {id, fields:
+  {source}}\`, but \`board.patch\` refuses new opaque blocks. Use the native
+  converter or ordinary shapes for a new diagram.
 
 ## Pointing at a file the person cannot open
 
@@ -353,10 +348,11 @@ tool payload in chat does not fulfill the request.
 Do not put Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated diagram
 images in chat. Keep chat for the accompanying explanation and a short pointer
 to the board. Apply this destination preference when using other visual skills,
-including show-me. Any Mermaid diagram goes on the board with
-\`actions.<station>.boardMermaid\` where your station offers it: a flowchart
-becomes native editable shapes, and every other type becomes one diagram shape
-that keeps its source. Mermaid goes on the board, never in chat.
+including show-me. Send supported flowcharts, ER diagrams, class diagrams,
+state diagrams and mindmaps to \`actions.<station>.boardMermaid\` where your
+station offers it; they become native editable shapes. For other types, draw
+native shapes directly until a converter supports them. Mermaid is an input
+language for the board, never a new opaque block.
 If board tools are unavailable or a drawing fails, explain the blocker without
 silently substituting a chat visual or claiming the board was updated.
 An explicit user request for a different output format overrides this preference.

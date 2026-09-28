@@ -8,6 +8,9 @@ Created: 2026-09-22
 Blocked by: none
 Spec: [Core stability](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -92,3 +95,20 @@ reload by hand after a commit.
   `journalctl --user -u dev.michiadas.tend.daemon` around the refusal.
 
 ## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage**.
+Ranked **#39 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Verified in code: all ~7 'was refused' throw sites in remote-contexts.ts and remote-hosting.ts still carry no distinct reason exactly as described. Requires live daemon debugging across the publication-authority gate and the collection loop with an unconfirmed root cause — real diagnostic ambiguity, not a bounded fix.
+
+Definition gaps:
+
+- The ticket's own 'Lead' section states the root-cause guess (publication-authority-gate contention racing the change watcher) 'has not been checked' and offers an equally plausible alternative (collection racing a still-settling tree) — an agent cannot pick which fix path (wait-on-gate vs. retry-on-settling-tree) to build without first reproducing and diagnosing, which the ticket flags as the first step, not a decision already made.
+- Acceptance criteria 3 and 4 are conditional ('If it is contention... If it is collection...') — the spec is deliberately two branches pending diagnosis, which is appropriate for a bug ticket but means 'done' cannot be assessed until the branch is chosen.
+
+Proposed acceptance criteria:
+
+- [ ] Reproduce first (as the ticket says) using a test double that holds withPublicationAuthorityGate, confirm which of the two guessed causes (gate contention vs. collection racing a settling tree) is real, and only then pick the corresponding fix branch already described in criteria 3/4.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

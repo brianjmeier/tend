@@ -160,11 +160,11 @@ makes it feel finished. **P2** is polish.
 | | **Mermaid** (after the running waves, ahead of the rest of the queue) | | | | | | |
 | M1 | [BD-53 — Every Mermaid diagram type renders on the board as one diagram shape](issues/53-mermaid-diagram-shapes.md) | P1 | M–L | Opus 5.5 (part A may be Fable 5.1) | high | done | ST-08 (kit action only); soft: #303, BD-04, BD-11, BD-12 |
 | M2 | [BD-58 — Arrows and lines take a head at each end and an optional dash](issues/58-arrow-ends-and-dash.md) | P2 | M | Opus 5.5 (canvas and control may be Fable 5.1) | high | done | — (soft: BD-08, BD-20, BD-40) |
-| M3 | [BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines](issues/54-mermaid-er-native.md) | P2 | M | Opus 5.5 | medium | ready-for-agent | BD-53, BD-58 (dashed relationships only) |
-| M4 | [BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows](issues/56-mermaid-state-native.md) | P2 | M | Opus 5.5 | medium | ready-for-agent | BD-53, BD-54; soft: BD-37 |
+| M3 | [BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines](issues/54-mermaid-er-native.md) | P2 | M | Opus 5.5 | medium | done | BD-53, BD-58 (dashed relationships only) |
+| M4 | [BD-56 — `stateDiagram-v2` converts to native shapes: states are boxes and transitions are arrows](issues/56-mermaid-state-native.md) | P2 | M | Opus 5.5 | medium | done | BD-53, BD-54; soft: BD-37 |
 | M5 | [BD-57 — `mindmap` converts to native shapes: nodes are boxes and branches are lines](issues/57-mermaid-mindmap-native.md) | P2 | S | Opus 5.5 | medium | ready-for-agent | BD-53, BD-54 |
-| M6 | [BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows](issues/55-mermaid-class-native.md) | P2 | M | Opus 5.5 | high | ready-for-agent | BD-53, BD-54, BD-58 |
-| M7 | [BD-60 — Mermaid is an input language for editable Board shapes](issues/60-mermaid-native-only.md) | P1 | S | — | low | ready-for-agent | BD-53 |
+| M6 | [BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows](issues/55-mermaid-class-native.md) | P2 | M | Opus 5.5 | high | done | BD-53, BD-54, BD-58 |
+| M7 | [BD-60 — Mermaid is an input language for editable Board shapes](issues/60-mermaid-native-only.md) | P1 | S | — | low | done | BD-53 |
 | M8 | [BD-64 — Map every remaining Mermaid type to editable Board elements](issues/64-mermaid-native-coverage.md) | P2 | S | — | medium | ready-for-agent | BD-60 |
 | M9 | [BD-61 — Convert an existing Mermaid block into native elements explicitly](issues/61-convert-existing-mermaid-shapes.md) | P1 | M | — | medium | ready-for-agent | BD-60, type converter |
 | M10 | [BD-63 — A connector can attach at an offset on a native shape](issues/63-bound-offset-anchors.md) | P2 | M | — | medium | ready-for-agent | BD-58 |

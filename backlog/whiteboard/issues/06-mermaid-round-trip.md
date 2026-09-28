@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XS
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -98,3 +101,30 @@ placement of new nodes is the same open item it is for insertion. A namespace
 held by several diagrams re-indexes nothing: the source's diagram order is the
 index order, so reordering diagrams in the source moves their contents between
 indices and reads as removals and additions.
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: XS · Haiku 4.5 · low effort — Verified via git log (bb321d70, #226) and the cited test files (flowchart-revision.test.ts, board-actions.test.ts, copies.test.ts, agents/source.test.ts) all exist. Pure closing/index-fix task.
+
+Out of date:
+
+- README.md's WB-06 row still says needs-triage; the file itself says built and cites commit bb321d70 (#226, merged) plus four test files as evidence.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **No code branch.**
+- **Moved:** #14, reordering diagrams in a multi-diagram source → [WB-12](12-reordered-diagrams-keep-their-shapes.md)
+  (`needs-triage`). Brian accepts the limitation or asks for the fix.
+- **Note:** "Left open" still calls collision-aware placement open (#13). It has landed:
+  `vacantExtent` in `flowchart-revision.ts`, tested at `flowchart-revision.test.ts:156` and
+  `mermaid-flowchart.test.ts:217`. Read that sentence as history.
+- The README row read `needs-triage` although this file reads built. It is corrected to built in
+  this pass.
+- **Closable now,** with WB-12 carrying the one open item. **Needs Brian:** only WB-12's call.

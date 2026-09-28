@@ -47,8 +47,8 @@ Paths below refer to the audited source; line numbers may move as work proceeds.
 | Agent program abstraction | [`AgentProgram`](../../packages/tend/src/index.ts), around line 1150, supplies only `id` and launch arguments. [`tend/agents`](../../packages/tend/src/agents.ts) explicitly requires the same Pi JSONL surface. [`conversation-host`](../../apps/daemon/src/conversations/conversation-host.ts), around lines 265 and 828, reads Pi session entries and launches through `spawnPiRpc`. | Selecting a different executable is not selecting a different protocol. Provider-specific events, commands, replay and persistence need a real adapter boundary. Pi support itself is valid; spreading its assumptions through generic layers is the limitation. |
 | Tool and command presentation | [`Transcript`](../../packages/renderer/src/sessions/Transcript.tsx) classifies tools through name substrings, decodes Pi-shaped edit data, and recognizes an ask owner through `/ask/i`. [`SessionSurface`](../../packages/renderer/src/sessions/SessionSurface.tsx) fixes built-in command interception; [`chat-session`](../../packages/renderer/src/chat/chat-session.ts) knows Pi reload semantics. | Adapter capabilities and selected tool/request renderers should supply these interpretations. Existing dynamic model/effort/extension-command discovery is useful and should remain. |
 | Shipped board guidance | [`source.ts`](../../apps/daemon/src/agents/source.ts) injects the bundled board skill into the normal Pi launcher and rewrites its generated copy when contents differ. [`tend-board-skill.ts`](../../apps/daemon/src/agents/tend-board-skill.ts), lines 39–60, prescribes “Diagram, don't write” and tells agents to put evidence and code in replies. | Provide explicit user selection/replacement of workflow guidance. Adding another skill or bypassing the launcher is not a coherent replacement contract. The current policy needs reassessment for visual pairing; replacing it with another mandatory policy would repeat the problem. |
-| Inbox vocabulary and attention | [`INBOX_KINDS`](../../packages/protocol/src/wire-vocabulary.ts), around line 283, includes `pr`, `returned`, `mail`; [`needsYouOf`](../../apps/daemon/src/sessions/inbox.ts), lines 83–84, makes `pr` imply attention. [`rows.tsx`](../../packages/kit/src/rows.tsx) attaches prescribed icons/colors. | Keep inbox identity, persistence and read state generic; let authored rows specify attention and presentation. `pr` is documented legacy compatibility, so migrate existing data deliberately. The current projector already avoids reading arbitrary draws for PR meaning. |
-| Names, ordering and child display | [`names.ts`](../../packages/renderer/src/sessions/names.ts) and [`inbox.ts`](../../apps/daemon/src/sessions/inbox.ts) strip a `worker:key · title`-style convention via `JOIN_KEY_NAME`. [`sidebar-model`](../../packages/renderer/src/shell/sidebar-model.ts), lines 156–162, sorts even explicitly authored navigation rows by state. [`subagents.ts`](../../packages/renderer/src/sessions/subagents.ts), lines 75–105, labels non-live children “returned” and fixes their placement at the transcript end. | Preserve literal identity and authored order; make any shortening, sort and child placement a configurable default. Expose liveness as a fact without requiring “returned” as its workflow meaning. Durable `parentId` remains a legitimate primitive. |
+| Inbox vocabulary and attention | [`INBOX_KINDS`](../../packages/protocol/src/wire-vocabulary.ts), around line 283, includes `pr`, `returned`, `mail`; `needsYouOf` (`../../apps/daemon/src/sessions/inbox.ts`; historical local artifact not committed), lines 83–84, makes `pr` imply attention. [`rows.tsx`](../../packages/kit/src/rows.tsx) attaches prescribed icons/colors. | **Removed 2026-09-23:** there is no Inbox on main, and Brian removed the concept from the backlog. This vocabulary goes with the Inbox residue rather than being made configurable ([IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md)). Authored attention on the rows that remain is CFG-04. |
+| Names, ordering and child display | [`names.ts`](../../packages/renderer/src/sessions/names.ts) and `inbox.ts` (`../../apps/daemon/src/sessions/inbox.ts`; historical local artifact not committed) (Inbox residue, queued for deletion) strip a `worker:key · title`-style convention via `JOIN_KEY_NAME`. [`sidebar-model`](../../packages/renderer/src/shell/sidebar-model.ts), lines 156–162, sorts even explicitly authored navigation rows by state. [`subagents.ts`](../../packages/renderer/src/sessions/subagents.ts), lines 75–105, labels non-live children “returned” and fixes their placement at the transcript end. | Preserve literal identity and authored order; make any shortening, sort and child placement a configurable default. Expose liveness as a fact without requiring “returned” as its workflow meaning. Durable `parentId` remains a legitimate primitive. |
 
 No special LSP/MCP extension-name branches were found in this pass. Generic
 status maps in `conversation-state.ts` and the footer's consumption of those
@@ -138,7 +138,7 @@ artifact. It must not become another privileged workflow baked into Tend.
 
 ### 5. Carry facts explicitly instead of recovering conventions
 
-Let authors choose inbox attention, labels and presentation; preserve explicit
+Let authors choose attention, labels and presentation; preserve explicit
 navigation order; represent names and child liveness literally. Useful sorting,
 formatting and placement can remain shipped defaults that users can replace.
 Migrate compatibility vocabulary without losing durable rows or read state.
@@ -232,7 +232,7 @@ selection.json/index.ts
 Already a file—not a directory
 ```
 
-That filesystem error aborted transfer. I made that probe skip the invalid candidate, matching the handling already used elsewhere, and added a regression test. [Fix](/Users/brianmeier/dev/tend/apps/daemon/src/contexts/context-discovery.ts:733)
+That filesystem error aborted transfer. I made that probe skip the invalid candidate, matching the handling already used elsewhere, and added a regression test. [Fix](/Users/brianmeier/dev/tend/apps/daemon/src/contexts/context-discovery.ts)
 
 Separately, I corrected the PR context’s imports to use its existing `lib` link. That change belonged in **AI Sharing**, not Tend.
 
@@ -247,3 +247,11 @@ No second agent program or centralized workflow-policy engine belongs in this wo
 - [CFG-03 — Make agent guidance selectable and user-owned](issues/03-user-owned-guidance.md)
 - [CFG-04 — Respect authored names, navigation and attention](issues/04-authored-presentation-facts.md)
 - [CFG-05 — Provider credentials: one seam, every host](issues/05-provider-credentials.md)
+
+## Reconciled ticket index
+
+These tickets are also indexed in [the canonical backlog](../README.md).
+
+| Ticket | Status |
+| --- | --- |
+| [CFG-06 — One time zone for every station, held by the daemon](issues/06-daemon-wide-time-zone.md) | needs-triage |

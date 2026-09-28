@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [EFF-02](02-runtime-and-supervision.md)
 Spec: [Effect runtime direction](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -110,3 +113,30 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **in-progress (5 of 6 criteria closed per 2026-09-09 comment; 2 remain genuinely open)**.
+Ranked **#97 (P3)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Daemon lifecycle/stream-ordering verification and reconnect correctness is exactly the concurrency/lifecycle work the rubric assigns to opus; partial completion raises ambiguity risk for whoever finishes it.
+
+Definition gaps:
+
+- Criterion 4 (terminal custody, pending-spawn retirement, stream ordering/coalescing, reconnect contracts) has no closing comment describing which parts are verified vs still pending; the 2026-09-09 comment covers criteria 1-3 and 6 in detail but is silent on 4.
+- Criterion 5 depends on PERF-03/04 fixtures, which are unstarted (Status: ready-for-agent) — the ticket already says this but a reader might miss that the dependency is fully unstarted, not partially available.
+- Five owners (remote-contexts, inbox, board-presence, daemon-server, pi-rpc-client) still keep an ad hoc stopped/stopping boolean beside scope.accepting, explicitly deferred to EFF-05.1/EFF-06 rather than closed here — worth a cross-link since EFF-06 is the pi-rpc-client piece.
+
+Proposed acceptance criteria:
+
+- [ ] Criterion 4: name each of the four owner passes (remote hosting, terminal/session custody, conversation subprocess/streams, mail/PTY/transport readers) and its current test evidence file, or mark explicitly not-yet-verified.
+- [ ] Criterion 5: block explicitly on PERF-03/04 landing (unstarted) rather than leaving it an open checkbox with no forward pointer.
+
+Needs Brian:
+
+- None required to continue the remaining verification work; native/device and Mac-matched-comparison gates (criterion 4/5 sub-items) need Brian's hardware per EFF-05's comments, not this ticket directly.
+
+Still waits on: EFF-02.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — There is no Inbox on main, and Brian removed the concept from the backlog. The `inbox` owner named above (`apps/daemon/src/sessions/inbox.ts`) is residue queued for deletion, so drop it from this ticket's owner list rather than migrating it. See [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).

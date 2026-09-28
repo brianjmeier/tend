@@ -1,0 +1,139 @@
+{
+ "revision": 1,
+ "shapes": [
+  {
+   "id": "classproof:0:class:TB:Animal",
+   "kind": "rect",
+   "x": 97,
+   "y": 0,
+   "w": 100,
+   "h": 72,
+   "text": "Animal\n<<abstract>>\n+String name\n+move() void"
+  },
+  {
+   "id": "classproof:0:class:TB:Mammal",
+   "kind": "rect",
+   "x": 0,
+   "y": 128,
+   "w": 100,
+   "h": 44,
+   "text": "Mammal\n+feed() void"
+  },
+  {
+   "id": "classproof:0:class:TB:Bird",
+   "kind": "rect",
+   "x": 198,
+   "y": 128,
+   "w": 96,
+   "h": 44,
+   "text": "Bird\n+fly() void"
+  },
+  {
+   "id": "classproof:0:class:TB:Dog",
+   "kind": "rect",
+   "x": 0,
+   "y": 228,
+   "w": 100,
+   "h": 44,
+   "text": "Dog\n+bark() void"
+  },
+  {
+   "id": "classproof:0:class:TB:Cat",
+   "kind": "rect",
+   "x": 98,
+   "y": 328,
+   "w": 100,
+   "h": 44,
+   "text": "Cat\n+purr() void"
+  },
+  {
+   "id": "classproof:0:class:TB:Eagle",
+   "kind": "rect",
+   "x": 196,
+   "y": 228,
+   "w": 100,
+   "h": 44,
+   "text": "Eagle\n+hunt() void"
+  },
+  {
+   "id": "classproof:0:relation:57d00128c2db0c5c:0",
+   "kind": "arrow",
+   "from": "classproof:0:class:TB:Animal",
+   "to": "classproof:0:class:TB:Mammal",
+   "fromHead": "triangle",
+   "toHead": "none",
+   "route": "auto"
+  },
+  {
+   "id": "classproof:0:relation:7539bd2ca9b0cbc0:0",
+   "kind": "arrow",
+   "from": "classproof:0:class:TB:Animal",
+   "to": "classproof:0:class:TB:Bird",
+   "fromHead": "triangle",
+   "toHead": "none",
+   "route": "auto"
+  },
+  {
+   "id": "classproof:0:relation:a3d0ab7928630a15:0",
+   "kind": "arrow",
+   "from": "classproof:0:class:TB:Mammal",
+   "to": "classproof:0:class:TB:Dog",
+   "fromHead": "triangle",
+   "toHead": "none",
+   "route": "auto"
+  },
+  {
+   "id": "classproof:0:relation:e3dc7cd77538f373:0",
+   "kind": "arrow",
+   "from": "classproof:0:class:TB:Mammal",
+   "to": "classproof:0:class:TB:Cat",
+   "fromHead": "triangle",
+   "toHead": "none",
+   "route": "auto",
+   "points": [
+    {
+     "x": 116,
+     "y": 150
+    },
+    {
+     "x": 116,
+     "y": 312
+    },
+    {
+     "x": 148,
+     "y": 312
+    }
+   ]
+  },
+  {
+   "id": "classproof:0:relation:8ab28a31ba0f0cfd:0",
+   "kind": "arrow",
+   "from": "classproof:0:class:TB:Bird",
+   "to": "classproof:0:class:TB:Eagle",
+   "fromHead": "triangle",
+   "toHead": "none",
+   "route": "auto"
+  },
+  {
+   "id": "classproof:0:relation:ff2b6e0d342d40d9:0",
+   "kind": "arrow",
+   "from": "classproof:0:class:TB:Dog",
+   "to": "classproof:0:class:TB:Cat",
+   "fromHead": "none",
+   "toHead": "arrow",
+   "route": "auto",
+   "text": "1 knows *"
+  },
+  {
+   "id": "classproof:0:relation:e39ca8f54c8ed461:0",
+   "kind": "arrow",
+   "from": "classproof:0:class:TB:Eagle",
+   "to": "classproof:0:class:TB:Cat",
+   "fromHead": "none",
+   "toHead": "arrow",
+   "dash": true,
+   "route": "auto",
+   "text": "watches"
+  }
+ ]
+}

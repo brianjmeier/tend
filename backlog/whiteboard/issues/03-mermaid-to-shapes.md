@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: XS
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -42,3 +45,42 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: XS · Haiku 4.5 · low effort — Verified present: examples/board-authoring/mermaid-flowchart.ts, mermaid-flowchart.test.ts, tests/acceptance/board-authoring.test.ts, and the boardFlowchart/boardPlace actions in examples/contexts/brian/lib/board-actions.ts. Closing pass only.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — live check: **the try-it PASSES** with a real Claude Code agent (claude 2.1.280,
+sonnet, low effort) on origin/codex/provider-feature f7a51d03.
+
+Asked to "draw a small Mermaid flowchart (Plan -> Build -> Ship) … as editable shapes, below the
+existing boxes":
+
+1. The agent ran `tend tools | grep -i flowchart` and found `actions.claude-board.boardFlowchart`
+   on its own.
+2. Its first call used an edge chain. It was refused before any patch, with "Flowchart: write one
+   directed edge per statement; chains are unsupported."
+3. It rewrote the source with one edge per statement and called again.
+
+The result is three rects (Plan, Build, Ship) and two arrows bound `from`/`to`, all ordinary
+shapes, namespaced `psb:0:*`. One caveat does not belong to this ticket: they went onto the
+accidental "Board 1" the agent had created by name in the WB-02 turn
+([WB-10](10-unknown-board-id-refuses.md)).
+
+Evidence ([whiteboard/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+[`tend tools | grep -i flowchart`](../evidence/2026-09-23-live/wb-03-approve1.png),
+[the edge-chain call](../evidence/2026-09-23-live/wb-03-approve2.png),
+[its refusal and the rewritten call](../evidence/2026-09-23-live/wb-03-approve3.png),
+[the shapes](../evidence/2026-09-23-live/wb-02-wb-03-accidental-board.png).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **No code branch.** Row 6 was the only open item, the try-it completion evidence. It **passed
+  live** on 2026-09-23 with a real agent (comment above). The shapes landing on an accidental board
+  is [WB-10](10-unknown-board-id-refuses.md)'s bug, not this ticket's.
+- **Closable now.** Nothing is needed from Brian.

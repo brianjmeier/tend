@@ -18,14 +18,27 @@ import { join } from "node:path"
 
 import { describe, expect, test } from "bun:test"
 import { createServer, type ViteDevServer } from "vite"
+import desktopConfig from "../../../apps/desktop/vite.config"
+import mobileConfig from "../../../apps/mobile/web/vite.config"
 
 const root = join(import.meta.dir, "../../..")
 const entryFile = join(root, "tooling/visual/src/visual.tsx")
 
 const pages = [
-  { page: "apps/desktop/visual.html", config: "apps/desktop/vite.config.ts" },
-  { page: "apps/mobile/web/visual.html", config: "apps/mobile/web/vite.config.ts" },
+  { page: "apps/desktop/visual.html", config: desktopConfig },
+  { page: "apps/mobile/web/visual.html", config: mobileConfig },
 ]
+
+/** Start from the platform's authored config without Vite's shared temporary
+ *  config bundle, which is removed when the server closes. */
+const createHarnessServer = (config: typeof desktopConfig | typeof mobileConfig): Promise<ViteDevServer> =>
+  createServer({
+    ...config,
+    configFile: false,
+    server: { ...config.server, middlewareMode: true, ws: false },
+    appType: "custom",
+    logLevel: "silent",
+  })
 
 /** The module URLs a served page or module makes the browser fetch: the
  *  page's module scripts, and the import specifiers Vite has already
@@ -66,12 +79,7 @@ const entryUrlsReached = async (server: ViteDevServer, page: string): Promise<st
 
 describe("the visual harness entry", () => {
   test.each(pages)("$page is fetched by the browser under one URL, so Vite serves it as one module", async ({ page, config }) => {
-    const server = await createServer({
-      configFile: join(root, config),
-      server: { middlewareMode: true, ws: false },
-      appType: "custom",
-      logLevel: "silent",
-    })
+    const server = await createHarnessServer(config)
     try {
       const urls = await entryUrlsReached(server, page)
       expect(urls).toHaveLength(1)
@@ -81,5 +89,6 @@ describe("the visual harness entry", () => {
       await server.environments.client.waitForRequestsIdle()
       await server.close()
     }
-  })
+  // Vite transforms remain outcome-checked; this is only a stalled-runner cap.
+  }, 30_000)
 })

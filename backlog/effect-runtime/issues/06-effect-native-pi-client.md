@@ -8,6 +8,9 @@ Created: 2026-09-11
 Blocked by: none
 Spec: [Effect runtime direction](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -70,3 +73,23 @@ it stopped short of restructuring the spawn because the file's 27 tests pin
 the current shape and the change is its own review. Brian's direction: lean
 on Effect (and Rust where the shell owns the process) for cleanup guarantees
 rather than promise callbacks.
+
+### 2026-09-22 — spec review
+
+Spec: **complete**. Proposed status: **ready-for-agent**.
+Ranked **#52 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Concurrency-sensitive rewrite of a process-lifecycle/resource-acquisition file with 27 pinned tests and TestClock requirements — squarely daemon runtime/Effect concurrency work per the rubric.
+
+Definition gaps:
+
+- The 'Open questions' section leaves an actual architectural fork undecided (bracket lives in the client vs. conversation-host.ts's standUpChild becomes the acquiring scope) — this is a real design decision, not a nit, and should probably be resolved before an agent starts rather than left as an in-flight open question.
+
+Proposed acceptance criteria:
+
+- [ ] Resolve the bracket-ownership question (client vs. conversation-host) as a short ADR-style note before implementation, since it decides which file the acquireRelease lives in and where the ledger note goes.
+
+Needs Brian:
+
+- The bracket-ownership question is engineering judgment, not a Brian-only decision, but is real enough ambiguity that whoever picks this up should decide it explicitly rather than drift into it mid-implementation.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

@@ -1,7 +1,7 @@
 # BD-54 — `erDiagram` converts to native shapes: entities are boxes and relationships are lines
 
 ID: BD-54
-Status: ready-for-agent
+Status: done
 Type: task
 Priority: P2
 Created: 2026-09-23
@@ -76,13 +76,13 @@ An existing BD-53 block remains readable and editable as source until explicit c
 
 ## Acceptance criteria
 
-- [ ] Every `mermaid-example` on the docs page at the pinned version's tag either converts to native
+- [x] Every `mermaid-example` on the docs page at the pinned version's tag either converts to native
   shapes or refuses before writing with its unsupported construct named. The
   page's first example, which uses `..`, converts with a dashed line. So do "Attributes", "Attribute
   Keys and Comments", "Entity Name Aliases", "Optional attribute types" and "Direction". Proof: a table-driven case in `mermaid-er.test.ts`.
-- [ ] Every cardinality marker and every word alias maps to the right label on both ends. Proof: the same
+- [x] Every cardinality marker and every word alias maps to the right label on both ends. Proof: the same
   test.
-- [ ] **Round trip, as in WB-06.**
+- [x] **Round trip, as in WB-06.**
   - A converted diagram reads back through `boardMermaidSource` as canonical `erDiagram` source (symbol
     markers, attribute blocks) that re-parses to the same shapes.
   - An unchanged source is an empty patch with `unchanged: true`.
@@ -92,15 +92,15 @@ An existing BD-53 block remains readable and editable as source until explicit c
     that is not an attribute, or a line rewired to a foreign shape.
 
   Proof: `flowchart-revision.test.ts`'s pattern, in `mermaid-er.test.ts`.
-- [ ] Flowchart read-back and revision are unchanged through the generalised helpers. Proof: the
+- [x] Flowchart read-back and revision are unchanged through the generalised helpers. Proof: the
   existing `flowchart-revision.test.ts` passes untouched.
-- [ ] A non-identifying relationship converts to a dashed line and reads back as `..`. Proof:
+- [x] A non-identifying relationship converts to a dashed line and reads back as `..`. Proof:
   `mermaid-er.test.ts`.
-- [ ] A new scorecard fixture (five entities, six relationships, one self-relationship) scores `through`
+- [x] A new scorecard fixture (five entities, six relationships, one self-relationship) scores `through`
   0 and has no label on a stroke. Proof: [BD-23](23-drawing-scorecard.md)'s scorecard.
-- [ ] The guidance's `boardMermaid` line says ER diagrams become native shapes. Proof: the guidance text
+- [x] The guidance's `boardMermaid` line says ER diagrams become native shapes. Proof: the guidance text
   test.
-- [ ] **Visual proof.** For the fixture: the agent's image (`boardToImage`), and screenshots on the
+- [x] **Visual proof.** For the fixture: the agent's image (`boardToImage`), and screenshots on the
   desktop and the iPad after Fit, each beside a previously stored BD-53 legacy fixture, not a new opaque insertion. Also one
   video that drags an entity and shows its lines follow. The files go under
   `backlog/board/evidence/BD-54/`.
@@ -142,3 +142,19 @@ rulings"); it is [BD-58](58-arrow-ends-and-dash.md).
 
 2026-09-26 — BD-60 supersedes the diagram-shape fallback for new writes. Unsupported syntax now refuses;
 legacy BD-53 blocks remain available for explicit BD-61 conversion.
+
+2026-09-26 — Native ER insertion, readback, revision and guidance passed independent review at `0541350ad`; [BD-54 evidence](../evidence/BD-54/README.md) records the exact 25-example Mermaid 12.0.0 audit, native image, scorecard, desktop capture and iPad-width Chrome touch capture. Physical iPad Safari/Pencil remains the separate BD-52 checkpoint.
+
+2026-09-26 — Native ER implementation is on the isolated BD-54 review branch. The exact Mermaid
+`mermaid@12.0.0` docs file (SHA-256 `0be2f34ff578b2d86d0429ce288e8681ef46a27d645841a5162c78d501e5441b`)
+has 25 `mermaid-example` fences; the vendored table checks each for full native conversion or a
+named front-matter, Markdown, subgraph or styling refusal. The source/read/revise actions and
+self-loop drag use native Board shapes and one patch. Local Board image, Chrome desktop and
+touch-viewport screenshots, score and drag video are in `evidence/BD-54/`; the touch viewport
+is not a physical iPad Safari run. Keep this ticket open for independent code review and the
+physical iPad checkpoint.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+2026-09-23 — Brian ruled yes on the dash. Non-identifying relationships convert to dashed lines through
+[BD-58](58-arrow-ends-and-dash.md), instead of staying diagram-only.

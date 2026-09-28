@@ -57,6 +57,45 @@ test("a long arrow label clears the boxes at both ends of a narrow gap", () => {
   expect(label.leader).toBeDefined()
 })
 
+test("a line may opt to keep its text beside the stroke while ordinary labels keep their placement", () => {
+  const ordinary: BoardShape = { id: "ordinary", kind: "line", from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "belongs to" }
+  const beside: BoardShape = { ...ordinary, id: "beside", labelBeside: true }
+  if (ordinary.kind !== "line" || beside.kind !== "line") throw new Error("expected lines")
+  const usual = boardArrowLabel(ordinary, { x: 100, y: 100 }, [ordinary])
+  const placed = boardArrowLabel(beside, { x: 100, y: 100 }, [beside])
+  expect(usual.y).toBe(100)
+  expect(Math.abs(placed.y - 100)).toBeGreaterThan(placed.height / 2)
+  expect(placed.leader).toBeUndefined()
+})
+
+test("a crowded hand-routed self-loop keeps its opt-in label off painted and raw legs", () => {
+  const box: BoardShape = { id: "entity", kind: "rect", x: 0, y: 0, w: 100, h: 70, text: "ENTITY" }
+  const loop: BoardShape = {
+    id: "loop", kind: "arrow", from: "entity", to: "entity", route: "hand",
+    points: [{ x: 150, y: -100 }, { x: 210, y: -100 }, { x: 210, y: 110 }],
+    text: "1 refers 1", labelBeside: true,
+  }
+  if (loop.kind !== "arrow") throw new Error("expected arrow")
+  const crowd: BoardShape = { id: "crowd", kind: "rect", x: -300, y: -300, w: 700, h: 700 }
+  const shapes = [box, loop, crowd]
+  const byId = new Map(shapes.map(shape => [shape.id, shape]))
+  const route = boardArrowRoute(loop, byId)!
+  const label = boardArrowLabel(loop, routeMidpoint(route), shapes)
+  const bounds = { x0: label.x - label.width / 2, x1: label.x + label.width / 2, y0: label.y - label.height / 2, y1: label.y + label.height / 2 }
+  expect(bounds.x0).toBeGreaterThanOrEqual(400)
+  expect(bounds.y0).toBeGreaterThanOrEqual(400)
+  expect(label.leader).toBeDefined()
+  for (const path of [route, [route[0]!, ...loop.points!, route.at(-1)!]]) {
+    for (let index = 1; index < path.length; index++) {
+      const a = path[index - 1]!, b = path[index]!
+      for (let step = 0; step <= 100; step++) {
+        const x = a.x + (b.x - a.x) * step / 100, y = a.y + (b.y - a.y) * step / 100
+        expect(x > bounds.x0 && x < bounds.x1 && y > bounds.y0 && y < bounds.y1).toBe(false)
+      }
+    }
+  }
+})
+
 /* ————— BD-27: edge labels stay on their arrow and clear of each other ————— */
 
 type Line = Extract<BoardShape, { kind: "arrow" | "line" }>

@@ -288,3 +288,45 @@ table this ticket left (the eight `down ?` branches), since that code is rewritt
 2026-09-24 — #295's code proof is replayed on current main. Brian's
 acknowledgement of the declined simplification remains open. The real iPad
 menu run is still the separately recorded waived criterion, not a passing test.
+
+### Historical planning-branch notes carried from 242d0cac4
+
+**A rail stub dragged up takes the region slot** works (the stub's drag-out reads the column's
+axis), but a *drag* is not proved by a screenshot and happy-dom lays nothing out, so it is proved
+in `regions.test.tsx` with measured heights rather than in evidence.
+
+2026-09-11 — **Brian: Split View IS supported, so this is work.** It is no longer a note in a landed
+ticket's comments: it is DK-11 (closed 2026-09-23), which owns replacing `axis`,
+`Screen.portrait` and `minBlock` with one rule the row measures for itself, and folds in the `AXIS`
+table this ticket left (the eight `down ?` branches), since that code is rewritten either way.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **done**.
+Assignment: XS · Brian (human) · low effort — Only the device-verification step is outstanding and it needs a physical Mac; the rest is done. modelRationale: an agent can prepare nothing further here — the code and checklist are already written.
+
+Definition gaps:
+
+- The native iOS half (TendEditMenu.swift) is explicitly WAIVED/accepted-unverified by Brian on 2026-09-11 because the container has no macOS/Xcode/iOS SDK to compile it — this is a real, named gap the ticket itself flags for whoever next has a Mac, not an oversight. Keep it open as a standing note rather than reopening the ticket.
+
+Proposed acceptance criteria:
+
+- [ ] When a Mac becomes available: compile and run apps/mobile/build-ios-sim.sh, select code in a Worker desk's file region, and confirm UIKit's own menu carries the two Tend verbs with no bubble drawn — exactly the checklist already written at the top of TendEditMenu.swift and native-edit-menu.ts.
+
+Needs Brian:
+
+- A human with a Mac/Xcode needs to actually run the compiled iOS build once to close the waived verification step; nothing else here needs Brian.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (not merged yet): #2. The test "a rail stub dragged UP takes the region slot, at
+  the average share of the column, and a sideways pull leaves it on the rail" now exists in
+  `regions.test.tsx`. The branch also corrects the ticket's sentence that claimed the test already
+  existed.
+- **Moved:** #15, the declined "key the CodeMirror touch rules on `data-phone`/`data-tablet`"
+  simplification → [DK-17](17-touch-rules-on-the-screen-mark.md) (`needs-info`).
+- **Needs Brian:** say whether the simplification is wanted. If not, DK-17 closes as `wontfix`. The
+  iOS device run stays under his 2026-09-11 waiver.
+- **Closes when `claude/close-gaps-desk` merges.**

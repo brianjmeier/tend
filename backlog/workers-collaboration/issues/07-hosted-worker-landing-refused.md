@@ -8,6 +8,9 @@ Created: 2026-09-17
 Blocked by: none
 Spec: [Workers collaboration](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: low
 
 ## Problem
 
@@ -174,3 +177,121 @@ when the settlement would exceed its 16 KB cap. The acceptance criterion on
 WC-05 — a Worker lands its own change through the flow — is met once the
 Worker hears the receipt.
 
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: S · Haiku 4.5 · low effort — Closing pass only: cite the five fix commits and the passing wc05-repro.test.ts, flip Status to done. All investigation and implementation is finished and merged.
+
+Out of date:
+
+- File's Status is still ready-for-human, but every outcome bullet is now met per the ticket's own comment trail and the code: fingerprint-domain fix (commit ac0c2bf2/17b9700e), every `refused()` now names its check (4fa51c19/72722119), directory-spelling ownership fix (f03aed01/24b8ccbb, alpha.40), publish-build-refusal terminal fix (dc9d64a3/b808ae25, alpha.41), settlement 16KB-cap fix (a279efb4/2ffcb97a, alpha.42), and the end-to-end pin `apps/daemon/src/machines/wc05-repro.test.ts` exists in the tree today.
+- The ticket's last comment states outright: 'The first devbox landing... The acceptance criterion on WC-05 — a Worker lands its own change through the flow — is met once the Worker hears the receipt,' which the alpha.42 fix accomplished.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — live check on main 615df5b3 (alpha.46), with a systemd devbox container as an
+`ssh({host: "devbox"})` station. **A devbox Worker landing another station's change: PASS. The
+literal case, a devbox Worker replacing Workers: FAIL, on a new bug.**
+
+- **Setup.** Workers was moved to `machine: devbox`, which needed a source workaround because
+  settings do not reach the build ([ST-22](../../stations/issues/22-settings-reach-running-code.md),
+  comment of today). Worker "WC-07: land from the devbox" (`sess-616bf2d1-a127`) ran its pi on the
+  devbox, and its workspace was on the devbox. Its tool calls were made with its own session
+  credential on the devbox, so the credential never left the machine.
+- **PASS: `devbox-shells`, hosted on the devbox.** The Worker ran `contextSource`, renamed the title,
+  and ran `replaceContext` (ask `2db0de03`, `df32d363 → 7ca40d2a`). Brian pressed Yes.
+  `landReplacement` returned the receipt **11.3 s** after the press:
+  - `activation.machine = tend@127.0.0.1`, revision 18;
+  - `change.requestId = publication-fa70abc6…`, so it went through the publication authority and
+    the relay;
+  - `author = {session sess-616bf2d1-a127, machine tend@127.0.0.1}`.
+
+  The owner's `contexts.history(devbox-shells)` holds the entry, and the sidebar shows the new
+  title. Outcome 3 holds for a hosted context.
+- **FAIL: `workers` itself.** Ask `8d426e2e` (162 files, a one-line README change) was pressed.
+  Every `landReplacement` for about 218 s answered `The source does not build: The captured source
+  cannot resolve "./settings": the captured path is ambiguous; include its extension.` Workers
+  holds `settings.ts` and `settings.json`, and the captured resolver refuses the pair. Filed as
+  [WC-18](18-captured-source-settings-ambiguous.md), which blocks every Workers replacement, local
+  or hosted.
+  - The alpha.41 fix still holds: the terminal refusal reached the Worker as its tool error on
+    every call, and nothing hung.
+  - WC-11 was not triggered, because no daemon restarted.
+- **Oddity: a false "no daemon".** The first `landReplacement` after each press failed at the CLI
+  with "no daemon at /tmp/tend-daemon-1001/tend.sock", although the devbox daemon never restarted.
+  The retry about 5 s later worked. Filed as
+  [CS-20](../../core-stability/issues/20-false-no-daemon-after-press.md).
+
+Evidence ([workers-collaboration/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+- Setup: [devbox shell](../evidence/2026-09-23-live/wc-07-devbox-terminal-echo.png),
+  [Workers on the devbox](../evidence/2026-09-23-live/wc-07-c-01-workers-on-devbox.png),
+  [devbox Worker](../evidence/2026-09-23-live/wc-07-c-03-devbox-worker-landed.png).
+- PASS: [ask](../evidence/2026-09-23-live/wc-07-d-01-devbox-ask-on-row.png),
+  [after Yes](../evidence/2026-09-23-live/wc-07-d-02-devbox-after-press-yes.png),
+  [landed](../evidence/2026-09-23-live/wc-07-d-03-sidebar-after-devbox-landing.png),
+  receipt log (`../evidence/2026-09-23-live/wc-07-devbox-shells-land-receipt.log`; historical local artifact not committed).
+- FAIL: [ask](../evidence/2026-09-23-live/wc-07-e-01-workers-ask-on-row.png),
+  [after Yes](../evidence/2026-09-23-live/wc-07-e-02-workers-after-press-yes.png),
+  refusal log (`../evidence/2026-09-23-live/wc-07-workers-refused.log`; historical local artifact not committed),
+  devbox daemon log (`../evidence/2026-09-23-live/wc-07-devbox-daemon.log`; historical local artifact not committed).
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-workers`** (not merged yet): #10. A relay test pins the drop of the change entry over the
+  16 KB settlement cap (df9a1b91).
+- **Moved:** #11, the `register-owner` bursts → [WC-17](17-register-owner-bursts.md).
+- **Needs Brian:**
+  - (a) Outcome 3: accept the 2026-09-23 `devbox-shells` landing above as the proof. Its receipt
+    came back in 11.3 s through the authority and the relay. The literal Workers case is blocked on
+    [WC-18](18-captured-source-settings-ambiguous.md), and the receipt-across-a-restart half is
+    [WC-11](11-tool-call-lost-across-restart.md). Or hold this ticket until WC-18 lands and the
+    literal case is rerun.
+  - (b) Outcome 2a: accept the reproduction with synthetic ledgers in place of replaying
+    dev-brian's real ledgers, or supply that data.
+- **Closes when `claude/close-gaps-workers` merges and he accepts (a) and (b).**
+
+### Historical planning branch comments retained at reconciliation
+
+The owner's `contexts.history(devbox-shells)` holds the entry, and the sidebar shows the new
+  title. Outcome 3 holds for a hosted context.
+- **FAIL: `workers` itself.** Ask `8d426e2e` (162 files, a one-line README change) was pressed.
+  Every `landReplacement` for about 218 s answered `The source does not build: The captured source
+  cannot resolve "./settings": the captured path is ambiguous; include its extension.` Workers
+  holds `settings.ts` and `settings.json`, and the captured resolver refuses the pair. Filed as
+  [WC-18 (filed then as WC-13)](18-captured-source-settings-ambiguous.md), which blocks every Workers replacement, local
+  or hosted.
+  - The alpha.41 fix still holds: the terminal refusal reached the Worker as its tool error on
+    every call, and nothing hung.
+  - WC-11 was not triggered, because no daemon restarted.
+- **Oddity: a false "no daemon".** The first `landReplacement` after each press failed at the CLI
+  with "no daemon at /tmp/tend-daemon-1001/tend.sock", although the devbox daemon never restarted.
+  The retry about 5 s later worked. Filed as
+  [CS-20](../../core-stability/issues/20-false-no-daemon-after-press.md).
+
+Evidence ([workers-collaboration/evidence/2026-09-23-live/](../evidence/2026-09-23-live/)):
+- Setup: [devbox shell](../evidence/2026-09-23-live/wc-07-devbox-terminal-echo.png),
+  [Workers on the devbox](../evidence/2026-09-23-live/wc-07-c-01-workers-on-devbox.png),
+  [devbox Worker](../evidence/2026-09-23-live/wc-07-c-03-devbox-worker-landed.png).
+- PASS: [ask](../evidence/2026-09-23-live/wc-07-d-01-devbox-ask-on-row.png),
+  [after Yes](../evidence/2026-09-23-live/wc-07-d-02-devbox-after-press-yes.png),
+  [landed](../evidence/2026-09-23-live/wc-07-d-03-sidebar-after-devbox-landing.png),
+  receipt log (`../evidence/2026-09-23-live/wc-07-devbox-shells-land-receipt.log`; historical local artifact not committed).
+- FAIL: [ask](../evidence/2026-09-23-live/wc-07-e-01-workers-ask-on-row.png),
+  [after Yes](../evidence/2026-09-23-live/wc-07-e-02-workers-after-press-yes.png),
+  refusal log (`../evidence/2026-09-23-live/wc-07-workers-refused.log`; historical local artifact not committed),
+  devbox daemon log (`../evidence/2026-09-23-live/wc-07-devbox-daemon.log`; historical local artifact not committed).
+
+- **Closed on `claude/close-gaps-workers`** (not merged yet): #10. A relay test pins the drop of the change entry over the
+  16 KB settlement cap (df9a1b91).
+- **Moved:** #11, the `register-owner` bursts → [WC-17](17-register-owner-bursts.md).
+- **Needs Brian:**
+  - (a) Outcome 3: accept the 2026-09-23 `devbox-shells` landing above as the proof. Its receipt
+    came back in 11.3 s through the authority and the relay. The literal Workers case is blocked on
+    [WC-18 (filed then as WC-13)](18-captured-source-settings-ambiguous.md), and the receipt-across-a-restart half is
+    [WC-11](11-tool-call-lost-across-restart.md). Or hold this ticket until WC-18 lands and the
+    literal case is rerun.
+  - (b) Outcome 2a: accept the reproduction with synthetic ledgers in place of replaying
+    dev-brian's real ledgers, or supply that data.
+- **Closes when `claude/close-gaps-workers` merges and he accepts (a) and (b).**

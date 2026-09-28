@@ -1059,6 +1059,40 @@ test("a deployment that finds no daemon says daemon-not-running", async () => {
   await supervisor.stop()
 })
 
+test("a busy stream is narrated as backpressure and does not redeploy a live machine", async () => {
+  const waits = controlledWait()
+  let deployments = 0, streams = 0
+  const { encodeStreamObjectFailure } = await import("../../../../packages/protocol/src/stream-objects")
+  const client = createDaemonChannelClient({ socketPath: "/tmp/busy-remote.sock", machineId,
+    fetch: async () => {
+      streams += 1
+      return new Response(Buffer.from(encodeStreamObjectFailure(new StreamObjectError("resource-busy", "the peer's encoder is busy"))),
+        { headers: { "content-type": "application/x-ndjson" } })
+    },
+    report: () => {},
+  })
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerContext("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
+    snapshots, prepareSnapshot: async () => {}, wait: waits.wait,
+  })
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 1)
+  expect(snapshots.connectionState()).toEqual({ kind: "reconnecting", attempt: 1, reason: "backpressure" })
+  expect(merger.current().contexts[0]?.frame?.detail).toContain("the stream is busy; retrying")
+  expect(merger.current().contexts[0]?.frame?.detail).not.toContain("the connection dropped")
+  for (let attempt = 2; attempt <= 4; attempt += 1) {
+    waits.waits.at(-1)!.release()
+    await waitFor(() => waits.waits.length === attempt)
+    expect(streams).toBe(attempt)
+    expect(deployments).toBe(1)
+    expect(snapshots.connectionState()).toMatchObject({ kind: "reconnecting", reason: "backpressure" })
+  }
+  await supervisor.stop()
+})
+
 test("a link that comes up speaks once, and a refused deploy stays silent", async () => {
   const waits = controlledWait()
   let deployments = 0, linkUps = 0

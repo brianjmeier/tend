@@ -1,7 +1,7 @@
 /**
  * The scorecard's fixture generator (BD-23's corpus, pointed at `tend/kit`
  * by BD-24): the audit's own script (`gen.ts`, 2026-09-23) for every one of
- * the 14 boards, driven through the real `tend/kit` actions and the daemon's
+ * the boards, driven through the real `tend/kit` actions and the daemon's
  * patch law, as the guidance tells an agent to draw them. A layout change in
  * the helpers moves the helper-drawn fixtures; the hand-placed ones (02, 07,
  * 08) are board patches and come out as the audit froze them.
@@ -45,6 +45,7 @@ const agentBoard = () => {
   return {
     patch: (ops: readonly BoardOp[]) => { apply(ops) },
     flowchart: (source: string, namespace: string, at: object = { x: 0, y: 0 }) => run("boardFlowchart", { source, namespace, ...at }),
+    mermaid: (source: string, namespace: string, at: object = { x: 0, y: 0 }) => run("boardMermaid", { source, namespace, ...at }),
     revise: (source: string, namespace: string) => run("boardFlowchartRevise", { source, namespace }),
     board: () => board!,
   }
@@ -55,6 +56,12 @@ type Build = () => Promise<BoardRecord>
 const flowchart = (source: string, namespace: string): Build => async () => {
   const agent = agentBoard()
   await agent.flowchart(source, namespace)
+  return agent.board()
+}
+
+const nativeClass = (source: string, namespace: string): Build => async () => {
+  const agent = agentBoard()
+  await agent.mermaid(source, namespace)
   return agent.board()
 }
 
@@ -244,6 +251,36 @@ export const CORPUS_BUILDS: Record<string, Build> = {
 flowchart TD
   x{fits?} -->|no| y[grow box]
   x -->|yes| z[keep size]`, "two"),
+  /* 15. BD-55: six native class boxes, five inheritance edges, two associations. */
+  "15-class-inheritance": nativeClass(`classDiagram
+  direction TB
+  class Animal {
+    <<abstract>>
+    +String name
+    +move() void
+  }
+  class Mammal {
+    +feed() void
+  }
+  class Bird {
+    +fly() void
+  }
+  class Dog {
+    +bark() void
+  }
+  class Cat {
+    +purr() void
+  }
+  class Eagle {
+    +hunt() void
+  }
+  Animal <|-- Mammal
+  Animal <|-- Bird
+  Mammal <|-- Dog
+  Mammal <|-- Cat
+  Bird <|-- Eagle
+  Dog "1" --> "*" Cat : knows
+  Eagle ..> Cat : watches`, "classproof"),
 }
 
 /** A fixture file's text, in the audit's layout. */

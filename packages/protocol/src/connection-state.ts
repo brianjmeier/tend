@@ -19,18 +19,22 @@ import { isRecord } from "./wire-vocabulary"
 export type ConnectionFailureReason =
   /** The socket dropped, reset or would not open. */
   | "transport"
+  /** A stream object was refused because encode or decode capacity is busy. */
+  | "backpressure"
   /** The peer stayed silent past a deadline. */
   | "deadline"
   /** The peer answered, and refused: a malformed hello, a protocol refusal. */
   | "refused"
   /** The peer is another Tend build. */
   | "skew"
+  /** SSH could not refresh credentials without an interactive sign-in. */
+  | "auth-required"
   /** This side failed before reaching the peer — an artifact, a plan, a validation. */
   | "local"
   /** The host answered but its Tend daemon did not come up. */
   | "daemon-not-running"
 export const CONNECTION_FAILURE_REASONS: readonly ConnectionFailureReason[] =
-  ["transport", "deadline", "refused", "skew", "local", "daemon-not-running"]
+  ["transport", "backpressure", "deadline", "refused", "skew", "auth-required", "local", "daemon-not-running"]
 
 export type ConnectionState =
   | { readonly kind: "connected" }
@@ -151,9 +155,11 @@ export const decodeConnectionState = (value: unknown, refuse: Refuse): Connectio
 const reasonClause = (reason: ConnectionFailureReason): string => {
   switch (reason) {
     case "transport": return "the connection dropped"
+    case "backpressure": return "the stream is busy; retrying"
     case "deadline": return "the connection went silent past its deadline"
     case "refused": return "the daemon refused the connection"
     case "skew": return "the daemon is another Tend build"
+    case "auth-required": return "SSH credentials need interactive reauthentication"
     case "local": return "this side failed before reaching it"
     case "daemon-not-running": return "no Tend daemon is running there"
   }

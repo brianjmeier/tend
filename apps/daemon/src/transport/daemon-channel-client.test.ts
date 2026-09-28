@@ -1493,6 +1493,55 @@ test("remote producer size refusal keeps its deterministic code without exposing
   expect(failure.code).toBe("resource-limit"); expect(failure.message).not.toContain("/remote/path")
 })
 
+test("resource-busy on the remote board stream closes with backpressure and logs once; EOF remains transport", async () => {
+  const { encodeStreamObjectFailure, StreamObjectError } = await import("../../../../packages/protocol/src/stream-objects")
+  const reports: string[] = []
+  const closes: Array<string | undefined> = []
+  let busy = true
+  const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote",
+    report: line => { reports.push(line) },
+    fetch: async () => busy
+      ? new Response(Buffer.from(encodeStreamObjectFailure(new StreamObjectError("resource-busy", "private peer detail"))), { headers: { "content-type": "application/x-ndjson" } })
+      : ndjson([]),
+  })
+  const read = () => client.readSnapshots({ onOpen() {}, onSnapshot() {}, onClosed: reason => { closes.push(reason) } })
+  await read()
+  await read()
+  expect(closes).toEqual(["backpressure", "backpressure"])
+  expect(reports.filter(line => line.includes("resource-busy"))).toHaveLength(1)
+  expect(reports.join(" ")).not.toContain("private peer detail")
+  busy = false
+  await read()
+  expect(closes.at(-1)).toBeUndefined()
+})
+
+test("local decode-budget contention on a remote board stream also reports backpressure", async () => {
+  const { createStreamObjectBudget, encodeStreamObject } = await import("../../../../packages/protocol/src/stream-objects")
+  const budget = createStreamObjectBudget(5000)
+  const release = budget.reserve(1000)
+  const pieces: Uint8Array[] = [encodeNdjson([
+    envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+    envelope(1, { type: "status", status: "ready" }),
+  ])]
+  const context = { id: "work", title: "Work", updatedRevision: 1, draw: { text: "x".repeat(4400) }, view: null, pendingVersion: null, sessions: [], frame: null }
+  for await (const piece of encodeStreamObject(envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context] } }))) pieces.push(piece)
+  const closes: Array<string | undefined> = []
+  const client = createDaemonChannelClient({ socketPath: "/tmp/busy-local.sock", machineId: "remote",
+    streamObjectBudget: budget,
+    fetch: async () => new Response(Buffer.concat(pieces.map(piece => Buffer.from(piece))), { headers: { "content-type": "application/x-ndjson" } }),
+    report: () => {},
+  })
+  try {
+    await client.readSnapshots({ onOpen() {}, onSnapshot() { throw new Error("a busy object must not publish") }, onClosed: reason => { closes.push(reason) } })
+    expect(closes).toEqual(["backpressure"])
+  } finally { release() }
+  const seen: number[] = []
+  await client.readSnapshots({ onOpen() {}, onSnapshot: snapshot => { seen.push(snapshot.revision) }, onClosed: reason => { closes.push(reason) } })
+  expect(seen).toEqual([1])
+  expect(closes).toEqual(["backpressure", undefined])
+  expect(budget.usedBytes).toBe(0)
+})
+
 test("remote EOF during a board transfer closes transiently and never publishes a partial revision", async () => {
   const { encodeStreamObject } = await import("../../../../packages/protocol/src/stream-objects")
   const iterator = encodeStreamObject({ draw: "x".repeat(10000) }); const begin = await iterator.next(); await iterator.return(undefined)

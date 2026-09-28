@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [WF-01](01-workflow-model.md)
 Spec: [Visible collaboration through contexts](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -61,3 +64,26 @@ work and prove behavior rather than treating mockups as implementation evidence.
 2026-09-05 — Brian corrected the run/retention framing: workflows are just groups
 of contexts and tools that move sessions or spawn new ones. This replaces the
 earlier proposed shared run model/journal, even as a required authored package.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage (blocked on CB-02/CA-04/CFG-03, and should reconcile delivery-workflow evidence)**.
+Ranked **#68 (P2)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Cross-cutting agent-skill/authoring-guidance work with three unlanded dependencies and real ambiguity about what 'teaching' an agent concretely means until those dependencies exist — matches opus's 'spec with real ambiguity' criterion, not a bounded sonnet task.
+
+Out of date:
+
+- No comment references delivery-coordinator despite that ticket's own README naming WF-05 as one of the tickets its policy proofs advance.
+
+Definition gaps:
+
+- Genuinely blocked: depends on CB-01 (context builder agent), CA-04 (authoring guidance, itself blocked on CA-02/03) and CFG-03 (user-owned guidance selection) all landing first — none of these are done yet, so this ticket cannot meaningfully start.
+- 'Demonstrate the integrated path once the dependencies are available' has no criterion for what counts as demonstrated (a transcript? a test?) once those land.
+
+Proposed acceptance criteria:
+
+- [ ] Once CB-01/CA-04/CFG-03 land, define the integrated-demo criterion as: one recorded agent session that creates a context via CB-02, moves into it, and explains the choice via the board, checked into backlog/research/ as evidence.
+
+Still waits on: WF-01, CB-01, CA-04, CFG-03.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

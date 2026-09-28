@@ -346,3 +346,5 @@ outside the test. Fable's separate five-file source correction subsequently
 passed a baseline-red/current-green check and all 96 affected tests, three type
 projects and dependency checks. Cleanup, final review, and a newly built native
 preview remain required before claiming the correction works on desktop.
+
+*2026-09-23: there is no Inbox on main. The native surface was removed on 2026-09-13 (`0830cbb9`), and Brian removed the concept from the backlog. The Inbox references above are history; see [IR-01](../inbox-revisit/issues/01-a-place-for-what-needs-you.md).*

@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Configuration without forks](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: S
+Model: Opus 5.5
+Effort: medium
 
 ## Problem
 
@@ -48,3 +51,23 @@ Use the [research](../../research/2026-09-05-workflows-configuration.md),
 that make visual pairing, context authoring and workflow building effective.
 
 2026-09-09 — Backlog check: `4e9d2103` shipped three selectable preference sources and `305f752e` bound the registered palette to process identity; the first three criteria have landed evidence. Boxes left for the implementer to tick against the acceptance text.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#44 (P2)** in the 2026-09-22 prioritization.
+Assignment: S · Sonnet 5 · medium effort — Mostly closing verification of already-landed work (guidance-facts.ts, examples/guidance/*) plus one remaining overwrite-safety test — bounded and well-specified.
+
+Definition gaps:
+
+- The ticket's own comment documents that criteria 1-3 (selectable preference sources, registered-guidance visibility, SS-05/CA-04/WF-05 integration) have landed evidence (commits 4e9d2103, 305f752e) but the checkboxes are still unticked
+- No test found yet proving guidance files survive an upgrade/relaunch without being overwritten (criterion 2's 'never overwrite user-owned files during launch, reload or upgrade')
+
+Proposed acceptance criteria:
+
+- [ ] Tick criteria 1-3 once independently re-verified against 4e9d2103/305f752e
+- [ ] Add a regression test that a relaunch/upgrade does not overwrite a user-edited guidance source file
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Sonnet 5 to Opus 5.5 at the same effort.

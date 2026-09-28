@@ -7,12 +7,15 @@ Priority: unprioritized
 Blocked by: none
 Spec: [Configuration without forks](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
 Core presentation parses worker naming conventions, reorders explicitly authored
-navigation, treats dead children as returned work and attaches attention to
-workflow-specific inbox kinds. These choices leak authored meaning into Tend.
+navigation and treats dead children as returned work. These choices leak
+authored meaning into Tend.
 
 ## Outcome
 
@@ -26,8 +29,9 @@ shipped conventions without those conventions becoming core inference.
   optional shortening/sorting in replaceable presentation source.
 - [ ] Show child process facts without implying completed/returned work;
   authored code may declare its own meaningful status and placement.
-- [ ] Supply explicit neutral attention/presentation fields for authored inbox
-  rows and migrate legacy rows without losing IDs, ordering or read state.
+- [ ] Supply explicit neutral attention/presentation fields for authored
+  session and navigation rows (whether a row needs the person is the row's
+  declared fact, never a kind's).
 - [ ] Keep unknown authored draws opaque and preserve generic fallback on
   projector failure. Core never reads PR/worker/ticket semantics from JSON.
 - [ ] Verify old persisted data, renamed sessions, dense navigation and concurrent
@@ -50,3 +54,28 @@ UX-05/06/08 evidence. Follow the [research](../../research/2026-09-05-workflows-
 responsibility rather than coupling it to chat composition.
 
 2026-09-09 — Backlog check: `3743843d` (CFG-04-B) made attention the row's declared fact with decoder migration; that criterion has evidence.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#42 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Bounded presentation/migration work spanning renderer and protocol files with clear existing tests to extend (sidebar-model.test.ts); some ambiguity in the legacy-row migration keeps it above haiku.
+
+Out of date:
+
+- spec.md's 'Names, ordering and child display' row cites names.ts lines ~156-162 for JOIN_KEY_NAME; that parser has been deleted (SDK-05 landed this per launch-priorities.md Lane A #7).
+
+Definition gaps:
+
+- The ticket's own comment records criterion 3 (attention as declared row fact) landed via commit 3743843d — box still unticked
+- spec.md's cited evidence for criterion 1 (names.ts's JOIN_KEY_NAME worker:key-title stripping) is now stale: that code is gone from packages/renderer/src/sessions/names.ts (superseded by SDK-05's removal of the join-key parser), so this criterion needs re-diagnosis against the current file rather than the audited one
+- Criterion 1's sort-order complaint is still live in substance: packages/renderer/src/shell/sidebar-model.ts ~line 549 still does `rows.sort((a,b) => rankOf(a) - rankOf(b))`, sorting by state rank rather than preserving authored order, just at a different line number than spec.md cites
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — There is no Inbox on main, and Brian removed the concept from the
+backlog. The criterion about "authored inbox rows" and their migration is
+rewritten to cover the rows that remain (sessions, navigation). The CFG-04-B
+slice (`3743843d`, attention as the Inbox row's declared fact) is history: its
+code goes with the Inbox residue. The principle it established still applies
+to every other row. See [IR-01](../../inbox-revisit/issues/01-a-place-for-what-needs-you.md).

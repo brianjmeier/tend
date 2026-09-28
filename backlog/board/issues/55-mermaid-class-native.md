@@ -1,7 +1,7 @@
 # BD-55 — `classDiagram` converts to native shapes: classes are boxes and relations are arrows
 
 ID: BD-55
-Status: ready-for-agent
+Status: done
 Type: task
 Priority: P2
 Created: 2026-09-23
@@ -60,12 +60,12 @@ stored BD-53 blocks remain readable and editable as source until explicit conver
 
 ## Acceptance criteria
 
-- [ ] Every `mermaid-example` on the docs page at the pinned version's tag either converts or refuses
+- [x] Every `mermaid-example` on the docs page at the pinned version's tag either converts or refuses
   before writing with its unsupported construct named. Proof: a table-driven case in
   `mermaid-class.test.ts`.
-- [ ] Members, generics, annotations, visibility markers and classifiers (`$`, `*`) survive in the box
+- [x] Members, generics, annotations, visibility markers and classifiers (`$`, `*`) survive in the box
   and in the read-back exactly as written. Proof: the same test.
-- [ ] **Round trip, as in WB-06.**
+- [x] **Round trip, as in WB-06.**
   - A converted diagram reads back through `boardMermaidSource` as canonical `classDiagram` source that
     re-parses to the same shapes.
   - An unchanged source is an empty patch with `unchanged: true`.
@@ -75,11 +75,11 @@ stored BD-53 blocks remain readable and editable as source until explicit conver
     shape.
 
   Proof: `mermaid-class.test.ts`.
-- [ ] Each of the eight relation types, and a two-way relation, converts to the right ends and stroke,
+- [x] Each of the eight relation types, and a two-way relation, converts to the right ends and stroke,
   and reads back as the same arrow spelling. Proof: a table-driven case in `mermaid-class.test.ts`.
-- [ ] A new scorecard fixture (six classes, an inheritance tree and two associations) scores `through` 0.
+- [x] A new scorecard fixture (six classes, an inheritance tree and two associations) scores `through` 0.
   Proof: [BD-23](23-drawing-scorecard.md)'s scorecard.
-- [ ] **Visual proof.** For the fixture: the agent's image, and desktop and iPad screenshots after Fit,
+- [x] **Visual proof.** For the fixture: the agent's image, and desktop and iPad screenshots after Fit,
   each beside a previously stored BD-53 legacy fixture, not a new opaque insertion. The files go under
   `backlog/board/evidence/BD-55/`.
 
@@ -114,5 +114,24 @@ tag.
 [BD-58](58-arrow-ends-and-dash.md), and this ticket is ready-for-agent behind it. Inheritance,
 composition, aggregation, realization and dependency now convert to native shapes.
 
+2026-09-26 — The isolated BD-55 review branch has native class insertion, generalized source/read/revise
+dispatch, guidance and a scorecard fixture. The exact Mermaid `mermaid@12.0.0` class docs page has 33
+`mermaid-example` fences; the table test converts each supported example or names the refused construct.
+Class relation arrows retain both ends and their dash. Native arrow text cannot preserve arbitrary quoted
+cardinality boundaries, so insertion accepts documented one-token cardinalities and refuses ambiguous
+one-sided labels before writing. Round-trip and unchanged-revision tests cover the accepted spelling.
+[BD-55 evidence](../evidence/BD-55/README.md) has the agent image, score, desktop Fit and iPad-size Chrome
+touch Fit comparisons against the same source as a legacy diagram shape. Physical iPad Safari/Pencil
+remains the separate BD-52 device gate.
+
+2026-09-26 — Review found that geometric direction voting loses BT/RL when cycle votes cancel. Native
+class node IDs now carry TB/BT/LR/RL, and tests replay all four directions for cycles and disconnected
+classes with identical shapes and an empty unchanged revision. Review also found Mermaid's `<br>` label
+formatting would appear literally in a native box; HTML and Markdown formatting in labels, members and
+relations now refuses before any board write, while the pinned plain `Car with *! symbols` example still
+converts. A coloured second relation survives deletion and restoration of its first parallel sibling.
+
 2026-09-26 — BD-60 supersedes the diagram-shape fallback for new writes. Unsupported syntax now refuses;
 legacy BD-53 blocks remain available for explicit BD-61 conversion.
+
+2026-09-26 — Root review of the completed branch added a cross-module round-trip check for all 16 supported examples in the 33-example pinned docs table. A separate 1,600-case same-pair relation revision sweep and TB/BT/LR/RL cycle replay passed. Exact-head focused tests, types, dependencies and visual evidence passed; this closes BD-55 while physical iPad Safari remains BD-52.

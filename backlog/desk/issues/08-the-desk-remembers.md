@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: [DK-01](01-peer-regions.md) — the regions and their sizes, [DK-02](02-open-a-region.md) — the doors that open one
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: low
 
 ## Motivation
 
@@ -203,3 +206,36 @@ ticket that derives the authored shape from the wire one by omission rather than
 is the first). Both are people's preferences and neither belongs in an agent's reach, but the
 daemon has no name for that half of the wire — they simply live outside `Record<TendVerbName, …>`
 in `procedures.ts` with a comment. If a third arrives, the shape is worth naming.
+
+### 2026-09-22 — spec review
+
+Spec: **done-or-built**. Proposed status: **done**.
+Assignment: M · Haiku 4.5 · low effort — Close as done; the remaining board-glyph-lighting item is scoped out as future work, not owed here.
+
+Out of date:
+
+- Status: ready-for-agent is stale — confirmed merged (fd1c4012, d974f289, 0e81c2d7, 34c0047c under DK-08), all criteria checked, four evidence shots rendered including the drop-notice case.
+
+Definition gaps:
+
+- One named-and-accepted partial: the board's own arrival on an agent's first stroke is 'decided but unbuilt' (the glyph lights, but does not auto-open) because the kit's RegionProps.sessions narrowing doesn't carry `boards` yet — the ticket itself says widening that contract is a decision for a different ticket, not a defect here.
+
+Proposed acceptance criteria:
+
+- [ ] If pursued separately: widen the authored-view session contract (RegionProps.sessions[].conversation) to carry whether any board holds shapes, so the shapes-glyph dot on a conversation-only desk can be lit without a full board fetch — tracked as its own ticket, not DK-08's.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — Brian does not trust Sonnet or Haiku with real work: reassigned from Haiku 4.5 to Opus 5.5 at the same effort.
+
+2026-09-23 — closing pass ([closing proof](../../closing-proof-2026-09-23.md), "Closing pass 2026-09-23").
+
+- **Closed on `claude/close-gaps-desk`** (not merged yet):
+  - #9: the board glyph now lights for a drawing nobody has opened. `conversation.drawing` is one
+    fact and `boards` no longer crosses to the view. Tests are in `worker-desk.test.tsx` and
+    `RegionView.test.tsx`; evidence is `dk-08-drawing-waiting.png`.
+  - #3 and #8: the "order" text and the `dk-08-opened.png` caption are corrected.
+  - #12: Status is flipped. These text edits were made on the branch.
+- **Moved:** #10, deriving `RegionProps.sessions` by omission → [DK-20](20-session-shape-by-omission.md).
+- **Needs Brian:** accept DK-20 as the home the proof asked for, or say the drift is tolerable.
+- **Closes when `claude/close-gaps-desk` merges.**

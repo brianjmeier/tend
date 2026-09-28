@@ -8,6 +8,9 @@ Created: 2026-09-17
 Blocked by: none
 Spec: [Workers collaboration](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -62,3 +65,30 @@ Candidates, the first ticket picks one:
 
 2026-09-17 — Filed from the WC-05 live run; the Worker was redirected by
 mail to write the tests, trust the daemon's compile refusal, and proceed.
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#70 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Opus 5.5 · high effort — Daemon build/bundler-seam work with a real unresolved design choice among three shapes touching the daemon's publish/build pipeline — the ambiguity and daemon-lifecycle surface put this above sonnet.
+
+Out of date:
+
+- Only a documentation workaround has shipped so far (commit ed1cb8ec 'the tend-changes skill says a draft's tests cannot run on a devbox and forbids shimming the SDK'); no code implementing any of the three candidate shapes exists — grep for the daemon running `bun test` inside a draft or a `node_modules/tend` shim found nothing. The ticket is correctly still open, contrary to how much other WC-0x work has landed.
+
+Definition gaps:
+
+- The ticket lists three candidate shapes (daemon runs tests / test-shim alias / tests-at-owner) and says 'the first ticket picks one' — no shape has been picked, so an implementer still needs a design decision, not just code, before starting.
+- No acceptance criterion says what the confirm-ask's UI text should look like when tests cannot run, beyond 'never silence' — untestable as worded without a literal string or a snapshot test.
+
+Proposed acceptance criteria:
+
+- [ ] Ticket names the chosen shape (1, 2 or 3) in an Open-questions resolution before implementation starts.
+- [ ] `replaceContext`'s confirm ask carries a literal test-outcome string ('n tests passed' or 'tests could not run here') asserted by a snapshot/unit test.
+- [ ] The `brian-worker-tend-changes` skill's existing 'do not shim the SDK' line is kept, now backed by a real path instead of only a policy statement.
+
+Needs Brian:
+
+- Which of the three candidate shapes (daemon-runs-tests / shipped test-shim / tests-at-owner-preflight) to build — a design tradeoff (cost vs. honesty vs. when-the-Worker-learns-the-result) that reads as Brian's call, though an agent can draft the tradeoff table first.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

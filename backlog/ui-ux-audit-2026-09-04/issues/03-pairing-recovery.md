@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -37,3 +40,29 @@ Preserves candidate UX03 from the [original research map](../map.md). Read that 
 
 Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#84 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Frontend settings/pairing UI work; the one irreducibly physical-camera check is human, everything else is agent-buildable.
+
+Out of date:
+
+- No TDA-19 or UX-03 commits found; unimplemented.
+
+Definition gaps:
+
+- Criteria don't state what 'expired codes' looks like in the fixture (a deterministic clock/seed for expiry is implied but not specified).
+
+Proposed acceptance criteria:
+
+- [ ] Specify a deterministic fixture for code expiry (fixed clock or seed) so expired-code behavior is reproducible in CI, not timing-dependent.
+
+Needs Brian:
+
+- Physical iPad camera QR capture (draft → Scan → Cancel → QR) explicitly requires Brian; the ticket already anticipates leaving this pending if unavailable.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

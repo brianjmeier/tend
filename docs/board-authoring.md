@@ -8,7 +8,7 @@ controller — so nothing is copied beside a station any more. The source is
 
 ## The actions
 
-`boardActions` holds four ordinary station actions over `tend.board`. Spread
+`boardActions` holds seven ordinary station actions over `tend.board`. Spread
 them into a station's `actions` and its agents see them in their catalogue as
 `actions.<station>.boardPlace` and so on. A station that does not spread them
 offers none: Tend mounts nothing on its own, and its board guidance (one
@@ -25,13 +25,32 @@ export default defineStation({ /* id, title, machine… */ actions: { ...boardAc
 - `boardPlace` — one box below or right of an existing box, with a gap, clear
   of every shape already drawn. Its answer carries `side`: the side of the
   anchor the box landed on (see [Relative placement](#relative-placement)).
-- `boardFlowchart` — flowchart source drawn as native boxes and arrows, at an
-  origin or against an anchor. Against an anchor its answer carries `side`
-  too; whenever the source said something the drawing does not show (a
-  comment, a styling line, a dotted or thick link) it carries `unsaid`, one
-  line for each.
+- `boardFlowchart` — supported flowchart source drawn as native boxes and arrows,
+  at an origin or against an anchor. Against an anchor its answer carries
+  `side` too; ordinary `%%` comments are listed in `unsaid`. Styling and
+  alternate strokes refuse before a write.
+- `boardMermaid` — supported flowcharts, graphs, ER diagrams, class diagrams and state diagrams
+  become editable native shapes. ER entities are boxes; cardinality relationships
+  are bound lines, dashed when non-identifying. Classes are boxes whose member
+  lines stay visible; their bound arrows retain both relation ends and dash.
+  Class node IDs include the declared direction, so source read-back keeps
+  TB, BT, LR and RL even for cycles or disconnected classes.
+  State diagrams become boxes and bound transition arrows, with start and end
+  ellipses, choice diamonds, and fork and join bars. State IDs also keep the
+  declared direction, so cyclic drawings read back correctly. Composite states,
+  notes, styling and configuration remain unsupported native constructs.
+  Class cardinalities use the documented one-token spellings. A lone one-sided
+  cardinality without a label, or a label ambiguous with an unquoted
+  cardinality at either end, refuses before writing. HTML and Markdown formatting
+  in class labels, members or relation labels also refuses before writing.
+  Mixed types and other
+  unsupported constructs also refuse; no new opaque Mermaid shape is inserted.
+- `boardMermaidSource` / `boardMermaidRevise` — read a native Mermaid namespace
+  as canonical source and patch only semantic differences. They infer the type
+  from native shape IDs; hand moves, colours, links and routes survive edits.
 - `boardFlowchartSource` / `boardFlowchartRevise` — a flowchart read back as
-  source, and the whole source as it should now read patched as the difference.
+  source, and the whole source as it should now read patched as the difference;
+  these names remain aliases for existing callers.
 
 Each draws where `readDestination` allows: an agent on its own conversation's
 board, the person on a session of the station that they name. They draw on a
@@ -135,22 +154,22 @@ flowchart TD
   (round, stadium, circles) and diamonds (decision, hexagon). A node named by
   its bare ID, declared nowhere, is a rectangle labelled with its ID, and every
   node keeps the place in the source where it is first named. Repeating an
-  identical declaration is fine; conflicting declarations refuse. `A:::name`
-  is read and its class listed in `unsaid`.
+  identical declaration is fine; conflicting declarations refuse. A class such
+  as `A:::name` refuses because native Board shapes cannot preserve it.
 - Links: `-->` and `-->|text|` or `-- text -->` draw an arrow; `---`,
   `---|text|` and `-- text ---` a line. Dotted (`-.->`, `-. text .->`) and thick
-  (`==>`, `== text ==>`) links draw as plain arrows or lines, and `unsaid` says
-  so. Longer links (`--->`) are the same link. Branches, cycles and
+  (`==>`, `== text ==>`) links refuse rather than becoming plain arrows or
+  lines. Longer links (`--->`) are the same link. Branches, cycles and
   self-cycles work; a line from a node to itself refuses. Duplicate edges
   refuse because their labels would overlap.
 - Labels: 1–120 characters, not all whitespace, without control characters.
   A quoted label, `A["a [b] {c} | d"]`, holds any character but a quote; an
   unquoted one plain text with balanced parentheses. Link text follows the same
   rule, so `A -- "a --> b" --> C` is one link labelled `a --> b`.
-- Read past, and listed in `unsaid`: `%%` comments (directives too) and
-  `style`, `classDef`, `class`, `click`, `linkStyle`, `accTitle` and `accDescr`
-  lines. A node that happens to be called `class` or `style` is still a node
-  when a link follows it.
+- Read past, and listed in `unsaid`: ordinary `%%` comments. Mermaid directives
+  (`%%{…}%%`), `style`, `classDef`, `class`, `click`, `linkStyle`, `accTitle`
+  and `accDescr` lines refuse before a patch. A node that happens to be called
+  `class` or `style` is still a node when a link follows it.
 - Bounds: 32,768 source characters, 80 nodes, 120 edges, and at most 500 shapes
   after insertion, counted as totals across every diagram in the source. An
   insertion is additions only, so its patch holds at most 80 + 120 = 200 `add`

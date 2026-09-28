@@ -7,6 +7,9 @@ Created: 2026-09-18
 Blocked by: [SDK-07](../../sdk-generality/issues/07-validate-read.md), [ST-06](06-native-switches.md)
 Spec: [Stations](../spec.md)
 Was: CFG-06
+Difficulty: L
+Model: Opus 5.5
+Effort: high
 
 ## Problem
 
@@ -54,3 +57,26 @@ hosts from its own bundle? Is a detach reversible?
 2026-09-18 — Filed from the canvas (CFG-06, PluginMain, PluginLifecycle) into
 the Stations project. Needs triage: scope and whether it is in the second
 launch at all.
+
+### 2026-09-22 — spec review
+
+Spec: **major-gaps**. Proposed status: **needs-triage**.
+Ranked **#91 (P3)** in the 2026-09-22 prioritization.
+Assignment: L · Opus 5.5 · high effort — Provenance/security model for pinned installs with genuine unresolved ambiguity — needs ADR-level thinking before implementation.
+
+Definition gaps:
+
+- Three open questions for Brian (remote-machine fetch behavior, compiled-vs-source natives, detach reversibility) are unresolved, blocking real acceptance criteria.
+- Depends on SDK-07 (validate read) and ST-06 (switches), neither of which is built (ST-06's claimed build is stale, see ST-06).
+
+Needs Brian:
+
+- Does an installed context run on a remote machine from the Mac's copy, or does each daemon fetch its own pin?
+- Do natives ship compiled or as source the app hosts from its own bundle?
+- Is a detach reversible?
+
+Still waits on: SDK-07, ST-06.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-09-23 — ST-03 decided by Brian: this ships in launch 1 behind the beta setting flag. The flag's label, the docs and the README say it is beta; nothing else in the UI is marked. It is not parked for a second launch. See the launch-decoupling spec, "Launch shape".

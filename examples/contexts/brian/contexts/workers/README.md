@@ -369,14 +369,16 @@ nonce). The tree's eyebrow prints that branch in place of the roster's clone
 branch, a changed file wears git's letter (M · A · D · R · U · C) and a folder
 with a change under it a dot. A save carries up to 48 KiB — the wire bounds
 one RPC body at 64 KiB (`packages/protocol/src/request-limits.ts`), and larger
-files open but refuse to save in words. `filesIndex` is every file path
-under the root as one list — `git ls-files --cached --others
---exclude-standard` (deleted-from-tree paths left out) in a repository, a
-bounded walk through the rooted lister outside one, 600 KiB of paths then
-`truncated` — asked for when ⌘P opens or the tree's filter has words, and
-again when the tree moves. ⌘P finds a file from anywhere by a few of its
-letters (`lib/fuzzy.ts`, fzf's reading: word starts, runs and the file's own
-name score; case never matters), prints its folder beside it, and with
+files open but refuse to save in words. `filesIndex` is a bounded walk of
+the held-root lister under the root. Typed rows
+include files and directories, including empty and ignored directories; the
+file-only `paths` projection keeps existing editor calls compatible. Depth 64,
+directory-list limits (500 entries or 32 KiB), 20,000 rows and a 600 KiB
+serialized answer bound carry explicit partial reasons. Byte accounting uses the encoded JSON rows,
+compatibility paths and reason entries, including escaped names. `.git` metadata
+is excluded from traversal. ⌘P finds files and folders from anywhere by a few of their letters
+(`lib/fuzzy.ts`, fzf's reading: word starts, runs and the file's own name
+score; case never matters), prints the folder beside a file, and with
 nothing typed lists what git changed above the root; a path ending in `/`
 still browses that folder. The tree's filter searches the same index.
 Under the files, two more sections a beat after the typing stops:

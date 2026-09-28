@@ -107,6 +107,10 @@ test("the five actions stand beside every Workers action that was there, with th
   expect(actions.cleanUp?.access).toBe("user")
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("context")
+  // DK-28: generic parentId does not hold a managed clone or bind cwd at
+  // process materialization. Keep the launcher closed until both invariants
+  // in the ticket are implemented and tested with a live fake terminal.
+  expect(actions).not.toHaveProperty("openTerminal")
   expect(actions.claudeCode?.access).toBe("context")
   expect(actions.claudeCode?.description).toContain("usage-limit")
   expect(context.machine.transport).toBe("ssh")

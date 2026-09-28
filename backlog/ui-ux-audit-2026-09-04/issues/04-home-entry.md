@@ -7,6 +7,9 @@ Priority: unprioritized
 Blocked by: none (ticket dependencies)
 Spec: [Feature context](../spec.md)
 Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+Difficulty: M
+Model: Fable 5.1
+Effort: medium
 
 ## Problem
 
@@ -40,3 +43,25 @@ Preserves candidate UX04 from the [original research map](../map.md). Read that 
 
 Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
 Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
+
+## Comments
+
+### 2026-09-22 — spec review
+
+Spec: **minor-gaps**. Proposed status: **ready-for-agent**.
+Ranked **#79 (P2)** in the 2026-09-22 prioritization.
+Assignment: M · Fable 5.1 · medium effort — Frontend Home/Settings entry-point work with a concrete confirmed bug (Add/Open mismatch) to fix.
+
+Out of date:
+
+- CB-01 (Create a context through an agent session) shows real commits ('New context… installs the shipped Context builder', e5c424d7/f5c7568d, 'add the copy-owned Context builder template', 008b5980) — CB-01 has landed meaningful work since this ticket was written; UX-04 should verify against the now-real Context Builder entry point rather than treat CB-01 as a future coordination point.
+
+Definition gaps:
+
+- The ticket says 'Coordinate CB-01 so creation remains discoverable' without stating what CB-01's current state is or what coordination concretely means (a shared component? a sequencing note?).
+
+Proposed acceptance criteria:
+
+- [ ] Verify Home/Settings creation routes against the Context Builder as it now ships (post CB-01 commits), not as a hypothetical future integration.
+
+Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).

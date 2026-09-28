@@ -695,6 +695,25 @@ describe("the pen", () => {
     ).toEqual([])
   })
 
+  test("moving a box carries only its hand-routed self-loop points in the same patch and preview", () => {
+    const box: BoardShape = { id: "entity", kind: "rect", x: 0, y: 0, w: 100, h: 70 }
+    const loop: BoardShape = { id: "loop", kind: "arrow", from: "entity", to: "entity", route: "hand", points: [{ x: 130, y: -40 }, { x: 170, y: -40 }], text: "refers" }
+    const other: BoardShape = { id: "other", kind: "rect", x: 300, y: 0, w: 100, h: 70 }
+    const edge: BoardShape = { id: "edge", kind: "line", from: "entity", to: "other", text: "owns" }
+    const auto: BoardShape = { id: "auto", kind: "arrow", from: "entity", to: "other", route: "auto", points: [{ x: 200, y: -70 }] }
+    const all = [box, loop, other, edge, auto]
+    const ops = nudgeOps(all, new Set(["entity"]), 20, 30)
+    expect(ops).toEqual([
+      { op: "set", id: "entity", fields: { x: 20, y: 30 } },
+      { op: "set", id: "loop", fields: { from: "entity", to: "entity", points: [{ x: 150, y: -10 }, { x: 190, y: -10 }] } },
+    ])
+    expect(nudgeOps(all, new Set(["entity", "loop"]), 20, 30)).toEqual(ops)
+    const w = { ...world(["entity"]), shapes: all }
+    const held = penMove(penDown("select", w, { at: { x: 20, y: 30 }, shift: false }), w, { x: 40, y: 60 })
+    expect(previewOf(held, w).map(shape => shape.id)).toEqual(["entity", "loop"])
+    expect(previewOf(held, w)[1]).toMatchObject({ points: [{ x: 150, y: -10 }, { x: 190, y: -10 }] })
+  })
+
   test("the hand pans in any state; the eraser takes what it crossed, in one patch", () => {
     expect(penDown("hand", world(["a"]), { at: { x: 10, y: 10 }, shift: false })).toEqual({ kind: "pan", from: { x: 10, y: 10 } })
     expect(gesture("hand", world(), [{ x: 10, y: 10 }, { x: 50, y: 50 }])).toEqual({ kind: "none" })
@@ -773,15 +792,13 @@ describe("the pen", () => {
     ])
   })
 
-  /* BD-53: a diagram's box is copied whole, source and all, and a group
-     scale never flips it or takes it under one board unit — the decoder
-     refuses a diagram with no room inside it. */
-  test("a Mermaid diagram duplicates with its source and scales as a box that keeps some room", () => {
+  /* A saved diagram can still be resized, but copying would create a new
+     opaque Mermaid block, which the board writer now refuses. */
+  test("an older Mermaid diagram cannot duplicate and still scales as a box", () => {
     const diagram: BoardShape = { id: "m", kind: "mermaid", x: 0, y: 0, w: 200, h: 100, source: "pie\n  \"A\" : 1\n", link: { session: "sess-w1" } }
     let n = 0
-    expect(duplicateOps([diagram], new Set(["m"]), () => `m${(n += 1)}`).ops).toEqual([
-      { op: "add", shape: { id: "m1", kind: "mermaid", x: 10, y: 10, w: 200, h: 100, source: "pie\n  \"A\" : 1\n" } },
-    ])
+    expect(() => duplicateOps([diagram], new Set(["m"]), () => `m${(n += 1)}`)).toThrow("cannot be duplicated")
+    expect(n).toBe(0)
     const at: PenWorld = { shapes: [diagram], selection: new Set(["m"]), ends: () => undefined }
     expect(scaleOps(at, at.selection, { x: 0, y: 0, w: 200, h: 100 }, { x: 10, y: 20, w: 400, h: 50 })).toEqual([
       { op: "set", id: "m", fields: { x: 10, y: 20, w: 400, h: 50 } },
