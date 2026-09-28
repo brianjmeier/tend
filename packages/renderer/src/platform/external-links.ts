@@ -37,8 +37,11 @@ export const installExternalLinkPort = (port?: ExternalLinkPort): void => {
  */
 export const openExternalHref = (href: string): boolean => {
   if (installed === undefined) return false
-  installed.open(href).catch(() => {
-    console.error("[tend] the shell did not open an external link.")
-  })
+  const reportFailure = () => console.error("[tend] the shell did not open an external link.")
+  try {
+    void installed.open(href).catch(reportFailure)
+  } catch {
+    reportFailure()
+  }
   return true
 }
