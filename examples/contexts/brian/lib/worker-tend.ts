@@ -14,6 +14,7 @@ export type WorkerCard = Card;
 export type WorkerSession = LifecycleSession;
 
 export interface WorkerContext {
+	id?: string;
 	sessions: WorkerSession[];
 }
 
@@ -25,6 +26,12 @@ export type MailAuthor =
 	{ kind: "user" } | { kind: "agent"; sessionId: string } | { kind: "context"; contextId: string };
 
 export interface WorkerTend extends ManagedCommandHost {
+	stations?: {
+		models(input: { contextId: string; program: string }): Promise<{
+			models: unknown; thinkingLevels: unknown;
+			status?: "ok" | "unavailable"; sourceProgram?: string; sourceSessionId?: string;
+		}>;
+	};
 	sessions: {
 		/** A lane is a conversation (chat-surface law): the daemon derives the
 		 *  child from the context's declared agent program, owns its session

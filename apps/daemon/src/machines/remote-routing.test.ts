@@ -171,6 +171,7 @@ const world = (options?: {
       "requests.settle",
       "contexts.programs",
       "contexts.start",
+      "stations.models",
       "board.patch",
       "board.read",
       "boards.archived",
@@ -655,13 +656,15 @@ test("a session started through a context's action on a picked program, and the 
     execution,
   )
   await routed.procedures["contexts.programs"]!({ contextId: "workers" }, execution)
+  await routed.procedures["stations.models"]!({ contextId: "workers", program: "claude-code" }, execution)
   expect(localCalls).toEqual([])
-  expect(remoteCalls.map((call) => call.name)).toEqual(["contexts.start", "contexts.programs"])
+  expect(remoteCalls.map((call) => call.name)).toEqual(["contexts.start", "contexts.programs", "stations.models"])
   expect(remoteCalls[0]?.input).toMatchObject({ contextId: "workers", action: "delegate", program: "codex" })
   /* A context nobody pins stays local. */
   await routed.procedures["contexts.start"]!({ contextId: "planner", action: "delegate", program: "pi" }, execution)
   await routed.procedures["contexts.programs"]!({ contextId: "planner" }, execution)
-  expect(localCalls.map((call) => call.name)).toEqual(["contexts.start", "contexts.programs"])
+  await routed.procedures["stations.models"]!({ contextId: "planner", program: "pi" }, execution)
+  expect(localCalls.map((call) => call.name)).toEqual(["contexts.start", "contexts.programs", "stations.models"])
 })
 
 test("remote verbs and actions cross the tunnel with the retained invocation id", async () => {

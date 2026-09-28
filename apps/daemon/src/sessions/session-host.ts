@@ -102,7 +102,7 @@ import {
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
-import { readRestingModelCatalog } from "../conversations/resting-model-catalog"
+import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices, splitModelValue } from "../conversations/program-palette"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
@@ -263,6 +263,7 @@ export type UserSessionVerbs = {
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
+  models(input: { contextId: string; program: string }, requesterSessionId?: string): Promise<ConversationAgentInfoAnswer>
   /** Every program a context's machine offers, for a session that does not
    *  exist yet (AG-03): the rows the start picker shows, with the context's
    *  declared agent as `currentProgram` — what a spawn that names no
@@ -303,6 +304,11 @@ export type HostingPort = {
    *  explicit `agent` alike — for the conversation provider read. Live from
    *  the activation; an empty list when the context is not running. */
   agentPrograms(contextId: string): readonly AgentProgram[]
+  /** Opaque activation identity. A model read refuses without this seam;
+   * older test ports may omit it, never the production context host. */
+  catalogGeneration?(contextId: string): object | undefined
+  /** A read created here is cancelled when its context activation retires. */
+  catalogReadScope?(contextId: string, generation: object): DaemonScope | undefined
   /** Fire the destination's arrival (§6) — after the move commits. */
   runArrival(
     contextId: string,
@@ -527,6 +533,11 @@ export const createSessionHost = (options: {
     for (const starting of [...startingAgents.values()]) {
       if (starting.phase === "result") starting.settle()
     }
+  })
+  const catalogReads = new Map<string, { generation: object; read: ReturnType<typeof startRestingModelCatalogRead> }>()
+  scope.own(() => {
+    for (const active of catalogReads.values()) active.read.abort()
+    catalogReads.clear()
   })
   const conversationPager = options.conversationPager ?? createConversationPager()
   const transcriptReads = new Set<Promise<unknown>>()
@@ -1207,16 +1218,24 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (typeof input.program !== "string" || input.program.length === 0) speakably("A program catalog read needs a program id.")
       const program = programNamed(found.contextId, input.program)
       if (program === undefined) speakably(`The context does not offer a program "${input.program}".`)
-      const unavailable = (): ConversationAgentInfoAnswer => ({
-        status: "unavailable", sourceProgram: program.id,
-        message: `No model catalog is available for ${program.label ?? program.id} without starting a conversation.`,
-        commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null,
-      })
+      const generation = hostingPort?.catalogGeneration?.(found.contextId)
       const context = writer.current().contexts.find(candidate => candidate.id === found.contextId)
       const live = context?.sessions.find(candidate => candidate.alive && candidate.run?.kind === "conversation" && candidate.run.program === program.id)
       if (live !== undefined) {
+        let info: ConversationAgentInfoAnswer | undefined
         try {
-          const info = await conversationsOr().agentInfo(live.id)
+          info = await conversationsOr().agentInfo(live.id)
+        } catch { /* A failed live read cannot lend another program's routes. */ }
+        if (info !== undefined) {
+          const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
+          const liveNow = writer.current().contexts.find(candidate => candidate.id === found.contextId)?.sessions.find(candidate => candidate.id === live.id)
+          if (!scope.accepting || current.contextId !== found.contextId || generation === undefined ||
+            hostingPort?.catalogGeneration?.(found.contextId) !== generation ||
+            (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.contextId, generation) === undefined) ||
+            programNamed(found.contextId, program.id) === undefined ||
+            !liveNow?.alive || liveNow.run?.kind !== "conversation" || liveNow.run.program !== program.id) {
+            speakably("The model catalog changed while reading; retry shortly.")
+          }
           const description = conversationsOr().transcript(live.id)?.program
           const model = description === undefined ? undefined : settingOf(description, RESERVED_SETTINGS.model)
           if (model?.kind === "choice") {
@@ -1228,26 +1247,99 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
               commands: { commands: [] }, models: { models }, thinkingLevels: { levels }, stats: null,
             }
           }
-        } catch { /* A failed live read cannot lend another program's routes. */ }
+        }
       }
-      if (program.modelCatalog !== undefined) {
-        try {
-          const info = await readRestingModelCatalog(program.modelCatalog, true)
-          const raw = isRecord(info.models) ? info.models.models : undefined
-          const options = Array.isArray(raw) ? raw.flatMap(row => isRecord(row) && typeof row.provider === "string" && typeof row.id === "string" && typeof row.name === "string"
-            ? [{ value: `${row.provider}/${row.id}`, label: row.name }] : []) : []
-          const models = publicModelChoices(options, info.models)
-          if (models.length === 0) return unavailable()
-          return { ...info, status: "ok", sourceProgram: program.id, models: { ...(isRecord(info.models) ? info.models : {}), models } }
-        } catch { return unavailable() }
+      const answer = await authoredProgramModels(found.contextId, program, generation)
+      const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
+      if (!scope.accepting || current.contextId !== found.contextId || hostingPort?.catalogGeneration?.(found.contextId) !== generation ||
+        (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.contextId, generation) === undefined) ||
+        programNamed(found.contextId, program.id) === undefined) {
+        speakably("The model catalog changed while reading; retry shortly.")
       }
-      return unavailable()
+      return answer
     }
     if (!found.session.alive && run?.kind === "conversation") {
       const program = hostingPort?.agentPrograms(found.contextId)?.find((candidate) => candidate.id === run.program)
-      if (program?.modelCatalog !== undefined) return readRestingModelCatalog(program.modelCatalog)
+      if (program?.modelCatalog !== undefined) {
+        const generation = hostingPort?.catalogGeneration?.(found.contextId)
+        if (generation === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
+        const answer = await readProgramCatalog(found.contextId, program, generation, false)
+        const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
+        if (!scope.accepting || current.contextId !== found.contextId || hostingPort?.catalogGeneration?.(found.contextId) !== generation ||
+          (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.contextId, generation) === undefined) ||
+          programNamed(found.contextId, program.id) === undefined) {
+          speakably("The model catalog changed while reading; retry shortly.")
+        }
+        return answer
+      }
     }
     return conversationsOr().agentInfo(input.id)
+  }
+
+  const readProgramCatalog = (
+    contextId: string, program: AgentProgram, generation: object, includeMetadata: boolean,
+  ): Promise<ConversationAgentInfoAnswer> => {
+    if (!scope.accepting || program.modelCatalog === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
+    const key = `${contextId}\0${program.id}`
+    let active = catalogReads.get(key)
+    if (active !== undefined && active.generation !== generation) {
+      active.read.abort()
+      if (!active.read.released()) throw new Error("The model catalog is unavailable; retry shortly.")
+      catalogReads.delete(key)
+      active = undefined
+    }
+    if (active === undefined) {
+      const owner = hostingPort?.catalogReadScope?.(contextId, generation)
+      if (hostingPort?.catalogReadScope !== undefined && owner === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
+      active = { generation, read: startRestingModelCatalogRead(owner ?? scope, program.modelCatalog, timers, report) }
+      catalogReads.set(key, active)
+      const held = active
+      void held.read.settled.then(
+        () => { if (catalogReads.get(key) === held) catalogReads.delete(key) },
+        error => report("[tend] model catalog read cleanup failed:", messageOf(error)),
+      )
+    }
+    return active.read.read(includeMetadata)
+  }
+
+  const authoredProgramModels = async (contextId: string, program: AgentProgram, generation?: object): Promise<ConversationAgentInfoAnswer> => {
+    const unavailable = (): ConversationAgentInfoAnswer => ({
+      status: "unavailable", sourceProgram: program.id,
+      message: `No model catalog is available for ${program.label ?? program.id} without starting a conversation.`,
+      commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null,
+    })
+    if (program.modelCatalog === undefined || generation === undefined) return unavailable()
+    try {
+      return { ...await readProgramCatalog(contextId, program, generation, true), status: "ok", sourceProgram: program.id }
+    } catch { return unavailable() }
+  }
+
+  const stationModels = async (
+    input: { contextId: string; program: string },
+    withinContextId?: string,
+    requesterSessionId?: string,
+  ): Promise<ConversationAgentInfoAnswer> => {
+    const contextId = input.contextId
+    if (typeof contextId !== "string" || contextId.length === 0) speakably("A model catalog read needs a context id.")
+    if (withinContextId !== undefined && withinContextId !== contextId) speakably("A context reads only its own context's models.")
+    if (requesterSessionId !== undefined && !writer.current().contexts.some(context => context.id === contextId && context.sessions.some(session => session.id === requesterSessionId))) {
+      speakably("A session reads only its own context's models.")
+    }
+    if (!writer.current().contexts.some(context => context.id === contextId)) speakably(`The context "${contextId}" is not on the board.`)
+    if (typeof input.program !== "string" || input.program.length === 0) speakably("A model catalog read needs a program id.")
+    const program = programNamed(contextId, input.program)
+    if (program === undefined) speakably(`The context does not offer a program "${input.program}".`)
+    const generation = hostingPort?.catalogGeneration?.(contextId)
+    const answer = await authoredProgramModels(contextId, program, generation)
+    if (requesterSessionId !== undefined && !writer.current().contexts.some(context => context.id === contextId && context.sessions.some(session => session.id === requesterSessionId))) {
+      speakably("A session reads only its own context's models.")
+    }
+    if (!scope.accepting || !writer.current().contexts.some(context => context.id === contextId) || programNamed(contextId, input.program) === undefined ||
+      hostingPort?.catalogGeneration?.(contextId) !== generation ||
+      (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(contextId, generation) === undefined)) {
+      speakably("The model catalog changed while reading; retry shortly.")
+    }
+    return answer
   }
 
   const conversationPrograms = async (
@@ -2953,6 +3045,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, contextId)) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input, contextId),
       programs: (input) => conversationPrograms(input, contextId),
+      models: (input) => stationModels(input, contextId),
     }),
     userVerbs: (): UserSessionVerbs => ({
       spawnInto: (contextId, input) => spawnInto(contextId, input),
@@ -2977,6 +3070,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       transcript: conversationTranscript as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
+      models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),
       contextPrograms: (input) => contextPrograms(input),
       archived: () =>
         writer.current().archived.map((entry) => ({

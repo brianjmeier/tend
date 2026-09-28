@@ -98,16 +98,23 @@ export type ProgramStatus = {
 /** Public model facts a program may publish while none of its conversation
  *  children is standing. Credentials and endpoint configuration never cross
  *  this boundary. The daemon projects only these fields onto the wire. */
-export type AgentModelCatalogRow = {
-  readonly provider: string
-  readonly id: string
+type AgentModelCatalogRowFacts = {
   readonly name: string
-  readonly cost: { readonly input: number; readonly output: number }
+  readonly provider?: string
+  readonly id?: string
+  readonly cost?: { readonly input: number; readonly output: number }
   readonly contextWindow?: number
   readonly maxTokens?: number
   readonly reasoning?: boolean
   readonly input?: readonly ("text" | "image")[]
 }
+
+/** The exact program setting value is preferred. Older Pi catalogs may use
+ * an explicit provider/id pair, from which the daemon derives that value. */
+export type AgentModelCatalogRow = AgentModelCatalogRowFacts & (
+  | { readonly value: string }
+  | { readonly value?: never; readonly provider: string; readonly id: string }
+)
 
 export type AgentModelCatalog = {
   readonly rows: readonly AgentModelCatalogRow[]

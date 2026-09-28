@@ -502,6 +502,15 @@ export const buildProcedures = (options: {
       if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
       return options.readContextSource(input)
     },
+    "stations.models": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind === "agent") {
+        if ("forwarded" in caller || caller.contextId !== (input as { contextId?: unknown }).contextId) {
+          speakably("A session reads only its own context's models.")
+        }
+      }
+      return user.models(input as { contextId: string; program: string }, caller?.kind === "agent" ? caller.sessionId : undefined)
+    },
     "stations.history": async (input, execution) => {
       requireUser(execution)
       if (!options.readContextHistory) throw new Error("Context history is unavailable on this daemon.")

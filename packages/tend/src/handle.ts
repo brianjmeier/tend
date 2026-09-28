@@ -501,6 +501,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      * `expectedSourceDigest`. A source the owner cannot publish (a symlink
      * inside it, a dot-file) is refused with the reason. */
     source(input: StationSourceInput): Promise<StationSourceReceipt>
+    /** Read one offered program's public cached model snapshot, even when
+     * this station has no sessions. No agent process is started. */
+    models(input: { contextId: string; program: string }): Promise<ConversationAgentInfoAnswer>
     /** Read: a context's change log, newest first — one entry per in-place
      * change with its author, digests, file delta, subject and body. A
      * hosting daemon answers what the owner shipped it. */

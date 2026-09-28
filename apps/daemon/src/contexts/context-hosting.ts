@@ -1,7 +1,7 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./context-source-journal-format"
 import { shippableContextHistory, type ContextChangeLog, type StampedContextChange } from "./context-change-log"
 import type { StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
-import type { DaemonRuntime } from "../runtime/daemon-runtime"
+import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
  * hot-reloading context files. All machinery, never authored.
@@ -607,6 +607,10 @@ export type ContextHost = {
   /** Every program a running context's machine offers — shipped, custom and
    *  explicit peers alike. An unavailable context offers none. */
   agentPrograms(contextId: string): readonly AgentProgram[]
+  /** Opaque active generation for cache-read fencing. */
+  catalogGeneration(contextId: string): object | undefined
+  /** The activation scope that cancels an authored catalog read on reload. */
+  catalogReadScope(contextId: string, generation: object): DaemonScope | undefined
   /** The destination's arrival (§6): runs after a move commits; its
    *  failure lands on the frame, never on the mover. */
   runArrival(
@@ -1075,6 +1079,12 @@ export const startContextHosting = (options: {
   const agentPrograms = (contextId: string): readonly AgentProgram[] => {
     const machine = activationOf(contextId)?.config.machine
     return machine === undefined ? [] : agentProgramsFor(machine)
+  }
+
+  const catalogGeneration = (contextId: string): object | undefined => activationOf(contextId)
+  const catalogReadScope = (contextId: string, generation: object): DaemonScope | undefined => {
+    const activation = activationOf(contextId)
+    return activation === generation && activation.catalogScope.accepting ? activation.catalogScope : undefined
   }
 
   const runArrival = async (
@@ -4076,6 +4086,8 @@ export const startContextHosting = (options: {
     },
     agentProgram,
     agentPrograms,
+    catalogGeneration,
+    catalogReadScope,
     runArrival,
     declaresSessionLifecycle,
     runSessionRemoval,

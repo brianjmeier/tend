@@ -5,7 +5,10 @@ import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
 import { mapConversationRun } from "../state/state-document"
-import type { AgentProgram } from "../../../../packages/tend/src/index"
+import type { AgentProgram, ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
+import type { Timers } from "../runtime/timers"
+import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import type { Report } from "../runtime/report"
 import {
   createSessionHost,
   type ConversationCustody,
@@ -30,10 +33,12 @@ const program = (id: string): AgentProgram => ({
   command: () => ({ executable: id, args: [] }),
 })
 
+const fixtureGeneration = {}
 const hostingPort = (overrides: Partial<HostingPort> = {}): HostingPort => ({
   declaredFacts: () => ({ machine: "local", terminal: "unused" }),
   agentProgram: () => undefined,
   agentPrograms: () => [],
+  catalogGeneration: () => fixtureGeneration,
   runArrival: async () => {},
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
@@ -41,11 +46,12 @@ const hostingPort = (overrides: Partial<HostingPort> = {}): HostingPort => ({
   ...overrides,
 })
 
-const world = async (options: { resting?: boolean } = {}) => {
+const world = async (options: { resting?: boolean; empty?: boolean; timers?: Timers; report?: Report; expectUnjoined?: boolean } = {}) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-programs-"))
   const runtime = createDaemonRuntime()
   cleanup.push(async () => {
-    await runtime.dispose()
+    try { await runtime.dispose() }
+    catch (error) { if (!options.expectUnjoined) throw error }
     await rm(directory, { recursive: true, force: true })
   })
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
@@ -53,7 +59,7 @@ const world = async (options: { resting?: boolean } = {}) => {
     ...document,
     contexts: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
-      pendingVersion: null, conditions: [], sessions: [{
+      pendingVersion: null, conditions: [], sessions: options.empty ? [] : [{
         id: "sess-conversation", displayName: "Conversation", alive: options.resting !== true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { executable: "test" }, card: { context: null, agent: null },
@@ -64,8 +70,8 @@ const world = async (options: { resting?: boolean } = {}) => {
       }],
     }],
   }))
-  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused" })
-  return { host, writer }
+  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", timers: options.timers, report: options.report })
+  return { host, writer, runtime }
 }
 
 const recordingCustody = (): {
@@ -152,6 +158,232 @@ test("a target program read uses only that program's authored catalog, reports i
   expect(reads).toBe(1)
 })
 
+test("a station reads exact cached model values before its first session and exposes only the requested program", async () => {
+  const { host } = await world({ empty: true })
+  let claudeReads = 0
+  let otherReads = 0
+  host.wireHosting(hostingPort({ agentPrograms: () => [
+    { ...program("claude-code"), modelCatalog: async () => {
+      claudeReads++
+      return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "secret", endpoint: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+    } },
+    { ...program("opencode"), modelCatalog: async () => { otherReads++; throw new Error("private endpoint") } },
+  ] }))
+  const answer = await host.userVerbs().models({ contextId: "workers", program: "claude-code" })
+  expect(answer).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet", name: "Sonnet" }] } })
+  expect(JSON.stringify(answer)).not.toMatch(/secret|private|opencode|"cost"|"provider"/)
+  expect([claudeReads, otherReads]).toEqual([1, 0])
+  await expect(host.userVerbs().models({ contextId: "workers", program: "unknown" })).rejects.toThrow(/does not offer a program/)
+  await expect(host.verbsFor("another").models({ contextId: "workers", program: "claude-code" })).rejects.toThrow(/own context/)
+  expect(claudeReads).toBe(1)
+})
+
+test("an agent cannot receive a pending catalog after its session moves", async () => {
+  const { host, writer } = await world()
+  const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
+  const claude = { ...program("claude-code"), modelCatalog: async () => held.promise }
+  const generation = {}
+  host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
+  const reading = host.userVerbs().models({ contextId: "workers", program: "claude-code" }, "sess-conversation")
+  await Promise.resolve()
+  await writer.write(document => {
+    const workers = document.contexts[0]!
+    return { ...document, contexts: [
+      { ...workers, sessions: [] },
+      { ...workers, id: "other", sessions: workers.sessions },
+    ] }
+  })
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  await expect(reading).rejects.toThrow(/own context/)
+})
+
+test("a pending catalog is fenced when the station activation changes", async () => {
+  const { host } = await world({ empty: true })
+  const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
+  let reads = 0
+  const claude = { ...program("claude-code"), modelCatalog: async () => { reads++; return held.promise } }
+  let generation: object = {}
+  host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
+  const reading = host.userVerbs().models({ contextId: "workers", program: "claude-code" })
+  await Promise.resolve()
+  generation = {}
+  expect((await host.userVerbs().models({ contextId: "workers", program: "claude-code" })).status).toBe("unavailable")
+  expect(reads).toBe(1)
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  await expect(reading).rejects.toThrow(/changed while reading/)
+})
+
+test("an abort-ignoring model callback stays single flight after the read deadline", async () => {
+  const scheduled: Array<{ callback: () => void; delay: number }> = []
+  const timers: Timers = { setTimeout: (callback, delay) => {
+    const entry = { callback, delay }
+    scheduled.push(entry)
+    return entry
+  }, clearTimeout: () => {} }
+  const { host } = await world({ empty: true, timers })
+  const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
+  let reads = 0
+  const claude = { ...program("claude-code"), modelCatalog: async () => { reads++; return held.promise } }
+  host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => claude }))
+  const input = { contextId: "workers", program: "claude-code" }
+  const first = host.userVerbs().models(input)
+  const second = host.userVerbs().models(input)
+  await Promise.resolve()
+  expect(reads).toBe(1)
+  expect(scheduled.find(entry => entry.delay === 3_000)).toBeDefined()
+  scheduled.find(entry => entry.delay === 3_000)!.callback()
+  expect((await first).status).toBe("unavailable")
+  expect((await second).status).toBe("unavailable")
+  expect((await host.userVerbs().models(input)).status).toBe("unavailable")
+  expect(reads).toBe(1)
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  for (let tick = 0; tick < 5; tick++) await Promise.resolve()
+  expect((await host.userVerbs().models(input)).status).toBe("ok")
+  expect(reads).toBe(2)
+})
+
+test("an unjoined callback is reported and cannot block a later activation", async () => {
+  const scheduled: Array<{ callback: () => void; delay: number }> = []
+  const timers: Timers = { setTimeout: (callback, delay) => {
+    const entry = { callback, delay }
+    scheduled.push(entry)
+    return entry
+  }, clearTimeout: () => {} }
+  const reports: unknown[] = []
+  const { host } = await world({ empty: true, timers, report: (_message, detail) => { reports.push(detail) }, expectUnjoined: true })
+  const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
+  let reads = 0
+  const snapshot = (value: string) => ({ rows: [{ value, name: value }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  const claude = { ...program("claude-code"), modelCatalog: async () => ++reads === 1 ? held.promise : snapshot("new") }
+  let generation: object = {}
+  host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
+  const input = { contextId: "workers", program: "claude-code" }
+  const first = host.userVerbs().models(input)
+  await Promise.resolve()
+  scheduled.find(entry => entry.delay === 3_000)!.callback()
+  expect((await first).status).toBe("unavailable")
+  generation = {}
+  expect((await host.userVerbs().models(input)).status).toBe("unavailable")
+  expect(reads).toBe(1)
+  for (let tick = 0; tick < 5; tick++) await Promise.resolve()
+  scheduled.find(entry => entry.delay === 1_000)!.callback()
+  for (let tick = 0; tick < 20; tick++) await Promise.resolve()
+  await Bun.sleep(1)
+  expect(reports.some(detail => detail instanceof ForeignWorkUnjoinedError)).toBe(true)
+  const next = await host.userVerbs().models(input)
+  expect((next.models as { models: Array<{ value: string }> }).models[0]?.value).toBe("new")
+  expect(reads).toBe(2)
+  held.resolve(snapshot("old"))
+})
+
+test("reload aborts an old activation's callback and admits the new catalog after its bounded join", async () => {
+  const scheduled: Array<{ callback: () => void; delay: number }> = []
+  const timers: Timers = { setTimeout: (callback, delay) => {
+    const entry = { callback, delay }
+    scheduled.push(entry)
+    return entry
+  }, clearTimeout: () => {} }
+  const reports: unknown[] = []
+  const { host, runtime } = await world({ empty: true, timers, report: (_message, detail) => { reports.push(detail) }, expectUnjoined: true })
+  const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
+  const started = Promise.withResolvers<void>()
+  const snapshot = (value: string) => ({ rows: [{ value, name: value }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: false })
+  let reads = 0
+  let oldSignal: AbortSignal | undefined
+  const claude = { ...program("claude-code"), modelCatalog: async ({ signal }: { signal: AbortSignal }) => {
+    if (++reads === 1) { oldSignal = signal; started.resolve(); return held.promise }
+    return snapshot("new")
+  } }
+  const oldOwner = runtime.scope("services").child()
+  const newOwner = runtime.scope("services").child()
+  let generation: object = oldOwner
+  host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation,
+    catalogReadScope: (_contextId, current) => current === generation ? current as typeof oldOwner : undefined }))
+  const input = { contextId: "workers", program: "claude-code" }
+  const first = host.userVerbs().models(input)
+  const observed = first.then(value => value, error => error)
+  await started.promise
+  generation = newOwner
+  const retired = oldOwner.close().then(() => undefined, error => error)
+  for (let tick = 0; tick < 5; tick++) await Promise.resolve()
+  expect(oldSignal?.aborted).toBe(true)
+  expect(scheduled.some(entry => entry.delay === 3_000)).toBe(true)
+  scheduled.find(entry => entry.delay === 1_000)!.callback()
+  expect(await retired).toBeInstanceOf(ForeignWorkUnjoinedError)
+  for (let tick = 0; tick < 5; tick++) await Promise.resolve()
+  const next = await host.userVerbs().models(input)
+  expect(next).toMatchObject({ status: "ok", models: { models: [{ value: "new" }], catalog: { selectable: false } } })
+  expect(reads).toBe(2)
+  expect(await observed).toHaveProperty("message", "The model catalog changed while reading; retry shortly.")
+  held.resolve(snapshot("old"))
+  for (let tick = 0; tick < 5; tick++) await Promise.resolve()
+  expect((await host.userVerbs().models(input)).models).toMatchObject({ models: [{ value: "new" }] })
+  expect(reports.some(detail => detail instanceof ForeignWorkUnjoinedError)).toBe(true)
+})
+
+test("session-host teardown aborts and fences a late catalog answer", async () => {
+  const scheduled: Array<{ callback: () => void; delay: number }> = []
+  const timers: Timers = { setTimeout: (callback, delay) => {
+    const entry = { callback, delay }
+    scheduled.push(entry)
+    return entry
+  }, clearTimeout: () => {} }
+  const reports: unknown[] = []
+  const { host } = await world({ empty: true, timers, report: (_message, detail) => { reports.push(detail) }, expectUnjoined: true })
+  const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
+  let signal: AbortSignal | undefined
+  const claude = { ...program("claude-code"), modelCatalog: async (input: { signal: AbortSignal }) => {
+    signal = input.signal
+    return held.promise
+  } }
+  host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => claude }))
+  const reading = host.userVerbs().models({ contextId: "workers", program: "claude-code" })
+  const observed = reading.then(value => value, error => error)
+  await Promise.resolve()
+  const stopped = host.stop().then(() => undefined, error => error)
+  for (let tick = 0; tick < 5; tick++) await Promise.resolve()
+  expect(signal?.aborted).toBe(true)
+  scheduled.find(entry => entry.delay === 1_000)!.callback()
+  expect(await stopped).toBeInstanceOf(ForeignWorkUnjoinedError)
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  expect(await observed).toHaveProperty("message", "The model catalog changed while reading; retry shortly.")
+  expect(reports.some(detail => detail instanceof ForeignWorkUnjoinedError)).toBe(true)
+})
+
+test("a malformed cache row without a value or legacy route is unavailable", async () => {
+  const { host } = await world({ empty: true })
+  host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program("pi"), modelCatalog: async () => ({
+    rows: [{ name: "Incomplete", apiKey: "private" } as never], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
+  }) }] }))
+  const answer = await host.userVerbs().models({ contextId: "workers", program: "pi" })
+  expect(answer).toMatchObject({ status: "unavailable", models: { models: [] } })
+  expect(JSON.stringify(answer)).not.toContain("private")
+})
+
+test("station and session reads share the resting projection of routed rows", async () => {
+  const { host } = await world()
+  host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program("pi"), modelCatalog: async () => ({
+    rows: [{ value: "litellm/fireworks/global/flash", provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 }, apiKey: "secret" }],
+    updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
+  }) }] }))
+  const station = await host.userVerbs().models({ contextId: "workers", program: "pi" })
+  const session = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "pi" })
+  expect(station).toEqual(session)
+  expect(JSON.stringify(station)).not.toContain("secret")
+})
+
+test.each([
+  { programId: "codex", value: "gpt-5.3-codex", provider: "openai" },
+  { programId: "opencode", value: "opencode-go/gpt-5.6-luna", provider: "opencode-go" },
+])("a zero-session $programId catalog preserves its exact value and supplied provider without inventing a price", async ({ programId, value, provider }) => {
+  const { host } = await world({ empty: true })
+  host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program(programId), modelCatalog: async () => ({
+    rows: [{ value, name: "Chosen", provider }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
+  }) }] }))
+  const answer = await host.userVerbs().models({ contextId: "workers", program: programId })
+  expect((answer.models as { models: unknown[] }).models).toEqual([{ value, label: "Chosen", name: "Chosen", provider }])
+})
+
 test("a target with no authored or same-program live catalog reports unavailable, never Pi's routes", async () => {
   const { host } = await world()
   let liveReads = 0
@@ -183,6 +415,51 @@ test("a target read may use an existing live conversation only when its recorded
   expect(answer).toMatchObject({ status: "ok", sourceProgram: "opencode", sourceSessionId: "sess-open", models: { models: [{ value: "opencode-go/gpt-5.6-luna", label: "Go Luna" }] } })
   expect(JSON.stringify(answer)).not.toContain("private")
   expect(seen).toEqual(["sess-open"])
+})
+
+test.each(["requester", "source"] as const)("a deferred live catalog cannot follow its %s session into another context", async (moved) => {
+  const { host, writer } = await world()
+  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => {
+    const existing = context.sessions[0]!
+    if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
+    return { ...context, sessions: [...context.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
+  }) }))
+  const held = Promise.withResolvers<ConversationAgentInfoAnswer>()
+  const started = Promise.withResolvers<void>()
+  const generation = {}
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("opencode")], catalogGeneration: () => generation }))
+  host.wireConversations({ agentInfo: async () => { started.resolve(); return held.promise },
+    transcript: () => ({ program: { settings: [{ id: "model", kind: "choice", options: [{ value: "opencode-go/gpt-5.6-luna", label: "Go Luna" }] }] } }),
+  } as unknown as ConversationCustody)
+  const reading = host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
+  await started.promise
+  const movingId = moved === "requester" ? "sess-conversation" : "sess-open"
+  await writer.write(document => {
+    const workers = document.contexts[0]!
+    const moving = workers.sessions.find(session => session.id === movingId)!
+    return { ...document, contexts: [
+      { ...workers, sessions: workers.sessions.filter(session => session.id !== movingId) },
+      { ...workers, id: "other", sessions: [moving] },
+    ] }
+  })
+  held.resolve({ commands: {}, models: { models: [{ value: "opencode-go/gpt-5.6-luna" }] }, thinkingLevels: {}, stats: null })
+  await expect(reading).rejects.toThrow(/changed while reading/)
+})
+
+test("a deferred live catalog cannot cross a context activation reload", async () => {
+  const { host } = await world()
+  const held = Promise.withResolvers<ConversationAgentInfoAnswer>()
+  const started = Promise.withResolvers<void>()
+  let generation: object = {}
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi")], catalogGeneration: () => generation }))
+  host.wireConversations({ agentInfo: async () => { started.resolve(); return held.promise },
+    transcript: () => ({ program: { settings: [{ id: "model", kind: "choice", options: [{ value: "old", label: "Old" }] }] } }),
+  } as unknown as ConversationCustody)
+  const reading = host.userVerbs().agentInfo({ id: "sess-conversation", program: "pi" })
+  await started.promise
+  generation = {}
+  held.resolve({ commands: {}, models: { models: [{ value: "old" }] }, thinkingLevels: {}, stats: null })
+  await expect(reading).rejects.toThrow(/changed while reading/)
 })
 
 test.each([
