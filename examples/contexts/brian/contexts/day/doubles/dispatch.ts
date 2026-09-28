@@ -13,6 +13,7 @@ type DoublePorts = {
   /** Spawn with an empty first prompt and a double-for ref. The grant must
    * exist before any words reach the conversation. */
   spawn(workerId: string): Promise<{ id: string }>
+  rememberDouble(workerId: string, epoch: string, doubleId: string): Promise<void>
   mint(input: { sessionId: string; workerId: string; epoch: string; operations: string[] }): Promise<{ id: string } | null>
   /** Serialize the final rail check and mail commit with Back. A false result
    * means Back won that order and no message was committed. */
@@ -64,6 +65,7 @@ export const dispatchDoubleClaims = async (
     const existing = doubleFor(sessions, claim.sessionId)
     const double = existing ?? await ports.spawn(claim.sessionId)
     if (existing === undefined) sessions.push({ ...double, displayName: `Double for ${claim.sessionId}`, alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
+    await ports.rememberDouble(claim.sessionId, epoch, double.id)
     if (!(await ports.isOpen(epoch))) return
     const grant = await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, operations: operationsFor(ports) })
     if (grant === null) return

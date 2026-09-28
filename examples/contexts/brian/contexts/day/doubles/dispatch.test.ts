@@ -15,11 +15,13 @@ test("a committed double is adopted after restart and each claim mail keeps iden
   const sent: { id: string; body: string; requestId: string }[] = []
   const grants: { sessionId: string; workerId: string; epoch: string; operations: string[] }[] = []
   let authorized = false
+  let remembered = false
   let spawns = 0
   const ports = {
     dayId: "day", workersId: "workers", sessions,
     spawn: async (workerId: string) => { spawns += 1; return { id: `double-${workerId}` } },
-    mint: async (input: (typeof grants)[number]) => { grants.push(input); authorized = true; return { id: "grant-one" } },
+    rememberDouble: async () => { remembered = true },
+    mint: async (input: (typeof grants)[number]) => { if (!remembered) throw new Error("The grantee was not saved before mint."); grants.push(input); authorized = true; return { id: "grant-one" } },
     sendWhileOpen: async (_epoch: string, input: (typeof sent)[number]) => {
       if (!authorized) throw new Error("The double received work before authorization.")
       sent.push(input)
@@ -46,6 +48,7 @@ test("a failed step after spawn is recovered from the next pass's session refere
   const ports = {
     dayId: "day", workersId: "workers", sessions: [] as SessionSummary[],
     spawn: async () => { spawns += 1; return { id: "double-one" } },
+    rememberDouble: async () => {},
     mint: async () => { if (failMint) throw new Error("grant store unavailable"); return { id: "grant-one" } },
     sendWhileOpen: async (_epoch: string, input: { requestId: string }) => { sent.push(input.requestId); return true },
     isOpen: async () => true,
@@ -65,6 +68,7 @@ test("Back after grant mint sends no claim to the double", async () => {
   await dispatchDoubleClaims({
     dayId: "day", workersId: "workers", sessions: [],
     spawn: async () => ({ id: "double-one" }),
+    rememberDouble: async () => {},
     mint: async () => { open = false; return { id: "grant-one" } },
     sendWhileOpen: async (_epoch, input) => { if (!open) return false; sent.push(input.body); return true },
     isOpen: async () => open,
@@ -78,6 +82,7 @@ test("Back while a double starts never mints authority for it", async () => {
   await dispatchDoubleClaims({
     dayId: "day", workersId: "workers", sessions: [],
     spawn: async () => { open = false; return { id: "double-one" } },
+    rememberDouble: async () => {},
     mint: async () => { minted = true; return { id: "grant-one" } },
     sendWhileOpen: async () => { throw new Error("Back already won") },
     isOpen: async () => open,
@@ -91,6 +96,7 @@ test("two claims for one Worker use one double in the same pass", async () => {
   await dispatchDoubleClaims({
     dayId: "day", workersId: "workers", sessions: [],
     spawn: async () => { spawns += 1; return { id: "double-one" } },
+    rememberDouble: async () => {},
     mint: async () => ({ id: "grant-one" }),
     sendWhileOpen: async (_epoch, input) => { sent.push(input.requestId); return true },
     isOpen: async () => true,
@@ -107,6 +113,7 @@ test("a new AFK epoch waits for the old claim to settle before reusing its doubl
     dayId: "day", workersId: "workers",
     sessions: [{ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] }],
     spawn: async () => { throw new Error("must reuse") },
+    rememberDouble: async () => {},
     mint: async () => ({ id: "grant-two" }),
     sendWhileOpen: async (_epoch: string, input: { requestId: string }) => { sent.push(input.requestId); return true },
     isOpen: async () => true,

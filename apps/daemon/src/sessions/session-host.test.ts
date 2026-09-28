@@ -174,6 +174,95 @@ test("a context can grant only its own session, and a foreign context cannot rev
   expect(await grantStore!.authorize(use)).toBe(false)
 })
 
+test("a forged issuer cannot survive a mint or a move", async () => {
+  const { host, grantStore } = await openWorld({ grants: true })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
+  const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+  const input = { sessionId: session.id, for: "user" as const, resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "forged", issuer: "planner" }
+  await expect(host.verbsFor("workers").mintGrant!(input)).rejects.toThrow("issuer")
+  expect(await grantStore!.list()).toEqual([])
+  const grant = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "clean" })
+  expect((await grantStore!.list()).find((entry) => entry.id === grant.id)?.issuer).toBe("workers")
+  await host.userVerbs().move(session.id, "planner")
+  expect((await grantStore!.list()).filter((entry) => entry.state === "active")).toEqual([])
+})
+
+test("a paused admission serializes journal commit with revocation and move", async () => {
+  const { host, grantStore, grantJournal } = await openWorld({ grants: true })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
+  const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+  const grant = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "first" })
+  let release!: () => void
+  let entered!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const started = new Promise<void>((resolve) => { entered = resolve })
+  const journal = grantJournal!
+  const admit = journal.admit
+  journal.admit = async (input) => { entered(); await held; return admit(input) }
+  const revokeGrant = grantStore!.revoke
+  let revokeEntered = false
+  grantStore!.revoke = (input) => { revokeEntered = true; return revokeGrant(input) }
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const,
+    operation: "sessions.send", resource: "recipient", input: { text: "hello" } }
+  let ran = false
+  const first = host.admitGrantedCall(use, async () => { ran = true })
+  await started
+  const revoke = host.verbsFor("workers").revokeGrant!({ id: grant.id })
+  const move = host.userVerbs().move(session.id, "planner")
+  expect(revokeEntered).toBe(false)
+  release()
+  await first
+  await revoke
+  await move
+  expect(ran).toBe(true)
+  expect((await journal.list())).toHaveLength(1)
+  expect(await grantStore!.authorize(use)).toBe(false)
+  await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("no current grant")
+  expect((await journal.list())).toHaveLength(1)
+})
+
+test("a revocation that wins the session order refuses later admission", async () => {
+  const { host, grantJournal } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+  const grant = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "first" })
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const,
+    operation: "sessions.send", resource: "recipient", input: { text: "late" } }
+  await host.verbsFor("workers").revokeGrant!({ id: grant.id })
+  let ran = false
+  await expect(host.admitGrantedCall(use, async () => { ran = true })).rejects.toThrow("no current grant")
+  expect(ran).toBe(false)
+  expect(await grantJournal!.list()).toEqual([])
+})
+
+test("revoking an archived session's epoch still fences it after restore and revive", async () => {
+  const { writer, host, grantStore, grantJournal } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Double", launch: { executable: "sh" } })
+  const scope = { sessionId: session.id, for: "user" as const, resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "afk-one" }
+  const grant = await host.verbsFor("workers").mintGrant!(scope)
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const,
+    operation: "sessions.send", resource: "recipient", input: { text: "late" } }
+  expect(await host.resolveGrant(use)).toMatchObject({ id: grant.id })
+
+  await host.verbsFor("workers").archive(session.id)
+  expect(writer.current().archived[0]?.session.id).toBe(session.id)
+  await host.verbsFor("workers").revokeGrant!({ sessionId: session.id, epoch: scope.epoch })
+  expect((await grantStore!.list()).find((entry) => entry.id === grant.id)?.state).toBe("revoked")
+  await host.userVerbs().restore(session.id)
+  await host.verbsFor("workers").revive(session.id)
+  expect(sessionsOf(writer, "workers")[0]?.alive).toBe(true)
+
+  let ran = false
+  await expect(host.admitGrantedCall(use, async () => { ran = true })).rejects.toThrow("no current grant")
+  expect(ran).toBe(false)
+  expect(await grantJournal!.list()).toEqual([])
+  await expect(host.verbsFor("workers").mintGrant!(scope)).rejects.toThrow("revoked")
+})
+
 test("a grant from an old owner stays revoked after a session moves away and back", async () => {
   const { host, grantStore } = await openWorld({ grants: true })
   host.wireHosting(hostingPort({ declaredFacts: (contextId) =>

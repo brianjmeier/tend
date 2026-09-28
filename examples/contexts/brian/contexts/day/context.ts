@@ -29,7 +29,7 @@ import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./doubles/dispatch"
 import { escalationStep } from "./doubles/escalation"
 import { doubleLogEntries, type DoubleLogEntry } from "./doubles/log"
 import { claimMailWasSent } from "./doubles/mailbox"
-import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, recordDoubleEscalation, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers, suppressClosedDoubleEscalations } from "./doubles/store"
+import { claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, recordDoubleEscalation, rememberDoubleSession, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers, suppressClosedDoubleEscalations } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
@@ -364,6 +364,7 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
       workersId: profile.state.contextId("workers"),
       sessions,
       spawn: (workerId) => tend.sessions.spawn({ displayName: `Double · ${workerId}`, refs: [{ kind: DOUBLE_REF_KIND, id: workerId }], conversation: {} }),
+      rememberDouble: (workerId, epoch, doubleId) => rememberDoubleSession(doubleRoot, workerId, epoch, doubleId).then(() => undefined),
       mint: (input) => inTurn(async () => (await isDoubleEpochOpen(input.epoch))
         ? tend.grants.mint({ sessionId: input.sessionId, for: "user", resources: [input.workerId], operations: input.operations, epoch: input.epoch })
         : null),
@@ -501,14 +502,15 @@ export const createDayContext = (profile: WorkflowProfile, settings: DaySettings
   const grantCallsForDay = async (tend: Tend<DayDraw>): Promise<GrantCallSummary[]> => {
     const calls: GrantCallSummary[] = []
     let after: string | undefined
-    for (let pageNumber = 0; pageNumber < 21; pageNumber += 1) {
+    const seen = new Set<string>()
+    for (;;) {
       const page = await tend.grants.calls(after === undefined ? { limit: 100 } : { after, limit: 100 })
       calls.push(...page.calls)
       if (page.next === null) return calls
-      if (page.next === after) throw new Error("Day's grant-call read did not advance.")
+      if (seen.has(page.next)) throw new Error("Day's grant-call read did not advance.")
+      seen.add(page.next)
       after = page.next
     }
-    throw new Error("Day's grant-call read exceeded its bounded journal.")
   }
   const doubleRecordFor = async (tend: Tend<DayDraw>, state: State, workers: DayWorkerFeed): Promise<{ catchUp: DrawnCatchUp; log: DoubleLogEntry[] }> => {
     const window = state.afk.at(-1)

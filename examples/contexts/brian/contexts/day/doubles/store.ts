@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "../lib/private-state"
-import { attachDoubleCheckSession, claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
+import { attachDoubleCheckSession, claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, rememberDouble, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
 import type { DoubleCheckVerdict } from "./checker"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
@@ -48,6 +48,13 @@ export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick
   updateBook(root, (book) => {
     const result = claimSignals(book, feed, openWindow)
     return { book: result.book, answer: result }
+  })
+
+/** Persist the grantee before mint or mail can commit. */
+export const rememberDoubleSession = (root: string, workerId: string, epoch: string, doubleId: string) =>
+  updateBook(root, (book) => {
+    const changed = rememberDouble(book, workerId, epoch, doubleId)
+    return { book: changed, answer: changed }
   })
 
 /** A double's account is durable before its action returns. The daemon's

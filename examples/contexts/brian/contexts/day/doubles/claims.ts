@@ -7,6 +7,8 @@ import { decodeDoubleCheckVerdict } from "./checker"
 
 export type DoubleSignal = {
   readonly id: string
+  /** Saved before mint and delivery so an archived double can still be revoked. */
+  readonly doubleId?: string
   /** Fresh authority generation, distinct even when AFK restarts in one ms. */
   readonly epoch: string
   readonly slot: string
@@ -191,6 +193,15 @@ export const markDoubleEpochClosed = (book: DoubleClaimBook, workerId: string, e
   return { ...book, closedEpochs: [...book.closedEpochs, { workerId, epoch }] }
 }
 
+export const rememberDouble = (book: DoubleClaimBook, workerId: string, epoch: string, doubleId: string): DoubleClaimBook => {
+  if (doubleId.length === 0 || doubleId.length > 200) throw new Error("The double session id is malformed.")
+  const claims = book.claims.filter((claim) => claim.sessionId === workerId && claim.epoch === epoch)
+  if (claims.length === 0) throw new Error("Day has no double claim for that Worker epoch.")
+  if (claims.some((claim) => claim.doubleId !== undefined && claim.doubleId !== doubleId)) throw new Error("Day's Worker epoch has conflicting double identities.")
+  if (claims.every((claim) => claim.doubleId === doubleId)) return book
+  return { ...book, claims: book.claims.map((claim) => claim.sessionId === workerId && claim.epoch === epoch ? { ...claim, doubleId } : claim) }
+}
+
 export const reviewDoubleAnswers = (book: DoubleClaimBook, claimIds: readonly string[], verifiedDefaults: ReadonlySet<string> = new Set()): DoubleClaimBook => {
   const known = new Set([...book.decisions.filter((decision) => decision.outcome === "answered").map((decision) => decision.claimId), ...verifiedDefaults])
   if (claimIds.some((id) => !known.has(id))) throw new Error("Only a recorded answer can stand in Catch up.")
@@ -219,6 +230,7 @@ const isReach = (value: unknown): value is DoubleDecisionInput["reach"] =>
 const decodeSignal = (value: unknown): DoubleSignal => {
   if (!isRecord(value) || !isText(value.slot, 200) || !isText(value.sessionId, 200) ||
       !(value.workerTitle === undefined || isText(value.workerTitle, 200)) ||
+      !(value.doubleId === undefined || isText(value.doubleId, 200) && value.doubleId.length > 0) ||
       !isSignalLife(value.lifecycle) || !isText(value.signalAt, 50) ||
       !(value.inputRevision === undefined || Number.isSafeInteger(value.inputRevision) && (value.inputRevision as number) >= 0) ||
       !(value.mailBody === undefined || isText(value.mailBody, 1024) && value.mailBody.length > 0)) throw malformedBook()
@@ -226,7 +238,7 @@ const decodeSignal = (value: unknown): DoubleSignal => {
     lifecycle: value.lifecycle, signalAt: value.signalAt }
   const id = doubleSignalId(signal)
   if (value.id !== undefined && value.id !== id) throw malformedBook()
-  return { ...signal, ...(value.inputRevision === undefined ? {} : { inputRevision: value.inputRevision as number }), id, mailBody: value.mailBody ?? mailBodyFor({ ...signal, id }) }
+  return { ...signal, ...(value.doubleId === undefined ? {} : { doubleId: value.doubleId }), ...(value.inputRevision === undefined ? {} : { inputRevision: value.inputRevision as number }), id, mailBody: value.mailBody ?? mailBodyFor({ ...signal, id }) }
 }
 
 const decodeDecision = (value: unknown, claims: readonly DoubleSignal[]): DoubleDecision => {

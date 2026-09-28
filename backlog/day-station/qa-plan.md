@@ -71,7 +71,7 @@ Retest a fix against the same starting state.
 | C3 | Add a timed meeting, a recurring instance, a declined invitation and an all-day event; sync. | Eligible timed meetings appear once at their hours. All-day events appear only under collapsed **All day · N**; expansion can scroll to every title; neither declined nor all-day events trigger AFK. |
 | C4 | Cut, move and drop a Day block; interrupt and retry a write; restart between provider success and Day save. | The dedicated calendar reflects one event per block, with no duplicate after retry. Other calendars are read-only. |
 | C5 | Let the calendar become older than 30 minutes, then sync. | Staleness is visible without hiding meetings; a successful sync clears the mark. |
-| C6 | Change a Day event externally between syncs, then sync Day. | Day reports the outside change in Log and does not silently overwrite it. |
+| C6 | Change a Day event externally between syncs, then sync Day. | Day reports the outside change in Log and does not silently overwrite it. **Blocked:** the current writer has no external revision precondition or conflict decision flow. |
 | C7 | Begin authorization on devbox and open consent on Mac; finish the handoff. | Only the authorization URL/redirect crosses devices; gog and refresh token stay on devbox. **Blocked until connection UI and test OAuth client are ready.** |
 
 ### AFK, doubles and review
@@ -94,6 +94,11 @@ Retest a fix against the same starting state.
 | R3 | Disable the calendar adapter or lose its network temporarily, then restore it. | Day's own blocks remain; queued writes and stale source are visible; restoration syncs them through the same path. |
 
 ## Current release blockers to verify separately
+
+Live calendar writes also remain open: the current writer uses a stable event
+ID for retry safety but does not detect an outside edit before update or delete
+(C6). Verify the conflict decision flow with a dedicated test calendar before
+accepting calendar writes.
 
 The plan still exposes disabled or unfinished controls for **Re-cut the day**,
 **Pull from Backlog** on the empty rail, and the direct **Open last night's

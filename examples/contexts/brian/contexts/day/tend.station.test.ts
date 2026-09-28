@@ -270,6 +270,72 @@ test("AFK claims a resting Worker once, and Back waits for its handover before c
   expect((await readDoubleClaimBook(dayDoubleRoot(process.env, profile.state.namespace("day")))).closedEpochs).toMatchObject([{ workerId: "worker-one" }])
 })
 
+test("an archived double loses its delivered grant on Back, including after restore and revive", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const openedAt = utc("2026-09-21T05:00:00Z")
+  const now = utc("2026-09-21T05:02:00Z")
+  await createDayStore(path).save(turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt))
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T05:01:00Z", children: [] }
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, {
+    now: () => now, names: await namesOf(), workerFeed: async () => ({ status: "fresh", at: now, workers: [worker] }),
+    sweep: { run: async () => ({ sessionId: "report-one", recap: "", changes: [] }) },
+  })
+  let authorized = false
+  const useGrant = async () => { if (!authorized) throw new Error("The double's grant is revoked.") }
+  const delivered: string[] = []
+  const revoked: { sessionId: string; epoch: string }[] = []
+  const tend = { ...tendOf([]), sessions: {
+    spawn: async () => ({ id: "double-one" }),
+    send: async (input: { body: string }) => { delivered.push(input.body) },
+  }, grants: {
+    mint: async () => { authorized = true; return { id: "grant-one" } },
+    revoke: async (input: { sessionId: string; epoch: string }) => { revoked.push(input); authorized = false },
+    calls: async () => ({ calls: [], next: null }),
+  } } as unknown as Tend<DayDraw>
+  await station.loop!.run(tend, props)
+  expect(authorized).toBe(true)
+  expect(delivered).toHaveLength(2)
+  await useGrant()
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  const saved = await readDoubleClaimBook(root)
+  expect(saved.claims[0]?.doubleId).toBe("double-one")
+  await station.actions!.back!.run(tend, {} as never, { ...props, sessions: [], caller: { kind: "user" } })
+  expect(revoked).toEqual([{ sessionId: "double-one", epoch: saved.claims[0]!.epoch }])
+  expect(authorized).toBe(false)
+  expect((await readDoubleClaimBook(root)).closedEpochs).toEqual([{ workerId: "worker-one", epoch: saved.claims[0]!.epoch }])
+  // Archive removes the session from Day's snapshot; restoring and reviving it keeps the id.
+  await expect(useGrant()).rejects.toThrow("grant is revoked")
+})
+
+test("Day reads a grant journal beyond 21 full pages before drawing verified calls", async () => {
+  const path = join(process.env.XDG_STATE_HOME!, "day.json")
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
+  const openedAt = utc("2026-09-21T12:00:00Z")
+  const state = turnAfkOn(EMPTY_STATE, planningClockOf(SETTINGS), openedAt)
+  await createDayStore(path).save(state)
+  const worker: DayWorkerLifecycleFact = { slot: "slot-one", sessionId: "worker-one", title: "Review", work: "needs", ownNeeds: true,
+    word: "waiting", hand: "Which API name?", at: null, lifecycle: "resting", signalAt: "2026-09-21T12:01:00Z", children: [] }
+  const root = dayDoubleRoot(process.env, profile.state.namespace("day"))
+  await claimAndSave(root, { status: "fresh", at: openedAt + 60_000, workers: [worker] }, state.afk[0]!)
+  const historical = Array.from({ length: 2_101 }, (_, index) => ({ id: `call-${index}`, grantId: "old-grant", epoch: "old-epoch",
+    sessionId: "old-double", operation: "actions.workers.readWorkerTranscript", resource: "old-worker", at: "2026-09-20T12:00:00Z",
+    outcome: "succeeded" as const, inputHash: "old-hash" }))
+  const calls = [...historical, { ...historical[0]!, id: "current-call", epoch: state.afk[0]!.epoch, sessionId: "double-one", resource: "worker-one", at: "2026-09-21T12:02:00Z" }]
+  let pages = 0
+  const tend = { ...tendOf([]), grants: { calls: async ({ after }: { after?: string }) => {
+    pages += 1
+    const start = after === undefined ? 0 : Number(after)
+    const end = Math.min(start + 100, calls.length)
+    return { calls: calls.slice(start, end), next: end === calls.length ? null : String(end) }
+  } } } as unknown as Tend<DayDraw>
+  const station = createDayContext(profile, { ...SETTINGS, statePath: path }, { now: () => openedAt + 180_000, names: await namesOf() })
+  const answer = await station.actions!.showLogDay!.run(tend, { day: "2026-09-21" } as never, { ...props, caller: { kind: "user" } }) as { log: DayDraw["log"] }
+  expect(pages).toBe(22)
+  expect(answer.log.lines.map((line) => line.key)).toContain("grant:current-call")
+})
+
 test("Stands removes only a daemon-observed answer from Catch up and a retry does not send again", async () => {
   const path = join(process.env.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)

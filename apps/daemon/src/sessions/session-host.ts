@@ -713,7 +713,7 @@ export const createSessionHost = (options: {
 
   const grantsOr = (): SessionGrantStore => options.grantStore ?? speakably("Session grants are unavailable on this daemon.")
 
-  /** Mint, declaration, and owner transitions share an order per session.
+  /** Mint, declaration, admission, revocation, and owner transitions share an order per session.
    * Slow authored providers for different sessions never block each other. */
   const grantTransitions = new Map<string, Promise<void>>()
   const withGrantTransition = <T>(sessionId: string, run: () => Promise<T>): Promise<T> => {
@@ -821,11 +821,14 @@ export const createSessionHost = (options: {
     run: () => Promise<T>,
   ): Promise<T> => {
     await ensureAgentCapabilities(use.sessionId, use.issuer)
-    const grant = await resolveCurrentGrant(use)
-    if (grant === undefined) speakably("The Tend session credential has no current grant for that procedure.")
-    const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
-    const call = await journal.admit({ grantId: grant.id, sessionId: use.sessionId,
-      operation: use.operation, resource: use.resource, input: use.input, at: new Date().toISOString() })
+    const { journal, call } = await withGrantTransition(use.sessionId, async () => {
+      const grant = await resolveCurrentGrant(use)
+      if (grant === undefined) speakably("The Tend session credential has no current grant for that procedure.")
+      const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
+      const call = await journal.admit({ grantId: grant.id, sessionId: use.sessionId,
+        operation: use.operation, resource: use.resource, input: use.input, at: new Date().toISOString() })
+      return { journal, call }
+    })
     try {
       const result = await run()
       await journal.finish(call.id, "succeeded")
@@ -838,10 +841,11 @@ export const createSessionHost = (options: {
 
   const mintGrant = (contextId: string, input: GrantMintInput, lease?: MutationLease) => afterContextMove(contextId, () => withGrantTransition(input.sessionId, async () => {
     lease?.assertLive()
+    const decoded = decodeTendToolInput("grants.mint", input) as GrantMintInput
     const owner = requireSession(input.sessionId)
     requireOwnership(input.sessionId, owner.contextId, contextId, "grants are issued by the session's owning context")
     const store = grantsOr()
-    const grant = await store.mint({ issuer: contextId, ...input })
+    const grant = await store.mint({ ...decoded, issuer: contextId })
     try {
       lease?.assertLive()
       const current = requireSession(input.sessionId)
@@ -3091,9 +3095,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         lease?.assertLive()
         const decoded = decodeTendToolInput("grants.revoke", input)
         if (decoded.id !== undefined) {
-          await grantsOr().revoke({ issuer: contextId, id: decoded.id as string })
+          const id = decoded.id as string
+          const grant = (await grantsOr().list()).find((entry) => entry.id === id && entry.issuer === contextId)
+          if (grant !== undefined) {
+            await withGrantTransition(grant.sessionId, () => grantsOr().revoke({ issuer: contextId, id }))
+          }
         } else {
-          await grantsOr().revokeEpoch({ issuer: contextId, sessionId: decoded.sessionId as string, epoch: decoded.epoch as string })
+          const sessionId = decoded.sessionId as string
+          await withGrantTransition(sessionId, () => grantsOr().revokeEpoch({ issuer: contextId, sessionId, epoch: decoded.epoch as string }))
         }
       },
       grantCalls: (input) => readGrantCalls(contextId, input, lease),
