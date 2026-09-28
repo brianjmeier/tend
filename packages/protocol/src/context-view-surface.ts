@@ -227,6 +227,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "LANDING_STEPS",
     "LandingBar",
     "LandingLegend",
+    "LegacyModelSection",
     "LinkedCard",
     "Loader",
     "LOADER_SIZES",
