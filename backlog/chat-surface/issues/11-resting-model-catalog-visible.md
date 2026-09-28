@@ -44,8 +44,7 @@ unsafe switches before changing the conversation.
   hides the trigger.
 - [x] Show a combined Provider and model trigger when a Pi catalog exists
   even if no model name is currently displayed. Keep the selected model
-  truthful; do not invent one
-  to make the button appear.
+  truthful; do not invent one to make the button appear.
 - [x] Show both DeepSeek routes with distinct upstream provider labels and
   input/output rates in the reviewed alpha.53 menu. Use one combined tabbed
   provider/model control, as Brian ruled, instead of separate selectors.
@@ -71,9 +70,10 @@ prompt; none exposed the Model menu. The app was left on Home.
 2026-09-28 — Brian ruled for one combined provider/model dropdown with tabs,
 like T3 Code: one click on a named model in another provider tab switches
 both program and model. The reviewed alpha.53 renderer implements that
-control. The old footer hid its separate Model press when the stream/glance supplied
-an empty displayed model, even when a resting Pi catalog was available. Local composition tests now pass for an
-unnamed resting Pi model trigger, tab-only browsing, one atomic cross-program choice, refusal without
+control. The old footer hid its separate Model press when the stream/glance
+supplied an empty displayed model, even when a resting Pi catalog was
+available. Local composition tests now pass for an unnamed resting Pi model
+trigger, tab-only browsing, one atomic cross-program choice, refusal without
 changing the current conversation, and distinct Fireworks/Venice route and
 price rows. A resting source that cannot safely supply switch history
 refuses before waking or changing its epoch; a target without a safe named
