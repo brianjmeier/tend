@@ -67,14 +67,21 @@ class Commands {
 }
 
 class BuildCommands extends Commands {
-  steps: { args: string[]; env: NodeJS.ProcessEnv }[] = []
+  steps: { args: string[]; env: NodeJS.ProcessEnv; cwd: string; log: string }[] = []
   overlay: any
   settings: any
   buildEntitlements: any
   constructor(readonly app?: string) { super() }
   override async run(args: string[], options: CommandOptions): Promise<CommandResult> {
+    if (args[0] === "bun" && args[1] === "run" && args[2] === "build:mobile") {
+      this.steps.push({ args, env: options.env, cwd: options.cwd, log: options.log })
+      const dist = join(options.cwd, "apps/mobile/web/dist")
+      mkdirSync(dist, { recursive: true })
+      writeFileSync(join(dist, "index.html"), '<script type="module" src="./assets/app.js"></script>')
+      return { returncode: 0, stdout: "" }
+    }
     if (args[1] !== "ios" && !["bash", "xcodegen"].includes(args[0]!)) return super.run(args, options)
-    this.steps.push({ args, env: options.env })
+    this.steps.push({ args, env: options.env, cwd: options.cwd, log: options.log })
     if (args[0] === "xcodegen") {
       this.overlay = readJson(join(options.cwd, args[args.indexOf("--spec") + 1]!))
       this.settings = this.overlay.targets["tend-native_iOS"].settings.base
@@ -291,9 +298,10 @@ test("app stage binds only a simulator artifact signed with private QA inputs", 
   const commands = new BuildCommands(f.app)
   await runStage("app", f.root, { command: commands.command })
   expect(commands.steps.map(({ args }) => args.slice(0, 2))).toEqual([
-    [join(f.root, "candidate/node_modules/.bin/tauri"), "ios"], ["bash", "-c"], ["xcodegen", "generate"],
+    ["bun", "run"], [join(f.root, "candidate/node_modules/.bin/tauri"), "ios"], ["bash", "-c"], ["xcodegen", "generate"],
     [join(f.root, "candidate/node_modules/.bin/tauri"), "ios"],
   ])
+  expect(commands.steps[0]).toMatchObject({ args: ["bun", "run", "build:mobile"], cwd: join(f.root, "candidate"), log: join(f.root, "app-mobile-build.log") })
   for (const { args, env } of commands.steps) {
     expect(args).not.toContain("--no-sign"); expect(env.XCODE_XCCONFIG_FILE).toBeUndefined(); expect(env.APPLE_DEVELOPMENT_TEAM).toBeUndefined()
   }
@@ -305,6 +313,76 @@ test("app stage binds only a simulator artifact signed with private QA inputs", 
   const binding = readJson(join(f.root, "provenance.json")).builds.app
   expect(binding.signing).toEqual(SIGNING)
   expect(binding.artifacts.app).toBe(digest(join(f.app, "app")))
+})
+
+test("app stage requires a fresh real mobile dist before native commands", async () => {
+  for (const output of ["missing", "empty-index", "symlink"] as const) {
+    const f = fixture(); f.prepareApp()
+    f.write("candidate/apps/mobile/web/dist/stale.txt", "old build")
+    class NoMobileDist extends BuildCommands {
+      override async run(args: string[], options: CommandOptions): Promise<CommandResult> {
+        if (args[0] !== "bun") return super.run(args, options)
+        this.steps.push({ args, env: options.env, cwd: options.cwd, log: options.log })
+        if (output === "symlink") {
+          f.write("elsewhere/index.html", "external")
+          symlinkSync(join(f.root, "elsewhere"), join(options.cwd, "apps/mobile/web/dist"))
+        } else if (output === "empty-index") {
+          f.write("candidate/apps/mobile/web/dist/index.html", "")
+        }
+        return { returncode: 0, stdout: "" }
+      }
+    }
+    const commands = new NoMobileDist()
+    await expect(runStage("app", f.root, { command: commands.command })).rejects.toThrow("real nonempty mobile dist")
+    expect(commands.steps.map(step => step.args[0])).toEqual(["bun"])
+    expect(readJson(join(f.root, "provenance.json")).builds.app).toBeUndefined()
+  }
+})
+
+test("mobile build preserves paired QA bootstrap binding and refuses drift", async () => {
+  for (const mutate of [false, true]) {
+    const f = fixture()
+    f.write("candidate/apps/mobile/bootstrap/index.html", '<script type="module" src="./launcher.js"></script>')
+    f.write("candidate/apps/mobile/bootstrap/launcher.js", 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";')
+    const flavor = prepareBootstrap(f.root, "http://127.0.0.1:49152")
+    f.manifest.bootstrapFlavor = flavor
+    f.write("qa.tauri.json", JSON.stringify({ identifier: BUNDLE, build: { frontendDist: join(f.root, "qa-bootstrap") } }))
+    f.prepareApp()
+    class PairedBuild extends BuildCommands {
+      override async run(args: string[], options: CommandOptions): Promise<CommandResult> {
+        const result = await super.run(args, options)
+        if (mutate && args[0] === "bun") f.write("qa-bootstrap/launcher.js", "changed during mobile build")
+        return result
+      }
+    }
+    const commands = new PairedBuild(f.app)
+    if (mutate) {
+      await expect(runStage("app", f.root, { command: commands.command })).rejects.toThrow("Prepared input drift during mobile web build")
+      expect(commands.steps.map(step => step.args[0])).toEqual(["bun"])
+      expect(readJson(join(f.root, "provenance.json")).builds.app).toBeUndefined()
+    } else {
+      await runStage("app", f.root, { command: commands.command })
+      const saved = readJson(join(f.root, "provenance.json"))
+      expect(saved.bootstrapFlavor).toEqual(flavor)
+      expect(saved.builds.app.inputs.qaBootstrap).toEqual(flavor.prepared)
+      expect(saved.builds.app.inputs.source).toEqual(f.manifest.sourceSha256)
+      expect(readJson(join(f.root, "qa.tauri.json")).build.frontendDist).toBe(join(f.root, "qa-bootstrap"))
+    }
+  }
+})
+
+test("mobile build failure stops before native packaging", async () => {
+  const f = fixture(); f.prepareApp()
+  class FailedMobileBuild extends BuildCommands {
+    override async run(args: string[], options: CommandOptions): Promise<CommandResult> {
+      if (args[0] === "bun") throw new Error("mobile web build failed")
+      return super.run(args, options)
+    }
+  }
+  const commands = new FailedMobileBuild()
+  await expect(runStage("app", f.root, { command: commands.command })).rejects.toThrow("mobile web build failed")
+  expect(commands.steps).toEqual([])
+  expect(readJson(join(f.root, "provenance.json")).builds.app).toBeUndefined()
 })
 
 test("failed project generation or signing cannot leave a successful build binding", async () => {

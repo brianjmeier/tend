@@ -1,5 +1,5 @@
 /** Build and exercise a separate QA iOS app using Bun and installed Xcode tooling. */
-import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync,
+import { closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync,
   realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { createHash, randomUUID } from "node:crypto"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -487,6 +487,16 @@ export async function runStage(stage: "app" | "runner" | "test", run: string, op
     const tauri = join(candidate, "node_modules/.bin/tauri")
     delete (manifest.builds ??= {}).app
     persistJson(manifestPath, manifest)
+    const mobileDist = join(candidate, "apps/mobile/web/dist")
+    rmSync(mobileDist, { recursive: true, force: true })
+    await command(["bun", "run", "build:mobile"], { cwd: candidate, env, log: join(run, "app-mobile-build.log") })
+    const builtDist = existsSync(mobileDist) ? lstatSync(mobileDist) : undefined
+    const mobileIndex = join(mobileDist, "index.html")
+    const builtIndex = builtDist?.isDirectory() && existsSync(mobileIndex) ? lstatSync(mobileIndex) : undefined
+    if (!builtDist?.isDirectory() || builtDist.isSymbolicLink() || !builtIndex?.isFile() || builtIndex.size === 0) {
+      throw new Error("build:mobile must produce a real nonempty mobile dist before native packaging")
+    }
+    if (!same(appInputs(run), inputs)) throw new Error("Prepared input drift during mobile web build")
     await command([tauri, "ios", "init", "--ci", "--skip-targets-install", "--config", join(run, "qa.tauri.json")], { cwd: native, env, log: join(run, "app-init.log") })
     await command(["bash", "-c", 'source "$1"; gen_patch_apple "$2" "$3"', "native-ui", join(candidate, "apps/mobile/gen-patch.sh"), join(native, "gen/apple"), native],
       { cwd: native, env, log: join(run, "app-patch.log") })
