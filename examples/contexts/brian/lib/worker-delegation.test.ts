@@ -140,6 +140,17 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(spawned[0].conversation).toMatchObject({ program: "opencode", model: { provider: "opencode-go", modelId: "gpt-5.6-luna" } })
 	expect(entries).toHaveLength(1)
 	expect(entries[0].recipe).toMatchObject({ program: "opencode", model: input.model })
+	const defaulting = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		createSlot: () => "slot-default",
+		policy: { ...policy, resolveModel: requested => requested ?? "litellm/pi-only" },
+	})
+	await defaulting.delegate(tend, ctx, { role: "frontline", goal: "Use OpenCode's own default", origin: { kind: "user" }, program: "opencode", workspace: { mode: "attached", cwd: "/work/open" } })
+	expect(spawned[1].conversation.program).toBe("opencode")
+	expect(spawned[1].conversation).not.toHaveProperty("model")
+	expect(entries[1].recipe).not.toHaveProperty("model")
 })
 
 test("a Worker delegated on a ticket wears the ref from spawn: it rides the durable launch recipe, is bounded like the daemon bounds it, and is absent when none was given", async () => {

@@ -23,7 +23,7 @@ import {
   type HostingPort,
   type StartingAgentIdentity,
 } from "./session-host"
-import { isConfiguredAgentSession, projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
+import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
 import type { ContextRecord, RawLaunchSessionRecord, SessionRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
@@ -4803,7 +4803,7 @@ describe("a program switch through sessions.configure", () => {
     const { writer, host } = await openWorld()
     const programA = { id: "fake-a", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
     const programB = { id: "fake-b", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
-    const switched: Array<{ id: string; program: string }> = []
+    const switched: Array<{ id: string; program: string; targetModel?: string }> = []
     host.wireHosting(
       hostingPort({
         declaredFacts: () => ({ machine: "local", terminal: "fake" }),
@@ -4812,8 +4812,8 @@ describe("a program switch through sessions.configure", () => {
       }),
     )
     host.wireConversations({
-      switchProgram: async (id: string, program: { id: string }, options: { guard?: (record: unknown, ownerContextId: string) => void }) => {
-        switched.push({ id, program: program.id })
+      switchProgram: async (id: string, program: { id: string }, options: { guard?: (record: unknown, ownerContextId: string) => void; targetModel?: { value: string } }) => {
+        switched.push({ id, program: program.id, ...(options.targetModel === undefined ? {} : { targetModel: options.targetModel.value }) })
         const record = writer.current().contexts.find((context) => context.id === "planner")!.sessions.find((session) => session.id === id)
         options.guard?.(record, "planner")
       },
@@ -4831,6 +4831,23 @@ describe("a program switch through sessions.configure", () => {
     const { writer, host, switched } = await switchWorld()
     await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b" })
     expect(switched).toEqual([{ id: "sess-switch", program: "fake-b" }])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("one authorized configure invocation carries the target model with the program; malformed pairs refuse before delegation", async () => {
+    const { writer, host, switched } = await switchWorld()
+    await expect(host.verbsFor("another").configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })).rejects.toThrow(/own sessions/)
+    await expect(host.userVerbs().configure({ id: "sess-switch", setting: "model", value: "fake-2", targetModel: { value: "fake-2" } })).rejects.toThrow(/only a program switch/)
+    await expect(host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "" } })).rejects.toThrow(/one exact model value/)
+    await expect(host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-a", targetModel: { value: "fake-2" } })).rejects.toThrow(/already runs that program/)
+    expect(switched).toEqual([])
+    await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
+    expect(switched).toEqual([{ id: "sess-switch", program: "fake-b", targetModel: "fake-2" }])
+    await writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, sessions: context.sessions.map(session => session.id === "sess-switch"
+      ? mapConversationRun(session, run => ({ ...run, program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } }))
+      : session) })) }))
+    await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
+    expect(switched).toHaveLength(1)
     await runtime.dispose(); await writer.close()
   })
 

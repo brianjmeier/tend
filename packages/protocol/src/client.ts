@@ -637,7 +637,7 @@ export interface TendChatPort {
   /** Refresh a live program's description or read a resting program's
    *  authored model catalog. Older or test ports may omit this read; the
    *  stream description remains the fallback. */
-  readonly agentInfo?: (sessionId: string) => Promise<unknown>
+  readonly agentInfo?: (sessionId: string, program?: string) => Promise<unknown>
   /** The pull-read: `sessions.programs` — the machine's programs and the
    *  record's current one. */
   readonly programs: (sessionId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>

@@ -101,6 +101,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
 import { readRestingModelCatalog } from "../conversations/resting-model-catalog"
+import { splitModelValue } from "../conversations/program-palette"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -258,7 +259,7 @@ export type UserSessionVerbs = {
     change: ContextDefaultsChange,
   ): Promise<void>
   transcript: ConversationTranscriptReader
-  agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+  agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   /** Every program a context's machine offers, for a session that does not
    *  exist yet (AG-03): the rows the start picker shows, with the context's
@@ -376,7 +377,7 @@ export type ConversationCustody = {
   switchProgram(
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram },
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
   ): Promise<void>
   abort(id: string): Promise<void>
   respond(
@@ -1049,6 +1050,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (input.value !== undefined && input.value !== null && typeof input.value !== "string") {
       speakably("A setting's value is a string, or null for an action.")
     }
+    if (input.targetModel !== undefined) {
+      if (input.setting !== "program") speakably("A target model may accompany only a program switch.")
+      const target = input.targetModel
+      if (typeof target !== "object" || target === null || Array.isArray(target) ||
+          Object.keys(target).some(key => key !== "value") ||
+          typeof target.value !== "string" || target.value.length === 0 || target.value.length > 4096) {
+        speakably("A target model needs one exact model value.")
+      }
+    }
     if (input.setting === "program") {
       const programId = input.value
       if (typeof programId !== "string" || programId === "") {
@@ -1058,7 +1068,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (program === undefined) {
         speakably(`The context does not offer a program "${programId}".`)
       }
+      if (input.targetModel !== undefined && found.run.program === programId) {
+        const requested = splitModelValue(input.targetModel.value)
+        const standing = found.run.configured?.model
+        if (standing?.provider === requested.provider && standing.modelId === requested.id) return
+        speakably("The conversation already runs that program; configure its model directly.")
+      }
       await conversationsOr().switchProgram(input.id, program, {
+        ...(input.targetModel === undefined ? {} : { targetModel: input.targetModel }),
         guard: (_record, ownerContextId) => {
           lease?.assertLive()
           requireOwnership(
@@ -1175,7 +1192,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   const conversationAgentInfo = async (
-    input: { id: string },
+    input: { id: string; program?: string },
     withinContextId?: string,
   ): Promise<ConversationAgentInfoAnswer> => {
     const found = requireOwnedConversation(
@@ -1184,6 +1201,49 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       "a context reads only its own sessions",
     )
     const run = found.session.run
+    if (input.program !== undefined) {
+      if (typeof input.program !== "string" || input.program.length === 0) speakably("A program catalog read needs a program id.")
+      const program = programNamed(found.contextId, input.program)
+      if (program === undefined) speakably(`The context does not offer a program "${input.program}".`)
+      const unavailable = (): ConversationAgentInfoAnswer => ({
+        status: "unavailable", sourceProgram: program.id,
+        message: `No model catalog is available for ${program.label ?? program.id} without starting a conversation.`,
+        commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null,
+      })
+      const context = writer.current().contexts.find(candidate => candidate.id === found.contextId)
+      const live = context?.sessions.find(candidate => candidate.alive && candidate.run?.kind === "conversation" && candidate.run.program === program.id)
+      if (live !== undefined) {
+        try {
+          const info = await conversationsOr().agentInfo(live.id)
+          const rows = isRecord(info.models) ? info.models.models : info.models
+          if (Array.isArray(rows) && rows.length > 0 && rows.length <= 512) {
+            const clean = (value: unknown, maximum: number): value is string =>
+              typeof value === "string" && value.length <= maximum && !/[\x00-\x1f\x7f]/.test(value)
+            const models = rows.flatMap(row => {
+              if (!isRecord(row) || !clean(row.provider, 64) || !clean(row.id, 200) || row.id.length === 0) return []
+              return [{
+                provider: row.provider, id: row.id,
+                name: clean(row.name, 200) && row.name.length > 0 ? row.name : row.id,
+                ...(typeof row.reasoning === "boolean" ? { reasoning: row.reasoning } : {}),
+              }]
+            })
+            const rawLevels = isRecord(info.thinkingLevels) ? info.thinkingLevels.levels : undefined
+            const levels = Array.isArray(rawLevels) ? rawLevels.filter(level => clean(level, 80) && level.length > 0).slice(0, 64) : []
+            if (models.length > 0) return {
+              status: "ok", sourceProgram: program.id, sourceSessionId: live.id,
+              commands: { commands: [] }, models: { models }, thinkingLevels: { levels }, stats: null,
+            }
+          }
+        } catch { /* A failed live read cannot lend another program's routes. */ }
+      }
+      if (program.modelCatalog !== undefined) {
+        try {
+          const info = await readRestingModelCatalog(program.modelCatalog)
+          return { ...info, status: "ok", sourceProgram: program.id }
+        } catch { return unavailable() }
+      }
+      return unavailable()
+    }
     if (!found.session.alive && run?.kind === "conversation") {
       const program = hostingPort?.agentPrograms(found.contextId)?.find((candidate) => candidate.id === run.program)
       if (program?.modelCatalog !== undefined) return readRestingModelCatalog(program.modelCatalog)

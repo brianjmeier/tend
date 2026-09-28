@@ -490,7 +490,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.configure",
     kind: "verb",
     description:
-      "One setting change on a conversation, by the id the program described: model, effort, permissionMode, compact (value null) or fork (value: a user item's cursor), or a setting of the program's own.",
+      "One setting change on a conversation, by the id the program described: model, effort, permissionMode, compact (value null) or fork (value: a user item's cursor), or a setting of the program's own. A program change may include targetModel.value so the target program admits that exact model before one durable switch.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -501,6 +501,9 @@ export const TEND_TOOL_DEFINITIONS = [
         /* A choice's or a text's value; null for an action. Absent reads as
            null. */
         value: { type: ["string", "null"], maxLength: 4096 },
+        targetModel: { type: "object", additionalProperties: false, required: ["value"], properties: {
+          value: nonEmptyStringToolSchema,
+        } },
       },
     },
   },
@@ -735,8 +738,11 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.agentInfo",
     kind: "read",
     description:
-      "Read a conversation agent's palette: commands, models, thinking levels, stats.",
-    input: sessionIdInputSchema,
+      "Read a conversation agent's palette: commands, models, thinking levels, stats. Name program to read only that offered program's cached or existing live model catalog without starting a child; an unavailable target is reported explicitly.",
+    input: { type: "object", additionalProperties: false, required: ["id"], properties: {
+      id: nonEmptyStringToolSchema,
+      program: nonEmptyStringToolSchema,
+    } },
   },
   {
     name: "sessions.programs",

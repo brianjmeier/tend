@@ -6251,6 +6251,30 @@ describe("a program switch", () => {
     } catch { return [] }
   }
 
+  test("one program and model choice dresses the hidden target before commit, refuses an unknown route whole, and replays after restart", async () => {
+    const { host, writer, directory } = await world()
+    const a = namedFakeAgent("fake-a")
+    const b = namedFakeAgent("fake-b")
+    const { id } = await spawnSettled(host, writer, { displayName: "Combined choice", program: a }, "first attempt")
+    const before = JSON.stringify(recordOf(writer, id))
+    const targetsBefore = switchTargets(directory, id)
+    await expect(host.switchProgram(id, b, { targetModel: { value: "unknown" } })).rejects.toThrow('does not offer model "unknown"')
+    expect(JSON.stringify(recordOf(writer, id))).toBe(before)
+    expect(switchTargets(directory, id)).toEqual(targetsBefore)
+    await host.switchProgram(id, b, { targetModel: { value: "fake-2" } })
+    expect(runOf(writer, id)).toMatchObject({ program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } })
+    expect(host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
+    await host.stop()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await rebooted.host.revive(id, { program: b })
+    expect(runOf(rebooted.writer, id)).toMatchObject({ program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } })
+    expect(rebooted.host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
+    await rebooted.host.kill(id)
+  })
+
   test("a switch retires its source's directory: kept while the conversation stands, removed when it is killed; the current one stays as a killed conversation's always has (A16)", async () => {
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")

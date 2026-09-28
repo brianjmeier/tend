@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
+import { mapConversationRun } from "../state/state-document"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
 import {
   createSessionHost,
@@ -64,7 +65,7 @@ const world = async (options: { resting?: boolean } = {}) => {
     }],
   }))
   const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused" })
-  return { host }
+  return { host, writer }
 }
 
 const recordingCustody = (): {
@@ -127,6 +128,56 @@ test("a resting conversation reads its authored program catalog without waking a
   expect(reads).toBe(1)
   await expect(host.verbsFor("another").agentInfo({ id: "sess-conversation" })).rejects.toThrow(/own sessions/)
   expect(reads).toBe(1)
+})
+
+test("a target program read uses only that program's authored catalog, reports its source, and never leaks private fields", async () => {
+  const { host } = await world()
+  let reads = 0
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), {
+    ...program("opencode"), modelCatalog: async () => {
+      reads++
+      return { rows: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "Go Luna", cost: { input: 1, output: 2 }, apiKey: "private", baseUrl: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+    },
+  }] }))
+  const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
+  expect(answer).toMatchObject({ status: "ok", sourceProgram: "opencode", models: { models: [{ provider: "opencode-go", id: "gpt-5.6-luna" }] } })
+  expect(JSON.stringify(answer)).not.toContain("private")
+  expect(reads).toBe(1)
+  await expect(host.verbsFor("another").agentInfo({ id: "sess-conversation", program: "opencode" })).rejects.toThrow(/own sessions/)
+  expect(reads).toBe(1)
+})
+
+test("a target with no authored or same-program live catalog reports unavailable, never Pi's routes", async () => {
+  const { host } = await world()
+  let liveReads = 0
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("opencode")] }))
+  host.wireConversations({ agentInfo: async () => {
+    liveReads++
+    return { commands: {}, models: { models: [{ provider: "litellm", id: "pi-only" }] }, thinkingLevels: {}, stats: null }
+  } } as unknown as ConversationCustody)
+  const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
+  expect(answer).toMatchObject({ status: "unavailable", sourceProgram: "opencode", models: { models: [] } })
+  expect(liveReads).toBe(0)
+  await expect(host.userVerbs().agentInfo({ id: "sess-conversation", program: "unknown" })).rejects.toThrow(/does not offer a program/)
+})
+
+test("a target read may use an existing live conversation only when its recorded program matches", async () => {
+  const { host, writer } = await world()
+  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => {
+    const existing = context.sessions[0]!
+    if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
+    return { ...context, sessions: [...context.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
+  }) }))
+  const seen: string[] = []
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("opencode")] }))
+  host.wireConversations({ agentInfo: async (id: string) => {
+    seen.push(id)
+    return { commands: {}, models: { models: [{ provider: "opencode-go", id: "gpt-5.6-luna", apiKey: "private", baseUrl: "private" }] }, thinkingLevels: {}, stats: null }
+  } } as unknown as ConversationCustody)
+  const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
+  expect(answer).toMatchObject({ status: "ok", sourceProgram: "opencode", sourceSessionId: "sess-open" })
+  expect(JSON.stringify(answer)).not.toContain("private")
+  expect(seen).toEqual(["sess-open"])
 })
 
 test("a standing conversation keeps its own description authoritative", async () => {

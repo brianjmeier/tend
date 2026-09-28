@@ -111,6 +111,14 @@ export const createWorkerLaunches = ({
 	/** A launch that failed reconciles at once, so a visible supervisor gets its envelope without waiting for the loop. */
 	reconcile(tend: WorkerTend, ctx: WorkerContext): Promise<WorkersProjection>;
 }) => {
+	/** A profile's implicit model belongs to its declared program. A Worker
+	 * started on another program takes that program's own default instead. */
+	const modelFor = (program: string | undefined, requested: string | undefined): string | undefined => {
+		const admitted = resolveModel(requested);
+		return requested === undefined && program !== undefined && program !== policy.defaultProgram
+			? undefined
+			: admitted;
+	};
 	/**
 	 * Resume every accepted recipe without awaiting its hardware-bound work.
 	 * One activation coalesces by slot; a replacement activation either sees
@@ -182,7 +190,7 @@ export const createWorkerLaunches = ({
 		}
 		const goal = validGoal(input.goal);
 		const origin = validOrigin(input.origin);
-		const model = resolveModel(input.model);
+		const model = modelFor(program, input.model);
 		const laneThinkingLevel =
 			input.thinkingLevel === undefined
 				? thinkingLevel
@@ -279,7 +287,7 @@ export const createWorkerLaunches = ({
 		const program = input.program ?? policy.defaultProgram;
 		// Policy and syntax are authoritative even when the selected program has
 		// no live catalog yet. A different program's catalog has no vote.
-		resolveModel(input.model);
+		modelFor(program, input.model);
 		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
 		return accept(ctx, input, program, retryOf);
 	};
@@ -354,7 +362,7 @@ export const createWorkerLaunches = ({
 		const { slot, launch } = accepted;
 		const workspace = validWorkspaceChoice(launch.workspace, policy.catalog);
 		assertAllowedRepository(workspace);
-		const modelRoute = resolveModel(launch.model);
+		const modelRoute = modelFor(launch.program, launch.model);
 		const provisioned = await provision(tend, slot, workspace);
 		progress.provisioned = provisioned;
 		if (control.retired()) return undefined;
