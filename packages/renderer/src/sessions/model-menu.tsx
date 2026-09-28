@@ -53,8 +53,8 @@ export function ModelMenu({
   /** The context's default, as `provider/id`. */
   readonly defaultKey: string | null
   readonly onChoose: (choice: ModelChoice) => void
-  /** null clears the context's default. */
-  readonly onDefault: (choice: ModelChoice | null) => void
+  /** null clears the context's default. Omit when these rows cannot set it. */
+  readonly onDefault?: (choice: ModelChoice | null) => void
   /** The menu's name: the program's own label for its model setting, as
    *  given ("Model (next turn)" where a change applies from the next turn
    *  on — A21); "Model" without. */
@@ -94,7 +94,7 @@ export function ModelMenu({
                 {cost === null ? null : <span className="block font-mono text-fact text-faint">{cost}</span>}
               </span>
             </button>
-            <button
+            {onDefault === undefined ? null : <button
               type="button"
               aria-pressed={isDefault}
               aria-disabled={disabled || undefined}
@@ -107,7 +107,7 @@ export function ModelMenu({
               onClick={() => { if (!disabled) onDefault(isDefault ? null : choice) }}
             >
               {isDefault ? "★" : "☆"}
-            </button>
+            </button>}
           </div>
         )
       })}

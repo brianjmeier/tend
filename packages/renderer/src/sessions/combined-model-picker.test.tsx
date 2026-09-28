@@ -26,7 +26,7 @@ function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {
     sessionId: "s1", face: { program: "pi", label: "Pi" }, active: true, busy: false,
     open: true, onOpenChange: () => {}, modelName: null, currentModel: null,
     rows, defaultKey: null, onModel: choice => { calls.push(["model", choice.value]) },
-    onDefault: () => {}, loadPrograms: async () => programs,
+    onDefault: choice => { calls.push(["default", choice?.value ?? null]) }, loadPrograms: async () => programs,
     loadCatalog: async program => ({ status: "unavailable", sourceProgram: program, models: { models: [] } }),
     onProgramModel: async (program, choice) => { calls.push(["program-model", program, choice.value]); return true },
     ...overrides,
@@ -136,6 +136,17 @@ test("a target catalog marked too old stays visible but cannot switch", async ()
   expect(dialog.textContent).toContain("too old to select")
   fireEvent.click(row)
   expect(view.calls).toEqual([])
+})
+
+test("only the current program tab can change the context default", async () => {
+  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }) })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(within(dialog).getByRole("button", { name: /Make DeepSeek V4.1 Flash \(litellm\/venice\/us\) the context's default/ }))
+  expect(view.calls).toEqual([["default", rows[1]!.value]])
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
+  expect(within(dialog).queryByRole("button", { name: /context's default/ })).toBeNull()
+  expect(view.calls).toEqual([["default", rows[1]!.value]])
 })
 
 test.each([

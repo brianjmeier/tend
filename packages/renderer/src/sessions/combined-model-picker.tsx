@@ -148,7 +148,8 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       onTab={id => { browsed.current = true; setTab(id); setQuery(""); setFailure(null) }}
       search={query}
       onSearch={setQuery}
-      models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choice => { void choose(choice) }} onDefault={onDefault}
+      models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choice => { void choose(choice) }}
+        {...(tab === currentProgram ? { onDefault } : {})}
         disabled={modelDisabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
         {...(catalogNote === undefined ? {} : { note: catalogNote })}
         emptyMessage={query ? "No matching models" : tab === currentProgram ? emptyMessage ?? "No models yet" : "No models offered by this program"} />}

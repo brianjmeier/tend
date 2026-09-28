@@ -1,10 +1,12 @@
 import "../../test-support/test-dom"
 
-import { expect, test } from "bun:test"
-import { render, within } from "@testing-library/react"
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, render, within } from "@testing-library/react"
 
 import { ModelMenu } from "./model-menu"
 import type { ModelChoice } from "./use-chat"
+
+afterEach(cleanup)
 
 test("the model menu prints upstream provider and input/output price for same-name routes", () => {
   const rows: ModelChoice[] = [
@@ -22,4 +24,11 @@ test("the model menu prints upstream provider and input/output price for same-na
   expect(view.getAllByRole("button", { name: /Make DeepSeek/ })).toHaveLength(2)
   expect(choices[0]!.querySelectorAll("span.block")).toHaveLength(3)
   expect(choices[0]!.getAttribute("aria-description")).toBe("Context 128,000 tokens · Output up to 8,192 tokens · Reasoning")
+})
+
+test("a model menu without a default action renders no star", () => {
+  const row: ModelChoice = { value: "anthropic/claude-sonnet-5", provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }
+  const view = render(<ModelMenu rows={[row]} current={null} defaultKey={null} onChoose={() => {}} />)
+  expect(view.getByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
+  expect(view.queryByRole("button", { name: /context's default/ })).toBeNull()
 })
