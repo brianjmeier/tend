@@ -528,7 +528,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     chatVerbs: {
       transcript: (sessionId, query, signal) => call("sessions.transcript", { id: sessionId, ...query }, signal),
-      agentInfo: (sessionId) => call("sessions.agentInfo", { id: sessionId }),
+      agentInfo: (sessionId, program) => call("sessions.agentInfo", { id: sessionId, ...(program === undefined ? {} : { program }) }),
       programs: async (sessionId, signal): Promise<ConversationProgramsAnswer> =>
         decodeConversationProgramsAnswer(await call("sessions.programs", { id: sessionId }, signal), "sessions.programs", (message) => {
           throw new Error(`The daemon answered sessions.programs with a malformed list: ${message}.`)

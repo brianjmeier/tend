@@ -499,7 +499,7 @@ export const buildProcedures = (options: {
     }),
     "sessions.agentInfo": async (input, execution) => {
       requireUser(execution)
-      return user.agentInfo(input as { id: string })
+      return user.agentInfo(input as { id: string; program?: string })
     },
     "sessions.programs": async (input, execution) => {
       requireUser(execution)

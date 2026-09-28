@@ -108,24 +108,35 @@ const rateOf = (value: unknown): ModelChoice["cost"] => {
 const tokenLimit = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined
 
-/** The agent's latest model list, including the rate fields Pi supplied. */
+/** The agent's latest model list. A qualified target catalog carries the
+ * program's exact setting value, which may be a bare alias such as `sonnet`;
+ * Pi's older route rows spell it as provider/id instead. */
 export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
   const models = recordOf(answer)?.models
   const entries = Array.isArray(models) ? models : recordOf(models)?.models
   if (!Array.isArray(entries)) return []
   return entries.flatMap((entry: unknown) => {
     const model = recordOf(entry)
-    if (model === undefined || typeof model.provider !== "string" || typeof model.id !== "string" || model.id === "") return []
-    const value = `${model.provider}/${model.id}`
+    if (model === undefined) return []
+    const provider = typeof model.provider === "string" && model.provider !== "" ? model.provider : null
+    const id = typeof model.id === "string" && model.id !== "" ? model.id : null
+    const routed = provider !== null && id !== null
+    const value = typeof model.value === "string" && model.value !== ""
+      ? model.value
+      : routed ? `${provider}/${id}` : null
+    if (value === null) return []
+    const route = routed ? { provider, id } : splitModelValue(value)
     const cost = rateOf(model.cost)
     const contextWindow = tokenLimit(model.contextWindow)
     const maxTokens = tokenLimit(model.maxTokens)
-    return [{ ...splitModelValue(value), value, name: typeof model.name === "string" ? model.name : model.id,
+    const name = typeof model.label === "string" && model.label !== "" ? model.label
+      : typeof model.name === "string" && model.name !== "" ? model.name : route.id
+    return [{ ...route, value, name,
       ...(cost === undefined ? {} : { cost }),
       ...(contextWindow === undefined ? {} : { contextWindow }),
       ...(maxTokens === undefined ? {} : { maxTokens }),
       ...(typeof model.reasoning === "boolean" ? { reasoning: model.reasoning } : {}),
-      ...(Array.isArray(model.input) ? { images: model.input.includes("image") } : {}),
+      ...(typeof model.image === "boolean" ? { images: model.image } : Array.isArray(model.input) ? { images: model.input.includes("image") } : {}),
     }]
   })
 }

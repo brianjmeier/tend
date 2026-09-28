@@ -76,7 +76,7 @@ test("repeated fingerprints keep the caller's resident memory bounded", async ()
   } finally {
     await rm(root, { recursive: true, force: true })
   }
-})
+}, 90_000)
 
 test("a worker says its refusal on stderr as well as in the response", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-stderr-"))

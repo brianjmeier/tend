@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { patchAndroid, patchApple, patchAppleMain } from "./mobile-project"
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { findAppleMain, patchAndroid, patchApple, patchAppleMain, patchAppleMainMm } from "./mobile-project"
 
 const gradle = `android {
     defaultConfig { manifestPlaceholders["usesCleartextTraffic"] = "false" }
@@ -84,6 +87,20 @@ import Tauri
 
 UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(AppDelegate.self))
 `
+  // Byte-for-byte Tauri 2.11 generated entry from the paired iOS fixture.
+  const mainMm = `#include "bindings/bindings.h"
+
+int main(int argc, char * argv[]) {
+	ffi::start_app();
+	return 0;
+}
+`
+  const returnMainMm = `#import <UIKit/UIKit.h>
+
+int main(int argc, char * argv[]) {
+  return ffi::start_app();
+}
+`
 
   test("our Swift joins the app target's sources, once", () => {
     const patched = patchApple(project)
@@ -105,5 +122,42 @@ UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromCla
 
   test("an entry point with nothing but imports is drift, not a silent no-op", () => {
     expect(() => patchAppleMain("import UIKit\n// nothing else\n")).toThrow("main.swift")
+  })
+
+  test("Objective-C++ entry calls the stable Swift shim before Tauri starts", () => {
+    const patched = patchAppleMainMm(mainMm)
+    expect(patched).toContain('extern "C" void tend_edit_menu_bootstrap_start(void);')
+    expect(patched).toContain("\ttend_edit_menu_bootstrap_start();\n\tffi::start_app();\n\treturn 0;")
+    expect(patchAppleMainMm(patched)).toBe(patched)
+  })
+
+  test("earlier return-style Objective-C++ entry stays supported", () => {
+    const patched = patchAppleMainMm(returnMainMm)
+    expect(patched).toContain("  tend_edit_menu_bootstrap_start();\n  return ffi::start_app();")
+    expect(patchAppleMainMm(patched)).toBe(patched)
+  })
+
+  test("Objective-C++ entry refuses changed or ambiguous startup anchors", () => {
+    expect(() => patchAppleMainMm("int main() { return other::start_app(); }")).toThrow("main.mm")
+    expect(() => patchAppleMainMm(mainMm.replace("\treturn 0;", "\treturn 1;"))).toThrow("main.mm")
+    expect(() => patchAppleMainMm(mainMm.replace("\treturn 0;", "\tffi::start_app();\n\treturn 0;"))).toThrow("main.mm")
+    expect(() => patchAppleMainMm(mainMm + "\ntend_edit_menu_bootstrap_start();\n")).toThrow("main.mm")
+  })
+
+  test("selects exactly one known generated entry point", () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-apple-main-"))
+    try {
+      const source = join(root, "Sources", "tend-native")
+      mkdirSync(source, { recursive: true })
+      expect(() => findAppleMain(root)).toThrow("main.swift or main.mm")
+      const mm = join(source, "main.mm")
+      writeFileSync(mm, mainMm)
+      expect(findAppleMain(root)).toBe(mm)
+      const swift = join(source, "main.swift")
+      writeFileSync(swift, main)
+      expect(() => findAppleMain(root)).toThrow("exactly one")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

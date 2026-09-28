@@ -33,6 +33,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			displayName: string;
 			subtitle?: string;
 			conversation: {
+				program?: string;
 				prompt?: string;
 				cwd?: string;
 				model?: { provider: string; modelId: string };
@@ -56,7 +57,10 @@ export interface WorkerTend extends ManagedCommandHost {
 		/** The conversation's items, read whole and excerpted here. */
 		transcript(input: { id: string }): Promise<WorkerTranscript>;
 		abort?(id: string): Promise<void>;
-		agentInfo?(input: { id: string }): Promise<{ models: unknown; thinkingLevels: unknown }>;
+		agentInfo?(input: { id: string; program?: string }): Promise<{
+			models: unknown; thinkingLevels: unknown;
+			status?: "ok" | "unavailable"; sourceProgram?: string; sourceSessionId?: string;
+		}>;
 		await?(input: {
 			session: { id: string; until: "resting" };
 			timeoutMs?: number;

@@ -73,8 +73,8 @@ import { shortModel } from "./names"
 import { askOf, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { moreFactsOf, printFactsOf, settingRowsOf } from "./print-line"
-import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
-import { ProviderMenu } from "./provider-menu"
+import { LevelSlider, modelKey } from "./model-menu"
+import { CombinedModelPicker } from "./combined-model-picker"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
 import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
@@ -515,7 +515,7 @@ function Connected({
     setPopover(null)
     setChildMenu(null)
   }, [])
-  useDismiss(popover !== null || childMenu !== null, insideFloating, closePopover)
+  useDismiss((popover !== null && popover !== "model") || childMenu !== null, insideFloating, closePopover)
 
   /* ————— speaking ————— */
   const pendingAsks = model.pendingRequests.filter((request) => answered[request.requestId] === undefined)
@@ -1013,25 +1013,7 @@ function Connected({
   const modelLabel = settingOf(model.program, "model")?.label
   const levelLabel = settingOf(model.program, "effort")?.label
   let float: ReactNode = null
-  if (popover === "model") {
-    float = (
-      <ModelMenu
-        ref={floating}
-        rows={modelRows}
-        current={model.modelValue ?? model.modelName}
-        defaultKey={defaultKey}
-        onChoose={(choice) => {
-          closePopover()
-          chooseModel(choice)
-        }}
-        onDefault={setDefault}
-        {...(catalogNote === undefined ? {} : { note: catalogNote })}
-        disabled={catalogExpired}
-        {...(!alive ? { emptyMessage: client.chat.agentInfo === undefined ? "Model catalog unavailable" : failedModelRead === sessionId ? "Model catalog unavailable; retry shortly" : "Loading models…" } : {})}
-        {...(modelLabel === undefined ? {} : { label: modelLabel })}
-      />
-    )
-  } else if (popover === "level") {
+  if (popover === "level") {
     float = <LevelSlider ref={floating} levels={levels} level={model.effort} onLevel={setThinking} {...(levelLabel === undefined ? {} : { label: levelLabel })} />
   } else if (fork !== null) {
     float = (
@@ -1170,32 +1152,53 @@ function Connected({
     />
   )
 
-  /* The program's control (Brian, 2026-09-23): its mark from the glance,
-     first in the composer's [mark] [model] [effort] line; the name is its
-     tooltip and accessible name, never text. */
+  /* One program/model control: the glance supplies the mark and the stream
+     supplies the model name. The control stays reachable without either a
+     described model or a running child. */
   const glance = session.conversation
+  const shownModel = shortModel(model.modelName ?? glance?.model ?? "")
+  const shownLevel = model.effort ?? glance?.thinkingLevel ?? ""
+  const loadPrograms = useCallback((signal: AbortSignal) => controller.programs(signal), [controller])
+  const loadProgramCatalog = useCallback((program: string) =>
+    client.chat.agentInfo === undefined
+      ? Promise.resolve({ status: "unavailable", sourceProgram: program, models: { models: [] } })
+      : client.chat.agentInfo(sessionId, program), [client.chat.agentInfo, sessionId])
   const provider = glance === undefined ? undefined : (
-    <ProviderMenu
+    <CombinedModelPicker
       key={sessionId}
-      controller={controller}
       sessionId={sessionId}
       active={surfaceActive}
       face={identityOf(glance)}
       busy={busy || model.pendingRequests.length > 0}
       busyReason={model.pendingRequests.length > 0 ? "Answer request first" : "Available when idle"}
-      resting={!alive}
+      open={popover === "model"}
+      onOpenChange={open => setPopover(open ? "model" : null)}
+      modelName={shownModel || null}
+      currentModel={model.modelValue ?? model.modelName}
+      rows={modelRows}
+      defaultKey={defaultKey}
+      onModel={chooseModel}
+      {...(context.agent === glance.program ? { onDefault: setDefault } : {})}
+      loadPrograms={loadPrograms}
+      loadCatalog={loadProgramCatalog}
+      onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}
+      onProgramDefault={program => controller.configure({ setting: "program", value: program })}
+      failureReason={() => controller.getModel().notices.filter(notice => notice.tone === "error").at(-1)?.message ?? null}
+      {...(catalogNote === undefined ? {} : { note: catalogNote })}
+      disabled={catalogExpired}
+      {...(!alive ? { emptyMessage: client.chat.agentInfo === undefined ? "Model catalog unavailable" : failedModelRead === sessionId ? "Model catalog unavailable; retry shortly" : "Loading models…" } : {})}
+      {...(modelLabel === undefined ? {} : { modelLabel })}
     />
   )
   /* Where the control stands. On the desktop the composer's own line
      holds it. On the phone that line is the print line, which the footer
      draws: the default one, or an authored Footer that redraws the default
-     line from its facts (the control is always among them, so the line it
-     redraws is the same [mark] [model] [effort] line). Wherever no
+     line from its facts. Wherever no
      composer line is drawn — the drawer folds it away (ledger 245), an
      authored Footer hides it or replaces it with its own words, the
      controls are deferred over the view budget — the control stands on a
-     line of its own above the composer, so a conversation's program can be
-     switched in every state it could be before it moved into the line.
+     line of its own above the composer, so the catalog stays reachable in
+     every state it could be before it moved into the line.
      Whether the composer drew it is measured after each commit, never
      guessed from the Footer's identity: a Footer is the author's, and only
      what it drew says whether the control is on the screen. The own line
@@ -1205,11 +1208,10 @@ function Connected({
   )
   /* Facts, never placeholders (ledger 278): the stream's model and effort,
      else the glance's, else nothing. */
-  const shownModel = shortModel(model.modelName ?? glance?.model ?? "")
-  const shownLevel = model.effort ?? glance?.thinkingLevel ?? ""
   const footerFacts: ConversationFooterProps = {
     ...identity, phone, bare: drawer !== undefined,
     model: shownModel,
+    modelInProvider: provider !== undefined,
     level: shownLevel, facts,
     ...(provider === undefined ? {} : { provider }),
     modelValue: model.modelValue, effort: model.effort,
@@ -1443,6 +1445,7 @@ function Connected({
               setSlashIndex(0)
             }}
             model={shownModel}
+            modelInProvider={provider !== undefined}
             level={shownLevel}
             {...(provider === undefined ? {} : { provider })}
             {...(modelLabel === undefined ? {} : { modelLabel })}

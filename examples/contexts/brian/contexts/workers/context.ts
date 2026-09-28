@@ -486,6 +486,7 @@ export const createWorkersContext = (
 						role: input.role,
 						goal: sent.goal ?? input.goal,
 						origin: originOf(ctx.caller),
+						...opt("program", ctx.start?.program),
 						...opt("workspace", workspaceChoice(input.workspace)),
 						...opt("model", input.model),
 						...opt("thinkingLevel", input.thinkingLevel),

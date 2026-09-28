@@ -85,6 +85,47 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   expect(refusals).toEqual([`[tend] a context load from the hosted context "author" was refused: Context load refused was refused: The expected context source changed.`])
 })
 
+test("an active load reaches remote sync before publication reconciliation can gate remote ownership", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
+  const provision = await mac.authority.issue(peer, "author", generation)
+  await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
+  const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
+  origin.wireAuthorityGate(run => run([]))
+  const client: DaemonChannelClient = { registerPublicationOwner,
+    rpc: (name, data, options) => origin.dispatch(name.slice("source-publications.".length) as never, options?.publicationCredential, data),
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const loadGateEntered = Promise.withResolvers<void>(), syncFinished = Promise.withResolvers<void>()
+  let remoteGated = false, loadActive = true, remoteGateCalls = 0
+  const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation,
+      withPublicationAuthorityGate: async (_machine, run) => {
+        remoteGateCalls += 1
+        remoteGated = true
+        try { return await run([]) } finally { remoteGated = false }
+      } },
+    loads: { loadPublication: async () => { throw new Error("unused") }, publicationAuthorityReferenceDigest: () => generation,
+      withPublicationAuthorityGate: async run => {
+        loadGateEntered.resolve()
+        await syncFinished.promise
+        if (loadActive) throw new ContextLoadPendingError("Context loading is busy; publication recovery will retry.")
+        return run([])
+      } }, pollIntervalMs: 0 })
+  // The active load has reached its host sync just as the relay checks the
+  // load gate. A gated coordinator refuses that sync and leaves the journal's
+  // host completion uncertain, so the remote gate must not be held yet.
+  const activeSync = loadGateEntered.promise.then(() => {
+    if (remoteGated) throw new Error("Publication authority reconciliation is busy; retry.")
+  }).finally(() => syncFinished.resolve())
+  const [sync, poll] = await Promise.allSettled([activeSync, relay.pollOnce()])
+  expect(sync.status).toBe("fulfilled")
+  expect(poll.status).toBe("rejected")
+  if (poll.status === "rejected") expect(poll.reason).toBeInstanceOf(ContextLoadPendingError)
+  expect(remoteGateCalls).toBe(0)
+  loadActive = false
+  await relay.pollOnce()
+  expect(remoteGateCalls).toBe(1)
+})
+
 test("one publication the owner still has pending does not hold the rest of the peer's list: the later one settles in the same pass, and the pass still reports the pending one", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)

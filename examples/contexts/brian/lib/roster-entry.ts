@@ -42,6 +42,8 @@ export type WorkerLaunchRef = { kind: string; id: string; url?: string; target?:
 
 export type WorkerLaunch = {
 	workspace: WorkerLaunchWorkspace;
+	/** Chosen at acceptance so a resumed launch keeps the same program. */
+	program?: string;
 	model?: string;
 	thinkingLevel?: string;
 	interactive?: boolean;

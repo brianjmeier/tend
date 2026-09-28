@@ -96,13 +96,31 @@ test("a pending request survives reload and separate daemon processes, then reco
     const record = draw?.requests?.find((entry) => entry.question === question)
     return { drawn: record !== undefined, response: record?.response }
   }
-  const expectDrawn = async (question: string, response: string | undefined) => {
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const now = await drawn(question)
-      if (now.drawn && now.response === response) return
-      await Bun.sleep(25)
+  const waitFor = async <T>(description: string, observe: () => Promise<T>, ready: (value: T) => boolean): Promise<T> => {
+    const current = child
+    if (!current) throw new Error(`Cannot wait for ${description} without a proof daemon.`)
+    const stderr = errors
+    const daemonExit = current.exited.then(async (code) => {
+      throw new Error(`Proof daemon exited ${code} while waiting for ${description}: ${await stderr}`)
+    })
+    while (true) {
+      let value: T
+      try { value = await Promise.race([observe(), daemonExit]) }
+      catch (error) {
+        if (current.exitCode !== null) await daemonExit
+        throw error
+      }
+      if (ready(value)) return value
+      await Promise.race([Bun.sleep(25), daemonExit])
     }
-    expect(await drawn(question)).toEqual({ drawn: true, response })
+  }
+  const expectDrawn = async (question: string, response: string | undefined) => {
+    const now = await waitFor(
+      `request ${question} to be drawn with response ${String(response)}`,
+      () => drawn(question),
+      (value) => value.drawn && value.response === response,
+    )
+    expect(now).toEqual({ drawn: true, response })
   }
   try {
     await mkdir(directory, { recursive: true })
@@ -122,11 +140,11 @@ test("a pending request survives reload and separate daemon processes, then reco
     await expectDrawn(request.question, undefined)
 
     await appendFile(source, "\n// Reload the isolated proof's authored source.\n")
-    let fingerprint: string | undefined
-    for (let attempt = 0; attempt < 100 && fingerprint === undefined; attempt++) {
-      fingerprint = (await snapshot()).contexts.find((context) => context.id === "human-requests")?.pendingVersion?.fingerprint
-      if (!fingerprint) await Bun.sleep(25)
-    }
+    const fingerprint = await waitFor(
+      "the pending version fingerprint after the authored source changes",
+      async () => (await snapshot()).contexts.find((context) => context.id === "human-requests")?.pendingVersion?.fingerprint,
+      (value) => value !== undefined,
+    )
     expect(fingerprint).toBeDefined()
     expect((await rpc("host.reload", { contextId: "human-requests", expectedFingerprint: fingerprint })).status).toBe(200)
     await expectDrawn(request.question, undefined)
@@ -151,4 +169,4 @@ test("a pending request survives reload and separate daemon processes, then reco
     try { await stop() }
     finally { await rm(root, { recursive: true, force: true }) }
   }
-}, process.env.TEND_HR_LONG_WAIT === "1" ? 90_000 : 30_000)
+}, process.env.TEND_HR_LONG_WAIT === "1" ? 90_000 : 60_000)

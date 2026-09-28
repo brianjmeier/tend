@@ -274,3 +274,4 @@ export {
   type ProgramAvailability,
   type ProgramMenuTimers,
 } from "./program-menu"
+export { ProviderModelMenu } from "./provider-model-menu"

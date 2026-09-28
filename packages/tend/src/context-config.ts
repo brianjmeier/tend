@@ -120,7 +120,12 @@ export type ActionAccess = "all" | "station" | "context" | "user"
 /** Who invoked an action, from the verified wire credential, never input. */
 export type ActionCaller = { kind: "user" } | { kind: "agent"; sessionId: string }
 /** An action's reads: the loop's props, plus the caller it is running for. */
-export type ActionProps = StationProps & { caller: ActionCaller }
+export type ActionProps = StationProps & {
+  caller: ActionCaller
+  /** `contexts.start` selection, stamped by the daemon for this invocation.
+   * Absent from ordinary action calls. It grants no new verb. */
+  start?: { readonly program: string }
+}
 /** A session as a section hears of it: its identity and whether it lives. */
 export type SessionSummary = { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
 /** The dispositions the one archive/kill/delete implementation commits. */

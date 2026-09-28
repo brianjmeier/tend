@@ -105,7 +105,10 @@ const prepareConnection = async (address) => {
   say(mainStatus, "Preparing connection…");
   await withDeadline(invoke("plugin:pairing|allow_connection", { address }), {
     ms: 8000,
-    timers: { setTimeout, clearTimeout },
+    timers: {
+      setTimeout: (callback, delay) => setTimeout.call(window, callback, delay),
+      clearTimeout: handle => clearTimeout.call(window, handle),
+    },
     expired: () => { throw new Error("The app did not answer in time."); },
   });
 };

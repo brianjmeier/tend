@@ -131,3 +131,14 @@ test("the live Pi catalog keeps two identically named LiteLLM routes and their i
   expect(palette.models).toEqual(choices)
   expect(modelsFromInfo({ models: { models: [{ provider: "litellm", id: "bad", cost: { input: -1, output: 2 } }] } })[0]?.cost).toBeUndefined()
 })
+
+test("a qualified target catalog keeps exact choice values and optional route facts", () => {
+  const choices = modelsFromInfo({ models: { models: [
+    { value: "sonnet", label: "Sonnet 5", cost: { input: 3, output: 15 } },
+    { value: "litellm/fireworks/global/deepseek-v4-1-flash", label: "DeepSeek V4.1 Flash", provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", cost: { input: 0.22, output: 0.66 }, image: true },
+  ] } })
+  expect(choices).toEqual([
+    { value: "sonnet", name: "Sonnet 5", provider: "", id: "sonnet", cost: { input: 3, output: 15 } },
+    { value: "litellm/fireworks/global/deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", cost: { input: 0.22, output: 0.66 }, images: true },
+  ])
+})
