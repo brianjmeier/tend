@@ -6601,6 +6601,11 @@ export default defineContext({
   id: ${JSON.stringify(id)},
   title: "Node " + ${JSON.stringify(id)},
   machine: local({ terminal }),
+  sessionCapabilities: {
+    forSession() {
+      return [{ resources: ["@action"], operations: ["ping", "shared", "spawn", "peek", "nest"].map(name => "actions." + ${JSON.stringify(id)} + "." + name) }]
+    },
+  },
   actions: {
     ping: { description: "Answer the mark.", input: {}, run() { return { mark: ${JSON.stringify(mark)} } } },
     shared: { description: "An export.", input: {}, access: "all", run() { return { shared: true } } },
@@ -6634,7 +6639,7 @@ export default defineContext({
   const openOwnerWorld = async (hosting: Pick<HostingOptions, "ownedContextsPerOwner"> = {}) => {
     /* The machine each definition names, as the pins hear it. */
     let declaredMachines: ReadonlyMap<string, string> = new Map()
-    const world = await openWorld({ ...hosting, machinePins: { declareMachines: (machines) => { declaredMachines = machines } } })
+    const world = await openWorld({ ...hosting, grants: true, machinePins: { declareMachines: (machines) => { declaredMachines = machines } } })
     await writeContextDirectory(world.contextsRoot, "owner", ownerSource("owner"))
     await world.host.tick()
     const { id: session } = await world.sessions.verbsFor("owner").spawn({ displayName: "Worker", launch: { executable: "sh" } })
@@ -6678,6 +6683,7 @@ export default defineContext({
       .toEqual(["actions.wf-review.nest", "actions.wf-review.peek", "actions.wf-review.ping", "actions.wf-review.shared", "actions.wf-review.spawn"])
     expect(world.host.actionTools({ kind: "agent", contextId: "owner" }).map(({ name }) => name))
       .toEqual(["actions.owner.activate", "actions.owner.release"])
+    await world.sessions.userVerbs().move(world.session, "wf-review")
     expect(await world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, contextId: "wf-review" })).toEqual({ shared: true })
     await expect(world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, contextId: "owner" }))
       .rejects.toThrow("cannot reach that procedure")
