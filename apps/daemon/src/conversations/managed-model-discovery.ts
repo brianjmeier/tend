@@ -3,6 +3,7 @@
  * that activation; SDK reads only observe the cache. */
 import { Effect } from "effect"
 import type { AgentModelCatalog, AgentModelCatalogRow, AgentProgram } from "../../../../packages/tend/src/index"
+import { claudeCatalogRequest, claudeCatalogRowsFromFrame } from "../../../../packages/tend/src/claude-code-transport"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import { foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
@@ -81,6 +82,13 @@ export const discoverModelRows = async (
   if (signal.aborted) throw unavailable()
   const command = discovery.command({ environment })
   const env = { ...environment, ...command.env }
+  if (discovery.protocol === "claude-initialize") {
+    /* A catalog read uses the existing program sign-in, never a credential
+     * from the daemon or an inherited API-key override. Its ordinary home
+     * remains its own. */
+    for (const key of ["TEND_SOCKET", "TEND_SESSION_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+      "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"]) delete env[key]
+  }
   const child = spawn([command.executable, ...command.args], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "ignore", detached: true })
   let cleanupError: unknown
   const killGroup = () => {
@@ -113,6 +121,31 @@ export const discoverModelRows = async (
     }
   }
   const exchange = (async () => {
+      if (discovery.protocol === "claude-initialize") {
+        try {
+          if (signal.aborted) throw unavailable()
+          child.stdin.write(JSON.stringify(claudeCatalogRequest()) + "\n")
+          await child.stdin.flush()
+          const rows = claudeCatalogRowsFromFrame(JSON.parse(await readLine()))
+          await child.stdin.end()
+          /* A no-prompt exchange has exactly one output frame. Join EOF and
+           * child exit before returning rows to the activation cache. */
+          if (pending !== "") throw unavailable()
+          for (;;) {
+            if (signal.aborted) throw unavailable()
+            const chunk = await reader.read()
+            if (chunk.done) break
+            bytes += chunk.value.byteLength
+            if (bytes > MAX_BYTES || chunk.value.byteLength > 0) throw unavailable()
+          }
+          if (await child.exited !== 0 || signal.aborted) throw unavailable()
+          return rows
+        } catch {
+          /* Neither the child's output nor a pipe error may carry a
+           * credential or raw provider payload into the SDK read. */
+          throw unavailable()
+        }
+      }
       if (discovery.protocol === "codex-app-server") {
         const write = async (frame: unknown) => { child.stdin.write(JSON.stringify(frame) + "\n"); await child.stdin.flush() }
         const response = async (id: number): Promise<Record<string, unknown>> => {

@@ -1,12 +1,136 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
+import { claudeModelRows } from "../../../../packages/tend/src/claude-code-transport"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { codexModelRows, discoverModelRows, opencodeModelRows, prepareManagedModelCatalogs } from "./managed-model-discovery"
 
-const program = (protocol: "codex-app-server" | "opencode-models"): AgentProgram => ({
+const program = (protocol: "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
   id: protocol, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
   modelDiscovery: { protocol, command: () => ({ executable: "unused", args: protocol === "opencode-models" ? ["models"] : [] }) },
+})
+
+const claudeResponse = (models: unknown, id = "tend-model-catalog") => JSON.stringify({
+  type: "control_response", response: { subtype: "success", request_id: id, response: { models } },
+}) + "\n"
+
+test("Claude inventory keeps exact selectable aliases and display names without inventing entitlement or price facts", () => {
+  expect(claudeModelRows([
+    { value: "default", displayName: "Default (recommended)", resolvedModel: "claude-opus-5-5", description: "$4/$20 per Mtok" },
+    { value: "sonnet[1m]", displayName: "Sonnet · 1M", resolvedModel: "claude-sonnet-5" },
+    { value: "provider/model:latest", displayName: "Custom route" },
+    { value: "provider alias", displayName: "Spaced alias" },
+  ])).toEqual([
+    { value: "default", name: "Default (recommended)" },
+    { value: "sonnet[1m]", name: "Sonnet · 1M" },
+    { value: "provider/model:latest", name: "Custom route" },
+    { value: "provider alias", name: "Spaced alias" },
+  ])
+  for (const bad of [[], [{ value: "bad\nsecret", displayName: "Bad" }],
+    [{ value: "ok", displayName: "Good" }, { value: "ok", displayName: "Duplicate" }],
+    [{ value: "ok", displayName: "bad\u0000name" }], Array.from({ length: 513 }, (_, i) => ({ value: `m${i}`, displayName: `M${i}` }))]) {
+    expect(() => claudeModelRows(bad)).toThrow(/unavailable/)
+  }
+})
+
+test("Claude discovery sends one initialize control frame, closes stdin and reaps before publishing", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tend-claude-fake-"))
+  const captured = join(directory, "stdin.json")
+  const script = `import { writeFileSync } from "node:fs";
+    let text = ""; process.stdin.setEncoding("utf8");
+    process.stdin.on("data", chunk => {
+      text += chunk;
+      if (text.includes("\\n")) process.stdout.write(${JSON.stringify(claudeResponse([{ value: "sonnet[1m]", displayName: "Sonnet · 1M" }]))});
+    });
+    process.stdin.on("end", () => { writeFileSync(${JSON.stringify(captured)}, JSON.stringify(text.trim().split("\\n").map(JSON.parse))); process.exit(0) });`
+  let argv: string[] = []
+  try {
+    const rows = await discoverModelRows(program("claude-initialize"), directory, new AbortController().signal,
+      (command, options) => { argv = command; expect(options.cwd).toBe(directory); return Bun.spawn([process.execPath, "-e", script], options) })
+    expect(argv).toEqual(["unused"])
+    expect(rows).toEqual([{ value: "sonnet[1m]", name: "Sonnet · 1M" }])
+    expect(JSON.parse(readFileSync(captured, "utf8"))).toEqual([{ type: "control_request", request_id: "tend-model-catalog", request: { subtype: "initialize" } }])
+  } finally { rmSync(directory, { recursive: true, force: true }) }
+})
+
+test("Claude discovery refuses mismatched, extra, malformed and oversized frames without leaking their text", async () => {
+  const badOutputs = [
+    claudeResponse([{ value: "ok", displayName: "OK" }], "stranger"),
+    JSON.stringify({ type: "control_response", response: { subtype: "error", request_id: "tend-model-catalog", error: "secret-token" } }) + "\n",
+    JSON.stringify({ type: "control_request", request_id: "secret", request: { subtype: "can_use_tool" } }) + "\n",
+    claudeResponse([{ value: "ok", displayName: "OK" }]) + JSON.stringify({ type: "user", message: "secret" }) + "\n",
+    "secret-not-json\n",
+  ]
+  const scripts = badOutputs.map(output => `process.stdout.write(${JSON.stringify(output)}); process.stdin.resume();`)
+  scripts.push(`process.stdout.write(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: "tend-model-catalog", response: { models: [{ value: "x".repeat(1024 * 1024), displayName: "secret" }] } } }) + "\\n"); process.stdin.resume();`)
+  for (const script of scripts) {
+    let failure: unknown
+    try {
+      await discoverModelRows(program("claude-initialize"), process.cwd(), new AbortController().signal,
+        (_command, options) => Bun.spawn([process.execPath, "-e", script], options))
+    } catch (error) { failure = error }
+    expect(String(failure)).toContain("unavailable")
+    expect(String(failure)).not.toContain("secret")
+  }
+})
+
+test("Claude discovery rejects a child that answers then exits nonzero, and removes session credentials", async () => {
+  const script = `process.stdin.once("data", () => process.stdout.write(${JSON.stringify(claudeResponse([{ value: "exact", displayName: "Exact" }]))})); process.stdin.on("end", () => process.exit(7));`
+  const candidate: AgentProgram = { ...program("claude-initialize"), modelDiscovery: {
+    protocol: "claude-initialize", command: () => ({ executable: "unused", args: [], env: {
+      TEND_SOCKET: "/secret.sock", TEND_SESSION_TOKEN: "secret-token", ANTHROPIC_API_KEY: "secret-key", CUSTOM_SAFE: "kept",
+    } }),
+  } }
+  await expect(discoverModelRows(candidate, process.cwd(), new AbortController().signal,
+    (_command, options) => {
+      expect(options.env.TEND_SOCKET).toBeUndefined()
+      expect(options.env.TEND_SESSION_TOKEN).toBeUndefined()
+      expect(options.env.ANTHROPIC_API_KEY).toBeUndefined()
+      expect(options.env.CUSTOM_SAFE).toBe("kept")
+      return Bun.spawn([process.execPath, "-e", script], options)
+    })).rejects.toThrow(/unavailable/)
+})
+
+test("Claude discovery does not publish the catalog before its child exits", async () => {
+  const exited = Promise.withResolvers<number>()
+  const closed = Promise.withResolvers<void>()
+  let exitCode: number | null = null
+  let returned = false
+  const waiting = discoverModelRows(program("claude-initialize"), process.cwd(), new AbortController().signal,
+    () => ({
+      pid: 0,
+      get exitCode() { return exitCode },
+      stdout: new ReadableStream<Uint8Array>({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(claudeResponse([{ value: "ready", displayName: "Ready" }])))
+        controller.close()
+      } }),
+      stdin: { write() {}, flush: async () => {}, end() { closed.resolve() } },
+      exited: exited.promise,
+      kill() {},
+    }) as never).finally(() => { returned = true })
+  await closed.promise
+  await Bun.sleep(10)
+  expect(returned).toBe(false)
+  exitCode = 0
+  exited.resolve(0)
+  expect(await waiting).toEqual([{ value: "ready", name: "Ready" }])
+})
+
+test("Claude discovery aborts and reaps a silent no-prompt child", async () => {
+  const controller = new AbortController()
+  let child: Bun.Subprocess | undefined
+  const waiting = discoverModelRows(program("claude-initialize"), process.cwd(), controller.signal,
+    (_command, options) => {
+      child = Bun.spawn([process.execPath, "-e", "process.stdin.resume()"], options)
+      return child as never
+    })
+  controller.abort()
+  await expect(waiting).rejects.toThrow(/unavailable/)
+  expect(child).toBeDefined()
+  expect(await child!.exited).toBeNumber()
 })
 
 test("Codex inventory takes exact selectable values and explicit upgrade metadata", () => {

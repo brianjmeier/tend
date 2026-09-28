@@ -266,6 +266,17 @@ export const claudeCode = (options?: {
     install: CLAUDE_CODE_INSTALL,
     files,
     transport: claudeCodeTransport({ ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }),
+    /* This is a separate no-prompt CLI connection. Safe mode retains the
+     * ordinary Claude sign-in while skipping user hooks, plugins, MCP and
+     * project instructions. Bare mode uses different authentication; opaque
+     * extra flags could select a different provider or model universe. */
+    modelDiscovery: !bare && extra.length === 0 ? {
+      protocol: "claude-initialize" as const,
+      command: () => ({ executable, args: [
+        "-p", "--safe-mode", "--no-session-persistence",
+        "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+      ] }),
+    } : undefined,
     command: ({ files: prepared, resume, environment }: Parameters<AgentProgram["command"]>[0]) => {
       const guidance = prepared?.["tend-claude-code.md"]
       if (guidance === undefined) speakably("claudeCode() needs its prepared guidance file; launch it through the context's agent program.")

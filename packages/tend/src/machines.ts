@@ -193,7 +193,7 @@ export interface AgentProgram {
   /** A program's no-session inventory connection. Hosting runs this
    *  only for an explicitly selected program, under its activation scope. */
   readonly modelDiscovery?: {
-    readonly protocol: "codex-app-server" | "opencode-models"
+    readonly protocol: "claude-initialize" | "codex-app-server" | "opencode-models"
     command(input: { readonly environment: Readonly<Record<string, string>> }): {
       executable: string
       args: readonly string[]
@@ -713,7 +713,7 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   const discovery = agent.modelDiscovery
   if (discovery !== undefined && (
     typeof discovery !== "object" || discovery === null ||
-    (discovery.protocol !== "codex-app-server" && discovery.protocol !== "opencode-models") ||
+    (discovery.protocol !== "claude-initialize" && discovery.protocol !== "codex-app-server" && discovery.protocol !== "opencode-models") ||
     typeof discovery.command !== "function"
   )) {
     speakably(`${where} needs a supported no-session model discovery command.`)

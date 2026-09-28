@@ -45,13 +45,20 @@ test("the shipped catalog is one frozen list holding Pi, Claude Code, Codex and 
   expect(() => (SHIPPED_AGENT_CATALOG as AgentProgram[]).push(pi())).toThrow()
 })
 
-test("shipped no-session discovery preserves launch identity and refuses opaque OpenCode flags", () => {
+test("shipped no-session discovery uses each provider's read-only entry and refuses opaque launch settings", () => {
+  expect(claudeCode({ executable: "/fake/claude" }).modelDiscovery?.command({ environment: {} }))
+    .toEqual({ executable: "/fake/claude", args: [
+      "-p", "--safe-mode", "--no-session-persistence",
+      "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+    ] })
+  expect(claudeCode({ bare: true }).modelDiscovery).toBeUndefined()
+  expect(claudeCode({ args: ["--settings", "{}"] }).modelDiscovery).toBeUndefined()
   expect(codex({ executable: "/fake/codex", args: ["--flag"] }).modelDiscovery?.command({ environment: {} }))
     .toEqual({ executable: "/fake/codex", args: ["app-server", "--flag"] })
   expect(opencode({ executable: "/fake/opencode" }).modelDiscovery?.command({ environment: {} }))
     .toEqual({ executable: "/fake/opencode", args: ["--pure", "models"] })
   expect(opencode({ args: ["--pure"] }).modelDiscovery).toBeUndefined()
-  expect(claudeCode().modelDiscovery).toBeUndefined()
+  expect(claudeCode().modelDiscovery?.protocol).toBe("claude-initialize")
 })
 
 test("a machine with no configuration resolves to the shipped programs, Pi first", () => {
