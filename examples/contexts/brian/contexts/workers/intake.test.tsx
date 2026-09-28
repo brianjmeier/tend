@@ -228,9 +228,23 @@ test("a verified stale catalog states its age and still allows its listed route"
   expect(view.getByRole("button", { name: "Provider and model: Pi, pi/current" })).toBeDefined()
 })
 
+test("a live Pi session's model list stays selectable without a cache timestamp", async () => {
+  const { view } = newWorkerDraft(undefined, undefined, undefined, program => ({
+    status: "ok", sourceProgram: program, sourceSessionId: "session-pi", selectable: true,
+    models: [{ value: "litellm/pi-current", label: "Pi Current" }],
+  }))
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  const row = await view.findByRole("button", { name: "Pi Current, litellm/pi-current" }) as HTMLButtonElement
+  expect(row.disabled).toBe(false)
+  expect(view.queryByText("Catalog freshness is unverified; retry shortly.")).toBeNull()
+  fireEvent.click(row)
+  expect(view.getByRole("button", { name: "Provider and model: Pi, litellm/pi-current" })).toBeDefined()
+})
+
 test.each([
   ["top-level false", { selectable: false, catalog: freshCatalog }],
   ["nested false", { selectable: true, catalog: { ...freshCatalog, stale: true, selectable: false } }],
+  ["nested false from a live session", { selectable: true, sourceSessionId: "session-pi", catalog: { ...freshCatalog, stale: true, selectable: false } }],
   ["missing action flag", { selectable: undefined, catalog: freshCatalog }],
   ["missing age", { selectable: true, catalog: undefined }],
 ])("a catalog with %s selectability remains inspectable but cannot set the draft", async (_case, facts) => {

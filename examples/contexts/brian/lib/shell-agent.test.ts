@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { codex, opencode } from "tend/agents";
 
 import { agentInShell, LITELLM_MODEL_DISCOVERY_SHA256, peerInShell } from "./shell-agent";
 
@@ -64,5 +65,31 @@ test("a peer starts inside the dev shell with its arguments, environment and Ten
 		const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, FAKE_DEV_PATH: devBin, ...launch.env } });
 		expect(result.status).toBe(0);
 		expect(result.stdout.trim().split("\n")).toEqual([`PATH=${adapterBin}:${devBin}`, "AUTH_ROOT=/private/auth", "ARG=--mode", "ARG=rpc"]);
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test.each([
+	["codex", codex(), ["app-server"]],
+	["opencode", opencode(), ["--pure", "models"]],
+] as const)("%s discovers models through the dev shell when its CLI is absent outside it", async (name, peer, args) => {
+	const directory = await mkdtemp(join(tmpdir(), "tend-shell-models-"));
+	try {
+		const devBin = join(directory, "dev");
+		await mkdir(devBin);
+		const shell = join(directory, "devshell");
+		await writeFile(shell, '#!/bin/sh\nPATH="$FAKE_DEV_PATH"\nexport PATH\nexec "$@"\n');
+		await chmod(shell, 0o700);
+		const cli = join(devBin, name);
+		await writeFile(cli, `#!/bin/sh\nprintf 'CLI=${name}\\n'\nprintf 'ARG=%s\\n' "$@"\n`);
+		await chmod(cli, 0o700);
+		const discovery = peerInShell(peer, shell).modelDiscovery;
+		expect(discovery).toBeDefined();
+		const launch = discovery!.command({ environment: {} });
+		expect(launch.executable).toBe("/bin/sh");
+		const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: {
+			HOME: directory, PATH: "/usr/bin:/bin", FAKE_DEV_PATH: devBin,
+		} });
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.stdout.trim().split("\n")).toEqual([`CLI=${name}`, ...args.map(arg => `ARG=${arg}`)]);
 	} finally { await rm(directory, { recursive: true, force: true }); }
 });

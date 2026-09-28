@@ -46,7 +46,7 @@ const routeLabel = (row: Model, programLabel: string): string => {
 
 /** Only a catalog for the selected program may supply exact model values. */
 const catalogOf = (answer: object, program: string): Catalog => {
-	const row = answer as { status?: unknown; sourceProgram?: unknown; models?: unknown; catalog?: unknown; selectable?: unknown };
+	const row = answer as { status?: unknown; sourceProgram?: unknown; sourceSessionId?: unknown; models?: unknown; catalog?: unknown; selectable?: unknown };
 	if (row.sourceProgram !== program) return unavailableCatalog(program);
 	if (row.status !== "ok" || !Array.isArray(row.models)) {
 		return unavailableCatalog(program);
@@ -54,10 +54,11 @@ const catalogOf = (answer: object, program: string): Catalog => {
 	const age = typeof row.catalog === "object" && row.catalog !== null ? row.catalog as { updatedAt?: unknown; stale?: unknown; selectable?: unknown } : null;
 	const updatedAt = age !== null && typeof age.updatedAt === "string" && Number.isFinite(Date.parse(age.updatedAt)) &&
 		typeof age.stale === "boolean" && typeof age.selectable === "boolean" ? new Date(age.updatedAt).toISOString() : null;
-	const selectable = row.selectable === true && updatedAt !== null && age?.selectable === true;
+	const live = row.catalog === undefined && typeof row.sourceSessionId === "string" && row.sourceSessionId.length > 0;
+	const selectable = row.selectable === true && (updatedAt !== null ? age?.selectable === true : live);
 	const freshness = age?.selectable === false ? " · too old to select; waiting for refresh" :
 		!selectable ? " · selection unavailable; waiting for refresh" : age?.stale ? " · may be stale" : "";
-	const note = updatedAt === null ? "Catalog freshness is unverified; retry shortly." :
+	const note = updatedAt === null ? live ? "Models from an active session." : "Catalog freshness is unverified; retry shortly." :
 		`Catalog updated ${updatedAt.slice(0, 16).replace("T", " ")} UTC${freshness}`;
 	const models = row.models.flatMap((value: unknown): Model[] => {
 		if (typeof value !== "object" || value === null) return [];

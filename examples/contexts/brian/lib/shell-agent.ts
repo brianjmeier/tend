@@ -102,18 +102,14 @@ export const agentInShell = (command: string): AgentProgram => ({
 	},
 });
 
-/** Run a shipped peer through the same authored dev shell as Pi. The peer
- * keeps its own transport, launch files, transcript roots and environment;
- * only the executable is reached through the shell. Inside it, restore
- * Tend's adapter bin ahead of the shell PATH so its CLI remains available. */
-export const peerInShell = (agent: AgentProgram, command: string): AgentProgram => ({
-	...agent,
-	availabilityNote: DEV_SHELL_AVAILABILITY_NOTE,
-	command: (input) => {
-		const launch = agent.command(input);
-		return {
-			executable: "/bin/sh",
-			args: ["-c", `set -u
+/** Peer sessions and no-session model discovery use the same dev shell. */
+const peerCommandInShell = (launch: {
+	readonly executable: string;
+	readonly args: readonly string[];
+	readonly env?: Readonly<Record<string, string>>;
+}, command: string) => ({
+	executable: "/bin/sh",
+	args: ["-c", `set -u
 parent=\${TEND_PI_PARENT_PATH-}
 tend_bin=
 if [ -n "$parent" ]; then
@@ -148,7 +144,23 @@ export PATH="$TEND_BIN:$runtime_path"
 exec "$@"
 ' tend-shell-peer "$@"
 `, "tend-shell-peer", launch.executable, ...launch.args],
-			...(launch.env === undefined ? {} : { env: launch.env }),
-		};
-	},
+	...(launch.env === undefined ? {} : { env: { ...launch.env } }),
 });
+
+/** Run a shipped peer through the same authored dev shell as Pi. The peer
+ * keeps its own transport, launch files, transcript roots and environment;
+ * only the executable is reached through the shell. Inside it, restore
+ * Tend's adapter bin ahead of the shell PATH so its CLI remains available. */
+export const peerInShell = (agent: AgentProgram, command: string): AgentProgram => {
+	const discovery = agent.modelDiscovery;
+	const modelDiscovery: AgentProgram["modelDiscovery"] = discovery === undefined ? undefined : {
+		...discovery,
+		command: (input) => peerCommandInShell(discovery.command(input), command),
+	};
+	return {
+		...agent,
+		availabilityNote: DEV_SHELL_AVAILABILITY_NOTE,
+		modelDiscovery,
+		command: (input) => peerCommandInShell(agent.command(input), command),
+	};
+};
