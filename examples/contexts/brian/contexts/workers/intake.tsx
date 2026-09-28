@@ -94,7 +94,11 @@ export function NewWorker({
 	}, [context.id, message, model, repository, program, link, defaultRepository]);
 	const send = async () => {
 		const goal = message.trim();
-		if (sending.current || starting || goal.length === 0 || repository.length === 0) return;
+		if (sending.current || starting || goal.length === 0) return;
+		if (repository.length === 0) {
+			setRefusal("Add a repository in Workers settings before sending.");
+			return;
+		}
 		sending.current = true;
 		setPending(true);
 		setRefusal(null);

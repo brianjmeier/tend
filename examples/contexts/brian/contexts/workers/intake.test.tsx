@@ -24,10 +24,10 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-const newWorkerDraft = (answer: (action: string, input: object) => Promise<object> = async () => ({ slot: "slot-1" }), prefill?: IntakePrefill) => {
+const newWorkerDraft = (answer: (action: string, input: object) => Promise<object> = async () => ({ slot: "slot-1" }), prefill?: IntakePrefill, repositories: readonly string[] = ["brian/tend", "brian/kit"]) => {
   const context: TendBoardStation = {
     id: "workers", title: "Workers", updatedRevision: 0,
-    draw: { repositories: ["brian/tend", "brian/kit"], defaultRepository: "brian/tend", machine: "local" },
+    draw: { repositories, defaultRepository: repositories[0] ?? "", machine: "local" },
     view: null, pendingVersion: null, sessions: [], frame: null,
     defaults: { model: { provider: "openai", modelId: "gpt-5.6-terra" } },
     agent: "pi", agentLabel: "Pi",
@@ -176,4 +176,13 @@ test("a refused first send keeps the entire draft for retry and pending send dis
   expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Do not lose this")
   expect(view.getByRole("button", { name: "Provider and model: OpenCode, opencode-go/gpt-5.6-luna" })).toBeDefined()
   expect(accepted).toHaveLength(0)
+})
+
+test("sending a draft without a configured repository explains the missing setup and keeps the words", () => {
+  const { view, calls } = newWorkerDraft(undefined, undefined, [])
+  compose(view, "Keep this until setup is complete")
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  expect(view.getByRole("alert").textContent).toBe("Add a repository in Workers settings before sending.")
+  expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Keep this until setup is complete")
+  expect(calls).toEqual([])
 })
