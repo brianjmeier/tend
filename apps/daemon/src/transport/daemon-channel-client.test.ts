@@ -787,6 +787,32 @@ test("a remote context's owner session rides the wire as a string and refuses as
   await expect(read(7)).rejects.toThrow(/unreachable/)
 })
 
+test("a remote session carries its input revision through the board stream", async () => {
+  const read = async (inputRevision: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson([
+        envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [{
+          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+          sessions: [{ id: "worker-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, inputRevision }],
+        }] } }),
+      ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: snapshot => { seen.push(snapshot.contexts[0]?.sessions[0]?.inputRevision) },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read(4)).toEqual([4])
+  await expect(read(-1)).rejects.toThrow(/unreachable/)
+})
+
 test("a remote context's request counts ride the wire as two counts and refuse as anything else", async () => {
   const read = async (requests: unknown) => {
     const seen: unknown[] = []

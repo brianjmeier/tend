@@ -197,7 +197,7 @@ const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
   /* `conversation` (absent = terminal) and the clocks / parent are the
      optional session keys. */
-  const optional = ["conversation", "createdAt", "lastActiveAt", "parentId", "desk", "subtitle", "refs"].filter((key) =>
+  const optional = ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs"].filter((key) =>
     Object.hasOwn(value, key),
   )
   const record = exact(value, [...SESSION_KEYS, ...optional])
@@ -205,6 +205,7 @@ const decodeSession = (value: unknown): WireSession => {
   const mail = exact(record.mail, ["revision", "count"])
   return {
     id: expectString(record.id),
+    ...(Object.hasOwn(record, "inputRevision") ? { inputRevision: expectRevision(record.inputRevision) } : {}),
     displayName: expectString(record.displayName),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle) } : {}),
     ...(Object.hasOwn(record, "refs") ? { refs: decodeSessionRefs(record.refs, "refs", refuse) } : {}),
