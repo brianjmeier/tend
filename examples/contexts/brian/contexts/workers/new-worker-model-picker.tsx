@@ -6,7 +6,6 @@ import {
 	ProgramMark,
 	ProviderModelMenu,
 	useDismiss,
-	useRestoreFocus,
 	type RegionProps,
 	type RegionStart,
 } from "tend/kit";
@@ -14,8 +13,17 @@ import {
 import { messageOf } from "./lib/errors";
 
 type Program = { readonly id: string; readonly label: string; readonly icon?: string };
-type Model = { readonly id: string; readonly name: string };
+type Model = { readonly id: string; readonly name: string; readonly cost?: { readonly input: number; readonly output: number } };
 type Catalog = { readonly models: readonly Model[]; readonly message: string | null };
+
+const costOf = (value: unknown): Model["cost"] => {
+	if (typeof value !== "object" || value === null) return undefined;
+	const cost = value as { input?: unknown; output?: unknown };
+	return typeof cost.input === "number" && Number.isFinite(cost.input) && cost.input >= 0 &&
+		typeof cost.output === "number" && Number.isFinite(cost.output) && cost.output >= 0
+		? { input: cost.input, output: cost.output }
+		: undefined;
+};
 
 /** Only a catalog for the selected program may supply a route. A missing
  * catalog leaves exact route entry available, with its reason visible. */
@@ -27,8 +35,9 @@ const catalogOf = (answer: object, program: string): Catalog => {
 	}
 	const models = row.models.flatMap((value: unknown): Model[] => {
 		if (typeof value !== "object" || value === null) return [];
-		const model = value as { id?: unknown; name?: unknown };
-		return typeof model.id === "string" && typeof model.name === "string" ? [{ id: model.id, name: model.name }] : [];
+		const model = value as { id?: unknown; name?: unknown; cost?: unknown };
+		const cost = costOf(model.cost);
+		return typeof model.id === "string" && typeof model.name === "string" ? [{ id: model.id, name: model.name, ...(cost === undefined ? {} : { cost }) }] : [];
 	});
 	return { models, message: models.length === 0 ? "This provider has no listed models. Enter an exact route you know." : null };
 };
@@ -53,7 +62,6 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	const container = useRef<HTMLDivElement>(null);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
-	useRestoreFocus(open);
 	useDismiss(open, (target) => target instanceof Node && container.current?.contains(target) === true, () => setOpen(false));
 	useEffect(() => {
 		if (!open) return;
@@ -98,13 +106,14 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 			<Icon name="chevron_d" size={10} />
 		</button>
 		{open ? <ProviderModelMenu
-			programs={rows} selectedId={tab} currentId={tab} onTab={(id) => { setTab(id); setQuery(""); setManual(id === selected ? model : ""); }}
+			programs={rows} selectedId={tab} currentId={selected} showModels onTab={(id) => { setTab(id); setQuery(""); setManual(id === selected ? model : ""); }}
 			search={query} onSearch={setQuery} other={null}
 			models={<div className="flex flex-col gap-1">
 				{catalog === null ? <p role="status" className="m-0 px-2 py-2 text-meta text-muted">Loading models…</p> : null}
 				{shown.map((row) => <button key={row.id} type="button" aria-pressed={tab === selected && row.id === model} disabled={!available}
-					className={cx("flex flex-col rounded-row border-0 bg-transparent px-2 py-2 text-left text-ui text-ink hover:bg-hover disabled:opacity-40", FOCUS_RING)}
-					onClick={() => choose(row.id)}><span>{row.name}</span><span className="font-mono text-fact text-muted">{row.id}</span></button>)}
+					className={cx("flex min-h-11 flex-col rounded-row border-0 bg-transparent px-2 py-2 text-left text-ui text-ink hover:bg-hover disabled:opacity-40", FOCUS_RING)}
+					onClick={() => choose(row.id)}><span>{row.name}</span><span className="font-mono text-fact text-muted">{row.id}</span>
+					{row.cost === undefined ? null : <span className="font-mono text-fact text-muted">${row.cost.input} in · ${row.cost.output} out / 1M</span>}</button>)}
 				{catalog?.message === null && shown.length === 0 ? <p className="m-0 px-2 text-meta text-muted">No matching models</p> : null}
 				{catalog?.message ? <p role="status" className="m-0 px-2 py-1 text-meta text-muted">{catalog.message}</p> : null}
 				<label className="flex flex-col gap-1 px-2 pt-2 text-meta text-muted">Exact model route

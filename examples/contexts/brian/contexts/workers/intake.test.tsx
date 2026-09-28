@@ -53,7 +53,7 @@ const newWorkerDraft = (answer: (action: string, input: object) => Promise<objec
           reads.push(input)
           const program = (input as { program: string }).program
           return program === "pi"
-            ? { status: "ok", sourceProgram: "pi", models: [{ id: "openai/gpt-5.6-terra", name: "GPT 5.6 Terra" }] }
+            ? { status: "ok", sourceProgram: "pi", models: [{ id: "openai/gpt-5.6-terra", name: "GPT 5.6 Terra", cost: { input: 0.22, output: 0.66 } }] }
             : { status: "unavailable", sourceProgram: program, message: `No live ${program} conversation` }
         }
         calls.push({ action, input, program: pickedProgram })
@@ -141,7 +141,8 @@ test("the combined chat control reads exact routes for its provider and selects 
   const { view, calls, reads } = newWorkerDraft()
   fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
   await waitFor(() => expect(reads).toContainEqual({ program: "pi" }))
-  fireEvent.click(await view.findByRole("button", { name: "GPT 5.6 Terra openai/gpt-5.6-terra" }))
+  expect(view.getByText("$0.22 in · $0.66 out / 1M")).toBeDefined()
+  fireEvent.click(await view.findByRole("button", { name: /GPT 5.6 Terra openai\/gpt-5\.6-terra/ }))
   compose(view, "Use the catalog route")
   fireEvent.click(view.getByRole("button", { name: "Send" }))
   await waitFor(() => expect(calls).toHaveLength(1))
@@ -152,6 +153,7 @@ test("a program without a catalog can start on its own default from the combined
   const { view, calls, reads } = newWorkerDraft()
   fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
   fireEvent.click(await view.findByRole("tab", { name: "OpenCode" }))
+  expect(view.getByRole("tab", { name: "Pi" }).querySelector('[title="Current program"]')).not.toBeNull()
   await waitFor(() => expect(reads).toContainEqual({ program: "opencode" }))
   fireEvent.click(view.getByRole("button", { name: "Use OpenCode default" }))
   compose(view, "Use OpenCode default")
