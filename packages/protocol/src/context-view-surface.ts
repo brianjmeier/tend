@@ -326,6 +326,7 @@ export const STATION_VIEW_MODULES: Readonly<
        starts from, and what it is built of. */
     "faceOfRow",
     "ProgramMenu",
+    "ProviderModelMenu",
     "ProgramPicker",
     "ProgramTrigger",
     "PROVIDER_FIELD_LABEL",
