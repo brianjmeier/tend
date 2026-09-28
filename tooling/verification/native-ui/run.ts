@@ -136,6 +136,9 @@ export function persistJson(path: string, value: unknown) {
   renameSync(temporary, path)
 }
 export const digest = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex")
+const recordHash = (hashes: Hashes, name: string, hash: string) => {
+  Object.defineProperty(hashes, name, { value: hash, enumerable: true, configurable: true, writable: true })
+}
 export function treeHashes(root: string, excluded: readonly string[] = []): Hashes {
   if (!statSync(root).isDirectory()) throw new Error(`Missing artifact directory: ${root}`)
   const result: Hashes = {}
@@ -147,7 +150,7 @@ export function treeHashes(root: string, excluded: readonly string[] = []): Hash
         if (excluded.includes(name)) continue
         if (entry.isSymbolicLink()) throw new Error(`Unbound directory symlink: ${path}`)
         walk(path)
-      } else result[name] = digest(path)
+      } else recordHash(result, name, digest(path))
     }
   }
   walk(root)
@@ -180,7 +183,7 @@ export function sourceHashes(candidate: string): Hashes {
       if (excluded(name)) continue
       if (entry.isSymbolicLink()) links.push({ name, path, target: readlinkSync(path) })
       else if (entry.isDirectory()) { directories.add(name); addEdge(parent, name); walk(path) }
-      else { files.add(name); result[name] = digest(path) }
+      else { files.add(name); recordHash(result, name, digest(path)) }
     }
   }
   walk(root)
@@ -192,8 +195,8 @@ export function sourceHashes(candidate: string): Hashes {
     if (lexical === null || excluded(lexical) || target === null || excluded(target) ||
       (!directories.has(target) && !files.has(target))) throw new Error(`Unbound source symlink: ${link.path}`)
     const kind = directories.has(target) ? "directory" : "file"
-    result[link.name] = createHash("sha256").update("source-symlink\0").update(link.target).update("\0")
-      .update(target).update("\0").update(kind).digest("hex")
+    recordHash(result, link.name, createHash("sha256").update("source-symlink\0").update(link.target).update("\0")
+      .update(target).update("\0").update(kind).digest("hex"))
     if (kind === "directory") addEdge(relative(root, dirname(link.path)), target)
   }
   const visited = new Set<string>(), active = new Set<string>()

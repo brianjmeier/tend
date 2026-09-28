@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "bun:test"
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { join, basename } from "node:path"
 import { tmpdir } from "node:os"
+import { isDeepStrictEqual } from "node:util"
 import { decodePlist, encodePlist, type Plist } from "./plist"
 import { HarnessFailure, type Command, type CommandOptions, type CommandResult } from "./command"
 import { AppearanceStimulus, appBuildEnv, appInputs, digest, executionSpec, persistJson, prepareBootstrap, prepareSigning,
@@ -460,6 +461,37 @@ test("source snapshot binds alias target even when target bytes match", () => {
   expect(first.alias).not.toBe(second.alias)
   expect(first["one/shared.ts"]).toBe(second["one/shared.ts"])
   expect(first["two/shared.ts"]).toBe(second["two/shared.ts"])
+})
+
+test("source snapshot records a __proto__ symlink and its retargeting through JSON", () => {
+  const f = fixture(), candidate = join(f.root, "candidate"), alias = join(candidate, "__proto__")
+  f.write("candidate/one", "same bytes")
+  f.write("candidate/two", "same bytes")
+  symlinkSync("one", alias)
+  const first = sourceHashes(candidate)
+  expect(Object.hasOwn(first, "__proto__")).toBe(true)
+  expect(Object.hasOwn(JSON.parse(JSON.stringify(first)), "__proto__")).toBe(true)
+  expect(isDeepStrictEqual(first, JSON.parse(JSON.stringify(first)))).toBe(true)
+  rmSync(alias)
+  symlinkSync("two", alias)
+  const second = sourceHashes(candidate)
+  expect(second["__proto__"]).not.toBe(first["__proto__"])
+  expect(JSON.stringify(second)).not.toBe(JSON.stringify(first))
+})
+
+test("ordinary __proto__ files remain bound in source and artifact hashes", () => {
+  const f = fixture(), candidate = join(f.root, "candidate")
+  f.write("candidate/__proto__", "first")
+  for (const hashes of [sourceHashes, treeHashes]) {
+    const first = hashes(candidate)
+    expect(Object.hasOwn(first, "__proto__")).toBe(true)
+    expect(first["__proto__"]).toBe(digest(join(candidate, "__proto__")))
+    expect(Object.hasOwn(JSON.parse(JSON.stringify(first)), "__proto__")).toBe(true)
+    expect(isDeepStrictEqual(first, JSON.parse(JSON.stringify(first)))).toBe(true)
+    f.write("candidate/__proto__", "second")
+    expect(hashes(candidate)["__proto__"]).not.toBe(first["__proto__"])
+    f.write("candidate/__proto__", "first")
+  }
 })
 
 test("source snapshot refuses external, escaped, and excluded symlink targets", () => {
