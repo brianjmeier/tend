@@ -362,7 +362,7 @@ export type RemoteContextCoordinator = {
   ownershipForSource(directoryName: string):
     | { readonly contextId: string }
     | undefined
-  publicationOwnershipForSource(directoryName: string): { contextId: string; sourceDirectory: string; machineId: string; fingerprint: string } | undefined
+  publicationOwnershipForSource(directoryName: string): { contextId: string; sourceDirectory: string; machineId: string; fingerprint: string; host: string } | undefined
   /** Confirm remote retirement while retaining the existing ledger's recovery custody. */
   retirePublication(contextId: string): Promise<void>
   ownershipClaims(): readonly {
@@ -370,7 +370,7 @@ export type RemoteContextCoordinator = {
     readonly sourceName: string
     readonly host: string
   }[]
-  syncContext(input: RemoteContextInput, beforeSync?: () => Promise<void | boolean>): Promise<void>
+  syncContext(input: RemoteContextInput, beforeSync?: () => Promise<void | boolean>, publication?: true): Promise<void>
   reconcileSources(
     directoryNames: readonly string[],
     localSources?: readonly { sourceName: string; contextId: string }[],
@@ -734,6 +734,7 @@ export const createRemoteContextCoordinator = (options: {
     input: RemoteContextInput,
     resolvedMachine?: RemoteMachineHandle,
     current: () => boolean = () => true,
+    publicationSync = false,
   ): Promise<{
     machine: RemoteMachineHandle
     client: DaemonChannelClient
@@ -762,7 +763,11 @@ export const createRemoteContextCoordinator = (options: {
        friendlier of the two. */
     options.merger.machine(machine.id, input.host)
     const client = await running.supervisor.connect()
-    if (stopped || client === undefined) return undefined
+    if (stopped || !current()) return undefined
+    if (client === undefined) {
+      if (publicationSync) throw new MachineUnavailable({ machineId: machine.id })
+      return undefined
+    }
     return { machine, client, snapshots, declaration }
   }
 
@@ -883,8 +888,8 @@ export const createRemoteContextCoordinator = (options: {
     },
     publicationOwnershipForSource: directoryName => {
       const active = ownership.forSourceName(directoryName), retained = ownership.suspendedForSourceName(directoryName)
-      return active ? { contextId: active.contextId, sourceDirectory: active.directory, machineId: active.machine.id, fingerprint: active.fingerprint }
-        : retained ? { contextId: retained.contextId, sourceDirectory: retained.sourceDirectory, machineId: retained.machineId, fingerprint: retained.fingerprint } : undefined
+      return active ? { contextId: active.contextId, sourceDirectory: active.directory, machineId: active.machine.id, fingerprint: active.fingerprint, host: active.host }
+        : retained ? { contextId: retained.contextId, sourceDirectory: retained.sourceDirectory, machineId: retained.machineId, fingerprint: retained.fingerprint, host: retained.host } : undefined
     },
     retirePublication: contextId => {
       sourceIntents.set(contextId, (sourceIntents.get(contextId) ?? 0) + 1)
@@ -903,7 +908,7 @@ export const createRemoteContextCoordinator = (options: {
             left.contextId.localeCompare(right.contextId) ||
             left.sourceName.localeCompare(right.sourceName),
         ),
-    syncContext: (input, beforeSync) => {
+    syncContext: (input, beforeSync, publicationSync) => {
       const intent = sourceIntents.get(input.contextId) ?? 0
       const current = () => (sourceIntents.get(input.contextId) ?? 0) === intent
       return admit(async signal => {
@@ -992,7 +997,7 @@ export const createRemoteContextCoordinator = (options: {
         (previous.directory !== input.directory ||
           previous.directoryName !== input.directoryName)
       if (ownershipOnlyMove) {
-        const resolved = await resolveMachine(input, candidateMachine, current)
+        const resolved = await resolveMachine(input, candidateMachine, current, publicationSync)
         if (stopped) return
         if (
           resolved !== undefined &&
@@ -1013,7 +1018,7 @@ export const createRemoteContextCoordinator = (options: {
         previous.fingerprint === input.fingerprint &&
         previous.machine.id === candidateMachine.id
       if (confirmedUnchanged) {
-        const resolved = await resolveMachine(input, candidateMachine, current)
+        const resolved = await resolveMachine(input, candidateMachine, current, publicationSync)
         if (stopped || resolved === undefined) return
         try {
           decodeActivation(
@@ -1041,9 +1046,10 @@ export const createRemoteContextCoordinator = (options: {
           pruneViewSources(resolved.machine.id, input.contextId)
           return
         } catch (error) {
-          if (stopped) return
+          if (stopped || !current()) return
           if (isUnavailable(resolved.machine.id, error)) {
             resolved.snapshots.setState("reconnecting")
+            if (publicationSync) throw error
             return
           }
           if (
@@ -1063,7 +1069,7 @@ export const createRemoteContextCoordinator = (options: {
         return
       }
       if (stopped) return
-      const resolved = await resolveMachine(input, candidateMachine, current)
+      const resolved = await resolveMachine(input, candidateMachine, current, publicationSync)
       if (resolved === undefined) return
       const { machine, client, snapshots, declaration } = resolved
       let sync: {
@@ -1086,9 +1092,10 @@ export const createRemoteContextCoordinator = (options: {
           transferDigest,
         )
       } catch (error) {
-        if (stopped) return
+        if (stopped || !current()) return
         if (isUnavailable(machine.id, error)) {
           snapshots.setState("reconnecting")
+          if (publicationSync) throw error
           return
         }
         throw error
@@ -1133,12 +1140,13 @@ export const createRemoteContextCoordinator = (options: {
             transferDigest,
           )
         } catch (error) {
-          if (stopped) return
+          if (stopped || !current()) return
           if (isUnavailable(machine.id, error)) {
             /* Lost again: still unconfirmed, so still pending — the next
                reconnect asks once more. */
             if (recoveringReceipt) snapshots.setPending(input.contextId, input.fingerprint)
             snapshots.setState("reconnecting")
+            if (publicationSync) throw error
             return
           }
           /* A refused proof for the generation the host says it runs is a
