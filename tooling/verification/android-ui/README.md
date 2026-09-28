@@ -40,6 +40,11 @@ emulator data directory, and stops the private daemon and relay. Before each
 cleanup ADB operation it checks the owned child PID, listening console port,
 explicit serial, and AVD name. Ownership loss skips that operation and fails
 the fixture; cleanup failures and skips remain in `fixture.json`.
+The same ownership gate runs when the serial first appears and immediately
+before install, launch, code input, and UI dumps. Launcher and refusal checks
+inspect only XML nodes whose `package` is the exact QA package; a foreign app's
+controls cannot satisfy them. Future device reports retain each UI dump's exit
+code and whether its XML passed validation.
 
 **Proof limit:** This is native launcher and failed-code lookup QA, not full
 Android pairing or Home/Settings QA. A valid typed code on a raw emulator relay
@@ -74,6 +79,8 @@ native accessibility observation needs separate evaluation. On one boot,
 accepts only that exact completed-write marker and still verifies emulator
 ownership, parses the retrieved XML, checks the QA package, and asserts the
 expected UI before passing.
+The retained run predates the later node-scoping and mutation-gate hardening;
+its saved phone and tablet XML was rechecked with both updated assertions.
 
 Fixture logic tests (no emulator or daemon):
 

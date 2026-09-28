@@ -3,7 +3,7 @@ import { brotliCompressSync } from "node:zlib"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { boundLaunchActivity, checkedLookupReceipts, completedUiDump, createLookupHandler, devices, emulatorRelayOrigin, failedDeviceEvidence, invalidCodeFor, launcherCodeCenter, launcherVisible, listedSerials,
-  lookupRefused, ownedAdbOperation, prepare, qaPackage, serials, verifyEmbeddedLauncher } from "./fixture"
+  lookupRefused, ownedAdbCommand, ownedAdbOperation, prepare, qaPackage, serials, verifyEmbeddedLauncher } from "./fixture"
 
 test("Android QA identity and host alias cannot be confused with a release package or public relay", () => {
   expect(qaPackage("1234567890abcdef")).toBe("dev.tend.qa.r1234567890abcdef")
@@ -25,17 +25,24 @@ test("ADB inventory distinguishes an owned serial from offline or unrelated devi
 })
 
 test("launcher and failed lookup need actual accessibility text", () => {
+  const qa = qaPackage("1234567890abcdef")
   // Android WebView omits the input's HTML aria-label in uiautomator's tree.
-  const launcher = '<hierarchy><node text="Enter the code or scan the QR code."/><node class="android.widget.EditText" content-desc="" bounds="[20,100][300,160]"/><node text="Scan"/></hierarchy>'
-  expect(launcherVisible(launcher)).toBe(true)
-  expect(launcherCodeCenter(launcher)).toEqual([160, 130])
+  const launcher = `<hierarchy><node package="${qa}" class="android.widget.TextView" text="Enter the code or scan the QR code."/><node package="${qa}" class="android.widget.EditText" content-desc="" bounds="[20,100][300,160]"/><node package="${qa}" class="android.widget.Button" text="Scan"/></hierarchy>`
+  expect(launcherVisible(launcher, qa)).toBe(true)
+  expect(launcherCodeCenter(launcher, qa)).toEqual([160, 130])
   expect(completedUiDump(137, "UI hierchary dumped to: /sdcard/tend-qa-window.xml\n")).toBe(true)
   expect(completedUiDump(137, "killed before writing XML")).toBe(false)
   expect(completedUiDump(251, "UI hierchary dumped to: /sdcard/tend-qa-window.xml\n")).toBe(false)
-  expect(launcherVisible('<node text="Pairing code"/><node text="Scan"/>')).toBe(false)
-  expect(launcherVisible('<node text="Tend"/>')).toBe(false)
-  expect(lookupRefused('<node text="That code was not found."/>')).toBe(true)
-  expect(lookupRefused('<node text="Connecting…"/>')).toBe(false)
+  expect(launcherVisible('<node text="Pairing code"/><node text="Scan"/>', qa)).toBe(false)
+  expect(launcherVisible('<node text="Tend"/>', qa)).toBe(false)
+  expect(lookupRefused(`<node package="${qa}" text="That code was not found."/>`, qa)).toBe(true)
+  expect(lookupRefused('<node text="Connecting…"/>', qa)).toBe(false)
+  const mixed = `<hierarchy><node package="${qa}" text=""/><node package="other.app" class="android.widget.TextView" text="Enter the code or scan the QR code."/><node package="other.app" class="android.widget.EditText" bounds="[20,100][300,160]"/><node package="other.app" class="android.widget.Button" text="Scan"/><node package="other.app" text="That code was not found."/></hierarchy>`
+  expect(launcherVisible(mixed, qa)).toBe(false)
+  expect(() => launcherCodeCenter(mixed, qa)).toThrow("owned QA launcher")
+  expect(lookupRefused(mixed, qa)).toBe(false)
+  const split = `<hierarchy><node package="${qa}" class="android.widget.TextView" text="Enter the code or scan the QR code."/><node package="other.app" class="android.widget.EditText" bounds="[20,100][300,160]"/><node package="${qa}" class="android.widget.Button" text="Scan"/></hierarchy>`
+  expect(launcherVisible(split, qa)).toBe(false)
   expect(invalidCodeFor("AAAA-AAAA")).toBe("ZZZZZZZZ")
   expect(invalidCodeFor("ZZZZ-ZZZZ")).toBe("AAAAAAAA")
   expect(() => invalidCodeFor("INVALID-0")).toThrow()
@@ -125,9 +132,36 @@ test("cleanup skips every later ADB mutation when its child exits or serial owne
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test("pre-install and input mutations refuse a reused serial or child exit before command dispatch", async () => {
+  const root = mkdtempSync("/private/tmp/tend-android-install-owner-test-")
+  try {
+    const child: { pid: number; exitCode: number | null } = { pid: 4242, exitCode: null }
+    const calls: string[][] = []
+    const exiting = async (args: string[]) => {
+      calls.push(args)
+      if (args[0] === "lsof") return { returncode: 0, stdout: "emulator 4242 user TCP 127.0.0.1:5580 (LISTEN)" }
+      if (args.at(-1) === "devices") return { returncode: 0, stdout: "List of devices attached\nemulator-5580\tdevice\n" }
+      if (args.at(-1) === "name") { child.exitCode = 0; return { returncode: 0, stdout: "tend-phone\nOK\n" } }
+      throw new Error("install reached a reused serial")
+    }
+    await expect(ownedAdbCommand(root, process.env, "adb", devices[0]!, child, "install", ["install", "qa.apk"], 10, undefined, exiting)).rejects.toThrow("child-exited")
+    expect(calls.at(-1)!.at(-1)).toBe("name")
+    child.exitCode = null
+    const transferred = async (args: string[]) => {
+      calls.push(args)
+      if (args[0] === "lsof") return { returncode: 0, stdout: "emulator 4242 user TCP 127.0.0.1:5580 (LISTEN)" }
+      if (args.at(-1) === "devices") return { returncode: 0, stdout: "List of devices attached\nemulator-5582\tdevice\n" }
+      throw new Error("input reached another serial")
+    }
+    await expect(ownedAdbCommand(root, process.env, "adb", devices[0]!, child, "type-code", ["shell", "input", "text", "AAAAAAAA"], 10, undefined, transferred)).rejects.toThrow("ownership-lost")
+    expect(calls.at(-1)!.at(-1)).toBe("devices")
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test("failed-device report keeps primary, skipped cleanup and cleanup errors", () => {
   const evidence = { formFactor: "phone", serial: "emulator-5580", status: "failed" as const, launcher: true, rejectedCode: false,
-    lookupReceipts: [], screenshots: ["launcher.png"], shutdown: true, skippedCleanup: ["uninstall: child-exited"], cleanupErrors: ["data: failed"], primaryError: "lookup timed out" }
+    lookupReceipts: [], screenshots: ["launcher.png"], uiDumps: [{ phase: "launcher", returncode: 137, validated: true }], shutdown: true,
+    skippedCleanup: ["uninstall: child-exited"], cleanupErrors: ["data: failed"], primaryError: "lookup timed out" }
   expect(failedDeviceEvidence(devices[0]!, { evidence })).toEqual(evidence)
   expect(failedDeviceEvidence(devices[1]!, new Error("boot failed"))).toMatchObject({ formFactor: "tablet", serial: "emulator-5582", status: "failed", primaryError: "boot failed" })
 })

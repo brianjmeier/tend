@@ -36,16 +36,34 @@ export const emulatorRelayOrigin = (hostOrigin: string) => {
 }
 export const serials = (output: string) => new Set(output.split(/\r?\n/).slice(1).map(line => /^([^\s]+)\s+device(?:\s|$)/.exec(line)?.[1]).filter((value): value is string => !!value))
 export const listedSerials = (output: string) => new Set(output.split(/\r?\n/).slice(1).map(line => /^([^\s]+)\s+(?:device|offline|unauthorized)(?:\s|$)/.exec(line)?.[1]).filter((value): value is string => !!value))
-export const launcherVisible = (xml: string) => /text="Enter the code or scan the QR code\."/.test(xml) &&
-  /class="android\.widget\.EditText"/.test(xml) && /text="Scan"/.test(xml)
-export const launcherCodeCenter = (xml: string) => {
-  if (!launcherVisible(xml)) throw new Error("Expected the native launcher before entering a code")
-  const bounds = /class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(xml)
-  if (!bounds) throw new Error("Launcher code field has no Android bounds")
+/** UIAutomator gives each WebView descendant its own package, so scope at the node. */
+const qaNodes = (xml: string, packageName: string): Record<string, string>[] => {
+  const nodes: Record<string, string>[] = []
+  for (const match of xml.matchAll(/<node(?=\s|>)(?:"[^"]*"|'[^']*'|[^'">])*>/g)) {
+    const attributes: Record<string, string> = {}
+    for (const attribute of match[0].matchAll(/([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      attributes[attribute[1]!] = attribute[2] ?? attribute[3] ?? ""
+    }
+    if (attributes.package === packageName) nodes.push(attributes)
+  }
+  return nodes
+}
+export const launcherVisible = (xml: string, packageName: string) => {
+  const nodes = qaNodes(xml, packageName)
+  return nodes.some(node => node.class === "android.widget.TextView" && node.text === "Enter the code or scan the QR code.") &&
+    nodes.filter(node => node.class === "android.widget.EditText").length === 1 &&
+    nodes.some(node => node.class === "android.widget.Button" && node.text === "Scan")
+}
+export const launcherCodeCenter = (xml: string, packageName: string) => {
+  if (!launcherVisible(xml, packageName)) throw new Error("Expected the owned QA launcher before entering a code")
+  const field = qaNodes(xml, packageName).find(node => node.class === "android.widget.EditText")!
+  const bounds = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(field.bounds ?? "")
+  if (!bounds) throw new Error("Owned QA launcher code field has no Android bounds")
   const [x1, y1, x2, y2] = bounds.slice(1).map(Number)
   return [Math.floor((x1! + x2!) / 2), Math.floor((y1! + y2!) / 2)] as const
 }
-export const lookupRefused = (xml: string) => /That code was not found\./.test(xml)
+export const lookupRefused = (xml: string, packageName: string) => qaNodes(xml, packageName)
+  .some(node => node.text === "That code was not found.")
 export const completedUiDump = (returncode: number, output: string) =>
   (returncode === 0 || returncode === 137) && output.includes("UI hierchary dumped to: /sdcard/tend-qa-window.xml")
 export const invalidCodeFor = (minted: string) => {
@@ -107,14 +125,15 @@ type Report = {
   daemon?: unknown; primaryError?: string; cleanupErrors: string[]
 }
 export type DeviceEvidence = { formFactor: string; serial: string; status: "running" | "passed" | "failed"; launcher: boolean; rejectedCode: boolean;
-  lookupReceipts: LookupReceipt[]; screenshots: string[]; shutdown: boolean; skippedCleanup: string[]; cleanupErrors: string[]; primaryError?: string }
+  lookupReceipts: LookupReceipt[]; screenshots: string[]; uiDumps: { phase: string; returncode: number; validated: boolean }[];
+  shutdown: boolean; skippedCleanup: string[]; cleanupErrors: string[]; primaryError?: string }
 export const failedDeviceEvidence = (device: Device, error: unknown): DeviceEvidence => {
   if (error && typeof error === "object" && "evidence" in error) {
     const evidence = error.evidence as DeviceEvidence
     if (evidence.formFactor === device.formFactor && evidence.serial === device.serial && evidence.status === "failed") return evidence
   }
   return { formFactor: device.formFactor, serial: device.serial, status: "failed", launcher: false, rejectedCode: false,
-    lookupReceipts: [], screenshots: [], shutdown: false, skippedCleanup: [], cleanupErrors: [], primaryError: message(error) }
+    lookupReceipts: [], screenshots: [], uiDumps: [], shutdown: false, skippedCleanup: [], cleanupErrors: [], primaryError: message(error) }
 }
 type Inputs = { run: string; source: string; bundle: string; signal?: AbortSignal }
 const androidEnv = (run: string): NodeJS.ProcessEnv => {
@@ -261,10 +280,21 @@ export async function ownedAdbOperation(run: string, env: NodeJS.ProcessEnv, adb
   await call(command, run, env, `${device.formFactor}-${name}`, adbArgs(adb, device, ...args), timeout)
   return "ran"
 }
+/** Gate a target mutation immediately before issuing it; never target a reused serial. */
+export async function ownedAdbCommand(run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild,
+  name: string, args: string[], timeout: number, signal?: AbortSignal, command: Command = execute) {
+  const owner = await checkOwnedAdb(run, env, adb, device, child, name, command)
+  if (owner !== "owned") throw new Error(`Owned emulator changed before ${name}: ${owner}`)
+  return call(command, run, env, `${device.formFactor}-${name}`, adbArgs(adb, device, ...args), timeout, signal)
+}
 const uiXml = async (run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, child: EmulatorChild, packageName: string,
-  label: string, signal?: AbortSignal, command: Command = execute) => {
+  label: string, evidence: DeviceEvidence, signal?: AbortSignal, command: Command = execute) => {
+  const before = await checkOwnedAdb(run, env, adb, device, child, `${label}-dump`, command)
+  if (before !== "owned") throw new Error(`Owned emulator changed before UI dump: ${before}`)
   const dumped = await command(adbArgs(adb, device, "shell", "uiautomator", "dump", "/sdcard/tend-qa-window.xml"),
     { cwd: run, env, log: join(run, `${device.formFactor}-${label}-dump.log`), timeout: 30, capture: true, check: false, signal })
+  const dumpRecord = { phase: label, returncode: dumped.returncode, validated: false }
+  evidence.uiDumps.push(dumpRecord)
   if (!completedUiDump(dumped.returncode, dumped.stdout)) throw new Error(`Android UI dump did not complete on ${device.serial} (exit ${dumped.returncode})`)
   const owner = await checkOwnedAdb(run, env, adb, device, child, `${label}-read`, command)
   if (owner !== "owned") throw new Error(`Owned emulator changed before UI dump read: ${owner}`)
@@ -272,7 +302,8 @@ const uiXml = async (run: string, env: NodeJS.ProcessEnv, adb: string, device: D
   const xml = join(run, `${device.formFactor}-${label}.xml`)
   writeFileSync(xml, result.stdout, { mode: 0o600 })
   await call(command, run, env, `${device.formFactor}-${label}-validate-xml`, ["xmllint", "--noout", xml], 15, signal)
-  if (!result.stdout.includes(`package="${packageName}"`)) throw new Error(`UI dump is not the owned QA package on ${device.serial}`)
+  if (qaNodes(result.stdout, packageName).length === 0) throw new Error(`UI dump has no owned QA nodes on ${device.serial}`)
+  dumpRecord.validated = true
   return result.stdout
 }
 const screenshot = async (run: string, env: NodeJS.ProcessEnv, adb: string, device: Device, name: string, signal?: AbortSignal, command: Command = execute) => {
@@ -293,7 +324,7 @@ export async function runDevice(run: string, device: Device, packageName: string
   const sdk = env.ANDROID_HOME!
   const adb = join(sdk, "platform-tools/adb"), emulator = join(sdk, "emulator/emulator")
   const outcome: DeviceEvidence = { formFactor: device.formFactor, serial: device.serial, status: "running", launcher: false, rejectedCode: false,
-    lookupReceipts: [], screenshots: [], shutdown: false, skippedCleanup: [], cleanupErrors: [] }
+    lookupReceipts: [], screenshots: [], uiDumps: [], shutdown: false, skippedCleanup: [], cleanupErrors: [] }
   const active = listedSerials((await call(command, run, env, `${device.formFactor}-devices-before`, [adb, "devices"], 15, signal)).stdout)
   if (active.has(device.serial)) throw new Error(`${device.serial} already exists; refusing to claim it`)
   const data = join(run, `${device.formFactor}-data`)
@@ -312,22 +343,24 @@ export async function runDevice(run: string, device: Device, packageName: string
       if (seen.has(device.serial)) { ownedConnected = true; return true }
       return false
     }, 180_000, signal)
+    const admitted = await checkOwnedAdb(run, env, adb, device, child, "boot-admission", command)
+    if (admitted !== "owned") throw new Error(`Owned emulator changed after serial appeared: ${admitted}`)
     await waitFor(async () => (await call(command, run, env, `${device.formFactor}-boot`, adbArgs(adb, device, "shell", "getprop", "sys.boot_completed"), 15, signal)).stdout.trim() === "1", 180_000, signal)
-    await call(command, run, env, `${device.formFactor}-install`, adbArgs(adb, device, "install", "--no-streaming", apk), 120, signal)
-    const launched = (await call(command, run, env, `${device.formFactor}-launch`, adbArgs(adb, device, "shell", "am", "start", "-W", "-n", `${packageName}/${activity}`), 30, signal)).stdout
+    await ownedAdbCommand(run, env, adb, device, child, "install", ["install", "--no-streaming", apk], 120, signal, command)
+    const launched = (await ownedAdbCommand(run, env, adb, device, child, "launch", ["shell", "am", "start", "-W", "-n", `${packageName}/${activity}`], 30, signal, command)).stdout
     if (!/Status:\s+ok/.test(launched)) throw new Error(`QA activity did not report a successful launch on ${device.serial}`)
     const focus = (await call(command, run, env, `${device.formFactor}-focus`, adbArgs(adb, device, "shell", "dumpsys", "window"), 30, signal)).stdout
     if (!focus.includes(packageName)) throw new Error(`QA package is not the focused window on ${device.serial}`)
-    await waitFor(async () => launcherVisible(await uiXml(run, env, adb, device, child, packageName, "launcher", signal, command)), 30_000, signal)
+    await waitFor(async () => launcherVisible(await uiXml(run, env, adb, device, child, packageName, "launcher", outcome, signal, command), packageName), 30_000, signal)
     outcome.launcher = true
     outcome.screenshots.push(await screenshot(run, env, adb, device, "launcher", signal, command))
     // Deliberately invalid: exercises the deployment lookup through 10.0.2.2 without issuing a device credential.
-    const xml = await uiXml(run, env, adb, device, child, packageName, "before-code", signal, command)
-    const [x, y] = launcherCodeCenter(xml)
+    const xml = await uiXml(run, env, adb, device, child, packageName, "before-code", outcome, signal, command)
+    const [x, y] = launcherCodeCenter(xml, packageName)
     const lookupBefore = receipts().length
-    await call(command, run, env, `${device.formFactor}-tap-code`, adbArgs(adb, device, "shell", "input", "tap", String(x), String(y)), 15, signal)
-    await call(command, run, env, `${device.formFactor}-type-code`, adbArgs(adb, device, "shell", "input", "text", invalidCode), 15, signal)
-    await waitFor(async () => lookupRefused(await uiXml(run, env, adb, device, child, packageName, "lookup", signal, command)), 30_000, signal)
+    await ownedAdbCommand(run, env, adb, device, child, "tap-code", ["shell", "input", "tap", String(x), String(y)], 15, signal, command)
+    await ownedAdbCommand(run, env, adb, device, child, "type-code", ["shell", "input", "text", invalidCode], 15, signal, command)
+    await waitFor(async () => lookupRefused(await uiXml(run, env, adb, device, child, packageName, "lookup", outcome, signal, command), packageName), 30_000, signal)
     outcome.lookupReceipts = checkedLookupReceipts(receipts(), lookupBefore)
     outcome.rejectedCode = true
     outcome.screenshots.push(await screenshot(run, env, adb, device, "lookup", signal, command))
