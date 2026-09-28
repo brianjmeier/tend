@@ -23,3 +23,19 @@ test("an external opener failure does not log the URL or an error carrying it", 
     console.error = original
   }
 })
+
+test("a synchronous opener refusal also keeps the URL private", () => {
+  const href = "https://accounts.example.test/authorize?code=private-code"
+  const logged: unknown[][] = []
+  const original = console.error
+  console.error = (...args: unknown[]) => { logged.push(args) }
+  try {
+    installExternalLinkPort({ open: () => { throw new Error(`Could not open ${href}`) } })
+    expect(openExternalHref(href)).toBe(true)
+    expect(logged).toHaveLength(1)
+    expect(JSON.stringify(logged)).not.toContain(href)
+  } finally {
+    installExternalLinkPort()
+    console.error = original
+  }
+})
