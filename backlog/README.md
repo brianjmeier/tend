@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**242 open tickets of 291 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA and WC-21 filed from alpha.53 feedback; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**243 open tickets of 292 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA, WC-21 from alpha.53 feedback, and CAL-01 from the read-only Day ruling; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -41,6 +41,16 @@ completed work can be removed once its history is committed, as Brian requested.
 | [AL-06 — Explain and stop the recurring remote reconnect loop](alpha-launch/issues/06-remote-connection-stability.md) | bug | ready-for-agent |
 | [AL-07 — A host update brings each enrolled remote daemon forward](alpha-launch/issues/07-remote-daemon-update-proof.md) | task | ready-for-agent |
 | [AL-08 — Reconcile the two backlog inventories without losing tickets](alpha-launch/issues/08-reconcile-backlog-branches.md) | task | done |
+
+## Calendar connector
+
+[Spec](calendar-connector/spec.md). Day alpha reads calendars without writing;
+conditional writes and a possible reusable open-source connector follow deeper
+research.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [CAL-01 — Research a solid calendar connector before building one](calendar-connector/issues/01-research-safe-calendar-library.md) | research | ready-for-agent |
 
 ## Board
 
