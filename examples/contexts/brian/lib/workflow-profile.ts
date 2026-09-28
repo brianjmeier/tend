@@ -95,7 +95,7 @@ export const createWorkflowProfile = (settings: WorkflowSettings): WorkflowProfi
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			watchCatalog: (tend) => liveCatalog?.watch(tend),
 			naming: (runner) => {
-				if (settings.namingModel === undefined) return createExcerptNamer();
+				if (settings.namingModel === undefined || settings.namingModel.trim().length === 0) return createExcerptNamer();
 				if (runner === undefined) throw new Error("The workflow namer needs its command runner.");
 				return createPiNamer({ runner, model: settings.namingModel });
 			},
