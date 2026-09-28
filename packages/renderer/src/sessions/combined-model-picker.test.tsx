@@ -209,9 +209,8 @@ test("an active turn permits one exact current-program model choice but no progr
   fireEvent.click(choice)
   expect(view.calls).toEqual([["model", rows[1]!.value]])
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
-  const fallback = await within(dialog).findByRole("button", { name: "Use Claude Code default model" }) as HTMLButtonElement
-  expect(fallback.disabled).toBe(true)
-  fireEvent.click(fallback)
+  expect(within(dialog).queryByRole("button", { name: "Use Claude Code default model" })).toBeNull()
+  expect(dialog.textContent).toContain("Change programs after the current turn finishes")
   expect(view.calls).toEqual([["model", rows[1]!.value]])
 })
 
