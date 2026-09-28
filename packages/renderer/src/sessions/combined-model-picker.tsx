@@ -2,7 +2,7 @@
  * a target model is chosen through one atomic program/model configure. */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
-import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useProgramAvailability, type ProgramIdentity } from "../../../kit/src/index"
+import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useProgramAvailability, type ProgramIdentity, type ProgramMenuTimers } from "../../../kit/src/index"
 import { useDismiss } from "../shell/use-dismiss"
 import { ModelMenu } from "./model-menu"
 import { shortModel } from "./names"
@@ -27,6 +27,7 @@ export type CombinedModelPickerProps = {
   readonly onDefault?: (choice: ModelChoice | null) => void
   readonly loadPrograms: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
   readonly loadCatalog: (program: string) => Promise<unknown>
+  readonly retryTimers?: ProgramMenuTimers
   /** One catalogued configure with `setting: "program"` and `targetModel`. */
   readonly onProgramModel: (program: string, choice: ModelChoice) => Promise<boolean>
   /** The controller records a refusal notice before a configure returns false. */
@@ -48,6 +49,7 @@ type TargetCatalog = {
   readonly status: "loading" | "ok" | "unavailable"
   readonly rows: readonly ModelChoice[]
   readonly selectable: boolean
+  readonly retry: boolean
   readonly note?: string
 }
 
@@ -70,15 +72,24 @@ const authorityCaughtUp = (choice: AcceptedChoice, facts: VisibleFacts): boolean
 
 const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
   const info = typeof answer === "object" && answer !== null ? answer as Record<string, unknown> : {}
-  if (info.status !== "ok" || info.sourceProgram !== program) return { program, status: "unavailable", rows: [], selectable: false }
+  if (info.status !== "ok" || info.sourceProgram !== program) return { program, status: "unavailable", rows: [], selectable: false, retry: true }
   const catalog = catalogAgeFromInfo(answer)
   const age = catalog === null ? "" : !catalog.selectable ? " · too old to select; waiting for refresh" : catalog.stale ? " · may be stale" : ""
   const note = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${age}`
-  return { program, status: "ok", rows: modelsFromInfo(answer), selectable: catalog?.selectable !== false, ...(note === undefined ? {} : { note }) }
+  return { program, status: "ok", rows: modelsFromInfo(answer), selectable: catalog?.selectable !== false, retry: catalog?.stale === true || catalog?.selectable === false, ...(note === undefined ? {} : { note }) }
+}
+
+/* A cold cache may finish its 15 s discovery after the earlier reads.
+   A tab visit gets one finite budget (0, 1, 3, 7, 11, 15, 19 s with
+   immediate answers); leaving the tab cancels it, returning starts anew. */
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 4_000, 4_000, 4_000] as const
+const WINDOW_TIMERS: ProgramMenuTimers = {
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
 export function CombinedModelPicker(props: CombinedModelPickerProps) {
-  const { sessionId, face, active, busy, blocked = false, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, onProgramDefault, note, emptyMessage, modelLabel, disabled = false } = props
+  const { sessionId, face, active, busy, blocked = false, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, disabled = false, retryTimers = WINDOW_TIMERS } = props
   const [tab, setTab] = useState(face.program)
   const [query, setQuery] = useState("")
   const [target, setTarget] = useState<TargetCatalog | null>(null)
@@ -121,13 +132,32 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   useEffect(() => {
     if (!shownOpen || !active || tab === currentProgram) { setTarget(null); return }
     let cancelled = false
-    setTarget({ program: tab, status: "loading", rows: [], selectable: false })
-    void Promise.resolve().then(() => loadCatalog(tab)).then(
-      answer => { if (!cancelled) setTarget(targetCatalogOf(tab, answer)) },
-      () => { if (!cancelled) setTarget({ program: tab, status: "unavailable", rows: [], selectable: false }) },
-    )
-    return () => { cancelled = true }
-  }, [shownOpen, active, tab, currentProgram, loadCatalog, sessionId])
+    let timer: unknown = null
+    let retries = 0
+    setTarget({ program: tab, status: "loading", rows: [], selectable: false, retry: false })
+    const schedule = (retry: boolean) => {
+      if (!retry || retries === RETRY_DELAYS_MS.length) return
+      timer = retryTimers.setTimeout(read, RETRY_DELAYS_MS[retries++]!)
+    }
+    const read = () => {
+      timer = null
+      void Promise.resolve().then(() => loadCatalog(tab)).then(
+        answer => {
+          if (cancelled) return
+          const next = targetCatalogOf(tab, answer)
+          setTarget(next)
+          schedule(next.retry)
+        },
+        () => {
+          if (cancelled) return
+          setTarget({ program: tab, status: "unavailable", rows: [], selectable: false, retry: true })
+          schedule(true)
+        },
+      )
+    }
+    read()
+    return () => { cancelled = true; if (timer !== null) retryTimers.clearTimeout(timer) }
+  }, [shownOpen, active, tab, currentProgram, loadCatalog, retryTimers, sessionId])
   const currentFace = optimistic?.face ?? (faceMovedNow ? face : shownOpen && availability.currentProgram ? faceOfRow(availability.rows, availability.currentProgram) : face)
   const programName = programNameOf(currentFace)
   const programs = availability.rows.length > 0 ? availability.rows : [{ id: face.program, label: programName, state: "ready" as const, available: true }]

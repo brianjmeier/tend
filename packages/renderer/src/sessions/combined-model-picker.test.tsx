@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
+import type { ProgramMenuTimers } from "../../../kit/src/index"
 import { CombinedModelPicker } from "./combined-model-picker"
 import type { ModelChoice } from "./use-chat"
 
@@ -33,6 +34,97 @@ function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {
   }
   return { ...render(<CombinedModelPicker {...props} />), calls, props }
 }
+
+const manualRetryTimers = () => {
+  const scheduled: Array<{ callback: () => void; ms: number; active: boolean }> = []
+  const timers: ProgramMenuTimers = {
+    setTimeout: (callback, ms) => { const timer = { callback, ms, active: true }; scheduled.push(timer); return timer },
+    clearTimeout: handle => { (handle as typeof scheduled[number]).active = false },
+  }
+  const fire = async (ms: number) => {
+    const timer = scheduled.find(entry => entry.active && entry.ms === ms)
+    if (timer === undefined) throw new Error(`No ${ms} ms retry was scheduled`)
+    timer.active = false
+    await act(async () => timer.callback())
+  }
+  return { timers, scheduled, fire }
+}
+
+test("an open chat menu retries an unavailable target catalog and can choose its recovered route", async () => {
+  const retry = manualRetryTimers()
+  let reads = 0
+  const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ++reads === 1
+    ? { status: "unavailable", sourceProgram: program, models: { models: [] } }
+    : { status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } } })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  await waitFor(() => expect(dialog.textContent).toContain("Model catalog unavailable"))
+  expect(reads).toBe(1)
+  await retry.fire(1_000)
+  fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
+  await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "sonnet"]]))
+  expect(reads).toBe(2)
+  expect(retry.scheduled.filter(entry => entry.active)).toHaveLength(0)
+})
+
+test("a stale chat target becomes selectable when its open-menu retry refreshes", async () => {
+  const retry = manualRetryTimers()
+  let reads = 0
+  const catalog = { updatedAt: "2026-09-28T12:00:00.000Z", stale: false, selectable: true }
+  const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ({
+    status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }],
+      catalog: ++reads === 1 ? { ...catalog, stale: true, selectable: false } : catalog },
+  }) })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  const row = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
+  expect(row.getAttribute("aria-disabled")).toBe("true")
+  await retry.fire(1_000)
+  expect(row.getAttribute("aria-disabled")).toBeNull()
+  fireEvent.click(row)
+  await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "sonnet"]]))
+  expect(reads).toBe(2)
+})
+
+test("a cold chat target can recover after the discovery deadline, then stops retrying", async () => {
+  const retry = manualRetryTimers()
+  let reads = 0
+  const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ++reads === 7
+    ? { status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }
+    : { status: "unavailable", sourceProgram: program, models: { models: [] } } })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  await waitFor(() => expect(reads).toBe(1))
+  for (const delay of [1_000, 2_000, 4_000, 4_000, 4_000]) await retry.fire(delay)
+  expect(reads).toBe(6)
+  expect(within(dialog).queryByRole("menuitemradio", { name: /Sonnet 5/ })).toBeNull()
+  await retry.fire(4_000)
+  expect(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
+  expect(reads).toBe(7)
+  expect(retry.scheduled.filter(entry => entry.active)).toHaveLength(0)
+})
+
+test("chat retries cannot paint another tab, reset per visit, and clear the timer on close", async () => {
+  const retry = manualRetryTimers()
+  let reads = 0
+  let release!: (value: unknown) => void
+  const held = new Promise<unknown>(resolve => { release = resolve })
+  const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ++reads === 1
+    ? { status: "unavailable", sourceProgram: program, models: { models: [] } }
+    : reads === 2 ? held : { status: "unavailable", sourceProgram: program, models: { models: [] } } })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  await waitFor(() => expect(retry.scheduled.some(entry => entry.active && entry.ms === 1_000)).toBe(true))
+  await retry.fire(1_000)
+  expect(reads).toBe(2)
+  fireEvent.click(within(dialog).getByRole("tab", { name: "Pi" }))
+  await act(async () => release({ status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet 5" }] } }))
+  expect(within(dialog).queryByRole("menuitemradio", { name: /Sonnet 5/ })).toBeNull()
+  fireEvent.click(within(dialog).getByRole("tab", { name: "Claude Code" }))
+  await waitFor(() => expect(retry.scheduled.some(entry => entry.active && entry.ms === 1_000)).toBe(true))
+  view.rerender(<CombinedModelPicker {...view.props} open={false} />)
+  expect(retry.scheduled.filter(entry => entry.active)).toHaveLength(0)
+})
 
 test("one trigger opens the catalog even when the resting worker has no model name", async () => {
   const openings: boolean[] = []

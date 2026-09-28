@@ -9,14 +9,23 @@ import {
 	useDismiss,
 	type RegionProps,
 	type RegionStart,
+	type ProgramMenuTimers,
 } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
 
 type Program = { readonly id: string; readonly label: string; readonly icon?: string; readonly available: boolean; readonly reason?: string };
 type Model = { readonly value: string; readonly name: string; readonly provider?: string; readonly legacy?: boolean; readonly cost?: { readonly input: number; readonly output: number } };
-type Catalog = { readonly program: string; readonly models: readonly Model[]; readonly selectable: boolean; readonly note: string | null; readonly message: string | null };
-const unavailableCatalog = (program: string): Catalog => ({ program, models: [], selectable: false, note: null, message: "Model catalog unavailable for this provider." });
+type Catalog = { readonly program: string; readonly models: readonly Model[]; readonly selectable: boolean; readonly retry: boolean; readonly note: string | null; readonly message: string | null };
+const unavailableCatalog = (program: string): Catalog => ({ program, models: [], selectable: false, retry: true, note: null, message: "Model catalog unavailable for this provider." });
+/* A cold cache can finish discovery at its 15 s deadline. With immediate
+	answers these reads fall at 0, 1, 3, 7, 11, 15 and 19 s. Each tab visit
+	gets one finite budget; switching away cancels it, returning starts anew. */
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 4_000, 4_000, 4_000] as const;
+const WINDOW_TIMERS: ProgramMenuTimers = {
+	setTimeout: (callback, ms) => setTimeout(callback, ms),
+	clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
 
 const costOf = (value: unknown): Model["cost"] => {
 	if (typeof value !== "object" || value === null) return undefined;
@@ -59,10 +68,10 @@ const catalogOf = (answer: object, program: string): Catalog => {
 		const cost = costOf(model.cost);
 		return [{ value: exact, name, ...(typeof model.provider === "string" && model.provider !== "" ? { provider: model.provider } : {}), ...(typeof model.legacy === "boolean" ? { legacy: model.legacy } : {}), ...(cost === undefined ? {} : { cost }) }];
 	});
-	return { program, models, selectable, note, message: models.length === 0 ? "No models are listed for this provider." : null };
+	return { program, models, selectable, retry: !selectable || age?.stale === true, note, message: models.length === 0 ? "No models are listed for this provider." : null };
 };
 
-export function NewWorkerModelPicker({ contextId, start, program, model, blocked, dispatch, onChoose }: {
+export function NewWorkerModelPicker({ contextId, start, program, model, blocked, dispatch, onChoose, retryTimers = WINDOW_TIMERS }: {
 	readonly contextId: string;
 	readonly start: RegionStart;
 	readonly program: string | null;
@@ -70,6 +79,7 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	readonly blocked: boolean;
 	readonly dispatch: RegionProps["dispatch"];
 	readonly onChoose: (program: string, model: string) => void;
+	readonly retryTimers?: ProgramMenuTimers;
 }) {
 	const selected = program ?? start.agent.program;
 	const [open, setOpen] = useState(false);
@@ -78,7 +88,7 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	const [programs, setPrograms] = useState<readonly Program[]>([]);
 	const [programLoading, setProgramLoading] = useState(false);
 	const [programFailure, setProgramFailure] = useState<string | null>(null);
-	const [catalog, setCatalog] = useState<Catalog | null>(null);
+	const [catalog, setCatalog] = useState<{ readonly contextId: string; readonly answer: Catalog } | null>(null);
 	const container = useRef<HTMLDivElement>(null);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
@@ -100,13 +110,32 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	useEffect(() => {
 		if (!open) return;
 		let cancelled = false;
+		let timer: unknown = null;
+		let retries = 0;
 		setCatalog(null);
-		void dispatchRef.current("models", { program: tab }).then(
-			(answer) => { if (!cancelled) setCatalog(catalogOf(answer, tab)); },
-			() => { if (!cancelled) setCatalog(unavailableCatalog(tab)); },
-		);
-		return () => { cancelled = true; };
-	}, [open, tab]);
+		const schedule = (retry: boolean) => {
+			if (!retry || retries === RETRY_DELAYS_MS.length) return;
+			timer = retryTimers.setTimeout(read, RETRY_DELAYS_MS[retries++]!);
+		};
+		const read = () => {
+			timer = null;
+			void dispatchRef.current("models", { program: tab }).then(
+				(answer) => {
+					if (cancelled) return;
+					const next = catalogOf(answer, tab);
+					setCatalog({ contextId, answer: next });
+					schedule(next.retry);
+				},
+				() => {
+					if (cancelled) return;
+					setCatalog({ contextId, answer: unavailableCatalog(tab) });
+					schedule(true);
+				},
+			);
+		};
+		read();
+		return () => { cancelled = true; if (timer !== null) retryTimers.clearTimeout(timer); };
+	}, [open, contextId, tab, retryTimers]);
 	useEffect(() => {
 		if (!open) return;
 		setTab(selected);
@@ -119,7 +148,7 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	const face = rows.find((row) => row.id === selected)!;
 	const available = !programLoading && programFailure === null && programs.find((row) => row.id === tab)?.available === true;
 	const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-	const displayedCatalog = catalog?.program === tab ? catalog : null;
+	const displayedCatalog = catalog?.contextId === contextId && catalog.answer.program === tab ? catalog.answer : null;
 	const canChoose = available && displayedCatalog?.selectable === true;
 	const shown = (displayedCatalog?.models ?? []).filter((row) => terms.every((term) => `${row.name} ${row.value} ${row.provider ?? ""}`.toLocaleLowerCase().includes(term)));
 	const current = shown.filter((row) => row.legacy !== true);
