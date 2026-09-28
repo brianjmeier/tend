@@ -111,6 +111,14 @@ export const createWorkerLaunches = ({
 	/** A launch that failed reconciles at once, so a visible supervisor gets its envelope without waiting for the loop. */
 	reconcile(tend: WorkerTend, ctx: WorkerContext): Promise<WorkersProjection>;
 }) => {
+	/** A profile's implicit model belongs to its declared program. A Worker
+	 * started on another program takes that program's own default instead. */
+	const modelFor = (program: string | undefined, requested: string | undefined): string | undefined => {
+		const admitted = resolveModel(requested, program);
+		return requested === undefined && program !== undefined && program !== policy.defaultProgram
+			? undefined
+			: admitted;
+	};
 	/**
 	 * Resume every accepted recipe without awaiting its hardware-bound work.
 	 * One activation coalesces by slot; a replacement activation either sees
@@ -174,6 +182,7 @@ export const createWorkerLaunches = ({
 	const accept = async (
 		ctx: WorkerContext,
 		input: DelegateWorkerInput,
+		program: string | undefined,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
 		if (input.role !== "frontline" && input.role !== "background") {
@@ -184,16 +193,19 @@ export const createWorkerLaunches = ({
 		}
 		const goal = validGoal(input.goal);
 		const origin = validOrigin(input.origin);
-		const model = resolveModel(input.model);
+		const model = modelFor(program, input.model);
 		const laneThinkingLevel =
 			input.thinkingLevel === undefined
 				? thinkingLevel
 				: boundedText(input.thinkingLevel, "worker thinking level", 80);
-		// Frontline Workers are durable isolated peers; background Workers are
-		// ephemeral isolated collaborators. Either caller may ask for shared.
+		// A repository-free profile starts a conversation; existing shared
+		// recipes still revive below, but no new delegation may create one.
 		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? {
 			mode: policy.allowedRepositories.length === 0 ? "conversation" : "isolated",
 		}, policy.catalog);
+		if (requestedWorkspace.mode === "shared") {
+			throw new Error("New Workers require a private isolated clone.");
+		}
 		// Resolve the default when accepting the goal. A profile change before
 		// provisioning must not move an already accepted goal to another repo.
 		const choice: WorkspaceChoice =
@@ -221,6 +233,7 @@ export const createWorkerLaunches = ({
 		const root = supervising?.root ?? slot;
 		const launch: WorkerLaunch = {
 			workspace: choice,
+			...(program === undefined ? {} : { program }),
 			...(model === undefined ? {} : { model }),
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
@@ -240,6 +253,7 @@ export const createWorkerLaunches = ({
 				const activeRecipe = existing.launch ?? existing.recipe;
 				if (
 					activeRecipe?.model !== launch.model ||
+					activeRecipe?.program !== launch.program ||
 					activeRecipe?.thinkingLevel !== launch.thinkingLevel
 				)
 					throw new Error(
@@ -275,8 +289,12 @@ export const createWorkerLaunches = ({
 		input: DelegateWorkerInput,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
-		await validateModel(tend, ctx, input.model, input.thinkingLevel);
-		return accept(ctx, input, retryOf);
+		const program = input.program ?? policy.defaultProgram;
+		// Policy and syntax are authoritative even when the selected program has
+		// no live catalog yet. A different program's catalog has no vote.
+		modelFor(program, input.model);
+		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
+		return accept(ctx, input, program, retryOf);
 	};
 
 	type LaunchControl = { retired(): boolean };
@@ -349,7 +367,7 @@ export const createWorkerLaunches = ({
 		const { slot, launch } = accepted;
 		const workspace = validWorkspaceChoice(launch.workspace, policy.catalog);
 		assertAllowedRepository(workspace);
-		const modelRoute = resolveModel(launch.model);
+		const modelRoute = modelFor(launch.program, launch.model);
 		const provisioned = await provision(tend, slot, workspace);
 		progress.provisioned = provisioned;
 		if (control.retired()) return undefined;
@@ -400,6 +418,7 @@ export const createWorkerLaunches = ({
 		modelRoute: string | undefined,
 	): Parameters<WorkerTend["sessions"]["spawn"]>[0]["conversation"] => ({
 		...(cwd === undefined ? {} : { cwd }),
+		...(launch.program === undefined ? {} : { program: launch.program }),
 		...(launch.interactive === true
 			? {}
 			: {
@@ -408,7 +427,7 @@ export const createWorkerLaunches = ({
 						...(entry.supervisor === null ? {} : { supervisor: entry.supervisor }),
 					}),
 				}),
-		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) }),
+		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { provider: "", modelId: modelRoute } }),
 		...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
 	});
 

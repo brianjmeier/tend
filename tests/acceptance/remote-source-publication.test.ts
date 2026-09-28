@@ -11,13 +11,12 @@ const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
    that leave room for the published child, the live generation and the
    next one, so the generations run the authority at its limit. */
 const DEFAULT_TEST_GRANTS = 4
-/* The round trip's hang bound. Its inner waits (the relay held and
-   released, the remote activation retired) stop early only if the mac
-   daemon exits, so this is what a daemon that lives but never answers
-   costs. The default run (6 generations) takes about 40 s alone; the
-   full-size opt-in run (TEND_TEST_PUBLICATION_GENERATIONS=260) about
-   eleven minutes, and only it keeps the fifteen. */
-const publicationRoundTripBudgetMs = process.env.TEND_TEST_PUBLICATION_GENERATIONS === undefined ? 180_000 : 900_000
+/* The round trip's hang bound. Publication waits finish on a terminal
+   response or daemon exit, while this test timeout catches a live daemon
+   that never progresses. The default six-generation run has taken 163 s
+   alone, so loaded five-shard CI gets a six-minute bound. The full-size
+   opt-in run (TEND_TEST_PUBLICATION_GENERATIONS=260) keeps fifteen minutes. */
+const publicationRoundTripBudgetMs = process.env.TEND_TEST_PUBLICATION_GENERATIONS === undefined ? 360_000 : 900_000
 const peer = "brian@dev.internal"
 const terminal = 'const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};'
 const childSource = `import {defineContext,ssh} from "tend"; ${terminal} let calls=0;
@@ -91,6 +90,9 @@ let stopping;process.on("SIGTERM",()=>{stopping??=runtime.dispose().then(()=>pro
 }
 
 test("offline authored publication survives two daemon restarts and a lost acknowledgement with actual remote activation", async () => {
+  /* Leave enough of the test's existing timeout for owned-daemon cleanup and
+     diagnostics, without giving any individual publication phase a new limit. */
+  const diagnosticDeadline = Date.now() + publicationRoundTripBudgetMs - 20_000
   const root = await mkdtemp(join(await realpath(tmpdir()), "tend-round-trip-"))
   const macState = join(root, "mac-state"), macContexts = join(root, "mac-contexts"), remoteState = join(root, "dev-state"), remoteContexts = join(root, "dev-contexts")
   const macSocket = join(root, "mac.sock"), remoteSocket = join(root, "dev.sock"), authoring = join(root, "dev-authoring")
@@ -102,12 +104,12 @@ test("offline authored publication survives two daemon restarts and a lost ackno
   await writeFile(join(macContexts, "session-holder", "tend.context.ts"), `import {defineContext,local} from "tend"; ${terminal} export default defineContext({id:"session-holder",title:"Session Holder",machine:local({terminal})})`)
   await writeFile(worker, configurationDaemonSource({ state: macState, contexts: macContexts, socket: macSocket, remoteSocket, loseAck, lostAck, interruptRetirement, retired, holdRelay, relayHeld }))
   const manifest = join(root, "artifact-manifest"); await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
-  type Owned = { child: ReturnType<typeof Bun.spawn>; output: Promise<string>; errors: Promise<string>; stop(): Promise<void> }
+  type Owned = { name: string; child: ReturnType<typeof Bun.spawn>; output: Promise<string>; errors: Promise<string>; stop(): Promise<void> }
   const owned = new Set<Owned>()
   const start = async (argv: string[], socket: string): Promise<Owned> => {
     const child = Bun.spawn([process.execPath, ...argv], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
     const output = new Response(child.stdout).text(), errors = new Response(child.stderr).text()
-    const processOwner: Owned = { child, output, errors, stop: async () => {
+    const processOwner: Owned = { name: socket === macSocket ? "mac" : "devbox", child, output, errors, stop: async () => {
       if (!owned.has(processOwner)) return
       child.kill("SIGTERM")
       const exited = await Promise.race([child.exited, Bun.sleep(8000).then(() => undefined)])
@@ -145,30 +147,71 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const text = await response.text()
     return { status: response.status, text, value: text ? JSON.parse(text) : undefined }
   }
+  class ConvergenceTimeout extends Error {}
+  const safeDetail = (value: string) => value
+    .replace(/\b(?:[a-f0-9]{32,}|[A-Za-z0-9_-]{48,})\b/gi, "[redacted]")
+    .replace(/(credential|authorization|token|secret)(["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, "$1$2[redacted]")
+    .slice(0, 600)
+  const authoritySummary = async (directory: string) => {
+    const read = async (name: string) => {
+      try { return JSON.parse(await readFile(join(directory, name), "utf8")) as Record<string, unknown> }
+      catch { return undefined }
+    }
+    const authority = await read("source-publication-authority.json")
+    const pending = await read("source-publication-authority.pending.json")
+    return { present: authority !== undefined, nextOrdinal: typeof authority?.nextOrdinal === "number" ? authority.nextOrdinal : undefined,
+      issued: Array.isArray(authority?.issued) ? authority.issued.length : undefined,
+      received: Array.isArray(authority?.received) ? authority.received.length : undefined,
+      pending: pending === undefined ? "absent" : { kind: typeof pending.kind === "string" && /^[a-z-]{1,32}$/.test(pending.kind) ? pending.kind : "unknown",
+        forPeer: pending.machineId === peer } }
+  }
+  const convergenceTimeout = async (phase: string, last?: { status: number; text: string }, attempts?: number) =>
+    new ConvergenceTimeout(`${phase} did not converge; attempts=${attempts ?? 0}; last=${last ? `${last.status} ${safeDetail(last.text)}` : "none"}; authority=${JSON.stringify({ mac: await authoritySummary(macState), devbox: await authoritySummary(remoteState) })}`)
   const publication = { requestId: "offline-request", write: true, destinationName: "not-known-at-deployment" }
   try {
     let devbox = await startRemote(), mac = await startMac()
+    const whileDaemonsAlive = async <T>(work: Promise<T>): Promise<T> => {
+      const currentMac = mac, currentDevbox = devbox
+      const exited = (owner: Owned, name: string) => owner.child.exited.then(code => {
+        throw new Error(`${name} daemon exited ${code} while waiting for publication`)
+      })
+      return Promise.race([work, exited(currentMac, "mac"), exited(currentDevbox, "devbox")])
+    }
+    /* A 500 means custody is still progressing on the relay. Keep the last
+       answer so a stalled relay names the request and its durable authority
+       state before the whole-test timeout loses the fixture. */
+    const awaitPublication = async (input: Record<string, unknown>, invocationId: (attempt: number) => string, intervalMs: number) => {
+      let last: Awaited<ReturnType<typeof rpc>> | undefined
+      for (let attempt = 0;; attempt++) {
+        if (Date.now() >= diagnosticDeadline) throw await convergenceTimeout(`publication ${String(input.requestId)}`, last, attempt)
+        last = await whileDaemonsAlive(rpc("actions.author.publish", { ...input, invocationId: invocationId(attempt) }))
+        if (last.status !== 500) return last
+        await whileDaemonsAlive(Bun.sleep(intervalMs))
+      }
+    }
     /* The mac's relay polls the devbox's custody every 50 ms, and a publish
        that lands inside a pass is told "Publication custody is busy" (500).
        A lone publish whose answer is the finding is made between passes:
        the relay is held in its pause (the fixture writes `relayHeld` once
        its pass has ended), the one call is made with its own invocation
-       id, and the relay is released. Nothing here is a window or a retry;
-       the test's own timeout is the hang bound. */
+       id, and the relay is released. */
     const answered = async (input: Record<string, unknown>, invocationId: string) => {
-      const untilMarker = async (present: boolean) => {
+      const untilMarker = async (present: boolean, last?: Awaited<ReturnType<typeof rpc>>) => {
         while ((await Bun.file(relayHeld).exists()) !== present) {
           if (mac.child.exitCode !== null) throw new Error(`the mac daemon exited ${mac.child.exitCode} while its relay was held:\n${(await mac.errors).slice(-2000)}`)
+          if (Date.now() >= diagnosticDeadline) throw await convergenceTimeout(`relay ${present ? "hold" : "release"} marker for ${invocationId}`, last)
           await Bun.sleep(5)
         }
       }
       await writeFile(holdRelay, "held")
+      let answer: Awaited<ReturnType<typeof rpc>> | undefined
       try {
         await untilMarker(true)
-        return await rpc("actions.author.publish", { ...input, invocationId })
+        answer = await rpc("actions.author.publish", { ...input, invocationId })
+        return answer
       } finally {
         await rm(holdRelay, { force: true })
-        await untilMarker(false)
+        await untilMarker(false, answer)
       }
     }
     await mac.stop()
@@ -184,14 +227,9 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(claimed.status).toBe(400)
     await writeFile(loseAck, "armed")
     mac = await startMac()
-    let completed: Awaited<ReturnType<typeof rpc>> | undefined
-    for (let attempt = 0; attempt < 200; attempt++) {
-      completed = await rpc("actions.author.publish", { ...publication, write: false, invocationId: `receipt-${attempt}` })
-      if (completed.status === 200) break
-      await Bun.sleep(50)
-    }
-    expect(completed?.status, completed?.text).toBe(200)
-    const receipt = completed!.value as StationLoadReceipt
+    const completed = await awaitPublication({ ...publication, write: false }, attempt => `receipt-${attempt}`, 50)
+    expect(completed.status, completed.text).toBe(200)
+    const receipt = completed.value as StationLoadReceipt
     expect(receipt).toMatchObject({ requestId: publication.requestId, contextId: "published-child", destinationName: publication.destinationName,
       activation: { machine: peer }, viewStatus: "absent" })
     expect(await readFile(join(macContexts, publication.destinationName, "tend.context.ts"), "utf8")).toBe(childSource)
@@ -204,11 +242,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(replayWithoutActivation.value).toEqual(receipt)
     expect((await rpc("actions.published-child.version", {})).value).toEqual({ version: "captured-before-offline", calls: 2 })
     await mac.stop(); await devbox.stop(); devbox = await startRemote(); mac = await startMac()
-    let bothRestarted = await rpc("actions.author.publish", { ...publication, write: false, invocationId: "both-restarted" })
-    for (let attempt = 0; bothRestarted.status === 500 && attempt < 200; attempt++) {
-      await Bun.sleep(25)
-      bothRestarted = await rpc("actions.author.publish", { ...publication, write: false, invocationId: `both-restarted-${attempt}` })
-    }
+    const bothRestarted = await awaitPublication({ ...publication, write: false }, attempt => attempt === 0 ? "both-restarted" : `both-restarted-${attempt - 1}`, 25)
     expect(bothRestarted.status, bothRestarted.text).toBe(200)
     expect(bothRestarted.value).toEqual(receipt)
     const changed = await answered({ ...publication, write: false, destinationName: "different" }, "changed-input")
@@ -220,32 +254,24 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const replace = async (previous: StationLoadReceipt, requestId: string, version: string, local = false) => {
       const replacement = { ...publication, requestId, version, local, replacement: { expectedContextId: previous.contextId, expectedSourceDigest: previous.sourceDigest } }
       if (local) await writeFile(interruptRetirement, "armed")
-      let answer = await rpc("actions.author.publish", { ...replacement, invocationId: `${requestId}-start` })
+      let answer = await whileDaemonsAlive(rpc("actions.author.publish", { ...replacement, invocationId: `${requestId}-start` }))
       if (local) {
         /* The mac's relay takes the request up on its own poll and retires
            the remote activation before the exchange it was told to fail.
-           That is background work on a real daemon, not a bound: wait for
-           it to happen (the test's own timeout is the hang bound), and stop
-           at once if the daemon dies instead. */
+           That is background work on a real daemon; wait for its marker and
+           stop at once if the daemon dies instead. */
         while (!(await Bun.file(retired).exists())) {
           if (mac.child.exitCode !== null) throw new Error(`the mac daemon exited ${mac.child.exitCode} before retiring the remote activation:\n${(await mac.errors).slice(-2000)}`)
+          if (Date.now() >= diagnosticDeadline) throw await convergenceTimeout(`remote retirement marker for ${requestId}`, answer)
           await Bun.sleep(25)
         }
         expect(await readFile(retired, "utf8")).toBe("retired-before-exchange")
         expect((await rpc("actions.published-child.version", {})).status).toBe(400)
         await mac.stop(); mac = await startMac()
       }
-      for (let attempt = 0; answer.status !== 200 && attempt < 200; attempt++) {
-        await Bun.sleep(50)
-        answer = await rpc("actions.author.publish", { ...replacement, write: false, invocationId: `${requestId}-${attempt}` })
-      }
+      if (answer.status === 500) answer = await awaitPublication({ ...replacement, write: false }, attempt => `${requestId}-${attempt}`, 50)
       if (answer.status !== 200) {
-        const names = await readdir(macState)
-        const pendingPath = join(macState, "source-publication-authority.pending.json")
-        const pending = names.includes("source-publication-authority.pending.json") ? await readFile(pendingPath, "utf8") : "absent"
-        const remoteGrant = await readFile(join(remoteState, "source-publication-authority.json"), "utf8")
-        const remotePeers = await Promise.all((await readdir(join(remoteState, "source-publication-authority-peers"))).map(async name => [name, await readFile(join(remoteState, "source-publication-authority-peers", name), "utf8")]))
-        throw new Error(`replacement ${requestId} remained ${answer.status}: ${answer.text}; pending=${pending}; remoteGrant=${remoteGrant}; remotePeers=${JSON.stringify(remotePeers)}`)
+        throw new Error(`replacement ${requestId} returned status ${answer.status}`)
       }
       return { input: replacement, receipt: answer.value as StationLoadReceipt }
     }
@@ -265,26 +291,15 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect((await rpc("actions.published-child.version", {}, {}, macSocket)).status).toBe(400)
     const stale = { ...returnedRemote.input, requestId: "stale-expectation", write: false,
       replacement: { expectedContextId: receipt.contextId, expectedSourceDigest: receipt.sourceDigest } }
-    let refusal = await rpc("actions.author.publish", { ...stale, invocationId: "stale-start" })
-    for (let attempt = 0; refusal.status === 500 && attempt < 200; attempt++) {
-      await Bun.sleep(25)
-      refusal = await rpc("actions.author.publish", { ...stale, invocationId: `stale-${attempt}` })
-    }
+    const refusal = await awaitPublication(stale, attempt => attempt === 0 ? "stale-start" : `stale-${attempt - 1}`, 25)
     expect(refusal.status).toBe(400); expect(refusal.text).toContain("expected-source")
     await mac.stop(); await devbox.stop(); devbox = await startRemote(); mac = await startMac()
     for (const completed of [remoteReplacement, identicalRemote, localReplacement, returnedRemote]) {
-      let historical = await rpc("actions.author.publish", { ...completed.input, write: false, invocationId: `historical-${completed.input.requestId}` })
-      for (let attempt = 0; historical.status === 500 && attempt < 200; attempt++) {
-        await Bun.sleep(25)
-        historical = await rpc("actions.author.publish", { ...completed.input, write: false, invocationId: `historical-${completed.input.requestId}-${attempt}` })
-      }
+      const historical = await awaitPublication({ ...completed.input, write: false }, attempt => attempt === 0 ? `historical-${completed.input.requestId}` : `historical-${completed.input.requestId}-${attempt - 1}`, 25)
       expect(historical.status, historical.text).toBe(200)
       expect(historical.value).toEqual(completed.receipt)
     }
-    let historicalRefusal = await rpc("actions.author.publish", { ...stale, invocationId: "historical-refusal" })
-    for (let attempt = 0; historicalRefusal.status === 500 && attempt < 200; attempt++) {
-      await Bun.sleep(25); historicalRefusal = await rpc("actions.author.publish", { ...stale, invocationId: `historical-refusal-${attempt}` })
-    }
+    const historicalRefusal = await awaitPublication(stale, attempt => attempt === 0 ? "historical-refusal" : `historical-refusal-${attempt - 1}`, 25)
     expect(historicalRefusal.status, historicalRefusal.text).toBe(400)
     expect(historicalRefusal.value).toEqual(refusal.value)
     /* Every generation is a real activation on the sidecar — a context build —
@@ -349,9 +364,16 @@ test("offline authored publication survives two daemon restarts and a lost ackno
   } catch (error) {
     /* The body's failure is the finding; a daemon that also refused to stop
        is reported beside it, never instead of it. */
-    const results = await Promise.allSettled([...owned].map(process => process.stop()))
+    const survivors = [...owned]
+    const results = await Promise.allSettled(survivors.map(process => process.stop()))
     const cleanup = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
-    throw cleanup.length ? new AggregateError([error, ...cleanup], "The round trip failed and a daemon did not stop cleanly.") : error
+    const finding = error instanceof ConvergenceTimeout
+      ? new ConvergenceTimeout(`${error.message}; daemon stderr=${JSON.stringify(await Promise.all(survivors.map(async process => ({
+          name: process.name,
+          lines: (await process.errors).split("\n").filter(line => /source publication|relay pass failed|context load|error:/i.test(line)).slice(-8).map(safeDetail),
+        }))))}`)
+      : error
+    throw cleanup.length ? new AggregateError([finding, ...cleanup], "The round trip failed and a daemon did not stop cleanly.") : finding
   } finally {
     const results = await Promise.allSettled([...owned].map(process => process.stop()))
     await rm(root, { recursive: true })

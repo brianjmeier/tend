@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test"
+
+import { publicModelChoices } from "./program-palette"
+
+test("qualified choices keep Claude and Codex aliases exactly, using only the program's selectable options", () => {
+  const choices = publicModelChoices([
+    { value: "sonnet", label: "Claude Sonnet" },
+    { value: "gpt-5.3-codex", label: "Codex 5.3" },
+  ], { models: [
+    { value: "sonnet", label: "Wrong label", apiKey: "private" },
+    { value: "gpt-5.3-codex", label: "Wrong label", endpoint: "private" },
+    { value: "not-offered", label: "Ghost" },
+  ] })
+  expect(choices).toEqual([
+    { value: "sonnet", label: "Claude Sonnet", name: "Claude Sonnet" },
+    { value: "gpt-5.3-codex", label: "Codex 5.3", name: "Codex 5.3" },
+  ])
+  expect(JSON.stringify(choices)).not.toContain("private")
+})
+
+test("qualified Pi routes keep validated public metadata and omit arbitrary or invalid fields", () => {
+  const choices = publicModelChoices([
+    { value: "litellm/fireworks/global/flash", label: "Flash" },
+    { value: "litellm/venice/global/flash", label: "Flash" },
+  ], { models: [
+    { provider: "litellm", id: "fireworks/global/flash", cost: { input: 0.22, output: 0.66, cacheRead: 0.1 },
+      contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], apiKey: "private" },
+    { provider: "litellm", id: "venice/global/flash", cost: { input: -1, output: 2 },
+      contextWindow: -1, maxTokens: Infinity, reasoning: false, input: ["image"], endpoint: "private" },
+    { provider: "litellm", id: "other", cost: { input: 1, output: 1 } },
+  ] })
+  expect(choices).toEqual([
+    { value: "litellm/fireworks/global/flash", label: "Flash", name: "Flash", provider: "litellm", id: "fireworks/global/flash",
+      cost: { input: 0.22, output: 0.66 }, contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"], image: true },
+    { value: "litellm/venice/global/flash", label: "Flash", name: "Flash", provider: "litellm", id: "venice/global/flash", reasoning: false },
+  ])
+  expect(JSON.stringify(choices)).not.toContain("private")
+})

@@ -149,24 +149,46 @@ export function resultFromTranscript(
 
 export type WorkerModel = {
 	id: string;
+	/** Exact value the selected program accepts for its model setting. */
+	value: string;
+	label: string;
 	name: string;
-	provider: string;
-	modelId: string;
+	provider?: string;
+	modelId?: string;
 	reasoning?: boolean;
+	cost?: { input: number; output: number };
+	contextWindow?: number;
+	maxTokens?: number;
+	input?: ("text" | "image")[];
+	image?: boolean;
 };
 export function modelsFromInfo(info: { models: unknown }): WorkerModel[] {
 	const raw = Array.isArray(info.models) ? info.models : recordOf(info.models).models;
 	if (!Array.isArray(raw)) throw new Error("The agent returned no usable model catalog.");
 	return raw.flatMap((value) => {
 		const m = recordOf(value);
-		if (typeof m.id !== "string" || typeof m.provider !== "string") return [];
+		const route = typeof m.provider === "string" && typeof m.id === "string" ? (m.provider === "" ? m.id : `${m.provider}/${m.id}`) : undefined;
+		const selected = typeof m.value === "string" ? m.value : route;
+		if (selected === undefined || selected.length === 0 || selected.length > 4096 || /[\x00-\x1f\x7f]/.test(selected)) return [];
+		const label = typeof m.label === "string" && m.label.length > 0 && m.label.length <= 200 && !/[\x00-\x1f\x7f]/.test(m.label)
+			? m.label : typeof m.name === "string" && m.name.length > 0 && m.name.length <= 200 && !/[\x00-\x1f\x7f]/.test(m.name) ? m.name : selected;
+		const slash = selected.indexOf("/");
+		const routed = slash > 0 && slash < selected.length - 1;
+		const cost = recordOf(m.cost);
+		const rate = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1_000_000;
+		const tokens = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0 && n <= 1_000_000_000;
+		const input = Array.isArray(m.input) && m.input.length > 0 && m.input.length <= 2 && m.input.includes("text") && m.input.every(kind => kind === "text" || kind === "image")
+			? [...new Set(m.input)] as ("text" | "image")[] : undefined;
 		return [
 			{
-				id: `${m.provider}/${m.id}`,
-				provider: m.provider,
-				modelId: m.id,
-				name: typeof m.name === "string" ? m.name : m.id,
+				id: selected, value: selected, label, name: label,
+				...(routed ? { provider: selected.slice(0, slash), modelId: selected.slice(slash + 1) } : {}),
 				...(typeof m.reasoning === "boolean" ? { reasoning: m.reasoning } : {}),
+				...(rate(cost.input) && rate(cost.output) ? { cost: { input: cost.input, output: cost.output } } : {}),
+				...(tokens(m.contextWindow) ? { contextWindow: m.contextWindow } : {}),
+				...(tokens(m.maxTokens) ? { maxTokens: m.maxTokens } : {}),
+				...(input === undefined ? {} : { input, image: input.includes("image") }),
+				...(input === undefined && typeof m.image === "boolean" ? { image: m.image } : {}),
 			},
 		];
 	});

@@ -103,6 +103,10 @@ export type AgentModelCatalogRow = {
   readonly id: string
   readonly name: string
   readonly cost: { readonly input: number; readonly output: number }
+  readonly contextWindow?: number
+  readonly maxTokens?: number
+  readonly reasoning?: boolean
+  readonly input?: readonly ("text" | "image")[]
 }
 
 export type AgentModelCatalog = {

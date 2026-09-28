@@ -48,7 +48,7 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   const source = (await readFile(new URL("../bootstrap/launcher.js", import.meta.url), "utf8")).replace(/import \{[\s\S]*?\} from "[^" ]+";/g, "");
   // The fixture window owns launcher timers, just as the real page does.
   // Closing it must retire navigation/reconnect deadlines before later tests run.
-  const bindings = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), fetch: async (...args) => { fetches.push(args); return options.fetch?.(...args) ?? { ok: false, status: 404 }; }, ...pairUrl, ...reconnect, ...connectionModel, ...deadline, window, globalThis: window, document: window.document, localStorage: window.localStorage, location: { search, replace: address => departures.push(address) }, ...(options.address || options.probe ? { probeTendPage: async address => { probes.push(address); return options.probe?.(address) ?? true; } } : {}), ...(options.timers ?? {}) };
+  const bindings = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), fetch: async (...args) => { fetches.push(args); return options.fetch?.(...args) ?? { ok: false, status: 404 }; }, ...pairUrl, ...reconnect, ...connectionModel, ...deadline, window, globalThis: window, document: window.document, localStorage: window.localStorage, location: { search, replace: address => departures.push(address) }, ...(options.address || options.probe ? { probeTendPage: async address => { probes.push(address); return options.probe?.(address) ?? true; } } : {}), ...(typeof options.timers === "function" ? options.timers(window) : options.timers ?? {}) };
   if (options.lookupTimeoutMs !== undefined) bindings.lookupPairingHome = (origin, code, ports) => reconnect.lookupPairingHome(origin, code, { ...ports, timeoutMs: options.lookupTimeoutMs });
   new Function(...Object.keys(bindings), source)(...Object.values(bindings));
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -231,6 +231,27 @@ test("a failed handoff grant keeps the form usable", async () => {
   expect(departures).toEqual([]);
   expect(window.document.getElementById("main-status").textContent).toContain("could not be prepared");
   expect(window.getComputedStyle(form(window)).display).not.toBe("none");
+});
+
+test("a WebKit-style timer receiver allows the connection to leave the form", async () => {
+  const address = "https://old.example/";
+  const view = await launcher("", "granted", {
+    address,
+    timers: window => ({
+      setTimeout: window.setTimeout.bind(window),
+      clearTimeout: function (handle) {
+        // The fixture's bare calls have no receiver; WebKit rejects the
+        // adapter object used by withDeadline as a Window method receiver.
+        if (this !== window && this !== undefined) {
+          throw new TypeError("Can only call Window.clearTimeout on instances of Window");
+        }
+        window.clearTimeout(handle);
+      },
+    }),
+  });
+  expect(view.requests.find(request => request.command === "plugin:pairing|allow_connection")?.args).toEqual({ address });
+  expect(view.departures).toEqual([address]);
+  expect(view.window.document.getElementById("main-status").textContent).toBe("Opening Tend…");
 });
 
 test("a stalled native grant releases the form and a late grant cannot navigate", async () => {

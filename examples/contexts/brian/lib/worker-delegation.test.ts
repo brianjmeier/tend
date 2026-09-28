@@ -71,6 +71,98 @@ test("launch carries the authored goal as the session subtitle", async () => {
 	expect(spawned[0]).toMatchObject({ subtitle: "Keep the context workspace healthy" })
 })
 
+test("a new shared checkout is refused before admission", async () => {
+	const { roster, read } = rosterOf([])
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	const tend = { sessions: {} } as unknown as WorkerTend
+	await expect(delegation.delegate(tend, { sessions: [] }, {
+		role: "frontline", goal: "Use a shared checkout", origin: { kind: "user" },
+		workspace: { mode: "shared", branch: "main" },
+	})).rejects.toThrow("New Workers require a private isolated clone.")
+	expect(read()).toEqual([])
+})
+
+test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and replay leave one workspace and session", async () => {
+	let entries: any[] = []
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	let prepared = 0
+	const spawned: any[] = []
+	const tend = { sessions: {
+		agentInfo: async ({ id, program }: { id: string; program: string }) => {
+			expect(id).toBe("sess-pi")
+			return { status: "ok", sourceProgram: program, sourceSessionId: id, models: { models: [{ value: "litellm/pi-only", label: "Pi only", provider: "litellm", id: "pi-only" }] }, thinkingLevels: { levels: ["off"] } }
+		},
+		spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-open" } },
+		draw: async () => {},
+	} } as unknown as WorkerTend
+	const policy = admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS))
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => ({
+			prepare: async ({ repository, branch }: { repository: string; branch: string }) => {
+				prepared++
+				return { checkout: "/clones/open", repository, branch, created: true }
+			},
+			remove: async () => {},
+		}) as never,
+		createSlot: () => "slot-open",
+		policy,
+	})
+	const ctx = { sessions: [{ id: "sess-pi", displayName: "Pi", alive: true, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }] } as never
+	const input = { role: "frontline" as const, goal: "A Go reply", origin: { kind: "user" as const }, program: "opencode", model: "opencode-go/gpt-5.6-luna", requestId: "one-start", workspace: { mode: "isolated" as const, repository: "tend" } }
+	await expect(delegation.delegate(tend, ctx, { ...input, program: "pi" })).rejects.toThrow("Unknown or disallowed configured model")
+	expect(entries).toEqual([])
+	expect(prepared).toBe(0)
+	expect(spawned).toEqual([])
+	const refusing = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
+		policy: { ...policy, resolveModel: (route) => route === "blocked/model" ? undefined : policy.resolveModel(route) },
+	})
+	await expect(refusing.delegate(tend, ctx, { ...input, model: "blocked/model" })).rejects.toThrow("The worker model is refused by policy")
+	expect(entries).toEqual([])
+	const first = await delegation.delegate(tend, ctx, input)
+	const replay = await delegation.delegate(tend, ctx, input)
+	expect(replay).toEqual(first)
+	expect(prepared).toBe(1)
+	expect(spawned).toHaveLength(1)
+	expect(spawned[0].conversation).toMatchObject({ program: "opencode", model: { provider: "opencode-go", modelId: "gpt-5.6-luna" } })
+	expect(entries).toHaveLength(1)
+	expect(entries[0].recipe).toMatchObject({ program: "opencode", model: input.model })
+	const defaulting = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		createSlot: () => "slot-default",
+		policy: { ...policy, resolveModel: requested => requested ?? "litellm/pi-only" },
+	})
+	await defaulting.delegate(tend, ctx, { role: "frontline", goal: "Use OpenCode's own default", origin: { kind: "user" }, program: "opencode", workspace: { mode: "attached", cwd: "/work/open" } })
+	expect(spawned[1].conversation.program).toBe("opencode")
+	expect(spawned[1].conversation).not.toHaveProperty("model")
+	expect(entries[1].recipe).not.toHaveProperty("model")
+	const aliases = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
+		workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		createSlot: () => "slot-claude",
+		policy,
+	})
+	await expect(aliases.delegate(tend, ctx, { role: "frontline", goal: "Pi alias", origin: { kind: "user" }, program: "pi", model: "sonnet", workspace: { mode: "attached", cwd: "/work/pi" } })).rejects.toThrow("refused by policy")
+	await aliases.delegate(tend, ctx, { role: "frontline", goal: "Claude alias", origin: { kind: "user" }, program: "claude-code", model: "sonnet", workspace: { mode: "attached", cwd: "/work/claude" } })
+	expect(spawned[2].conversation).toMatchObject({ program: "claude-code", model: { provider: "", modelId: "sonnet" } })
+})
+
 test("a Worker delegated on a ticket wears the ref from spawn: it rides the durable launch recipe, is bounded like the daemon bounds it, and is absent when none was given", async () => {
 	let entries: any[] = []
 	const roster = {

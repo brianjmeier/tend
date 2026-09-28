@@ -15,7 +15,7 @@ const clean = (value: unknown, limit: number): value is string =>
 const rate = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
 
-export const publicModelCatalog = (catalog: AgentModelCatalog): ConversationAgentInfoAnswer => {
+export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata = false): ConversationAgentInfoAnswer => {
   const rows = catalog?.rows
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_MODELS) throw new Error("The model catalog is unavailable; retry shortly.")
   if (typeof catalog.updatedAt !== "string" || !Number.isFinite(Date.parse(catalog.updatedAt)) || new Date(catalog.updatedAt).toISOString() !== catalog.updatedAt || typeof catalog.stale !== "boolean" || typeof catalog.selectable !== "boolean") {
@@ -34,6 +34,11 @@ export const publicModelCatalog = (catalog: AgentModelCatalog): ConversationAgen
     return {
       provider: row.provider, id: row.id, name: row.name,
       cost: { input: cost.input, output: cost.output },
+      ...(includeMetadata && typeof row.reasoning === "boolean" ? { reasoning: row.reasoning } : {}),
+      ...(includeMetadata && Number.isSafeInteger(row.contextWindow) && row.contextWindow! > 0 && row.contextWindow! <= 1_000_000_000 ? { contextWindow: row.contextWindow } : {}),
+      ...(includeMetadata && Number.isSafeInteger(row.maxTokens) && row.maxTokens! > 0 && row.maxTokens! <= 1_000_000_000 ? { maxTokens: row.maxTokens } : {}),
+      ...(includeMetadata && Array.isArray(row.input) && row.input.length > 0 && row.input.length <= 2 && row.input.includes("text") && row.input.every((kind: unknown) => kind === "text" || kind === "image")
+        ? { input: [...new Set(row.input)] } : {}),
     }
   })
   return { commands: { commands: [] }, models: { models, catalog: { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable } }, thinkingLevels: { levels: [] }, stats: null }
@@ -41,6 +46,7 @@ export const publicModelCatalog = (catalog: AgentModelCatalog): ConversationAgen
 
 export const readRestingModelCatalog = async (
   read: (input: { readonly signal: AbortSignal }) => Promise<AgentModelCatalog>,
+  includeMetadata = false,
 ): Promise<ConversationAgentInfoAnswer> => {
   const controller = new AbortController()
   try {
@@ -48,7 +54,7 @@ export const readRestingModelCatalog = async (
       ms: READ_MS,
       expired: () => { controller.abort(); throw new Error("The model catalog is unavailable; retry shortly.") },
     })
-    return publicModelCatalog(catalog)
+    return publicModelCatalog(catalog, includeMetadata)
   } catch {
     throw new Error("The model catalog is unavailable; retry shortly.")
   }

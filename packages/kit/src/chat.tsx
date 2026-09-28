@@ -337,6 +337,7 @@ export function Composer({
   more,
   textareaRef,
   modelOpen,
+  modelInProvider,
   levelOpen,
   modelLabel,
   levelLabel,
@@ -345,6 +346,7 @@ export function Composer({
   onFollowUp,
   onStop,
   onAttach,
+	attachable = true,
   onModel,
   onLevel,
   onMore,
@@ -382,21 +384,24 @@ export function Composer({
   readonly more?: ReactNode
   readonly textareaRef?: Ref<HTMLTextAreaElement>
   readonly modelOpen?: boolean
+  /** The supplied provider control contains the model trigger too. */
+  readonly modelInProvider?: boolean
   readonly levelOpen?: boolean
   /** The program's own label for its model and effort settings, as the
    *  presses' titles — "Model (next turn)" where a program applies a change
    *  from the next turn on. Printed as given; "Model" / "Thinking" without. */
   readonly modelLabel?: string
   readonly levelLabel?: string
-  /** The program's control — its mark, opening the Provider menu — which
-   *  stands first in the line the model and effort presses complete:
-   *  [mark] [model] [effort] (Brian, 2026-09-23). */
+  /** The program control. With `modelInProvider`, it also opens the model
+   *  catalog and replaces the separate model press. */
   readonly provider?: ReactNode
   readonly onSend?: () => void
   /** ⌘↵ while a run is live: queue the draft for after the turn (h3). */
   readonly onFollowUp?: () => void
   readonly onStop?: () => void
   readonly onAttach?: () => void
+	/** A draft before a session exists has no attachment destination yet. */
+	readonly attachable?: boolean
   readonly onModel?: () => void
   readonly onLevel?: () => void
   readonly onMore?: () => void
@@ -445,7 +450,7 @@ export function Composer({
             onPaste={onPaste}
             className="block max-h-[40vh] min-w-0 flex-1 resize-none border-0 bg-transparent p-0 py-[9px] font-sans text-[15px] leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
           />
-          <IconButton name="paperclip" label="Attach" size={18} box={40} onClick={onAttach} disabled={disabled} />
+          {attachable ? <IconButton name="paperclip" label="Attach" size={18} box={40} onClick={onAttach} disabled={disabled} /> : null}
           {primary === undefined ? (
             <button
               type="button"
@@ -462,7 +467,7 @@ export function Composer({
             </Press>
           )}
         </div>
-        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
+        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
       </div>
     )
   }
@@ -491,9 +496,9 @@ export function Composer({
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
-          <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} disabled={disabled} />
+          {attachable ? <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} disabled={disabled} /> : null}
           {provider}
-          {model === "" ? null : (
+          {model === "" || modelInProvider ? null : (
             <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title={modelLabel ?? "Model"}>
               {model}
             </Press>
@@ -527,7 +532,7 @@ export function Composer({
           )}
         </div>
       </div>
-      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
+      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }} /> : footer}
     </div>
   )
 }
@@ -543,6 +548,8 @@ export type ComposerFooterProps = {
   readonly word?: string
   readonly more?: ReactNode
   readonly modelOpen?: boolean
+  /** The supplied provider control contains the model trigger too. */
+  readonly modelInProvider?: boolean
   readonly levelOpen?: boolean
   /** The program's own labels for the model and effort presses (see
    *  `Composer`); "Model" / "Thinking" without. */
@@ -567,19 +574,14 @@ function LevelFact({ level, label, className }: { readonly level: string; readon
   )
 }
 
-export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, more, modelOpen, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }: ComposerFooterProps) {
+export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, more, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, onModel, onLevel, onMore }: ComposerFooterProps) {
   if (phone) return <>
         {bare ? <div className="h-2" /> : (
         <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
-          {/* [mark] [model] [effort] whole on one line, whatever the model
-              is called: the mark and the effort keep their boxes, the model
-              keeps its own up to a third of the line and a longer name ends
-              in an ellipsis inside it, and the facts take what is left —
-              wrapping onto the row's second mono line, as they always have
-              (a long name squeezed the mark and pushed the ⋯ off a 390px
-              phone before). */}
+          {/* The provider control may contain the model. The effort keeps
+              its own press, and the facts use the remaining room. */}
           {provider}
-          {model === "" ? null : (
+          {model === "" || modelInProvider ? null : (
             <Press kind="ghost" size="sm" onClick={onModel} className={cx("min-w-0 max-w-[33%] shrink-0", modelOpen && "bg-selected")} title={modelLabel ?? "Model"}>
               <span className="min-w-0 truncate">{model}</span>
             </Press>

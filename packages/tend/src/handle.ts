@@ -282,14 +282,17 @@ export type ConversationRespondInput = {
   answer: ConversationAnswer
 }
 
-/** One setting change per call (decision D2): a stored invocation answer
- *  then always corresponds to one gesture, so a retry can never half-apply
- *  a pair. The setting is one the program described — five ids are
- *  reserved (`ProgramDescription`) — and its value is a choice's or a
- *  text's string, or null for an action such as `compact`. */
+/** One gesture per call (decision D2). A program change may carry one model
+ *  choice for that target: the hidden target admits both before the one
+ *  durable swap, so a retry cannot half-apply the pair. Other calls still
+ *  change one setting the program described — five ids are reserved
+ *  (`ProgramDescription`) — with a choice/text string or null for an action. */
 export type ConversationSettingChange = {
   setting: string
   value: string | null
+  /** Only with `setting: "program"`: choose this exact model on the
+   * hidden target child before the program and model commit together. */
+  targetModel?: { value: string }
 }
 
 /** The wire carries the same closed shape plus its target. */
@@ -350,6 +353,12 @@ export type ConversationAgentInfoAnswer = {
   models: unknown
   thinkingLevels: unknown
   stats: unknown
+  /** Present for a target-program catalog read. The unqualified read keeps
+   * its original response shape. */
+  sourceProgram?: string
+  sourceSessionId?: string
+  status?: "ok" | "unavailable"
+  message?: string
 }
 
 /** Where a candidate program stands on the machine that would launch it
@@ -722,8 +731,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: recent/older/newer history page or an exact content segment. */
     transcript: ConversationTranscriptReader
     /** Read: the live agent's palette, or an authored model catalog while
-     *  resting if the program declares one. */
-    agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+     *  resting if the program declares one. `program` targets another offered
+     *  program through its authored catalog or a same-program live session;
+     *  it never starts a child just to populate a menu. */
+    agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
     /** Read: every program the session's owning context offers, each
      *  with whether its executable is present, and the program the record
      *  currently runs. A read: nothing is spawned, archived, or written. */

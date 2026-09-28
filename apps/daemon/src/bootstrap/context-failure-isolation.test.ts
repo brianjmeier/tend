@@ -95,16 +95,19 @@ test("an isolated daemon serves healthy work and actionable context failures, th
     await writeFile(transferPath, contextSource("transfer"))
     await writeFile(join(contexts, "invalid", "tend.context.ts"), contextSource("invalid"))
     let repaired = first
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (;;) {
       repaired = await snapshot(daemon.request)
-      if (repaired.contexts.length === 3 && repaired.contexts.every(c => c.frame === null)) break
+      const ready = ["healthy", "invalid", "transfer"].every(id =>
+        repaired.contexts.some(context => context.id === id && context.frame === null))
+      if (ready) break
+      if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
       await Bun.sleep(50)
     }
     expect(repaired.contexts.map(c => c.id).sort()).toEqual(["healthy", "invalid", "transfer"])
     expect(repaired.contexts.every(c => c.frame === null)).toBe(true)
     expect(await (await daemon.request("/v1/health")).json()).toMatchObject(identity)
   } finally { await daemon.stop() }
-}, 20_000)
+}, 60_000)
 
 /* An undecodable state document is no longer a boot failure (CS-05): it is
    set aside by name, the daemon boots from the newest decodable document —

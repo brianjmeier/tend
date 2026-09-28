@@ -150,9 +150,10 @@ const exactLaunchRef = (value: unknown): WorkerLaunchRef => {
 const exactLaunchRefs = (value: unknown): WorkerLaunchRef[] => (Array.isArray(value) ? value.map(exactLaunchRef) : shape());
 
 const exactLaunch = (value: unknown): WorkerLaunch => {
-	const record = exactly(value, ["workspace"], ["model", "thinkingLevel", "interactive", "link", "refs", "node", "handoff"]);
+	const record = exactly(value, ["workspace"], ["program", "model", "thinkingLevel", "interactive", "link", "refs", "node", "handoff"]);
 	return {
 		workspace: exactLaunchWorkspace(record.workspace),
+		...optional(record, "program", text),
 		...optional(record, "model", text),
 		...optional(record, "thinkingLevel", text),
 		...optional(record, "interactive", flag),

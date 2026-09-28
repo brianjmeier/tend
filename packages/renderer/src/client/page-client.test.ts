@@ -145,6 +145,14 @@ const answerEverything = (call: Call): Response => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
 
+test("the chat client names a target program on the existing agentInfo read", async () => {
+  const transport = fakeFetch(answerEverything)
+  const client = createPageTendClient({ fetch: transport.fetch })
+  await client.chat.agentInfo?.("sess-one", "opencode")
+  const read = transport.calls.find(call => call.path === "/v1/rpc/sessions.agentInfo")
+  expect(read?.body === undefined ? undefined : JSON.parse(read.body)).toEqual({ id: "sess-one", program: "opencode" })
+})
+
 test("a phone terminal streams daemon output and sends input, size and detach under one private lease", async () => {
   let cancelled = false
   const transport = fakeFetch(call => call.path === "/v1/attachments/open"

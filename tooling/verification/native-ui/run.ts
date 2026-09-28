@@ -1,5 +1,5 @@
 /** Build and exercise a separate QA iOS app using Bun and installed Xcode tooling. */
-import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync,
+import { closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync,
   realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { createHash, randomUUID } from "node:crypto"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -136,6 +136,9 @@ export function persistJson(path: string, value: unknown) {
   renameSync(temporary, path)
 }
 export const digest = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex")
+const recordHash = (hashes: Hashes, name: string, hash: string) => {
+  Object.defineProperty(hashes, name, { value: hash, enumerable: true, configurable: true, writable: true })
+}
 export function treeHashes(root: string, excluded: readonly string[] = []): Hashes {
   if (!statSync(root).isDirectory()) throw new Error(`Missing artifact directory: ${root}`)
   const result: Hashes = {}
@@ -147,27 +150,80 @@ export function treeHashes(root: string, excluded: readonly string[] = []): Hash
         if (excluded.includes(name)) continue
         if (entry.isSymbolicLink()) throw new Error(`Unbound directory symlink: ${path}`)
         walk(path)
-      } else result[name] = digest(path)
+      } else recordHash(result, name, digest(path))
     }
   }
   walk(root)
   return result
 }
-export const sourceHashes = (candidate: string) => treeHashes(candidate, [".git", "node_modules", ".cache", "native/tend-shell/gen",
-  "native/tend-shell/binaries", "apps/desktop/dist", "apps/mobile/dist", "apps/mobile/web/dist"])
+const sourceExclusions = [".git", "node_modules", ".cache", "native/tend-shell/gen", "native/tend-shell/binaries",
+  "apps/desktop/dist", "apps/mobile/dist", "apps/mobile/web/dist"] as const
+
+export function sourceHashes(candidate: string): Hashes {
+  const root = realpathSync(candidate)
+  if (!statSync(root).isDirectory()) throw new Error(`Missing source directory: ${candidate}`)
+  const result: Hashes = {}, directories = new Set<string>([""]), files = new Set<string>()
+  const links: { name: string; path: string; target: string }[] = []
+  const edges = new Map<string, string[]>()
+  const excluded = (name: string) => name.split(sep).some(part => part === ".git" || part === "node_modules" || part === ".cache") ||
+    sourceExclusions.some(prefix => name === prefix || name.startsWith(prefix + sep))
+  const inside = (path: string) => {
+    const name = relative(root, path)
+    return name !== ".." && !name.startsWith(`..${sep}`) && !isAbsolute(name) ? name : null
+  }
+  const addEdge = (from: string, target: string) => {
+    const children = edges.get(from) ?? []
+    children.push(target)
+    edges.set(from, children)
+  }
+  const walk = (directory: string) => {
+    const parent = relative(root, directory)
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+      const path = join(directory, entry.name), name = relative(root, path)
+      if (excluded(name)) continue
+      if (entry.isSymbolicLink()) links.push({ name, path, target: readlinkSync(path) })
+      else if (entry.isDirectory()) { directories.add(name); addEdge(parent, name); walk(path) }
+      else { files.add(name); recordHash(result, name, digest(path)) }
+    }
+  }
+  walk(root)
+  for (const link of links) {
+    const lexical = inside(resolve(dirname(link.path), link.target))
+    let canonical: string
+    try { canonical = realpathSync(link.path) } catch { throw new Error(`Unbound source symlink: ${link.path}`) }
+    const target = inside(canonical)
+    if (lexical === null || excluded(lexical) || target === null || excluded(target) ||
+      (!directories.has(target) && !files.has(target))) throw new Error(`Unbound source symlink: ${link.path}`)
+    const kind = directories.has(target) ? "directory" : "file"
+    recordHash(result, link.name, createHash("sha256").update("source-symlink\0").update(link.target).update("\0")
+      .update(target).update("\0").update(kind).digest("hex"))
+    if (kind === "directory") addEdge(relative(root, dirname(link.path)), target)
+  }
+  const visited = new Set<string>(), active = new Set<string>()
+  const checkCycles = (directory: string) => {
+    if (active.has(directory)) throw new Error(`Directory symlink cycle in source: ${directory || "."}`)
+    if (visited.has(directory)) return
+    active.add(directory)
+    for (const target of edges.get(directory) ?? []) checkCycles(target)
+    active.delete(directory)
+    visited.add(directory)
+  }
+  checkCycles("")
+  return result
+}
 
 export function prepareBootstrap(run: string, origin: string) {
   if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(origin)) throw new Error("QA relay origin must be an explicit http://127.0.0.1:<port> loopback origin")
   const port = Number(origin.slice(origin.lastIndexOf(":") + 1))
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("QA relay origin must be an explicit loopback port")
-  const source = join(run, "candidate/apps/mobile/bootstrap"), entry = join(source, "index.html")
+  const source = join(run, "candidate/apps/mobile/bootstrap"), entry = join(source, "launcher.js")
   const literal = 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";'
   const text = readFileSync(entry, "utf8")
   if (text.split(literal).length !== 2) throw new Error("Expected exactly one deployment relay-origin literal")
   const target = join(run, "qa-bootstrap")
   if (existsSync(target)) throw new Error("QA bootstrap already exists; prepare a fresh run")
   cpSync(source, target, { recursive: true, errorOnExist: true, force: false })
-  writeFileSync(join(target, "index.html"), text.replace(literal, () => `const RELAY_ORIGIN = ${JSON.stringify(origin)};`))
+  writeFileSync(join(target, "launcher.js"), text.replace(literal, () => `const RELAY_ORIGIN = ${JSON.stringify(origin)};`))
   return { origin, original: treeHashes(source), prepared: treeHashes(target) }
 }
 const signingHashes = (run: string): Hashes => Object.fromEntries(["qa.entitlements", "qa-project.json"].map(name => [name, digest(join(run, name))]))
@@ -431,6 +487,16 @@ export async function runStage(stage: "app" | "runner" | "test", run: string, op
     const tauri = join(candidate, "node_modules/.bin/tauri")
     delete (manifest.builds ??= {}).app
     persistJson(manifestPath, manifest)
+    const mobileDist = join(candidate, "apps/mobile/web/dist")
+    rmSync(mobileDist, { recursive: true, force: true })
+    await command(["bun", "run", "build:mobile"], { cwd: candidate, env, log: join(run, "app-mobile-build.log") })
+    const builtDist = existsSync(mobileDist) ? lstatSync(mobileDist) : undefined
+    const mobileIndex = join(mobileDist, "index.html")
+    const builtIndex = builtDist?.isDirectory() && existsSync(mobileIndex) ? lstatSync(mobileIndex) : undefined
+    if (!builtDist?.isDirectory() || builtDist.isSymbolicLink() || !builtIndex?.isFile() || builtIndex.size === 0) {
+      throw new Error("build:mobile must produce a real nonempty mobile dist before native packaging")
+    }
+    if (!same(appInputs(run), inputs)) throw new Error("Prepared input drift during mobile web build")
     await command([tauri, "ios", "init", "--ci", "--skip-targets-install", "--config", join(run, "qa.tauri.json")], { cwd: native, env, log: join(run, "app-init.log") })
     await command(["bash", "-c", 'source "$1"; gen_patch_apple "$2" "$3"', "native-ui", join(candidate, "apps/mobile/gen-patch.sh"), join(native, "gen/apple"), native],
       { cwd: native, env, log: join(run, "app-patch.log") })

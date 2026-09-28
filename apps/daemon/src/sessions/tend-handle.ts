@@ -129,7 +129,7 @@ export type SessionVerbs = {
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
   transcript: ConversationTranscriptReader
-  agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+  agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   /** `board.patch` in the context's voice — the session is named, never
    *  implied, since context code holds no conversation of its own. Answers

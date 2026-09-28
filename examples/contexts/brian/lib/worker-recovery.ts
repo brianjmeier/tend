@@ -288,6 +288,7 @@ export const createWorkerRecovery = ({
 				goal: entry.goal,
 				origin: entry.origin,
 				workspace: recipe.workspace,
+				...(recipe.program === undefined ? {} : { program: recipe.program }),
 				...(model ? { model } : {}),
 				...(level ? { thinkingLevel: level } : {}),
 			},

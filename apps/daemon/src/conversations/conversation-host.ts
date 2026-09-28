@@ -103,6 +103,7 @@ import { createHash } from "node:crypto"
 import {
   EMPTY_PROGRAM_DESCRIPTION,
   RESERVED_SETTINGS,
+  settingOf,
   initialConversationState,
   reduceConversationEvent,
   summarizeConversation,
@@ -1128,7 +1129,7 @@ export type ConversationHost = {
   switchProgram(
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram },
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
   ): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   /** Every candidate the session's machine offers, each judged against the
@@ -3437,7 +3438,7 @@ export const createConversationHost = (options: {
   const switchProgram = async (
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram },
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
   ): Promise<void> => {
     /* The environment and the daemon's own directory, captured before the
        gate's first await: the target's launch and a source revive both run
@@ -3494,8 +3495,21 @@ export const createConversationHost = (options: {
          and where all of it still is, and the switch is not refused (C1). */
       let history: ConversationRow[] | undefined
       let unread: HandoffUnread | undefined
+      /* A model choice may still be refused by the target after it starts.
+         A source whose history lives only inside its program would need a
+         durable revive merely to inspect that history. Keep the resting
+         source whole until the person revives it deliberately; a file-backed
+         source can be read without changing its lifecycle. */
+      const restingForModel = options?.targetModel !== undefined && entry === undefined
+        ? await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
+            speakably(`The conversation's history could not be read whole (${messageOf(error)}); the program was not switched.`)
+          })
+        : undefined
+      if (restingForModel?.kind === "inside") {
+        speakably("Revive this conversation before choosing a model on another program; its history lives inside the current program.")
+      }
       if (entry === undefined) {
-        const resting = await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
+        const resting = restingForModel ?? await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
           speakably(`The conversation's history could not be read whole (${messageOf(error)}); the program was not switched.`)
         })
         if (resting.kind === "rows") {
@@ -3627,6 +3641,23 @@ export const createConversationHost = (options: {
         } catch (error) {
           failure = failure ?? error
         }
+        /* A combined program/model gesture is dressed on the hidden target
+           child before the one record swap. Its own exact option list and
+           configure verdict are authoritative; the source program and model
+           remain on the record if either refuses. */
+        if (failure === undefined && probe.kind === "complete" && options?.targetModel !== undefined) {
+          const value = options.targetModel.value
+          const model = settingOf(live.state.program, RESERVED_SETTINGS.model)
+          if (model?.kind !== "choice" || !model.options.some(option => option.value === value)) {
+            speakably(`The target program does not offer model "${value}".`)
+          }
+          await request(live, { kind: "configure", setting: RESERVED_SETTINGS.model, value })
+          await request(live, { kind: "describe" })
+          const confirmed = settingOf(live.state.program, RESERVED_SETTINGS.model)
+          if (confirmed?.kind !== "choice" || confirmed.value !== value) {
+            speakably(`The target program did not confirm model "${value}".`)
+          }
+        }
         const didTargetLeave = provisional.failure !== undefined
         const hasTargetAsked = live.state.pendingRequests.length > 0
         const isTargetBusy = live.state.busy !== null
@@ -3654,9 +3685,11 @@ export const createConversationHost = (options: {
         const source = run.stateDir ?? run.sessionFile
         const allRetired = [...(run.retired ?? []), ...(source !== undefined && isDirectlyInside(source, conversationsDirectory) ? [source] : [])]
         const retired = allRetired.slice(-CONVERSATION_RETIRED_MAX)
+        const targetModel = options?.targetModel === undefined ? undefined : splitModelValue(options.targetModel.value)
         const nextRun: ConversationRunRecord = {
           ...restRun,
           program: program.id,
+          ...(targetModel === undefined ? {} : { configured: { model: { provider: targetModel.provider, modelId: targetModel.id } } }),
           ...programFaceOf(program),
           stateDir: targetDir,
           ...(retired.length === 0 ? {} : { retired }),
