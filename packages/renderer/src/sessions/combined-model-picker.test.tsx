@@ -1,11 +1,12 @@
-import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import { CombinedModelPicker } from "./combined-model-picker"
 import type { ModelChoice } from "./use-chat"
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); setScreenWidth(1440) })
 
 const programs: ConversationProgramsAnswer = {
   currentProgram: "pi",
@@ -26,6 +27,8 @@ function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {
     open: true, onOpenChange: () => {}, modelName: null, currentModel: null,
     rows, defaultKey: null, onModel: choice => { calls.push(["model", choice.value]) },
     onDefault: () => {}, loadPrograms: async () => programs,
+    loadCatalog: async program => ({ status: "unavailable", sourceProgram: program, models: { models: [] } }),
+    onProgramModel: async (program, choice) => { calls.push(["program-model", program, choice.value]); return true },
     ...overrides,
   }
   return { ...render(<CombinedModelPicker {...props} />), calls }
@@ -84,11 +87,95 @@ test("a stale nonselectable catalog remains visible and cannot configure", async
   expect(view.calls).toEqual([])
 })
 
-test("another program tab explains the pending atomic choice without an intermediate write", async () => {
-  const view = mount()
+test("a target model choice makes one atomic program/model call after browse", async () => {
+  const target = { value: "anthropic/claude-sonnet-5", provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5", cost: { input: 3, output: 15 } }
+  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: target.provider, id: target.id, name: target.name, cost: target.cost }] } }) })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   expect(view.calls).toEqual([])
-  expect(dialog.textContent).toContain("Choosing one will switch the program and model together.")
-  expect(within(dialog).queryByRole("button", { name: /Switch to/ })).toBeNull()
+  const current = within(dialog).getByRole("tab", { name: "Pi" })
+  expect(current.getAttribute("aria-description")).toBe("Current program")
+  expect(within(current).getByTitle("Current program")).toBeDefined()
+  const choice = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
+  fireEvent.click(choice)
+  await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", target.value]]))
+  expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
+})
+
+test("a refused atomic choice keeps the current program and model", async () => {
+  const attempts: unknown[] = []
+  const view = mount({ modelName: "Kimi K3", loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }), onProgramModel: async (program, choice) => { attempts.push([program, choice.value]); return false } })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  fireEvent.click(await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ }))
+  await waitFor(() => expect(within(dialog).getByRole("status").textContent).toContain("Could not switch"))
+  expect(attempts).toEqual([["claude-code", "anthropic/claude-sonnet-5"]])
+  expect(view.getByRole("button", { name: /Provider and model: Pi, Kimi K3/i })).toBeDefined()
+  expect(view.calls).toEqual([])
+})
+
+test("a late target catalog cannot paint after browsing back", async () => {
+  let release: (value: unknown) => void = () => {}
+  const view = mount({ loadCatalog: async () => new Promise(resolve => { release = resolve }) })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  const claude = await within(dialog).findByRole("tab", { name: "Claude Code" })
+  fireEvent.click(claude)
+  await waitFor(() => expect(dialog.textContent).toContain("Loading models"))
+  fireEvent.click(within(dialog).getByRole("tab", { name: "Pi" }))
+  await act(async () => { release({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }) })
+  expect(within(dialog).queryByRole("menuitemradio", { name: /Sonnet 5/ })).toBeNull()
+  expect(view.calls).toEqual([])
+})
+
+test("a target catalog marked too old stays visible but cannot switch", async () => {
+  const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: false } } }) })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  const row = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
+  expect(row.getAttribute("aria-disabled")).toBe("true")
+  expect(dialog.textContent).toContain("too old to select")
+  fireEvent.click(row)
+  expect(view.calls).toEqual([])
+})
+
+test.each([
+  ["unavailable", { status: "unavailable", sourceProgram: "claude-code", models: { models: [] } }],
+  ["wrong source", { status: "ok", sourceProgram: "pi", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }],
+])("a %s target catalog offers no model choice", async (_case, answer) => {
+  const view = mount({ loadCatalog: async () => answer })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
+  await waitFor(() => expect(dialog.textContent).toContain("Model catalog unavailable"))
+  expect(view.calls).toEqual([])
+  expect(within(dialog).queryByRole("menuitemradio")).toBeNull()
+})
+
+test("the mounted dialog owns focus, traps Tab, and restores the opener", async () => {
+  const Controlled = () => {
+    const [open, setOpen] = useState(false)
+    return <CombinedModelPicker sessionId="focus" face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} />
+  }
+  const view = render(<Controlled />)
+  const trigger = view.getByRole("button", { name: /Provider and model:/ })
+  trigger.focus()
+  fireEvent.click(trigger)
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  expect(document.activeElement).toBe(within(dialog).getByRole("tab", { name: "Pi" }))
+  const last = within(dialog).getAllByRole("button").at(-1)!
+  last.focus()
+  fireEvent.keyDown(last, { key: "Tab" })
+  expect(document.activeElement).toBe(within(dialog).getByRole("tab", { name: "Pi" }))
+  fireEvent.keyDown(dialog, { key: "Escape" })
+  await waitFor(() => expect(view.queryByRole("dialog", { name: "Provider and model" })).toBeNull())
+  expect(document.activeElement).toBe(trigger)
+})
+
+test("the phone dialog fits the viewport and keeps touch-sized tabs and search", async () => {
+  setScreenWidth(390)
+  const view = mount()
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  expect(dialog.className).toContain("calc(100vw-24px)")
+  const tab = await within(dialog).findByRole("tab", { name: "Pi" })
+  expect(tab.className).toContain("phone:min-h-11")
+  expect(within(dialog).getByRole("searchbox", { name: "Search models" }).className).toContain("phone:h-11")
 })

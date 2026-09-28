@@ -1,12 +1,12 @@
-/** One conversation control for program and model. Program tabs only browse;
- * the current program's model can be chosen through its existing setting.
- * Other programs need a future atomic program/model SDK gesture. */
+/** One conversation control for program and model. Browsing is read-only;
+ * a target model is chosen through one atomic program/model configure. */
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import type { ConversationProgramsAnswer } from "../../../tend/src/index"
-import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useProgramAvailability, useRestoreFocus, type ProgramIdentity } from "../../../kit/src/index"
+import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useProgramAvailability, type ProgramIdentity } from "../../../kit/src/index"
 import { useDismiss } from "../shell/use-dismiss"
 import { ModelMenu } from "./model-menu"
-import type { ModelChoice } from "./use-chat"
+import { shortModel } from "./names"
+import { catalogAgeFromInfo, modelsFromInfo, type ModelChoice } from "./use-chat"
 
 export type CombinedModelPickerProps = {
   readonly sessionId: string
@@ -23,6 +23,9 @@ export type CombinedModelPickerProps = {
   readonly onModel: (choice: ModelChoice) => void
   readonly onDefault: (choice: ModelChoice | null) => void
   readonly loadPrograms: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
+  readonly loadCatalog: (program: string) => Promise<unknown>
+  /** One catalogued configure with `setting: "program"` and `targetModel`. */
+  readonly onProgramModel: (program: string, choice: ModelChoice) => Promise<boolean>
   readonly note?: string
   readonly emptyMessage?: string
   readonly modelLabel?: string
@@ -35,45 +38,105 @@ const matches = (choice: ModelChoice, query: string): boolean => {
   return terms.every(term => haystack.includes(term))
 }
 
+type TargetCatalog = {
+  readonly program: string
+  readonly status: "loading" | "ok" | "unavailable"
+  readonly rows: readonly ModelChoice[]
+  readonly selectable: boolean
+  readonly note?: string
+}
+
+const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
+  const info = typeof answer === "object" && answer !== null ? answer as Record<string, unknown> : {}
+  if (info.status !== "ok" || info.sourceProgram !== program) return { program, status: "unavailable", rows: [], selectable: false }
+  const catalog = catalogAgeFromInfo(answer)
+  const age = catalog === null ? "" : !catalog.selectable ? " · too old to select; waiting for refresh" : catalog.stale ? " · may be stale" : ""
+  const note = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${age}`
+  return { program, status: "ok", rows: modelsFromInfo(answer), selectable: catalog?.selectable !== false, ...(note === undefined ? {} : { note }) }
+}
+
 export function CombinedModelPicker(props: CombinedModelPickerProps) {
-  const { sessionId, face, active, busy, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, note, emptyMessage, modelLabel, disabled = false } = props
+  const { sessionId, face, active, busy, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, disabled = false } = props
   const [tab, setTab] = useState(face.program)
   const [query, setQuery] = useState("")
+  const [target, setTarget] = useState<TargetCatalog | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [accepted, setAccepted] = useState<{ readonly face: ProgramIdentity; readonly modelName: string } | null>(null)
   const container = useRef<HTMLDivElement | null>(null)
   const browsed = useRef(false)
+  const inFlight = useRef(false)
+  const live = useRef(true)
   const busyId = useId()
   const load = useCallback((signal: AbortSignal) => loadPrograms(signal), [loadPrograms])
   const shownOpen = open && !busy
   const availability = useProgramAvailability({ open: shownOpen, active, key: sessionId, load })
-  useRestoreFocus(shownOpen)
   useDismiss(shownOpen, target => target instanceof Node && (container.current?.contains(target) ?? false), () => onOpenChange(false))
 
   useEffect(() => { if (busy && open) onOpenChange(false) }, [busy, open, onOpenChange])
-  useEffect(() => { setTab(face.program) }, [face.program, sessionId])
-  useEffect(() => { if (!open) { setQuery(""); browsed.current = false } }, [open])
+  useEffect(() => { setTab(face.program); setAccepted(null) }, [face.program, sessionId])
+  useEffect(() => { if (!open) { setQuery(""); setFailure(null); browsed.current = false } }, [open])
+  useEffect(() => {
+    live.current = true
+    return () => { live.current = false }
+  }, [])
   useEffect(() => {
     if (shownOpen && availability.currentProgram && !browsed.current) setTab(availability.currentProgram)
   }, [shownOpen, availability.currentProgram])
-  const currentProgram = availability.currentProgram || face.program
-  const currentFace = shownOpen && availability.currentProgram ? faceOfRow(availability.rows, availability.currentProgram) : face
+  const currentProgram = accepted?.face.program ?? (availability.currentProgram || face.program)
+  useEffect(() => {
+    if (!shownOpen || !active || tab === currentProgram) { setTarget(null); return }
+    let cancelled = false
+    setTarget({ program: tab, status: "loading", rows: [], selectable: false })
+    void Promise.resolve().then(() => loadCatalog(tab)).then(
+      answer => { if (!cancelled) setTarget(targetCatalogOf(tab, answer)) },
+      () => { if (!cancelled) setTarget({ program: tab, status: "unavailable", rows: [], selectable: false }) },
+    )
+    return () => { cancelled = true }
+  }, [shownOpen, active, tab, currentProgram, loadCatalog, sessionId])
+  const currentFace = accepted?.face ?? (shownOpen && availability.currentProgram ? faceOfRow(availability.rows, availability.currentProgram) : face)
   const programName = programNameOf(currentFace)
   const programs = availability.rows.length > 0 ? availability.rows : [{ id: face.program, label: programName, state: "ready" as const, available: true }]
-  const listed = rows.filter(choice => matches(choice, query))
+  const selected = programs.find(row => row.id === tab)
+  const targetReady = tab !== currentProgram && selected?.available === true && target?.program === tab && target.status === "ok"
+  const listed = (tab === currentProgram ? rows : targetReady ? target.rows : []).filter(choice => matches(choice, query))
+  const catalogNote = tab === currentProgram ? note : target?.note
+  const modelDisabled = tab === currentProgram ? disabled : !target?.selectable || submitting
+  const shownModelName = accepted?.modelName ?? modelName
+  const choose = async (choice: ModelChoice) => {
+    if (tab === currentProgram) {
+      if (disabled) return
+      onModel(choice)
+      onOpenChange(false)
+      return
+    }
+    if (!targetReady || !target.selectable || inFlight.current) return
+    inFlight.current = true
+    setSubmitting(true)
+    const switched = await onProgramModel(tab, choice).catch(() => false)
+    inFlight.current = false
+    if (!live.current) return
+    setSubmitting(false)
+    if (!switched) { setFailure("Could not switch program and model."); return }
+    setAccepted({ face: faceOfRow(programs, tab), modelName: shortModel(choice.name) })
+    availability.accept(tab)
+    onOpenChange(false)
+  }
 
   return <div ref={container} className="relative flex min-w-0 shrink-0 items-center" data-provider-control="">
     <button
       type="button"
       aria-haspopup="dialog"
       aria-expanded={shownOpen}
-      aria-label={`Provider and model: ${programName}, ${modelName || "choose model"}`}
+      aria-label={`Provider and model: ${programName}, ${shownModelName || "choose model"}`}
       aria-describedby={busy ? busyId : undefined}
       disabled={busy}
-      title={`${programName} · ${modelName || "Choose model"}`}
+      title={`${programName} · ${shownModelName || "Choose model"}`}
       className={cx("flex h-6 min-w-0 max-w-[200px] cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-[6px] text-meta text-muted hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50", shownOpen && "bg-selected", FOCUS_RING)}
       onClick={() => onOpenChange(!open)}
     >
       <ProgramMark program={currentFace.program} label={programName} icon={currentFace.icon} size={14} />
-      <span className="truncate text-ui text-ink">{modelName || "Model"}</span>
+      <span className="truncate text-ui text-ink">{shownModelName || "Model"}</span>
       <Icon name="chevron_d" size={10} />
     </button>
     {busy ? <span id={busyId} className="sr-only">{props.busyReason ?? "Available when idle"}</span> : null}
@@ -81,21 +144,22 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       programs={programs}
       selectedId={tab}
       currentId={currentProgram}
-      onTab={id => { browsed.current = true; setTab(id); setQuery("") }}
+      showModels={tab === currentProgram || targetReady}
+      onTab={id => { browsed.current = true; setTab(id); setQuery(""); setFailure(null) }}
       search={query}
       onSearch={setQuery}
-      models={<ModelMenu rows={listed} current={currentModel} defaultKey={defaultKey} onChoose={choice => { if (disabled) return; onModel(choice); onOpenChange(false) }} onDefault={onDefault}
-        disabled={disabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
-        {...(note === undefined ? {} : { note })}
-        emptyMessage={query ? "No matching models" : emptyMessage ?? "No models yet"} />}
+      models={<ModelMenu rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choice => { void choose(choice) }} onDefault={onDefault}
+        disabled={modelDisabled} {...(modelLabel === undefined ? {} : { label: modelLabel })}
+        {...(catalogNote === undefined ? {} : { note: catalogNote })}
+        emptyMessage={query ? "No matching models" : tab === currentProgram ? emptyMessage ?? "No models yet" : "No models offered by this program"} />}
       other={<div className="px-2 py-2 text-ui text-muted">
-        <p className="m-0">Model choices for {programs.find(row => row.id === tab)?.label ?? tab} are unavailable here yet.</p>
-        <p className="mt-2">Choosing one will switch the program and model together.</p>
-        {programs.find(row => row.id === tab)?.reason ? <p className="mt-2">{programs.find(row => row.id === tab)?.reason}</p> : null}
+        <p className="m-0">{target?.program === tab && target.status === "loading" ? "Loading models…" : `Model catalog unavailable for ${selected?.label ?? tab}.`}</p>
+        {selected?.reason ? <p className="mt-2">{selected.reason}</p> : null}
       </div>}
       status={<>
         {availability.loading ? <p role="status" className="m-0 px-2 text-meta text-muted">Loading providers…</p> : null}
         {availability.error ? <p role="status" className="m-0 px-2 text-meta text-red">{availability.error}</p> : null}
+        {failure ? <p role="status" className="m-0 px-2 text-meta text-red">{failure}</p> : null}
       </>}
     /> : null}
   </div>

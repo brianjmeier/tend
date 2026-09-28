@@ -1147,6 +1147,10 @@ function Connected({
   const shownModel = shortModel(model.modelName ?? glance?.model ?? "")
   const shownLevel = model.effort ?? glance?.thinkingLevel ?? ""
   const loadPrograms = useCallback((signal: AbortSignal) => controller.programs(signal), [controller])
+  const loadProgramCatalog = useCallback((program: string) =>
+    client.chat.agentInfo === undefined
+      ? Promise.resolve({ status: "unavailable", sourceProgram: program, models: { models: [] } })
+      : client.chat.agentInfo(sessionId, program), [client.chat.agentInfo, sessionId])
   const provider = glance === undefined ? undefined : (
     <CombinedModelPicker
       key={sessionId}
@@ -1164,6 +1168,8 @@ function Connected({
       onModel={chooseModel}
       onDefault={setDefault}
       loadPrograms={loadPrograms}
+      loadCatalog={loadProgramCatalog}
+      onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}
       {...(catalogNote === undefined ? {} : { note: catalogNote })}
       disabled={catalogExpired}
       {...(!alive ? { emptyMessage: client.chat.agentInfo === undefined ? "Model catalog unavailable" : failedModelRead === sessionId ? "Model catalog unavailable; retry shortly" : "Loading models…" } : {})}
@@ -1177,8 +1183,8 @@ function Connected({
      composer line is drawn — the drawer folds it away (ledger 245), an
      authored Footer hides it or replaces it with its own words, the
      controls are deferred over the view budget — the control stands on a
-     line of its own above the composer, so a conversation's program can be
-     switched in every state it could be before it moved into the line.
+     line of its own above the composer, so the catalog stays reachable in
+     every state it could be before it moved into the line.
      Whether the composer drew it is measured after each commit, never
      guessed from the Footer's identity: a Footer is the author's, and only
      what it drew says whether the control is on the screen. The own line

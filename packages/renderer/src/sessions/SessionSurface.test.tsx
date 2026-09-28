@@ -2199,7 +2199,7 @@ describe("a program's settings wear its own labels (A21)", () => {
   })
 })
 
-test("a resting conversation can browse another program without an unsafe intermediate switch", async () => {
+test("a resting conversation can browse an unavailable target without an unsafe intermediate switch", async () => {
   const configures: unknown[] = []
   const programs = {
     currentProgram: "pi",
@@ -2218,10 +2218,32 @@ test("a resting conversation can browse another program without an unsafe interm
   fireEvent.click(chooser)
   const menu = await view.findByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
-  expect(menu.textContent).toContain("Choosing one will switch the program and model together.")
+  await waitFor(() => expect(menu.textContent).toContain("Model catalog unavailable for Claude Code."))
   expect(configures).toEqual([])
   expect(view.getByRole("button", { name: /Provider and model: pi/i })).toBeDefined()
   expect(field(view).value).toBe("")
+})
+
+test("choosing a model on another program tab sends one atomic catalogued configure", async () => {
+  const configures: unknown[] = []
+  const { view } = mount({ status: "idle", items: [] }, {
+    chat: {
+      programs: async () => ({ currentProgram: "pi", programs: [
+        { id: "pi", label: "Pi", state: "ready", available: true },
+        { id: "claude-code", label: "Claude Code", state: "ready", available: true },
+      ] }),
+      agentInfo: async (_id, program) => program === "claude-code"
+        ? { status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }] } }
+        : { models: { models: [] } },
+      configure: async (_id, change) => { configures.push(change) },
+    },
+  })
+  fireEvent.click(await view.findByRole("button", { name: /Provider and model: pi/ }))
+  const menu = await view.findByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(menu).findByRole("tab", { name: "Claude Code" }))
+  expect(configures).toEqual([])
+  fireEvent.click(await within(menu).findByRole("menuitemradio", { name: /Sonnet 5/ }))
+  await waitFor(() => expect(configures).toEqual([{ setting: "program", value: "claude-code", targetModel: { value: "anthropic/claude-sonnet-5" } }]))
 })
 
 test("a resting Pi worker with no model name still opens its model catalog", async () => {
