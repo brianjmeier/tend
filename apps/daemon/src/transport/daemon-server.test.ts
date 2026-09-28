@@ -1049,6 +1049,7 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "board.comments.resolve" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
+      expect.objectContaining({ name: "stations.models" }),
       expect.objectContaining({ name: "requests.open" }),
       expect.objectContaining({ name: "requests.settle" }),
       expect.objectContaining({ name: "requests.forget" }),

@@ -50,8 +50,9 @@ import { bootTestHosting, serveTestDaemon } from "./test-daemon"
  */
 
 /** §5's direct reach, in catalogue order: draw and archive itself, speak to any
- *  session, answer the person's board comments, read its own inbox, wait, and
- *  open, settle, forget and read requests between contexts. */
+ *  session, answer the person's board comments, read its own inbox, wait,
+ *  read its own station's cached models, and open, settle, forget and read
+ *  requests between contexts. */
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
@@ -63,6 +64,7 @@ const AGENT_DIRECT_REACH = [
   "board.comments.resolve",
   "sessions.messages",
   "sessions.await",
+  "stations.models",
   "requests.open",
   "requests.settle",
   "requests.forget",
@@ -692,6 +694,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.programs",
       "sessions.messages",
       "sessions.await",
+      "stations.models",
       "stations.source",
       "stations.history",
       "stations.load",
