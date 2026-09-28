@@ -22,6 +22,8 @@ import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost } from "../sessions/session-host"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { openGrantJournal } from "../sessions/grant-journal"
 import type { ContextRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
@@ -51,14 +53,17 @@ const quietTerminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 
-const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> = {}) => {
+const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> = {}, grants = false) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-procedures-"))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     contexts: [bareContext("workers")],
   }))
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
+  const grantStore = grants ? await openSessionGrantStore({ path: join(directory, "grants.json") }) : undefined
+  const grantJournal = grants ? await openGrantJournal({ path: join(directory, "grant-calls.json") }) : undefined
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
+    ...(grantStore === undefined ? {} : { grantStore }), ...(grantJournal === undefined ? {} : { grantJournal }) })
   sessions.registerAdapter("workers", quietTerminal)
   const reloads: Array<{
     contextId: string
@@ -78,6 +83,8 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   return {
     writer,
     sessions,
+    grantStore,
+    grantJournal,
     reloads,
     hosted,
     releases,
@@ -104,7 +111,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
           ),
         }))
       },
-      actionTools: () => [],
+      actionTools: extra.actionTools ?? (() => []),
       releaseMachinePin: async (contextId: string) => {
         releases.push(contextId)
       },
@@ -535,9 +542,11 @@ describe("the mail procedures", () => {
     ).id
 
   test("the user's send stamps the user, an agent's stamps its session", async () => {
-    const { writer, procedures } = await openWorld()
+    const { writer, procedures, sessions } = await openWorld({}, true)
     const first = await spawned(procedures, "First")
     const second = await spawned(procedures, "Second")
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: second, for: "session", resources: [first],
+      operations: ["sessions.send"], epoch: "send-first" })
 
     await procedures["sessions.send"]({ id: first, body: "from the app" })
     await procedures["sessions.send"](
@@ -583,7 +592,7 @@ describe("the mail procedures", () => {
     ).toHaveLength(1)
     await expect(
       procedures["sessions.messages"]({ id: yours }, agentCaller(mine)),
-    ).rejects.toThrow("A session credential reads only its own inbox.")
+    ).rejects.toThrow("no current grant")
     await runtime.dispose(); await writer.close()
   })
 
@@ -617,9 +626,14 @@ describe("the request procedures", () => {
     caller: { kind: "agent" as const, sessionId, contextId, token: "0123456789abcdef0123456789abcdef" },
   })
 
-  test("agents are served open, settle, forget and list with nothing implied away", async () => {
-    const { writer, procedures } = await openWorld()
-    const served = (await procedures.tools!({}, agentIn("s-1"))) as { tools: Array<{ name: string; input: unknown }> }
+  test("agents are served only request tools granted to their session", async () => {
+    const { writer, procedures, sessions } = await openWorld({}, true)
+    const sessionId = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Requester", launch: { executable: "sh" } })) as { id: string }).id
+    const hidden = (await procedures.tools!({}, agentIn(sessionId))) as { tools: Array<{ name: string; input: unknown }> }
+    expect(hidden.tools.filter(({ name }) => name.startsWith("requests."))).toEqual([])
+    await sessions.verbsFor("workers").mintGrant!({ sessionId, for: "session", resources: ["@tool"],
+      operations: ["requests.open", "requests.settle", "requests.forget", "requests.list"], epoch: "requests" })
+    const served = (await procedures.tools!({}, agentIn(sessionId))) as { tools: Array<{ name: string; input: unknown }> }
     const requestTools = served.tools.filter(({ name }) => name.startsWith("requests."))
     expect(requestTools.map(({ name }) => name)).toEqual(["requests.open", "requests.settle", "requests.forget", "requests.list"])
     for (const tool of requestTools) {
@@ -629,7 +643,7 @@ describe("the request procedures", () => {
   })
 
   test("the person opens, a session of the receiving context settles, and a session of another context may not", async () => {
-    const { writer, procedures } = await openWorld()
+    const { writer, procedures, sessions } = await openWorld({}, true)
     const planner = "sess-planner"
     await writer.write((document) => ({
       ...document,
@@ -644,6 +658,10 @@ describe("the request procedures", () => {
     const worker = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
 
     const { id } = (await procedures["requests.open"]!({ to: "workers", kind: "errand", input: { goal: "tidy" } })) as { id: string }
+    await sessions.verbsFor("backlog").mintGrant!({ sessionId: planner, for: "session", resources: [id, "workers"],
+      operations: ["requests.settle", "requests.open"], epoch: "planner-requests" })
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: worker, for: "session", resources: [id],
+      operations: ["requests.settle"], epoch: "worker-settle" })
     await expect(procedures["requests.settle"]!({ id, result: 1 }, agentIn(planner, "backlog")))
       .rejects.toThrow(`Request "${id}" is addressed to workers.`)
     await procedures["requests.settle"]!({ id, result: { tidied: true } }, agentIn(worker))
@@ -674,9 +692,11 @@ describe("the request procedures", () => {
   })
 
   test("Refuse by hand (Brian, 2026-09-24): the person, from the desk or a paired phone, refuses a pending request addressed to any station; a session on another station may not", async () => {
-    const { writer, procedures } = await openWorld()
+    const { writer, procedures, sessions } = await openWorld({}, true)
     await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("backlog"), bareContext("prs")] }))
     const planner = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Planner", launch: { executable: "sh" } })) as { id: string }).id
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: planner, for: "session", resources: ["backlog", "prs", "to-backlog", "to-prs"],
+      operations: ["requests.open", "requests.settle"], epoch: "planner-requests" })
     await procedures["requests.open"]!({ to: "backlog", kind: "build", input: { ticket: 118 }, id: "to-backlog" }, agentIn(planner))
     await procedures["requests.open"]!({ to: "prs", kind: "babysit", input: { pr: 41 }, id: "to-prs" }, agentIn(planner))
 
@@ -699,9 +719,11 @@ describe("the request procedures", () => {
   })
 
   test("a session's request is stamped as its session, and it reads only its own context's", async () => {
-    const { writer, procedures } = await openWorld()
+    const { writer, procedures, sessions } = await openWorld({}, true)
     await writer.write((document) => ({ ...document, contexts: [...document.contexts, bareContext("backlog")] }))
     const worker = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: worker, for: "session", resources: ["backlog", "@tool"],
+      operations: ["requests.open", "requests.list"], epoch: "worker-requests" })
     await procedures["requests.open"]!({ to: "backlog", kind: "note", input: "hello", id: "from-worker" }, agentIn(worker))
     await procedures["requests.open"]!({ to: "backlog", kind: "note", input: "hi", id: "from-person" })
     expect(writer.current().requests.map(({ id, from }) => [id, from])).toEqual([
@@ -726,6 +748,85 @@ describe("the request procedures", () => {
     expect(writer.current().requests).toEqual([])
     await runtime.dispose(); await writer.close()
   })
+})
+
+test("an agent sees and calls mail tools only while its exact session grant is current", async () => {
+  const { writer, sessions, procedures, grantJournal } = await openWorld({}, true)
+  const sender = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
+  const recipient = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
+  const other = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Other", launch: { executable: "sh" } })) as { id: string }).id
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, contextId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const menu = async () => (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
+  expect(await menu()).toContain("sessions.messages")
+  expect(await menu()).not.toContain("sessions.send")
+  await expect(procedures["sessions.send"]!({ id: recipient, body: "hello" }, caller)).rejects.toThrow("no current grant")
+  const grant = await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient], operations: ["sessions.send"], epoch: "mail-one" })
+  expect(await menu()).toContain("sessions.send")
+  await expect(procedures["sessions.send"]!({ id: other, body: "wrong target" }, caller)).rejects.toThrow("no current grant")
+  await procedures["sessions.send"]!({ id: recipient, body: "hello" }, caller)
+  expect(await grantJournal!.list()).toMatchObject([{ grantId: grant.id, sessionId: sender, operation: "sessions.send", resource: recipient, outcome: "succeeded" }])
+  await sessions.verbsFor("workers").revokeGrant!({ id: grant.id })
+  expect(await menu()).not.toContain("sessions.send")
+  await expect(procedures["sessions.send"]!({ id: recipient, body: "again" }, caller)).rejects.toThrow("no current grant")
+  await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient], operations: ["sessions.send"], epoch: "mail-two" })
+  await writer.write((document) => {
+    const source = document.contexts.find((context) => context.id === "workers")!
+    const moved = source.sessions.find((session) => session.id === sender)!
+    return { ...document, contexts: [
+      { ...source, sessions: source.sessions.filter((session) => session.id !== sender) },
+      { ...bareContext("day"), sessions: [moved] },
+    ] }
+  })
+  const movedCaller = { caller: { ...caller.caller, contextId: "day" } }
+  expect((await procedures.tools!({}, movedCaller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).not.toContain("sessions.send")
+  await expect(procedures["sessions.send"]!({ id: recipient, body: "after move" }, movedCaller)).rejects.toThrow("no current grant")
+  await runtime.dispose(); await writer.close()
+})
+
+test("a persisted session bootstraps and its next call sees a changed target declaration", async () => {
+  const { writer, procedures, sessions } = await openWorld({}, true)
+  const sender = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Existing", launch: { executable: "sh" } })) as { id: string }).id
+  const recipient = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
+  const replacement = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Replacement", launch: { executable: "sh" } })) as { id: string }).id
+  let declaredRecipient = recipient
+  let declarations = 0
+  sessions.wireHosting({
+    sessionCapabilityGeneration: () => "workers-one",
+    runSessionCapabilities: async () => { declarations += 1; return [{ resources: [declaredRecipient], operations: ["sessions.send"] }] },
+  } as never)
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, contextId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  await procedures["sessions.send"]!({ id: recipient, body: "ready" }, caller)
+  const menu = (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools
+  expect(menu.map((tool) => tool.name)).toContain("sessions.send")
+  expect(declarations).toBe(2)
+  declaredRecipient = replacement
+  await procedures["sessions.send"]!({ id: replacement, body: "new roster target" }, caller)
+  await expect(procedures["sessions.send"]!({ id: recipient, body: "old roster target" }, caller)).rejects.toThrow("no current grant")
+  expect(declarations).toBe(4)
+  await runtime.dispose(); await writer.close()
+})
+
+test("an action menu matches the grant principal for the exact session", async () => {
+  const tools = [
+    { name: "actions.workers.local", description: "Local", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const },
+    { name: "actions.workers.delegated", description: "Delegated", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "user" as const },
+  ]
+  const { writer, procedures, sessions } = await openWorld({ actionTools: () => tools as never }, true)
+  const first = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "First", launch: { executable: "sh" } })) as { id: string }).id
+  const second = ((await procedures["sessions.spawn"]!({ contextId: "workers", displayName: "Second", launch: { executable: "sh" } })) as { id: string }).id
+  const menu = async (sessionId: string) => (await procedures.tools!({}, { caller: {
+    kind: "agent" as const, sessionId, contextId: "workers", token: "0123456789abcdef0123456789abcdef",
+  } }) as { tools: Array<{ name: string; grantFor?: string }> }).tools
+  await sessions.verbsFor("workers").mintGrant!({ sessionId: first, for: "session", resources: ["@action"],
+    operations: ["actions.workers.local", "actions.workers.delegated"], epoch: "first-session" })
+  expect((await menu(first)).map((tool) => tool.name)).toContain("actions.workers.local")
+  expect((await menu(first)).map((tool) => tool.name)).not.toContain("actions.workers.delegated")
+  expect((await menu(second)).map((tool) => tool.name)).not.toContain("actions.workers.local")
+  await sessions.verbsFor("workers").mintGrant!({ sessionId: first, for: "user", resources: ["@action"],
+    operations: ["actions.workers.delegated"], epoch: "first-user" })
+  expect((await menu(first)).map((tool) => tool.name)).toContain("actions.workers.delegated")
+  expect((await menu(first)).some((tool) => "grantFor" in tool)).toBe(false)
+  await runtime.dispose(); await writer.close()
 })
 
 test("the app and agents cannot mint, revoke, or inspect session grants", async () => {
@@ -1112,7 +1213,7 @@ describe("the hosting procedures", () => {
   })
 
   test("board.patch draws on a conversation for the user and the agent alike, scoped by identity", async () => {
-    const { writer, procedures } = await openWorld()
+    const { writer, procedures, sessions } = await openWorld({}, true)
     const conversation = (id: string) => ({
       id,
       displayName: id,
@@ -1137,6 +1238,10 @@ describe("the hosting procedures", () => {
         sessions: [conversation("sess-plan"), conversation("sess-worker")],
       })),
     }))
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session", resources: ["@tool", "sess-plan"],
+      operations: ["board.patch"], epoch: "plan-board" })
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["sess-plan"],
+      operations: ["board.patch"], epoch: "worker-board" })
     const boardsOf = (id: string) => {
       const session = writer.current().contexts[0]!.sessions.find((held) => held.id === id)
       return session?.run?.kind === "conversation" ? session.run.boards : undefined
@@ -1287,7 +1392,7 @@ describe("the hosting procedures", () => {
 
 describe("the board read", () => {
   test("board.read is served to the user and the agent alike, scoped by identity", async () => {
-    const { writer, procedures } = await openWorld()
+    const { writer, procedures, sessions } = await openWorld({}, true)
     const conversation = (id: string) => ({
       id,
       displayName: id,
@@ -1312,6 +1417,10 @@ describe("the board read", () => {
         sessions: [conversation("sess-plan"), conversation("sess-worker")],
       })),
     }))
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session", resources: ["@tool"],
+      operations: ["board.read"], epoch: "plan-read" })
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["sess-plan"],
+      operations: ["board.read"], epoch: "worker-read" })
     const agent = (sessionId: string) => ({
       caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "t" },
     })

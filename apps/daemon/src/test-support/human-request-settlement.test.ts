@@ -341,7 +341,7 @@ describe("authored human request settlement", () => {
     }
     const accepted = { ...pending, status: "answered", response: reply.response }
     expect(await world.act("reply", reply, owner.token)).toEqual({
-      status: 400, body: { error: { message: `The action "reply" is the user's; the Tend session credential cannot reach it.` } },
+      status: 400, body: { error: { message: "The Tend session credential cannot reach that procedure." } },
     })
     expect(await world.act("reply", reply)).toEqual({ status: 200, body: accepted })
     expect(await world.act("result", { ...key, invocationId: "moved-result" }, owner.token)).toEqual({ status: 200, body: accepted })

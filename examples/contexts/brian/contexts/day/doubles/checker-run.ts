@@ -26,10 +26,10 @@ const outputOf = async (tend: Tend<DayDraw>, sessionId: string): Promise<unknown
   return JSON.parse(output.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")) as unknown
 }
 
-/** A checker is a Day-owned conversation without a double grant. It retains
- * ordinary agent reach, so its verdict is advice and never authority. Its
- * first prompt contains only the bounded saved decision record. The session
- * id is persisted before Day waits, so reloads resume the same run. */
+/** A checker is a Day-owned conversation with no declared session capabilities
+ * or user grant. It has only its own-session base, and its verdict is review
+ * advice. Its first prompt contains the bounded saved decision record. The
+ * session id is persisted before Day waits, so reloads resume the same run. */
 export const runDoubleCheck = async (input: {
   tend: Tend<DayDraw>
   decision: DoubleDecision

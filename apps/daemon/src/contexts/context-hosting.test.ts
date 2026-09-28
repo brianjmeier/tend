@@ -4708,7 +4708,7 @@ describe("the walking skeleton", () => {
   })
 
   test("an action knows its caller, and a user-only action is the user's alone", async () => {
-    const { contextsRoot, writer, host, sessions } = await openWorld()
+    const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
     await writeContextDirectory(
       contextsRoot,
       "workers",
@@ -4764,6 +4764,9 @@ describe("the walking skeleton", () => {
     })
     const token = contextsOf(writer)[0].sessions[0]!.token
     expect(await host.invokeAction("workers", "machines", {})).toEqual({ machine: "local", sessions: [{ id, machine: "local" }] })
+    await expect(host.invokeAction("workers", "who", {}, token)).rejects.toThrow("no current grant")
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "session", resources: ["@action"],
+      operations: ["actions.workers.who"], epoch: "who-one" })
     expect(await host.invokeAction("workers", "who", {}, token)).toEqual({
       caller: { kind: "agent", sessionId: id },
     })
@@ -4797,8 +4800,8 @@ describe("the walking skeleton", () => {
     ).toEqual(["actions.workers.machines", "actions.workers.who"])
   })
 
-  test("an all-access action is one user-defined tool agents may reach across contexts", async () => {
-    const { contextsRoot, writer, host, sessions } = await openWorld()
+  test("a published all-access action needs an exact session capability across contexts", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const source = (id: string, actions: string) => `
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
@@ -4863,6 +4866,9 @@ describe("the walking skeleton", () => {
         .map(({ name }) => name)
         .sort(),
     ).toEqual(["actions.prs.watch", "actions.workers.local"])
+    await expect(host.invokeAction("prs", "watch", { pr: 3129 }, token)).rejects.toThrow("no current grant")
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "session", resources: ["@action"],
+      operations: ["actions.prs.watch"], epoch: "watch-prs" })
     expect(await host.invokeAction("prs", "watch", { pr: 3129 }, token)).toEqual({
       contextId: "prs",
       caller: { kind: "agent", sessionId: id },
@@ -4887,6 +4893,24 @@ describe("the walking skeleton", () => {
         contextId: "workers",
       }),
     ).rejects.toThrow("cannot reach that procedure")
+  })
+
+  test("a direct action bootstraps its owning context's declared session capability", async () => {
+    const { contextsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
+    await writeContextDirectory(contextsRoot, "workers", `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineContext({ id: "workers", title: "Workers", machine: local({ terminal }),
+        sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.workers.review"] }] } },
+        actions: { review: { description: "Review.", input: {}, run(_tend, _input, ctx) { return { caller: ctx.caller } } } },
+      })
+    `)
+    await host.tick()
+    const session = await sessions.userVerbs().spawnInto("workers", { displayName: "Existing", launch: { executable: "sh" } })
+    const token = writer.current().contexts.find((context) => context.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
+    expect(await host.invokeAction("workers", "review", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id } })
+    expect(await grantJournal!.list()).toMatchObject([{ operation: "actions.workers.review", resource: "@action", outcome: "succeeded" }])
   })
 
   test("a Day-owned agent reaches only the granted Workers action and resource", async () => {

@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
 
-test("the rebuild plan names the amended twelve-verb SDK consistently", async () => {
+test("the rebuild plan names the catalogued SDK consistently", async () => {
   const plan = await Bun.file(
     new URL("../../../../docs/rebuild-plan.md", import.meta.url),
   ).text()
 
-  expect(plan).toContain("The twelve verbs are all writes")
+  expect(plan).toContain("The thirty verbs are all writes")
   expect(plan).toContain("- permanently delete one archived session")
   expect(plan).toContain(
     "- permanently delete every archived session in scope",

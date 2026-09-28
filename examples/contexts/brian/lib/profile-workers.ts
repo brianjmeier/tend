@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { defineStation, type StationConfig } from "tend";
 
 import {
 	createManagedCommandRunner,
@@ -35,9 +36,18 @@ export type ProfileWorkers = {
 	monitors: MonitorStore;
 };
 
+/** Keep a Worker's direct reach beside the station that owns it. */
+export const defineWorkerStation = <Region, Card>(
+	delegation: WorkerDelegation,
+	config: StationConfig<Region, Card>,
+): StationConfig<Region, Card> => defineStation({
+	...config,
+	sessionCapabilities: { forSession: delegation.capabilitiesFor },
+});
+
 export type ProfileWorkersOptions = {
 	/** A context-owned lane namespace. Workers keeps its historic default. */
-	namespace?: string;
+	namespace?: Parameters<WorkflowProfile["state"]["contextId"]>[0];
 	environment?: Readonly<Record<string, string | undefined>>;
 	runnerFor?(tend: WorkerTend): ManagedCommandRunner;
 	/** Test seams; production takes the profile-owned defaults above. */
@@ -109,6 +119,14 @@ export const createProfileWorkers = (
 		roster,
 		monitors: createMonitorStore({ root: rosterRoot }),
 		delegation: createWorkerDelegation({
+			ownerContextId: profile.state.contextId(namespace),
+			workersContextId: profile.state.contextId("workers"),
+			actionContextIds: {
+				day: profile.state.contextId("day"),
+				backlog: profile.state.contextId("backlog"),
+				prs: profile.state.contextId("prs"),
+				retrospective: profile.state.contextId("retrospective"),
+			},
 			roster,
 			cleanup,
 			heldElsewhere: () => checkoutsHeldBy(siblingRosterRoots, profile.repositories.catalog),

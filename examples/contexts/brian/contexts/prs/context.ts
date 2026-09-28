@@ -5,13 +5,13 @@
 
 import { dirname, join } from "node:path";
 
-import { defineStation, type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend";
+import { type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import { callerOf } from "./lib/caller";
 import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { quietly } from "./lib/errors";
 import { boardActions } from "tend/kit";
-import { createProfileWorkers } from "./lib/profile-workers";
+import { createProfileWorkers, defineWorkerStation } from "./lib/profile-workers";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
@@ -90,7 +90,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 		await tend.draw(drawOf(standing));
 	};
 
-	return defineStation<PrsDraw, WorkerCard>({
+	return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {
 		id: contextId,
 		title: "Pull Requests",
 		icon: "git",

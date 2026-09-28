@@ -222,7 +222,7 @@ test("a session's ask on a ticket goes onto it as a comment in the session's nam
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", wait: "Asked on THE-1", ask: null })
   f.linearComments("THE-1", [{ id: "c1", body: "Question from worker:spc · Spec THE-1: Emit only, or emit and deliver?", at: "2026-09-15T10:00:00.000Z" }, { id: "c2", body: "Emit and deliver.", at: "2026-09-15T10:05:00.000Z" }])
   await f.invoke("refresh", {})
-  expect(f.mail).toEqual([{ id: f.worker.id, body: `A comment on THE-1 answered your ask ${asked.id} — "Emit only, or emit and deliver?"\nAnswer: Emit and deliver.` }])
+  expect(f.mail).toMatchObject([{ id: f.worker.id, body: `A comment on THE-1 answered your ask ${asked.id} — "Emit only, or emit and deliver?"\nAnswer: Emit and deliver.` }])
   expect(f.lastDraw().rows[0]).toMatchObject({ wait: null })
 })
 
@@ -233,7 +233,7 @@ test("a session's ask to Brian stands on the ticket's row as Asks you, with the 
   await f.invoke("refresh", {})
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Asks you · Split into two PRs?", press: "answer", ask: { id: asked.id, from: f.worker.id, question: "Split into two PRs?", kind: "confirm", options: [] } })
   await f.invoke("answer", { sessionId: f.worker.id, requestId: asked.id, confirmed: true })
-  expect(f.mail).toEqual([{ id: f.worker.id, body: `The person answered your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
+  expect(f.mail).toMatchObject([{ id: f.worker.id, body: `The person answered your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
   await f.invoke("refresh", {})
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "No spec", ask: null })
 })

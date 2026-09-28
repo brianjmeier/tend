@@ -14,7 +14,7 @@ import { openMenu, setScreenWidth } from "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
 import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
@@ -97,6 +97,14 @@ const runtime: TendViewRuntime = {
 
 function FakeConversation({ sessionId }: { readonly sessionId: string; readonly attach?: () => string | null }) {
   return <div data-conversation={sessionId} />
+}
+function ReplyConversation({ sessionId, onPrompt }: ComponentProps<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>) {
+	return <button onClick={() => void onPrompt?.({
+		message: "The worker's branch is ready.",
+		attachments: [{ type: "file", machine, id: "upload-one", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
+		mode: "steer",
+		invocationId: "composer-send-1",
+	})}>Send worker reply · {sessionId}</button>
 }
 function FakeBoards({ address }: { readonly address: { readonly session: string } | { readonly context: string }; readonly boardId?: string }) {
   return <div data-boards={JSON.stringify(address)} />
@@ -1719,6 +1727,29 @@ describe("the Workers desk", () => {
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(d.calls).toEqual([])
+  })
+  test("the composer's prose reaches replyToWorker with files, mode and the same retry id", async () => {
+	const calls: Array<{ action: string; input: Record<string, unknown> }> = []
+	const props = {
+		...deskProps(fix.id, daemon()),
+		dispatch: async (action: string, input: object) => { calls.push({ action, input: input as Record<string, unknown> }); return {} },
+		Conversation: ReplyConversation,
+	}
+	const view = render(<Desk {...props} />)
+	fireEvent.click(view.getByRole("button", { name: `Send worker reply · ${fix.id}` }))
+	await waitFor(() => expect(calls).toHaveLength(1))
+	/* A composer retry reuses its original id, and the daemon consumes this
+	   top-level metadata before validating the authored action's input. */
+	fireEvent.click(view.getByRole("button", { name: `Send worker reply · ${fix.id}` }))
+	await waitFor(() => expect(calls).toHaveLength(2))
+	const expected = { action: "replyToWorker", input: {
+		workerId: fix.id,
+		text: "The worker's branch is ready.",
+		attachments: [{ type: "file", machine, id: "upload-one", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
+		mode: "steer",
+		invocationId: "composer-send-1",
+	} }
+	expect(calls).toEqual([expected, expected])
   })
   test("a remembered Files region uses the Worker's own root, and its editor carries the agent's cue", async () => {
     const d = daemon()

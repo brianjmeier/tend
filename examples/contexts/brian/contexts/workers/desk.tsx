@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { EmptyState, Press, sessionKey, StateDot, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
@@ -23,6 +23,25 @@ import type { WorkerDone } from "./view-model-rows";
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = props;
 	useAskSettlementDraw(draw, sessions);
+	const WorkerConversation = useMemo<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>(() => {
+		const Base = props.Conversation;
+		const dispatch = props.dispatch;
+		return ({ sessionId, ...conversationProps }) => (
+			<Base
+				{...conversationProps}
+				sessionId={sessionId}
+				onPrompt={async ({ message, attachments, mode, invocationId }) => {
+					await dispatch("replyToWorker", {
+						workerId: sessionId,
+						text: message,
+						...(attachments === undefined || attachments.length === 0 ? {} : { attachments }),
+						...(mode === undefined ? {} : { mode }),
+						...(invocationId === undefined ? {} : { invocationId }),
+					});
+				}}
+			/>
+		);
+	}, [props.Conversation, props.dispatch]);
 	const files = draw?.files ?? {};
 	/* A session's name for the workflow's rows: the board's, else the roster's goal, else the id. */
 	const nameOf = (id: string): string => {
@@ -73,7 +92,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	/* A workflow's row lands on its owner's desk, opened on the plan. */
 	const planOwner = planOfKey(props.staged);
 	const landing = planOwner === null ? {} : { staged: sessionKey(planOwner), openOn: "plan" };
-	return <WorkerDesk {...props} {...landing} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} plan={plan} />;
+	return <WorkerDesk {...props} Conversation={WorkerConversation} {...landing} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} plan={plan} />;
 }
 
 /** A Workers-authored ask belongs in the conversation it came from too.

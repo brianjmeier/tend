@@ -35,6 +35,42 @@ test("mint reuses an identical epoch after retry and a new epoch gets a fresh gr
   await expect(restarted.mint({ issuer: "context-a", sessionId: "session-a", for: "user", resources: ["ticket:7"], operations: ["answer"], epoch: "epoch-1" })).rejects.toThrow("revoked")
 })
 
+test("session capabilities stay exact, revocable, and separate from user delegation after restart", async () => {
+  const path = await setup()
+  const store = await openSessionGrantStore({ path, id: () => "session-grant" })
+  const grant = await store.mint({ issuer: "workers", sessionId: "agent-one", for: "session",
+    resources: ["target-one"], operations: ["sessions.send"], epoch: "mail-one" })
+  const restarted = await openSessionGrantStore({ path })
+  const use = { issuer: "workers", sessionId: "agent-one", for: "session" as const,
+    operation: "sessions.send", resource: "target-one" }
+  expect(await restarted.resolve(use)).toMatchObject({ id: grant.id, for: "session" })
+  expect(await restarted.authorize({ ...use, for: "user" })).toBe(false)
+  expect(await restarted.authorize({ ...use, sessionId: "agent-two" })).toBe(false)
+  expect(await restarted.authorize({ ...use, issuer: "day" })).toBe(false)
+  expect(await restarted.authorize({ ...use, resource: "target-two" })).toBe(false)
+  expect(await restarted.authorize({ ...use, operation: "sessions.await" })).toBe(false)
+  await restarted.revoke({ issuer: "workers", id: grant.id })
+  expect(await restarted.authorize(use)).toBe(false)
+  expect(await (await openSessionGrantStore({ path })).authorize(use)).toBe(false)
+})
+
+test("departing-owner revocation persists for every grant on that session", async () => {
+  const path = await setup()
+  const store = await openSessionGrantStore({ path })
+  for (const epoch of ["one", "two"]) {
+    await store.mint({ issuer: "workers", sessionId: "agent", for: "session", resources: [epoch],
+      operations: ["sessions.send"], epoch })
+  }
+  await store.mint({ issuer: "workers", sessionId: "other", for: "session", resources: ["one"],
+    operations: ["sessions.send"], epoch: "other" })
+  await store.revokeSession({ issuer: "workers", sessionId: "agent" })
+  const restarted = await openSessionGrantStore({ path })
+  for (const resource of ["one", "two"]) {
+    expect(await restarted.authorize({ issuer: "workers", sessionId: "agent", for: "session", operation: "sessions.send", resource })).toBe(false)
+  }
+  expect(await restarted.authorize({ issuer: "workers", sessionId: "other", for: "session", operation: "sessions.send", resource: "one" })).toBe(true)
+})
+
 test("concurrent mint, authorize, and issuer-scoped revoke have a durable serial order", async () => {
   const path = await setup()
   const store = await openSessionGrantStore({ path, id: () => "g-1" })

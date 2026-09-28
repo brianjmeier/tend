@@ -174,7 +174,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
   const root = session("s1", options.alive, options.machine)
   const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }) } }
@@ -185,7 +185,7 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
   const surface = (
-    <SessionSurface presentation={options.presentation} client={client} session={home} context={context(options.draw)} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
+    <SessionSurface presentation={options.presentation} client={client} session={home} context={context(options.draw)} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
   const view = render(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
@@ -299,6 +299,25 @@ describe("the composer", () => {
     expect(view.getAllByText("first message")).toHaveLength(1)
     expect(field(view).value).toBe("my next thought")
     expect(document.activeElement).toBe(field(view))
+  })
+
+  test("an authored Worker prompt route receives the composer's words and retry identity while newer draft stays put", async () => {
+    const routed: Parameters<TendChatPort["prompt"]>[1][] = []
+    const { view } = mount({ status: "idle", messages: [] }, {
+      onPrompt: async (input) => { routed.push(input) },
+    })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "first Worker reply" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(routed).toHaveLength(1))
+    fireEvent.input(field(view), { target: { value: "keep this draft" } })
+    act(() => { pushLine("s1", { kind: "hello", epoch: 2 }); pushSnapshot("s1", { epoch: 2, revision: 1, status: "idle", messages: [] }) })
+    await waitFor(() => expect(view.getByText("Not delivered")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(routed).toHaveLength(2))
+    expect(routed[0]).toMatchObject({ message: "first Worker reply", invocationId: expect.any(String) })
+    expect(routed[1]).toMatchObject({ message: "first Worker reply", invocationId: routed[0]!.invocationId })
+    expect(field(view).value).toBe("keep this draft")
   })
 
   test("Send clears and displays the words together; a delayed draft echo cannot refill the input", async () => {

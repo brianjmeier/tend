@@ -68,8 +68,8 @@ exactly.
   agent's direct reach (§5): moving or killing other sessions is an
   action the context chooses to provide. `access: "user"` keeps it with
   the user, absent or `"context"` serves it to that context's agents,
-  and `access: "all"` deliberately publishes it to agents in other
-  contexts on the same daemon (§6). (Renamed from
+  and `access: "all"` makes it eligible for agents in other contexts on the
+  same daemon when their owner grants that exact action (§6). (Renamed from
   `commands` by amendment, 2026-08-12 — no alias survives; from then on
   **command** means an actual terminal/shell command and nothing else.)
 - **Mail** — durable, ordered, author-stamped messages addressed to a
@@ -101,11 +101,12 @@ exactly.
   through `tend.manage`. It belongs to exactly one context activation and
   receives exactly one bounded teardown when its result settles or that
   activation is replaced, removed, or shut down.
-- **Grant** — a daemon-owned, revocable authority record minted by trusted
-  context code for one session acting for the user. `resources` and
+- **Grant** — a daemon-owned, revocable authority record for one session.
+  `for: "session"` grants ordinary agent tools and actions;
+  `for: "user"` delegates an opted-in user action. `resources` and
   `operations` are exact opaque identifiers; Tend core does not interpret
   them. The daemon derives the issuer, checks session ownership, and resolves
-  the grant whenever an opted-in operation is called (§5; ADR
+  the grant whenever a scoped operation is called (§5; ADR
   `2026-09-27-generic-session-grants.md`).
 - **Arrival** — the closure invoked after a session is moved into the
   context (a spawn is not an arrival).
@@ -292,14 +293,21 @@ Revoke may name a grant id or the issuing session and epoch; closing an epoch
 before a mint completes persists a tombstone so a late mint cannot restore it.
 Their inputs contain no issuer field: the daemon derives it from the caller's
 authenticated context and checks that the named session belongs to it. The
-minted session is the sole grantee, and `for` is fixed to `"user"`; neither
-field can impersonate another actor. Grant resource and operation labels are
-opaque, bounded strings that core matches exactly. The daemon checks current
-grant state on every delegated call; a stale tool description carries no
-authority. An action may opt into delegated invocation with
+minted session is the sole grantee. `for: "session"` carries ordinary agent
+reach; `for: "user"` carries explicit user delegation. Neither form can
+impersonate another actor. Grant resource and operation labels are opaque,
+bounded strings that core matches exactly. The daemon checks current grant
+state on every scoped call; a stale tool description carries no authority.
+A station may declare `sessionCapabilities.forSession(session, ctx)`: Tend
+calls it before serving or admitting each agent operation, reconciles its
+answer against daemon-owned declaration grants after an activation change,
+and revokes the previous owner's grants on a move. This declaration belongs
+to the station, never a loop-side provisioning step. An action may opt into
+delegated invocation with
 `delegable: true` beside `access: "user"`; this does not make either grant
-verb delegable. Such an action declares `grantResource`, a required string
-input field. Core matches its validated value and the exact action path
+verb delegable. An action may declare `grantResource`, naming a required string
+input field; without it the exact resource is `@action`. Core matches that
+resource and the exact action path
 against a current grant issued by the agent session's current owner. A grant
 can admit an opted-in action in another context while the authenticated
 caller remains the agent; that context's own handle performs any nested work.
@@ -493,11 +501,11 @@ export interface Tend<Region = unknown, Card = unknown> {
   }
 
   grants: {
-    /** Verb, trusted context code only: mint a generic grant for one session
-     *  to act for the user. The daemon derives and checks the issuer. */
+    /** Verb, trusted context code only: mint an exact grant for one session.
+     *  The daemon derives and checks the issuer. */
     mint(input: {
       sessionId: string
-      for: "user"
+      for: "user" | "session"
       resources: string[]
       operations: string[]
       epoch: string
@@ -689,24 +697,17 @@ export type ManagedWork<T> = {
 - Errors are plain thrown `Error`s with speakable messages.
 
 **The agent's direct reach.** An agent may draw its own card slot, archive
-itself, send mail to any session on its hosting daemon, read its own
-inbox, await its own mail or any session's lifecycle, open a request to
-any context on its daemon and settle one addressed to the context that
-holds it, and invoke its
-owning context's context-accessible actions plus every running context's
-explicitly all-access actions. Context-local tools follow a move;
-exported tools do not depend on ownership. An action declaring
-`access: "user"` is outside every agent's reach: omitted from its served
-tools and refused at the daemon boundary when called with a session
-credential (§6). An agent never reads another session's inbox and never
-impersonates an author — authorship is stamped from the credential. A sent
-message is delivered to its recipient by the daemon once it commits, waking
-a resting one; the sender is not responsible for it. Other lifecycle
-authority over another session must come from a context action.
-Everything else — spawning, killing or moving other sessions, drawing
-the region — is reached through actions the context provides. No hard
-limit anywhere: all power beyond the direct reach is behind the context
-author's configuration.
+itself, read its own inbox, and await its own mail or lifecycle. Other
+catalogued tools and actions require exact `for: "session"` grants from its
+current owner. `access: "all"` publishes an action across contexts but grants
+no authority by itself. A user-only action requires its own explicit
+`for: "user"` grant and `delegable: true`. Agent tool menus show the granted
+operations; the daemon checks the current resource and operation on every
+call, so a stale menu grants nothing. Ownership changes revoke old grants.
+An agent never impersonates an author — authorship is stamped from the
+credential. A sent message is delivered by the daemon once it commits,
+waking a resting recipient. Context authors choose the capabilities their
+sessions need in `sessionCapabilities`; nothing in core names a Worker role.
 
 **The context's reach.** A context closure acts within its own walls:
 its region, spawning into itself, and its own sessions — kill, revive,
@@ -722,10 +723,9 @@ session's environment: the daemon's socket path and a session-scoped
 token — `TEND_SOCKET` and `TEND_SESSION_TOKEN`. The token is minted at
 spawn and at revive, lives in the state document, and stays valid
 across daemon retirement. The daemon serves the derived tool surface
-against it — the
-direct reach plus the owning context's context-accessible actions and
-every running context's all-access actions, one tool per entry;
-actions declaring `access: "user"` are never served to an agent.
+against it — the own-session base plus exactly granted tools and actions,
+one tool per entry; opted-in user actions are served only with a matching
+user grant.
 Tool schemas are written once as data beside the `Tend` interface and
 pinned equal to it by test (one list read twice) — what a caller is
 served is its scoped subset of that list; an action's tool schema is
@@ -885,11 +885,12 @@ Hosting behavior — Tend's, never authored:
   type ActionAccess = "all" | "context" | "user"
   ```
 
-  Absent means `"context"`: the user and agents currently owned by that
-  context may call it. `"all"` publishes the action to agents in other
-  contexts on the same daemon. A user-only action is omitted from every
-  agent's served tools and refused at the daemon boundary when called
-  with a session credential. `ActionCaller` deliberately holds only the
+  Absent means `"context"`: the action is eligible for that context's
+  agents. `"all"` makes it eligible for agents in other contexts on the
+  same daemon. Either agent still needs a matching session grant from its
+  current owner. A user-only action is eligible for an agent only when it
+  declares `delegable: true` and that agent holds a matching user grant.
+  `ActionCaller` deliberately holds only the
   principals that authenticate an action route — user and agent
   session. Context loops and closures never call action routes; they
   call shared functions or the SDK directly, so context provenance is

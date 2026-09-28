@@ -34,6 +34,8 @@ import { buildCapturedContextSource, prepareCapturedContextSource } from "../con
 import { openContextSourceJournal } from "../contexts/context-source-journal"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { openGrantJournal } from "../sessions/grant-journal"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
@@ -102,10 +104,14 @@ export const bootTestHosting = async (options: {
   const { runtime, contextsRoot, stateDirectory, machineId } = options
   const writer = options.writer
     ?? await openStateWriter({ ...options.writerOptions, scope: runtime.scope("writer"), stateDirectory })
+  const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
+  const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({
     ...options.sessions,
     scope: runtime.scope("services"),
     writer,
+    grantStore,
+    grantJournal,
     socketPath: options.socketPath ?? join(stateDirectory, "tend.sock"),
     ...(machineId === undefined ? {} : { machineId }),
   })

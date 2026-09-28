@@ -147,6 +147,14 @@ export default defineStation<Draw>({
     alive: async (id) => stopped === undefined || !(JSON.parse(await readFile(stopped, "utf8")) as string[]).includes(id),
     kill: async () => {}, attach: () => ({ argv: ["fixture"] }),
   } }),
+  sessionCapabilities: { forSession: () => [{
+    resources: ["@action"],
+    operations: [
+      "actions.human-request-settlement.request",
+      "actions.human-request-settlement.withdraw",
+      "actions.human-request-settlement.result",
+    ],
+  }] },
   loop: { every: "60m", run: (tend) => transact(tend, () => {}) },
   actions: {
     request: {

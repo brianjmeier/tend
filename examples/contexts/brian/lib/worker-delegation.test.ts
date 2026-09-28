@@ -343,3 +343,54 @@ test("a delegate request replayed after the process dropped between admission an
 	const other = await activation().enqueue(tend, ctx, { ...asked, requestId: "start-b-2-a" })
 	expect(other.slot).not.toBe(first.slot)
 })
+
+test("a rostered Worker receives explicit scopes from one provider, including its stable linked board and only its own request", async () => {
+	const entry = {
+		slot: "slot-1", role: "background", origin: { kind: "session", sessionId: "supervisor" },
+		supervisor: "supervisor", root: "slot-1", goal: "Build it", workspace: { mode: "conversation" },
+		recipe: { workspace: { mode: "conversation" }, link: { session: "linked", board: "plan", shape: "box" } },
+	}
+	const delegation = createWorkerDelegation({
+		roster: { entries: async () => [entry] } as never,
+		cleanup: {} as never,
+		workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+		ownerContextId: "my-workers", workersContextId: "my-workers",
+		actionContextIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+	})
+	const grants = await delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Build it" }, {
+		asked: [
+			{ id: "mine", from: { kind: "agent", sessionId: "sess-1" } },
+			{ id: "other", from: { kind: "agent", sessionId: "sess-2" } },
+		],
+	})
+	expect(grants.find((grant) => grant.operations.includes("actions.my-workers.message"))?.resources).toEqual(["@action"])
+	expect(grants.find((grant) => grant.operations.includes("board.patch"))?.resources).toEqual(["@tool", "sess-1", "my-workers", "supervisor", "linked"])
+	expect(grants.find((grant) => grant.operations.includes("requests.open"))?.resources).toEqual(["my-workers"])
+	expect(grants.find((grant) => grant.operations.includes("requests.forget"))?.resources).toEqual(["mine"])
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-prs.send-review")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-retrospective.report")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-backlog.report")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("actions.my-workers.report")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.send")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.prompt")
+	expect(grants.flatMap((grant) => grant.operations)).not.toContain("requests.settle")
+	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
+	const occupied = createWorkerDelegation({
+		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
+		cleanup: {} as never, workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+	})
+	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
+	const backlog = createWorkerDelegation({
+		roster: { entries: async () => [{ ...entry, origin: { kind: "context", contextId: "my-backlog", goal: "Spec" } }] } as never,
+		cleanup: {} as never, workspacesFor: () => ({}) as never,
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)),
+		ownerContextId: "my-workers", workersContextId: "my-workers",
+		actionContextIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+	})
+	const backlogGrants = await backlog.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Spec" })
+	expect(backlogGrants.flatMap((grant) => grant.operations)).toContain("actions.my-backlog.report")
+	expect(backlogGrants.flatMap((grant) => grant.operations)).not.toContain("actions.my-prs.send-review")
+	expect(backlogGrants.find((grant) => grant.operations.includes("requests.open"))?.resources).toEqual(["my-workers", "my-backlog"])
+})

@@ -49,19 +49,30 @@ const doubleClaim = (input: ReplyInput): string => {
 }
 
 const replyText = (text: string): string => {
-  if (text.trim() === "" || text.length > 4_000) throw new Error("A reply needs at most 4,000 characters of answer.")
-  return text
+	if (text.trim() === "" || text.length > 4_000) throw new Error("A reply needs at most 4,000 characters of answer.")
+	return text
+}
+
+const personReplyText = (text: string, hasAttachments: boolean): string => {
+	if (text.length > 4_000 || (text.trim() === "" && !hasAttachments)) throw new Error("A reply needs words or an attachment, and at most 4,000 characters of answer.")
+	return text
 }
 
 const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
   answers: answerAudienceFor(ctx),
   assertReach: async () => {},
-  reply: async (tend, input) => {
-    if (input.expectedInputRevision !== undefined) throw new Error("The person's ordinary reply does not take a double's fallback condition.")
-    if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
-    await tend.sessions.prompt({ id: input.workerId, message: replyText(input.text) })
-    return {}
-  },
+	reply: async (tend, input) => {
+		if (input.expectedInputRevision !== undefined) throw new Error("The person's ordinary reply does not take a double's fallback condition.")
+		const attachments = input.attachments ?? []
+		if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
+		await tend.sessions.prompt({
+			id: input.workerId,
+			message: personReplyText(input.text, attachments.length > 0),
+			...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
+			...(input.mode === undefined ? {} : { mode: input.mode }),
+		})
+		return {}
+	},
 })
 
 const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
@@ -69,8 +80,9 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
   assertReach: async (workerId) => {
     if (!(await ports.isRostered(workerId))) throw new Error("That Worker session is not on Workers' board.")
   },
-  reply: async (tend, input) => {
-    const claimId = doubleClaim(input)
+	reply: async (tend, input) => {
+		if ((input.attachments?.length ?? 0) > 0 || input.mode !== undefined) throw new Error("A double reply cannot include attachments or choose a delivery mode.")
+		const claimId = doubleClaim(input)
     await tend.sessions.send({
       id: input.workerId,
       body: `The person answered: ${replyText(input.text)}`,

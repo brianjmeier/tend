@@ -5,7 +5,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineStation, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend"
+import { type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput, searchInput, splitInput, wordsInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -27,7 +27,7 @@ import { createManagedCommandRunner } from "./lib/managed-command"
 import { FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME } from "./lib/published-items"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
-import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
+import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -206,7 +206,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     },
   })
 
-  return defineStation<BacklogDraw, WorkerCard>({
+  return defineWorkerStation<BacklogDraw, WorkerCard>(delegation, {
     id: contextId,
     title: "Backlog",
     icon: "list",

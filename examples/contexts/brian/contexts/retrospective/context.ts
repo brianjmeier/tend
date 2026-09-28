@@ -3,7 +3,7 @@
 //   memory ← report · brief · view ← context
 //   settings · presentation beside
 
-import { defineStation, type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend"
+import { type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { dayWordOf, discussionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
 import { callerOf } from "./lib/caller"
@@ -13,7 +13,7 @@ import { NO_URL } from "./lib/lanes/memory"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { continueSession } from "./lib/lane-session"
-import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
+import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { countWord } from "./lib/text"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -132,7 +132,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     message: { type: "string", description: "Your words, from the finding's composer: the first message starts the discussion; a later one reaches the session already on it." },
   } as const
 
-  return defineStation<RetrospectiveDraw, WorkerCard>({
+  return defineWorkerStation<RetrospectiveDraw, WorkerCard>(delegation, {
     id: contextId,
     title: "Retrospective",
     icon: "clock",

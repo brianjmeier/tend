@@ -446,6 +446,11 @@ As Brian, I want a double that cannot answer to reach for me first and then take
 - Must not break: determinism — no `if` decides reach.
 
 **D7. The tailored check**
+_Capability ruling, 2026-09-27: Day declares no session capabilities for a
+checker and mints it no user grant. The ordinary agent credential therefore
+has only its own-session base. A separate tool-free model runner is unnecessary
+for this review-advice role; the daemon's generic per-session admission is the
+same boundary used for every Worker._
 As Brian, I want a checker that judges the double's decision record, so that an injection in a transcript buys at most one bad approval and never a capability.
 - [ ] Input is the decision record only; the worker's prose is available as quoted, marked material. Verdict schema fixed: `stands | waits` with a reason.
 - [ ] Five layers named in the ADR: grant + delegable list · the worker's landing judgment (`landing-judgment.ts`) · the mandate · this check · the ledger.

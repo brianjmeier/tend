@@ -139,8 +139,8 @@ export type RequestListAnswer = { requests: ContextRequest[] }
 export type GrantMintInput = {
   /** The one session receiving this grant. The daemon verifies ownership. */
   sessionId: string
-  /** Grants name the person as the principal; callers cannot name another actor. */
-  for: "user"
+  /** User delegation or an ordinary session capability. */
+  for: "user" | "session"
   /** Exact resource identifiers understood by the enforcing context. */
   resources: string[]
   /** Exact operation identifiers understood by the enforcing context. */
@@ -573,7 +573,9 @@ export interface Tend<Region = unknown, Card = unknown> {
   }
 
   grants: {
-    /** Verb: mint an authority record for one session acting for the user.
+    /** Verb: mint an authority record for one session. `for: "session"`
+     *  authorizes ordinary agent tools/actions; `for: "user"` delegates
+     *  an opted-in user action.
      *  The issuer is derived from the authenticated context, never input.
      *  This is trusted context code only and is never an agent tool. */
     mint(input: GrantMintInput): Promise<GrantMintAnswer>
@@ -687,6 +689,7 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  turn, a settled one takes it as its next turn, and a resting one is
      *  revived to hear it — so nothing has to poll a mailbox to be reached
      *  through it. Coordination messages grant no additional authority;
+     *  an agent needs an exact session grant for the recipient id.
      *  ordinary human conversation uses sessions.prompt. Reuse `requestId`
      *  to retry a send after uncertain delivery without saying it twice.
      *  A newly committed message to the session advances inputRevision;

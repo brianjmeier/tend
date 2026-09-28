@@ -41,6 +41,10 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Named closures the user and agents invoke (§5). A name rides the
    *  route: letters, digits, hyphens or underscores. */
   actions?: Record<string, ActionSection<Region, Card>>
+  /** Declarative direct reach for each session this context currently owns.
+   *  Tend re-evaluates it on every agent SDK tool or action admission and
+   *  durably replaces its grants only when the exact scopes change. */
+  sessionCapabilities?: SessionCapabilitiesSection
   /** Runs after a session is moved in (a spawn is not an arrival); its
    *  failure lands on the frame, never on the mover. */
   arrival?: ArrivalSection<Region, Card>
@@ -68,16 +72,16 @@ export type ActionSection<Region, Card> = {
   /** The declared schema: the invocation's validator, the tool's schema,
    *  and — through `InferActionInput<typeof schema>` — `run`'s input type. */
   input: ActionInputSchema
-  /** Who reaches it. `"station"` — or absent, or its older alias
-   *  `"context"` — the user and this station's agents; `"all"` agents in
-   *  other stations too; `"user"` the user alone, never an agent's tool. */
+  /** Publication boundary: `"station"` (or absent/`"context"`) stays local,
+   *  `"all"` may cross contexts, and `"user"` needs explicit delegation.
+   *  Every agent invocation also needs its own exact grant. */
   access?: ActionAccess
   /** Explicitly allows authenticated agents holding a matching daemon grant
    *  to invoke this otherwise user-only action. This flag grants no authority
    *  by itself; daemon policy checks the caller's grant on every invocation. */
   delegable?: boolean
-  /** Required with `delegable: true`: a required string field in `input`
-   *  whose validated value is matched exactly against the grant's resources. */
+  /** A required string input field matched exactly against grant resources.
+   *  Without this field, the exact resource is `@action` for every invocation. */
   grantResource?: string
   /** The verb people see in ⌘K and on the page ('New worker…'): one line,
    *  at most 60 characters. Untitled = an agent's alone, never listed. */
@@ -92,6 +96,11 @@ export type ActionSection<Region, Card> = {
 export type ArrivalSection<Region, Card> = {
   /** Hears the moved session after the move commits. */
   run(tend: Tend<Region, Card>, session: SessionSummary, ctx: StationProps): Promise<void> | void
+}
+
+export type SessionCapabilityScope = { resources: string[]; operations: string[] }
+export type SessionCapabilitiesSection = {
+  forSession(session: SessionSummary, ctx: StationProps): readonly SessionCapabilityScope[] | Promise<readonly SessionCapabilityScope[]>
 }
 
 export type SessionLifecycleSection<Region, Card> = {

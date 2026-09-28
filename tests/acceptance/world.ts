@@ -21,6 +21,8 @@ import { createRemoteProcedureRouter } from "../../apps/daemon/src/machines/remo
 import { openSourcePublicationAuthority } from "../../apps/daemon/src/machines/remote-source-publication-relay"
 import { createStateSnapshotSource } from "../../apps/daemon/src/state/daemon-snapshot-projections"
 import { createSessionHost, type SessionHost } from "../../apps/daemon/src/sessions/session-host"
+import { openSessionGrantStore } from "../../apps/daemon/src/sessions/grant-store"
+import { openGrantJournal } from "../../apps/daemon/src/sessions/grant-journal"
 import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
 import { readEvents, type AcceptanceEvent } from "./fixtures/events"
@@ -91,7 +93,10 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
   try {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
 
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: world.socketPath })
+    const grantStore = await openSessionGrantStore({ path: join(world.stateDirectory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ path: join(world.stateDirectory, "grant-calls.json") })
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: world.socketPath,
+      grantStore, grantJournal })
     const machineFiles = createMachineFileStore({
       scope: runtime.scope("services"),
       machineId: "local",

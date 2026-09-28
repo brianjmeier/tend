@@ -137,6 +137,22 @@ export const lifecycleContext = (ports: {
   }
   return defineStation({
     id: "workers", title: "Lifecycle workers", machine: local({ terminal: ports.terminal, agent: ports.program }),
+    sessionCapabilities: { async forSession(session, ctx) {
+      const { entries } = await ports.store.read()
+      const owned = entries.find((entry) => !entry.archived && entry.sessionId === session.id)
+      if (!owned || !ctx.sessions.some((held) => held.id === session.id && held.conversation)) return []
+      const recipients = entries.flatMap((entry) =>
+        !entry.archived && entry.sessionId && entry.sessionId !== session.id &&
+        ctx.sessions.some((held) => held.id === entry.sessionId)
+          ? [entry.sessionId] : [])
+      const children = entries.flatMap((entry) =>
+        !entry.archived && entry.sessionId && entry.supervisor === session.id ? [entry.sessionId] : [])
+      return [
+        { resources: ["@action"], operations: ["actions.workers.inspect", "actions.workers.delegate"] },
+        ...(recipients.length === 0 ? [] : [{ resources: recipients, operations: ["sessions.send"] }]),
+        ...(children.length === 0 ? [] : [{ resources: children, operations: ["actions.workers.dismiss"] }]),
+      ]
+    } },
     loop: { every: "1s", run: reconcile },
     arrival: { async run(tend, session) {
       const worker = (await ports.store.read()).entries.find((entry) => entry.sessionId === session.id)
@@ -209,7 +225,7 @@ export const lifecycleContext = (ports: {
         },
       },
       inspect: { description: "Inspect lifecycle workloads.", input: { root: { type: "string", optional: true }, sessionId: { type: "string", optional: true } }, run: inspect },
-      dismiss: { description: "Archive a returned background lane.", input: { sessionId: "string" },
+      dismiss: { description: "Archive a returned background lane.", input: { sessionId: "string" }, grantResource: "sessionId",
         async run(tend, input: { sessionId: string }, ctx) {
           const worker = (await ports.store.read()).entries.find((entry) => entry.sessionId === input.sessionId)
           if (!worker || (ctx.caller.kind === "agent" && worker.supervisor !== ctx.caller.sessionId)) throw new Error("Only the supervisor or user may dismiss this lane.")

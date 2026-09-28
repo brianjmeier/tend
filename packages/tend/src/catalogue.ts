@@ -84,6 +84,30 @@ export type TendToolDefinition = {
   readonly user?: false
 }
 
+/** Exact resource for an agent SDK call. `@tool` is the documented resource
+ * for operations without a target field; the operation label still separates
+ * such calls. Target-bearing operations use the decoded target verbatim. */
+export const AGENT_TOOL_RESOURCE = "@tool"
+export const agentToolResource = (name: TendToolName, input: Record<string, unknown>): string => {
+  if (name === "sessions.await") {
+    const session = input.session
+    return session !== null && typeof session === "object" && typeof (session as { id?: unknown }).id === "string"
+      ? (session as { id: string }).id : AGENT_TOOL_RESOURCE
+  }
+  const target = name === "requests.open" ? input.to
+    : name === "requests.list" ? (input.id ?? input.contextId)
+    : name.startsWith("requests.") ? input.id
+    : name.startsWith("board.") ? (input.session ?? input.context)
+    : input.id
+  return typeof target === "string" ? target : AGENT_TOOL_RESOURCE
+}
+
+export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
+  name === "sessions.draw" || name === "sessions.archive" ||
+  (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
+  (name === "sessions.await" && (input.session === undefined ||
+    (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
+
 const nonEmptyStringToolSchema = {
   type: "string",
   minLength: 1,
@@ -395,7 +419,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted context code may retain advanceInputRevision: true for human-answer delivery. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to a session's mailbox. An agent needs a current session grant for this exact recipient id. The author is stamped from your credential. Once committed, the daemon delivers it to the recipient itself: a running agent hears it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit; the same requestId recovers an exact prior send without advancing it again. Trusted context code may retain advanceInputRevision: true for human-answer delivery. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -946,14 +970,14 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "verb",
     user: false,
     description:
-      "Mint a generic grant for one session to act for the user over exact resource and operation identifiers. The daemon derives the issuer from the authenticated context and verifies that the session belongs to it. This trusted-context verb is never available to agents.",
+      "Mint an exact, revocable grant for one session. `for: session` grants ordinary agent tools/actions; `for: user` delegates an opted-in user action. The daemon derives the issuer from the authenticated context and verifies that the session belongs to it. This trusted-context verb is never available to agents.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["sessionId", "for", "resources", "operations", "epoch"],
       properties: {
         sessionId: nonEmptyStringToolSchema,
-        for: { type: "string", enum: ["user"] },
+        for: { type: "string", enum: ["user", "session"] },
         resources: grantLabelsToolSchema,
         operations: grantLabelsToolSchema,
         epoch: { type: "string", minLength: 1, maxLength: 128 },

@@ -87,6 +87,14 @@ const terminal: Terminal = {
 }
 export default defineStation<Draw>({
   id: "human-requests", title: "Human request proof", machine: local({ terminal }),
+  sessionCapabilities: { forSession: () => [{
+    resources: ["@action"],
+    operations: [
+      "actions.human-requests.request-choice",
+      "actions.human-requests.request-context",
+      "actions.human-requests.result",
+    ],
+  }] },
   loop: {
     every: "60m",
     run: (tend) => serial(async () => { await tend.draw({ requests: await read() }) }),

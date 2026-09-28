@@ -49,24 +49,12 @@ import { bootTestHosting, serveTestDaemon } from "./test-daemon"
  * the file and the pixels' input.
  */
 
-/** §5's direct reach, in catalogue order: draw and archive itself, speak to any
- *  session, answer the person's board comments, read its own inbox, wait, and
- *  open, settle, forget and read requests between contexts. */
+/** A credential's own-session reach before its owner declares more. */
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
-  "sessions.send",
-  "board.patch",
-  "board.read",
-  "board.comments.list",
-  "board.comments.reply",
-  "board.comments.resolve",
   "sessions.messages",
   "sessions.await",
-  "requests.open",
-  "requests.settle",
-  "requests.forget",
-  "requests.list",
 ] as const
 
 type World = {
@@ -245,7 +233,7 @@ const openWorld = async (): Promise<World> => {
   return world
 }
 
-const contextSource = (id: string, title: string, mark: string) => `
+const contextSource = (id: string, title: string, mark: string, mail = false) => `
 import { defineContext, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
@@ -258,6 +246,9 @@ export default defineContext({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
+  ${mail ? `sessionCapabilities: { forSession(session, ctx) {
+    return [{ resources: ctx.sessions.filter(peer => peer.id !== session.id).map(peer => peer.id), operations: ["sessions.send"] }]
+  } },` : ""}
   loop: {
     every: "30s",
     async run(tend) {
@@ -271,12 +262,13 @@ const installContext = async (
   world: World,
   id = "workers",
   title = "Workers",
+  mail = false,
 ) => {
   const directory = join(world.contextsRoot, id)
   await mkdir(directory, { recursive: true })
   await writeFile(
     join(directory, "tend.context.ts"),
-    contextSource(id, title, "ready"),
+    contextSource(id, title, "ready", mail),
   )
   await world.host.tick()
 }
@@ -303,6 +295,7 @@ const installMovePair = async (world: World) => {
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
+        sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: [${JSON.stringify(`actions.${id}.${action}`)}] }] } },
         actions: {
           ${JSON.stringify(action)}: {
             description: ${JSON.stringify(`${action} here.`)},
@@ -779,6 +772,7 @@ describe("an action over the wire — §7's complete integration", () => {
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
         ${id === "reviewers" ? "sessionLifecycle: { remove() {} }," : ""}
+        ${id === "workers" ? `sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.workers.work", "actions.reviewers.watch"] }] } },` : ""}
         actions: { ${actions} },
       })
     `
@@ -1349,6 +1343,7 @@ describe("an action over the wire — §7's complete integration", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
+        sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.workers.work"] }] } },
         actions: {
           work: {
             description: "Work here.",
@@ -1729,7 +1724,7 @@ describe("the walking skeleton, end to end", () => {
 describe("mail over the wire — two agents, one socket (§5)", () => {
   test("a send revives a resting recipient after delivery commits", async () => {
     const world = await openWorld()
-    await installContext(world)
+    await installContext(world, "workers", "Workers", true)
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
     await world.writer.write((document) => ({
@@ -1763,7 +1758,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 
   test("one session speaks to another, reads only its own inbox, and wakes on the next word", async () => {
     const world = await openWorld()
-    await installContext(world)
+    await installContext(world, "workers", "Workers", true)
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
 
@@ -1801,7 +1796,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     )
     expect(trespass).toEqual({
       status: 400,
-      body: { error: { message: "A session credential reads only its own inbox." } },
+      body: { error: { message: "The Tend session credential has no current grant for that procedure." } },
     })
 
     /* A parked wait wakes on the next message — no polling anywhere. */
@@ -1870,6 +1865,7 @@ export default defineContext({
   id: "keepers",
   title: "Keepers",
   machine: local({ terminal }),
+  sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.keepers.retire"] }] } },
   actions: {
     retire: {
       description: "Archive one of this context's sessions.",

@@ -34,7 +34,7 @@ import type { ContextSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
 import type { SettingField } from "../../tend/src/settings"
 import type { ConversationProgramsAnswer } from "../../tend/src/handle"
-import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
+import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage, TendUploadedFile } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
   pickKey,
@@ -269,6 +269,14 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
     /** Partial overrides of the session owner's authored conversation parts.
      * Omitted parts inherit; null hides a part without replacing its host. */
     readonly presentation?: ConversationPresentation
+    /** A context desk may route a person's prose through one of its actions;
+     * the shell still owns draft, attachment, mode and retry behavior. */
+    readonly onPrompt?: (input: {
+      readonly message: string
+      readonly attachments?: readonly TendUploadedFile[]
+      readonly mode?: string
+      readonly invocationId?: string
+    }) => Promise<void>
   }>
   /** The shell's whiteboard for any board on the board: a conversation's
    *  by session, or a context's own by `{ context }` — a PR's drawing that

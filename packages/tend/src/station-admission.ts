@@ -16,6 +16,7 @@ import type {
   ArrivalSection,
   LoopSection,
   SessionLifecycleSection,
+  SessionCapabilitiesSection,
   StationConfig,
 } from "./context-config"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
@@ -39,6 +40,7 @@ const CONFIG_KEYS = Object.keys({
   credentials: true,
   loop: true,
   actions: true,
+  sessionCapabilities: true,
   arrival: true,
   sessionLifecycle: true,
 } satisfies Record<keyof StationConfig, true>)
@@ -58,6 +60,7 @@ const SESSION_LIFECYCLE_KEYS = Object.keys({
   remove: true,
   restore: true,
 } satisfies Record<keyof SessionLifecycleSection<unknown, unknown>, true>)
+const SESSION_CAPABILITIES_KEYS = Object.keys({ forSession: true } satisfies Record<keyof SessionCapabilitiesSection, true>)
 const ACTION_ACCESSES = Object.keys({
   all: true,
   station: true,
@@ -123,9 +126,6 @@ const expectActionSection = (name: string, action: unknown): void => {
   if (action.delegable === true && action.access !== "user") {
     speakably(`${where} may set delegable: true only with access: "user".`)
   }
-  if (action.grantResource !== undefined && action.delegable !== true) {
-    speakably(`${where} grantResource needs delegable: true.`)
-  }
   if (
     typeof action.description !== "string" ||
     action.description.trim().length === 0
@@ -140,11 +140,11 @@ const expectActionSection = (name: string, action: unknown): void => {
   } catch (error) {
     speakably(`${where}'s ${error instanceof Error ? error.message : String(error)}`)
   }
-  if (action.delegable === true) {
+  if (action.grantResource !== undefined) {
     const field = action.grantResource
     const node = typeof field === "string" && Object.hasOwn(action.input, field) ? action.input[field] : undefined
     if (node !== "string" && !(isNonNullObject(node) && node.type === "string" && node.optional !== true)) {
-      speakably(`${where} needs grantResource naming a required string input field.`)
+      speakably(`${where} grantResource must name a required string input field.`)
     }
   }
   if (typeof action.run !== "function") {
@@ -172,6 +172,13 @@ const expectArrivalSection = (arrival: unknown): void => {
     speakably("arrival must be an object with a run(tend, session, ctx) closure.")
   }
   refuseUnknownKeys(arrival, ARRIVAL_KEYS, "arrival")
+}
+
+const expectSessionCapabilitiesSection = (section: unknown): void => {
+  if (!isNonNullObject(section) || typeof section.forSession !== "function") {
+    speakably("sessionCapabilities must be an object with a forSession(session, ctx) closure.")
+  }
+  refuseUnknownKeys(section, SESSION_CAPABILITIES_KEYS, "sessionCapabilities")
 }
 
 const expectSessionLifecycleSection = (section: unknown): void => {
@@ -237,6 +244,7 @@ export const admitStation = (config: unknown): void => {
   if (config.credentials !== undefined) expectCredentialDeclarations(config.credentials)
   if (config.loop !== undefined) expectLoopSection(config.loop)
   if (config.actions !== undefined) expectActionsSection(config.actions)
+  if (config.sessionCapabilities !== undefined) expectSessionCapabilitiesSection(config.sessionCapabilities)
   if (config.arrival !== undefined) expectArrivalSection(config.arrival)
   if (config.sessionLifecycle !== undefined) {
     expectSessionLifecycleSection(config.sessionLifecycle)

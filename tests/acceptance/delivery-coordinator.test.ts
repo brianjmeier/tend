@@ -52,15 +52,23 @@ const units = [
   {id:"WF-01.1",brief:"Implement the bounded worker fixture",dependsOn:[],paths:["backend"],evidenceRequirements:["Report the focused test command and result"]},
   {id:"WF-01.2",brief:"Use the reviewed worker fixture",dependsOn:["WF-01.1"],paths:["frontend"],evidenceRequirements:["Link independent review evidence"]},
 ]
+const coordinatorCapabilitySection = `sessionCapabilities: { forSession(session, ctx) {
+  if (!ctx.sessions.some(candidate => candidate.id === session.id && candidate.conversation)) return []
+  return [{ resources: ['@action'], operations: [
+    'actions.coordinator.claimUnit', 'actions.coordinator.submitWork',
+    'actions.coordinator.claimReview', 'actions.coordinator.reviewWork',
+  ] }]
+} }`
 const installCoordinator = async (world:World, definitions=units) => {
   const directory=join(world.contextsRoot,"coordinator"),terminal=await installTerminal(world,directory)
   await cp(join(import.meta.dir,"../../examples/contexts/delivery-coordinator"),directory,{recursive:true,filter:path=>!path.endsWith(".test.ts")})
   const entry=join(directory,"tend.context.ts")
   await writeFile(entry,`import {coordinatorContext} from './context'
-import {local} from 'tend'
+import {defineStation,local} from 'tend'
 import {piSessionFileOf,piTransport} from 'tend/agents'
 ${terminal.import}
-export default coordinatorContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/contexts/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
+const base = coordinatorContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},units:${JSON.stringify(definitions)},machine:local({terminal:${terminal.terminal},agent:{id:'coordinator-peer',transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(import.meta.dir,"../../examples/contexts/delivery-workflow/tests/worker-peer.ts"))},'--session',piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}})})
+export default defineStation({...base, ${coordinatorCapabilitySection}})
 `)
   return entry
 }
@@ -80,6 +88,8 @@ test("a dependent worker is admitted only after a different reviewer accepts the
   await installCoordinator(world,[...units,{id:"WF-05.1",brief:"Next work in released paths",dependsOn:[],paths:["backend"],evidenceRequirements:["Focused check"]}])
   await world.host.tick()
   const implementer=await worker(world,"Implementer"),reviewer=await worker(world,"Reviewer"),dependent=await worker(world,"Dependent")
+  const [unrelated]=await drive(world,implementer.id,"unrelated",[{name:"actions.coordinator.inspectWork"}])
+  expect(unrelated.status).not.toBe(200)
   const [blocked]=await drive(world,dependent.id,"blocked",[{name:"actions.coordinator.claimUnit",input:{unitId:"WF-01.2"}}])
   expect(blocked.status).not.toBe(200)
   const [claimed,submitted,selfReview]=await drive(world,implementer.id,"implementation",[
@@ -150,7 +160,7 @@ test("a stale review racing a newer submission cannot accept it or unblock depen
   const world=await openWorld()
   const entry=await installCoordinator(world)
   const entered=join(world.root,"new-submission-entered"),release=join(world.root,"new-submission-release"),reviewEntered=join(world.root,"review-entered")
-  const original=(await readFile(entry,"utf8")).replace("export default coordinatorContext","const base = coordinatorContext").replace(/\)\s*$/,", files)\n")
+  const original=(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]*$/,"").replace(/\)\s*$/,", files)\n")
   // These are ordinary authored filesystem operations around the real actions,
   // providing observable ordering without replacing the daemon, SDK or worker.
   await writeFile(entry,`import {deliveryFiles} from './lib/delivery/state'
@@ -166,10 +176,10 @@ const files={read:deliveryFiles.read,replace:async(path,contents)=>{
   await deliveryFiles.replace(path,contents)
 }}
 ${original}
-export default {...base,actions:{...base.actions,reviewWork:{...base.actions.reviewWork,run:async(tend,input,ctx)=>{
+export default defineStation({...base, ${coordinatorCapabilitySection}, actions:{...base.actions,reviewWork:{...base.actions.reviewWork,run:async(tend,input,ctx)=>{
   await writeFile(${JSON.stringify(reviewEntered)},'entered')
   return base.actions.reviewWork.run(tend,input,ctx)
-}}}}
+}}}})
 `)
   await world.host.tick()
   const implementer=await worker(world,"Implementer"),reviewer=await worker(world,"Reviewer"),dependent=await worker(world,"Dependent")

@@ -37,6 +37,8 @@ import {
   decodeTendToolInput,
   tendToolInputSchema,
   TEND_TOOL_DEFINITIONS,
+  agentToolResource,
+  isAgentBaseCall,
   type ConversationConfigureInput,
   type ConversationDraftInput,
   type ConversationForkInput,
@@ -525,17 +527,27 @@ export const buildProcedures = (options: {
      list's interface-derived names, kind by kind. */
   for (const definition of TEND_TOOL_DEFINITIONS) {
     const implementation = calls[definition.name]
-    procedures[definition.name] = async (input, execution) =>
-      implementation(
-        decodeTendToolInput(
+    procedures[definition.name] = async (input, execution) => {
+      const decoded = decodeTendToolInput(
           definition.name,
           input,
           execution?.caller?.kind === "agent" && "agent" in definition
             ? definition.agent.omit
             : [],
-        ),
-        execution,
       )
+      const caller = execution?.caller
+      if (caller?.kind !== "agent") return implementation(decoded, execution)
+      if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
+      if (!("agent" in definition)) speakably("The Tend session credential cannot reach that procedure.")
+      if (isAgentBaseCall(definition.name, decoded, caller.sessionId)) {
+        await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.contextId)
+        return implementation(decoded, execution)
+      }
+      const resource = agentToolResource(definition.name, decoded)
+      return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.contextId,
+        for: "session", operation: definition.name, resource, input: decoded },
+      () => implementation(decoded, execution))
+    }
     if (implementation.encoding === "objects") objectProcedure(procedures[definition.name]!)
   }
   /* File transfer is machine infrastructure, not a Tend context tool and
@@ -614,18 +626,26 @@ export const buildProcedures = (options: {
     if (Object.keys(body).length > 0) speakably("tools takes no input.")
     const caller = execution?.caller
     if (caller?.kind === "agent") {
+      if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
+      await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.contextId)
+      const grants = await options.sessions.agentGrants(caller.sessionId, caller.contextId)
+      const hasSessionOperation = (operation: string): boolean => grants.some((grant) =>
+        grant.for === "session" && grant.operations.includes(operation))
       return {
         tools: [
-          ...agentTools,
+          ...agentTools.filter((tool) =>
+            ["sessions.draw", "sessions.archive", "sessions.messages", "sessions.await"].includes(tool.name) ||
+            hasSessionOperation(tool.name)),
           ...options.actionTools({
             kind: "agent",
             contextId: caller.contextId,
-          }),
+          }).filter((tool) => grants.some((grant) => grant.for === (tool.grantFor ?? "session") && grant.operations.includes(tool.name)))
+            .map(({ grantFor: _grantFor, ...tool }) => tool),
         ],
       }
     }
     return {
-      tools: [...userTools, ...options.actionTools({ kind: "user" })],
+      tools: [...userTools, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, ...tool }) => tool)],
     }
   }
   Object.assign(procedures, {

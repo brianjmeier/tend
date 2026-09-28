@@ -79,7 +79,7 @@ export const conversationFor = (
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
   active: () => boolean,
 ): DeskProps["Conversation"] =>
-  function Conversation({ sessionId, attach, head, composerLead, presentation }) {
+  function Conversation({ sessionId, attach, head, composerLead, presentation, onPrompt }) {
     const deskContext = useContextView()
     const owner = deskContext.sessions.some(
       (candidate) => candidate.id === sessionId,
@@ -107,6 +107,7 @@ export const conversationFor = (
         {...(head === undefined ? {} : { head })}
         {...(composerLead === undefined ? {} : { composerLead })}
         {...(presentation === undefined ? {} : { presentation })}
+        {...(onPrompt === undefined ? {} : { onPrompt })}
         {...(navigation.openSession === undefined ? {} : { onOpenSession: navigation.openSession })}
         {...(recents() === undefined ? {} : { recents: recents()! })}
       />

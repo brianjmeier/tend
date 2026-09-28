@@ -21,6 +21,8 @@ export const replyToWorkerInput = {
 	claimId: { type: "string", optional: true, description: "For a double: the Day claim being answered; retry with the same id and words." },
 	text: { type: "string", description: "The reply to the Worker." },
 	expectedInputRevision: { type: "number", optional: true, description: "For a double's timed default: send only if this Worker has received no newer person input." },
+	attachments: { type: "array", optional: true, description: "Files already uploaded by the person's composer; doubles cannot attach files.", items: { type: "object", properties: { type: { type: "string", enum: ["file"] as const }, machine: "string", id: "string", name: "string", mimeType: "string", sizeBytes: "number" } } },
+	mode: { type: "string", optional: true, description: "A delivery mode chosen by the person's composer, such as the program's declared steer or follow-up mode; doubles cannot choose one." },
 } as const;
 
 /** The file actions' shared input (backend-contract.md): the whole identity. */

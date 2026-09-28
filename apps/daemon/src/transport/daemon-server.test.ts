@@ -33,6 +33,8 @@ import {
 import type { ContextHost } from "../contexts/context-hosting"
 import { buildProcedures } from "./procedures"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { openGrantJournal } from "../sessions/grant-journal"
 import {
   emptyStateDocument,
   type StateDocument,
@@ -1041,18 +1043,8 @@ describe("starting agent authorization", () => {
     const directReach = [
       expect.objectContaining({ name: "sessions.draw" }),
       expect.objectContaining({ name: "sessions.archive" }),
-      expect.objectContaining({ name: "sessions.send" }),
-      expect.objectContaining({ name: "board.patch" }),
-      expect.objectContaining({ name: "board.read" }),
-      expect.objectContaining({ name: "board.comments.list" }),
-      expect.objectContaining({ name: "board.comments.reply" }),
-      expect.objectContaining({ name: "board.comments.resolve" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
-      expect.objectContaining({ name: "requests.open" }),
-      expect.objectContaining({ name: "requests.settle" }),
-      expect.objectContaining({ name: "requests.forget" }),
-      expect.objectContaining({ name: "requests.list" }),
     ]
     expect(discoveries).toEqual([
       { tools: directReach },
@@ -3379,7 +3371,16 @@ describe("board comments over the wire", () => {
         sessions: [conversation("sess-plan", TOKEN)],
       }],
     }))
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+    const grantStore = await openSessionGrantStore({ path: join(directory, "grants.json") })
+    const grantJournal = await openGrantJournal({ path: join(directory, "grant-calls.json") })
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    await sessions.verbsFor("workers").mintGrant!({
+      sessionId: "sess-plan",
+      for: "session",
+      resources: ["@tool"],
+      operations: ["board.comments.list", "board.comments.reply", "board.comments.resolve"],
+      epoch: "review-comments",
+    })
     /* The lane a delivered message is spoken into: what the agent hears. */
     const heard: Array<{ id: string; message: string }> = []
     sessions.wireConversations({

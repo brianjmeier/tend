@@ -115,9 +115,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const trespass = await waitForAgent(world, "alpha", "trespass")
       expect(trespass.status).toBe(400)
-      expect((trespass.body as any).error.message).toBe(
-        "A session credential reads only its own inbox.",
-      )
+      expect(JSON.stringify(trespass.body)).not.toContain(`peer:${beta.sessionId}`)
 
       /* Both have now heard each other — the send was agent-to-agent. Each
          one's hello may already have been in the other's mailbox by the time

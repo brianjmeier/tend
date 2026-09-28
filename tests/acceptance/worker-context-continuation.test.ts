@@ -9,10 +9,17 @@ const install = async (world: World, directory: string, id: string, builder = fa
   const terminal = await installTerminal(world, directory)
   await cp(example, join(directory, "source"), { recursive: true, filter: source => !source.endsWith(".test.ts") && !source.endsWith(".test.tsx") })
   await writeFile(join(directory, "tend.context.ts"), `import { deliveryContext } from './source/context'
-import { local } from 'tend'
+import { defineStation, local } from 'tend'
 import { piSessionFileOf, piTransport } from 'tend/agents'
 ${terminal.import}
-export default deliveryContext({id:${JSON.stringify(id)},machine:local({terminal:${terminal.terminal},agent:{id:"delivery-peer",transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(example,"tests/worker-peer.ts"))},"--session",piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}}),stateDirectory:${JSON.stringify(join(world.root, "authored", id))},setup:${JSON.stringify(setup)},childModel:{provider:"fixture",modelId:"review-model"},${builder ? `creation:{templateDirectory:${JSON.stringify(join(world.root,"template"))},sourceDirectory:${JSON.stringify(join(world.root,"written"))},destinationName:'review',contextId:'review',contextsRoot:${JSON.stringify(world.contextsRoot)}},` : ""}})
+const base = deliveryContext({id:${JSON.stringify(id)},machine:local({terminal:${terminal.terminal},agent:{id:"delivery-peer",transport:piTransport(),command:({stateDir,resume})=>({executable:${JSON.stringify(process.execPath)},args:[${JSON.stringify(join(example,"tests/worker-peer.ts"))},"--session",piSessionFileOf(stateDir,resume)],env:{DELIVERY_TEST_HOME:${JSON.stringify(world.home)}}})}}),stateDirectory:${JSON.stringify(join(world.root, "authored", id))},setup:${JSON.stringify(setup)},childModel:{provider:"fixture",modelId:"review-model"},${builder ? `creation:{templateDirectory:${JSON.stringify(join(world.root,"template"))},sourceDirectory:${JSON.stringify(join(world.root,"written"))},destinationName:'review',contextId:'review',contextsRoot:${JSON.stringify(world.contextsRoot)}},` : ""}})
+
+export default defineStation({...base, sessionCapabilities: { forSession(session, ctx) {
+  const held = ctx.sessions.find(candidate => candidate.id === session.id && candidate.conversation)
+  if (!held) return []
+  const names = held.parentId ? ['report'] : ${JSON.stringify(["move", "spawn", ...(setup ? ["setup", "inspect"] : []), ...(builder ? ["create"] : [])])}
+  return [{resources: ['@action'], operations: names.map(name => 'actions.' + ${JSON.stringify(id)} + '.' + name)}]
+} }})
 `)
 }
 
@@ -55,6 +62,8 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   const worker=await expectOk(world,"actions.delivery.spawn",{key:"original",brief:"Prepare the PR and continue into review",invocationId:"start-worker"})
   const planner=await expectOk(world,"sessions.spawn",{contextId:"planner",displayName:"Planner",conversation:{}})
   const before=sessionById(world,worker.id)
+  const [unrelated]=await drive(world,worker.id,"unrelated",[{name:"actions.delivery.inspect"}])
+  expect(unrelated.status).not.toBe(200)
   const [plannerTools, deniedCreate, deniedLoad]=await drive(world,planner.id,"planner",[{name:"tools"},{name:"actions.delivery.create",input:{requestId:"denied"}},{name:"stations.load",input:{}}])
   expect(deniedCreate.status).not.toBe(200)
   expect(deniedLoad.status).not.toBe(200)
@@ -267,7 +276,7 @@ test("ordinary reload keeps a previous authored operation exclusive until it set
   await install(world, directory, "chunks")
   const entry = join(directory, "tend.context.ts")
   const entered = join(world.root, "operation-entered"), release = join(world.root, "operation-release")
-  const original = (await readFile(entry, "utf8")).replace("export default deliveryContext", "const base = deliveryContext")
+  const original = (await readFile(entry, "utf8")).replace(/\nexport default defineStation\([\s\S]*$/, "")
   // An ordinary authored operation holds its store across asynchronous external work.
   // The real SDK and daemon are neither replaced nor intercepted.
   const source = `${original}
@@ -478,7 +487,8 @@ const files={read:deliveryFiles.read,replace:async(path,contents)=>{
   }
   await deliveryFiles.replace(path,contents)
 }}
-${(await readFile(entry,"utf8")).replace(/\)\s*$/,", files)\n")}`
+${(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]*$/, "").replace(/\)\s*$/,", files)\n")}
+export default base`
   await writeFile(entry,source)
   await world.host.tick()
   const worker=await expectOk(world,"sessions.spawn",{contextId:"review",displayName:"Existing worker",conversation:{prompt:"Keep history"}})

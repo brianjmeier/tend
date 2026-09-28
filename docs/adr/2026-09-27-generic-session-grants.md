@@ -20,7 +20,7 @@ RPC tools. Calls and grant authority records remain private, durable history
 across restarts and revoked epochs. Each read page and input is bounded; there
 is no fixed lifetime count or document-size ceiling on past calls or grants.
 
-Mint takes `{ sessionId, for: "user", resources, operations, epoch }` and
+Mint takes `{ sessionId, for: "user" | "session", resources, operations, epoch }` and
 returns `{ id }`. The daemon derives `issuer` from the authenticated context
 and verifies that the target session is owned by it. Input cannot choose an
 issuer, impersonate the person, or choose another principal. Revoke takes the
@@ -39,14 +39,25 @@ of those labels and adds no Day, worker, double, or workflow vocabulary. The
 daemon also owns persistence, ownership checks, revocation, enforcement, and
 the invocation journal.
 
+`for: "session"` grants ordinary agent tools and actions. The owning context
+declares these through `sessionCapabilities.forSession(session, ctx)` once in
+its station configuration. Tend calls the provider on agent admission and
+reconciles the returned exact scopes with daemon-owned grants. It revokes the
+old owner's grants on a move. `access: "all"` makes an action eligible for
+cross-context publication, but does not itself grant any session authority.
+The tool menu filters by current grants; each call checks them again. The
+agent keeps only its own-card draw, self-archive, own-mail read and wait as a
+base. A station loop never has to provision or repair grants explicitly.
+
 An action may declare `delegable: true` next to `access: "user"`. This is an
 explicit opt-in to that action's existing behavior; it does not widen other
 verbs or imply authority without a current daemon grant. The daemon checks the
 grant on each call. Caller identity remains the authenticated user or agent;
 answers and other records continue to identify the agent that actually acted.
 
-An opted-in action also names `grantResource`, a required string field in its
-validated input. Its operation label is the exact action path
+An opted-in action may also name `grantResource`, a required string field in its
+validated input; otherwise its resource is the exact label `@action`.
+Its operation label is the exact action path
 `actions.<context>.<action>`. The daemon compares that operation and the
 validated resource value with one active grant issued by the agent session's
 current owner. Neither `id` nor another arbitrary JSON field is guessed by

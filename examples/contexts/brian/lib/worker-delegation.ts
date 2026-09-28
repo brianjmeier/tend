@@ -8,11 +8,12 @@ import { createModelCatalog } from "./model-catalog";
 import { workerBrief } from "./worker-brief";
 import { createSupervisorMail, type MailFailure } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
+import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionContextIds } from "./worker-capabilities";
 import { createWorkerLifecycle } from "./worker-lifecycle";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerRecovery } from "./worker-recovery";
 import { createWorkerRetirement } from "./worker-retirement";
-import type { CleanupQueue, WorkerRoster } from "./worker-roster";
+import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerContext, WorkerTend } from "./worker-tend";
 
 /**
@@ -67,12 +68,18 @@ export const createWorkerDelegation = ({
 	namerFor,
 	policy,
 	heldElsewhere,
+	ownerContextId = "workers",
+	workersContextId = "workers",
+	actionContextIds,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	/** The checkouts other contexts' live sessions work in (worker-lifecycle.ts). */
 	heldElsewhere?: () => Promise<ReadonlySet<string>>;
+	ownerContextId?: string;
+	workersContextId?: string;
+	actionContextIds?: WorkerActionContextIds;
 	createSlot?: () => string;
 	now?: () => string;
 	/** Names settled conversations from their own words (one lane per
@@ -116,6 +123,20 @@ export const createWorkerDelegation = ({
 		reconcile: (tend, ctx) => reconcile(tend, ctx),
 	});
 	const { resumeLaunches } = launches;
+	/** The station's one declarative provider calls this for the authenticated
+	 * session. A `worker:<slot>` identity repairs the spawn/crash gap without
+	 * mutating the roster or creating another session. */
+	const capabilitiesFor = async (session: Pick<WorkerContext["sessions"][number], "id" | "displayName">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[] } = {}) => {
+		const entries = await roster.entries();
+		const slot = slotFromDisplayName(session.displayName);
+		const entry = entries.find((candidate) => candidate.sessionId === session.id) ??
+			(slot === undefined ? undefined : entries.find((candidate) => candidate.slot === slot && candidate.sessionId === undefined));
+		if (entry === undefined || entry.archived === true || (entry.departed === true && entry.sessionId !== session.id)) return [];
+		return [
+			...workerCapabilityProfile({ ...entry, sessionId: session.id }, ownerContextId, workersContextId, actionContextIds),
+			...workerRequestCapabilityProfile(session.id, ctx.asked ?? []),
+		].map(({ resources, operations }) => ({ resources, operations }));
+	};
 
 	/**
 	 * Every activation: repair the roster against the sessions this context
@@ -194,6 +215,7 @@ export const createWorkerDelegation = ({
 		wait: recovery.wait,
 		retry: recovery.retry,
 		reconcile,
+		capabilitiesFor,
 		archive: retirement.archive,
 		done: retirement.done,
 		clearSettled: retirement.clearSettled,

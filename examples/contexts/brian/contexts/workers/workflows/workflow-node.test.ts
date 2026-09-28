@@ -129,6 +129,10 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 
 	const { tend, calls, lines } = fakeTend();
 	const ctx = inNode(research.contextId, owner);
+	const [reach] = await config.sessionCapabilities!.forSession(ctx.sessions[0]!, ctx);
+	expect(reach?.operations).toContain(`actions.${research.contextId}.next`);
+	expect(reach?.operations).toContain("actions.workers.delegate");
+	expect(reach?.operations).not.toContain("sessions.send");
 	const you: ActionProps = { ...ctx, caller: { kind: "user" } };
 	await expect(config.actions!.next!.run(tend, { node: "build" } as never, you)).rejects.toThrow("Only the session standing in this node");
 	await expect(config.actions!.next!.run(tend, { node: "research" } as never, ctx)).rejects.toThrow('No sibling node "research"');
@@ -189,6 +193,7 @@ test("the kit's tree builds as a context; next wears the sibling's model and mov
 	const { default: standing } = (await import(join(promoted, "tend.context.ts"))) as { default: StationConfig };
 	expect(standing.id).toBe("pr-research");
 	expect(Object.keys(standing.actions ?? {})).toEqual([]);
+	expect(await standing.sessionCapabilities!.forSession(ctx.sessions[0]!, ctx)).toEqual([]);
 });
 
 /* ————— the handoff (v4 §1, R3.1–3, R3.11) ————— */

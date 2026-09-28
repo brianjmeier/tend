@@ -40,7 +40,7 @@ import { RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatControll
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
-import type { TendBoardConversation, TendBoardStation, TendBoardSession, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
+import type { TendBoardConversation, TendBoardStation, TendBoardSession, TendChatPort, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
 import {
   Banner,
   Chip,
@@ -255,6 +255,9 @@ export type SessionSurfaceProps = {
   /** Drawn directly above the composer, in its column: what rides the next
    *  message, named where the message is written. */
   readonly composerLead?: ReactNode
+  /** An authored desk's route for ordinary prose. The chat controller still
+   * owns the draft, outgoing row, retry and attachment lifecycle. */
+  readonly onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
   /** The context's authored SSH alias when the session's canonical machine
    *  id is reached through one: a file link in the words opens by that route. */
   readonly sshHost?: string
@@ -279,8 +282,16 @@ export type SessionSurfaceProps = {
 }
 
 export function SessionSurface(props: SessionSurfaceProps) {
+  const promptRoute = useRef(props.onPrompt)
+  promptRoute.current = props.onPrompt
+  const chat = useMemo<TendChatPort>(() => ({
+    ...props.client.chat,
+    prompt: (sessionId, input) => promptRoute.current === undefined
+      ? props.client.chat.prompt(sessionId, input)
+      : promptRoute.current(input),
+  }), [props.client.chat])
   const controller = useChatController(
-    props.client.chat,
+    chat,
     props.session.id,
     props.active !== false,
   )
@@ -310,6 +321,7 @@ function Connected({
   controller,
   parts,
   presentationError,
+  onPrompt,
 }: SessionSurfaceProps & { readonly controller: ChatController; readonly parts: ReturnType<typeof resolveConversationPresentation>; readonly presentationError: string | undefined }) {
   const phone = useScreen().kind === "phone"
   /* The window's one minute clock: the child rows re-read their ages on its
@@ -624,9 +636,9 @@ function Connected({
         setWaking(true)
         setDraft("")
         setAttachments([])
-        void client.sessions
-          .revive(sessionId)
-          .then(() => controller.prompt(prepared.spoken, attachments.length > 0 ? [...attachments] : undefined))
+        void (onPrompt === undefined
+          ? client.sessions.revive(sessionId).then(() => controller.prompt(prepared.spoken, attachments.length > 0 ? [...attachments] : undefined))
+          : controller.prompt(prepared.spoken, attachments.length > 0 ? [...attachments] : undefined))
           .then(prepared.remember)
           .catch((error: unknown) => {
             setWaking(false)

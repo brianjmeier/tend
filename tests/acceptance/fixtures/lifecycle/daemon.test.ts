@@ -6,6 +6,8 @@ import { join } from "node:path"
 import { createDaemonRuntime } from "../../../../apps/daemon/src/runtime/daemon-runtime"
 import { openStateWriter } from "../../../../apps/daemon/src/state/state-writer"
 import { createSessionHost } from "../../../../apps/daemon/src/sessions/session-host"
+import { openSessionGrantStore } from "../../../../apps/daemon/src/sessions/grant-store"
+import { openGrantJournal } from "../../../../apps/daemon/src/sessions/grant-journal"
 import { createMachineFileStore } from "../../../../apps/daemon/src/machines/machine-files"
 import { createConversationHost } from "../../../../apps/daemon/src/conversations/conversation-host"
 import { lifecycleStore } from "./store"
@@ -67,7 +69,9 @@ export default lifecycleContext({
 `)
     await cp(Bun.fileURLToPath(new URL("../../../../examples/contexts/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+    const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)

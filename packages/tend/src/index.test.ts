@@ -227,6 +227,7 @@ test("generic grant calls are context-only and carry exact opaque scopes", () =>
     epoch: "window-7",
   }
   expect(decodeTendToolInput("grants.mint", grant)).toEqual(grant)
+  expect(decodeTendToolInput("grants.mint", { ...grant, for: "session" })).toEqual({ ...grant, for: "session" })
   expect(() => decodeTendToolInput("grants.mint", { ...grant, for: "someone-else" })).toThrow(/for/)
   expect(() => decodeTendToolInput("grants.mint", { ...grant, resources: [] })).toThrow(/resources/)
   expect(() => decodeTendToolInput("grants.mint", { ...grant, operations: ["x".repeat(129)] })).toThrow(/operations/)
@@ -635,7 +636,10 @@ describe("defineStation", () => {
     ).toThrow('The action "review" may set delegable: true only with access: "user".')
     expect(() => defineStation({ ...minimalConfig(), actions: {
       review: { description: "Review a PR.", input: { url: "string" }, access: "user", delegable: true, run: async () => ({}) },
-    } })).toThrow('The action "review" needs grantResource naming a required string input field.')
+    } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), actions: {
+      review: { description: "Review a PR.", input: { url: "string" }, access: "all", grantResource: "missing", run: async () => ({}) },
+    } })).toThrow('The action "review" grantResource must name a required string input field.')
     expect(() =>
       defineStation({
         ...minimalConfig(),
@@ -678,6 +682,17 @@ describe("defineStation", () => {
         },
       } as never),
     ).toThrow('The action "babysit-pr" does not know the key "reach".')
+  })
+
+  test("a context may declare per-session capabilities", () => {
+    expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: {
+      forSession: () => [{ resources: ["@tool"], operations: ["board.read"] }],
+    } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: { forSession: 1 } } as never))
+      .toThrow("sessionCapabilities must be an object")
+    expect(() => defineStation({ ...minimalConfig(), sessionCapabilities: {
+      forSession: () => [], key: 1,
+    } } as never)).toThrow('sessionCapabilities does not know the key "key"')
   })
 
   test("an action name with a dot cannot ride the route namespace", () => {

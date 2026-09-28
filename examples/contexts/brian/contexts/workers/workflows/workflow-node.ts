@@ -396,6 +396,17 @@ export const defineNode = (node: NodeFile, machine: MachineDeclaration, actions:
 		title: node.title,
 		icon: "shapes",
 		machine,
+		sessionCapabilities: {
+			forSession: () => {
+				const local = [...Object.keys(actions), ...(node.owned ? KIT_VERBS : [])]
+					.map((name) => "actions." + node.contextId + "." + name);
+				const home = node.owned
+					? ["delegate", "requestTunnel", "releaseTunnel"].map((name) => "actions." + node.home + "." + name)
+					: [];
+				const operations = [...new Set([...local, ...home])];
+				return operations.length === 0 ? [] : [{ resources: ["@action"], operations }];
+			},
+		},
 		arrival: {
 			run: async (tend: Handle, session: { id: string }) => {
 				await wear(tend, session.id, { model: node.model, thinkingLevel: node.thinkingLevel });

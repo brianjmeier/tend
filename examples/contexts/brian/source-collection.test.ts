@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { collectContextTransferSnapshotInProcess } from "../../../apps/daemon/src/contexts/context-discovery"
 
@@ -22,16 +23,14 @@ test("the Retrospective context collects a self-contained source snapshot: its v
   }
 })
 
-test("every profile context carries the same dev-shell Pi adapter under its flattened lib", async () => {
-  const sources = await Promise.all(["workers", "prs", "retrospective", "backlog", "shells", "day"].map((name) =>
-    collectContextTransferSnapshotInProcess(join(import.meta.dir, "contexts", name))))
-  const adapters = sources.map((snapshot) => {
+for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "day"]) {
+  test(`${name} carries the shared Pi adapter and model cache in its transfer`, async () => {
+    const snapshot = await collectContextTransferSnapshotInProcess(join(import.meta.dir, "contexts", name))
     const encoded = snapshot.files.find((file) => file.path === "lib/shell-agent.ts")?.contents
-    return encoded === undefined ? undefined : Buffer.from(encoded, "base64").toString("utf8")
+    const shared = await readFile(join(import.meta.dir, "lib", "shell-agent.ts"), "utf8")
+    expect(encoded === undefined ? undefined : Buffer.from(encoded, "base64").toString("utf8")).toBe(shared)
+    expect(shared).toContain('id: "pi"')
+    expect(shared).toContain("exec ${command}")
+    expect(snapshot.files.some(file => file.path === "lib/litellm-catalog-cache.ts")).toBe(true)
   })
-  expect(adapters.every((contents) => contents !== undefined)).toBe(true)
-  for (const contents of adapters) expect(contents).toBe(adapters[0])
-  expect(adapters[0]).toContain('id: "pi"')
-  expect(adapters[0]).toContain("exec ${command}")
-  expect(sources.every(snapshot => snapshot.files.some(file => file.path === "lib/litellm-catalog-cache.ts"))).toBe(true)
-})
+}

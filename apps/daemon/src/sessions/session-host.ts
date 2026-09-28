@@ -291,6 +291,11 @@ export type AgentSessionVerbs = {
 /** What move, arrival and the session lifecycle hooks need from hosting —
  *  wired by the daemon entry. */
 export type HostingPort = {
+  /** The activation fence around each declaration evaluation. */
+  sessionCapabilityGeneration?(contextId: string): string | undefined
+  runSessionCapabilities?(contextId: string, session: {
+    id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
+  }): Promise<readonly { resources: string[]; operations: string[] }[]>
   /** The destination's declared facts, when it is running. `agent` is the
    *  declared agent program's id: the default a new conversation starts on,
    *  never a wall a moving conversation must match. */
@@ -464,8 +469,10 @@ export type SessionHost = {
   resolveAgent(token: string): AgentIdentity | undefined
   /** An agent's current owner and liveness fence a matching durable grant. */
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
-  /** A daemon-owned record of each invocation admitted by a grant. */
-  grantCalls?: Pick<GrantJournal, "admit" | "finish">
+  agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
+  ensureAgentCapabilities(sessionId: string, issuer: string): Promise<void>
+  /** One exact admission and journal lifecycle for SDK calls and actions. */
+  admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session" }, run: () => Promise<T>): Promise<T>
   /** Resolve only a process-start credential that has not finished durable
    *  publication. This internal seam grants discovery, never mutation. */
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
@@ -706,7 +713,130 @@ export const createSessionHost = (options: {
 
   const grantsOr = (): SessionGrantStore => options.grantStore ?? speakably("Session grants are unavailable on this daemon.")
 
-  const mintGrant = async (contextId: string, input: GrantMintInput, lease?: MutationLease) => {
+  /** Mint, declaration, and owner transitions share an order per session.
+   * Slow authored providers for different sessions never block each other. */
+  const grantTransitions = new Map<string, Promise<void>>()
+  const withGrantTransition = <T>(sessionId: string, run: () => Promise<T>): Promise<T> => {
+    const previous = grantTransitions.get(sessionId)
+    let release!: () => void
+    const current = new Promise<void>((resolve) => { release = resolve })
+    grantTransitions.set(sessionId, current)
+    const execute = async (): Promise<T> => {
+      try { return await run() } finally {
+        release()
+        if (grantTransitions.get(sessionId) === current) grantTransitions.delete(sessionId)
+      }
+    }
+    return previous === undefined ? execute() : previous.then(execute)
+  }
+
+  const withGrantTransitions = <T>(sessionIds: readonly string[], run: () => Promise<T>): Promise<T> =>
+    [...new Set(sessionIds)].sort().reduceRight<() => Promise<T>>(
+      (next, sessionId) => () => withGrantTransition(sessionId, next), run)()
+
+  /** Bulk rehome is exceptional: pause only the departing context's new
+   * mints/declarations while its whole, changing population is fenced. */
+  const contextMoves = new Map<string, Promise<void>>()
+  const afterContextMove = <T>(contextId: string, run: () => Promise<T>): Promise<T> => {
+    const moving = contextMoves.get(contextId)
+    return moving === undefined ? run() : moving.then(run)
+  }
+  const withContextMove = <T>(contextId: string, run: () => Promise<T>): Promise<T> => {
+    const previous = contextMoves.get(contextId)
+    let release!: () => void
+    const current = new Promise<void>((resolve) => { release = resolve })
+    contextMoves.set(contextId, current)
+    const execute = async (): Promise<T> => {
+      if (previous !== undefined) await previous
+      try { return await run() } finally {
+        release()
+        if (contextMoves.get(contextId) === current) contextMoves.delete(contextId)
+      }
+    }
+    return execute()
+  }
+
+  const exactScopeFingerprint = (scopes: readonly { resources: readonly string[]; operations: readonly string[] }[]): string =>
+    JSON.stringify(scopes.map((scope) => ({
+      resources: [...scope.resources].sort(), operations: [...scope.operations].sort(),
+    })).sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))))
+
+  const validScopeLabels = (labels: unknown): labels is string[] =>
+    Array.isArray(labels) && labels.length > 0 && labels.length <= 128 &&
+    labels.every((label) => typeof label === "string" && label.length > 0 && label.length <= 128 && !/[\u0000-\u001f\u007f]/u.test(label)) &&
+    new Set(labels).size === labels.length
+
+  const ensureAgentCapabilities = (sessionId: string, issuer: string): Promise<void> => afterContextMove(issuer, () => withGrantTransition(sessionId, async () => {
+    const port = hostingPort
+    if (port?.sessionCapabilityGeneration === undefined || port.runSessionCapabilities === undefined) return
+    const current = requireSession(sessionId)
+    if (current.contextId !== issuer || !current.session.alive) speakably("The Tend session credential cannot reach that procedure.")
+    const summary = {
+      id: sessionId, displayName: current.session.displayName, alive: current.session.alive,
+      ...(current.session.subtitle === undefined ? {} : { subtitle: current.session.subtitle }),
+      ...(current.session.refs === undefined ? {} : { refs: cloneRefs(current.session.refs) }),
+    }
+    const generation = port.sessionCapabilityGeneration(issuer)
+    if (generation === undefined) speakably(`The context "${issuer}" is not running for session capabilities.`)
+    const scopes = await port.runSessionCapabilities(issuer, summary)
+    if (!Array.isArray(scopes) || scopes.length > 128 || scopes.some((scope) =>
+      scope === null || typeof scope !== "object" || Array.isArray(scope) ||
+      Object.keys(scope).sort().join(",") !== "operations,resources" ||
+      !validScopeLabels(scope.operations) || !validScopeLabels(scope.resources))) {
+      speakably("The sessionCapabilities declaration is invalid.")
+    }
+    const fresh = requireSession(sessionId)
+    const stillDeclared = port.sessionCapabilityGeneration(issuer)
+    if (fresh.contextId !== issuer || fresh.session.token !== current.session.token || !fresh.session.alive ||
+      stillDeclared !== generation) {
+      speakably("The session capability owner changed during declaration.")
+    }
+    const store = options.grantStore
+    if (store === undefined && scopes.length > 0) grantsOr()
+    if (store !== undefined) {
+      const managed = (await store.list()).filter((grant) =>
+        grant.sessionId === sessionId && grant.issuer === issuer && grant.for === "session" &&
+        grant.state === "active" && grant.epoch.startsWith("declared:"))
+      if (exactScopeFingerprint(managed) !== exactScopeFingerprint(scopes)) {
+        for (const grant of managed) {
+          await store.revoke({ issuer, id: grant.id })
+        }
+        for (const scope of scopes) {
+          await store.mint({ issuer, sessionId, for: "session", resources: [...scope.resources],
+            operations: [...scope.operations], epoch: `declared:${crypto.randomUUID()}` })
+        }
+      }
+    }
+  }))
+
+  const resolveCurrentGrant = async (use: GrantUse): Promise<SessionGrant | undefined> => {
+    const owner = writer.current().contexts.find((context) => context.sessions.some((session) =>
+      session.id === use.sessionId && session.alive))
+    if (owner?.id !== use.issuer) return undefined
+    return options.grantStore?.resolve(use)
+  }
+
+  const admitGrantedCall = async <T>(
+    use: GrantUse & { input: unknown; for: "user" | "session" },
+    run: () => Promise<T>,
+  ): Promise<T> => {
+    await ensureAgentCapabilities(use.sessionId, use.issuer)
+    const grant = await resolveCurrentGrant(use)
+    if (grant === undefined) speakably("The Tend session credential has no current grant for that procedure.")
+    const journal = options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
+    const call = await journal.admit({ grantId: grant.id, sessionId: use.sessionId,
+      operation: use.operation, resource: use.resource, input: use.input, at: new Date().toISOString() })
+    try {
+      const result = await run()
+      await journal.finish(call.id, "succeeded")
+      return result
+    } catch (error) {
+      await journal.finish(call.id, "unknown")
+      throw error
+    }
+  }
+
+  const mintGrant = (contextId: string, input: GrantMintInput, lease?: MutationLease) => afterContextMove(contextId, () => withGrantTransition(input.sessionId, async () => {
     lease?.assertLive()
     const owner = requireSession(input.sessionId)
     requireOwnership(input.sessionId, owner.contextId, contextId, "grants are issued by the session's owning context")
@@ -721,7 +851,7 @@ export const createSessionHost = (options: {
       throw error
     }
     return grant
-  }
+  }))
 
   const readGrantCalls = async (contextId: string, input: GrantCallsInput = {}, lease?: MutationLease) => {
     lease?.assertLive()
@@ -2025,12 +2155,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     return rest
   }
 
-  const moveSession = async (
+  const moveSession = (
     id: string,
     targetContextId: string,
     withinContextId?: string,
     lease?: MutationLease,
-  ): Promise<void> => {
+  ): Promise<void> => withGrantTransition(id, async () => {
     const found = requireSession(id)
     const expected = incarnationOf(found.session)
     requireMoveAuthority(
@@ -2046,6 +2176,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       speakably(`The context "${targetContextId}" is not running.`)
     }
     requireLikeHomes(id, found.session, targetContextId, destination)
+    if (found.contextId !== targetContextId && options.grantStore !== undefined) {
+      await options.grantStore.revokeSession({ issuer: found.contextId, sessionId: id })
+    }
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
       /* A removal that began after this move's precheck is already stopping
@@ -2114,16 +2247,23 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       alive: found.session.alive,
     }).catch((error: unknown) =>
       report(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
-  }
+  })
 
   /** A gravestone's whole population moves home in one write: every session
    *  of `from` lands on `to`, the emptied record left for the reconciler's
    *  own removal sweep. No arrival, no home check — the destination is the
    *  id the directory just declared, not yet running. */
-  const moveAllSessions = async (
+  const moveAllSessions = (
     fromContextId: string,
     toContextId: string,
-  ): Promise<void> => {
+  ): Promise<void> => withContextMove(fromContextId, () => withGrantTransitions(
+    writer.current().contexts.find((context) => context.id === fromContextId)?.sessions.map((session) => session.id) ?? [],
+    async () => {
+    if (fromContextId !== toContextId && options.grantStore !== undefined) {
+      for (const session of writer.current().contexts.find((context) => context.id === fromContextId)?.sessions ?? []) {
+        await options.grantStore.revokeSession({ issuer: fromContextId, sessionId: session.id })
+      }
+    }
     await writer.writeIfChanged((document: StateDocument) => {
       const from = document.contexts.find(
         (context) => context.id === fromContextId,
@@ -2161,7 +2301,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             ],
       }
     })
-  }
+  }))
 
   const attachCommandFor = (
     id: string,
@@ -3015,12 +3155,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }),
     moveAll: moveAllSessions,
     resolveAgent,
-    resolveGrant: async (input) => {
-      const owner = writer.current().contexts.find((context) => context.sessions.some((session) => session.id === input.sessionId && session.alive))
-      if (owner?.id !== input.issuer) return undefined
-      return options.grantStore?.resolve(input)
+    resolveGrant: resolveCurrentGrant,
+    ensureAgentCapabilities,
+    admitGrantedCall,
+    agentGrants: async (sessionId, issuer) => {
+      const owner = writer.current().contexts.find((context) => context.sessions.some((session) => session.id === sessionId && session.alive))
+      if (owner?.id !== issuer) return []
+      return (await options.grantStore?.list() ?? []).filter((grant) =>
+        grant.state === "active" && grant.sessionId === sessionId && grant.issuer === issuer)
     },
-    ...(options.grantJournal === undefined ? {} : { grantCalls: { admit: options.grantJournal.admit, finish: options.grantJournal.finish } }),
     resolveStartingAgent: (token) => startingAgents.get(token)?.identity,
     agentVerbs: (sessionId, token): AgentSessionVerbs => ({
       archive: () =>

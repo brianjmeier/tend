@@ -252,7 +252,8 @@ type Activation =ContextActivationLifetime & {
   /** The admitted settings the handle carries, defaults filled. */
   settings: Readonly<Record<string, unknown>>
   actionTools: readonly ActionTool[]
-  /** The same list without the actions declared `access: "user"` (§6). */
+  /** Locally published agent actions, including opted-in user delegation.
+   *  The wire menu applies the exact session's grants afterward. */
   agentActionTools: readonly ActionTool[]
   /** The actions this context deliberately publishes to agents elsewhere. */
   globalAgentActionTools: readonly ActionTool[]
@@ -352,12 +353,13 @@ export type ActionTool = {
   readonly name: string
   readonly description: string
   readonly input: ReturnType<typeof expandToJsonSchema>
+  /** Internal menu gate; omitted from the wire description. */
+  readonly grantFor?: "user" | "session"
 }
 
-/** Who the action tools are being read for (§6). The user's projection is
- *  every running context's every action. An agent receives its own context's
- *  non-user actions plus every other context's explicit `access: "all"`
- *  exports. */
+/** Publication only (§6). The user's projection is every running action.
+ *  Agent candidates follow local and `access: "all"` reach, then the wire
+ *  menu filters them against that session's active grants. */
 export type ActionToolAudience =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly contextId: string }
@@ -492,13 +494,10 @@ export type SessionWiring = {
   resolveAgent?(
     token: string,
   ): { sessionId: string; contextId: string } | undefined
-  resolveGrant?(input: {
-    sessionId: string
-    issuer: string
-    operation: string
-    resource: string
-  }): Promise<{ id: string; epoch: string } | undefined>
-  grantCalls?: Pick<import("../sessions/grant-journal").GrantJournal, "admit" | "finish">
+  admitGrantedCall?<T>(use: {
+    sessionId: string; issuer: string; for: "user" | "session";
+    operation: string; resource: string; input: unknown
+  }, run: () => Promise<T>): Promise<T>
 }
 
 /** One station the board lists. */
@@ -601,6 +600,9 @@ export type ContextHost = {
    *  every running context's actions, an agent its current owner's reachable
    *  ones. */
   actionTools(audience: ActionToolAudience): ActionTool[]
+  /** The owning context's declarative session capability provider. */
+  sessionCapabilityGeneration(contextId: string): string | undefined
+  runSessionCapabilities(contextId: string, session: import("../../../../packages/tend/src/context-config").SessionSummary): Promise<readonly import("../../../../packages/tend/src/context-config").SessionCapabilityScope[]>
   /** A running context's declared facts, for move legality (§5). `agent`
    *  is the declared agent program's id, when one is declared — the program
    *  its new conversations start on; a moving conversation keeps its own. */
@@ -879,6 +881,7 @@ export const startContextHosting = (options: {
         name: `actions.${config.id}.${name}`,
         description: action.description,
         input: expandToJsonSchema(action.input),
+        grantFor: action.access === "user" ? "user" : "session",
       }
       actionTools.push(tool)
       if (action.access !== "user" || action.delegable === true) agentActionTools.push(tool)
@@ -1107,6 +1110,21 @@ export const startContextHosting = (options: {
     }
   }
 
+  const sessionCapabilityGeneration = (contextId: string): string | undefined => {
+    const activation = stopped ? undefined : activationOf(contextId)
+    if (activation === undefined) return undefined
+    return activation.activationFingerprint
+  }
+
+  const runSessionCapabilities = async (
+    contextId: string,
+    session: import("../../../../packages/tend/src/context-config").SessionSummary,
+  ): Promise<readonly import("../../../../packages/tend/src/context-config").SessionCapabilityScope[]> => {
+    const activation = stopped ? undefined : activationOf(contextId)
+    if (activation === undefined) throw new Error(`The context "${contextId}" is not running.`)
+    return await activation.config.sessionCapabilities?.forSession(session, contextProps(activation.config)()) ?? []
+  }
+
   const declaresSessionLifecycle = (contextId: string): boolean =>
     activationOf(contextId)?.config.sessionLifecycle !== undefined
 
@@ -1190,29 +1208,12 @@ export const startContextHosting = (options: {
       )
     }
     const decoded = validateActionInput(action.input, input ?? {})
-    let admittedGrant: { id: string; epoch: string } | undefined
-    let grantResource: string | undefined
-    if (action.access === "user" && caller.kind === "agent") {
-      if (action.delegable !== true) {
-        throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
-      }
-      const resource = action.grantResource === undefined ? undefined : decoded[action.grantResource]
-      const grant = typeof resource === "string" && agentContextId !== undefined && activationOf(agentContextId) !== undefined
-        ? await options.sessions?.resolveGrant?.({ sessionId: caller.sessionId, issuer: agentContextId,
-          operation: `actions.${contextId}.${actionName}`, resource })
-        : undefined
-      if (grant === undefined) {
-        throw new Error(`The action "${actionName}" is the user's; the Tend session credential has no current grant for it.`)
-      }
-      admittedGrant = grant
-      grantResource = resource as string
-    }
     const reachesOtherContexts =
       action.access === "all" && activation.ownerSessionId === undefined
     if (
       caller.kind === "agent" &&
       agentContextId !== contextId &&
-      !reachesOtherContexts && admittedGrant === undefined
+      !reachesOtherContexts && !(action.access === "user" && action.delegable === true && activation.ownerSessionId === undefined)
     ) {
       throw new Error(
         "The Tend session credential cannot reach that procedure.",
@@ -1224,14 +1225,8 @@ export const startContextHosting = (options: {
     if (start !== undefined && !agentPrograms(contextId).some((program) => program.id === start.program)) {
       throw new Error(`The context "${contextId}" does not offer a program "${start.program}".`)
     }
-    const props = contextProps(activation.config)()
-    const journal = admittedGrant === undefined ? undefined : options.sessions?.grantCalls
-    if (admittedGrant !== undefined && journal === undefined) throw new Error("The grant invocation journal is unavailable on this daemon.")
-    const call = admittedGrant !== undefined && journal !== undefined && caller.kind === "agent"
-      ? await journal.admit({ grantId: admittedGrant.id, sessionId: caller.sessionId,
-        operation: `actions.${contextId}.${actionName}`, resource: grantResource!, input: decoded, at: new Date().toISOString() })
-      : undefined
-    try {
+    const runAction = async (): Promise<unknown> => {
+      const props = contextProps(activation.config)()
       const result = await action.run(
         activation.handleFor(actorOf(caller, props), start),
         decoded as never,
@@ -1240,12 +1235,21 @@ export const startContextHosting = (options: {
       /* A JSON result (§6): normalized by the same walk a draw takes, so a
          value JSON cannot carry refuses with its path named. */
       const carried = result === undefined ? {} : toJsonPaint(result, "the action result")
-      if (call !== undefined) await journal!.finish(call.id, "succeeded")
       return carried
-    } catch (error) {
-      if (call !== undefined) await journal!.finish(call.id, "unknown")
-      throw error
     }
+    if (caller.kind !== "agent") return runAction()
+    if (action.access === "user" && action.delegable !== true) {
+      throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
+    }
+    const resource = action.grantResource === undefined ? "@action" : decoded[action.grantResource]
+    if (typeof resource !== "string" || agentContextId === undefined || activationOf(agentContextId) === undefined) {
+      throw new Error(`The Tend session credential has no current grant for action "${actionName}".`)
+    }
+    const admit = options.sessions?.admitGrantedCall
+    if (admit === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
+    return admit({ sessionId: caller.sessionId, issuer: agentContextId,
+      for: action.access === "user" ? "user" : "session",
+      operation: `actions.${contextId}.${actionName}`, resource, input: decoded }, runAction)
   }
 
   const actionTools = (audience: ActionToolAudience) => {
@@ -4067,6 +4071,8 @@ export const startContextHosting = (options: {
     },
     agentProgram,
     agentPrograms,
+    sessionCapabilityGeneration,
+    runSessionCapabilities,
     runArrival,
     declaresSessionLifecycle,
     runSessionRemoval,

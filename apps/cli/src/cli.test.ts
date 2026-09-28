@@ -17,6 +17,8 @@ import {
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
 import { createSessionHost } from "../../daemon/src/sessions/session-host"
+import { openSessionGrantStore } from "../../daemon/src/sessions/grant-store"
+import { openGrantJournal } from "../../daemon/src/sessions/grant-journal"
 import { openStateWriter } from "../../daemon/src/state/state-writer"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
@@ -479,8 +481,12 @@ describe("the person's drafts, from a session's shell", () => {
         }],
       }],
     }))
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+    const grantStore = await openSessionGrantStore({ path: join(directory, "session-grants.json") })
+    const grantJournal = await openGrantJournal({ path: join(directory, "grant-calls.json") })
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session",
+      resources: ["@tool"], operations: ["board.comments.list", "board.comments.reply"], epoch: "comment-access" })
     sessions.wireConversations({ deliverMail: async () => {} } as never)
     const server = await startDaemonServer({
       scope: runtime.scope("services"),

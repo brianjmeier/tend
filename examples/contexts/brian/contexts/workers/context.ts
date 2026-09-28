@@ -1,4 +1,4 @@
-import { defineStation, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
+import { type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import {
 	addMonitorInput,
@@ -40,7 +40,7 @@ import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
-import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
+import { createProfileWorkers, defineWorkerStation, workspaceTypeScript } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
@@ -330,7 +330,7 @@ export const createWorkersContext = (
 	/* ————— folders (the page's fifth grouping) ————— */
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing });
 
-	return defineStation<WorkerRegion, WorkerCard>({
+	return defineWorkerStation<WorkerRegion, WorkerCard>(workerController, {
 		id,
 		title: "Workers",
 		/* The icon and the verbs are this file's (contexts are user

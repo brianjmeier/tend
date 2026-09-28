@@ -3,6 +3,8 @@ import { join } from "node:path"
 import { startContextHosting } from "../contexts/context-hosting"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { openGrantJournal } from "../sessions/grant-journal"
 import { openStateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
@@ -15,7 +17,9 @@ try {
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+  const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
+  const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
   const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({

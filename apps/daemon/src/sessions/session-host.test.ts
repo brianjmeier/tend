@@ -174,6 +174,162 @@ test("a context can grant only its own session, and a foreign context cannot rev
   expect(await grantStore!.authorize(use)).toBe(false)
 })
 
+test("a grant from an old owner stays revoked after a session moves away and back", async () => {
+  const { host, grantStore } = await openWorld({ grants: true })
+  host.wireHosting(hostingPort({ declaredFacts: (contextId) =>
+    contextId === "workers" || contextId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
+  const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+  const use = { issuer: "workers", sessionId: session.id, for: "session" as const,
+    operation: "sessions.send", resource: "recipient" }
+  const old = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "before-move" })
+  expect(await host.resolveGrant(use)).toMatchObject({ id: old.id })
+  await host.userVerbs().move(session.id, "planner")
+  expect(await grantStore!.authorize(use)).toBe(false)
+  await host.userVerbs().move(session.id, "workers")
+  expect(await host.resolveGrant(use)).toBeUndefined()
+  await expect(host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "before-move" })).rejects.toThrow("revoked")
+  const fresh = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "after-return" })
+  expect(await host.resolveGrant(use)).toMatchObject({ id: fresh.id })
+})
+
+test("a context re-evaluates an existing session and writes only when exact scopes change", async () => {
+  const { host, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Existing", launch: { executable: "sh" } })
+  let resource = "first"
+  let calls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: (contextId) => contextId === "workers" || contextId === "planner"
+      ? { machine: "local", terminal: "fake" } : undefined,
+    sessionCapabilityGeneration: (contextId) => contextId === "workers" ? "workers-one" : "planner-one",
+    runSessionCapabilities: async (contextId) => {
+      calls += 1
+      return [{ resources: [contextId === "workers" ? resource : "second"], operations: ["sessions.send"] }]
+    },
+  }))
+  const first = { issuer: "workers", sessionId: session.id, for: "session" as const,
+    operation: "sessions.send", resource: "first" }
+  await Promise.all([host.ensureAgentCapabilities(session.id, "workers"), host.ensureAgentCapabilities(session.id, "workers")])
+  expect(calls).toBe(2)
+  const original = await host.resolveGrant(first)
+  expect(original).toBeDefined()
+  await host.ensureAgentCapabilities(session.id, "workers")
+  expect(calls).toBe(3)
+  expect(await host.resolveGrant(first)).toMatchObject({ id: original!.id })
+  resource = "third"
+  await host.ensureAgentCapabilities(session.id, "workers")
+  expect(calls).toBe(4)
+  expect(await host.resolveGrant(first)).toBeUndefined()
+  expect(await host.resolveGrant({ ...first, resource: "third" })).toBeDefined()
+  expect((await grantStore!.list()).filter((grant) => grant.state === "active" && grant.sessionId === session.id)).toHaveLength(1)
+  await host.userVerbs().move(session.id, "planner")
+  expect(await grantStore!.authorize(first)).toBe(false)
+  await host.ensureAgentCapabilities(session.id, "planner")
+  expect(calls).toBe(5)
+  await host.userVerbs().move(session.id, "workers")
+  await host.ensureAgentCapabilities(session.id, "workers")
+  expect(calls).toBe(6)
+  expect(await host.resolveGrant({ ...first, resource: "third" })).toBeDefined()
+})
+
+test("an empty declaration retries when a session is registered after its first call", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Arriving", launch: { executable: "sh" } })
+  let registered = false
+  let calls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => "same-activation",
+    runSessionCapabilities: async () => {
+      calls += 1
+      return registered ? [{ resources: ["recipient"], operations: ["sessions.send"] }] : []
+    },
+  }))
+  await host.ensureAgentCapabilities(session.id, "workers")
+  expect(calls).toBe(1)
+  registered = true
+  await host.ensureAgentCapabilities(session.id, "workers")
+  expect(calls).toBe(2)
+  expect(await host.resolveGrant({ issuer: "workers", sessionId: session.id, for: "session",
+    operation: "sessions.send", resource: "recipient" })).toBeDefined()
+})
+
+test("a failed declaration grants nothing and retries on the next call", async () => {
+  const { host, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Retry", launch: { executable: "sh" } })
+  let calls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => "first-activation",
+    runSessionCapabilities: async () => {
+      calls += 1
+      if (calls === 1) throw new Error("provider unavailable")
+      return [{ resources: ["recipient"], operations: ["sessions.send"] }]
+    },
+  }))
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("provider unavailable")
+  expect((await grantStore!.list()).filter((grant) => grant.sessionId === session.id)).toEqual([])
+  await host.ensureAgentCapabilities(session.id, "workers")
+  expect(calls).toBe(2)
+  expect(await host.resolveGrant({ issuer: "workers", sessionId: session.id, for: "session",
+    operation: "sessions.send", resource: "recipient" })).toBeDefined()
+})
+
+test("a slow declaration for one session does not block another session", async () => {
+  const { host } = await openWorld({ grants: true })
+  const slow = await host.verbsFor("workers").spawn({ displayName: "Slow", launch: { executable: "sh" } })
+  const fast = await host.verbsFor("workers").spawn({ displayName: "Fast", launch: { executable: "sh" } })
+  let release!: () => void
+  let entered!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const started = new Promise<void>((resolve) => { entered = resolve })
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => "first-activation",
+    runSessionCapabilities: async (_contextId, session) => {
+      if (session.id === slow.id) { entered(); await held }
+      return [{ resources: [session.id], operations: ["sessions.send"] }]
+    },
+  }))
+  const slowAdmission = host.ensureAgentCapabilities(slow.id, "workers")
+  await started
+  await host.ensureAgentCapabilities(fast.id, "workers")
+  expect(await host.resolveGrant({ issuer: "workers", sessionId: fast.id, for: "session",
+    operation: "sessions.send", resource: fast.id })).toBeDefined()
+  release()
+  await slowAdmission
+})
+
+test("bulk rehome fences source grants minted while an earlier declaration is in flight", async () => {
+  const { host, grantStore } = await openWorld({ grants: true })
+  const slow = await host.verbsFor("workers").spawn({ displayName: "Slow", launch: { executable: "sh" } })
+  const later = await host.verbsFor("workers").spawn({ displayName: "Later", launch: { executable: "sh" } })
+  let release!: () => void
+  let entered!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const started = new Promise<void>((resolve) => { entered = resolve })
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => "first-activation",
+    runSessionCapabilities: async (_contextId, session) => {
+      if (session.id === slow.id) { entered(); await held }
+      return [{ resources: [session.id], operations: ["sessions.send"] }]
+    },
+  }))
+  const slowAdmission = host.ensureAgentCapabilities(slow.id, "workers")
+  await started
+  const rehome = host.moveAll("workers", "declared")
+  const lateMint = host.verbsFor("workers").mintGrant!({ sessionId: later.id, for: "session",
+    resources: ["recipient"], operations: ["sessions.send"], epoch: "late" })
+  release()
+  await slowAdmission
+  await rehome
+  await expect(lateMint).rejects.toThrow('belongs to "declared"')
+  expect((await grantStore!.list()).filter((grant) => grant.sessionId === later.id && grant.state === "active")).toEqual([])
+})
+
 test("a context reviews its delegates' calls after Back without seeing another context or raw answers", async () => {
   const { writer, host, grantJournal } = await openWorld({ grants: true })
   const workers = makeTendHandle({ contextId: "workers", writer, sessionVerbs: host.verbsFor("workers") })
@@ -1364,12 +1520,10 @@ describe("move", () => {
 
   test("a stale owner refuses at commit: the owner moved out between the precheck and the write", async () => {
     const { writer, host, owner, inside } = await ownedWorld()
-    /* Queued ahead of the move's own write, so the precheck reads the owner
-       in workers and the commit reads it gone. */
+    /* Owner transitions serialize with grant minting. The second move sees
+       the first owner's committed departure before it may write. */
     const departed = host.userVerbs().move(owner, "planner")
-    await expect(host.verbsFor("workers").move(inside, "workers")).rejects.toThrow(
-      /changed owners mid-move/,
-    )
+    await expect(host.verbsFor("workers").move(inside, "workers")).rejects.toThrow(/planner/)
     await departed
     expect(sessionsOf(writer, "planner").map(({ id }) => id).sort()).toEqual([inside, owner].sort())
     expect(sessionsOf(writer, "workers")).toEqual([])
