@@ -43,7 +43,7 @@ test("a named gog client and home remain effective for auth, calendar list and r
       : JSON.stringify({ stored: true, email: "brian@example.com", services: ["calendar"], client: "day-qa" }), stderr: "" }
     return { exitCode: 0, stdout: '{"items":[]}', stderr: "" }
   } }
-  const calendar = createGogDayCalendar({ account: "brian@example.com", now: Date.now,
+  const calendar = createGogDayCalendar({ account: "  brian@example.com  ", now: Date.now,
     client: "day-qa", home: "/private/day-qa-gog" }, tend, runner)
   await calendar.authorization!.begin()
   await calendar.authorization!.complete("http://localhost:1/?state=once&code=secret")
@@ -52,6 +52,7 @@ test("a named gog client and home remain effective for auth, calendar list and r
   expect(calendar.apply).toBeUndefined()
   expect(calls).toHaveLength(4)
   expect(calls.every((call) => call.argv.includes("--client") && call.argv.includes("day-qa") && call.home === "/private/day-qa-gog")).toBe(true)
+  expect(calls.every((call) => call.argv.includes("brian@example.com") && !call.argv.includes("  brian@example.com  "))).toBe(true)
   expect(calls.every((call) => call.argv.includes("--readonly") && !call.argv.includes("--allow-write"))).toBe(true)
   expect(calls.slice(2).every((call) => call.argv.includes("--account") && call.argv.includes("brian@example.com"))).toBe(true)
 })
