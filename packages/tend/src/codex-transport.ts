@@ -690,7 +690,7 @@ export type CodexMemo = {
     readonly approvalPolicy?: string
     readonly sandbox?: string
     readonly serviceTier?: string
-    readonly models?: readonly { readonly value: string; readonly model: string; readonly label: string; readonly description?: string; readonly efforts?: readonly string[]; readonly defaultEffort?: string }[]
+    readonly models?: readonly { readonly value: string; readonly model: string; readonly label: string; readonly description?: string; readonly efforts?: readonly string[]; readonly defaultEffort?: string; readonly legacy?: boolean }[]
     readonly contextTokens?: number
     readonly contextWindow?: number
   }
@@ -773,6 +773,9 @@ const modelsOf = (value: unknown): CodexMemo["facts"]["models"] | undefined => {
   if (!Array.isArray(value)) return undefined
   return value.flatMap((model: unknown) => {
     if (!isRecord(model) || typeof model.id !== "string" || model.id === "" || model.hidden === true) return []
+    const upgradeInfo = isRecord(model.upgradeInfo) ? model.upgradeInfo : undefined
+    const legacy = typeof model.upgrade === "string" && model.upgrade !== "" ||
+      upgradeInfo !== undefined && typeof upgradeInfo.retirementAt === "number" && Number.isFinite(upgradeInfo.retirementAt)
     const efforts = Array.isArray(model.supportedReasoningEfforts)
       ? model.supportedReasoningEfforts.flatMap((option: unknown) => (isRecord(option) && typeof option.reasoningEffort === "string" ? [option.reasoningEffort] : []))
       : []
@@ -780,6 +783,7 @@ const modelsOf = (value: unknown): CodexMemo["facts"]["models"] | undefined => {
       value: model.id,
       model: stringOf(model.model) ?? model.id,
       label: stringOf(model.displayName) ?? model.id,
+      ...(legacy ? { legacy: true } : {}),
       ...(typeof model.description === "string" && model.description !== "" ? { description: model.description } : {}),
       ...(efforts.length === 0 ? {} : { efforts }),
       ...(typeof model.defaultReasoningEffort === "string" ? { defaultEffort: model.defaultReasoningEffort } : {}),

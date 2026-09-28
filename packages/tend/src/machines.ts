@@ -98,16 +98,25 @@ export type ProgramStatus = {
 /** Public model facts a program may publish while none of its conversation
  *  children is standing. Credentials and endpoint configuration never cross
  *  this boundary. The daemon projects only these fields onto the wire. */
-export type AgentModelCatalogRow = {
-  readonly provider: string
-  readonly id: string
+type AgentModelCatalogRowFacts = {
   readonly name: string
-  readonly cost: { readonly input: number; readonly output: number }
+  readonly provider?: string
+  readonly id?: string
+  readonly cost?: { readonly input: number; readonly output: number }
   readonly contextWindow?: number
   readonly maxTokens?: number
   readonly reasoning?: boolean
+  /** Provider-declared upgrade/deprecation, never inferred from its name. */
+  readonly legacy?: boolean
   readonly input?: readonly ("text" | "image")[]
 }
+
+/** The exact program setting value is preferred. Older Pi catalogs may use
+ * an explicit provider/id pair, from which the daemon derives that value. */
+export type AgentModelCatalogRow = AgentModelCatalogRowFacts & (
+  | { readonly value: string }
+  | { readonly value?: never; readonly provider: string; readonly id: string }
+)
 
 export type AgentModelCatalog = {
   readonly rows: readonly AgentModelCatalogRow[]
@@ -181,6 +190,16 @@ export interface AgentProgram {
    *  conversations. A live child remains authoritative. This callback must
    *  read an activation-owned cache; it must not launch a child per read. */
   readonly modelCatalog?: (input: { readonly signal: AbortSignal }) => Promise<AgentModelCatalog>
+  /** A program's no-session inventory connection. Hosting runs this
+   *  only for an explicitly selected program, under its activation scope. */
+  readonly modelDiscovery?: {
+    readonly protocol: "claude-initialize" | "codex-app-server" | "opencode-models"
+    command(input: { readonly environment: Readonly<Record<string, string>> }): {
+      executable: string
+      args: readonly string[]
+      env?: Readonly<Record<string, string>>
+    }
+  }
   command(input: AgentLaunchInput): {
     executable: string
     args: string[]
@@ -690,6 +709,14 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   }
   if (agent.modelCatalog !== undefined && typeof agent.modelCatalog !== "function") {
     speakably(`${where} needs a model catalog read function.`)
+  }
+  const discovery = agent.modelDiscovery
+  if (discovery !== undefined && (
+    typeof discovery !== "object" || discovery === null ||
+    (discovery.protocol !== "claude-initialize" && discovery.protocol !== "codex-app-server" && discovery.protocol !== "opencode-models") ||
+    typeof discovery.command !== "function"
+  )) {
+    speakably(`${where} needs a supported no-session model discovery command.`)
   }
   const status = agent.status as unknown
   if (status !== undefined) {

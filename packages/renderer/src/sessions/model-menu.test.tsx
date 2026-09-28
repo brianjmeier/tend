@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { ModelMenu } from "./model-menu"
 import type { ModelChoice } from "./use-chat"
@@ -33,4 +33,35 @@ test("a model menu without a default action renders no star", () => {
   const view = render(<ModelMenu rows={[row]} current={null} defaultKey={null} onChoose={() => {}} />)
   expect(view.getByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
   expect(view.queryByRole("button", { name: /context's default/ })).toBeNull()
+})
+
+test("legacy rows are collapsed until opened, and select with one click", () => {
+  const calls: string[] = []
+  const rows: ModelChoice[] = [
+    { value: "sonnet", provider: "", id: "sonnet", name: "Sonnet" },
+    { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true },
+  ]
+  const view = render(<ModelMenu rows={rows} current={null} defaultKey={null} onChoose={choice => calls.push(choice.value)} />)
+  expect(view.getByRole("menuitemradio", { name: /Sonnet/ })).toBeDefined()
+  expect(view.queryByRole("menuitemradio", { name: /Opus Old/ })).toBeNull()
+  const section = view.getByRole("button", { name: /Legacy models/ })
+  expect(section.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(section)
+  expect(section.getAttribute("aria-expanded")).toBe("true")
+  fireEvent.click(view.getByRole("menuitemradio", { name: /Opus Old/ }))
+  expect(calls).toEqual(["opus-old"])
+})
+
+test("the selected legacy model is visible when the menu opens", () => {
+  const row: ModelChoice = { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true }
+  const view = render(<ModelMenu rows={[row]} current={row.value} defaultKey={null} onChoose={() => {}} />)
+  expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
+  expect(view.getByRole("menuitemradio", { name: /Opus Old/ }).getAttribute("aria-checked")).toBe("true")
+})
+
+test("a starred legacy default is visible when the menu opens", () => {
+  const row: ModelChoice = { value: "opus-old", provider: "", id: "opus-old", name: "Opus Old", legacy: true }
+  const view = render(<ModelMenu rows={[row]} current={null} defaultKey={row.value} onChoose={() => {}} onDefault={() => {}} />)
+  expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
+  expect(view.getByRole("button", { name: /Opus Old.*is the context's default/ })).toBeDefined()
 })

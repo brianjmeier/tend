@@ -1212,6 +1212,30 @@ describe("the hosting procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("stations.models reads a cache with zero sessions and walls an agent to its station", async () => {
+    const { writer, sessions, procedures } = await openWorld()
+    let reads = 0
+    const program = { id: "claude-code", label: "Claude", command: () => ({ executable: "claude", args: [] }),
+      transport: { kind: "child", framing: "ndjson", probe: [], encode: () => [], decode: () => ({ events: [], memo: null }) },
+      modelCatalog: async () => { reads++; return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } },
+    }
+    sessions.wireHosting({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), agentProgram: () => program as never,
+      agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, declaresSessionLifecycle: () => false,
+      runSessionRemoval: async () => {}, runSessionRestore: async () => {} })
+    const input = { contextId: "workers", program: "claude-code" }
+    expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })
+    expect(reads).toBe(1)
+    await writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, sessions: [{
+      id: "sess-worker", displayName: "Worker", alive: false, machine: "local", terminal: "fake", terminalSessionId: null,
+      token: "test-token", launch: { executable: "sh" }, card: { context: null, agent: null },
+    }] })) }))
+    const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", contextId: "workers", token: "test-token" } }
+    expect(await procedures["stations.models"]!(input, agent)).toMatchObject({ status: "ok" })
+    await expect(procedures["stations.models"]!({ contextId: "other", program: "claude-code" }, agent)).rejects.toThrow(/own context/)
+    expect(reads).toBe(2)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("board.patch draws on a conversation for the user and the agent alike, scoped by identity", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
     const conversation = (id: string) => ({

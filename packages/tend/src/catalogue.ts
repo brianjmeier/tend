@@ -57,6 +57,7 @@ export type TendReadName =
   | "board.read"
   | "board.comments.list"
   | "stations.source"
+  | "stations.models"
   | "stations.history"
   | "requests.list"
   | "grants.calls"
@@ -840,6 +841,16 @@ export const TEND_TOOL_DEFINITIONS = [
         timeoutMs: { type: "number" },
       },
     },
+    agent: { omit: [] },
+  },
+  {
+    name: "stations.models",
+    kind: "read",
+    description: "Read one offered program's cached public models for a station, including exact setting values and catalog age, even before its first session. A session credential can read only its own station.",
+    input: { type: "object", additionalProperties: false, required: ["contextId", "program"], properties: {
+      contextId: contextIdToolSchema,
+      program: nonEmptyStringToolSchema,
+    } },
     agent: { omit: [] },
   },
   {

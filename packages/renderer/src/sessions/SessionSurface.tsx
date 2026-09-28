@@ -1167,7 +1167,6 @@ function Connected({
       loadPrograms={loadPrograms}
       loadCatalog={loadProgramCatalog}
       onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}
-      onProgramDefault={program => controller.configure({ setting: "program", value: program })}
       failureReason={() => controller.getModel().notices.filter(notice => notice.tone === "error").at(-1)?.message ?? null}
       {...(catalogNote === undefined ? {} : { note: catalogNote })}
       disabled={catalogExpired}

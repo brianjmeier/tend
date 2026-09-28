@@ -89,6 +89,7 @@
  */
 
 import type {
+  AgentModelCatalogRow,
   ChildTransport,
   ConversationAskRequest,
   ConversationChip,
@@ -104,6 +105,40 @@ import type {
 import { join, resolve } from "node:path"
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
 import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, withoutKey, type ToolPart } from "./transport-helpers"
+
+// A no-prompt catalog connection uses the same initialization control frame
+// as `describe`, but it belongs to no conversation and carries no session id.
+const CATALOG_REQUEST_ID = "tend-model-catalog"
+const CATALOG_ROWS_MAX = 512
+const catalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
+const catalogText = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
+
+export const claudeCatalogRequest = (): Record<string, unknown> => ({
+  type: "control_request", request_id: CATALOG_REQUEST_ID, request: { subtype: "initialize" },
+})
+
+/** The exact offered aliases from one matching initialize answer. Claude can
+ * list them before sign-in, so this makes no account-entitlement assertion. */
+export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] => {
+  if (!Array.isArray(models) || models.length === 0 || models.length > CATALOG_ROWS_MAX) throw catalogUnavailable()
+  const rows: AgentModelCatalogRow[] = []
+  const seen = new Set<string>()
+  for (const raw of models) {
+    if (!isRecord(raw) || !catalogText(raw.value, 4096) ||
+      !catalogText(raw.displayName, 200) || seen.has(raw.value)) throw catalogUnavailable()
+    seen.add(raw.value)
+    rows.push({ value: raw.value, name: raw.displayName })
+  }
+  return rows
+}
+
+export const claudeCatalogRowsFromFrame = (frame: unknown): AgentModelCatalogRow[] => {
+  if (!isRecord(frame) || frame.type !== "control_response" || !isRecord(frame.response)) throw catalogUnavailable()
+  const envelope = frame.response
+  if (envelope.request_id !== CATALOG_REQUEST_ID || envelope.subtype !== "success" || !isRecord(envelope.response)) throw catalogUnavailable()
+  return claudeModelRows(envelope.response.models)
+}
 
 // ---------------------------------------------------------------------------
 // Where the program keeps its state — its captured home, and the state

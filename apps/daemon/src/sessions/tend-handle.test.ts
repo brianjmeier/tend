@@ -60,6 +60,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     transcript: refuse,
     agentInfo: refuse,
     programs: refuse,
+    models: refuse,
     patchBoard: refuse,
     readBoard: refuse,
     openRequest: refuse,
@@ -746,6 +747,25 @@ describe("the request verbs on the handle", () => {
   })
 })
 
+test("the station model read forwards its exact target through a live scoped handle", async () => {
+  const writer = await openSeededWriter()
+  const seen: unknown[] = []
+  let revoked = false
+  const tend = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => revoked,
+    sessionVerbs: { ...sessionVerbsRefusing(), models: async input => {
+      seen.push(input)
+      return { status: "ok", sourceProgram: input.program, commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null }
+    } },
+  })
+  const input = { contextId: "pr-babysitters", program: "codex" }
+  expect(await tend.stations.models(input)).toMatchObject({ status: "ok", sourceProgram: "codex" })
+  expect(seen).toEqual([input])
+  revoked = true
+  await expect(tend.stations.models(input)).rejects.toThrow(/retired/)
+  expect(seen).toHaveLength(1)
+  await writer.close()
+})
+
  test("identical region draws do not rewrite the durable snapshot", async () => {
   const writer = await openSeededWriter()
   try {
@@ -835,7 +855,7 @@ test("contexts.host and contexts.release reach their daemon owner with the handl
     await expect(bare.stations.host(input)).rejects.toThrow("Context hosting is unavailable on this daemon.")
     await expect(bare.stations.release({ contextId: "wf-review" })).rejects.toThrow("Context release is unavailable on this daemon.")
     /* An owned handle refuses every contexts.* verb with its reach, whatever it was wired with. */
-    for (const verb of [owned.stations.host(input), owned.stations.release({ contextId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.history({} as never)]) {
+    for (const verb of [owned.stations.host(input), owned.stations.release({ contextId: "wf-review" }), owned.stations.load({} as never), owned.stations.source({} as never), owned.stations.models({} as never), owned.stations.history({} as never)]) {
       await expect(verb).rejects.toThrow("A session-owned context has no contexts.* verbs; its owner hosts, loads and releases for it.")
     }
   } finally { await writer.close() }

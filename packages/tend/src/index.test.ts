@@ -8,6 +8,7 @@ import {
   ssh,
   TEND_TOOL_DEFINITIONS,
   type AgentProgram,
+  type AgentModelCatalogRow,
   type ConversationTransport,
   type ManagedWork,
   type Tend,
@@ -70,6 +71,14 @@ test("contexts.history takes a context id and a positive integer limit", () => {
   expect(() => decodeTendToolInput("stations.history", { contextId: "not an id!" })).toThrow(/contextId/)
 })
 
+test("stations.models is a catalogued read of one station and program", () => {
+  expect(decodeTendToolInput("stations.models", { contextId: "workers", program: "claude-code" })).toEqual({ contextId: "workers", program: "claude-code" })
+  expect(() => decodeTendToolInput("stations.models", { contextId: "workers" })).toThrow()
+  expect(() => decodeTendToolInput("stations.models", { contextId: "not an id!", program: "pi" })).toThrow(/contextId/)
+  expect(() => decodeTendToolInput("stations.models", { contextId: "workers", program: "pi", endpoint: "private" })).toThrow()
+  expect(TEND_TOOL_DEFINITIONS.find(entry => entry.name === "stations.models")).toMatchObject({ kind: "read", agent: { omit: [] } })
+})
+
 test("remote context loading requires the intended manifest and preserves local input compatibility", () => {
   const localInput = { requestId: "create", source: { machine: "local", directory: "/authoring" }, destinationName: "new-child", operation: { kind: "create" } }
   const remoteInput = { ...localInput, source: { ...localInput.source, machine: "brian@devbox" } }
@@ -88,6 +97,10 @@ const managedWork: ManagedWork<number> = {
   teardown: () => {},
 }
 const managedStart: Parameters<Tend["manage"]>[0] = () => managedWork
+
+// @ts-expect-error A cache row needs an exact setting value or the legacy Pi route.
+const catalogRowWithoutValueOrRoute: AgentModelCatalogRow = { name: "Incomplete" }
+void catalogRowWithoutValueOrRoute
 void managedStart
 const verb: TendVerbName = "draw"
 void verb
@@ -160,6 +173,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.programs",
     "sessions.messages",
     "sessions.await",
+    "stations.models",
     "stations.source",
     "stations.history",
     "stations.load",
@@ -201,6 +215,7 @@ test("the catalogue is thirty writes and eleven reads, each wearing its kind", (
     "sessions.programs",
     "sessions.messages",
     "sessions.await",
+    "stations.models",
     "stations.source",
     "stations.history",
     "requests.list",

@@ -24,6 +24,8 @@ export type ModelChoice = {
   readonly maxTokens?: number
   readonly reasoning?: boolean
   readonly images?: boolean
+  /** Display grouping supplied by the catalog; never inferred from a name. */
+  readonly legacy?: boolean
 }
 
 export type ModelCatalogAge = { readonly updatedAt: string; readonly stale: boolean; readonly selectable: boolean }
@@ -137,6 +139,7 @@ export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
       ...(maxTokens === undefined ? {} : { maxTokens }),
       ...(typeof model.reasoning === "boolean" ? { reasoning: model.reasoning } : {}),
       ...(typeof model.image === "boolean" ? { images: model.image } : Array.isArray(model.input) ? { images: model.input.includes("image") } : {}),
+      ...(typeof model.legacy === "boolean" ? { legacy: model.legacy } : {}),
     }]
   })
 }
@@ -168,6 +171,7 @@ export const paletteOf = (program: ProgramDescription): AgentPalette => {
             ...(facts?.maxTokens === undefined ? {} : { maxTokens: facts.maxTokens }),
             ...(facts?.reasoning === undefined ? {} : { reasoning: facts.reasoning }),
             ...(facts?.images === undefined ? {} : { images: facts.images }),
+            ...(facts?.legacy === undefined ? {} : { legacy: facts.legacy }),
           }
         })
       : [],

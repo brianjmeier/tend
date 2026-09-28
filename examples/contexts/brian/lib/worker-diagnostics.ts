@@ -161,6 +161,8 @@ export type WorkerModel = {
 	maxTokens?: number;
 	input?: ("text" | "image")[];
 	image?: boolean;
+	/** Display grouping supplied by the program; never inferred from a route. */
+	legacy?: boolean;
 };
 export function modelsFromInfo(info: { models: unknown }): WorkerModel[] {
 	const raw = Array.isArray(info.models) ? info.models : recordOf(info.models).models;
@@ -184,6 +186,7 @@ export function modelsFromInfo(info: { models: unknown }): WorkerModel[] {
 				id: selected, value: selected, label, name: label,
 				...(routed ? { provider: selected.slice(0, slash), modelId: selected.slice(slash + 1) } : {}),
 				...(typeof m.reasoning === "boolean" ? { reasoning: m.reasoning } : {}),
+				...(typeof m.legacy === "boolean" ? { legacy: m.legacy } : {}),
 				...(rate(cost.input) && rate(cost.output) ? { cost: { input: cost.input, output: cost.output } } : {}),
 				...(tokens(m.contextWindow) ? { contextWindow: m.contextWindow } : {}),
 				...(tokens(m.maxTokens) ? { maxTokens: m.maxTokens } : {}),

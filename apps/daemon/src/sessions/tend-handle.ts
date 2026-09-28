@@ -131,6 +131,7 @@ export type SessionVerbs = {
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
+  models(input: { contextId: string; program: string }): Promise<ConversationAgentInfoAnswer>
   /** `board.patch` in the context's voice — the session is named, never
    *  implied, since context code holds no conversation of its own. Answers
    *  what it drew about the file cards in it (DK-12). */
@@ -189,6 +190,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   transcript: () => notBuilt("transcript"),
   agentInfo: () => notBuilt("agentInfo"),
   programs: () => notBuilt("programs"),
+  models: () => notBuilt("models"),
   patchBoard: () => Promise.reject(new Error("The verb board.patch is not built yet.")),
   readBoard: () => Promise.reject(new Error("The read board.read is not built yet.")),
   boardComments: {
@@ -317,6 +319,11 @@ export const makeTendHandle = (options: {
       assertReach()
       if (!options.readContextSource) throw new Error("Context source reading is unavailable on this daemon.")
       return options.readContextSource(input)
+    },
+    models: async input => {
+      assertLive()
+      assertReach()
+      return sessionVerbs.models(input)
     },
     history: async input => {
       assertLive()

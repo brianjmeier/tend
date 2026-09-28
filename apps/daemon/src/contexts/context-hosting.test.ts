@@ -7199,3 +7199,27 @@ export default defineContext({
   ])
   expect(host.agentPrograms("absent")).toEqual([])
 })
+
+test("a selected program warms its activation-owned catalog without a session", async () => {
+  const { host, contextsRoot, writer } = await openWorld()
+  const fake = `import { createInterface } from "node:readline"; for await (const line of createInterface({ input: process.stdin })) { const f = JSON.parse(line); if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } })); if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact-value", model: "underlying-slug", displayName: "Exact value", hidden: false }], nextCursor: null } })); }`
+  const source = `
+import { defineContext, local, type Terminal } from "tend"
+import { pi } from "tend/agents"
+const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+const agent = { id: "catalog-fixture", transport: pi().transport, command: () => ({ executable: "unused", args: [] }), modelDiscovery: { protocol: "codex-app-server" as const, command: () => ({ executable: ${JSON.stringify(process.execPath)}, args: ["-e", ${JSON.stringify(fake)}] }) } }
+export default defineContext({ id: "inventory", title: "Inventory", machine: local({ terminal, agent }) })
+`
+  await writeContextDirectory(contextsRoot, "inventory", source)
+  await host.reconcileBeforeServing()
+  const catalog = host.agentPrograms("inventory").find(program => program.id === "catalog-fixture")?.modelCatalog
+  expect(catalog).toBeDefined()
+  expect(contextsOf(writer).find(context => context.id === "inventory")?.sessions).toEqual([])
+  let rows: readonly unknown[] | undefined
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try { rows = (await catalog!({ signal: new AbortController().signal })).rows; break }
+    catch { await Bun.sleep(15) }
+  }
+  expect(rows).toEqual([{ value: "exact-value", name: "Exact value" }])
+  expect(contextsOf(writer).find(context => context.id === "inventory")?.sessions).toEqual([])
+})

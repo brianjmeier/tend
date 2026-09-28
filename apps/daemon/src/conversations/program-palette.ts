@@ -51,6 +51,7 @@ export const publicModelChoices = (
     return [{
       value: option.value, label: option.label, name: option.label,
       ...(routed ? { provider: option.value.slice(0, slash), id: option.value.slice(slash + 1) } : {}),
+      ...(row.legacy === true ? { legacy: true } : {}),
       ...(cost === undefined ? {} : { cost }),
       ...(tokens(row.contextWindow) ? { contextWindow: row.contextWindow } : {}),
       ...(tokens(row.maxTokens) ? { maxTokens: row.maxTokens } : {}),

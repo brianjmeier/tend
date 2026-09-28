@@ -89,6 +89,21 @@ const threadRequestOf = (
 /* ————— the tape ————— */
 
 describe("decode folds the protocol into Tend's events", () => {
+  test("a model-list upgrade marks only that offered Codex model as legacy", () => {
+    const transport = codexTransport()
+    const memo: CodexMemo = { ...CODEX_MEMO0, initialized: true, threadId: "thr_1" }
+    const decoded = transport.decode({ id: "tend-cmd-1#describe", result: { data: [
+      { id: "gpt-5.6-sol", model: "gpt-5.6-sol", displayName: "GPT-5.6 Sol", hidden: false, upgrade: "gpt-6-sol" },
+      { id: "gpt-6-sol", model: "gpt-6-sol", displayName: "GPT-6 Sol", hidden: false },
+    ] } }, memo)
+    const updated = decoded.memo as CodexMemo
+    expect(updated.facts.models).toMatchObject([
+      { value: "gpt-5.6-sol", legacy: true },
+      { value: "gpt-6-sol" },
+    ])
+    expect(updated.facts.models?.[1]).not.toHaveProperty("legacy")
+  })
+
   test("the describe: the thread names the identity and the facts, the models answer the description, the describe is described and accepted once both have", () => {
     const { events, memo } = fold(slice(answers("tend-cmd-1#initialize"), answers("tend-cmd-2#prompt")))
     /* One description, on the describe's own id, once it is whole: the

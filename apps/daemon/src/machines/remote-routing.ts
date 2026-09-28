@@ -535,7 +535,7 @@ export const createRemoteProcedureRouter = (options: {
      station's counts ride that machine's snapshot, its rows are that
      machine's list, and a settle naming the station is answered there — a
      request itself never crosses the link. */
-  for (const name of ["draw", "sessions.spawn", "contexts.configure", "requests.list", "requests.settle", "contexts.programs", "contexts.start"] as const) {
+  for (const name of ["draw", "sessions.spawn", "contexts.configure", "requests.list", "requests.settle", "contexts.programs", "contexts.start", "stations.models"] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardContext(name, local)
   }

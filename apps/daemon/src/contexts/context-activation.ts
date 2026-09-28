@@ -6,6 +6,8 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 
 export type ContextActivationLifetime = {
   readonly handle: Tend
+  /** Internal owner for reads of this activation's authored program catalog. */
+  readonly catalogScope: DaemonScope
   /** The same activation's handle, running for the caller an action was
    *  invoked by — what a `contexts.load` from that action is authored as —
    *  and, for a `contexts.start`, bound to the program the person picked. */
@@ -73,6 +75,7 @@ export const prepareContextActivation = (options: {
   }
   return {
     handle,
+    catalogScope: scope,
     handleFor,
     install: () => { installed = true },
     start: () => {

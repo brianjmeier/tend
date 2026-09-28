@@ -121,6 +121,20 @@ test("the five actions stand beside every Workers action that was there, with th
   expect(context.machine.transport).toBe("ssh")
 })
 
+test("Workers' models action reads the selected station cache before any Worker exists", async () => {
+  process.env.XDG_STATE_HOME = temp("tend-state-zero-models-")
+  const context = createWorkersContext(createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] })))
+  const calls: unknown[] = []
+  const tend = { stations: { models: async (input: unknown) => {
+    calls.push(input)
+    return { status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", name: "Sonnet" }] }, thinkingLevels: { levels: [] } }
+  } } } as unknown as Tend<WorkerRegion, WorkerCard>
+  const ctx = { id: "workers", title: "Workers", machine: "local", sessions: [], requests: [], asked: [], caller: { kind: "user" as const } } as ActionProps
+  const result = await context.actions!.models!.run(tend, { program: "claude-code" } as never, ctx)
+  expect(result).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: [{ id: "sonnet", value: "sonnet" }] })
+  expect(calls).toEqual([{ contextId: "workers", program: "claude-code" }])
+})
+
 test("Workers discovers only the selected program's routes and admits an OpenCode Go start beside a live Pi conversation", async () => {
   process.env.XDG_STATE_HOME = temp("tend-state-models-")
   const profile = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] }))

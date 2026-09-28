@@ -266,6 +266,17 @@ export const claudeCode = (options?: {
     install: CLAUDE_CODE_INSTALL,
     files,
     transport: claudeCodeTransport({ ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }),
+    /* This is a separate no-prompt CLI connection. Safe mode retains the
+     * ordinary Claude sign-in while skipping user hooks, plugins, MCP and
+     * project instructions. Bare mode uses different authentication; opaque
+     * extra flags could select a different provider or model universe. */
+    modelDiscovery: !bare && extra.length === 0 ? {
+      protocol: "claude-initialize" as const,
+      command: () => ({ executable, args: [
+        "-p", "--safe-mode", "--no-session-persistence",
+        "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+      ] }),
+    } : undefined,
     command: ({ files: prepared, resume, environment }: Parameters<AgentProgram["command"]>[0]) => {
       const guidance = prepared?.["tend-claude-code.md"]
       if (guidance === undefined) speakably("claudeCode() needs its prepared guidance file; launch it through the context's agent program.")
@@ -377,6 +388,10 @@ export const codex = (options?: {
       ...(effort === undefined ? {} : { effort }),
     }),
     transcriptRoots: ({ environment, cwd }: TranscriptRootsInput) => codexTranscriptRootsOf(environment, cwd),
+    modelDiscovery: {
+      protocol: "codex-app-server" as const,
+      command: () => ({ executable, args: ["app-server", ...extra] }),
+    },
     command: () => ({
       executable,
       args: ["app-server", ...extra],
@@ -488,6 +503,13 @@ export const opencode = (options?: {
     install: OPENCODE_INSTALL,
     files,
     transport: opencodeTransport(),
+    /* Extra ACP flags are opaque: do not claim this catalog describes a
+       differently configured ACP launch. --pure disables external plugins;
+       plugin-provided models may therefore be absent from this inventory. */
+    modelDiscovery: extra.length === 0 ? {
+      protocol: "opencode-models" as const,
+      command: () => ({ executable, args: ["--pure", "models"] }),
+    } : undefined,
     command: ({ files: prepared, environment }: Parameters<AgentProgram["command"]>[0]) => {
       const guidance = prepared?.["tend-opencode.md"]
       if (guidance === undefined) speakably("opencode() needs its prepared guidance file; launch it through the context's agent program.")
