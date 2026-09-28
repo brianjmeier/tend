@@ -83,11 +83,11 @@ export const discoverModelRows = async (
   const command = discovery.command({ environment })
   const env = { ...environment, ...command.env }
   if (discovery.protocol === "claude-initialize") {
-    /* A catalog read uses the existing program sign-in, never a credential
-     * from the daemon or an inherited API-key override. Its ordinary home
-     * remains its own. */
-    for (const key of ["TEND_SOCKET", "TEND_SESSION_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-      "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"]) delete env[key]
+    /* Keep the same provider authentication the launched program inherits.
+     * The discovery child has no Tend session, so it must not inherit that
+     * credential even if one reached the daemon's environment. */
+    delete env.TEND_SOCKET
+    delete env.TEND_SESSION_TOKEN
   }
   const child = spawn([command.executable, ...command.args], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "ignore", detached: true })
   let cleanupError: unknown

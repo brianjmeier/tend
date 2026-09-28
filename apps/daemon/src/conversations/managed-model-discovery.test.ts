@@ -77,21 +77,33 @@ test("Claude discovery refuses mismatched, extra, malformed and oversized frames
   }
 })
 
-test("Claude discovery rejects a child that answers then exits nonzero, and removes session credentials", async () => {
+test("Claude discovery keeps the Worker's provider auth, removes Tend credentials, and rejects nonzero exit", async () => {
   const script = `process.stdin.once("data", () => process.stdout.write(${JSON.stringify(claudeResponse([{ value: "exact", displayName: "Exact" }]))})); process.stdin.on("end", () => process.exit(7));`
-  const candidate: AgentProgram = { ...program("claude-initialize"), modelDiscovery: {
-    protocol: "claude-initialize", command: () => ({ executable: "unused", args: [], env: {
-      TEND_SOCKET: "/secret.sock", TEND_SESSION_TOKEN: "secret-token", ANTHROPIC_API_KEY: "secret-key", CUSTOM_SAFE: "kept",
-    } }),
+  const providerAuth = {
+    ANTHROPIC_API_KEY: "provider-key",
+    ANTHROPIC_AUTH_TOKEN: "provider-auth-token",
+    CLAUDE_CODE_OAUTH_TOKEN: "provider-oauth-token",
+    CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "provider-refresh-token",
+  }
+  const candidate: AgentProgram = { ...program("claude-initialize"),
+    command: () => ({ executable: "unused", args: [], env: providerAuth }),
+    modelDiscovery: {
+      protocol: "claude-initialize", command: () => ({ executable: "unused", args: [], env: {
+        TEND_SOCKET: "/secret.sock", TEND_SESSION_TOKEN: "secret-token", ...providerAuth, CUSTOM_SAFE: "kept",
+      } }),
   } }
-  await expect(discoverModelRows(candidate, process.cwd(), new AbortController().signal,
+  const workerEnv = candidate.command({ stateDir: "unused", environment: {} }).env!
+  let failure: unknown
+  try { await discoverModelRows(candidate, process.cwd(), new AbortController().signal,
     (_command, options) => {
       expect(options.env.TEND_SOCKET).toBeUndefined()
       expect(options.env.TEND_SESSION_TOKEN).toBeUndefined()
-      expect(options.env.ANTHROPIC_API_KEY).toBeUndefined()
+      for (const key of Object.keys(providerAuth)) expect(options.env[key]).toBe(workerEnv[key])
       expect(options.env.CUSTOM_SAFE).toBe("kept")
       return Bun.spawn([process.execPath, "-e", script], options)
-    })).rejects.toThrow(/unavailable/)
+    }) } catch (error) { failure = error }
+  expect(String(failure)).toContain("unavailable")
+  for (const secret of Object.values(providerAuth)) expect(String(failure)).not.toContain(secret)
 })
 
 test("Claude discovery does not publish the catalog before its child exits", async () => {
