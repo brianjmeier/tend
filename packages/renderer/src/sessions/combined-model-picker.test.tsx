@@ -166,7 +166,7 @@ test("a target model choice makes one atomic program/model call after browse", a
   expect(current.getAttribute("aria-description")).toBe("Current program")
   expect(within(current).getByTitle("Current program")).toBeDefined()
   const choice = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
-  expect(choice.textContent).toContain("sonnet")
+  expect(choice.textContent).toContain("Claude Code")
   expect(choice.textContent).toContain("$3 in · $15 out / 1M")
   const routed = within(dialog).getByRole("menuitemradio", { name: /DeepSeek V4.1 Flash/ })
   expect(routed.textContent).toContain("litellm/fireworks/global")
@@ -174,6 +174,28 @@ test("a target model choice makes one atomic program/model call after browse", a
   fireEvent.click(choice)
   await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "sonnet"]]))
   expect(view.getByRole("button", { name: "Provider and model: Claude Code, Sonnet 5" })).toBeDefined()
+})
+
+test.each([
+  ["claude-code", "Claude Code", "sonnet-preset", "Sonnet 5"],
+  ["codex", "Codex", "gpt-preset", "GPT 5.6"],
+])("chat prints %s beneath a bare model while preserving its exact ID", async (program, label, value, name) => {
+  const offered = { currentProgram: "pi", programs: [
+    { id: "pi", label: "Pi", state: "ready" as const, available: true },
+    { id: program, label, state: "ready" as const, available: true },
+  ] }
+  const view = mount({ loadPrograms: async () => offered,
+    loadCatalog: async selected => ({ status: "ok", sourceProgram: selected, models: { models: [{ value, label: name }] } }),
+  })
+  const dialog = view.getByRole("dialog", { name: "Provider and model" })
+  fireEvent.click(await within(dialog).findByRole("tab", { name: label }))
+  await within(dialog).findByRole("menuitemradio", { name: `${name}, ${label}, ${value}` })
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value } })
+  const row = await within(dialog).findByRole("menuitemradio", { name: `${name}, ${label}, ${value}` })
+  expect(row.textContent).toBe(`${name}${label}`)
+  expect(row.getAttribute("title")).toBe(value)
+  fireEvent.click(row)
+  await waitFor(() => expect(view.calls).toEqual([["program-model", program, value]]))
 })
 
 test("a refused atomic choice keeps the current program and model", async () => {

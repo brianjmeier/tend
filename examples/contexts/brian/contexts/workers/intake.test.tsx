@@ -149,6 +149,26 @@ test("the combined chat control reads exact routes for its provider and selects 
   expect(calls[0]).toMatchObject({ action: "delegate", program: null, input: { model: "openai/gpt-5.6-terra" } })
 })
 
+test.each([
+  ["claude-code", "Claude Code", "sonnet-preset", "Sonnet 5"],
+  ["codex", "Codex", "gpt-preset", "GPT 5.6"],
+])("New Worker prints %s beneath a bare model while selecting its exact ID", async (program, label, value, name) => {
+  const offered = [...programs, { id: program, label, state: "ready" as const, available: true }]
+  const { view, calls } = newWorkerDraft(undefined, undefined, undefined,
+    selected => listed(selected, [{ value, label: name }]), offered)
+  fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))
+  fireEvent.click(await view.findByRole("tab", { name: label }))
+  fireEvent.change(view.getByRole("searchbox", { name: "Search models" }), { target: { value } })
+  const row = await view.findByRole("button", { name: `${name}, ${value}` })
+  expect(row.textContent).toBe(`${name}${label}`)
+  expect(row.getAttribute("title")).toBe(value)
+  fireEvent.click(row)
+  compose(view, "Use this preset")
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ program, input: { model: value } })
+})
+
 test("a program without a catalog shows an unavailable list with no manual or default action", async () => {
   const { view, calls, reads } = newWorkerDraft(undefined, undefined, undefined, program => ({ status: "unavailable", sourceProgram: program, message: `No ${program} model catalog is available` }))
   fireEvent.click(view.getByRole("button", { name: "Provider and model: Pi, default" }))

@@ -13,9 +13,9 @@ import type { ModelChoice } from "./use-chat"
 
 export const modelKey = (choice: ModelChoice): string => choice.value
 
-/** Keep upstream routes for same-name models; a bare alias prints its exact setting value. */
-export const modelProviderLabel = (choice: ModelChoice): string => {
-  if (choice.provider === "") return choice.value
+/** Keep upstream routes for same-name models; a bare alias wears its program's name. */
+export const modelProviderLabel = (choice: ModelChoice, programLabel?: string): string => {
+  if (choice.provider === "") return programLabel ?? choice.value
   const slash = choice.id.lastIndexOf("/")
   return slash < 0 ? choice.provider : `${choice.provider}/${choice.id.slice(0, slash)}`
 }
@@ -45,6 +45,7 @@ export function ModelMenu({
   label,
   emptyMessage,
   note,
+  programLabel,
   disabled = false,
   searching = false,
 }: {
@@ -63,6 +64,8 @@ export function ModelMenu({
   readonly label?: string
   readonly emptyMessage?: string
   readonly note?: string
+  /** Printed beneath a bare program-specific model ID. */
+  readonly programLabel?: string
   /** An authored catalog may be old enough that the program would refuse
    *  these routes; keep them visible for inspection without offering a pick. */
   readonly disabled?: boolean
@@ -74,13 +77,15 @@ export function ModelMenu({
     const key = modelKey(choice)
     const chosen = choice.value === current || choice.id === current || (current !== null && !current.includes("/") && choice.name === current)
     const isDefault = key === defaultKey
-    const provider = modelProviderLabel(choice)
+    const provider = modelProviderLabel(choice, programLabel)
     const cost = modelCostLabel(choice)
     const details = modelDetails(choice)
     return (
       <div key={key} className="group flex items-center gap-1">
         <button type="button" role="menuitemradio" aria-checked={chosen} aria-disabled={disabled || undefined}
-          {...(details === null ? {} : { title: details, "aria-description": details })}
+          aria-label={`${shortModel(choice.name)}, ${provider}, ${choice.value}`}
+          title={details === null ? choice.value : `${choice.value} · ${details}`}
+          {...(details === null ? {} : { "aria-description": details })}
           className={cx("flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover phone:min-h-11", disabled && "cursor-not-allowed opacity-60", FOCUS_RING)}
           onClick={() => { if (!disabled) onChoose(choice) }}>
           <span className="w-3 text-accent">{chosen ? <Icon name="check" size={12} /> : null}</span>

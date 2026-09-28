@@ -28,8 +28,8 @@ const costOf = (value: unknown): Model["cost"] => {
 };
 
 /** Keep the upstream path that distinguishes routes with the same name. */
-const routeLabel = (row: Model): string => {
-	if (row.provider === undefined) return row.value;
+const routeLabel = (row: Model, programLabel: string): string => {
+	if (row.provider === undefined) return row.value.includes("/") ? row.value : programLabel;
 	const route = row.value.startsWith(`${row.provider}/`) ? row.value.slice(row.provider.length + 1) : row.value;
 	const slash = route.lastIndexOf("/");
 	return slash < 0 ? row.provider : `${row.provider}/${route.slice(0, slash)}`;
@@ -124,10 +124,11 @@ export function NewWorkerModelPicker({ contextId, start, program, model, blocked
 	const shown = (displayedCatalog?.models ?? []).filter((row) => terms.every((term) => `${row.name} ${row.value} ${row.provider ?? ""}`.toLocaleLowerCase().includes(term)));
 	const current = shown.filter((row) => row.legacy !== true);
 	const legacy = shown.filter((row) => row.legacy === true);
+	const tabLabel = rows.find((row) => row.id === tab)?.label ?? tab;
 	const choose = (route: string) => { if (!canChoose || !displayedCatalog.models.some((row) => row.value === route)) return; onChoose(tab, route); setOpen(false); };
 	const modelRow = (row: Model) => <button key={row.value} type="button" aria-pressed={tab === selected && row.value === model} aria-label={`${row.name}, ${row.value}`} title={row.value} disabled={!canChoose}
 		className={cx("flex min-h-11 w-full flex-col rounded-row border-0 bg-transparent px-2 py-2 text-left text-ui text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40", FOCUS_RING)}
-		onClick={() => choose(row.value)}><span>{row.name}</span><span className="break-all font-mono text-fact text-muted">{routeLabel(row)}</span>
+		onClick={() => choose(row.value)}><span>{row.name}</span><span className="break-all font-mono text-fact text-muted">{routeLabel(row, tabLabel)}</span>
 		{row.cost === undefined ? null : <span className="font-mono text-fact text-muted">${row.cost.input} in · ${row.cost.output} out / 1M</span>}</button>;
 	return <div ref={container} className="relative flex min-w-0 items-center" data-new-worker-model-picker="">
 		<button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`Provider and model: ${face.label}, ${model || "default"}`} disabled={blocked}

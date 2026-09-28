@@ -200,6 +200,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
       search={query}
       onSearch={setQuery}
       models={<ModelMenu key={tab} rows={listed} current={tab === currentProgram ? currentModel : null} defaultKey={defaultKey} onChoose={choose}
+        programLabel={selected?.label ?? (tab === currentProgram ? programName : tab)}
         {...(onDefault !== undefined && !busy && tab === currentProgram && currentProgram === face.program ? { onDefault: chooseCurrentDefault } : {})}
         disabled={modelDisabled} searching={query.trim() !== ""} {...(modelLabel === undefined ? {} : { label: modelLabel })}
         {...(catalogNote === undefined ? {} : { note: catalogNote })}
