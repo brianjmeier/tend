@@ -24,7 +24,7 @@ export type DelegateWorkerInput = {
 	role: WorkerRole;
 	goal: string;
 	origin: WorkerOrigin;
-	/** Internal retry hint from the durable recipe. The action schema does not accept it. */
+	/** Exact offered program, selected by the caller or the user's start intake. */
 	program?: string;
 	workspace?: WorkspaceChoice;
 	/** An exact model choice for this Worker's program, e.g. `provider/model`
@@ -171,6 +171,8 @@ export const validWorkspaceChoice = (
 export type WorkerAdmissionPolicy = {
 	/** The declared conversation program when no start selected another. */
 	defaultProgram?: string;
+	/** Programs this context's machine offers for conversation launches. */
+	offeredPrograms: readonly string[];
 	defaultRepository?: ManagedRepository;
 	allowedRepositories: readonly ManagedRepository[];
 	catalog: ManagedRepositories;

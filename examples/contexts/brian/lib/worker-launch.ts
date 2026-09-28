@@ -119,6 +119,27 @@ export const createWorkerLaunches = ({
 			? undefined
 			: admitted;
 	};
+	const assertOfferedProgram = (program: string | undefined): void => {
+		if (program === undefined) throw new Error("Workers offers no conversation program.");
+		if (!policy.offeredPrograms.includes(program)) {
+			throw new Error(`Workers does not offer the program "${program}". Choose one of: ${policy.offeredPrograms.join(", ")}.`);
+		}
+	};
+	const assertProgram = (selected?: string): void => assertOfferedProgram(selected ?? policy.defaultProgram);
+	type SelectionInput = Pick<DelegateWorkerInput, "program" | "model" | "thinkingLevel">;
+	type ValidatedSelection = { readonly program: string | undefined; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
+	const validatedSelections = new WeakSet<ValidatedSelection>();
+	/** The same program, policy and live catalog judgment used at admission,
+	 *  run before an authored workflow may reserve a handoff. */
+	const validateSelection = async (tend: WorkerTend, ctx: WorkerContext, input: SelectionInput): Promise<ValidatedSelection> => {
+		const program = input.program ?? policy.defaultProgram;
+		assertProgram(program);
+		modelFor(program, input.model);
+		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
+		const selected = { program, model: input.model, thinkingLevel: input.thinkingLevel };
+		validatedSelections.add(selected);
+		return selected;
+	};
 	/**
 	 * Resume every accepted recipe without awaiting its hardware-bound work.
 	 * One activation coalesces by slot; a replacement activation either sees
@@ -283,12 +304,13 @@ export const createWorkerLaunches = ({
 		ctx: WorkerContext,
 		input: DelegateWorkerInput,
 		retryOf?: string,
+		prevalidated?: ValidatedSelection,
 	): Promise<AcceptedLaunch> => {
 		const program = input.program ?? policy.defaultProgram;
-		// Policy and syntax are authoritative even when the selected program has
-		// no live catalog yet. A different program's catalog has no vote.
-		modelFor(program, input.model);
-		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
+		const selected = prevalidated ?? await validateSelection(tend, ctx, input);
+		if (!validatedSelections.delete(selected) || selected.program !== program || selected.model !== input.model || selected.thinkingLevel !== input.thinkingLevel) {
+			throw new Error("The worker program and model selection changed after validation.");
+		}
 		return accept(ctx, input, program, retryOf);
 	};
 
@@ -360,6 +382,7 @@ export const createWorkerLaunches = ({
 		progress: Progress,
 	): Promise<Launched | undefined> => {
 		const { slot, launch } = accepted;
+		assertOfferedProgram(launch.program);
 		const workspace = validWorkspaceChoice(launch.workspace, policy.catalog);
 		assertAllowedRepository(workspace);
 		const modelRoute = modelFor(launch.program, launch.model);
@@ -543,14 +566,15 @@ export const createWorkerLaunches = ({
 		tend: WorkerTend,
 		ctx: WorkerContext,
 		input: DelegateWorkerInput,
+		prevalidated?: ValidatedSelection,
 	): Promise<{ status: "accepted"; slot: string; workerId: string }> => {
-		const accepted = await admitted(tend, ctx, input);
+		const accepted = await admitted(tend, ctx, input, undefined, prevalidated);
 		scheduleLaunch(tend, ctx, accepted.slot);
 		return { status: "accepted", slot: accepted.slot, workerId: accepted.slot };
 	};
 
 
-	return { delegate, enqueue, adopt, onLanded, resumeLaunches, admitted, scheduleLaunch };
+	return { delegate, enqueue, adopt, onLanded, resumeLaunches, admitted, scheduleLaunch, validateSelection };
 };
 
 export type WorkerLaunches = ReturnType<typeof createWorkerLaunches>;

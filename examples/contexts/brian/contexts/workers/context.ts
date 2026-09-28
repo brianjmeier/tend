@@ -113,9 +113,10 @@ export const createWorkersContext = (
 	steward: StewardRule = () => false,
 ) => {
 	const id = profile.state.contextId("workers");
-	const machine = profile.execution.machine();
+	const machine = guidedMachine(profile);
 	const prsId = profile.state.contextId("prs");
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile, {
+		machine,
 		runnerFor: (tend) => createManagedCommandRunner(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
 	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster);
@@ -323,7 +324,7 @@ export const createWorkersContext = (
 	   configuration, ledger 177): the shell reads them off the wire. */
 		icon: "users",
 		settings: WORKERS_SETTINGS,
-		machine: guidedMachine(profile),
+		machine,
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
@@ -467,12 +468,14 @@ export const createWorkersContext = (
 					input: DelegateInput,
 					ctx: ActionProps,
 				) => {
+					const program = ctx.start?.program ?? input.program;
+					const selected = await workerController.validateSelection(tend, ctx, { program, model: input.model, thinkingLevel: input.thinkingLevel });
 					const sent = await workflows.delegating(tend, ctx, { role: input.role, goal: input.goal, ...opt("node", input.node), ...opt("workspace", workspaceChoice(input.workspace)), ...opt("handoff", input.handoff) });
 					return workerController.enqueue(tend, ctx, {
 						role: input.role,
 						goal: sent.goal ?? input.goal,
 						origin: originOf(ctx.caller),
-						...opt("program", ctx.start?.program),
+						...opt("program", program),
 						...opt("workspace", workspaceChoice(input.workspace)),
 						...opt("model", input.model),
 						...opt("thinkingLevel", input.thinkingLevel),
@@ -481,7 +484,7 @@ export const createWorkersContext = (
 						...opt("refs", input.refs),
 						...opt("node", sent.node),
 						...opt("handoff", sent.handoff),
-					});
+					}, selected);
 				},
 			},
 			...shelf.actions,

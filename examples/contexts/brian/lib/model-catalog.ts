@@ -60,7 +60,7 @@ export const createModelCatalog = ({ isAdmittedRoute, policy }: Pick<WorkerAdmis
 		model?: string,
 		level?: string,
 	) => {
-		if (level && !THINKING_LEVELS.includes(level))
+		if (level !== undefined && !THINKING_LEVELS.includes(level))
 			throw new Error("Unsupported thinking level. Use off, minimal, low, medium, high, or xhigh.");
 		if (!model || !tend.sessions.agentInfo) return;
 		const catalog = await models(tend, ctx, { program });
@@ -76,7 +76,7 @@ export const createModelCatalog = ({ isAdmittedRoute, policy }: Pick<WorkerAdmis
 			throw new Error(
 				"Unknown or disallowed configured model. Call actions.workers.models and use its exact id.",
 			);
-		if (selected.reasoning === false && level && level !== "off")
+		if (selected.reasoning === false && level !== undefined && level !== "off")
 			throw new Error(
 				"The selected model declares no reasoning support; choose thinkingLevel off.",
 			);

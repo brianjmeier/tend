@@ -13,7 +13,7 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
@@ -35,12 +35,16 @@ const nativeTest = isVerifiedPlatform() ? test : test.skip
 
 const garbage: string[] = []
 let previousState: string | undefined
+let previousPrsRepository: string | undefined
 beforeEach(() => {
   previousState = process.env.XDG_STATE_HOME
+  previousPrsRepository = process.env.PRS_REPOSITORY
 })
 afterEach(() => {
   if (previousState === undefined) delete process.env.XDG_STATE_HOME
   else process.env.XDG_STATE_HOME = previousState
+  if (previousPrsRepository === undefined) delete process.env.PRS_REPOSITORY
+  else process.env.PRS_REPOSITORY = previousPrsRepository
   for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 const temp = (prefix: string): string => {
@@ -191,6 +195,143 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   wrongProgram = false
   catalogStatus = "unavailable"
   expect(await models({ program: "pi" })).toMatchObject({ status: "unavailable", sourceProgram: "pi", code: "model_catalog_unavailable" })
+})
+
+test("a Pi Worker delegates children through the authored action onto offered programs with their models and parent", async () => {
+  process.env.XDG_STATE_HOME = temp("tend-cross-program-state-")
+  process.env.PRS_REPOSITORY = "test/repo"
+  const origin = temp("tend-cross-program-origin-")
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], { cwd: origin, stdout: "pipe", stderr: "pipe" })
+    expect(result.exitCode).toBe(0)
+  }
+  git("init", "-b", "main")
+  writeFileSync(join(origin, "README.md"), "local clone fixture\n")
+  git("add", "README.md")
+  git("-c", "user.name=Tend Test", "-c", "user.email=tend@example.test", "commit", "-m", "seed")
+
+  const base = createWorkflowProfile(workersSettingsOf({ machine: "local", repositories: ["test/repo"] }))
+  const profile: WorkflowProfile = { ...base, repositories: { default: "repo", allowed: ["repo"], catalog: { repo: { origin, defaultBranch: "main" } } } }
+  const context = createWorkersContext(profile)
+  expect(context.actions?.delegate?.input).toHaveProperty("program")
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, "workers"), catalog: profile.repositories.catalog })
+  const parentId = "sess-pi-parent"
+  const parentSlot = "11111111-1111-4111-8111-111111111111"
+  await roster.mutate(() => ({ entries: [{
+    slot: parentSlot, sessionId: parentId, role: "frontline", origin: { kind: "user" }, supervisor: null,
+    root: parentSlot, goal: "Supervise children", workspace: { mode: "foreign" }, createdAt: new Date().toISOString(),
+  }], result: undefined }))
+  const parent = { id: parentId, displayName: "Pi parent", alive: true, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
+  const spawned: Array<{ parent?: string; conversation: { program?: string; model?: { provider: string; modelId: string } } }> = []
+  let catalogReads = 0
+  let flipCatalogAfterFirstRead = false
+  const managed = new Set<Promise<unknown>>()
+  const tend = { manage: (start: () => { result: Promise<unknown> }) => {
+    const result = start().result
+    managed.add(result)
+    void result.finally(() => managed.delete(result)).catch(() => {})
+    return result
+  }, sessions: {
+    spawn: async (input: (typeof spawned)[number]) => { spawned.push(input); return { id: `sess-child-${spawned.length}` } },
+    draw: async () => {},
+    agentInfo: async ({ id, program }: { id: string; program: string }) => {
+      catalogReads++
+      const model = flipCatalogAfterFirstRead && catalogReads > 1 ? "opus" : "sonnet"
+      return { status: "ok", sourceProgram: program, sourceSessionId: id,
+        models: { models: publicModelChoices([{ value: model, label: `Claude ${model}` }], { models: [{ value: model, label: `Claude ${model}` }] }) },
+        thinkingLevels: { levels: [] } }
+    },
+  } } as unknown as Tend<WorkerRegion, WorkerCard>
+  const props = (caller: ActionProps["caller"], start?: { program: string }): ActionProps => ({
+    id: "workers", title: "Workers", machine: "local", sessions: [parent] as never,
+    requests: [], asked: [], caller, ...(start === undefined ? {} : { start }),
+  })
+  const invoke = (program: string, model: string, ctx = props({ kind: "agent", sessionId: parentId })) =>
+    context.actions!.delegate!.run(tend, { role: "background", goal: `Work on ${program}`, program, model } as never, ctx)
+  const waitForLaunch = async (slot: string) => {
+    for (let attempt = 0; attempt < 500; attempt++) {
+      const entry = (await roster.entries()).find((candidate) => candidate.slot === slot)
+      if (entry?.sessionId !== undefined) return entry
+      if (entry?.launchFailure !== undefined) throw new Error(entry.launchFailure.message)
+      await Bun.sleep(10)
+    }
+    throw new Error(`Worker ${slot} did not launch.`)
+  }
+
+  for (const [program, model, configured] of [
+    ["claude-code", "sonnet", { provider: "", modelId: "sonnet" }],
+    ["opencode", "opencode-go/gpt-5.6-luna", { provider: "opencode-go", modelId: "gpt-5.6-luna" }],
+    ["codex", "openai/gpt-6-sol", { provider: "openai", modelId: "gpt-6-sol" }],
+  ] as const) {
+    const accepted = await invoke(program, model) as { slot: string; status: string }
+    expect(accepted.status).toBe("accepted")
+    const entry = await waitForLaunch(accepted.slot)
+    expect(entry).toMatchObject({ origin: { kind: "session", sessionId: parentId }, supervisor: parentId, root: parentSlot, recipe: { program, model }, workspace: { mode: "isolated" } })
+    expect(spawned.at(-1)).toMatchObject({ parent: parentId, conversation: { program, model: configured } })
+  }
+
+  const before = await roster.entries()
+  const checkouts = join(defaultRosterRoot(process.env, "workers"), "workspaces")
+  const beforeCheckouts = readdirSync(checkouts).filter((name) => !name.startsWith("."))
+  const workflows = workflowRecords()
+  const node = (id: string) => ({ id, contextId: nodeContextId(parentId, id), title: id, directory: "/nowhere", shape: `shape-${id}`, prompt: id,
+    actions: [], ...(id === "research" ? { produces: [{ name: "findings", kind: "text" as const, description: "Two seams." }] } : {}),
+    digest: `digest-${id}`, activated: { digest: `digest-${id}`, fingerprint: "fp", revision: 1 }, occupants: [], passed: [] })
+  await workflows.write({ owner: parentId, board: "plan", nodes: [node("research"), node("review")], edges: [
+    { from: "research", to: "review", shape: "edge-1", drawn: "board", via: "spawn", handoff: { name: "findings", inject: "prompt" }, taken: [] },
+  ] })
+  const beforeWorkflow = await workflows.read(parentId)
+  const handoffs = workflows.handoffs(parentId)
+  expect(existsSync(handoffs)).toBe(false)
+  await expect(invoke("unknown", "openai/gpt-6-sol")).rejects.toThrow('Workers does not offer the program "unknown"')
+  await expect(context.actions!.delegate!.run(tend, {
+    role: "background", goal: "Review findings", program: "unknown", node: "review", handoff: { name: "findings", text: "two seams" },
+  } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "unknown"')
+  const claudeCatalog = { id: "sess-claude-catalog", displayName: "Claude catalog", alive: true,
+    conversation: { program: "claude-code", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
+  await expect(context.actions!.delegate!.run(tend, {
+    role: "background", goal: "Review findings", program: "claude-code", model: "opus", node: "review", handoff: { name: "findings", text: "two seams" },
+  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
+    .rejects.toThrow("Unknown or disallowed configured model")
+  await expect(context.actions!.delegate!.run(tend, {
+    role: "background", goal: "Review findings", program: "claude-code", model: "sonnet", thinkingLevel: "", node: "review",
+    handoff: { name: "findings", text: "two seams" },
+  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
+    .rejects.toThrow("Unsupported thinking level")
+  const noAgent: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => profile.execution.machine(false) } }
+  const unavailable = createWorkersContext(noAgent)
+  await expect(unavailable.actions!.delegate!.run(tend, {
+    role: "background", goal: "Unavailable program", program: "claude-code", node: "review", handoff: { name: "findings", text: "two seams" },
+  } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "claude-code"')
+  expect(await roster.entries()).toEqual(before)
+  expect(readdirSync(checkouts).filter((name) => !name.startsWith("."))).toEqual(beforeCheckouts)
+  expect(await workflows.read(parentId)).toEqual(beforeWorkflow)
+  expect(existsSync(handoffs)).toBe(false)
+  expect(spawned).toHaveLength(3)
+
+  catalogReads = 0
+  flipCatalogAfterFirstRead = true
+  const handed = await context.actions!.delegate!.run(tend, {
+    role: "background", goal: "Review findings", program: "claude-code", model: "sonnet", node: "review",
+    handoff: { name: "findings", text: "two seams" },
+  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }) as { slot: string }
+  expect((await waitForLaunch(handed.slot)).recipe).toMatchObject({ program: "claude-code", model: "sonnet", node: "review" })
+  expect(catalogReads).toBe(1)
+  flipCatalogAfterFirstRead = false
+
+  const sparseProfile: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => ({ ...profile.execution.machine(), agents: [] }) } }
+  const guided = createWorkersContext(sparseProfile)
+  expect(guided.machine.agents?.map((program) => program.id)).toContain("claude-code")
+  const guidedChild = await guided.actions!.delegate!.run(tend, {
+    role: "background", goal: "Use the guided program", program: "claude-code", model: "sonnet",
+  } as never, props({ kind: "agent", sessionId: parentId })) as { slot: string }
+  expect((await waitForLaunch(guidedChild.slot)).recipe).toMatchObject({ program: "claude-code", model: "sonnet" })
+
+  const selected = await context.actions!.delegate!.run(tend, { role: "frontline", goal: "User start wins", program: "codex" } as never,
+    props({ kind: "user" }, { program: "pi" })) as { slot: string }
+  expect((await roster.entries()).find((entry) => entry.slot === selected.slot)?.launch?.program).toBe("pi")
+  await waitForLaunch(selected.slot)
+  while (managed.size > 0) await Promise.allSettled([...managed])
 })
 
 test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud extension, a Workers with neither carries neither", () => {

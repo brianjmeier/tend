@@ -38,6 +38,11 @@ export const delegateInput = (profile: WorkflowProfile) =>
 			type: "string",
 			description: "The single goal this Worker owns, in its own words.",
 		},
+		program: {
+			type: "string",
+			optional: true,
+			description: "Run this Worker on an exact program offered by Workers, such as pi, claude-code, opencode, or codex. A program selected by the user's New worker intake takes precedence.",
+		},
 		model: {
 			type: "string",
 			optional: true,

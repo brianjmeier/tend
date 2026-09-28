@@ -184,6 +184,7 @@ export const createWorkerDelegation = ({
 
 	return {
 		delegate: launches.delegate,
+		validateSelection: launches.validateSelection,
 		adopt: launches.adopt,
 		enqueue: launches.enqueue,
 		onLanded: launches.onLanded,
