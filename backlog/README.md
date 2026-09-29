@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**243 open tickets of 292 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA, WC-21 from alpha.53 feedback, and CAL-01 from the read-only Day ruling; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**245 open tickets of 294 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA, WC-21 from alpha.53 feedback, CAL-01 from the read-only Day ruling, and DAY-01–02 from installed alpha.57 feedback; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -51,6 +51,16 @@ research.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [CAL-01 — Research a solid calendar connector before building one](calendar-connector/issues/01-research-safe-calendar-library.md) | research | ready-for-agent |
+
+## Day station
+
+[Plan](day-station/plan.md). The alpha station is installed; these tickets
+track feedback from using it in the work app.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [DAY-01 — Open the report Worker chat from Day](day-station/issues/01-open-report-worker-chat.md) | task | ready-for-agent |
+| [DAY-02 — Make Day's header actions one clear menu](day-station/issues/02-one-clear-day-actions-menu.md) | design | needs-triage |
 
 ## Board
 

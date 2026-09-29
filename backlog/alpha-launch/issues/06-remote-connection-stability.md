@@ -69,3 +69,20 @@ terminal output and a prompt without sending input or restarting the shell.
 This proves that instance reattached; it does not identify the initial close
 cause or satisfy the loaded-soak and process-reaping criteria. Capture the next
 episode's typed reason and SSH-master lifetime before changing retry policy.
+
+2026-09-29 — Alpha.57 stopped treating one 5-second unary deadline as proof
+that the shared SSH master failed. Focused transport tests and local build
+passed, but installed Day and PRs still showed reconnects. During a live
+episode, Tend requests timed out from 02:48:23 to 02:48:40 UTC. A fresh,
+independent SSH/IAP connection started at 02:48:28 reached the remote daemon;
+its Unix `/v1/health` answered 200 in 0.261 ms. Tend's existing forwarded
+socket returned an empty reply at 02:48:43, its SSH control socket was absent,
+and its other sockets closed at 02:48:44. The remote systemd service kept one
+PID, zero restarts, and no journal event. The standing tunnel wedged while the
+remote daemon and a new IAP tunnel were healthy. Its exact failure inside
+OpenSSH or the IAP proxy is still unproven. Next: after repeated independent
+unary deadlines, probe health through the standing forward with a separate
+budget and retire only its observed generation if that probe fails. Preserve
+healthy slow RPCs and live streams. A scoped OpenCode Go implementation was
+attempted but the provider returned `Go usage limit exceeded` for Kimi K3 and
+DeepSeek Flash before either edited source; no candidate fix is installed.
