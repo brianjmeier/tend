@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdtemp as createTemporaryDirectory, rm, rmdir, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createServer } from "node:net"
 
 const createdTemporaryDirectories: string[] = []
 const mkdtemp = async (prefix: string): Promise<string> => {
@@ -317,7 +318,7 @@ test("forwarded conversation header acquisition retains the five-second abort bu
     await clock.advance(1)
     await expect(opening).rejects.toBeInstanceOf(MachineUnavailable)
     expect(signal?.aborted).toBe(true)
-    expect(reports).toEqual([7])
+    expect(reports).toEqual([])
     expect(owner.activeChildren).toBe(0)
   } finally { await runtime.dispose() }
 })
@@ -406,7 +407,64 @@ test("a speakable remote RPC refusal crosses intact while transport and malforme
   expect(transportFailures).toEqual([7])
 })
 
-test("ordinary RPC and view requests time out against an accepted silent channel", async () => {
+test("a slow RPC times out without dropping a concurrent conversation or the next request", async () => {
+  const clock = testClock()
+  const runtime = createDaemonRuntime()
+  const owner = runtime.scope("services")
+  const rpcStarted = Promise.withResolvers<void>()
+  const reports: number[] = []
+  let conversation!: ReadableStreamDefaultController<Uint8Array>
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    timers: clock.timers,
+    transportFailure: {
+      snapshot: () => 7,
+      report: generation => {
+        reports.push(generation)
+        conversation.error(new Error("the shared SSH master was retired"))
+      },
+    },
+    fetch: async (url, init) => {
+      const path = String(url)
+      if (path.includes("/conversation/stream")) {
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) { conversation = controller },
+        }), { headers: { "content-type": "application/x-ndjson" } })
+      }
+      if (path.endsWith("/v1/rpc/host.sync")) {
+        rpcStarted.resolve()
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+        })
+      }
+      return Response.json({ healthy: true })
+    },
+  })
+  const stream = await client.openConversationStream("remote", owner)
+  const reader = stream.getReader()
+  try {
+    conversation.enqueue(new TextEncoder().encode("first"))
+    expect((await reader.read()).value).toEqual(new TextEncoder().encode("first"))
+    const slow = client.rpc("host.sync", {}).catch(error => error)
+    await rpcStarted.promise
+    expect(clock.pending()).toContain(5_000)
+    await clock.advance(5_000)
+    const failure = await slow
+    expect(failure).toBeInstanceOf(MachineUnavailable)
+    expect((failure as MachineUnavailable).reason).toBe("deadline")
+    expect(reports).toEqual([])
+    conversation.enqueue(new TextEncoder().encode("second"))
+    expect((await reader.read()).value).toEqual(new TextEncoder().encode("second"))
+    expect(await client.rpc("tools", {})).toEqual({ healthy: true })
+  } finally {
+    await reader.cancel()
+    reader.releaseLock()
+    await runtime.dispose()
+  }
+})
+
+test("ordinary RPC and view deadlines do not retire an accepted silent channel", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-channel-timeout-"))
   const socketPath = join(directory, "tend.sock")
   const server = Bun.serve({
@@ -458,9 +516,33 @@ test("ordinary RPC and view requests time out against an accepted silent channel
         message: 'The machine "brian@dev.internal" is unreachable.',
       }),
     ])
-    expect(transportFailures).toEqual([7, 7])
+    expect(transportFailures).toEqual([])
   } finally {
     await server.stop(true)
+    await unlink(socketPath).catch(() => undefined)
+    await rmdir(directory)
+  }
+})
+
+test("a real Unix socket reset still reports transport failure", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-channel-reset-"))
+  const socketPath = join(directory, "tend.sock")
+  const server = createServer(socket => socket.destroy())
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(socketPath, resolve)
+  })
+  const reports: number[] = []
+  const client = createDaemonChannelClient({
+    socketPath,
+    machineId: "brian@dev.internal",
+    transportFailure: { snapshot: () => 7, report: generation => { reports.push(generation) } },
+  })
+  try {
+    await expect(client.rpc("host.sync", {})).rejects.toBeInstanceOf(MachineUnavailable)
+    expect(reports).toEqual([7])
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
     await unlink(socketPath).catch(() => undefined)
     await rmdir(directory)
   }
@@ -1616,7 +1698,7 @@ test("remote EOF during a board transfer closes transiently and never publishes 
 
 /* CS-03: every wait on a peer is bounded, and a refusal is named. */
 
-test("the board stream's header fetch is bounded: a silent socket says deadline and retires the transport", async () => {
+test("the board stream's header fetch is bounded without retiring the transport on its own deadline", async () => {
   const reports: number[] = []
   let signal: AbortSignal | undefined
   const client = createDaemonChannelClient({
@@ -1636,7 +1718,7 @@ test("the board stream's header fetch is bounded: a silent socket says deadline 
   expect(failure).toBeInstanceOf(MachineUnavailable)
   expect((failure as MachineUnavailable).reason).toBe("deadline")
   expect(signal?.aborted).toBe(true)
-  expect(reports).toEqual([3])
+  expect(reports).toEqual([])
   expect(closed).toBe(1)
 })
 
@@ -1718,7 +1800,7 @@ test("machine seal read refuses mismatched, malformed, oversized, or non-JSON re
     await expect(client.readMachineSealBinding!(machineSealRequest)).rejects.toBeInstanceOf(MachineUnavailable)
   }
 })
-test("machine seal read deadline drains the response body and reports only its captured transport", async () => {
+test("machine seal read deadline drains the response body without retiring the transport", async () => {
   let cancelled = 0
   const reported: number[] = []
   const client = createDaemonChannelClient({ socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, requestTimeoutMs: 5,
@@ -1727,5 +1809,5 @@ test("machine seal read deadline drains the response body and reports only its c
   })
   await expect(client.readMachineSealBinding!(machineSealRequest)).rejects.toBeInstanceOf(MachineUnavailable)
   expect(cancelled).toBe(1)
-  expect(reported).toEqual([17])
+  expect(reported).toEqual([])
 })

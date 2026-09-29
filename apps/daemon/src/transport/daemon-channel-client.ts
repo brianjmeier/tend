@@ -465,10 +465,9 @@ export const createDaemonChannelClient = (options: {
       lastLoggedFault = undefined
       return response
     } catch (error) {
-      if (
-        !init.signal?.aborted ||
-        init.signal.reason === CHANNEL_DEADLINE
-      ) {
+      // Our own request deadline proves only that this response was slow.
+      // Retiring the shared SSH master here drops unrelated live streams.
+      if (!init.signal?.aborted) {
         reportTransportFailure(transportGeneration)
       }
       const deadline = init.signal?.reason === CHANNEL_DEADLINE
@@ -505,9 +504,9 @@ export const createDaemonChannelClient = (options: {
     } catch (error) {
       if (error instanceof DaemonStreamCleanupError) throw error
       /* Headers arriving does not prove the forwarded path survived through
-         the body. A reset or our own deadline retires the exact master used;
-         an explicit caller cancellation is not transport evidence. */
-      if (!signal.aborted || signal.reason === CHANNEL_DEADLINE) {
+         the body. A reset retires the exact master used; a request deadline
+         or caller cancellation is not transport evidence. */
+      if (!signal.aborted) {
         reportTransportFailure(transportGeneration)
       }
       throw unavailable(signal.reason === CHANNEL_DEADLINE ? "deadline" : "transport", error)
@@ -751,9 +750,8 @@ export const createDaemonChannelClient = (options: {
         const response = await withDeadline(answering, {
           ms: requestTimeoutMs,
           timers,
-          /* The abort makes the fetch itself reject through `request`, which
-             reports the transport and refuses as deadline; that settlement
-             is the answer, adopted rather than left unobserved. */
+          /* The abort makes the fetch itself reject through `request` as a
+             deadline; that settlement is adopted rather than left unobserved. */
           expired: () => { abort.abort(CHANNEL_DEADLINE); return answering },
         })
         upstream = response.body?.getReader()
