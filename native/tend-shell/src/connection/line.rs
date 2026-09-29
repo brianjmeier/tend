@@ -76,6 +76,10 @@ impl LineDeadlines {
         }
         match route {
             "/v1/rpc/sessions.await" => self.parked_head,
+            // A prompt can wait for an extension's in-turn compaction before
+            // pi acknowledges it. Match the daemon's ten-minute prompt bound
+            // with room for the response to cross the sealed line.
+            "/v1/rpc/sessions.prompt" => self.head.max(Duration::from_secs(10 * 60 + 10)),
             "/v1/rpc/machines.upload" => self.head + upload_deadline(body_bytes),
             _ => self.head,
         }
@@ -869,6 +873,7 @@ mod tests {
         assert_eq!(head_deadline_for("GET", "/v1/board/stream", 0), Duration::from_secs(30));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/contexts.load", 512), Duration::from_secs(30));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.await?x=1", 64), Duration::from_secs(2 * 60 * 60 + 60));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.prompt", 64), Duration::from_secs(10 * 60 + 10));
         /* An upload's head waits for the home's own body-sized forward
            (`uploadDeadlineMs`: 60 s + 2 s/MiB) plus the hop's thirty. */
         assert_eq!(upload_deadline(0), Duration::from_secs(60));

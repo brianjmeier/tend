@@ -24,7 +24,7 @@ import { realTimers } from "../runtime/timers"
 import { clockOf, DRAIN_BOUND_MS, drainedExit, ProgramRefusal, spawnChild, type ChildExit, type ChildOptions, type ChildSpawn } from "./child"
 import { decodeConversationEvent } from "./conversation-event"
 import { createFanout, ReplayRefusal } from "./fanout"
-import { CONVERSATION_PROBE_TIMEOUT_MS } from "./timeouts"
+import { CONVERSATION_PROBE_TIMEOUT_MS, CONVERSATION_PROMPT_TIMEOUT_MS } from "./timeouts"
 
 export { ProgramRefusal } from "./child"
 
@@ -236,7 +236,8 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
       void requestScope.close().catch((error: unknown) => report(`[tend] the owner of request "${commandId}" did not close cleanly:`, error))
     }
     waiters.set(commandId, { kind, described: false, resolve: settle })
-    const timeoutMs = sendOptions?.timeoutMs ?? options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+    const timeoutMs = sendOptions?.timeoutMs ?? options.requestTimeoutMs ??
+      (request.kind === "prompt" ? CONVERSATION_PROMPT_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS)
     requestScope.runFork(Effect.withClock(clock)(Effect.zipRight(Effect.sleep(timeoutMs), Effect.sync(() => {
       settle({ kind: "refused", message: `The agent program did not acknowledge "${kind}" within ${seconds(timeoutMs)} seconds.` })
     }))))

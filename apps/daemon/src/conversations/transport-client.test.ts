@@ -870,6 +870,30 @@ describe("the transport driver's own cancellation", () => {
     expect(child.written.length).toBe(before)
   })
 
+  test("a prompt stays admitted through a slow in-turn compaction and is delivered once", async () => {
+    const clock = manualTimers()
+    const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })
+    const sent = client.request({ kind: "prompt", message: "compact, then send" })
+    await clock.whenPending(waits => waits.length === 1)
+    expect(child.written.filter(frame => frame.includes('"kind":"prompt"'))).toHaveLength(1)
+    clock.advance(31_000)
+    expect(clock.pending()).toEqual([10 * 60_000 - 31_000])
+    child.speak({ ok: sent.commandId })
+    expect(await sent.outcome).toEqual({ kind: "accepted" })
+    expect(child.written.filter(frame => frame.includes('"kind":"prompt"'))).toHaveLength(1)
+    await clock.whenPending(waits => waits.length === 0)
+  })
+
+  test("a prompt whose program never answers remains bounded", async () => {
+    const clock = manualTimers()
+    const { client } = await spawnHand({ timers: clock.timers, now: clock.now })
+    const sent = client.request({ kind: "prompt", message: "unanswered" })
+    await clock.whenPending(waits => waits.length === 1)
+    clock.advance(10 * 60_000)
+    expect(await sent.outcome).toEqual({ kind: "refused", message: 'The agent program did not acknowledge "prompt" within 600 seconds.' })
+    expect(clock.pending()).toEqual([])
+  })
+
   test("cancelling a request before its acknowledgement settles it refused, releases its timer, and leaves other commands alone", async () => {
     const clock = manualTimers()
     const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })

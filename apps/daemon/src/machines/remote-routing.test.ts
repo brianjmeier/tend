@@ -2184,6 +2184,12 @@ test("a forwarded compaction outlives the agent work it starts", async () => {
   ).toEqual([undefined, 10 * 60_000 + 10_000])
 })
 
+test("a forwarded prompt can wait for an in-turn compaction acknowledgement", async () => {
+  const { remoteCalls, routed } = world()
+  await routed.procedures["sessions.prompt"]!({ id: "session-remote", message: "compact, then send" })
+  expect(remoteCalls.find(({ name }) => name === "sessions.prompt")?.deadlineMs).toBe(10 * 60_000 + 10_000)
+})
+
   test("machine file calls and conversations follow their owning machine", async () => {
   const { routed, remoteCalls, localCalls } = world()
 
