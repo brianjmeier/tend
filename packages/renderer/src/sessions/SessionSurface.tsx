@@ -33,7 +33,7 @@ import { ConversationWidgets, hasConversationWidgets } from "./ConversationWidge
 import { ConversationDetail } from "./ConversationDetail"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabulary"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
-import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
+import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
 import { RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry } from "../chat/chat-session"
@@ -65,7 +65,7 @@ import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
 import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
-import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
+import { admit, attachmentLabel, isImage, MAX_ATTACHED_FILES, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
 import { shortModel } from "./names"
@@ -371,6 +371,7 @@ function Connected({
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
+  const sendingBoardFile = useRef(false)
   const { isDraggingFiles, dropHandlers } = useFileDrop(attachFiles)
   const { stash, setStash } = useStash(sessionId)
   const [slashIndex, setSlashIndex] = useState(0)
@@ -585,6 +586,7 @@ function Connected({
   }
 
   const send = (mode: "send" | "follow-up") => {
+    if (sendingBoardFile.current) return
     const words = draft.trim()
     if (words === "" && attachments.length === 0) return
     if (runLocalCommand(words)) {
@@ -624,10 +626,15 @@ function Connected({
       })
       return
     }
-    try {
-      const prepared = mode === "follow-up"
-        ? { spoken: words, remember: () => {} }
-        : speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, withPromptBlock(words, attach?.() ?? null))
+    const wordsWithBlock = mode === "follow-up" ? words : withPromptBlock(words, attach?.() ?? null)
+    const prepared = mode === "follow-up"
+      ? { spoken: words, remember: () => {}, delta: null }
+      : speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, wordsWithBlock)
+    const delivery = prepared.delta === null
+      ? { kind: "inline" as const, spoken: prepared.spoken }
+      : boardDeltaDelivery(wordsWithBlock, prepared.delta)
+    const submit = (spoken: string, files: readonly TendUploadedFile[]) => {
+      if (controller.getModel().draftVersion !== model.draftVersion) return false
       if (!alive) {
         /* Wake-on-send (B4.b): the words wait on the revive, then go as an
            ordinary prompt into the woken conversation; a refused wake hands
@@ -636,12 +643,13 @@ function Connected({
         setDraft("")
         setAttachments([])
         void (onPrompt === undefined
-          ? client.sessions.revive(sessionId).then(() => controller.prompt(prepared.spoken, attachments.length > 0 ? [...attachments] : undefined))
-          : controller.prompt(prepared.spoken, attachments.length > 0 ? [...attachments] : undefined))
+          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, files.length > 0 ? [...files] : undefined))
+          : controller.prompt(spoken, files.length > 0 ? [...files] : undefined))
           .then(prepared.remember)
           .catch((error: unknown) => {
             setWaking(false)
             setDraft((held) => (held === "" ? words : held))
+            setAttachments((held) => [...attachments.filter((file) => !held.some((entry) => entry.id === file.id)), ...held])
             toast(reasonOf(error, "Tend could not wake this session."))
           })
         return
@@ -650,16 +658,45 @@ function Connected({
       // Dialog steering remains the same ordinary prompt mode.
       const sending = controller.submit({
         draftVersion: model.draftVersion,
-        message: prepared.spoken,
-        attachments,
+        message: spoken,
+        attachments: files,
         ...(mode === "follow-up" ? queuedModeOf(model.modes) === undefined ? {} : { mode: queuedModeOf(model.modes) }
           : pendingAsks.length > 0 && ask === undefined && steerModeOf(model.modes) !== undefined ? { mode: steerModeOf(model.modes) } : {}),
       })
-      if (sending === null) return
+      if (sending === null) return false
       setSlashIndex(0)
       setAttachments([])
       textarea.current?.focus()
       void sending.then(prepared.remember, () => {})
+      return true
+    }
+    if (delivery.kind === "file") {
+      if (attachments.length >= MAX_ATTACHED_FILES) {
+        toast("The Board changes need a file, but this prompt already has eight attachments. Remove one and try again.")
+        return
+      }
+      sendingBoardFile.current = true
+      void (async () => {
+        let uploaded: TendUploadedFile | undefined
+        try {
+          const read = await uploadFromFile(delivery.file)
+          if ("refusal" in read) throw new Error(read.refusal)
+          uploaded = await client.machineFiles.upload(session.machine, read.upload)
+          if (!submit(delivery.spoken, [...attachments, uploaded])) {
+            void client.machineFiles.discard(uploaded).catch(() => {})
+            toast("Your draft changed while the Board file was attaching. Send again to include the current draft.")
+          }
+        } catch (error) {
+          if (uploaded !== undefined) void client.machineFiles.discard(uploaded).catch(() => {})
+          toast(reasonOf(error, "Tend could not attach the Board changes."))
+        } finally {
+          sendingBoardFile.current = false
+        }
+      })()
+      return
+    }
+    try {
+      submit(delivery.spoken, attachments)
     } catch (error) {
       // Local validation refused admission: the draft and files are intact.
       toast(reasonOf(error, "The message could not be submitted."))

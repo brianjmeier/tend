@@ -217,6 +217,85 @@ const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.get
  *  "nothing more happens" assertion stands on. */
 const turn = () => act(async () => { await new Promise<void>((resolve) => setImmediate(resolve)) })
 
+const largeBoard = (id: string): Readonly<Record<string, BoardRecord>> => ({
+  [id]: { name: "Current plan", revision: 9, shapes: Array.from({ length: 220 }, (_, index) => ({
+    id: `shape-${index}`, kind: "rect" as const, x: index, y: 0, w: 120, h: 40, text: `step ${index}`,
+  })) },
+})
+
+describe("oversized Board state in prompts", () => {
+  test("uploads the exact first-seen state once, includes a held file, and remembers only after prompt acceptance", async () => {
+    const uploads: { name: string; data: string }[] = []
+    const accepted = Promise.withResolvers<void>()
+    let calls = 0
+    const held = { type: "file" as const, machine: "dev-brian", id: "held", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const boardFile = { type: "file" as const, machine: "dev-brian", id: "board-file", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000 }
+    const boards = largeBoard("board-unique-upload")
+    const { view, spoken } = mount({ status: "idle", messages: [] }, {
+      boards,
+      machineFiles: { upload: async (_machine, upload) => { uploads.push(upload); return upload.name === "notes.txt" ? held : boardFile }, discard: async () => {} },
+      chat: { prompt: async (_id, input) => { calls += 1; spoken.prompts.push(input); await accepted.promise } },
+    })
+    await ready(view)
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "notes.txt", { type: "text/plain" })], dropEffect: "none" } })
+    await view.findByText("notes.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "review this" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(calls).toBe(1))
+    expect(uploads).toHaveLength(2)
+    const delta = atob(uploads[1]!.data)
+    expect(delta).toContain("board board-unique-upload \"Current plan\" @9")
+    expect(delta).toContain("shape-219 rect")
+    expect(spoken.prompts[0]).toMatchObject({ attachments: [held, boardFile] })
+    expect((spoken.prompts[0] as { message: string }).message).toContain("Board state snapshot")
+    accepted.resolve()
+    await turn()
+    fireEvent.input(field(view), { target: { value: "next" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(calls).toBe(2))
+    expect((spoken.prompts[1] as { message: string }).message).toBe("next")
+    expect(uploads).toHaveLength(2)
+  })
+
+  test("a failed Board upload leaves the draft and existing attachment available", async () => {
+    const held = { type: "file" as const, machine: "dev-brian", id: "held-failure", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const { view, spoken } = mount({ status: "idle", messages: [] }, {
+      boards: largeBoard("board-unique-failure"),
+      machineFiles: { upload: async (_machine, upload) => {
+        if (upload.name === "notes.txt") return held
+        throw new Error("Board upload refused")
+      }, discard: async () => {} },
+    })
+    await ready(view)
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "notes.txt", { type: "text/plain" })], dropEffect: "none" } })
+    await view.findByText("notes.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "keep my words" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await view.findByText("Board upload refused")
+    expect(field(view).value).toBe("keep my words")
+    expect(view.getByText("notes.txt · 1kb")).toBeDefined()
+    expect(spoken.prompts).toEqual([])
+  })
+
+  test("eight held files refuse a Board file without consuming the draft", async () => {
+    let uploads = 0
+    const { view, spoken } = mount({ status: "idle", messages: [] }, {
+      boards: largeBoard("board-unique-budget"),
+      machineFiles: { upload: async (_machine, upload) => ({ type: "file", machine: "dev-brian", id: `file-${++uploads}`, name: upload.name, mimeType: upload.mimeType, sizeBytes: upload.sizeBytes }), discard: async () => {} },
+    })
+    await ready(view)
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: Array.from({ length: 8 }, (_, index) => new File(["x"], `file-${index}.txt`, { type: "text/plain" })), dropEffect: "none" } })
+    await waitFor(() => expect(view.getAllByText(/file-\d\.txt · 1kb/)).toHaveLength(8))
+    fireEvent.input(field(view), { target: { value: "keep this" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await view.findByText(/Board changes need a file/)
+    expect(field(view).value).toBe("keep this")
+    expect(spoken.prompts).toEqual([])
+    expect(uploads).toBe(8)
+  })
+})
+
 describe("dropping files on the conversation", () => {
   const dragged = (files: readonly File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } })
   const surfaceOf = (view: ReturnType<typeof render>) => view.container.querySelector("[data-session-surface]") as HTMLElement

@@ -4,6 +4,8 @@ import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { TEND_BOARD_DELTA_HEADER } from "../../../../apps/daemon/src/agents/tend-board-skill"
 import {
   BOARD_DELTA_HEADER,
+  BOARD_DELTA_FILE_NAME,
+  boardDeltaDelivery,
   describeBoards,
   shapeLine,
   speakWithBoards,
@@ -181,4 +183,18 @@ describe("speakWithBoards", () => {
     expect(speakWithBoards(memory, "sess-2", boards, "hi").spoken).toContain('a rect 0,0 140×60 "intake"')
     expect(speakWithBoards(memory, "sess-1", undefined, "no boards").spoken).toBe("no boards")
   })
+})
+
+test("an oversized first-seen Board rides as an exact state snapshot file", async () => {
+  const delta = describeBoards({ huge: plan(7, Array.from({ length: 200 }, (_, index) => rect(`r${index}`, index * 2, `shape ${index}`))) }, new Map())
+  const delivery = boardDeltaDelivery("look here", delta)
+  expect(delivery.kind).toBe("file")
+  if (delivery.kind !== "file") return
+  expect(delivery.spoken).toContain("Board state snapshot")
+  expect(delivery.spoken).toContain(BOARD_DELTA_FILE_NAME)
+  expect(delivery.spoken).not.toContain("r199 rect")
+  expect(await delivery.file.text()).toBe(delta.text)
+  expect(delta.text).toContain('board huge "pipeline" @7')
+  expect(delta.text).toContain("r199 rect")
+  expect(boardDeltaDelivery("look here", describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map())).kind).toBe("inline")
 })

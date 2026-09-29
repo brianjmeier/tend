@@ -35,6 +35,8 @@ export type BoardDelta = {
   /** The whole block, header included; empty when no board changed. */
   readonly text: string
   readonly rows: readonly BoardDeltaRow[]
+  /** At least one board was never shown to this session in this renderer. */
+  readonly snapshot: boolean
   /** What to remember once the message is accepted. */
   readonly next: BoardsSeen
 }
@@ -107,6 +109,7 @@ export const describeBoards = (
   const next = new Map<string, BoardSeen>()
   const rows: BoardDeltaRow[] = []
   const lines: string[] = []
+  let snapshot = false
   for (const [id, board] of Object.entries(boards ?? {})) {
     const label = board.name === undefined || board.name === "" ? id : board.name
     /* The agent is shown the id it must pass back, and the name the person
@@ -114,6 +117,7 @@ export const describeBoards = (
        second board under it. */
     const head = label === id ? `board ${id}` : `board ${id} ${JSON.stringify(label)}`
     const before = seen.get(id)
+    if (before === undefined) snapshot = true
     const current = new Map(board.shapes.map((shape) => [shape.id, fingerprint(shape)]))
     next.set(id, { revision: board.revision, shapes: current })
     if (before !== undefined && before.revision === board.revision) {
@@ -137,6 +141,7 @@ export const describeBoards = (
   return {
     text: lines.length === 0 ? "" : [BOARD_DELTA_HEADER, ...lines].join("\n"),
     rows,
+    snapshot,
     next,
   }
 }
@@ -145,6 +150,22 @@ export const describeBoards = (
  *  block. Nothing appended when there is nothing to say. */
 export const withBoardDelta = (message: string, delta: BoardDelta): string =>
   delta.text === "" ? message : `${message}\n\n${delta.text}`
+
+/** Leave room under programs' 4,000-character text input ceiling. The file
+ * carries the complete delta block, including its header. */
+export const BOARD_DELTA_INLINE_MAX_CHARS = 3_800
+export const BOARD_DELTA_FILE_NAME = "tend-board-state.txt"
+export const boardDeltaDelivery = (message: string, delta: BoardDelta):
+  | { readonly kind: "inline"; readonly spoken: string }
+  | { readonly kind: "file"; readonly spoken: string; readonly file: File } => {
+  const inline = withBoardDelta(message, delta)
+  if (delta.text === "" || inline.length <= BOARD_DELTA_INLINE_MAX_CHARS) return { kind: "inline", spoken: inline }
+  return {
+    kind: "file",
+    spoken: `${message}\n\n${delta.snapshot ? "The Board state snapshot" : "The Board changes"} is attached in ${BOARD_DELTA_FILE_NAME}. Read the complete file before acting on the Board.`,
+    file: new File([delta.text], BOARD_DELTA_FILE_NAME, { type: "text/plain" }),
+  }
+}
 
 /** What every conversation's agent has seen of its boards, keyed by session
  *  — renderer state for the renderer's life. A fresh window lists every
