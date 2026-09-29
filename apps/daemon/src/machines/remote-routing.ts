@@ -121,12 +121,12 @@ const LIFECYCLE_VERBS = new Set([
 ])
 const LIFECYCLE_FORWARD_DEADLINE_MS =
   SESSION_LIFECYCLE_HOOK_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
-/* An action is the context's own code doing real work — a delegation clones
- * a repository and stands a conversation whose agent may evaluate a Nix dev
- * shell before it answers the probe. The wire's 5-second default reported
- * that honest slowness as "machine unreachable" (conversations-everywhere);
- * ten minutes is the same generosity the action would get running locally. */
-const ACTION_FORWARD_DEADLINE_MS = 10 * 60_000
+/* An action is authored code. It may revive a conversation and then await a
+ * prompt whose extension compacts before pi acknowledges it. Those inner
+ * operations have separate bounds; the outer machine hop must outlive both
+ * (plus response travel), or it reports a healthy action as unreachable. */
+const ACTION_FORWARD_DEADLINE_MS =
+  CONVERSATION_PROBE_TIMEOUT_MS + CONVERSATION_PROMPT_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 /* Compaction is model work too. The request answers only after pi has
  * rewritten the context, so the five-second unary default would abandon a
  * healthy remote operation and misreport its machine as unreachable. */

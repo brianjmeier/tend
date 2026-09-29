@@ -67,12 +67,19 @@ impl LineDeadlines {
     };
 
     /// The head deadline a request gets, by the route it asks for and the
-    /// body it carries: the parked call its own, an upload one sized to its
-    /// body, everything else `head`.
+    /// body it carries: the parked call its own, authored actions enough for
+    /// a revive followed by an in-turn compaction, an upload one sized to
+    /// its body, everything else `head`.
     pub fn head_for(&self, method: &str, path: &str, body_bytes: usize) -> Duration {
         let route = path.split('?').next().unwrap_or(path);
         if method != "POST" {
             return self.head;
+        }
+        if route.starts_with("/v1/rpc/actions.") {
+            // An authored action may revive, then prompt an agent whose
+            // extension compacts before acknowledging. The daemon's remote
+            // action bound is 12m10s; this head needs another hop margin.
+            return self.head.max(Duration::from_secs(12 * 60 + 20));
         }
         match route {
             "/v1/rpc/sessions.await" => self.parked_head,
@@ -874,6 +881,8 @@ mod tests {
         assert_eq!(head_deadline_for("POST", "/v1/rpc/contexts.load", 512), Duration::from_secs(30));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.await?x=1", 64), Duration::from_secs(2 * 60 * 60 + 60));
         assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.prompt", 64), Duration::from_secs(10 * 60 + 10));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/actions.workers.replyToWorker", 64), Duration::from_secs(12 * 60 + 20));
+        assert_eq!(head_deadline_for("GET", "/v1/rpc/actions.workers.replyToWorker", 0), Duration::from_secs(30));
         /* An upload's head waits for the home's own body-sized forward
            (`uploadDeadlineMs`: 60 s + 2 s/MiB) plus the hop's thirty. */
         assert_eq!(upload_deadline(0), Duration::from_secs(60));

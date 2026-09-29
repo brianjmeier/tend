@@ -695,10 +695,9 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
     {
       name: "actions.workers.run",
       input: { value: 1, invocationId: "invocation-1" },
-      /* An action is the context's own code doing real work — a delegation
-         can stand a conversation whose agent evaluates a Nix dev shell —
-         so its forward gets minutes, not the wire's five seconds. */
-      deadlineMs: 600000,
+      /* An action can revive a conversation, then await one prompt whose
+         extension compacts before acknowledging it. */
+      deadlineMs: 12 * 60_000 + 10_000,
     },
   ])
 })
@@ -2188,6 +2187,15 @@ test("a forwarded prompt can wait for an in-turn compaction acknowledgement", as
   const { remoteCalls, routed } = world()
   await routed.procedures["sessions.prompt"]!({ id: "session-remote", message: "compact, then send" })
   expect(remoteCalls.find(({ name }) => name === "sessions.prompt")?.deadlineMs).toBe(10 * 60_000 + 10_000)
+})
+
+test("the Worker reply action's outer remote wait outlives revive and prompt", async () => {
+  const { remoteCalls, routed } = world()
+  await routed.resolveProcedure("actions.workers.replyToWorker")!({ workerId: "session-remote", text: "continue", invocationId: "reply-once" })
+  expect(remoteCalls.find(({ name }) => name === "actions.workers.replyToWorker")).toMatchObject({
+    input: { workerId: "session-remote", text: "continue", invocationId: "reply-once" },
+    deadlineMs: 12 * 60_000 + 10_000,
+  })
 })
 
   test("machine file calls and conversations follow their owning machine", async () => {
