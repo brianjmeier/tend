@@ -54,7 +54,7 @@ const replyText = (text: string): string => {
 }
 
 const personReplyText = (text: string, hasAttachments: boolean): string => {
-	if (text.length > 4_000 || (text.trim() === "" && !hasAttachments)) throw new Error("A reply needs words or an attachment, and at most 4,000 characters of answer.")
+	if (text.trim() === "" && !hasAttachments) throw new Error("A reply needs words or an attachment.")
 	return text
 }
 

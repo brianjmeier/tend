@@ -20,6 +20,16 @@ describe("Workers reply interaction", () => {
 		expect(sent).toEqual([{ id: "worker-one", message: "", attachments: [file], mode: "followUp" }])
 	})
 
+	test("the person's reply does not impose a shorter limit than the conversation prompt", async () => {
+		const sent: unknown[] = []
+		const tend = { sessions: { prompt: async (input: unknown) => { sent.push(input) } } } as unknown as Tend<WorkerRegion, WorkerCard>
+		const interaction = workerInteractionFor(context({ kind: "user" }), ports)
+		const words = "A".repeat(4_001)
+		await interaction.reply(tend, { workerId: "worker-one", text: words } as never)
+		expect(sent).toEqual([{ id: "worker-one", message: words }])
+		await expect(interaction.reply(tend, { workerId: "worker-one", text: " " } as never)).rejects.toThrow("A reply needs words or an attachment.")
+	})
+
 	test("a double cannot attach a file or select the person's delivery mode", async () => {
 		const sent: unknown[] = []
 		const tend = { sessions: { send: async (input: unknown) => { sent.push(input) } } } as unknown as Tend<WorkerRegion, WorkerCard>
