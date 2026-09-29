@@ -198,3 +198,9 @@ test("an oversized first-seen Board rides as an exact state snapshot file", asyn
   expect(delta.text).toContain("r199 rect")
   expect(boardDeltaDelivery("look here", describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map())).kind).toBe("inline")
 })
+
+test("long user words do not turn a small Board delta into a file", () => {
+  const words = "read this ".repeat(600)
+  const delta = describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map())
+  expect(boardDeltaDelivery(words, delta)).toEqual({ kind: "inline", spoken: `${words}\n\n${delta.text}` })
+})

@@ -371,6 +371,8 @@ function Connected({
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
+  const currentAttachments = useRef(attachments)
+  currentAttachments.current = attachments
   const sendingBoardFile = useRef(false)
   const { isDraggingFiles, dropHandlers } = useFileDrop(attachFiles)
   const { stash, setStash } = useStash(sessionId)
@@ -626,13 +628,20 @@ function Connected({
       })
       return
     }
-    const wordsWithBlock = mode === "follow-up" ? words : withPromptBlock(words, attach?.() ?? null)
-    const prepared = mode === "follow-up"
-      ? { spoken: words, remember: () => {}, delta: null }
-      : speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, wordsWithBlock)
-    const delivery = prepared.delta === null
-      ? { kind: "inline" as const, spoken: prepared.spoken }
-      : boardDeltaDelivery(wordsWithBlock, prepared.delta)
+    let prepared: ReturnType<typeof speakWithBoards> | { spoken: string; remember: () => void; delta: null }
+    let delivery: ReturnType<typeof boardDeltaDelivery>
+    try {
+      const wordsWithBlock = mode === "follow-up" ? words : withPromptBlock(words, attach?.() ?? null)
+      prepared = mode === "follow-up"
+        ? { spoken: words, remember: () => {}, delta: null }
+        : speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, wordsWithBlock)
+      delivery = prepared.delta === null
+        ? { kind: "inline", spoken: prepared.spoken }
+        : boardDeltaDelivery(wordsWithBlock, prepared.delta)
+    } catch (error) {
+      toast(reasonOf(error, "The Board state could not be prepared. Your draft is kept."))
+      return
+    }
     const submit = (spoken: string, files: readonly TendUploadedFile[]) => {
       if (controller.getModel().draftVersion !== model.draftVersion) return false
       if (!alive) {
@@ -682,6 +691,12 @@ function Connected({
           const read = await uploadFromFile(delivery.file)
           if ("refusal" in read) throw new Error(read.refusal)
           uploaded = await client.machineFiles.upload(session.machine, read.upload)
+          if (currentAttachments.current.length !== attachments.length ||
+            currentAttachments.current.some((file, index) => file.id !== attachments[index]?.id || file.machine !== attachments[index]?.machine)) {
+            void client.machineFiles.discard(uploaded).catch(() => {})
+            toast("Attachments changed while the Board file was uploading. Send again with the current files.")
+            return
+          }
           if (!submit(delivery.spoken, [...attachments, uploaded])) {
             void client.machineFiles.discard(uploaded).catch(() => {})
             toast("Your draft changed while the Board file was attaching. Send again to include the current draft.")

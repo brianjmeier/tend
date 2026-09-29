@@ -278,6 +278,39 @@ describe("oversized Board state in prompts", () => {
     expect(spoken.prompts).toEqual([])
   })
 
+  test("removing an attachment during Board upload refuses the stale send", async () => {
+    const boardUpload = Promise.withResolvers<Awaited<ReturnType<TendMachineFilesPort["upload"]>>>()
+    const held = { type: "file" as const, machine: "dev-brian", id: "held-changing", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const boardFile = { type: "file" as const, machine: "dev-brian", id: "board-changing", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000 }
+    const discarded: string[] = []
+    const { view, spoken } = mount({ status: "idle", messages: [] }, {
+      boards: largeBoard("board-unique-changing-attachment"),
+      machineFiles: { upload: (_machine, upload) => upload.name === "notes.txt" ? Promise.resolve(held) : boardUpload.promise, discard: async file => { discarded.push(file.id) } },
+    })
+    await ready(view)
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "notes.txt", { type: "text/plain" })], dropEffect: "none" } })
+    await view.findByText("notes.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "keep this draft" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    fireEvent.click(view.getByRole("button", { name: "Remove notes.txt" }))
+    boardUpload.resolve(boardFile)
+    await view.findByText(/Attachments changed while the Board file was uploading/)
+    expect(field(view).value).toBe("keep this draft")
+    expect(spoken.prompts).toEqual([])
+    expect(discarded).toContain(boardFile.id)
+  })
+
+  test("invalid Board data refuses preparation without consuming the draft", async () => {
+    const malformed = { broken: { name: "broken", revision: 1, shapes: null } as unknown as BoardRecord }
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { boards: malformed })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "keep these words" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await view.findByText(/board\.shapes\.map/)
+    expect(field(view).value).toBe("keep these words")
+    expect(spoken.prompts).toEqual([])
+  })
+
   test("eight held files refuse a Board file without consuming the draft", async () => {
     let uploads = 0
     const { view, spoken } = mount({ status: "idle", messages: [] }, {

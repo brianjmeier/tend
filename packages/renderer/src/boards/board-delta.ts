@@ -151,15 +151,14 @@ export const describeBoards = (
 export const withBoardDelta = (message: string, delta: BoardDelta): string =>
   delta.text === "" ? message : `${message}\n\n${delta.text}`
 
-/** Leave room under programs' 4,000-character text input ceiling. The file
- * carries the complete delta block, including its header. */
+/** Keep large Board blocks out of the prompt body. A person's own words do
+ * not count toward this limit. The file carries the complete delta block. */
 export const BOARD_DELTA_INLINE_MAX_CHARS = 3_800
 export const BOARD_DELTA_FILE_NAME = "tend-board-state.txt"
 export const boardDeltaDelivery = (message: string, delta: BoardDelta):
   | { readonly kind: "inline"; readonly spoken: string }
   | { readonly kind: "file"; readonly spoken: string; readonly file: File } => {
-  const inline = withBoardDelta(message, delta)
-  if (delta.text === "" || inline.length <= BOARD_DELTA_INLINE_MAX_CHARS) return { kind: "inline", spoken: inline }
+  if (delta.text.length <= BOARD_DELTA_INLINE_MAX_CHARS) return { kind: "inline", spoken: withBoardDelta(message, delta) }
   return {
     kind: "file",
     spoken: `${message}\n\n${delta.snapshot ? "The Board state snapshot" : "The Board changes"} is attached in ${BOARD_DELTA_FILE_NAME}. Read the complete file before acting on the Board.`,
