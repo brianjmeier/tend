@@ -14,7 +14,7 @@ import { openMenu, setScreenWidth } from "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
-import type { ComponentProps, ReactNode } from "react"
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 
 import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type RegionStart, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
@@ -1783,6 +1783,40 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
 })
 
 describe("the Workers desk", () => {
+  test("snapshot dispatch replacements preserve the focused conversation and send through the latest dispatcher", async () => {
+    let mounts = 0
+    let unmounts = 0
+    const sent: Array<{ generation: number; action: string; input: object }> = []
+    function HeldConversation({ onPrompt }: ComponentProps<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>) {
+      const [words, setWords] = useState("")
+      useEffect(() => { mounts++; return () => { unmounts++ } }, [])
+      return <>
+        <textarea aria-label="Unsent worker message" value={words} onChange={event => setWords(event.currentTarget.value)} />
+        <button onClick={() => void onPrompt?.({ message: words, invocationId: "kept-draft" })}>Send held message</button>
+      </>
+    }
+    const props = { ...deskProps(fix.id, daemon()), Conversation: HeldConversation }
+    const renderDesk = (generation: number) => <Desk {...props} dispatch={async (action, input) => {
+      sent.push({ generation, action, input })
+      return {}
+    }} />
+    const view = render(renderDesk(0))
+    const field = view.getByRole("textbox", { name: "Unsent worker message" }) as HTMLTextAreaElement
+    field.focus()
+    for (let generation = 1; generation <= 3; generation++) {
+      fireEvent.change(field, { target: { value: `Keep these words${".".repeat(generation)}` } })
+      view.rerender(renderDesk(generation))
+      expect(view.getByRole("textbox", { name: "Unsent worker message" })).toBe(field)
+      expect(field.value).toBe(`Keep these words${".".repeat(generation)}`)
+      expect(document.activeElement).toBe(field)
+    }
+    expect(mounts).toBe(1)
+    expect(unmounts).toBe(0)
+    fireEvent.click(view.getByRole("button", { name: "Send held message" }))
+    await waitFor(() => expect(sent).toEqual([{ generation: 3, action: "replyToWorker", input: {
+      workerId: fix.id, text: "Keep these words...", invocationId: "kept-draft",
+    } }]))
+  })
   test("a fresh Worker opens only its conversation and waits for a file door", async () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(fix.id, d)} />)

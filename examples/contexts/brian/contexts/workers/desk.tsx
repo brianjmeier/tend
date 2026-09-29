@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EmptyState, Press, sessionKey, StateDot, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
@@ -23,15 +23,18 @@ import type { WorkerDone } from "./view-model-rows";
 export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions } = props;
 	useAskSettlementDraw(draw, sessions);
+	const dispatchRef = useRef(props.dispatch);
+	dispatchRef.current = props.dispatch;
+	/* The shell lends a new dispatcher on each snapshot. Keep the component
+	   type standing so those updates cannot replace a focused conversation. */
 	const WorkerConversation = useMemo<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>(() => {
 		const Base = props.Conversation;
-		const dispatch = props.dispatch;
 		return ({ sessionId, ...conversationProps }) => (
 			<Base
 				{...conversationProps}
 				sessionId={sessionId}
 				onPrompt={async ({ message, attachments, mode, invocationId }) => {
-					await dispatch("replyToWorker", {
+					await dispatchRef.current("replyToWorker", {
 						workerId: sessionId,
 						text: message,
 						...(attachments === undefined || attachments.length === 0 ? {} : { attachments }),
@@ -41,7 +44,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 				}}
 			/>
 		);
-	}, [props.Conversation, props.dispatch]);
+	}, [props.Conversation]);
 	const files = draw?.files ?? {};
 	/* A session's name for the workflow's rows: the board's, else the roster's goal, else the id. */
 	const nameOf = (id: string): string => {
