@@ -158,10 +158,13 @@ the record, the handoff store (salvaged), the node tree, the board rules
 stays in Workers; only its sub-Workers stand in nodes, which is what lets
 Workers move them through the daemon's owner door.
 
-Not built yet: promotion, nested workflows, the cross-program move by
-transcript handoff, and pending `delegate { node }` launches surviving a
-reload (a sub-Worker whose launch lands after a reload stays in Workers for
-its orchestrator to `enter`).
+A `delegate { node }` launch is written into the record as pending until its
+session lands. The landing hook takes it into its node, and Workers' loop sweeps
+the pending list every tick, so a reload between acceptance and landing
+still takes it in. A launch that failed or was archived first is forgotten.
+
+Not built yet: promotion, nested workflows, and the cross-program move by
+transcript handoff.
 
 ## 7. Order, if accepted
 

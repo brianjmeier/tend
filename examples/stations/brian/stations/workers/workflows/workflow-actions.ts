@@ -25,9 +25,12 @@ import {
 	standingIn,
 	withHandoff,
 	withNode,
+	withPending,
+	withoutPending,
 	withTaken,
 	workflowName,
 	type Artefact,
+	type PendingLaunch,
 	type WorkflowEdge,
 	type WorkflowNode,
 	type WorkflowRecord,
@@ -295,6 +298,7 @@ export const workflowActions = (io: WorkflowIo) => {
 				nodes,
 				edges,
 				...opt("handoffs", held?.handoffs),
+				...opt("pending", held?.pending?.filter((launch) => byId.has(launch.node))),
 				...opt("frame", held?.frame),
 				...opt("ownerCard", held?.ownerCard),
 			});
@@ -379,30 +383,60 @@ export const workflowActions = (io: WorkflowIo) => {
 		};
 	};
 
-	/* Launches accepted for a node, by slot, until their session lands; a
-	   reload loses them, and the sub-Worker stays in Workers for its
-	   orchestrator to `enter`. */
-	const pending = new Map<string, NodeDelegation>();
+	/* Slots a landing is taking into their node right now: the landing hook
+	   and the loop's sweep may both see the same launch land. */
+	const landing = new Set<string>();
 
-	/** Remember where an accepted launch goes, and take it there if it has landed already. */
+	/** Record where an accepted launch goes, and take it there if it has landed already. */
 	const pend = async (tend: Tend<unknown, unknown>, slot: string, delegation: NodeDelegation): Promise<void> => {
-		pending.set(slot, delegation);
+		await io.records.update(delegation.owner, (held) => withPending(held, { slot, node: delegation.node.id, ...opt("from", delegation.from), ...opt("handoff", delegation.handoff?.id) }));
 		const entry = (await io.roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry?.sessionId !== undefined) await landed(tend, { slot, sessionId: entry.sessionId });
 	};
 
-	/** A launch for a node landed: into the node it goes, the arrow into it marked, its handoff delivered. */
+	/** The record holding a slot's pending launch, and the launch. */
+	const pendingOf = async (slot: string): Promise<{ readonly record: WorkflowRecord; readonly launch: PendingLaunch } | null> => {
+		for (const record of await io.records.all()) {
+			const launch = record.pending?.find((held) => held.slot === slot);
+			if (launch !== undefined) return { record, launch };
+		}
+		return null;
+	};
+
+	/** A launch for a node landed: off the pending list, into the node, the arrow into it marked, its handoff delivered. */
 	const landed = async (tend: Tend<unknown, unknown>, launched: { readonly slot: string; readonly sessionId: string }): Promise<void> => {
-		const delegation = pending.get(launched.slot);
-		if (delegation === undefined) return;
-		pending.delete(launched.slot);
-		const record = await io.records.held(delegation.owner);
-		const node = nodeOf(record, delegation.node.id);
-		if (node === null) return;
-		const from = delegation.from;
-		const marked = from === undefined ? record : await io.records.write(withTaken(record, from, node.id, launched.sessionId, now(), arrowShapeId(record, from, node.id)));
-		await moveIn(tend, marked, node, launched.sessionId);
-		if (delegation.handoff !== undefined) await deliver(tend, delegation.owner, delegation.handoff, launched.sessionId);
+		if (landing.has(launched.slot)) return;
+		landing.add(launched.slot);
+		try {
+			const found = await pendingOf(launched.slot);
+			if (found === null) return;
+			const { launch } = found;
+			const record = await io.records.update(found.record.owner, (held) => withoutPending(held, launched.slot));
+			const node = nodeOf(record, launch.node);
+			if (node === null) return;
+			const from = launch.from;
+			const marked = from === undefined ? record : await io.records.write(withTaken(record, from, node.id, launched.sessionId, now(), arrowShapeId(record, from, node.id)));
+			await moveIn(tend, marked, node, launched.sessionId);
+			const stored = launch.handoff === undefined ? null : storeOf(record.owner).read(launch.handoff);
+			if (stored !== null) await deliver(tend, record.owner, stored, launched.sessionId);
+		} finally {
+			landing.delete(launched.slot);
+		}
+	};
+
+	/** Every pending launch against the roster, on the loop: one that landed while nobody was told — a reload between acceptance and landing — goes into its node now; one that failed or was archived before landing is forgotten. */
+	const settle = async (tend: Tend<unknown, unknown>): Promise<void> => {
+		const entries = await io.roster.entries();
+		for (const record of await io.records.all()) {
+			for (const launch of record.pending ?? []) {
+				const entry = entries.find((candidate) => candidate.slot === launch.slot);
+				if (entry === undefined || entry.archived === true || entry.launchFailure !== undefined) {
+					await io.records.update(record.owner, (held) => withoutPending(held, launch.slot));
+				} else if (entry.sessionId !== undefined) {
+					await quietly(landed(tend, { slot: launch.slot, sessionId: entry.sessionId }));
+				}
+			}
+		}
 	};
 
 	/** A Worker leaving the canvas: its own workflow goes, stations and all; a stay it had open closes. */
@@ -418,5 +452,5 @@ export const workflowActions = (io: WorkflowIo) => {
 		await draw(tend, record);
 	};
 
-	return { defineWorkflow, enter, next, leave, delegating, pend, landed, removed, facts: () => io.records.all() };
+	return { defineWorkflow, enter, next, leave, delegating, pend, landed, settle, removed, facts: () => io.records.all() };
 };

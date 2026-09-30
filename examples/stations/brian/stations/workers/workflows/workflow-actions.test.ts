@@ -63,9 +63,11 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 	const entries: RosterEntry[] = [];
 	const records = workflowRecords({ root: join(temp(), "workflows") });
 	const faked = fakeTend(shapes);
-	const actions = workflowActions({ home: "workers", machine: local({ terminal: zellij() }), records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z" });
+	/** Another instance over the same state: what Workers is after a reload. */
+	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z" });
+	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
-	return { ...faked, entries, records, actions, record };
+	return { ...faked, entries, records, actions, restart, record };
 };
 
 const stages = {
@@ -194,4 +196,35 @@ test("re-defining refuses to drop a node someone stands in and releases one nobo
 	await f.actions.removed(f.tend, OWNER);
 	expect(f.released.slice(1).sort()).toEqual([nodeStationId(OWNER, "research"), nodeStationId(OWNER, "review")].sort());
 	expect(await f.records.read(OWNER)).toBeNull();
+});
+
+test("a delegate { node } accepted before a reload still lands in its node: the launch is on the record, and the reloaded Workers' loop takes it in with its handoff, once; a launch that failed is forgotten", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	const delegation = await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
+	const launch = worker("slot-b", undefined, { supervisor: "sess-r", origin: { kind: "session", sessionId: "sess-r" } });
+	f.entries.push(launch);
+	await f.actions.pend(f.tend, "slot-b", delegation);
+	expect((await f.record()).pending).toEqual([{ slot: "slot-b", node: "build", from: "research", handoff: delegation.handoff!.id }]);
+	const moved = f.moves.length;
+
+	/* The reload: a new instance knows nothing but the record. The session lands with nobody told. */
+	const reloaded = f.restart();
+	f.entries.splice(f.entries.indexOf(launch), 1, { ...launch, sessionId: "sess-b" });
+	await reloaded.settle(f.tend);
+	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeContextId(OWNER, "build") }]);
+	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts"))).toBe(true);
+	expect((await f.record()).pending).toBeUndefined();
+	expect(f.shape("a1")?.color).toBe("green");
+	/* The landing hook heard late, and the sweep again: nothing moves twice. */
+	await Promise.all([reloaded.landed(f.tend, { slot: "slot-b", sessionId: "sess-b" }), reloaded.settle(f.tend)]);
+	expect(f.moves.slice(moved)).toHaveLength(1);
+
+	const failed = await reloaded.delegating(props(OWNER), { role: "background", node: "review" });
+	f.entries.push(worker("slot-x", undefined, { launchFailure: { at: "2026-09-30T12:00:00.000Z", message: "clone refused" } }));
+	await reloaded.pend(f.tend, "slot-x", failed);
+	await reloaded.settle(f.tend);
+	expect((await f.record()).pending).toBeUndefined();
+	expect(f.moves.slice(moved)).toHaveLength(1);
 });

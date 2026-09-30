@@ -41,6 +41,17 @@ export type Handoff = {
 	readonly deliveredTo?: { readonly session: string; readonly at: string };
 };
 
+/** A `delegate { node }` accepted and not yet landed: its roster slot, the
+ *  node it goes into, the node it was delegated from, and the stored
+ *  handoff it carries. Durable, so a reload between acceptance and landing
+ *  still takes the Worker into its node. */
+export type PendingLaunch = {
+	readonly slot: string;
+	readonly node: string;
+	readonly from?: string;
+	readonly handoff?: string;
+};
+
 /** A shape Workers added for the workflow, or the person's word that it stays gone. */
 export type OwnShape = { readonly shape: string } | "removed";
 
@@ -78,6 +89,7 @@ export type WorkflowRecord = {
 	readonly nodes: readonly WorkflowNode[];
 	readonly edges: readonly WorkflowEdge[];
 	readonly handoffs?: readonly Handoff[];
+	readonly pending?: readonly PendingLaunch[];
 	readonly frame?: OwnShape;
 	readonly ownerCard?: OwnShape;
 };
@@ -137,6 +149,18 @@ export const withTaken = (record: WorkflowRecord, from: string, to: string, sess
 	const taken = { session, at };
 	if (standing !== undefined) return { ...record, edges: record.edges.map((edge) => (edge === standing ? { ...edge, taken: [...edge.taken, taken] } : edge)) };
 	return { ...record, edges: [...record.edges, { from, to, shape: drawnShape, drawn: "workers", taken: [taken] }] };
+};
+
+export const withPending = (record: WorkflowRecord, launch: PendingLaunch): WorkflowRecord => ({
+	...record,
+	pending: [...(record.pending ?? []).filter((held) => held.slot !== launch.slot), launch],
+});
+
+/** The record without a pending launch; `pending` goes when it empties. */
+export const withoutPending = (record: WorkflowRecord, slot: string): WorkflowRecord => {
+	const { pending: _, ...rest } = record;
+	const kept = (record.pending ?? []).filter((held) => held.slot !== slot);
+	return kept.length === 0 ? rest : { ...rest, pending: kept };
 };
 
 export const withHandoff = (record: WorkflowRecord, handoff: Handoff): WorkflowRecord => ({

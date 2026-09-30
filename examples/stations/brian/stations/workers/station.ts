@@ -343,6 +343,9 @@ export const createWorkersStation = (
 				   the person to archive it on this page. */
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
 				const projection = await workerController.reconcile(tend, ctx);
+				/* Workers delegated into a workflow node that landed while no
+				   landing hook heard them — a reload in between — go in now. */
+				await quietly(workflows.settle(tend as Tend<unknown, unknown>));
 				/* What no protocol here reads is refused, not left to hold Workers' room. */
 				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, WORKERS_READS, "Workers"));
 				/* The sweep never fails the loop either: a record that will not
