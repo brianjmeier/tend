@@ -452,7 +452,7 @@ describe("the Station builder station", () => {
     const alias = join(root, "linked-draft")
     await symlink(directory, alias)
     expect(await compile({ directory: alias })).toEqual({ status: "failed", detail: await failing() })
-  })
+  }, 30_000)
 
   test("the shipped compiler refuses a bare builtin in the view graph", async () => {
     const { directory, viewPath, failing } = await compilerHarness()

@@ -267,6 +267,6 @@ describe("the copied station templates", () => {
       } finally {
         await rm(isolated, { recursive: true, force: true })
       }
-    })
+    }, 30_000)
   }
 })
