@@ -13,6 +13,7 @@ import {
 	Icon,
 	IconButton,
 	Plate,
+	Press,
 	RegionActions,
 	type RegionProps,
 	Segmented,
@@ -30,7 +31,7 @@ import { countOf, flatten, pageOf, PLATES } from "./page";
 import { filterChipsOf, MODES, PLATE_LABEL, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
-import { dispatchOn, useHands } from "./verbs";
+import { dispatchOn, openingBeside, useHands, type Hands } from "./verbs";
 import type { Plate as PlateId } from "./view";
 
 /* The PAGE: four plates — Now · Next · Later · Not now — each row filed by
@@ -105,6 +106,19 @@ function ModeRail({ draw, name, controls }: { readonly draw: BacklogDrawLike; re
 			</span>
 			<Segmented label={rail.label} value={draw.switches[name]} options={MODES} onChange={(mode) => controls.run(key, "setSwitch", { name, mode })} />
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
+		</span>
+	);
+}
+
+/* New ticket opens a spec conversation beside the page: an agent asks, drafts the title and the spec, and files both once Brian agrees. */
+function NewTicket({ controls, hands }: { readonly controls: Controls; readonly hands: Hands }) {
+	const state = controls.state("newTicket");
+	return (
+		<span data-new-ticket="" className="inline-flex items-center gap-2 whitespace-nowrap">
+			<Press kind="quiet" size="sm" icon="plus" busy={state.busy === true} title="Spec a new ticket with an agent, beside the page" onClick={() => controls.run("newTicket", "newTicket", {}, openingBeside(hands))}>
+				New ticket
+			</Press>
+			{state.failure === undefined ? null : <span role="alert" className="text-note text-red">{state.failure}</span>}
 		</span>
 	);
 }
@@ -242,6 +256,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 							onClick={openCenter}><Icon name="search" size={13} /> Filters</button>
 						<FilterReadout draw={draw} />
 					</div>
+					<NewTicket controls={controls} hands={hands} />
 					<ModeRail draw={draw} name="speccing" controls={controls} />
 					<ModeRail draw={draw} name="starting" controls={controls} />
 					<IconButton

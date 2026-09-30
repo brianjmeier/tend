@@ -40,3 +40,10 @@ export const createInput = {
   ...holdInput,
 } as const
 export const splitInput = { ...idInput, children: { type: "array", items: { type: "object", properties: { title: "string", body: { type: "string", optional: true } } }, description: "One sub-issue per pull request, each with its own title and body." }, ...holdInput } as const
+export const writeSpecInput = {
+  id: { type: "string", optional: true, description: "The ticket's id, when it is filed already. Leave it out, and give a title, to file a new one." },
+  title: { type: "string", optional: true, description: "A new ticket's title, the person agreed." },
+  body: { type: "string", optional: true, description: "A new ticket's description, in markdown: the problem, in a few lines." },
+  priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
+  spec: { type: "string", description: "The spec the person agreed, in markdown: it goes onto the ticket as a comment, and a builder reads it as the plan." },
+} as const

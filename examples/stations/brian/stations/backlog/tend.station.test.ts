@@ -6,7 +6,10 @@
  * update writes to the source and the draw shows it; the saved filter is a
  * file of its own that the draw reads back; a session's ask goes onto the
  * ticket as a comment and the next comment answers it as mail; the spec
- * session is spawned wearing its ticket; a row says when it needs Brian.
+ * session is spawned wearing its ticket; a row says when it needs Brian;
+ * a spec conversation opens with him on New ticket, Spec with me or another
+ * station's file-and-spec, reads the shared checkout, and writes the ticket
+ * and its spec in one step.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
@@ -23,7 +26,8 @@ import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
-import { FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
+import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
+import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
@@ -49,7 +53,9 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
   ...given,
 })
 
-const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: () => Promise<string> } = {}) => {
+const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
+
+const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: () => Promise<string> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
   const state = temp("tend-backlog-state-")
   process.env.XDG_STATE_HOME = state
   let clock = NOW
@@ -58,9 +64,14 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS)
   /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
+  /* The shared checkout, named and never cloned: which repository each conversation asked for, and whether the tick warmed it. */
+  const readied: string[] = []
+  const warmed: string[] = []
+  const checkouts: SharedCheckouts = { ready: async (repository) => { readied.push(repository); return reading.checkout }, warm: async (repository) => { warmed.push(repository) }, settled: async () => {} }
   const station = createBacklogStation(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
     now: () => clock,
     workers: { workspacesFor: () => workspaces },
+    checkouts,
     tickets: () => ({
       name: "Linear · THE",
       list: async () => listed,
@@ -103,7 +114,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
   return {
-    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces,
+    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed,
+    linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
@@ -454,4 +466,133 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { id: "sess-builder", handle: asked!.id } } })
   await expect(Promise.resolve(again.actions!.start!.run(tend, { id: "THE-1" } as never, ctx()))).rejects.toThrow("a builder is on it")
   expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
+})
+
+/* ——— spec conversations ——— */
+
+const conversationOf = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.kit.conversations.find((conversation) => conversation.id === id)!
+
+test("New ticket opens a spec conversation of Backlog's own, beside the page: no clone, the shared checkout its working directory, the interview its brief", async () => {
+  const f = await fixture()
+  await f.loop()
+  const opened = await f.invoke("newTicket", {}) as { sessionId: string }
+  const conversation = conversationOf(f, opened.sessionId)
+  expect(conversation.displayName).toBe("Spec · New ticket")
+  expect(conversation.refs).toEqual([{ kind: "spec-conversation", id: `new:${NOW}` }])
+  expect(conversation.details.cwd).toBe(CHECKOUT)
+  expect(conversation.details.prompt).toContain("Nothing is filed yet")
+  expect(conversation.details.prompt).toContain(`monorepo is checked out at ${CHECKOUT}`)
+  expect(conversation.details.prompt).toContain("`actions.backlog.writeSpec` with `{title, body?, priority?, spec}`")
+  expect(f.readied).toEqual(["monorepo"])
+  expect(f.workspaces).toBeDefined()
+  expect(f.requests.props("backlog").asked).toEqual([])
+})
+
+test("with no shared checkout ready yet the conversation opens anyway, repository-less, and says so", async () => {
+  const f = await fixture(undefined, {}, { checkout: null })
+  await f.loop()
+  const opened = await f.invoke("newTicket", {}) as { sessionId: string }
+  const conversation = conversationOf(f, opened.sessionId)
+  expect(conversation.details.cwd).toBeUndefined()
+  expect(conversation.details.prompt).toContain("No checkout of monorepo is ready yet")
+})
+
+test("Spec with me opens the conversation on the ticket, wearing it so the sidebar nests it under the row; pressed again, it is the same conversation", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events", body: "Deadlines never fire." }])
+  await f.loop()
+  const opened = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  const conversation = conversationOf(f, opened.sessionId)
+  expect(conversation.displayName).toBe("Spec · THE-1")
+  expect(conversation.refs).toEqual([
+    { kind: "spec-conversation", id: "THE-1" },
+    { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } },
+  ])
+  expect(conversation.details.prompt).toContain("The ticket is THE-1: Emit Deadline events.")
+  expect(conversation.details.prompt).toContain("Deadlines never fire.")
+  expect(conversation.details.prompt).toContain('`actions.backlog.writeSpec` with `{id: "THE-1", spec}`')
+  expect(await f.invoke("specWithMe", { id: "THE-1" })).toEqual({ sessionId: opened.sessionId })
+  expect(f.kit.conversations.filter((each) => each.displayName.startsWith("Spec ·"))).toHaveLength(1)
+})
+
+test("the conversation's one write, once Brian agreed, files the ticket and posts its spec in one step: the ticket is specced, no spec worker starts on it, and the conversation wears it from then on", async () => {
+  let f: Awaited<ReturnType<typeof fixture>> | null = null
+  f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }], { create: async () => { f!.linearAdd({ id: "THE-100", title: "A calmer header", status: "backlog" }); return "THE-100" } })
+  await f.loop()
+  await f.invoke("setSwitch", { name: "speccing", mode: "on" })
+  const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
+  const written = await f.invoke("writeSpec", { title: "A calmer header", body: "The header shouts.", spec: "## The spec\nQuieter." }, { kind: "agent", sessionId })
+  expect(written).toMatchObject({ id: "THE-100", specced: true })
+  expect(f.happened).toContainEqual({ kind: "commented", ticket: "THE-100", body: "## The spec\nQuieter." })
+  expect(conversationOf(f, sessionId)).toMatchObject({ displayName: "Spec · THE-100", subtitle: "A calmer header", refs: [{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { context: "backlog", desk: "THE-100" } }] })
+  f.pass(1)
+  await f.loop()
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ isSpecced: true })
+  expect(f.kit.conversations.filter((each) => each.displayName.includes("Spec ticket THE-1"))).toHaveLength(1)
+  expect(f.kit.conversations.filter((each) => each.displayName.includes("Spec ticket THE-100"))).toEqual([])
+})
+
+test("on a filed ticket the write posts the spec on it and specs it; naming both a ticket and a new title is refused", async () => {
+  const f = await fixture()
+  await f.loop()
+  const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  await expect(f.invoke("writeSpec", { id: "THE-1", title: "Another", spec: "## Spec" }, { kind: "agent", sessionId })).rejects.toThrow("not both")
+  expect(await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId })).toMatchObject({ id: "THE-1", specced: true })
+  expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: "## Spec" }])
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", isSpecced: true })
+})
+
+test("only a spec conversation writes a spec this way: a lane's worker files its report, and Brian posts through his presses", async () => {
+  const f = await fixture()
+  await f.loop()
+  await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("Only a spec conversation writes a spec this way")
+  await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" })).rejects.toThrow("Only a spec conversation writes a spec this way")
+  expect(f.happened).toEqual([])
+})
+
+test("a spec conversation reaches Backlog's reads and its one write and its own session, and nothing else; every other session is left to the delegation", async () => {
+  const f = await fixture()
+  await f.loop()
+  const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
+  const glance = (id: string) => ({ ...f.kit.props().find((session) => session.id === id)!, machine: "m" })
+  const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [] }
+  expect(await f.context.sessionCapabilities!.forSession(glance(sessionId), ctx)).toEqual([
+    { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec"], resources: ["@action"] },
+    { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
+    { operations: ["sessions.await"], resources: ["@tool"] },
+  ])
+  expect(await f.context.sessionCapabilities!.forSession(glance(f.worker.id), ctx)).toEqual([])
+})
+
+test("a file-and-spec request files the ticket as file-ticket does, opens the conversation on it with the notes, and is settled naming both", async () => {
+  const f = await fixture()
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", notes: "The header shouts at me every morning." }, id: "spec-h-1" })
+  await f.loop()
+  const outcome = f.requests.props("day").asked.find((request) => request.id === "spec-h-1")!.outcome
+  expect(outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A calmer header", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
+  const sessionId = (outcome as { result: { sessionId: string } }).result.sessionId
+  const conversation = conversationOf(f, sessionId)
+  expect(conversation.refs).toEqual([{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", target: { context: "backlog", desk: "THE-100" } }])
+  expect(conversation.details.prompt).toContain("The header shouts at me every morning.")
+  expect(conversation.details.cwd).toBe(CHECKOUT)
+})
+
+test("a file-and-spec request that is no request, or names a repository Backlog does not spec in, is refused before anything is filed", async () => {
+  let created = 0
+  const f = await fixture(undefined, { create: async () => { created += 1; return "THE-100" } })
+  const day = f.requests.handle("day")
+  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { notes: "no title" }, id: "spec-x-1" })
+  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", repository: "elsewhere" }, id: "spec-x-2" })
+  await f.loop()
+  const refusalOf = (id: string) => f.requests.props("day").asked.find((request) => request.id === id)!.outcome
+  expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." })
+  expect(refusalOf("spec-x-2")).toMatchObject({ state: "refused", refusal: expect.stringContaining("elsewhere is not a repository Backlog specs in; it specs in monorepo") })
+  expect(created).toBe(0)
+  expect(f.kit.conversations.filter((each) => each.displayName.startsWith("Spec ·"))).toEqual([])
+})
+
+test("each tick keeps the shared checkout of Backlog's repository warm", async () => {
+  const f = await fixture()
+  await f.loop()
+  expect(f.warmed).toEqual(["monorepo"])
 })

@@ -1,4 +1,4 @@
-// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, and `file-ticket` asks it to file some words as a ticket. Imports decode, durable-file, private-state, text.
+// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, `file-ticket` asks it to file some words as a ticket, and `file-and-spec` asks it to file one and open a spec conversation with Brian about it. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -34,6 +34,13 @@ export type Resolved = { item: Item | null; source: string };
 export const FILE_TICKET = "file-ticket";
 export type FileTicket = { title: string };
 const NOT_RESOLVED: Resolved = { item: null, source: "" };
+/** The request a reader opens with the publisher (tend.requests) once Brian pressed for it: file this ticket, then open a spec conversation with him about it, seeded with the notes, reading `repository` (the publisher's own when absent). The answer is a `Resolved` naming the ticket filed, with the conversation's session. */
+export const FILE_AND_SPEC = "file-and-spec";
+export type FileAndSpec = { title: string; notes?: string; repository?: string };
+export type FiledAndSpeccing = Resolved & { sessionId: string };
+/** A request's input is at most 16 KiB of JSON (tend.requests). */
+export const REQUEST_AT_MOST_BYTES = 16 * 1024;
+const SESSION_ID_AT_MOST = 200;
 
 export const itemsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), ITEMS_FILE);
 
@@ -96,4 +103,36 @@ export const decodeResolved = (value: unknown): Resolved => {
 	if (!isRecord(value) || !isTitle(value.source)) return NOT_RESOLVED;
 	if (value.item === null) return { item: null, source: value.source };
 	return isItem(value.item) ? { item: itemOf(value.item), source: value.source } : NOT_RESOLVED;
+};
+
+const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+
+const isNotes = (value: unknown): boolean => value === undefined || isString(value);
+
+const isFileAndSpec = (value: unknown): value is FileAndSpec =>
+	isRecord(value) && boundedLine(value.title, TITLE_AT_MOST) && isNotes(value.notes) &&
+	(value.repository === undefined || boundedLine(value.repository, REPOSITORY_AT_MOST)) && bytesOf(value) <= REQUEST_AT_MOST_BYTES;
+
+/** A `file-and-spec` input as a reader sends it: the title one clipped line, notes and repository only when they say something; one that would not fit a request is refused, saying so. */
+export const fileAndSpecOf = (input: FileAndSpec): FileAndSpec => {
+	const title = lineOf(input.title);
+	if (title === "") throw new Error("A ticket's title needs some words.");
+	const notes = input.notes?.trim() ?? "";
+	const repository = input.repository?.trim() ?? "";
+	const encoded: FileAndSpec = { title, ...(notes === "" ? {} : { notes }), ...(repository === "" ? {} : { repository }) };
+	if (!isFileAndSpec(encoded)) throw new Error(`A file-and-spec request carries at most ${REQUEST_AT_MOST_BYTES / 1024} KiB: say less in the notes.`);
+	return encoded;
+};
+
+/** A `file-and-spec` input as the publisher reads it; one that is not one is none. */
+export const decodeFileAndSpec = (value: unknown): FileAndSpec | null => {
+	if (!isFileAndSpec(value)) return null;
+	return { title: value.title, ...(value.notes === undefined ? {} : { notes: value.notes }), ...(value.repository === undefined ? {} : { repository: value.repository }) };
+};
+
+/** A publisher's answer to `file-and-spec`: the ticket it filed and the conversation it opened; one that is not one is none. */
+export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null => {
+	if (!isRecord(value) || !boundedLine(value.sessionId, SESSION_ID_AT_MOST) || !isRecord(value.item) || value.item.kind !== "ticket") return null;
+	const resolved = decodeResolved(value);
+	return resolved.item === null ? null : { ...resolved, sessionId: value.sessionId };
 };

@@ -97,12 +97,12 @@ const slotOf = () => {
 	return slot;
 };
 
-const mount = (drawn: BacklogDrawLike | null, happened: Happened[] = [], key: string | null = null) => {
+const mount = (drawn: BacklogDrawLike | null, happened: Happened[] = [], key: string | null = null, answers: Readonly<Record<string, object>> = {}) => {
 	const { stage, center } = stageOf(happened, key);
 	const slot = slotOf();
 	const view = render(
 		<TendViewProvider runtime={{ ...runtimeOf(drawn), titleActions: slot }}>
-			<BacklogView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return {}; }} stage={stage} />
+			<BacklogView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return answers[action] ?? {}; }} stage={stage} />
 		</TendViewProvider>,
 	);
 	return { view, happened, stage, center, slot };
@@ -319,6 +319,35 @@ describe("the Backlog page", () => {
 		const line = lineOf(view, "THE-1");
 		openMenu(within(line).getByRole("button", { name: "More on THE-1" }));
 		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Spec again", "Not now", "Open in Linear", "Copy id"]);
+	});
+});
+
+describe("spec conversations", () => {
+	test("New ticket, in the header, opens a spec conversation beside the page", async () => {
+		const { slot, happened } = mount(drawOf(world), [], null, { newTicket: { sessionId: "sess-spec" } });
+		const press = within(slot).getByRole("button", { name: "New ticket" });
+		expect(press.querySelector("svg")).not.toBeNull();
+		fireEvent.click(press);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(happened).toEqual([{ kind: "dispatched", action: "newTicket", input: {} }, { kind: "sessionOpened", id: "sess-spec", how: "beside" }]);
+	});
+
+	test("Spec with me, under ⋯ on a ticket with no spec, opens the conversation on it beside the page; a specced ticket, one with a draft waiting or a spec worker running offers none", async () => {
+		const drawn = drawOf(world);
+		const running = { ...drawn, rows: drawn.rows.map((row) => (row.id === "THE-13" ? { ...row, isSpecced: false, sessions: { spec: { id: "spec-13", running: true, checkout: "", startedAt: 0, lastActiveAt: 0 } } } : row)) };
+		const { view, happened } = mount(running, [], null, { specWithMe: { sessionId: "sess-spec-9" } });
+		openMenu(within(lineOf(view, "THE-9")).getByRole("button", { name: "More on THE-9" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Spec with me" }));
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(happened).toEqual([{ kind: "dispatched", action: "specWithMe", input: { id: "THE-9" } }, { kind: "sessionOpened", id: "sess-spec-9", how: "beside" }]);
+		for (const id of ["THE-1", "THE-4", "THE-13"]) {
+			cleanup();
+			const again = mount(running);
+			openMenu(within(lineOf(again.view, id)).getByRole("button", { name: `More on ${id}` }));
+			expect(again.view.queryByRole("menuitem", { name: "Spec with me" })).toBeNull();
+		}
 	});
 });
 

@@ -5,11 +5,11 @@ import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { leadWordOf, PRESS_LABEL, prRefOf, type DrawnRow } from "./presentation";
 import type { Press as PressId } from "./view";
 
-/* The row's verbs and how they are pressed: the lead at the line's end, the verbs under the pointer and in ⋯, the press that runs one under its own key, and the hands that open a PR, a url or the clipboard. */
+/* The row's verbs and how they are pressed: the lead at the line's end, the verbs under the pointer and in ⋯, the press that runs one under its own key, and the hands that open a PR, a url, a session beside the page or the clipboard. */
 
 export type Stage = RegionProps["stage"];
 export type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
-export type Hands = { readonly openPr: (row: DrawnRow) => void; readonly openOutside: (url: string) => void; readonly copy: (text: string) => void };
+export type Hands = { readonly openPr: (row: DrawnRow) => void; readonly openOutside: (url: string) => void; readonly openSession: (id: string) => void; readonly copy: (text: string) => void };
 
 /* Open and Post let held work go, so they wear the one glyph: the work is sent. */
 export const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", open: "send", answer: "send", post: "send", stop: "square", unmute: "bell_off" };
@@ -106,14 +106,30 @@ export function VerbPress({ verb, id, controls, kind, instruction, onRun, lead =
 	);
 }
 
-const verbItemsOf = (row: DrawnRow, controls: Controls): MenuItem[] =>
-	hoverVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.id), verb.action, verb.input) }));
+/** A press whose answer names a spec conversation: it opens beside the page once Backlog has it. */
+export const openingBeside = (hands: Hands) => (answer: object): string => {
+	const { sessionId } = answer as { sessionId?: unknown };
+	if (typeof sessionId === "string") hands.openSession(sessionId);
+	return "";
+};
 
-/** The row's ⋯ in three groups: its verbs · Open in Linear / Open #PR · Copy id. */
+/** Spec with me: on a ticket with no spec, nothing waiting on it and no spec worker running — a conversation beside the lane, never over it. */
+export const isSpeccableWithMe = (row: DrawnRow): boolean =>
+	!row.isSpecced && row.pending === null && row.draft === null && row.sessions.spec?.running !== true && row.plate !== "notNow";
+
+const specWithMeItemsOf = (row: DrawnRow, controls: Controls, hands: Hands): MenuItem[] =>
+	isSpeccableWithMe(row) ? [{ label: "Spec with me", onSelect: () => controls.run(controlKey("specWithMe", row.id), "specWithMe", { id: row.id }, openingBeside(hands)) }] : [];
+
+const verbItemsOf = (row: DrawnRow, controls: Controls, hands: Hands): MenuItem[] => [
+	...hoverVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.id), verb.action, verb.input) })),
+	...specWithMeItemsOf(row, controls, hands),
+];
+
+/** The row's ⋯ in three groups: its verbs and Spec with me · Open in Linear / Open #PR · Copy id. */
 export const rowMenuOf = (row: DrawnRow, controls: Controls, hands: Hands): MenuEntry[] => {
 	const pr = prRefOf(row);
 	return menuGroups(
-		verbItemsOf(row, controls),
+		verbItemsOf(row, controls, hands),
 		[
 			...(row.url === null ? [] : [{ label: "Open in Linear", onSelect: () => hands.openOutside(row.url as string) }]),
 			...(pr === null ? [] : [{ label: `Open ${pr.id}`, onSelect: () => hands.openPr(row) }]),
@@ -131,6 +147,7 @@ const handsOf = (stage: Stage, openExternal: OpenExternal): Hands => ({
 		else if (pr.url !== undefined) openOutside(openExternal, pr.url);
 	},
 	openOutside: (url) => openOutside(openExternal, url),
+	openSession: (id) => stage.openSession?.(id, "beside"),
 	copy: (text) => void navigator.clipboard?.writeText(text),
 });
 

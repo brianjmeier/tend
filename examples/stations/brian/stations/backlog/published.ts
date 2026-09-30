@@ -65,7 +65,10 @@ export const resolveName = async (typed: string, world: ResolveWorld): Promise<R
 export type FileWorld = { create: (draft: Draft) => Promise<string>; label: string; repository: string }
 
 /** Words another station asked Backlog to file, on Brian's press there: a ticket of Backlog's own source, the words its title, answered by the id the source gave it. */
-export const fileTicket = async (typed: string, world: FileWorld): Promise<Resolved> => {
+/** A ticket filed: always an item, never none. */
+export type Filed = Resolved & { item: Item }
+
+export const fileTicket = async (typed: string, world: FileWorld): Promise<Filed> => {
   const title = typed.trim()
   if (title === "") throw new Error("A ticket's title needs some words.")
   const id = await world.create({ title, body: "" })

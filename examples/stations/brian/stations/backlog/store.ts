@@ -135,6 +135,14 @@ export const makeStore = (outer: Io) => {
     },
     update,
     create,
+    // A spec written with Brian in a spec conversation lands as a Post of a held spec does — the comment, and the ticket specced at the text it makes — whether or not the page lists the ticket yet.
+    specced: async (id: string, body: string) => {
+      const standing = core.memoryOf(id).draft
+      if (standing !== null) throw new Error(proposalWaitsText(id, standing))
+      const ticket = core.subjectOf(id)?.ticket ?? (await io.tickets.read(id))
+      await io.tickets.comment(id, body)
+      await core.write(id, presses.postDone(core.memoryOf(id), stampWithComment({ ticket, memory: core.memoryOf(id) }, body), "spec"))
+    },
     // A Worker that took the ticket up on its own hands its session over, as the lane's.
     adopt:   (id: string, lane: LaneName, session: Session) => core.actions.adopt(id, lane, session),
     setSwitch: core.actions.setSwitch,

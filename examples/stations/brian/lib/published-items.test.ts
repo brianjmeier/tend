@@ -15,13 +15,18 @@ import { join } from "node:path";
 
 import {
 	boundedItems,
+	decodeFiledAndSpeccing,
+	decodeFileAndSpec,
 	decodeResolved,
+	FILE_AND_SPEC,
+	fileAndSpecOf,
 	FILE_TICKET,
 	ITEMS_AT_MOST,
 	itemsPath,
 	NO_ITEMS,
 	publishItems,
 	readItems,
+	REQUEST_AT_MOST_BYTES,
 	TICKETS_AT_MOST,
 	TITLE_AT_MOST,
 	type Item,
@@ -127,6 +132,37 @@ describe("file-ticket", () => {
 	test("asks the publisher to file some words as a ticket of its own; its answer rides the same shape as resolve-name's", () => {
 		expect(FILE_TICKET).toBe("file-ticket");
 		expect(decodeResolved({ item: ticket("ONE-7"), source: "Tracker · ONE" })).toEqual({ item: ticket("ONE-7"), source: "Tracker · ONE" });
+	});
+});
+
+describe("file-and-spec", () => {
+	test("asks the publisher to file a ticket and open a spec conversation about it: the title one clipped line, notes and repository only when they say something", () => {
+		expect(FILE_AND_SPEC).toBe("file-and-spec");
+		expect(fileAndSpecOf({ title: "  A calmer\nheader ", notes: " The header shouts. ", repository: " tend " })).toEqual({ title: "A calmer header", notes: "The header shouts.", repository: "tend" });
+		expect(fileAndSpecOf({ title: "A calmer header", notes: "  ", repository: "" })).toEqual({ title: "A calmer header" });
+		expect(() => fileAndSpecOf({ title: " " })).toThrow("A ticket's title needs some words.");
+	});
+
+	test("an input that would not fit a request is refused on the way out, saying so", () => {
+		expect(() => fileAndSpecOf({ title: "A calmer header", notes: "n".repeat(REQUEST_AT_MOST_BYTES) })).toThrow("A file-and-spec request carries at most 16 KiB: say less in the notes.");
+	});
+
+	test("the publisher reads back what a reader sent, and none for anything else", () => {
+		const sent = fileAndSpecOf({ title: "A calmer header", notes: "The header shouts." });
+		expect(decodeFileAndSpec(JSON.parse(JSON.stringify(sent)))).toEqual(sent);
+		expect(decodeFileAndSpec({ title: "" })).toBeNull();
+		expect(decodeFileAndSpec({ title: "Two\nlines" })).toBeNull();
+		expect(decodeFileAndSpec({ title: "A calmer header", notes: 7 })).toBeNull();
+		expect(decodeFileAndSpec({ title: "A calmer header", repository: "two\nlines" })).toBeNull();
+		expect(decodeFileAndSpec({ title: "A calmer header", notes: "n".repeat(REQUEST_AT_MOST_BYTES) })).toBeNull();
+		expect(decodeFileAndSpec("A calmer header")).toBeNull();
+	});
+
+	test("its answer names the ticket filed, in resolve-name's shape, and the conversation's session; an answer that is not one reads as none", () => {
+		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", sessionId: "sess-4" })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", sessionId: "sess-4" });
+		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE" })).toBeNull();
+		expect(decodeFiledAndSpeccing({ item: null, source: "Tracker · ONE", sessionId: "sess-4" })).toBeNull();
+		expect(decodeFiledAndSpeccing({ item: PROJECT, source: "Tracker · ONE", sessionId: "sess-4" })).toBeNull();
 	});
 });
 

@@ -1,4 +1,4 @@
-// actions.ts — the agents' verbs over the ticket source, as pure functions over the store, the Io and the caller: read · search · comment · create · split · update. A write lands on the source at once; a session of one of the Backlog's own lanes may hold one for Brian's eyes (`hold`: its one-sentence why), and it waits on the caller's ticket as its one proposal until he posts or discards it. Any other caller — Brian, PRs' babysitter, a Workers session on the ticket — has no ticket to hold on and writes straight through. Imports store, lanes, memory, rules, sources/contract. No Tend import.
+// actions.ts — the agents' verbs over the ticket source, as pure functions over the store, the Io and the caller: read · search · comment · create · split · update · writeSpec. A write lands on the source at once; a session of one of the Backlog's own lanes may hold one for Brian's eyes (`hold`: its one-sentence why), and it waits on the caller's ticket as its one proposal until he posts or discards it. Any other caller — Brian, PRs' babysitter, a Workers session on the ticket — has no ticket to hold on and writes straight through. Imports store, lanes, memory, rules, sources/contract. No Tend import.
 
 import type { Io } from "./lanes"
 import { sessionsOf } from "./lib/lanes/memory"
@@ -139,4 +139,15 @@ const patchOf = (input: PatchInput): Patch => {
 export const update = async (world: World, caller: Caller, id: string, input: PatchInput, hold: Hold = undefined) => {
   const patch = patchOf(input)
   return write(world, caller, hold, { kind: "update", id, patch }, async () => { await world.store.actions.update(id, patch); return { updated: patch } })
+}
+
+export type WriteSpecInput = { id?: string; title?: string; body?: string; priority?: string; spec: string }
+
+/** A spec conversation's one write, once Brian agreed: the ticket filed when there is none yet, then the spec posted on it and the ticket specced — never held, he is the one who said yes. */
+export const writeSpec = async (world: World, input: WriteSpecInput) => {
+  const spec = someText(input.spec, "A spec")
+  if (input.id !== undefined && input.title !== undefined) throw new Error("Give the ticket's id to spec one that is filed, or a title to file a new one — not both.")
+  const id = input.id ?? (await world.store.actions.create(draftOf({ title: input.title ?? "", ...(input.body === undefined ? {} : { body: input.body }), ...(input.priority === undefined ? {} : { priority: input.priority }) })))
+  await world.store.actions.specced(id, spec)
+  return { id, specced: true, words: `${id} is specced on ${world.io.tickets.name}. Offer Start: Start on its row asks Workers for a builder.` }
 }
