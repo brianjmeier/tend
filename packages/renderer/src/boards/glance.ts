@@ -18,6 +18,7 @@
  */
 
 import type { TendBoardSession } from "../../../protocol/src/client"
+import { shortModel } from "../sessions/names"
 
 /** A linked drawing has room for the state as data, unlike the compact
  *  status glyph used by cards and title bars. */
@@ -56,7 +57,26 @@ export type Glance = {
    *  in a station another session owns — that station's title. */
   readonly eyebrow: string
   readonly gone: boolean
+  /** What runs in it, as the program face shows a program anywhere: mark,
+   *  model, effort. Absent for a session that is no conversation. */
+  readonly program?: GlanceProgram
 }
+
+export type GlanceProgram = {
+  readonly program: string
+  readonly label?: string
+  readonly icon?: string
+  readonly model?: string
+  readonly effort?: string
+}
+
+const programOf = (conversation: NonNullable<TendBoardSession["conversation"]>): GlanceProgram => ({
+  program: conversation.program,
+  ...(conversation.programLabel === undefined ? {} : { label: conversation.programLabel }),
+  ...(conversation.programIcon === undefined ? {} : { icon: conversation.programIcon }),
+  ...(conversation.model === undefined || conversation.model.length === 0 ? {} : { model: shortModel(conversation.model) }),
+  ...(conversation.thinkingLevel === undefined || conversation.thinkingLevel.length === 0 ? {} : { effort: conversation.thinkingLevel }),
+})
 
 /** A session's glance — or, for a session the snapshot no longer holds,
  *  the last name seen for it (no name when never seen) and `gone`. `place`
@@ -90,6 +110,7 @@ export const glanceOf = (
     ...(hand === undefined || hand.length === 0 ? {} : { hand }),
     eyebrow: placeSaid(place, within) ? word : `${word} · ${place}`,
     gone: false,
+    ...(session.conversation === undefined ? {} : { program: programOf(session.conversation) }),
   }
 }
 
