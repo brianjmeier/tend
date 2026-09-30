@@ -879,15 +879,24 @@ const fakeWorld = (
   },
 ) => {
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
-  const deadlines: Array<{ name: string; deadlineMs: number | undefined }> = []
+  const deadlines: Array<{ name: string; deadlineMs: number | undefined; lane?: "bulk" }> = []
+  const held = new Set<string>()
   const client: DaemonChannelClient = {
     openConversationStream: async () => {
       throw new Error("no conversation stream in this fixture")
     },
     rpc: async (name, input, callOptions) => {
       calls.push({ name, input })
-      deadlines.push({ name, deadlineMs: callOptions?.deadlineMs })
+      deadlines.push({
+        name,
+        deadlineMs: callOptions?.deadlineMs,
+        ...(callOptions?.lane === undefined ? {} : { lane: callOptions.lane }),
+      })
       if (name === "host.sync") {
+        const generation = `${input.contextId}\0${input.fingerprint}\0${input.transferDigest}`
+        const isAskingHeld = input.removed !== true && input.files === undefined
+        if (isAskingHeld && !held.has(generation)) throw new Error("The hosted context transfer is not held.")
+        held.add(generation)
         return {
           fingerprint: input.fingerprint,
           transferDigest: input.transferDigest,
@@ -949,8 +958,8 @@ test("a source transfer rides the upload deadline, not the control-command budge
     terminalId: "fake",
     fingerprint: "fp-1",
   })
-  const sync = world.deadlines.find((call) => call.name === "host.sync")
-  expect(sync?.deadlineMs).toBeGreaterThanOrEqual(UPLOAD_DEADLINE_FLOOR_MS)
+  const upload = world.deadlines.find((call) => call.name === "host.sync" && call.lane === "bulk")
+  expect(upload?.deadlineMs).toBeGreaterThanOrEqual(UPLOAD_DEADLINE_FLOOR_MS)
   expect(world.deadlines.find((call) => call.name === "host.activate")?.deadlineMs).toBeUndefined()
 
   // A removal tombstone carries no files; it stays a control command.
@@ -958,6 +967,33 @@ test("a source transfer rides the upload deadline, not the control-command budge
   const tombstone = world.calls.length - 1 - [...world.calls].reverse().findIndex((call) => call.name === "host.sync" && call.input.removed === true)
   expect(tombstone).toBeGreaterThan(0)
   expect(world.deadlines[tombstone]).toEqual({ name: "host.sync", deadlineMs: undefined })
+})
+
+test("a pending generation the host already holds is asked about, never uploaded again", async () => {
+  const world = fakeWorld(["fp-0", "fp-0"])
+  const input = {
+    directoryName: "workers-home",
+    directory: "/contexts/workers-home",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-1",
+  }
+  await world.coordinator.syncContext(input)
+  await world.coordinator.syncContext(input)
+
+  const syncs = world.calls
+    .map((call, index) => ({ ...call, lane: world.deadlines[index]?.lane }))
+    .filter((call) => call.name === "host.sync")
+    .map((call) => ({ carriesFiles: call.input.files !== undefined, lane: call.lane }))
+  expect(syncs).toEqual([
+    { carriesFiles: false, lane: undefined },
+    { carriesFiles: true, lane: "bulk" },
+    { carriesFiles: false, lane: undefined },
+  ])
+  expect(world.merger.machineForContext("workers")).toBe("brian@dev.internal")
+  await world.coordinator.stop()
 })
 
 test("first remote discovery syncs complete bytes and explicitly activates on the hosting daemon", async () => {
@@ -973,6 +1009,15 @@ test("first remote discovery syncs complete bytes and explicitly activates on th
   })
 
   expect(world.calls).toEqual([
+    {
+      name: "host.sync",
+      input: {
+        machineId: "brian@dev.internal",
+        stationId: "workers",
+        fingerprint: "fp-1",
+        transferDigest: transferredDigest,
+      },
+    },
     {
       name: "host.sync",
       input: {
@@ -1575,6 +1620,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
       throw new Error("no conversation stream in this fixture")
     },
     rpc: async (name, input) => {
+      if (name === "host.sync" && input.files === undefined) throw new Error("The hosted context transfer is not held.")
       calls.push({ name, input })
       return name === "host.sync"
         ? {
@@ -1662,7 +1708,7 @@ test("an edited remote station stays pending until exact activation", async () =
     fingerprint: "fp-2",
   })
 
-  expect(world.calls.map(({ name }) => name)).toEqual(["host.sync"])
+  expect(world.calls.map(({ name }) => name)).toEqual(["host.sync", "host.sync"])
   expect(world.merger.current().stations[0]?.pendingVersion).toEqual({
     fingerprint: "fp-2",
   })
@@ -1671,6 +1717,7 @@ test("an edited remote station stays pending until exact activation", async () =
     world.coordinator.activate("workers", "fp-2"),
   ).resolves.toEqual({ fingerprint: "fp-2", revision: 7 })
   expect(world.calls.map(({ name }) => name)).toEqual([
+    "host.sync",
     "host.sync",
     "host.activate",
   ])

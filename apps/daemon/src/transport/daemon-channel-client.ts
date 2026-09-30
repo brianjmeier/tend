@@ -67,6 +67,7 @@ export type DaemonChannelClient = {
       readonly forwardedAgent?: ForwardedAgent
       readonly publicationCredential?: string
       readonly maximumResponseBytes?: number
+      readonly lane?: "bulk"
     },
   ): Promise<unknown>
   view(
@@ -405,6 +406,14 @@ export const createDaemonChannelClient = (options: {
   readonly timers?: Timers
   /** Clock for the short window of independent deadline evidence. */
   readonly now?: () => number
+  readonly bulk?: {
+    readonly socketPath: string
+    open(): Promise<void>
+    readonly transportFailure?: {
+      snapshot(): number
+      report(generation: number): void
+    }
+  }
 }): DaemonChannelClient => {
   const report = reporterOf(options.report)
   const timers = options.timers ?? realTimers
@@ -412,6 +421,18 @@ export const createDaemonChannelClient = (options: {
   const fetchUnix = options.fetch ?? (fetch as UnixFetch)
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
   const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS
+  const bulkLane = (() => {
+    if (options.bulk === undefined) return undefined
+    const { bulk, transportFailure: _interactive, ...shared } = options
+    return {
+      open: bulk.open,
+      client: createDaemonChannelClient({
+        ...shared,
+        socketPath: bulk.socketPath,
+        ...(bulk.transportFailure === undefined ? {} : { transportFailure: bulk.transportFailure }),
+      }),
+    }
+  })()
   /** The stable refusal, carrying why: the connection state the desk shows
    *  names the reason, and the cause rides for the log. */
   const unavailable = (reason?: ConnectionFailureReason, cause?: unknown): MachineUnavailable =>
@@ -685,6 +706,16 @@ export const createDaemonChannelClient = (options: {
     },
     rpc: async (name, input, callOptions) => {
       if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
+      if (callOptions?.lane === "bulk" && bulkLane !== undefined) {
+        const { lane: _lane, ...laneOptions } = callOptions
+        try {
+          await bulkLane.open()
+        } catch (error) {
+          noteFault(`[tend] machine ${options.machineId} bulk lane could not open: ${messageOf(error)}`, error)
+          throw unavailable("transport", error)
+        }
+        return bulkLane.client.rpc(name, input, laneOptions)
+      }
       if (
         callOptions?.forwardedAgent !== undefined &&
         !/^actions\.[^.]+\.[^.]+$/.test(name)

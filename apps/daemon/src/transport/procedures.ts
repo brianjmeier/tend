@@ -863,10 +863,10 @@ export const buildProcedures = (options: {
         }
         return options.remoteHosting.sync({ ...identity, removed: true })
       }
-      if (!Array.isArray(body.files)) {
+      if (body.files !== undefined && !Array.isArray(body.files)) {
         speakably("host.sync files must be an array.")
       }
-      const files = body.files.map((file, index) => {
+      const files = body.files?.map((file, index) => {
         const entry = expectOnly(file, `host.sync files[${index}]`, [
           "path",
           "contents",
@@ -883,7 +883,7 @@ export const buildProcedures = (options: {
          decodes it against the shape a replacement will name. */
       const decoded: HostSyncInput = {
         ...identity,
-        files,
+        ...(files === undefined ? {} : { files }),
         ...(body.source === undefined ? {} : { source: body.source as HostSyncInput["source"] }),
         ...(body.history === undefined ? {} : { history: decodeShippedStationHistory(body.history, identity.stationId) }),
       }

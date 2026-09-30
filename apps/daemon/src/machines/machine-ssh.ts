@@ -350,9 +350,19 @@ export type SshConnection = {
    *  exact remote retirement remains the partition fallback. */
   spawnRemote(argv: readonly string[]): Promise<SshCustodyProcess>
   forward(localSocketPath: string, remoteSocketPath: string): Promise<void>
+  readonly bulk?: SshBulkLane
   wrapAttach(
     command: import("../../../../packages/tend/src/index").AttachCommand,
   ): import("../../../../packages/tend/src/index").AttachCommand
+}
+
+export type SshBulkLane = {
+  readonly socketPath: string
+  open(): Promise<void>
+  readonly transportRecovery: {
+    snapshot(): number
+    invalidate(generation: number): Promise<void>
+  }
 }
 
 export type SshConnectionPool = {
@@ -586,9 +596,12 @@ export const createSshConnectionPool = (options: {
     return resolution
   }
 
-  const makeConnection = (id: string, host: string) => {
-    const digest = new Bun.CryptoHasher("sha256").update(id).digest("hex")
-    const controlPath = `${runtimeDirectory}/${digest.slice(0, 32)}.ctl`
+  const makeLane = (
+    id: string,
+    host: string,
+    controlPath: string,
+    onState: ((id: string, state: "ready" | "reconnecting") => void) | undefined,
+  ) => {
     let child: SshProcess | undefined
     let masterGeneration = 0
     let ready = false
@@ -951,7 +964,7 @@ export const createSshConnectionPool = (options: {
       start = undefined
       const stale = child
       child = undefined
-      options.onState?.(id, "reconnecting")
+      onState?.(id, "reconnecting")
       const retirement = ownTask(owner, async () => {
         if (stale !== undefined) {
           try {
@@ -980,7 +993,7 @@ export const createSshConnectionPool = (options: {
       // previous owner. Retire only a proven orphan before starting our master.
       await prepareSocketPath(controlPath)
       if (closed) throw machineUnavailable(id)
-      options.onState?.(id, "reconnecting")
+      onState?.(id, "reconnecting")
       const spawned = await ownProcess(true, () => options.runner.spawn([
         "ssh",
         "-M",
@@ -1032,7 +1045,7 @@ export const createSshConnectionPool = (options: {
           start = undefined
           if (!closed) scheduleReconnect()
         }
-        if (!closed) options.onState?.(id, "reconnecting")
+        if (!closed) onState?.(id, "reconnecting")
       })
       const assertCurrent = (): void => {
         if (closed || child !== spawned || masterExited) {
@@ -1063,7 +1076,7 @@ export const createSshConnectionPool = (options: {
             masterGeneration = nextGeneration
             ready = true
             publishedReady = true
-            options.onState?.(id, "ready")
+            onState?.(id, "ready")
             return
           }
           const delay = cappedExponentialDelay(attempt, 25, 2, 1_000)
@@ -1292,7 +1305,36 @@ export const createSshConnectionPool = (options: {
         return closing
       },
     }
-    return connection
+    return {
+      connection,
+      recovery: { snapshot: () => masterGeneration, invalidate: invalidateMaster },
+      forwardedRemote: () => forwardMapping?.remote,
+    }
+  }
+
+  const makeConnection = (id: string, host: string): SshConnection & { close(): Promise<void> } => {
+    const digest = new Bun.CryptoHasher("sha256").update(id).digest("hex")
+    const lanePath = `${runtimeDirectory}/${digest.slice(0, 32)}`
+    const interactive = makeLane(id, host, `${lanePath}.ctl`, options.onState)
+    const bulk = makeLane(id, host, `${lanePath}.bulk.ctl`, undefined)
+    const bulkSocketPath = `${lanePath}.bulk.sock`
+    return {
+      ...interactive.connection,
+      bulk: {
+        socketPath: bulkSocketPath,
+        open: () => {
+          const remote = interactive.forwardedRemote()
+          if (remote === undefined) return Promise.reject(machineUnavailable(id))
+          return bulk.connection.forward(bulkSocketPath, remote)
+        },
+        transportRecovery: bulk.recovery,
+      },
+      close: async () => {
+        const outcomes = await Promise.allSettled([interactive.connection.close(), bulk.connection.close()])
+        const failure = outcomes.find(outcome => outcome.status === "rejected")
+        if (failure !== undefined) throw failure.reason
+      },
+    }
   }
 
   const requested = Promise.withResolvers<void>()

@@ -314,20 +314,29 @@ export const createSshMachineGateway = (options: {
           )
           throw error
         }
+        const reportingTo = (recovery: NonNullable<typeof connection.transportRecovery>) => ({
+          snapshot: recovery.snapshot,
+          report: (generation: number) => {
+            void recovery
+              .invalidate(generation)
+              .catch((error: unknown) => defaultReport(
+                `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
+          },
+        })
+        const bulk = connection.bulk
         client ??= createDaemonChannelClient({
           socketPath: channel.socketPath,
           machineId: connection.id,
           ...(connection.transportRecovery === undefined
             ? {}
+            : { transportFailure: reportingTo(connection.transportRecovery) }),
+          ...(bulk === undefined
+            ? {}
             : {
-                transportFailure: {
-                  snapshot: connection.transportRecovery.snapshot,
-                  report: (generation: number) => {
-                    void connection.transportRecovery
-                      ?.invalidate(generation)
-                      .catch((error: unknown) => defaultReport(
-                        `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
-                  },
+                bulk: {
+                  socketPath: bulk.socketPath,
+                  open: () => bulk.open(),
+                  transportFailure: reportingTo(bulk.transportRecovery),
                 },
               }),
         })
@@ -1077,24 +1086,31 @@ export const createRemoteStationCoordinator = (options: {
         transferDigest: string
         activeFingerprint: string | null
       }
+      const transfer = {
+        machineId: machine.id,
+        contextId: input.contextId,
+        fingerprint: input.fingerprint,
+        transferDigest,
+        ...(input.source === undefined ? {} : { source: input.source }),
+        ...(input.history === undefined ? {} : { history: input.history }),
+      }
+      let isUploading = false
       try {
-        sync = decodeSync(
-          await client.rpc("host.sync", {
-            machineId: machine.id,
-            stationId: input.stationId,
-            fingerprint: input.fingerprint,
-            transferDigest,
-            files,
-            ...(input.source === undefined ? {} : { source: input.source }),
-            ...(input.history === undefined ? {} : { history: input.history }),
-          }, { signal, deadlineMs: uploadDeadlineMs(transferBytes(files)) }),
-          input.fingerprint,
-          transferDigest,
-        )
+        let answer: unknown
+        try {
+          answer = await client.rpc("host.sync", transfer, { signal })
+        } catch (error) {
+          if (isUnavailable(machine.id, error)) throw error
+          isUploading = true
+          answer = await client.rpc("host.sync", { ...transfer, files }, {
+            signal, deadlineMs: uploadDeadlineMs(transferBytes(files)), lane: "bulk",
+          })
+        }
+        sync = decodeSync(answer, input.fingerprint, transferDigest)
       } catch (error) {
         if (stopped || !current()) return
         if (isUnavailable(machine.id, error)) {
-          snapshots.setState("reconnecting")
+          if (!isUploading) snapshots.setState("reconnecting")
           if (publicationSync) throw error
           return
         }

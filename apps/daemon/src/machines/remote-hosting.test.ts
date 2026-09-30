@@ -824,6 +824,35 @@ describe("remote host.sync + host.activate", () => {
     expect(writer.current().stations[0]?.title).toBe("Version two")
   })
 
+  test("a sync without files answers only for the generation the host already holds, staged or active", async () => {
+    const { stateDirectory, controller, machineId } = await openWorld()
+    const first = syncInput(machineId, "fp-1", "Version one")
+    const second = syncInput(machineId, "fp-2", "Version two")
+    const heldQuestion = ({ files: _files, ...identity }: ReturnType<typeof syncInput>) => identity
+
+    await expect(controller.sync(heldQuestion(first))).rejects.toThrow("The hosted context transfer is not held.")
+    expect(await readdir(join(stateDirectory, "hosted-staging"))).toEqual([])
+
+    await controller.sync(first)
+    await controller.activate(activationInput(first))
+    expect(await controller.sync(heldQuestion(first))).toEqual({
+      fingerprint: "fp-1",
+      transferDigest: first.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+
+    await expect(controller.sync(heldQuestion(second))).rejects.toThrow("The hosted context transfer is not held.")
+    await controller.sync(second)
+    expect(await controller.sync(heldQuestion(second))).toEqual({
+      fingerprint: "fp-2",
+      transferDigest: second.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+    await expect(
+      controller.sync({ ...heldQuestion(second), transferDigest: first.transferDigest }),
+    ).rejects.toThrow("The hosted context transfer is not held.")
+  })
+
   test("a changed transfer digest cannot masquerade as the active source fingerprint", async () => {
     const { writer, controller, machineId } = await openWorld()
     const first = syncInput(machineId, "fp-same", "Version one")

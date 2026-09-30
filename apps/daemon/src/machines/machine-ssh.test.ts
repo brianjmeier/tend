@@ -2626,6 +2626,90 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     }
   })
 
+  test("a bulk lane holds its own master and forward to the same daemon, and neither lane's retirement ends the other", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-bulk-lane-")
+    const masters = new Map<string, { readonly argv: readonly string[]; readonly exit: ReturnType<typeof Promise.withResolvers<number>> }[]>()
+    const forwards: Array<{ readonly controlPath: string; readonly mapping: string }> = []
+    const servers = new Map<string, ReturnType<typeof Bun.serve>>()
+    const states: string[] = []
+    const controlPathOf = (argv: readonly string[]) => argv[argv.indexOf("-S") + 1]!
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        if (argv.includes("forward")) {
+          forwards.push({ controlPath: controlPathOf(argv), mapping: argv[argv.indexOf("-L") + 1]! })
+          servers.set(controlPathOf(argv), Bun.serve({ unix: forwardedLocalPath(argv), fetch: () => new Response("forward-live") }))
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (argv): SshProcess => {
+        const exit = Promise.withResolvers<number>()
+        const controlPath = controlPathOf(argv)
+        masters.set(controlPath, [...(masters.get(controlPath) ?? []), { argv, exit }])
+        return {
+          exited: exit.promise,
+          kill: () => {
+            void servers.get(controlPath)?.stop(true)
+            servers.delete(controlPath)
+            exit.resolve(0)
+          },
+        }
+      },
+    }
+    const pool = createSshConnectionPool({
+      scope: poolScope,
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+      sleep: async () => {},
+      onState: (_id, state) => { states.push(state) },
+    })
+    const connection = await pool.connection("dev-brian")
+    const bulk = connection.bulk!
+    const bulkControlPath = connection.controlPath.replace(/\.ctl$/, ".bulk.ctl")
+    const local = join(runtimeDirectory, "channel.sock")
+    const remote = "/tmp/tend-daemon-501/tend.sock"
+    const isSettled = async (exit: Promise<number>) =>
+      Promise.race([exit.then(() => true), Bun.sleep(20).then(() => false)])
+
+    try {
+      await expect(bulk.open()).rejects.toThrow("unreachable")
+      expect(masters.size).toBe(0)
+
+      await connection.forward(local, remote)
+      const interactiveStates = [...states]
+      await bulk.open()
+      await bulk.open()
+
+      expect(bulk.socketPath).toBe(connection.controlPath.replace(/\.ctl$/, ".bulk.sock"))
+      expect([...masters.keys()]).toEqual([connection.controlPath, bulkControlPath])
+      expect(forwards).toEqual([
+        { controlPath: connection.controlPath, mapping: `${local}:${remote}` },
+        { controlPath: bulkControlPath, mapping: `${bulk.socketPath}:${remote}` },
+      ])
+      expect(states).toEqual(interactiveStates)
+
+      const bulkGeneration = bulk.transportRecovery.snapshot()
+      await connection.transportRecovery!.invalidate(connection.transportRecovery!.snapshot())
+      expect(await isSettled(masters.get(connection.controlPath)![0]!.exit.promise)).toBe(true)
+      expect(await isSettled(masters.get(bulkControlPath)![0]!.exit.promise)).toBe(false)
+      expect(bulk.transportRecovery.snapshot()).toBe(bulkGeneration)
+
+      await connection.ensureMaster()
+      const interactiveGeneration = connection.transportRecovery!.snapshot()
+      const interactiveMasters = masters.get(connection.controlPath)!.length
+      await bulk.transportRecovery.invalidate(bulkGeneration)
+      expect(await isSettled(masters.get(bulkControlPath)![0]!.exit.promise)).toBe(true)
+      expect(await isSettled(masters.get(connection.controlPath)!.at(-1)!.exit.promise)).toBe(false)
+      expect(masters.get(connection.controlPath)).toHaveLength(interactiveMasters)
+      expect(connection.transportRecovery!.snapshot()).toBe(interactiveGeneration)
+    } finally {
+      for (const server of servers.values()) await server.stop(true)
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
   test("a later forward grant repairs its captured endpoint when the listener is gone", async () => {
     const runtimeDirectory = await mkdtemp("/tmp/tend-forward-repair-")
     const local = join(runtimeDirectory, "channel.sock")

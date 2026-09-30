@@ -54,7 +54,7 @@ type HostSyncIdentity = {
 export type HostSyncInput = HostSyncIdentity &
   (
     | {
-        readonly files: readonly {
+        readonly files?: readonly {
           readonly path: string
           readonly contents: string
         }[]
@@ -144,6 +144,7 @@ const reducedBound = (selected: number | undefined, product: number): number => 
 const maximumManifestBytes = 8_192 + DEFAULT_MAXIMUM_HOSTED_FILES * 640
 
 const refused = (): Error => new Error("The hosted station transfer was refused.")
+export const TRANSFER_NOT_HELD = "The hosted station transfer is not held."
 
 const codeOf = (error: unknown): unknown =>
   typeof error === "object" && error !== null
@@ -888,7 +889,8 @@ export const startRemoteHostingController = (options: {
       }
       const decoded: Array<{ parts: string[]; bytes: Uint8Array }> = []
       let decodedBytes = 0
-      if (!removed) {
+      const isAskingHeld = !removed && input.files === undefined
+      if (!removed && !isAskingHeld) {
         if (
           !Array.isArray(input.files) ||
           input.files.length === 0 ||
@@ -910,7 +912,7 @@ export const startRemoteHostingController = (options: {
           decoded.push({ parts, bytes })
         }
       }
-      if (!removed) {
+      if (!removed && !isAskingHeld) {
         if (
           stationEntryNameIn((name) => decoded.some((file) => file.parts.join("/") === name), input.stationId) === undefined ||
           new Set(decoded.map((file) => file.parts.join("/"))).size !==
@@ -920,6 +922,7 @@ export const startRemoteHostingController = (options: {
         }
       }
       if (
+        !isAskingHeld &&
         digestStationTransferBytes(
           decoded.map((file) => ({
             path: file.parts.join("/"),
@@ -994,6 +997,7 @@ export const startRemoteHostingController = (options: {
           activeFingerprint,
         }
       }
+      if (isAskingHeld) throw new Error(TRANSFER_NOT_HELD)
 
       const incoming = join(stagingRoot, `.incoming-${crypto.randomUUID()}`)
       await ensurePrivateDirectory(incoming, uid)

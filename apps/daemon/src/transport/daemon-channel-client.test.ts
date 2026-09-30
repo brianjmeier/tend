@@ -2106,3 +2106,63 @@ test("successor deadlines wait for old probe custody and start only one new-gene
   expect(reports).toEqual([8])
   expect(clock.pending()).toEqual([])
 })
+
+test("a bulk-lane call opens its own forward and a reset there retires only the bulk generation", async () => {
+  const sockets: Array<{ socket: string; path: string }> = []
+  const interactiveReports: number[] = []
+  const bulkReports: number[] = []
+  let opens = 0
+  let bulkResets = true
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    transportFailure: { snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
+    bulk: {
+      socketPath: "/tmp/interactive.bulk.sock",
+      open: async () => { opens += 1 },
+      transportFailure: { snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
+    },
+    fetch: async (url, init) => {
+      sockets.push({ socket: init.unix, path: new URL(String(url)).pathname })
+      if (init.unix === "/tmp/interactive.bulk.sock" && bulkResets) throw new Error("The socket connection was closed unexpectedly.")
+      return Response.json({ ok: true })
+    },
+  })
+
+  const reset = await client.rpc("host.sync", { files: [] }, { lane: "bulk" }).catch(error => error)
+  expect(reset).toBeInstanceOf(MachineUnavailable)
+  expect(bulkReports).toEqual([11])
+  expect(interactiveReports).toEqual([])
+
+  expect(await client.rpc("boards.present", {})).toEqual({ ok: true })
+  bulkResets = false
+  expect(await client.rpc("host.sync", { files: [] }, { lane: "bulk" })).toEqual({ ok: true })
+  expect(opens).toBe(2)
+  expect(sockets).toEqual([
+    { socket: "/tmp/interactive.bulk.sock", path: "/v1/rpc/host.sync" },
+    { socket: "/tmp/interactive.sock", path: "/v1/rpc/boards.present" },
+    { socket: "/tmp/interactive.bulk.sock", path: "/v1/rpc/host.sync" },
+  ])
+})
+
+test("a bulk lane that cannot open refuses the call without touching the interactive forward", async () => {
+  const sockets: string[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    bulk: { socketPath: "/tmp/interactive.bulk.sock", open: async () => { throw new Error("no master") } },
+    fetch: async (_url, init) => { sockets.push(init.unix); return Response.json({ ok: true }) },
+  })
+
+  const refused = await client.rpc("host.sync", { files: [] }, { lane: "bulk" }).catch(error => error)
+  expect(refused).toBeInstanceOf(MachineUnavailable)
+  expect(sockets).toEqual([])
+})
+
+test("without a bulk lane a bulk call rides the one forward", async () => {
+  const sockets: string[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/local.sock", machineId: "local", report: () => {},
+    fetch: async (_url, init) => { sockets.push(init.unix); return Response.json({ ok: true }) },
+  })
+  expect(await client.rpc("host.sync", { files: [] }, { lane: "bulk" })).toEqual({ ok: true })
+  expect(sockets).toEqual(["/tmp/local.sock"])
+})
