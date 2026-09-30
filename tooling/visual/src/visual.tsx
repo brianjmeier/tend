@@ -275,7 +275,7 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   setWorkspaceActiveStation("d:workers/w-extract")
 } else if (layoutParam === "w1workflow") {
   /* The Extract Worker's desk with its board beside the conversation
-     (state=owned-stations or any Workers state). */
+     (state=workflow-board or any Workers state): the board beside its words. */
   setWorkspaceTree({ ...s2Tile(["d:workers/w-extract"]), history: { entries: ["workers", "d:workers/w-extract"], at: 1 } })
   setWorkspaceActiveStation("d:workers/w-extract")
 } else if (layoutParam === "b1backlog") {

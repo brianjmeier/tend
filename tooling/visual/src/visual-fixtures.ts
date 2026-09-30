@@ -1326,6 +1326,78 @@ const ownedStations: readonly TendBoardStation[] = [
   { ...station("build", "Build", []), ownerSessionId: "w-extract" },
 ]
 
+/* ————— a workflow on the orchestrator's board (workers/workflows) ————— */
+
+/* The Extract Worker orchestrates three stages it drew and defined, each a
+   station it owns, each starting sub-Workers on its own program: Research
+   ran on Claude Code and finished (green, linked to the Worker who did it),
+   Build runs on Codex with a second Worker on OpenCode chipped under the box
+   (accent, both tappable), Review waits on Pi (muted). The arrow Research →
+   Build was taken with its handoff (green); Build → Review is drawn, not yet
+   taken. The frame, its caption and the orchestrator card are Workers' own.
+   `layout=w1workflow` opens Extract's desk with the board beside its words. */
+const WF_OWNER = "w-extract"
+/* sessionHash("w-extract") and sessionHash("c-build-2") — workers/workflows/workflow-record.ts; the harness has no node:crypto. */
+const WF_HASH = "7e99cda9"
+const WF_CHIP = `wf-${WF_HASH}-build-dfdcfd74`
+const wfMinutes = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
+const wfProgram = (program: string, label: string, model: string, thinkingLevel: string) => ({ program, programLabel: label, model, thinkingLevel })
+const wfSessions = {
+  research: s2Session("c-research", "name the seams", "idle", {
+    ...since(24),
+    conversation: { ...conversationGlance("idle"), ...wfProgram("claude-code", "Claude Code", "anthropic/claude-opus-5", "high") },
+  }),
+  build: s2Session("c-build", "wire the notifier", "running", {
+    ...since(9),
+    conversation: { ...conversationGlance("running"), ...wfProgram("codex", "Codex", "openai/gpt-6-sol", "medium"), statusLine: "wiring the notifier into focus.ts" },
+  }),
+  fixtures: s2Session("c-build-2", "write the fixtures", "running", {
+    ...since(4),
+    conversation: { ...conversationGlance("running"), ...wfProgram("opencode", "OpenCode", "opencode-go/deepseek-v4.1-flash", "low"), statusLine: "three fixtures left" },
+  }),
+}
+const wfBoardShapes: BoardRecord["shapes"] = [
+  { id: `wf-${WF_HASH}-frame`, kind: "rect", x: 40, y: 172, w: 800, h: 216, color: "muted" },
+  { id: `wf-${WF_HASH}-caption`, kind: "text", x: 52, y: 178, text: "wheel fix", color: "muted", size: "s" },
+  { id: "b1", kind: "rect", x: 68, y: 200, w: 200, h: 96, text: "Research", color: "green", link: { session: "c-research" } },
+  { id: "b2", kind: "rect", x: 340, y: 200, w: 200, h: 96, text: "Build", color: "accent", link: { session: "c-build" } },
+  { id: "b3", kind: "rect", x: 612, y: 200, w: 200, h: 96, text: "Review", color: "muted" },
+  { id: WF_CHIP, kind: "rect", x: 340, y: 304, w: 200, h: 56, color: "accent", link: { session: "c-build-2" } },
+  { id: "a1", kind: "arrow", from: "b1", to: "b2", route: "auto", text: "findings", color: "green" },
+  { id: "a2", kind: "arrow", from: "b2", to: "b3", route: "auto", text: "diff" },
+  { id: `wf-${WF_HASH}-owner`, kind: "rect", x: 40, y: 412, w: 184, h: 64, text: "orchestrator", color: "muted", link: { session: WF_OWNER } },
+]
+const WF_DESK = '{"v":1,"opened":["board","chat"],"sizes":{"board":5,"chat":4},"tucked":[]}'
+const workflowBoardStations = (): readonly TendBoardStation[] => {
+  const workers = s2SubagentStations.find((entry) => entry.id === "workers")!
+  const orchestrating = (session: TendBoardStation["sessions"][number]): TendBoardStation["sessions"][number] =>
+    session.id !== WF_OWNER || session.conversation === undefined
+      ? session
+      : {
+          ...session,
+          desk: WF_DESK,
+          conversation: {
+            ...session.conversation,
+            status: "running",
+            statusLine: "Build is on it; Review waits for the diff",
+            boards: { proof: { name: "wheel fix", revision: 7, selection: [], selectedBy: "user", shapes: wfBoardShapes } },
+          },
+        }
+  const node = (id: string, title: string, sessions: TendBoardStation["sessions"]): TendBoardStation => ({ ...station(`wf-${WF_HASH}-${id}`, title, sessions), ownerSessionId: WF_OWNER })
+  return [
+    {
+      ...workers,
+      sessions: workers.sessions.map(orchestrating),
+      draw: { ...(workers.draw as object), files: { [WF_OWNER]: { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } } },
+      ...fixtureView("brian-workers"),
+    },
+    ...s2SubagentStations.filter((entry) => entry.id !== "workers"),
+    node("research", "Research", [{ ...wfSessions.research, createdAt: wfMinutes(24) }]),
+    node("build", "Build", [wfSessions.build, wfSessions.fixtures]),
+    node("review", "Review", []),
+  ]
+}
+
 /* WB-04 (X4 Board cards): the drawn sheet with a file range pinned beside
    the first box and an arrow from the box to the card — the card wears its
    path:from–to and machine · root, never the bytes. The note moves down
@@ -3042,6 +3114,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Session-owned stations under the Extract Worker (`layout=s2board`). */
   "owned-stations": ready(ownedStations, "light", s2Pins),
   "owned-stations-dark": ready(ownedStations, "dark", s2Pins),
+  /* The workflow on the orchestrator's board (`layout=w1workflow`). */
+  "workflow-board": ready(workflowBoardStations(), "light", s2Pins),
+  "workflow-board-dark": ready(workflowBoardStations(), "dark", s2Pins),
   /* WB-04: `layout=s2board` (the pinned file range beside the first box)
      and `layout=m5sheet` on the phone. */
   "evidence-cards": ready(evidenceCardStations, "light", s2Pins),
@@ -3505,6 +3580,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "desk-workers-dropped": workersDeskClientOptions,
   "desk-workers-dropped-dark": workersDeskClientOptions,
   "workers-mixed": workersDeskClientOptions,
+  "workflow-board": workersDeskClientOptions,
+  "workflow-board-dark": workersDeskClientOptions,
   "workers-mixed-dark": workersDeskClientOptions,
   "workers-setup": workersSettingsClient([]),
   "workers-setup-dark": workersSettingsClient([]),
