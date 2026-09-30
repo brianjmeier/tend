@@ -62,7 +62,7 @@ describe("Land one pull request", () => {
 		["changes asked", { changesRequestedBy: ["alice"] }, "#7 cannot land: Review · changes requested by @alice."],
 		["someone else's", { author: "alice" }, "#7 cannot land: not yours."],
 		["a release branch", { base: "release/1" }, "#7 merges into release/1, not main."],
-	] as const)("is refused on %s, saying why, and nothing is armed", async (_name, over, why) => {
+	] satisfies [string, Partial<WorldPull>, string][])("is refused on %s, saying why, and nothing is armed", async (_name, over, why) => {
 		const tend = await standing({ prs: [mine(7, over)] });
 		await expect(tend.press.land(7)).rejects.toThrow(why);
 		await tend.tick();
