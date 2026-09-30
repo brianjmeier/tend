@@ -130,7 +130,7 @@ export const heardWithdraws = (state: State, asked: Asked, at: Instant): { state
 /** The spec asked from a row of Later, or none. */
 export const specOfRow = (specs: readonly SpecAsk[], rowId: string): SpecAsk | undefined => specs.find((spec) => spec.id === specRequestOfRow(rowId))
 
-const isSpecced = (spec: SpecAsk, items: Items): boolean => items.items.some((item) => item.kind === "ticket" && item.key === spec.key && item.spec === "specced")
+export const isSpecced = (spec: SpecAsk, items: Items): boolean => items.items.some((item) => item.kind === "ticket" && item.key === spec.key && item.spec === "specced")
 
 /** The specs as the assistant reads them, one a line; once Backlog publishes the ticket specced (ruling 6), it says so. */
 export const specLinesOf = (specs: readonly SpecAsk[], items: Items = NO_ITEMS): string[] => specs.map((spec) => {

@@ -165,7 +165,7 @@ export const steppedState = (state: State, step: Step, at: Instant): State => {
     focus: stampsPutBack(state.focus, step.entry.focus, step.focusTo),
     ...(step.entry.rules === undefined ? {} : { ran: rulesPutBack(state.ran, step.entry.rules, step.direction === "undo" ? step.entry.rules.before : step.entry.rules.after) }),
     ...(step.entry.afk === undefined ? {} : { afk: afkPutBack(state.afk, step.entry.afk, step.direction === "undo" ? step.entry.afk.before : step.entry.afk.after) }),
-    ...(step.entry.proposals === undefined ? {} : { assistantProposals: proposalsPutBack(state.assistantProposals, step.entry.proposals, step.direction === "undo" ? step.entry.proposals.before : step.entry.proposals.after) }),
+    ...(step.entry.proposals === undefined ? {} : { assistantProposals: proposalsPutBack(state.assistantProposals, step.entry.proposals, sideOf(step.entry.proposals, step.direction)) }),
     log: [...state.log, lineOf(at, `${PAST[step.direction]} · ${step.entry.what}`, refersOfEntry(step.entry))],
     undo: { ...state.undo, position: step.position, last: { kind: step.direction, isRefused: false, what: step.entry.what, reason: "", ids: idsOf(step.entry), at } },
   }

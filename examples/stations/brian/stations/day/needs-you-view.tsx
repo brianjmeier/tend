@@ -35,9 +35,10 @@ const waitingOf = (item: DrawnMenuItem): Pick<MenuItem, "disabled" | "title"> =>
 function NeedRow({ row, hands, see }: { readonly row: DrawnNeed; readonly hands: NeedsYouHands; readonly see: (row: DrawnNeed) => void }) {
 	const [moreAt, setMoreAt] = useState<At | null>(null);
 	const { controls } = hands;
+	const idFor = (target: string): string => (target === "" ? row.id : target);
 	const run = (action: string, target: string, extra: Readonly<Record<string, unknown>> = {}) => {
 		see(row);
-		controls.run(controlKey(action, target === "" ? row.id : target), action, inputOf(target, extra));
+		controls.run(controlKey(action, idFor(target)), action, inputOf(target, extra));
 	};
 	const own = (item: DrawnMenuItem): MenuItem => {
 		const entry = { label: item.label, danger: item.danger === true, ...waitingOf(item) };
@@ -57,7 +58,7 @@ function NeedRow({ row, hands, see }: { readonly row: DrawnNeed; readonly hands:
 		.filter((group) => group.length > 0)
 		.flatMap((group, index): MenuEntry[] => (index === 0 ? group : [{ separator: true }, ...group]));
 	const lead = row.lead === null ? null : (
-		<IconButton name={row.lead.icon} label={row.lead.label} size={13} box={24} busy={controls.state(controlKey(row.lead.action, row.target === "" ? row.id : row.target)).busy === true}
+		<IconButton name={row.lead.icon} label={row.lead.label} size={13} box={24} busy={controls.state(controlKey(row.lead.action, idFor(row.target))).busy === true}
 			{...(row.lead.reason === undefined ? {} : { disabled: true, reason: row.lead.reason })} onClick={() => run(row.lead!.action, row.target, row.input)} />
 	);
 	const arrow = <IconButton name="arrow_ur" label={row.hop.lead.label} size={13} box={24} {...(row.hop.lead.reason === undefined ? {} : { disabled: true, reason: row.hop.lead.reason })} onClick={() => hop(row.hop.lead)} />;
@@ -72,7 +73,7 @@ function NeedRow({ row, hands, see }: { readonly row: DrawnNeed; readonly hands:
 			<Row name={row.title} state={row.isBlocked ? "needs" : "resting"} word={row.word} age={row.age} hand={row.headline} chips={row.isNew ? ["New"] : []}
 				lead={<span className="inline-flex items-center">{lead}{arrow}</span>} atRest="more" menuOpen={moreAt !== null} onMore={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />
 			<div className="pl-3 empty:hidden">
-				{actions.map((action) => <Refusal key={action} text={controls.state(controlKey(action, row.target === "" || action.endsWith("Need") ? row.id : row.target)).failure} />)}
+				{actions.map((action) => <Refusal key={action} text={controls.state(controlKey(action, action.endsWith("Need") ? row.id : idFor(row.target))).failure} />)}
 			</div>
 			<ContextMenu items={menu} at={moreAt} label={`More on ${row.title}`} onClose={() => setMoreAt(null)} />
 		</div>

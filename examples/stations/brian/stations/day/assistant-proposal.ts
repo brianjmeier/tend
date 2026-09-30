@@ -10,11 +10,11 @@ import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import type { PrRef } from "./lib/land-requests"
 import type { PrFeed } from "./lib/pr-items"
 import type { Items } from "./lib/published-items"
-import { clip } from "./lib/text"
+import { clip, countWord } from "./lib/text"
 import { lineOf, refersToGoal } from "./log"
 import type { State } from "./memory"
 import { pickedName, textNameOf } from "./names"
-import { addTonight, isTonightRef, keyOf, titleOfRef, tonightRefusalOf, type Eligibility, type TonightRef } from "./night"
+import { addTonight, isOnTonight, isTonightRef, keyOf, titleOfRef, tonightRefusalOf, type Eligibility, type TonightRef } from "./night"
 import type { DayRepositories } from "./repository"
 import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal } from "./presentation"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
@@ -93,16 +93,19 @@ const withProposals = (state: State, proposals: readonly DayProposal[], at: Inst
   return { ...state, assistantProposals: [...proposals], log: [...state.log, lineOf(at, words)] }
 }
 
+const withProposal = (state: State, proposal: DayProposal, words: string): { state: State; id: string } =>
+  ({ state: withProposals(state, [...state.assistantProposals, proposal], proposal.at, words), id: proposal.id })
+
 export const proposeBlock = (state: State, input: ProposalInput, ports: FilingPorts): { state: State; id: string } => {
   const proposal = blockOf(state, input, ports, "")
-  return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed · ${proposal.title}`), id: proposal.id }
+  return withProposal(state, proposal, `Day proposed · ${proposal.title}`)
 }
 
 export const proposeLater = (state: State, input: { title: string; item?: ItemRef; goalId?: string; reason: string }, ports: FilingPorts): { state: State; id: string } => {
   const title = readName(input.title)
   const item = standingItem(ports.items, input.item)
   const proposal: LaterProposal = { id: ports.newId(), kind: "later", title, ...(item === undefined ? {} : { item }), goalId: standingGoal(state, input.goalId), reason: readReason(input.reason), at: ports.now, cut: "" }
-  return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed for Later · ${title}`), id: proposal.id }
+  return withProposal(state, proposal, `Day proposed for Later · ${title}`)
 }
 
 export const proposeGoalLine = (state: State, input: { line: string; goalId?: string; repository?: string; reason: string }, ports: FilingPorts): { state: State; id: string } => {
@@ -110,7 +113,7 @@ export const proposeGoalLine = (state: State, input: { line: string; goalId?: st
   const repository = input.repository ?? ""
   if (repository !== "" && !boundedLine(repository, ID_AT_MOST)) return refuse("A Goal repository is one line of at most 200 characters.")
   const proposal: GoalLineProposal = { id: ports.newId(), kind: "goal", line: input.line, goalId: standingGoal(state, input.goalId), repository, reason: readReason(input.reason), at: ports.now, cut: "" }
-  return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed a Goal · ${input.line}`), id: proposal.id }
+  return withProposal(state, proposal, `Day proposed a Goal · ${input.line}`)
 }
 
 const LAND_TITLE_AT_MOST = 200
@@ -122,7 +125,7 @@ export const proposeLand = (state: State, input: { pr: number; start: number; en
   const title = clip(`Land #${item.number} · ${item.title}`.replace(/\s+/g, " ").trim(), LAND_TITLE_AT_MOST)
   checkSpan(title, input, ports)
   const proposal: LandProposal = { id: ports.newId(), kind: "land", title, start: input.start, end: input.end, pr: { repository: item.repository, number: item.number }, reason: readReason(input.reason), at: ports.now, cut: "" }
-  return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed · ${title}`), id: proposal.id }
+  return withProposal(state, proposal, `Day proposed · ${title}`)
 }
 
 /** Q6: a Tonight candidate, filed only when it passes Night's `if` — the same one Brian's press passes — and not already on the list or waiting as a proposal. */
@@ -130,13 +133,13 @@ export const proposeTonight = (state: State, input: { ref: TonightRef; note?: st
   if (!isTonightRef(input.ref)) return refuse("Name what runs tonight by its kind — block, later, ticket or project — and its id, as read gives them.")
   const ref: TonightRef = { kind: input.ref.kind, id: input.ref.id }
   const note = (input.note ?? "").replace(/\s+/g, " ").trim()
-  if (state.night.list.some((item) => keyOf(item.ref) === keyOf(ref))) return refuse("It is already on tonight's list.")
+  if (isOnTonight(state.night, ref)) return refuse("It is already on tonight's list.")
   if (state.assistantProposals.some((proposal) => proposal.kind === "tonight" && keyOf(proposal.ref) === keyOf(ref))) return refuse("You already proposed it for tonight.")
   const refusal = tonightRefusalOf(state, ref, note, ports, "assistant")
   if (refusal !== "") return refuse(`Not for tonight: ${refusal}`)
   const title = clip(titleOfRef(state, ref, ports.items), ID_AT_MOST)
   const proposal: TonightProposal = { id: ports.newId(), kind: "tonight", title, ref, note, reason: readReason(input.reason), at: ports.now, cut: "" }
-  return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed for tonight · ${title}`), id: proposal.id }
+  return withProposal(state, proposal, `Day proposed for tonight · ${title}`)
 }
 
 const NOTES_AT_MOST = 4_000
@@ -151,7 +154,7 @@ export const proposeSpec = (state: State, input: { title: string; notes?: string
   if (state.specs.some((spec) => spec.id === specRequestOfTitle(title) && spec.state !== "refused")) return refuse(`Backlog was already asked to spec ${title}.`)
   if (state.assistantProposals.some((proposal) => proposal.kind === "spec" && proposal.title === title)) return refuse("You already proposed that spec.")
   const proposal: SpecProposal = { id: ports.newId(), kind: "spec", title, notes, repository, reason: readReason(input.reason), at: ports.now, cut: "" }
-  return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed a spec · ${title}`), id: proposal.id }
+  return withProposal(state, proposal, `Day proposed a spec · ${title}`)
 }
 
 /** The morning cut (B8): a whole plan for today. A new cut replaces the rows of an earlier one Brian has not taken. */
@@ -160,7 +163,7 @@ export const proposeCut = (state: State, blocks: readonly ProposalInput[], ports
   const cut = `cut-${ports.newId()}`
   const proposed = blocks.map((block) => blockOf(state, block, ports, cut))
   const kept = state.assistantProposals.filter((proposal) => proposal.cut === "")
-  return { state: withProposals(state, [...kept, ...proposed], ports.now, `Day proposed a cut · ${proposed.length} ${proposed.length === 1 ? "block" : "blocks"}`), ids: proposed.map((proposal) => proposal.id) }
+  return { state: withProposals(state, [...kept, ...proposed], ports.now, `Day proposed a cut · ${countWord(proposed.length, "block")}`), ids: proposed.map((proposal) => proposal.id) }
 }
 
 export type TakingPorts = { clock: PlanningClock; items: Items; newId: () => string; newGoalId: () => string; at: Instant; repositories: DayRepositories; rail: Span }
@@ -260,11 +263,9 @@ export const takeAllProposals = (state: State, ports: TakingPorts): Taken => {
     const taken = takeOne(sofar.state, proposal, ports)
     return { state: taken.state, cut: [...sofar.cut, ...taken.cut], asks: [...sofar.asks, ...taken.asks] }
   }, { state, cut: [], asks: [] })
-  const what = `took ${countOf(state.assistantProposals.length)} from Day`
+  const what = `took ${countWord(state.assistantProposals.length, "proposal")} from Day`
   return { state: squashedLast(done.state, state.assistantProposals.length, what), cut: done.cut, asks: done.asks }
 }
-
-const countOf = (count: number): string => `${count} ${count === 1 ? "proposal" : "proposals"}`
 
 export const dropProposal = (state: State, id: string, at: Instant): State => {
   const proposal = proposalIn(state, id)
@@ -286,7 +287,7 @@ export const staleReasonOf = (state: State, proposal: DayProposal): string => {
   if (proposal.kind === "block" && proposal.later !== "" && !state.later.some((row) => row.id === proposal.later)) return "Its Later row is gone."
   if ((proposal.kind === "block" || proposal.kind === "later") && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "Its Goal is gone."
   if (proposal.kind === "goal" && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "That Goal is gone."
-  if (proposal.kind === "tonight" && state.night.list.some((item) => keyOf(item.ref) === keyOf(proposal.ref))) return "It is already on tonight's list."
+  if (proposal.kind === "tonight" && isOnTonight(state.night, proposal.ref)) return "It is already on tonight's list."
   if (proposal.kind === "spec" && state.specs.some((spec) => spec.id === specRequestOfTitle(proposal.title) && spec.state === "withdrawing")) return WITHDRAWING
   if (proposal.kind === "spec" && state.specs.some((spec) => spec.id === specRequestOfTitle(proposal.title) && spec.state !== "refused")) return "Backlog was already asked to spec it."
   return ""
@@ -344,24 +345,26 @@ const isItemRef = (value: unknown): value is ItemRef => isRecord(value) && (valu
 const isFiled = (value: Record<string, unknown>): boolean =>
   boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isTimestamp(value.at) && isLineOrNone(value.cut)
 
+const filedOf = (value: Record<string, unknown>) => ({ reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string })
+
 const DECODERS: { readonly [K in DayProposal["kind"]]: (value: Record<string, unknown>) => Extract<DayProposal, { kind: K }> | null } = {
   block: (value) => (boundedLine(value.title, ID_AT_MOST) && isTimestamp(value.start) && isTimestamp(value.end) && isLineOrNone(value.later) && isLineOrNone(value.goalId) && (value.item === undefined || isItemRef(value.item))
-    ? { id: value.id as string, kind: "block", title: value.title, start: Date.parse(value.start), end: Date.parse(value.end), later: value.later as string, ...(value.item === undefined ? {} : { item: { ...(value.item as ItemRef) } }), goalId: value.goalId as string, reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
+    ? { id: value.id as string, kind: "block", title: value.title, start: Date.parse(value.start), end: Date.parse(value.end), later: value.later as string, ...(value.item === undefined ? {} : { item: { ...(value.item as ItemRef) } }), goalId: value.goalId as string, ...filedOf(value) }
     : null),
   later: (value) => (boundedLine(value.title, ID_AT_MOST) && isLineOrNone(value.goalId) && (value.item === undefined || isItemRef(value.item))
-    ? { id: value.id as string, kind: "later", title: value.title, ...(value.item === undefined ? {} : { item: { ...(value.item as ItemRef) } }), goalId: value.goalId as string, reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
+    ? { id: value.id as string, kind: "later", title: value.title, ...(value.item === undefined ? {} : { item: { ...(value.item as ItemRef) } }), goalId: value.goalId as string, ...filedOf(value) }
     : null),
   goal: (value) => (boundedLine(value.line, ID_AT_MOST) && isLineOrNone(value.goalId) && isLineOrNone(value.repository)
-    ? { id: value.id as string, kind: "goal", line: value.line, goalId: value.goalId as string, repository: value.repository as string, reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
+    ? { id: value.id as string, kind: "goal", line: value.line, goalId: value.goalId as string, repository: value.repository as string, ...filedOf(value) }
     : null),
   land: (value) => (boundedLine(value.title, ID_AT_MOST) && isTimestamp(value.start) && isTimestamp(value.end) && isPrRef(value.pr)
-    ? { id: value.id as string, kind: "land", title: value.title, start: Date.parse(value.start), end: Date.parse(value.end), pr: encodePr(value.pr), reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
+    ? { id: value.id as string, kind: "land", title: value.title, start: Date.parse(value.start), end: Date.parse(value.end), pr: encodePr(value.pr), ...filedOf(value) }
     : null),
   tonight: (value) => (boundedLine(value.title, ID_AT_MOST) && isTonightRef(value.ref) && isString(value.note)
-    ? { id: value.id as string, kind: "tonight", title: value.title, ref: { kind: value.ref.kind, id: value.ref.id }, note: value.note, reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
+    ? { id: value.id as string, kind: "tonight", title: value.title, ref: { kind: value.ref.kind, id: value.ref.id }, note: value.note, ...filedOf(value) }
     : null),
   spec: (value) => (boundedLine(value.title, ID_AT_MOST) && isString(value.notes) && value.notes.length <= NOTES_AT_MOST && isLineOrNone(value.repository)
-    ? { id: value.id as string, kind: "spec", title: value.title, notes: value.notes, repository: value.repository as string, reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
+    ? { id: value.id as string, kind: "spec", title: value.title, notes: value.notes, repository: value.repository as string, ...filedOf(value) }
     : null),
 }
 

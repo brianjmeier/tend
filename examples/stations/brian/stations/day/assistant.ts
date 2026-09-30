@@ -9,6 +9,7 @@ import type { DayWorkerFeed, DayWorkerFolder, DayWorkerLifecycleFact, DayWorkerT
 import type { PrFeed } from "./lib/pr-items"
 import { boundedLine, isRecord, isStringArray, isTimestamp } from "./lib/decode"
 import type { Items } from "./lib/published-items"
+import { clip, countWord } from "./lib/text"
 import type { State } from "./memory"
 import { specLinesOf } from "./spec"
 import { writtenOf, type Instant, type PlanningClock, type PlanningDay } from "./time"
@@ -135,10 +136,7 @@ export const WRAP_UP_TIDY_RULE = "assistant-tidy"
 
 export const RECUT_PROMPT = "Re-cut the rest of today: read the day again, then file a fresh cut with proposeCut from now to the end of the working day. It replaces your earlier cut."
 
-const clipped = (value: string, max: number): string => {
-  const line = value.replace(/\s+/g, " ").trim()
-  return line.length <= max ? line : `${line.slice(0, max - 1)}…`
-}
+const clipped = (value: string, max: number): string => clip(value.replace(/\s+/g, " ").trim(), max)
 
 /** The worker a block's start stands in, by slot: the block's title, or none. */
 const blockOfWorker = (state: State, slot: string): string => {
@@ -151,8 +149,7 @@ const TIDY_WORDS: Record<DayWorkerTidy["kind"], string> = { fresh: "fresh start"
 const tidyWordsOf = (fact: DayWorkerLifecycleFact): string[] => (fact.tidy ?? []).map((tidy) => `your ${TIDY_WORDS[tidy.kind]} ${tidy.state === "pending" ? "waits on Brian" : "Brian dismissed"}`)
 
 const folderCountOf = (folder: DayWorkerFolder): string => {
-  if (folder.workers.length === 0) return "empty"
-  return folder.workers.length === 1 ? "1 worker" : `${folder.workers.length} workers`
+  return folder.workers.length === 0 ? "empty" : countWord(folder.workers.length, "worker")
 }
 
 /** The folders Workers published, by the names a tidy must use; none when the feed predates published folders. */

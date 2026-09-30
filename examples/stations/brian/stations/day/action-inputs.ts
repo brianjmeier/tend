@@ -1,0 +1,271 @@
+// action-inputs.ts — what each of Day's presses and verbs takes, as the wire declares it. Plain declarations: no Tend import.
+
+import type { Item } from "./lib/published-items"
+import { SCOPE_KINDS } from "./north"
+import { TONIGHT_KINDS } from "./night"
+import { SNOOZES } from "./presentation"
+import { TIDY_KINDS } from "./lib/tidy-requests"
+
+export const doubleBriefInput = {
+  workerId: { type: "string", description: "The one Worker session this double was granted." },
+} as const
+
+export const doubleDecisionInput = {
+  claimId: { type: "string", description: "The stable claim id from Day's message." },
+  workerId: { type: "string", description: "The one Worker session this double was granted." },
+  outcome: { type: "string", enum: ["answered", "held", "declined", "nothing needed"] },
+  question: { type: "string", description: "The question as understood; empty only when nothing was needed." },
+  options: { type: "array", items: "string", description: "The options the double weighed." },
+  answer: { type: "string", description: "The answer given; empty unless answered." },
+  reason: { type: "string", description: "Why this choice or refusal followed from the Goal and evidence." },
+  undo: { type: "string", description: "How Brian could undo the answer, if it was given." },
+  reading: { type: "string", optional: true, description: "The double's account of transcript pages and ask evidence it read; labelled as its account, not daemon fact." },
+  reach: { type: "string", enum: ["local", "shared", "product", "architecture"] },
+  performedOperation: { type: "string", optional: true, description: "For an answer, the exact Workers action that carried it." },
+  performedInputJson: { type: "string", optional: true, description: "For an answer, the exact JSON input sent to that Workers action; Day checks its digest against the daemon journal." },
+  proposedDefault: { type: "string", optional: true, description: "For a held or declined local/shared question, the exact sensible prose reply to send after one unanswered minute." },
+  inputRevision: { type: "number", optional: true, description: "The Worker's inputRevision read from Workers' transcript alongside this question." },
+} as const
+
+export const standDoubleInput = {
+  claimId: { type: "string", optional: true, description: "One answered Catch up row; omit to stand all verified answers in the current window." },
+} as const
+
+export const createGoalInput = {
+  line: { type: "string", description: "The Goal's name, one line. Its id and revision history are independent of any repository or block." },
+  repository: { type: "string", optional: true, description: "An optional repository Workers manages; several Goals may use the same one." },
+} as const
+
+export const reviseGoalInput = {
+  id: { type: "string", description: "The Goal's independent id." },
+  line: { type: "string", description: "The Goal's revised name, one line." },
+} as const
+
+export const attachGoalInput = {
+  id: { type: "string", description: "The Day block to attach a Goal to or detach from." },
+  goalId: { type: "string", optional: true, description: "A standing Goal's id; omitted to leave the block with no Goal." },
+} as const
+
+const proposeGoalInput = {
+  kind: { type: "string", enum: ["new", "existing"], description: "Suggest a new Goal or a revision/attachment of an existing one." },
+  line: { type: "string", optional: true, description: "One proposed Goal line; required for a new Goal, optional for attaching an existing Goal." },
+  goalId: { type: "string", optional: true, description: "The existing Goal's id when kind is existing." },
+  repository: { type: "string", optional: true, description: "An optional repository suggestion for a new Goal." },
+  ticket: { type: "string", optional: true, description: "An optional ticket title Brian may file after approving." },
+} as const
+
+export const approveGoalInput = {
+  id: { type: "string", description: "The durable Goal suggestion to review." },
+  targetKind: { type: "string", enum: ["new", "existing"], description: "Create a new Goal or use a chosen existing Goal." },
+  goalId: { type: "string", optional: true, description: "The chosen existing Goal's id." },
+  expectedRevision: { type: "number", optional: true, description: "The revision of the chosen existing Goal shown during review." },
+  attachToBlock: { type: "boolean", description: "Whether to attach the source block to the chosen Goal." },
+  line: { type: "string", optional: true, description: "Brian's edited Goal line, if any." },
+  repository: { type: "string", optional: true, description: "A managed repository for a new Goal, if any." },
+} as const
+
+export const agreeNorthInput = {
+  scope: {
+    type: "object",
+    description: "The scope the north answers for.",
+    properties: { kind: { type: "string", enum: SCOPE_KINDS }, id: "string", name: "string" },
+  },
+  line: { type: "string", description: "The north: one line." },
+  steer: { type: "array", items: "string", optional: true, description: "The sessions to tell of the change; usually none." },
+} as const
+
+export const proposeNorthInput = {
+  scope: {
+    type: "object",
+    description: "The scope the north answers for: your block's project, or — for a block that is a line of text — the scope you ask Brian to agree.",
+    properties: { kind: { type: "string", enum: SCOPE_KINDS }, id: "string", name: "string" },
+  },
+  line: { type: "string", description: "The north you propose: one line saying what the work is for." },
+  ticket: { type: "string", optional: true, description: "The title of a ticket you suggest creating for it, one line; Brian files it or not." },
+} as const
+
+export const proposalInput = {
+  id: { type: "string", description: "The proposal pressed on." },
+} as const
+
+export const agreeProposalInput = {
+  ...proposalInput,
+  line: { type: "string", optional: true, description: "Brian's words, when he edited the proposed line before agreeing it." },
+} as const
+
+const ITEM_KINDS: readonly Item["kind"][] = ["ticket", "project"]
+
+export const cutInput = {
+  start: { type: "number", description: "Where the block starts: an instant, milliseconds since the epoch." },
+  end: { type: "number", description: "Where it ends: an instant after the start." },
+  name: { type: "string", description: "The words typed in the name field, one line." },
+  purpose: { type: "string", enum: ["afk"], optional: true, description: "Plan a named AFK event at these fixed hours. Live AFK still ends only on Back." },
+  item: {
+    type: "object",
+    optional: true,
+    description: "The item picked from the matches under the name, by its kind and id as it was published; without one, the words are a line of text.",
+    properties: { kind: { type: "string", enum: ITEM_KINDS }, id: "string" },
+  },
+} as const
+
+export const rowInput = {
+  id: { type: "string", description: "The block in the day, or the row in Later, pressed on." },
+} as const
+
+export const attachInput = {
+  id: { type: "string", description: "The block that resolves no repository." },
+  repository: { type: "string", description: "The repository its worker starts in, by the name Workers manages it under." },
+} as const
+
+export const arrangeInput = {
+  id: { type: "string", description: "The block carried." },
+  start: { type: "number", description: "Where it now starts: an instant, milliseconds since the epoch." },
+  end: { type: "number", description: "Where it now ends: an instant after the start." },
+} as const
+
+export const logDayInput = {
+  day: { type: "string", description: "The planning day of the log to draw, YYYY-MM-DD in Day's zone; today's, or a later one, draws today." },
+} as const
+
+export const afkInput = {
+  name: { type: "string", optional: true, description: "An optional name for this open AFK period, such as Huddle with Jake. It has no planned end; Back closes it." },
+  id: { type: "string", optional: true, description: "A planned AFK block to start. Its planned span remains fixed while actual AFK runs until Back." },
+} as const
+
+export const selectCalendarsInput = {
+  calendarIds: { type: "array", items: "string", description: "The calendars Day may watch for meeting starts; an empty list watches none." },
+} as const
+export const listCalendarsInput = {}
+export const completeCalendarAuthorizationInput = {
+  redirect: { type: "string", description: "The complete, transient browser redirect URL after Google consent." },
+} as const
+
+export const skipMeetingInput = {
+  key: { type: "string", description: "The UID and original-start key of the meeting to skip." },
+} as const
+
+export const takeOverMeetingInput = {
+  key: { type: "string", optional: true, description: "The selected meeting's occurrence key; omitted for the currently open prompt." },
+} as const
+
+export const reportRunInput = { id: { type: "string", description: "A stable id for this press, reused if its response is retried." } } as const
+export const reportDraftInput = { id: { type: "string", description: "The durable report draft to open." } } as const
+export const reportEditInput = {
+  id: { type: "string", description: "The durable report draft to edit." },
+  expectedRevision: { type: "number", description: "The report revision shown when editing began; Day refuses a stale save." },
+  recap: { type: "string", description: "The edited plain-language recap." },
+  changes: { type: "array", description: "The edited Backlog proposals; nothing applies until a later explicit Backlog action.", items: {
+    type: "object", properties: {
+      id: "string", kind: { type: "string", enum: ["status", "close", "estimate", "comment"] as const },
+      itemId: "string", reason: "string", value: { type: "string", optional: true }, body: { type: "string", optional: true },
+    },
+  } },
+} as const
+export const reportApplyInput = { id: { type: "string", description: "The saved report draft to apply." }, expectedRevision: { type: "number", description: "The saved report revision shown when Apply was pressed." } } as const
+
+export const rememberInput = {
+  text: { type: "string", description: "Your whole memory, as markdown, at most 64 KiB. It replaces what was there: recall first, keep what will matter tomorrow." },
+} as const
+
+export const readReportInput = {
+  fresh: { type: "boolean", optional: true, description: "Run a new sweep of every worker first — it takes minutes; otherwise read the latest report Day already has." },
+} as const
+
+const ITEM_INPUT = {
+  type: "object",
+  optional: true,
+  description: "A published Backlog item to name it by, by its kind and id as read gives them; without one, the title is a line of text.",
+  properties: { kind: { type: "string", enum: ITEM_KINDS }, id: "string" },
+} as const
+
+export const proposedBlockFields = {
+  title: { type: "string", description: "The block's name, one line." },
+  start: { type: "number", description: "Where it starts: an instant inside today, milliseconds since the epoch, as read prints them." },
+  end: { type: "number", description: "Where it ends: an instant after the start, inside today." },
+  later: { type: "string", optional: true, description: "The Later row it plans into today, by the id read gives; taking it moves that row." },
+  item: ITEM_INPUT,
+  goalId: { type: "string", optional: true, description: "A standing Goal's id the block serves." },
+  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
+} as const
+
+export const proposeLaterInput = {
+  title: { type: "string", description: "What goes on Brian's radar, one line." },
+  item: ITEM_INPUT,
+  goalId: { type: "string", optional: true, description: "A standing Goal's id it serves." },
+  reason: { type: "string", description: "Why, in one line." },
+} as const
+
+export const proposeCutInput = {
+  blocks: { type: "array", description: "The blocks you would put in today, in order; this cut replaces your earlier one Brian has not taken.", items: {
+    type: "object", properties: {
+      title: "string", start: "number", end: "number",
+      later: { type: "string", optional: true }, item: ITEM_INPUT, goalId: { type: "string", optional: true }, reason: "string",
+    },
+  } },
+} as const
+
+export const proposeTidyInput = {
+  proposals: { type: "array", description: "What you propose, in order: file a worker in a folder, make a folder or rename one — Workers does these at once — or start a worker fresh, archive it or delete its clone, which Brian confirms on Workers' page.", items: {
+    type: "object", properties: {
+      kind: { type: "string", enum: TIDY_KINDS },
+      workerId: { type: "string", optional: true, description: "fresh, archive, deleteClone and file: the worker's session id, as workers gives it." },
+      folder: { type: "string", optional: true, description: "file and renameFolder: the folder, by the name Brian sees on Workers' page." },
+      name: { type: "string", optional: true, description: "newFolder: the new folder's name; renameFolder: its new name." },
+      reason: { type: "string", description: "Why, in one line Brian reads beside it." },
+    },
+  } },
+} as const
+
+export const fileAndSpecInput = {
+  title: { type: "string", description: "The ticket's title, one line." },
+  notes: { type: "string", optional: true, description: "What you and Brian already know, to seed Backlog's spec conversation." },
+  repository: { type: "string", optional: true, description: "The repository the spec reads, by the name Workers manages it under; Backlog's own when absent." },
+  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
+} as const
+
+export const proposeLandInput = {
+  pr: { type: "number", description: "The pull request's number, as read lists it under Pull requests." },
+  start: { type: "number", description: "Where the block starts: an instant inside today, milliseconds since the epoch." },
+  end: { type: "number", description: "Where it ends: an instant after the start, inside today." },
+  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
+} as const
+
+export const tonightInput = {
+  id: { type: "string", description: "The block in the day or the row in Later pressed on; on the list, its key or that id." },
+} as const
+
+export const proposeTonightInput = {
+  ref: {
+    type: "object",
+    description: "What runs tonight: a block, a Later row or a Backlog item, by its kind and id as read gives them.",
+    properties: { kind: { type: "string", enum: TONIGHT_KINDS }, id: "string" },
+  },
+  note: { type: "string", optional: true, description: "The brief its worker gets, when its name is only a line of text: what to do, in a few lines." },
+  reason: { type: "string", description: "Why tonight, in one line Brian reads beside the proposal." },
+} as const
+
+export const seeNeedsInput = {
+  ids: { type: "array", items: "string", description: "The Needs you rows Brian pressed or opened, by their ids." },
+} as const
+
+export const needInput = {
+  id: { type: "string", description: "The Needs you row, by its id." },
+} as const
+
+export const snoozeInput = {
+  ...needInput,
+  until: { type: "string", enum: SNOOZES, description: "hour: back in an hour; morning: back tomorrow at 08:00." },
+} as const
+
+export const talkInput = {
+  text: { type: "string", description: "The words the assistant's composer opens holding; nothing is sent." },
+} as const
+
+export const changeInput = {
+  claimId: { type: "string", description: "The Catch up answer Brian changes through its worker." },
+} as const
+
+export const assistantGoalInput = {
+  ...proposeGoalInput,
+  reason: { type: "string", optional: true, description: "Day's assistant only: why, in one line Brian reads beside the proposal." },
+} as const

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
+import { afkInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeTidyInput, proposeTonightInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, tonightInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, readOperationsOf, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
@@ -37,14 +38,15 @@ import { createGrantCallArchive } from "./doubles/grant-calls"
 import { claimMailWasSent } from "./doubles/mailbox"
 import { assignDoubleAndSave, claimAndSave, closeDoubleEpoch, dayDoubleRoot, readDoubleClaimBook, recordDoubleDecision, recordDoubleEscalation, saveDoubleCheckSession, saveDoubleCheckVerdict, standDoubleAnswers, suppressClosedDoubleEscalations } from "./doubles/store"
 import { messageOf, quietly } from "./lib/errors"
+import { countWord } from "./lib/text"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
-import { FILE_AND_SPEC, FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, WITHDRAW_TICKET, type Item, type Items } from "./lib/published-items"
+import { FILE_AND_SPEC, FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, WITHDRAW_TICKET, type Items } from "./lib/published-items"
 import { CLEAR_LAND, LAND } from "./lib/land-requests"
 import { NO_PR_ITEMS, prItemsPath, readPrItems, type PrFeed } from "./lib/pr-items"
-import { TIDY, TIDY_KINDS } from "./lib/tidy-requests"
+import { TIDY } from "./lib/tidy-requests"
 import { askClearLand, askLand, endedLands, heardLands, landDrawnOf } from "./land"
-import { addTonight, againDelegationOf, endNight, isNightEndDue, isNightOn, isStartedTonight, keyOf, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, STARTED_TONIGHT, tonightLinesOf, turnNightOn, TONIGHT_KINDS, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
+import { addTonight, againDelegationOf, endNight, isNightEndDue, isNightOn, isStartedTonight, keyOf, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, STARTED_TONIGHT, tonightLinesOf, turnNightOn, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
 import { askRowSpec, heardSpecs, heardWithdraws, withdrawOpeningsOf } from "./spec"
 import { tidyAskOf, tidyHeardOf } from "./tidy"
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
@@ -53,9 +55,9 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
 import { dayWorkerFeedRoot, readDayWorkerFeed, type DayWorkerFeed } from "./lib/day-worker-feed"
 import { lineOf, refersTo, refersToGoal, refersToNorth, refersToReport } from "./log"
 import { pickedName, textNameOf } from "./names"
-import { agreeNorth, SCOPE_KINDS } from "./north"
+import { agreeNorth } from "./north"
 import { agreedProposalState, dismissedState, proposedState, ticketAskedState, ticketsFiledState, type Seat } from "./proposal"
-import { EMPTY_CATCH_UP, NO_NEEDS, SNOOZES, type DayDrawLike, type DrawnCatchUp, type DrawnCatchUpWindow, type DrawnNeedsYou } from "./presentation"
+import { EMPTY_CATCH_UP, NO_NEEDS, type DayDrawLike, type DrawnCatchUp, type DrawnCatchUpWindow, type DrawnNeed, type DrawnNeedsYou } from "./presentation"
 import { hasRunOn, ranOn, type State } from "./memory"
 import { attachRepository, type DayRepositories } from "./repository"
 import { resolvedState } from "./resolving"
@@ -76,111 +78,9 @@ export type DayDraw = DayDrawLike
 /** A session as a station's props carry it, with its conversation. */
 type StationSessions = ActionProps["sessions"]
 
-const doubleBriefInput = {
-  workerId: { type: "string", description: "The one Worker session this double was granted." },
-} as const
-
-const doubleDecisionInput = {
-  claimId: { type: "string", description: "The stable claim id from Day's message." },
-  workerId: { type: "string", description: "The one Worker session this double was granted." },
-  outcome: { type: "string", enum: ["answered", "held", "declined", "nothing needed"] },
-  question: { type: "string", description: "The question as understood; empty only when nothing was needed." },
-  options: { type: "array", items: "string", description: "The options the double weighed." },
-  answer: { type: "string", description: "The answer given; empty unless answered." },
-  reason: { type: "string", description: "Why this choice or refusal followed from the Goal and evidence." },
-  undo: { type: "string", description: "How Brian could undo the answer, if it was given." },
-  reading: { type: "string", optional: true, description: "The double's account of transcript pages and ask evidence it read; labelled as its account, not daemon fact." },
-  reach: { type: "string", enum: ["local", "shared", "product", "architecture"] },
-  performedOperation: { type: "string", optional: true, description: "For an answer, the exact Workers action that carried it." },
-  performedInputJson: { type: "string", optional: true, description: "For an answer, the exact JSON input sent to that Workers action; Day checks its digest against the daemon journal." },
-  proposedDefault: { type: "string", optional: true, description: "For a held or declined local/shared question, the exact sensible prose reply to send after one unanswered minute." },
-  inputRevision: { type: "number", optional: true, description: "The Worker's inputRevision read from Workers' transcript alongside this question." },
-} as const
-
-const standDoubleInput = {
-  claimId: { type: "string", optional: true, description: "One answered Catch up row; omit to stand all verified answers in the current window." },
-} as const
-
-const createGoalInput = {
-  line: { type: "string", description: "The Goal's name, one line. Its id and revision history are independent of any repository or block." },
-  repository: { type: "string", optional: true, description: "An optional repository Workers manages; several Goals may use the same one." },
-} as const
-
-const reviseGoalInput = {
-  id: { type: "string", description: "The Goal's independent id." },
-  line: { type: "string", description: "The Goal's revised name, one line." },
-} as const
-
-const attachGoalInput = {
-  id: { type: "string", description: "The Day block to attach a Goal to or detach from." },
-  goalId: { type: "string", optional: true, description: "A standing Goal's id; omitted to leave the block with no Goal." },
-} as const
-
-const proposeGoalInput = {
-  kind: { type: "string", enum: ["new", "existing"], description: "Suggest a new Goal or a revision/attachment of an existing one." },
-  line: { type: "string", optional: true, description: "One proposed Goal line; required for a new Goal, optional for attaching an existing Goal." },
-  goalId: { type: "string", optional: true, description: "The existing Goal's id when kind is existing." },
-  repository: { type: "string", optional: true, description: "An optional repository suggestion for a new Goal." },
-  ticket: { type: "string", optional: true, description: "An optional ticket title Brian may file after approving." },
-} as const
-
-const approveGoalInput = {
-  id: { type: "string", description: "The durable Goal suggestion to review." },
-  targetKind: { type: "string", enum: ["new", "existing"], description: "Create a new Goal or use a chosen existing Goal." },
-  goalId: { type: "string", optional: true, description: "The chosen existing Goal's id." },
-  expectedRevision: { type: "number", optional: true, description: "The revision of the chosen existing Goal shown during review." },
-  attachToBlock: { type: "boolean", description: "Whether to attach the source block to the chosen Goal." },
-  line: { type: "string", optional: true, description: "Brian's edited Goal line, if any." },
-  repository: { type: "string", optional: true, description: "A managed repository for a new Goal, if any." },
-} as const
-
-const agreeNorthInput = {
-  scope: {
-    type: "object",
-    description: "The scope the north answers for.",
-    properties: { kind: { type: "string", enum: SCOPE_KINDS }, id: "string", name: "string" },
-  },
-  line: { type: "string", description: "The north: one line." },
-  steer: { type: "array", items: "string", optional: true, description: "The sessions to tell of the change; usually none." },
-} as const
-
-const proposeNorthInput = {
-  scope: {
-    type: "object",
-    description: "The scope the north answers for: your block's project, or — for a block that is a line of text — the scope you ask Brian to agree.",
-    properties: { kind: { type: "string", enum: SCOPE_KINDS }, id: "string", name: "string" },
-  },
-  line: { type: "string", description: "The north you propose: one line saying what the work is for." },
-  ticket: { type: "string", optional: true, description: "The title of a ticket you suggest creating for it, one line; Brian files it or not." },
-} as const
-
-const proposalInput = {
-  id: { type: "string", description: "The proposal pressed on." },
-} as const
-
-const agreeProposalInput = {
-  ...proposalInput,
-  line: { type: "string", optional: true, description: "Brian's words, when he edited the proposed line before agreeing it." },
-} as const
-
 const PROPOSED = "Proposed to Brian. He agrees it, edits it or dismisses it on Day; read the north again once he has."
 const ASSISTANT_PROPOSED = "Proposed to Brian on the Day page; he takes it or drops it. Read the day again to see what he did."
 const GOAL_PROPOSED = "Suggested to Brian on Day. The Goal and its ticket stay suggestions until Brian chooses what to do."
-
-const ITEM_KINDS: readonly Item["kind"][] = ["ticket", "project"]
-
-const cutInput = {
-  start: { type: "number", description: "Where the block starts: an instant, milliseconds since the epoch." },
-  end: { type: "number", description: "Where it ends: an instant after the start." },
-  name: { type: "string", description: "The words typed in the name field, one line." },
-  purpose: { type: "string", enum: ["afk"], optional: true, description: "Plan a named AFK event at these fixed hours. Live AFK still ends only on Back." },
-  item: {
-    type: "object",
-    optional: true,
-    description: "The item picked from the matches under the name, by its kind and id as it was published; without one, the words are a line of text.",
-    properties: { kind: { type: "string", enum: ITEM_KINDS }, id: "string" },
-  },
-} as const
 
 /** What an act left: the day after it, the blocks it cut into the day and the ones it took out. */
 type Done = { state: State; cut: Block[]; dropped: Block[]; moved?: Block[] }
@@ -199,168 +99,6 @@ const onEither = (id: string, onBlock: (state: State, at: Instant) => Moved, onR
   throw new Error(`There is no block or row ${id}.`)
 }
 
-const rowInput = {
-  id: { type: "string", description: "The block in the day, or the row in Later, pressed on." },
-} as const
-
-const attachInput = {
-  id: { type: "string", description: "The block that resolves no repository." },
-  repository: { type: "string", description: "The repository its worker starts in, by the name Workers manages it under." },
-} as const
-
-const arrangeInput = {
-  id: { type: "string", description: "The block carried." },
-  start: { type: "number", description: "Where it now starts: an instant, milliseconds since the epoch." },
-  end: { type: "number", description: "Where it now ends: an instant after the start." },
-} as const
-
-const logDayInput = {
-  day: { type: "string", description: "The planning day of the log to draw, YYYY-MM-DD in Day's zone; today's, or a later one, draws today." },
-} as const
-
-const afkInput = {
-  name: { type: "string", optional: true, description: "An optional name for this open AFK period, such as Huddle with Jake. It has no planned end; Back closes it." },
-  id: { type: "string", optional: true, description: "A planned AFK block to start. Its planned span remains fixed while actual AFK runs until Back." },
-} as const
-
-const selectCalendarsInput = {
-  calendarIds: { type: "array", items: "string", description: "The calendars Day may watch for meeting starts; an empty list watches none." },
-} as const
-const listCalendarsInput = {}
-const completeCalendarAuthorizationInput = {
-  redirect: { type: "string", description: "The complete, transient browser redirect URL after Google consent." },
-} as const
-
-const skipMeetingInput = {
-  key: { type: "string", description: "The UID and original-start key of the meeting to skip." },
-} as const
-
-const takeOverMeetingInput = {
-  key: { type: "string", optional: true, description: "The selected meeting's occurrence key; omitted for the currently open prompt." },
-} as const
-
-const reportRunInput = { id: { type: "string", description: "A stable id for this press, reused if its response is retried." } } as const
-const reportDraftInput = { id: { type: "string", description: "The durable report draft to open." } } as const
-const reportEditInput = {
-  id: { type: "string", description: "The durable report draft to edit." },
-  expectedRevision: { type: "number", description: "The report revision shown when editing began; Day refuses a stale save." },
-  recap: { type: "string", description: "The edited plain-language recap." },
-  changes: { type: "array", description: "The edited Backlog proposals; nothing applies until a later explicit Backlog action.", items: {
-    type: "object", properties: {
-      id: "string", kind: { type: "string", enum: ["status", "close", "estimate", "comment"] as const },
-      itemId: "string", reason: "string", value: { type: "string", optional: true }, body: { type: "string", optional: true },
-    },
-  } },
-} as const
-const reportApplyInput = { id: { type: "string", description: "The saved report draft to apply." }, expectedRevision: { type: "number", description: "The saved report revision shown when Apply was pressed." } } as const
-
-const rememberInput = {
-  text: { type: "string", description: "Your whole memory, as markdown, at most 64 KiB. It replaces what was there: recall first, keep what will matter tomorrow." },
-} as const
-
-const readReportInput = {
-  fresh: { type: "boolean", optional: true, description: "Run a new sweep of every worker first — it takes minutes; otherwise read the latest report Day already has." },
-} as const
-
-const ITEM_INPUT = {
-  type: "object",
-  optional: true,
-  description: "A published Backlog item to name it by, by its kind and id as read gives them; without one, the title is a line of text.",
-  properties: { kind: { type: "string", enum: ITEM_KINDS }, id: "string" },
-} as const
-
-const proposedBlockFields = {
-  title: { type: "string", description: "The block's name, one line." },
-  start: { type: "number", description: "Where it starts: an instant inside today, milliseconds since the epoch, as read prints them." },
-  end: { type: "number", description: "Where it ends: an instant after the start, inside today." },
-  later: { type: "string", optional: true, description: "The Later row it plans into today, by the id read gives; taking it moves that row." },
-  item: ITEM_INPUT,
-  goalId: { type: "string", optional: true, description: "A standing Goal's id the block serves." },
-  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
-} as const
-
-const proposeLaterInput = {
-  title: { type: "string", description: "What goes on Brian's radar, one line." },
-  item: ITEM_INPUT,
-  goalId: { type: "string", optional: true, description: "A standing Goal's id it serves." },
-  reason: { type: "string", description: "Why, in one line." },
-} as const
-
-const proposeCutInput = {
-  blocks: { type: "array", description: "The blocks you would put in today, in order; this cut replaces your earlier one Brian has not taken.", items: {
-    type: "object", properties: {
-      title: "string", start: "number", end: "number",
-      later: { type: "string", optional: true }, item: ITEM_INPUT, goalId: { type: "string", optional: true }, reason: "string",
-    },
-  } },
-} as const
-
-const proposeTidyInput = {
-  proposals: { type: "array", description: "What you propose, in order: file a worker in a folder, make a folder or rename one — Workers does these at once — or start a worker fresh, archive it or delete its clone, which Brian confirms on Workers' page.", items: {
-    type: "object", properties: {
-      kind: { type: "string", enum: TIDY_KINDS },
-      workerId: { type: "string", optional: true, description: "fresh, archive, deleteClone and file: the worker's session id, as workers gives it." },
-      folder: { type: "string", optional: true, description: "file and renameFolder: the folder, by the name Brian sees on Workers' page." },
-      name: { type: "string", optional: true, description: "newFolder: the new folder's name; renameFolder: its new name." },
-      reason: { type: "string", description: "Why, in one line Brian reads beside it." },
-    },
-  } },
-} as const
-
-const fileAndSpecInput = {
-  title: { type: "string", description: "The ticket's title, one line." },
-  notes: { type: "string", optional: true, description: "What you and Brian already know, to seed Backlog's spec conversation." },
-  repository: { type: "string", optional: true, description: "The repository the spec reads, by the name Workers manages it under; Backlog's own when absent." },
-  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
-} as const
-
-const proposeLandInput = {
-  pr: { type: "number", description: "The pull request's number, as read lists it under Pull requests." },
-  start: { type: "number", description: "Where the block starts: an instant inside today, milliseconds since the epoch." },
-  end: { type: "number", description: "Where it ends: an instant after the start, inside today." },
-  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
-} as const
-
-const tonightInput = {
-  id: { type: "string", description: "The block in the day or the row in Later pressed on; on the list, its key or that id." },
-} as const
-
-const proposeTonightInput = {
-  ref: {
-    type: "object",
-    description: "What runs tonight: a block, a Later row or a Backlog item, by its kind and id as read gives them.",
-    properties: { kind: { type: "string", enum: TONIGHT_KINDS }, id: "string" },
-  },
-  note: { type: "string", optional: true, description: "The brief its worker gets, when its name is only a line of text: what to do, in a few lines." },
-  reason: { type: "string", description: "Why tonight, in one line Brian reads beside the proposal." },
-} as const
-
-const seeNeedsInput = {
-  ids: { type: "array", items: "string", description: "The Needs you rows Brian pressed or opened, by their ids." },
-} as const
-
-const needInput = {
-  id: { type: "string", description: "The Needs you row, by its id." },
-} as const
-
-const snoozeInput = {
-  ...needInput,
-  until: { type: "string", enum: SNOOZES, description: "hour: back in an hour; morning: back tomorrow at 08:00." },
-} as const
-
-const talkInput = {
-  text: { type: "string", description: "The words the assistant's composer opens holding; nothing is sent." },
-} as const
-
-const changeInput = {
-  claimId: { type: "string", description: "The Catch up answer Brian changes through its worker." },
-} as const
-
-const assistantGoalInput = {
-  ...proposeGoalInput,
-  reason: { type: "string", optional: true, description: "Day's assistant only: why, in one line Brian reads beside the proposal." },
-} as const
-
 /** Where Day's names come from: the items the publisher last wrote. Words that matched none of them are asked of the publisher through tend.requests. */
 export type DayNames = { read: () => Promise<Items> }
 /** The evening report Wrap up triggers (B9). Until it is built none is wired, and the band does not promise one. */
@@ -372,6 +110,15 @@ export type DayReportSweep = { run: (input: { tend: Tend<DayDraw>; run: ReportRu
 const NO_WORKERS: DayWorkerFeed = { status: "missing", at: null, workers: [] }
 
 const NO_REPORT: DayReport = { isWired: false, evening: async () => {} }
+
+const inSeries = () => {
+  let turn: Promise<unknown> = Promise.resolve()
+  return <T>(run: () => Promise<T>): Promise<T> => {
+    const next = turn.then(run, run)
+    turn = quietly(next)
+    return next
+  }
+}
 
 const sleepFor = (ms: number): ManagedWork<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -414,6 +161,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const newGoalId = seams.newGoalId ?? (() => `g-${randomUUID()}`)
   const dayId = profile.state.stationId("day")
   const backlogId = profile.state.stationId("backlog")
+  const workersId = profile.state.stationId("workers")
   const names = seams.names ?? { read: () => readItems(itemsPath(process.env, backlogId)) }
   const calendarEnabled = seams.calendarFor !== undefined
   const calendarMode = seams.calendarMode ?? "read-only"
@@ -428,7 +176,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const doubleRoot = dayDoubleRoot(process.env, profile.state.namespace("day"))
   const sleep = seams.sleep ?? sleepFor
   const evening = { time: settings.wrapUp, isReportWired: report.isWired || sweep !== undefined }
-  const delegated = delegations(profile.state.stationId("workers"))
+  const delegated = delegations(workersId)
   const catalog = profile.repositories.catalog
   const seats = seams.seats ?? (() => createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")), catalog }).entries())
   const proposalSeats = async (): Promise<WorkerSeat[]> => (await seats()).flatMap((seat) =>
@@ -446,7 +194,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const runDoubleEscalation = async (tend: Tend<DayDraw>, claimId: string): Promise<void> => {
     await inTurn(async () => {
       const book = await readDoubleClaimBook(doubleRoot)
-      const step = escalationStep(book, claimId, await currentWorkers(), (await openDoubleWindow())?.epoch, now(), profile.state.stationId("workers"))
+      const step = escalationStep(book, claimId, await currentWorkers(), (await openDoubleWindow())?.epoch, now(), workersId)
       if (step.kind === "suppress") await recordDoubleEscalation(doubleRoot, claimId, "suppressed", new Date(now()).toISOString())
       if (step.kind !== "send") return
       await tend.sessions.send({ id: step.decision.doubleId, body: step.body, requestId: step.requestId, delivery: "queue" })
@@ -502,7 +250,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (window === undefined) return
     await dispatchDoubleClaims({
       dayId,
-      workersId: profile.state.stationId("workers"),
+      workersId,
       sessions,
       spawn: (workerId) => tend.sessions.spawn({ displayName: `Double · ${workerId}`, refs: [{ kind: DOUBLE_REF_KIND, id: workerId }], conversation: {} }),
       rememberDouble: (workerId, epoch, doubleId) => assignDoubleAndSave(doubleRoot, workerId, epoch, doubleId).then(() => undefined),
@@ -529,12 +277,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const managed = repository === undefined ? undefined : managedRepositoryOf(repository, "Goal repository", catalog)
     return { target: { kind: "new", id: newGoalId(), ...(managed === undefined ? {} : { repository: managed }) }, attachToBlock: input.attachToBlock, ...(input.line === undefined ? {} : { editedLine: input.line }) }
   }
-  let turn: Promise<unknown> = Promise.resolve()
-  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
-    const next = turn.then(run, run)
-    turn = quietly(next)
-    return next
-  }
+  const inTurn = inSeries()
   const reportWords: Record<ReportTrigger, string> = { "wrap-up": "Wrap up report", morning: "08:00 report", standup: "Standup report", "on-demand": "On-demand report" }
   /** A finished report and its Log line live in separate durable files. A
    * restart repairs the line if it stopped between those two saves. */
@@ -579,12 +322,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       return finished.draft
     })
   }
-  let reportTurn: Promise<unknown> = Promise.resolve()
-  const runReport = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], signal: ReportRequest): Promise<ReportDraft | null> => {
-    const next = reportTurn.then(() => collectReport(tend, sessions, signal), () => collectReport(tend, sessions, signal))
-    reportTurn = quietly(next)
-    return next
-  }
+  const inReportTurn = inSeries()
+  const runReport = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], signal: ReportRequest): Promise<ReportDraft | null> =>
+    inReportTurn(() => collectReport(tend, sessions, signal))
   const noPendingCalendarStep = (state: State): void => {
     if (!calendarWritable) return
     if (state.calendarOutbox.step !== null) throw new Error("An undo or redo is waiting for Calendar; Day will retry it on the next tick.")
@@ -691,7 +431,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const logDay = askedDay > today ? today : askedDay
     return {
       catchUp: catchUpAcross(book, state, window.epoch, workers),
-      log: doubleLogEntries(book, grantCalls.forDay(logDay), dayId, profile.state.stationId("workers")),
+      log: doubleLogEntries(book, grantCalls.forDay(logDay), dayId, workersId),
       logDays: grantCalls.dayCounts(),
       hasHandover: book.decisions.length > 0,
     }
@@ -701,6 +441,11 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   const seeSessions = (sessions: StationSessions): void => { lastSessions = sessions }
   /** Needs you as Day last drew it: what Dismiss and Snooze are checked against. */
   let lastNeeds: DrawnNeedsYou = NO_NEEDS
+  const standingNeed = (id: string): DrawnNeed => {
+    const need = needIn(lastNeeds, id)
+    if (need === undefined) throw new Error("That is no longer in Needs you.")
+    return need
+  }
   const needStations = (): NeedStations => ({
     day: { id: dayId, title: "Day", icon: "sun" },
     workers: { id: workersId, title: "Workers", icon: "users" },
@@ -753,11 +498,13 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (advanced.state !== state) await store.save(advanced.state)
     return workers
   })
-  const migrateGoals = (): Promise<void> => inTurn(async () => {
+  /** One change over the store in its turn, saved only when it changed the day. */
+  const changing = (change: (state: State) => Promise<State> | State): Promise<void> => inTurn(async () => {
     const state = await store.load()
-    const migrated = migrateLegacyGoals(state, await names.read())
-    if (migrated !== state) await store.save(migrated)
+    const changed = await change(state)
+    if (changed !== state) await store.save(changed)
   })
+  const migrateGoals = (): Promise<void> => changing(async (state) => migrateLegacyGoals(state, await names.read()))
   /** Wrap up in its turn: the day after it saved, what it took out of the day told to the calendar, the evening report triggered, the day drawn again. */
   const wrappingUp = async (tend: Tend<DayDraw>, at: Instant): Promise<void> => {
     const state = await store.load()
@@ -991,23 +738,12 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     for (const id of heard) await pass.tend.requests.forget({ id })
   })
   /** Ruling 3: each land Day asked for that PRs now publishes ended is kept with its end and logged; the corner raises it. */
-  const observeLands = () => inTurn(async () => {
-    const state = await store.load()
-    const ended = endedLands(state, await currentPrs(), now())
-    if (ended.state !== state) await store.save(ended.state)
-  })
+  const observeLands = () => changing(async (state) => endedLands(state, await currentPrs(), now()).state)
   /** Snoozes that ran out come back to Needs you, logged. */
-  const wakeNeeds = () => inTurn(async () => {
-    const state = await store.load()
-    const woken = wakeSnoozes(state, now())
-    if (woken !== state) await store.save(woken)
-  })
+  const logging = (words: string): Promise<void> => changing((state) => ({ ...state, log: [...state.log, lineOf(now(), words)] }))
+  const wakeNeeds = () => changing((state) => wakeSnoozes(state, now()))
   /** One tick's closure list: the back-burner blocks past a day, saved when the list changed. */
-  const listClosures = () => inTurn(async () => {
-    const state = await store.load()
-    const closed = closedState(state, now())
-    if (closed !== state) await store.save(closed)
-  })
+  const listClosures = () => changing((state) => closedState(state, now()))
   /** The stamp saved first, what the press cut into the day told to the calendar, then each request opened: a request that never reaches Workers is asked again on the tick. */
   const askWorkers = async (tend: Tend<DayDraw>, ctx: ActionProps, ask: StartAsk, cut: readonly Block[] = []): Promise<Record<string, never>> => {
     if (cut.length > 0) noPendingCalendarStep(await store.load())
@@ -1084,6 +820,13 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await drawn(tend)
     return {}
   })
+  /** A press that asks another station: the request opened first, then the day with it asked saved and drawn again. */
+  const asking = async (tend: Tend<DayDraw>, to: string, asked: { state: State; request: Opening | null }): Promise<Record<string, never>> => {
+    if (asked.request !== null) await tend.requests.open({ to, ...asked.request })
+    await store.save(asked.state)
+    await drawn(tend)
+    return {}
+  }
   /** Brian's Take: the requests it asks of Backlog opened first — a spec (ruling 11) — then the day after it saved, what it cut told to the calendar, the day drawn again. */
   const taking = (tend: Tend<DayDraw>, take: (state: State, at: Instant) => { state: State; cut: Block[]; asks: Opening[] }): Promise<Record<string, never>> => inTurn(async () => {
     const state = await store.load()
@@ -1148,15 +891,11 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     void tend.manage(() => ({ result: runReport(tend, sessions, signal), teardown: () => {} })).catch(() => {})
   }
   const assistantOn = seams.assistant === true
-  const workersId = profile.state.contextId("workers")
   const assistantMemory = assistantMemoryAt(reportRoot)
-  let assistantTurn: Promise<unknown> = Promise.resolve()
+  const inAssistantTurn = inSeries()
   /** The one assistant, found by its ref or spawned with its brief; a spawn is one at a time, so two presses never make two. */
-  const ensureAssistant = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<string> => {
-    const next = assistantTurn.then(() => standingOrSpawned(tend, sessions), () => standingOrSpawned(tend, sessions))
-    assistantTurn = quietly(next)
-    return next
-  }
+  const ensureAssistant = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<string> =>
+    inAssistantTurn(() => standingOrSpawned(tend, sessions))
   const standingOrSpawned = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<string> => {
     if (!assistantOn) throw new Error("This Day has no assistant configured.")
     const standing = standingAssistant(sessions, (await store.load()).assistant, now())
@@ -1194,27 +933,23 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   }
   /** Q4, plan B8: once the 08:00 report stands, the assistant is asked — once per planning day, the mark and the send's request id both keyed by it — to plan today and file a cut. */
   const planTheMorning = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], draft: ReportDraft | null): Promise<void> => {
-    if (!assistantOn || draft === null) return
-    const day = clock.dayOf(now())
-    if (hasRunOn(await store.load(), MORNING_PLAN_RULE, day)) return
-    const id = await ensureAssistant(tend, sessions)
-    const lastNight = await lastNightLines(tend, await store.load(), await currentWorkers())
-    await tend.sessions.send({ id, body: morningPlanOf(day, draft.id, lastNight), requestId: `day-assistant-plan-${day}` })
-    await inTurn(async () => {
-      const state = await store.load()
-      await store.save({ ...ranOn(state, MORNING_PLAN_RULE, day), log: [...state.log, lineOf(now(), "Day's assistant asked to plan today")] })
-    })
+    if (draft === null) return
+    await askAssistantOnce(tend, sessions, { rule: MORNING_PLAN_RULE, requestId: "day-assistant-plan", said: "Day's assistant asked to plan today" },
+      async (day) => morningPlanOf(day, draft.id, await lastNightLines(tend, await store.load(), await currentWorkers())))
   }
   /** Slice 6: once Wrap up ran, the assistant is asked — once per planning day — to go through what the day leaves open and propose closing it. */
-  const tidyAfterWrapUp = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
+  const tidyAfterWrapUp = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> =>
+    askAssistantOnce(tend, sessions, { rule: WRAP_UP_TIDY_RULE, requestId: "day-assistant-tidy", said: "Day's assistant asked to close the day" }, async (day) => wrapUpTidyOf(day))
+  /** A prompt the assistant gets once per planning day: the mark and the send's request id both keyed by the day, the mark saved and logged once it is sent. */
+  const askAssistantOnce = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], ask: { rule: string; requestId: string; said: string }, bodyOf: (day: PlanningDay) => Promise<string>): Promise<void> => {
     if (!assistantOn) return
     const day = clock.dayOf(now())
-    if (hasRunOn(await store.load(), WRAP_UP_TIDY_RULE, day)) return
+    if (hasRunOn(await store.load(), ask.rule, day)) return
     const id = await ensureAssistant(tend, sessions)
-    await tend.sessions.send({ id, body: wrapUpTidyOf(day), requestId: `day-assistant-tidy-${day}` })
+    await tend.sessions.send({ id, body: await bodyOf(day), requestId: `${ask.requestId}-${day}` })
     await inTurn(async () => {
       const state = await store.load()
-      await store.save({ ...ranOn(state, WRAP_UP_TIDY_RULE, day), log: [...state.log, lineOf(now(), "Day's assistant asked to close the day")] })
+      await store.save({ ...ranOn(state, ask.rule, day), log: [...state.log, lineOf(now(), ask.said)] })
     })
   }
   const startMorning = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], opening: boolean): void => {
@@ -1610,13 +1345,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       fileProposalTicket: {
         description: "File the ticket a proposal suggests: a request to the station that publishes Day's items, which files it with its own source.",
         input: proposalInput, title: "File the suggested ticket", access: "user",
-        run: (tend, input: InferActionInput<typeof proposalInput>) => inTurn(async () => {
-          const filed = ticketAskedState(await store.load(), input.id, now())
-          await tend.requests.open({ to: backlogId, ...filed.request })
-          await store.save(filed.state)
-          await drawn(tend)
-          return {}
-        }),
+        run: (tend, input: InferActionInput<typeof proposalInput>) => inTurn(async () => asking(tend, backlogId, ticketAskedState(await store.load(), input.id, now()))),
       },
       cut: {
         description: "Cut a block in Brian's lane where he dropped it, named by an item he picked from what was published, or by his own words as a line of text.",
@@ -1676,13 +1405,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       specWithBacklog: {
         description: "Spec an idea in Later with Backlog: a request that files it as a ticket and opens a spec conversation with Brian about it; Day opens that conversation beside the page once Backlog answers.",
         input: rowInput, title: "Spec with Backlog", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
-          const asked = askRowSpec(await store.load(), input.id, now())
-          await tend.requests.open({ to: backlogId, ...asked.request })
-          await store.save(asked.state)
-          await drawn(tend)
-          return {}
-        }),
+        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => asking(tend, backlogId, askRowSpec(await store.load(), input.id, now()))),
       },
       land: {
         description: "Land a Land block's pull request — or the stack from it when it is a stack's root — on Brian's press: a request to PRs, which lands it in order or refuses saying why.",
@@ -1691,34 +1414,18 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const state = await store.load()
           const refusal = landRefusalOf(state.night, ctx.caller.kind)
           if (refusal !== "") throw new Error(refusal)
-          const asked = askLand(state, input.id, await currentPrs(), now())
-          await tend.requests.open({ to: prsId, ...asked.request })
-          await store.save(asked.state)
-          await drawn(tend)
-          return {}
+          return asking(tend, prsId, askLand(state, input.id, await currentPrs(), now()))
         }),
       },
       clearLand: {
         description: "Clear a Land block's ended land — Landed, Held or Cancelled — on Brian's press: a request to PRs, which clears it and its merged pull requests from its page; Day then forgets the land. One PRs lists no more is forgotten at once.",
         input: rowInput, title: "Clear", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
-          const asked = askClearLand(await store.load(), input.id, await currentPrs(), now())
-          if (asked.request !== null) await tend.requests.open({ to: prsId, ...asked.request })
-          await store.save(asked.state)
-          await drawn(tend)
-          return {}
-        }),
+        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => asking(tend, prsId, askClearLand(await store.load(), input.id, await currentPrs(), now()))),
       },
       file: {
         description: "File an idea in Later as a ticket: a request to the station that publishes Day's items, which files it with its own source.",
         input: rowInput, title: "File as a ticket", access: "user",
-        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
-          const filed = fileRow(await store.load(), input.id, now())
-          await tend.requests.open({ to: backlogId, ...filed.request })
-          await store.save(filed.state)
-          await drawn(tend)
-          return {}
-        }),
+        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => asking(tend, backlogId, fileRow(await store.load(), input.id, now()))),
       },
       attach: {
         description: "Attach or change a block's repository from the ones Workers manages, so its next worker starts there; opens nothing.",
@@ -1790,8 +1497,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: {}, title: "Back", access: "user",
         run: async (tend, _input, ctx) => {
           const result = await acting(tend, (state, at) => withinDay(isNightOn(state.night) ? endNight(state, at, "Back") : back(state, at)))
-          await closeDoubles(tend, ctx.sessions, await readDoubleClaimBook(doubleRoot))
-          await suppressClosedDoubleEscalations(doubleRoot, (await openDoubleWindow())?.epoch, new Date(now()).toISOString())
+          await handOver(tend, ctx.sessions)
           await drawn(tend)
           return result
         },
@@ -1907,7 +1613,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           }
           const latest = [...(await readReportBook(reportRoot)).drafts].sort((left, right) => right.updatedAt - left.updatedAt)[0]
           if (latest === undefined) return { report: "No report yet today." }
-          return { report: [`Report ${latest.id}, revision ${latest.revision}.`, latest.recap, `${latest.changes.length} proposed ticket ${latest.changes.length === 1 ? "change" : "changes"}.`].join("\n\n") }
+          return { report: [`Report ${latest.id}, revision ${latest.revision}.`, latest.recap, `${countWord(latest.changes.length, "proposed ticket change")}.`].join("\n\n") }
         },
       },
       proposeBlock: {
@@ -1940,10 +1646,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           onlyTheAssistant(ctx)
           const ask = tidyAskOf(await currentWorkers(), input.proposals)
           await tend.requests.open({ to: workersId, id: ask.requestId, kind: TIDY, input: ask.input })
-          await inTurn(async () => {
-            const state = await store.load()
-            await store.save({ ...state, log: [...state.log, lineOf(now(), ask.words)] })
-          })
+          await logging(ask.words)
           await drawn(tend)
           return { asked: ask.input.proposals.length, proposed: "Asked Workers. It files and shapes folders at once and shows the rest to Brian to confirm; Day's Log says what became of each." }
         },
@@ -1995,8 +1698,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "Dismiss a Needs you row nobody is blocked on; it leaves the list, logged. A row someone waits on stays until answered.",
         input: needInput, title: "Dismiss", access: "user",
         run: (tend, input: InferActionInput<typeof needInput>) => inTurn(async () => {
-          const need = needIn(lastNeeds, input.id)
-          if (need === undefined) throw new Error("That is no longer in Needs you.")
+          const need = standingNeed(input.id)
           if (!need.canDismiss) throw new Error(need.isBlocked ? "Someone waits on it: it stays until answered." : "It leaves by its own act, in its ⋯.")
           await store.save(dismissNeed(await store.load(), need, now()))
           await drawn(tend)
@@ -2007,8 +1709,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "Snooze a Needs you row nobody is blocked on for an hour or until tomorrow 08:00: it leaves the list and the count, and comes back by itself, logged both ways.",
         input: snoozeInput, title: "Snooze", access: "user",
         run: (tend, input: InferActionInput<typeof snoozeInput>) => inTurn(async () => {
-          const need = needIn(lastNeeds, input.id)
-          if (need === undefined) throw new Error("That is no longer in Needs you.")
+          const need = standingNeed(input.id)
           if (!need.canSnooze) throw new Error("Someone waits on it: it is not snoozed.")
           if (!isSnoozeFor(input.until)) throw new Error("Snooze for an hour or until tomorrow 08:00.")
           const at = now()
@@ -2030,10 +1731,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const row = visible.answered.find((each) => each.id === input.claimId)
           if (row === undefined) throw new Error("That answer is not in Catch up.")
           if (!(await readDoubleClaimBook(doubleRoot)).reviewed.includes(row.id)) await standDoubleAnswers(doubleRoot, [row.id], new Set(row.escalation === "answered" ? [row.id] : []))
-          await inTurn(async () => {
-            const state = await store.load()
-            await store.save({ ...state, log: [...state.log, lineOf(now(), `Change · ${row.workerTitle} · ${row.question}`)] })
-          })
+          await logging(`Change · ${row.workerTitle} · ${row.question}`)
           await drawn(tend)
           return { workerId: row.workerId }
         },

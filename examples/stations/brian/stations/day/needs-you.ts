@@ -4,13 +4,13 @@ import { titleOf, type Block } from "./block"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import type { PrFeed, PrSession } from "./lib/pr-items"
 import type { Item, Items } from "./lib/published-items"
-import { clip } from "./lib/text"
+import { clip, countWord } from "./lib/text"
 import { CLEAR_ITEM, LAND_PRESS, membersOf, type LandAsk } from "./land"
 import type { State } from "./memory"
 import { isDismissed, isSeen, isSnoozed } from "./need-memory"
 import type { DrawnBlock, DrawnCatchUp, DrawnCatchUpRow, DrawnDayProposal, DrawnGoalProposal, DrawnHop, DrawnKnow, DrawnMenuItem, DrawnNeed, DrawnNeedGroup, DrawnNeedStation, DrawnNeedsYou, DrawnPress, DrawnProposal, DrawnTarget, DrawnWrapUp, Hop } from "./presentation"
 import type { ReportDraft, ReportRun } from "./report"
-import type { SpecAsk } from "./spec"
+import { isSpecced, type SpecAsk } from "./spec"
 import { stableIdOf } from "./stable-id"
 import { startOf, type WorkerStart } from "./start"
 import type { Instant, PlanningClock } from "./time"
@@ -94,7 +94,7 @@ const GONE_LIFECYCLES: readonly DayWorkerLifecycleFact["lifecycle"][] = ["retire
 const workerGoneOf = (facts: readonly DayWorkerLifecycleFact[], sessionId: string): string => {
   const fact = facts.find((each) => each.sessionId === sessionId)
   if (fact === undefined) return "The worker is no longer in Workers' feed."
-  return GONE_LIFECYCLES.includes(fact.lifecycle) ? `The worker ${fact.lifecycle === "retired" ? "retired" : "failed"}.` : ""
+  return GONE_LIFECYCLES.includes(fact.lifecycle) ? `The worker ${fact.lifecycle}.` : ""
 }
 
 const standingGone = (standing: ReadonlySet<string>, id: string | undefined, who: string): string => {
@@ -215,12 +215,13 @@ const tidyRowsOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[]
   const pending = facts.flatMap((fact) => (fact.tidy ?? []).filter((tidy) => tidy.state === "pending"))
   if (pending.length === 0) return []
   const station = inputs.stations.workers
-  const title = `Workers holds ${pending.length} tidy ${pending.length === 1 ? "row" : "rows"}`
+  const rows = countWord(pending.length, "tidy row")
+  const title = `Workers holds ${rows}`
   const word = [...new Set(pending.map((tidy) => tidy.kind))].join(" · ")
   return [{
     id: `tidy:${stableIdOf(pending.map((tidy) => tidy.id).sort().join(" "))}`, station, title, word, headline: "Confirm or dismiss each on Workers' page", at: inputs.now,
     isBlocked: false, target: "", lead: null, menu: [],
-    hop: hopOf(talkToDayOf(`You proposed ${pending.length} tidy ${pending.length === 1 ? "row" : "rows"} Workers holds for me (${word}). `), [], talkToDayOf("")),
+    hop: hopOf(talkToDayOf(`You proposed ${rows} Workers holds for me (${word}). `), [], talkToDayOf("")),
     canDismiss: false, canSnooze: true, severity: "needs",
   }]
 }
@@ -289,7 +290,7 @@ const APPLY: DrawnPress = { action: "applyReport", label: "Apply", icon: "check"
 const reportRowsOf = (inputs: NeedInputs): Raw[] => inputs.reports.drafts.filter((draft) => draft.changes.length > 0 && !inputs.reports.sent.has(`${draft.id}:${draft.revision}`)).map((draft) => {
   const station = inputs.stations.day
   const title = `Report · ${inputs.clock.dateOf(inputs.clock.boundsOf(draft.day).start)}`
-  const word = `${draft.changes.length} ticket ${draft.changes.length === 1 ? "change" : "changes"}`
+  const word = countWord(draft.changes.length, "ticket change")
   const changes = draft.changes.map((change) => `${change.kind} ${change.itemId}: ${change.reason}`).join("; ")
   return {
     id: `report:${draft.id}:${draft.revision}`, station, title, word, headline: "Apply to Backlog", at: draft.updatedAt,
@@ -411,11 +412,12 @@ const specRefusedRowsOf = (inputs: NeedInputs): Raw[] => inputs.state.specs.filt
   const word = isWithdraw ? "Not withdrawn" : "Refused"
   const canAgain = !isWithdraw && spec.later !== "" && isIdeaRow(inputs.state, spec.later)
   const target: DrawnTarget = { kind: "later", id: spec.later }
-  const lead = canAgain ? pageHop("Show the row in Later", target) : talkToDayOf(`Backlog ${isWithdraw ? "did not withdraw" : "refused to spec"} "${spec.title}": ${spec.reason}. `)
+  const day = talkToDayOf(`Backlog ${isWithdraw ? "did not withdraw" : "refused to spec"} "${spec.title}": ${spec.reason}. `)
+  const lead = canAgain ? pageHop("Show the row in Later", target) : day
   return {
     id: `spec-${isWithdraw ? "withdraw" : "refused"}:${spec.id}:${spec.at}`, station, title: spec.title, word, headline: spec.reason, at: spec.at,
     isBlocked: false, target: canAgain ? spec.later : "", lead: canAgain ? SPEC_AGAIN : null, menu: [], ...(canAgain ? { opens: target } : {}),
-    hop: hopOf(lead, [], talkToDayOf(`Backlog ${isWithdraw ? "did not withdraw" : "refused to spec"} "${spec.title}": ${spec.reason}. `)),
+    hop: hopOf(lead, [], day),
     canDismiss: true, canSnooze: true, severity: "needs",
   }
 })
@@ -510,7 +512,7 @@ const isRecent = (now: Instant) => (know: DrawnKnow): boolean => now - know.at <
 /** To-know (needs-you rulings): a spec conversation Day asked for opened, a ticket it asked for specced, a pull request of a land merged — each a notice that fades, for a day. */
 export const knowsOf = (inputs: Pick<NeedInputs, "state" | "items" | "prs" | "now">): DrawnKnow[] => {
   const speccing = inputs.state.specs.filter((spec) => spec.state === "speccing").map((spec): DrawnKnow => ({ id: `speccing:${spec.id}`, headline: clip(`Speccing · ${spec.key} · ${spec.title}`, 200), at: spec.at, sessionId: spec.sessionId }))
-  const specced = inputs.state.specs.filter((spec) => spec.state === "speccing" && inputs.items.items.some((item) => item.kind === "ticket" && item.key === spec.key && item.spec === "specced"))
+  const specced = inputs.state.specs.filter((spec) => spec.state === "speccing" && isSpecced(spec, inputs.items))
     .map((spec): DrawnKnow => ({ id: `specced:${spec.id}`, headline: clip(`Specced · ${spec.key} · ${spec.title}`, 200), at: inputs.items.publishedAt }))
   const landed = new Set(inputs.state.lands.flatMap((ask) => ask.prs))
   const merged = inputs.prs.items.filter((item) => item.isMerged && landed.has(item.number)).map((item): DrawnKnow => ({ id: `merged:${item.repository}#${item.number}`, headline: clip(`Merged · #${item.number} · ${item.title}`, 200), at: item.updatedAt }))

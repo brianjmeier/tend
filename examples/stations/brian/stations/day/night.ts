@@ -350,6 +350,8 @@ export const tonightWordOf = (state: State, item: TonightItem, ports: Eligibilit
   return { word: "Waiting", reason: tonightRefusalOf(state, item.ref, item.note, ports) }
 }
 
+const wordsOf = (where: { word: TonightWord; reason: string }): string => [where.word, ...(where.reason === "" ? [] : [where.reason])].join(" · ")
+
 /** What the page subtitle says while Night is on. */
 export const nightSubtitleOf = (state: State, clock: PlanningClock, ports: Eligibility, work: ReadonlyMap<string, DayWorkerFact["work"]>): string => {
   const window = windowOf(state.night)
@@ -392,8 +394,7 @@ export const lastNightLinesOf = (state: State, clock: PlanningClock, now: Instan
     `Night ${clock.timeOf(window.from)}–${clock.timeOf(end)} · ${endedWordsOf(clock, window)} · ${started.filter((start) => start.refusal === "").length} started`,
     ...doubles.waiting.map((ask) => `Waits on Brian · ${ask.workerTitle} asks: ${ask.question}`),
     ...started.map((start) => {
-      const where = startedWordOf(state, start, work)
-      return [start.title, where.word, ...(where.reason === "" ? [] : [where.reason])].join(" · ")
+      return [start.title, wordsOf(startedWordOf(state, start, work))].join(" · ")
     }),
     ...moved.map((item) => `PR #${item.number} · ${item.title} · ${item.reason}`),
     `Doubles answered ${doubles.answered} · held ${doubles.held} · declined ${doubles.declined}`,
@@ -404,8 +405,7 @@ export const lastNightLinesOf = (state: State, clock: PlanningClock, now: Instan
 export const tonightLinesOf = (state: State, clock: PlanningClock, ports: Eligibility, work: ReadonlyMap<string, DayWorkerFact["work"]>): string[] => [
   isNightOn(state.night) ? `Night is on until ${clock.timeOf(state.night.window!.until)}.` : "Night is off.",
   ...state.night.list.map((item) => {
-    const where = tonightWordOf(state, item, ports, work)
-    return [keyOf(item.ref), titleOfRef(state, item.ref, ports.items), where.word, ...(where.reason === "" ? [] : [where.reason])].join(" · ")
+    return [keyOf(item.ref), titleOfRef(state, item.ref, ports.items), wordsOf(tonightWordOf(state, item, ports, work))].join(" · ")
   }),
 ]
 
@@ -414,7 +414,7 @@ const REMOVE: DrawnMenuItem = { label: "Remove from Tonight", action: "untonight
 const GOOD_NIGHT: DrawnPress = { action: "night", label: "Good night", icon: "moon" }
 
 const removeItemOf = (state: State, item: TonightItem): DrawnMenuItem =>
-  isNightOn(state.night) && hasStartedWorker(startedTonight(state.night, keyOf(item.ref))) ? { ...REMOVE, reason: "It started tonight; its worker keeps running." } : REMOVE
+  isNightOn(state.night) && hasStartedWorker(startedTonight(state.night, keyOf(item.ref))) ? { ...REMOVE, reason: STARTED_TONIGHT } : REMOVE
 
 const isWarned = (word: TonightWord, reason: string): boolean => reason !== "" && word !== "Running"
 
@@ -424,7 +424,7 @@ const tonightDrawn = (state: State, ports: Eligibility, work: ReadonlyMap<string
     id: keyOf(item.ref),
     title: titleOfRef(state, item.ref, ports.items),
     state: WORD_LIFE[where.word],
-    headline: [where.word, ...(where.reason === "" ? [] : [where.reason])].join(" · "),
+    headline: wordsOf(where),
     headlineTone: isWarned(where.word, where.reason) ? "warn" : "none",
     menu: [removeItemOf(state, item)],
   }
@@ -492,9 +492,7 @@ export const isTonightRef = (value: unknown): value is TonightRef => isRecord(va
 
 const notNight = (): never => refuse(`Night in ${STORE} is not one: its list, its window and what it started.`)
 
-export const decodeTonightItem = (value: unknown): TonightItem => itemOf(value)
-
-const itemOf = (value: unknown): TonightItem => {
+export const decodeTonightItem = (value: unknown): TonightItem => {
   if (!isRecord(value) || !isTonightRef(value.ref) || !isString(value.note) || value.note.length > NOTE_AT_MOST || !isTimestamp(value.at)) return notNight()
   return { ref: encodeRef(value.ref), note: value.note, at: Date.parse(value.at) }
 }
@@ -519,7 +517,7 @@ export const decodeNight = (value: unknown): Night => {
   if (value === undefined) return NO_NIGHT
   if (!isRecord(value) || !Array.isArray(value.list) || !(value.started === undefined || Array.isArray(value.started))) return notNight()
   return {
-    list: value.list.map(itemOf),
+    list: value.list.map(decodeTonightItem),
     ...(value.window === undefined ? {} : { window: windowFrom(value.window) }),
     started: (Array.isArray(value.started) ? value.started : []).map(startFrom),
   }

@@ -43,6 +43,10 @@ const OUTSIDE_EMPTY_TIME = "[data-block], [data-group], [data-planned-worker], [
 const OUTSIDE_A_CARRY = "button, input, [role='menu']";
 /* A worker row inside a block opens itself; a double-click there is not the block's. */
 const OUTSIDE_A_BLOCK_OPEN = "button, input, [role='button'], [role='menu']";
+const assistantSessionOf = (answer: object): string => {
+	if (!("id" in answer) || typeof answer.id !== "string") throw new Error("Day returned no assistant session.");
+	return answer.id;
+};
 const OPEN_ITS_WORKERS = "Open its workers";
 const EDGE = "absolute inset-x-0 z-10 h-[6px] cursor-ns-resize";
 const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
@@ -1151,9 +1155,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		setTalking(true);
 		setAssistantRefusal("");
 		try {
-			const answer = await dispatch(action, {});
-			if (!("id" in answer) || typeof answer.id !== "string") throw new Error("Day returned no assistant session.");
-			stage?.openSession?.(answer.id, "beside");
+			stage?.openSession?.(assistantSessionOf(await dispatch(action, {})), "beside");
 		} catch (error) {
 			setAssistantRefusal(messageOf(error));
 		} finally {
@@ -1247,9 +1249,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const talkToDayAbout = async (text: string) => {
 		setHopRefusal("");
 		try {
-			const answer = await dispatch("talkToDayAbout", { text });
-			if (!("id" in answer) || typeof answer.id !== "string") throw new Error("Day returned no assistant session.");
-			stage?.openSession?.(answer.id, "beside", { compose: text });
+			stage?.openSession?.(assistantSessionOf(await dispatch("talkToDayAbout", { text })), "beside", { compose: text });
 		} catch (error) { setHopRefusal(messageOf(error)); }
 	};
 	const composing = (compose: string) => (compose === "" ? undefined : { compose });
