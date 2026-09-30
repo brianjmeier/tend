@@ -228,8 +228,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   author's, WC-05). Each is started on the side's first work and woken,
   never replaced, by every later fix or review on that side (the store's
   `wokenOnItsSide` handoff, `keepsConversations`): one archived from outside
-  is remembered and restored, a stall or Stop aborts the turn and keeps the
-  conversation, and only the merge or close retires it. A conversation woken
+  is remembered and restored — words and a self-review for it restore it
+  first, since the daemon mails only a session on the board — a stall or Stop
+  aborts the turn and keeps the conversation (one that stalls again after its
+  lane gave up goes to the archive, so it cannot hold the PR busy), and only
+  the merge or close lets it go. A babysat draft whose Worker went to the
+  archive keeps it as its author: the self-review still runs at each head,
+  and its word restores that Worker. A conversation woken
   after resting past the prompt cache's life (`PROMPT_CACHE_LIFE_MS`, five
   minutes) is compacted first — nobody is at the keyboard to choose.
 - **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster

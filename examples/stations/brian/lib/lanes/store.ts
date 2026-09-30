@@ -261,17 +261,30 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     for (const [key, lanes] of quit) for (const [lane, session] of lanes) await settleQuit(key, lane, session)
   }
 
-  /** Ends a worker's turn: a kept conversation has its turn aborted and stays; any other session leaves the board. */
-  const halt = (session: Session) => (keeps && io.workers.abort !== undefined ? io.workers.abort(session) : io.workers.stop(session))
+  /** Ends a worker's turn: a kept conversation has its turn aborted and stays; any other session — or a kept one whose abort is refused — leaves the board. */
+  const halt = async (session: Session) => {
+    if (!keeps || io.workers.abort === undefined) return io.workers.stop(session)
+    try { await io.workers.abort(session) }
+    catch { await io.workers.stop(session) }
+  }
 
-  // A stalled session's failure is at this stamp. A kept conversation is halted and remembered, so the retry wakes it; any other is stopped and forgotten, so the retry starts afresh. Only our own are ours to stop.
+  // A stalled session's failure is at this stamp. A kept conversation is halted and remembered, so the retry wakes it; any other is stopped and forgotten, so the retry starts afresh. A kept one that stalls again after its lane gave up is stopped — archived, remembered, woken by the next press — so it cannot hold the subject busy for good. Only our own are ours to stop.
+  const reap = async (subject: S, lane: L, session: Session) => {
+    const key = source.keyOf(subject)
+    const stamp = source.stampOf(subject)
+    if (keeps && hasGivenUp(subject.memory, stamp)) {
+      await io.workers.stop(session)
+      const memory = memoryOf(key)
+      await write(key, { ...memory, sessions: { ...memory.sessions, [lane]: { ...session, running: false } } })
+      return
+    }
+    await halt(session)
+    await remembered(key, { kind: "failed", session: keeps ? { ...session, running: false } : null, stamp, error: session.error ?? null, ...(session.error === undefined ? { why: STALLED_WITHOUT_A_WORD } : {}) }, lane)
+  }
   const reapStalled = async () => {
     for (const subject of state.subjects) {
       const stalled = sessionsOf(subject.memory).filter(([lane, session]) => isOwned(lane) && isStalled(session, io.now()))
-      for (const [lane, session] of stalled) {
-        await halt(session)
-        await remembered(source.keyOf(subject), { kind: "failed", session: keeps ? { ...session, running: false } : null, stamp: source.stampOf(subject), error: session.error ?? null, ...(session.error === undefined ? { why: STALLED_WITHOUT_A_WORD } : {}) }, lane)
-      }
+      for (const [lane, session] of stalled) await reap(subject, lane, session)
     }
   }
 

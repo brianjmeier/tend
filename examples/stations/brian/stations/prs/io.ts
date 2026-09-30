@@ -127,7 +127,12 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate);
 				return sessionOfProvided(provided, remembered, Date.now());
 			},
-			send: (session, body) => continueSession(current().tend.sessions, session, body),
+			/* The daemon delivers mail only to a session on the board: an archived conversation comes back first. */
+			send: async (session, body) => {
+				const { sessions } = current().tend;
+				if (session.offBoard === true) await sessions.restore(session.id);
+				await continueSession(sessions, session, body);
+			},
 			stop: (session) => current().tend.sessions.archive(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),
 			/* A resting conversation has no process to compact in: revive it, then ask again. */

@@ -180,9 +180,9 @@ export const presses = {
   unmute:   <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, mutedAt: null }),
   discard:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, draft: null, kept: null }),
   postDone: <D, L extends string>(m: Memory<D, L>, stamp: Stamp, by: L): Memory<D, L> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
-  /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. A store that keeps its conversations (`keeps`) remembers them at rest instead. */
+  /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. A store that keeps its conversations (`keeps`) remembers them at rest instead, marked `reported`: the stop the roster shows once the abort lands is the rest Stop asked for, not a quit. */
   stopped:  <D, L extends string>(m: Memory<D, L>, lanes: readonly L[], keeps = false): Memory<D, L> =>
-    ({ ...m, pressed: false, pending: null, actionError: null, refusal: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => (keeps ? { ...sessions, [lane]: { ...sessions[lane]!, running: false } } : without(sessions, lane)), m.sessions) }),
+    ({ ...m, pressed: false, pending: null, actionError: null, refusal: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => (keeps ? { ...sessions, [lane]: { ...sessions[lane]!, running: false, reported: true } } : without(sessions, lane)), m.sessions) }),
   adopt:    <D, L extends string>(m: Memory<D, L>, lane: L, session: Session): Memory<D, L> => ({ ...m, pressed: true, pressedFor: null, sessions: { ...m.sessions, [lane]: session } }),
 }
 

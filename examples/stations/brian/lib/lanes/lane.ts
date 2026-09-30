@@ -6,6 +6,7 @@ import { doesPass, rule, wait, type Rule } from "./rules"
 export type Workers = {
   /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal, wearing `refs` — the subject it is on — so a report from a session no memory holds can still be matched to it. `model`/`thinkingLevel` choose the new session's route; absent means the profile's own. */
   findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string }) => Promise<{ session: Session; isNew: boolean }>
+  /** Words to a remembered session; one kept `offBoard` is restored from the archive first. */
   send: (session: Session, body: string) => Promise<void>
   /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
   stop: (session: Session) => Promise<void>

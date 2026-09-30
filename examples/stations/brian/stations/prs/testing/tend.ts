@@ -271,6 +271,13 @@ export const tendOf = async (world: World) => {
       },
       send: async (session, body) => {
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
+        if (shelved.has(session.id) && session.offBoard !== true) throw new Error(`The session "${session.id}" is archived; mail is only delivered to a session on the board.`)
+        if (shelved.has(session.id)) {
+          const { offBoard: _, ...onBoard } = session
+          shelved.delete(session.id)
+          roster.set(session.id, { ...onBoard, running: false })
+          happened.push({ kind: "restored", session: session.id })
+        }
         happened.push({ kind: "spoken", session: session.id, words: body })
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })

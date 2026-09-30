@@ -409,4 +409,17 @@ describe("the presses that touch no worker", () => {
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3462") }]);
 	});
+
+	test("Stop is no failure when the abort lands late: the turn that ends a tick afterwards is the rest Stop asked for", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await tend.press.fix(3462);
+		await tend.tick();
+		await tend.press.stop(3462);
+		tend.worker("sess-1", "running");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect((await tend.remembered(3462)).failedAt).toBeNull();
+		expect(row(tend, 3462).headline).not.toContain("failed");
+	});
 });
