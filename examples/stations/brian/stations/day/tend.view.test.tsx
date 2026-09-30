@@ -1902,13 +1902,16 @@ describe("Night (slice 8)", () => {
     await waitFor(() => expect(night.dispatched).toEqual([{ action: "day", input: {} }]))
   })
 
-  test("while AFK is on, Good night waits: the band's pill is shut and the rail's Night asks nothing, both saying why (ruling 19)", () => {
+  test("while AFK is on, Good night waits: the band's pill is shut and the rail's Night is shut, both saying why (ruling 19)", () => {
     const afk = { ...tonight, goodNight: { ...tonight.goodNight, reason: "AFK is on." } }
     const { slot, view, dispatched } = mount({ ...draw, afk: "on", night: afk })
     const pill = within(q(view, "[data-wrap-up]")).getByRole("button", { name: "Good night" }) as HTMLButtonElement
     expect(pill.disabled).toBe(true)
-    expect(nightRailOf(slot).getAttribute("title")).toBe("AFK is on.")
-    fireEvent.click(within(nightRailOf(slot)).getByRole("radio", { name: "Night" }))
+    const railNight = within(nightRailOf(slot)).getByRole("radio", { name: "Night" })
+    expect(railNight.getAttribute("aria-disabled")).toBe("true")
+    expect(railNight.getAttribute("title")).toBe("AFK is on.")
+    expect(within(nightRailOf(slot)).getByRole("radio", { name: "Day" }).getAttribute("aria-disabled")).not.toBe("true")
+    fireEvent.click(railNight)
     expect(dispatched.filter((each) => each.action === "night")).toEqual([])
   })
 

@@ -238,7 +238,38 @@ describe("presses", () => {
       view.unmount()
     }
   })
-
+  test("a segmented option can be shut with a reason: it says it is disabled and why, a press asks nothing, and the arrows step over it", async () => {
+    type Look = "light" | "dark" | "system"
+    const chosen: Look[] = []
+    function Appearance() {
+      const [value, setValue] = useState<Look>("light")
+      return (
+        <Segmented
+          label="Appearance"
+          value={value}
+          options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark", disabled: { reason: "The theme is locked." } }, { value: "system", label: "System" }]}
+          onChange={(next) => { chosen.push(next); setValue(next) }}
+        />
+      )
+    }
+    const view = render(<Appearance />)
+    const dark = view.getByRole("radio", { name: "Dark" })
+    expect(dark.getAttribute("aria-disabled")).toBe("true")
+    expect(dark.getAttribute("title")).toBe("The theme is locked.")
+    expect(dark.className).toContain("data-disabled:opacity-40")
+    expect(view.getByRole("radio", { name: "Light" }).getAttribute("aria-disabled")).not.toBe("true")
+    expect(view.getByRole("radio", { name: "Light" }).getAttribute("title")).toBeNull()
+    fireEvent.click(dark)
+    expect(chosen).toEqual([])
+    const light = view.getByRole("radio", { name: "Light" })
+    light.focus()
+    fireEvent.keyDown(light, { key: "ArrowRight" })
+    await act(async () => {})
+    const system = view.getByRole("radio", { name: "System" })
+    expect(system.getAttribute("aria-checked")).toBe("true")
+    expect(document.activeElement).toBe(system)
+    expect(chosen).toEqual(["system"])
+  })
 
   test("an icon button speaks its label and its active state", () => {
     const view = render(<IconButton name="plus" label="New tab" active />)

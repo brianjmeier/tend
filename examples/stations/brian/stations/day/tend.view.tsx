@@ -1404,12 +1404,10 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const shownMeetings = onlyNeeds ? [] : draw.calendar.meetings;
 	const assistant = draw.assistant ?? NO_DRAWN_ASSISTANT;
 	const night = draw.night ?? NO_DRAWN_NIGHT;
-	/* Ruling 19: while Good night waits on AFK, the rail's Night asks nothing and says why. */
+	/* Ruling 19: while Good night waits on AFK, the rail's Night is shut and says why. */
 	const nightWaits = night.mode === "day" ? night.goodNight.reason : undefined;
-	const railNight = (value: DrawnNight["mode"]) => {
-		if (value === "night" && nightWaits !== undefined) return;
-		walk(NIGHT_ACTION[value]);
-	};
+	const isShut = (mode: DrawnNight["mode"]): boolean => mode === "night" && nightWaits !== undefined;
+	const railModes = NIGHT_MODES.map((mode) => isShut(mode.value) ? { ...mode, disabled: { reason: nightWaits! } } : mode);
 	const planned = plannedGroupsOf(shownBlocks, shownWorkers, shownMeetings);
 	const isVisibleOnRail = (span: Span): boolean => span.end > draw.day.rail.start && span.start < draw.day.rail.end;
 	const visiblePlanned = planned.filter((group) => isVisibleOnRail(group.span));
@@ -1444,9 +1442,9 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	return (
 		<>
 			<RegionActions>
-				<span data-night-rail="" title={nightWaits} className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
+				<span data-night-rail="" className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
 					<Icon name={NIGHT_ICON[night.mode]} size={14} className="text-muted" />
-					<Segmented label="Day or Night" value={night.mode} options={NIGHT_MODES} onChange={railNight} />
+					<Segmented label="Day or Night" value={night.mode} options={railModes} onChange={(value) => walk(NIGHT_ACTION[value])} />
 				</span>
 				<span data-afk-rail="" className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
 					<span className="text-eyebrow font-semibold uppercase tracking-[0.05em] text-muted">AFK</span>

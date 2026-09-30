@@ -304,6 +304,13 @@ export function Press({
  * them (design audit 2026-09-05, TDA-40). A radio group for the keyboard
  * and the reader.
  */
+export type SegmentedOption<T extends string> = {
+  readonly value: T
+  readonly label: string
+  /** Shut, with the reason as its tooltip: not pressable, and the arrows step over it. */
+  readonly disabled?: { readonly reason: string }
+}
+
 export function Segmented<T extends string>({
   label,
   value,
@@ -315,7 +322,7 @@ export function Segmented<T extends string>({
   /** The group's spoken name ('Filter', 'Appearance'). */
   readonly label: string
   readonly value: T
-  readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>
+  readonly options: ReadonlyArray<SegmentedOption<T>>
   readonly onChange: (value: T) => void
   /** sm = 24px presses; touch = the phone's 36px. */
   readonly size?: "sm" | "touch"
@@ -333,10 +340,13 @@ export function Segmented<T extends string>({
         <Radio.Root
           key={option.value}
           value={option.value}
+          disabled={option.disabled !== undefined}
+          title={option.disabled?.reason}
           className={cx(
             "inline-flex cursor-pointer items-center whitespace-nowrap border-0 font-medium",
             PRESS_SIZE[size],
-            "bg-transparent text-muted hover:bg-hover data-checked:bg-selected data-checked:text-ink",
+            "bg-transparent text-muted not-data-disabled:hover:bg-hover data-checked:bg-selected data-checked:text-ink",
+            "data-disabled:cursor-default data-disabled:opacity-40",
             FOCUS_RING,
           )}
         >
