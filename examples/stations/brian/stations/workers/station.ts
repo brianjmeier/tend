@@ -26,7 +26,8 @@ import { isManagedRepository, type ManagedRepository } from "./lib/managed-works
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
-import { answerTidy, TIDY, type TidyKind } from "./lib/tidy-requests";
+import { answerTidy, isConfirmed, TIDY, type ConfirmedKind, type Tidy, type TidyProposal, type TidyResult } from "./lib/tidy-requests";
+import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
@@ -141,7 +142,7 @@ export const createWorkersStation = (
 	const login = profile.identity.login;
 	/* The folders, beside the roster in this station's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
-	/* Day's tidy proposals (Q9): the destructive acts Day only proposes, beside the roster. */
+	/* Day's confirmed tidy proposals (rulings 9, 10): the acts Brian presses row by row, beside the roster. */
 	const tidy = createTidyStore({ namespace: profile.state.namespace("workers") });
 	/* Only Day's assistant proposes a tidy; Brian confirms each row here. */
 	const tidyPolicy = { asker: profile.state.stationId("day") };
@@ -395,10 +396,26 @@ export const createWorkersStation = (
 			});
 			return { slot: accepted.slot };
 		});
-	/** Each tidy Day asked is recorded on the page over the Workers standing now, or refused saying why; the acts wait for Brian's press. */
+	/** One of Day's proposals: a folder act applied now, or a row raised for Brian's press — each answered, a refusal saying why. */
+	const tidyResultOf = async (proposal: TidyProposal, projection: WorkersProjection): Promise<TidyResult> => {
+		if (isConfirmed(proposal)) return tidy.record(proposal, projection.workers, now());
+		try {
+			await shelf.applyDirect(proposal);
+			return { id: proposal.id, state: "applied" };
+		} catch (error) {
+			return { id: proposal.id, state: "refused", reason: messageOf(error) };
+		}
+	};
+	/** A tidy's proposals in Day's order, so a folder made first can be filed into by name. */
+	const applyTidy = (projection: WorkersProjection) => async (asked: Tidy): Promise<TidyResult[]> => {
+		const results: TidyResult[] = [];
+		for (const proposal of asked.proposals) results.push(await tidyResultOf(proposal, projection));
+		return results;
+	};
+	/** Each tidy Day asked is applied or raised over the Workers standing now and answered per proposal, or refused whole saying why. */
 	const settleTidies = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
 		for (const request of ctx.requests.filter((candidate) => candidate.kind === TIDY)) {
-			if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerTidy(request, tidyPolicy, (asked) => tidy.record(asked, projection.workers, now())));
+			if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerTidy(request, tidyPolicy, applyTidy(projection)));
 		}
 	};
 
@@ -425,13 +442,39 @@ export const createWorkersStation = (
 		if (input.confirmDelete !== true) throw new Error("Confirm permanent deletion of the clone and its local work.");
 		return workerController.deleteClone(tend, ctx, input.workerId);
 	};
-	/** The act each kind of Day's proposal names, done as the person's own press does it. */
-	const TIDY_ACTS: Record<TidyKind, (tend: Handle, slot: string, ctx: ActionProps) => Promise<unknown>> = {
-		stop: async (tend, slot, ctx) => {
-			const named = await workerNamed({ workerId: slot });
-			if (named === null) throw new Error("That Worker has no session left to stop.");
-			return cleanUpWorker(tend, { sessionId: named.sessionId }, ctx);
-		},
+	/** Where a fresh session works: the same checkout, or no checkout for a conversation. */
+	const sameWorkspace = (entry: RosterEntry): { mode: "attached"; cwd: string } | { mode: "conversation" } => {
+		if (entry.workspace === undefined || entry.workspace.mode === "foreign") throw new Error("That Worker has no workspace Tend keeps to start afresh in.");
+		return "cwd" in entry.workspace ? { mode: "attached", cwd: entry.workspace.cwd } : { mode: "conversation" };
+	};
+	/* Ruling 9 (2026-09-30): a fresh session is a new Worker on the same
+	   goal, route and refs, in the same checkout and folder — like /new. The
+	   old one is archived as Clean up archives, its clone kept because the
+	   new one works in it; its background sub-workers take an ordinary
+	   archive, their local work kept. */
+	const startAfresh = async (tend: Handle, slot: string, ctx: ActionProps) => {
+		const named = await workerNamed({ workerId: slot });
+		if (named === null) throw new Error("That Worker has no session left to start afresh.");
+		const recipe = named.recipe ?? named.launch;
+		const fresh = await workerController.delegate(tend, ctx, {
+			role: "frontline",
+			goal: named.goal,
+			origin: named.origin,
+			workspace: sameWorkspace(named),
+			...opt("program", recipe?.program),
+			...opt("model", recipe?.model),
+			...opt("thinkingLevel", recipe?.thinkingLevel),
+			...opt("interactive", recipe?.interactive),
+			...opt("refs", recipe?.refs),
+		});
+		await quietly(shelf.carryFiling(named.slot, fresh.slot));
+		await roster.patch(named.slot, (entry) => ({ ...entry, discardClone: true }));
+		await archiveWorker(tend, { workerId: named.slot }, ctx);
+		return { slot: fresh.slot, sessionId: fresh.sessionId, replaced: named.slot };
+	};
+	/** The act each kind of Day's confirmed proposal names, done as the person's own press does it. */
+	const TIDY_ACTS: Record<ConfirmedKind, (tend: Handle, slot: string, ctx: ActionProps) => Promise<unknown>> = {
+		fresh: startAfresh,
 		archive: (tend, slot, ctx) => archiveWorker(tend, { workerId: slot }, ctx),
 		deleteClone: (tend, slot, ctx) => deleteWorkerClone(tend, { workerId: slot, confirmDelete: true }, ctx),
 	};
@@ -636,9 +679,9 @@ export const createWorkersStation = (
 				input: archiveInput,
 				run: archiveWorker,
 			}),
-			/* Day's proposals (Q9): Brian's press on one row does its act; dismiss lets it go. */
+			/* Day's confirmed proposals (ruling 9): Brian's press on one row does its act; dismiss lets it go. */
 			confirmTidy: reconciling({
-				description: "Do what one of Day's tidy proposals on this page proposes — stop the Worker and delete its clone, archive it, or delete its retained clone — and take the row off. User only: Day proposes, the person confirms.",
+				description: "Do what one of Day's tidy proposals on this page proposes — replace the Worker with a fresh session in the same checkout, archive it, or delete its retained clone — and take the row off. User only: Day proposes, the person confirms.",
 				input: proposalInput,
 				access: "user",
 				run: async (tend, input: InferActionInput<typeof proposalInput>, ctx) => {

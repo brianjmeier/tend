@@ -2,19 +2,20 @@ import type { WorkerSummary } from "./lib/worker-projection";
 import { boundedLine, exactKeys, isRecord, isTimestamp } from "./lib/decode";
 import { listShapeOf, privateListOf } from "./lib/private-list";
 import { stateRoot } from "./lib/private-state";
-import { REASON_AT_MOST, TIDY_KINDS, type Tidy, type TidyKind } from "./lib/tidy-requests";
+import { CONFIRMED_KINDS, REASON_AT_MOST, type ConfirmedKind, type ConfirmedProposal, type TidyResult } from "./lib/tidy-requests";
 import { grouped } from "./lib/worker-projection";
 
 /**
- * Day's tidy proposals as Workers holds them (Q9, 2026-09-30): each one
- * names a Worker by its slot, what Day proposes for it, and Day's reason.
+ * Day's confirmed tidy proposals as Workers holds them (rulings 9, 10 —
+ * 2026-09-30): each one names a Worker by its slot, what Day proposes for
+ * it, and Day's reason.
  * A pending one stands on the page until Brian confirms or dismisses it; a
  * dismissed one is kept so the same id proposed again is not raised again.
  * Either goes when its Worker no longer stands for that act.
  */
 
 export type ProposalState = "pending" | "dismissed";
-export type HeldProposal = { id: string; kind: TidyKind; slot: string; reason: string; state: ProposalState; at: string };
+export type HeldProposal = { id: string; kind: ConfirmedKind; slot: string; reason: string; state: ProposalState; at: string };
 /** What the page draws of a pending proposal. */
 export type DaySuggestion = Pick<HeldProposal, "id" | "kind" | "slot" | "reason">;
 
@@ -26,11 +27,20 @@ const PROPOSAL_STATES: readonly ProposalState[] = ["pending", "dismissed"];
 const isRetainedClone = (worker: WorkerSummary): boolean =>
 	worker.cloneInUse !== true && ((worker.state === "archived" && worker.cloneRetention !== undefined) || (worker.state === "departed" && worker.workspace?.mode === "isolated"));
 
-/** Whether a Worker is still one the act can be done to: a live session to stop, a live Worker to archive, a retained clone to delete. */
-const STANDS_FOR: Record<TidyKind, (worker: WorkerSummary) => boolean> = {
-	stop: (worker) => grouped(worker.state) && worker.sessionId !== null,
+const hasOwnCheckout = (worker: WorkerSummary): boolean => worker.workspace !== undefined && worker.workspace.mode !== "foreign";
+
+/** Whether a Worker is still one the act can be done to: a live frontline session in a workspace Tend keeps to start afresh, a live Worker to archive, a retained clone to delete. */
+const STANDS_FOR: Record<ConfirmedKind, (worker: WorkerSummary) => boolean> = {
+	fresh: (worker) => grouped(worker.state) && worker.sessionId !== null && worker.role === "frontline" && hasOwnCheckout(worker),
 	archive: (worker) => grouped(worker.state),
 	deleteClone: isRetainedClone,
+};
+
+/** Why a proposal naming a Worker that does not stand for its act is refused. */
+const DOES_NOT_STAND: Record<ConfirmedKind, string> = {
+	fresh: "is not a live frontline Worker in a workspace Tend keeps, so there is no session to start afresh.",
+	archive: "is not a live Worker to archive.",
+	deleteClone: "has no retained clone to delete.",
 };
 
 const namedBy = (workers: readonly WorkerSummary[], workerId: string): WorkerSummary | undefined =>
@@ -41,9 +51,9 @@ const doesStand = (workers: readonly WorkerSummary[]) => (held: HeldProposal): b
 
 const heldOf = (value: unknown): HeldProposal => {
 	if (!isRecord(value) || !exactKeys(value, ["id", "kind", "slot", "reason", "state", "at"]) ||
-		!boundedLine(value.id, 128) || !TIDY_KINDS.some((kind) => kind === value.kind) || !boundedLine(value.slot, 200) ||
+		!boundedLine(value.id, 128) || !CONFIRMED_KINDS.some((kind) => kind === value.kind) || !boundedLine(value.slot, 200) ||
 		!boundedLine(value.reason, REASON_AT_MOST) || !PROPOSAL_STATES.some((state) => state === value.state) || !isTimestamp(value.at)) throw new Error(SHAPE_ERROR);
-	return { id: value.id, kind: value.kind as TidyKind, slot: value.slot, reason: value.reason, state: value.state as ProposalState, at: value.at };
+	return { id: value.id, kind: value.kind as ConfirmedKind, slot: value.slot, reason: value.reason, state: value.state as ProposalState, at: value.at };
 };
 
 export type TidyStore = ReturnType<typeof createTidyStore>;
@@ -65,19 +75,20 @@ export const createTidyStore = ({ namespace, environment = process.env }: { name
 		return held;
 	};
 	return {
-		/** A tidy's proposals over the Workers standing now: one naming no Worker that stands for its act is not raised, an id already held is not raised twice. Answers how many of them stand pending. */
-		record: (tidy: Tidy, workers: readonly WorkerSummary[], at: string): Promise<number> =>
-			list.mutate((items) => {
+		/** One confirmed proposal over the Workers standing now: raised as a row, or already standing as one; refused when Brian dismissed that id, or its Worker does not stand for the act. */
+		record: (proposal: ConfirmedProposal, workers: readonly WorkerSummary[], at: string): Promise<TidyResult> =>
+			list.mutate((items): { items: HeldProposal[]; result: TidyResult } => {
 				const standing = items.filter(doesStand(workers));
-				const known = new Set(standing.map((held) => held.id));
-				const fresh = tidy.proposals.flatMap((proposal): HeldProposal[] => {
-					const worker = namedBy(workers, proposal.workerId);
-					if (known.has(proposal.id) || worker === undefined || !STANDS_FOR[proposal.kind](worker)) return [];
-					return [{ id: proposal.id, kind: proposal.kind, slot: worker.slot, reason: proposal.reason, state: "pending", at }];
-				});
-				const next = [...standing, ...fresh];
-				const isPending = (id: string) => next.some((held) => held.id === id && held.state === "pending");
-				return { items: next, result: tidy.proposals.filter((proposal) => isPending(proposal.id)).length };
+				const held = standing.find((candidate) => candidate.id === proposal.id);
+				const worker = namedBy(workers, proposal.workerId);
+				const pending = { id: proposal.id, state: "pending" } as const;
+				const refused = (reason: string) => ({ items: standing, result: { id: proposal.id, state: "refused", reason } as const });
+				if (held?.state === "dismissed") return refused("Brian dismissed this proposal.");
+				if (held !== undefined) return { items: standing, result: pending };
+				if (worker === undefined) return refused(`No Worker here answers to ${proposal.workerId}.`);
+				if (!STANDS_FOR[proposal.kind](worker)) return refused(`${proposal.workerId} ${DOES_NOT_STAND[proposal.kind]}`);
+				const raised: HeldProposal = { id: proposal.id, kind: proposal.kind, slot: worker.slot, reason: proposal.reason, state: "pending", at };
+				return { items: [...standing, raised], result: pending };
 			}),
 		/** Every proposal held, pending and dismissed. */
 		held: (): Promise<HeldProposal[]> => list.read(),

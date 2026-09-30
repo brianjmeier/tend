@@ -74,7 +74,7 @@ export const boundedLabel = (raw: string): string => {
 	return label.length <= FOLDER_LABEL_MAX ? label : `${label.slice(0, FOLDER_LABEL_MAX - 1).trimEnd()}…`;
 };
 
-const sameLabel = (left: string, right: string): boolean =>
+export const sameLabel = (left: string, right: string): boolean =>
 	left.localeCompare(right, undefined, { sensitivity: "accent" }) === 0;
 
 /** The folder on the shelf by id, or the refusal every verb speaks. */

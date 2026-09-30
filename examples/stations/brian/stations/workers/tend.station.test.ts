@@ -30,6 +30,7 @@ import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { dayWorkerFeedRoot, readDayWorkerFeed } from "./lib/day-worker-feed"
+import { CLONE_RETENTION } from "./lib/clone-retention"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
 import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
 
@@ -814,36 +815,17 @@ test("a draft stepped away from rests and stands again when its screen is back; 
   expect(fresh.slot).not.toBe(slot)
 })
 
-/* ————— Day keeps Workers organized (Q9, 2026-09-30): the shelf under a grant, the destructive acts as proposals ————— */
+/* ————— Day keeps Workers organized (rulings 9, 10 — 2026-09-30): folders are Workers' collaboration with Day, the destructive acts proposals Brian confirms ————— */
 
-test("the shelf's non-destructive verbs are the person's to hand out under a grant naming the operation; removing a folder and a Worker's own filing stay as they were", async () => {
+test("the shelf's verbs keep the access they had before Day: no granted twins, nothing on the shelf delegable", async () => {
   const { context } = await fixture()
   const actions = context.actions ?? {}
-  for (const name of ["grantedFolders", "groupWorkers", "renameFolder", "orderFolders", "sortFolder", "grantedFileWorker", "grantedNewFolder"]) {
-    expect([name, actions[name]?.access, actions[name]?.delegable, actions[name]?.grantResource]).toEqual([name, "user", true, undefined])
-  }
-  for (const name of ["fileWorker", "newFolder", "removeFolder"]) {
+  for (const name of ["grantedFolders", "grantedFileWorker", "grantedNewFolder"]) expect(actions[name]).toBeUndefined()
+  for (const name of ["groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"]) {
     expect([name, actions[name]?.access, actions[name]?.delegable]).toEqual([name, "context", undefined])
   }
   expect(actions.confirmTidy?.delegable).toBeUndefined()
   expect(actions.dismissTidy?.delegable).toBeUndefined()
-})
-
-test("an agent the daemon admitted under a grant files any Worker and shapes the shelf in the person's hand; the same agent is still refused where the shelf is only a Worker's own", async () => {
-  const f = await fixture()
-  const granted = { kind: "agent", sessionId: "day-assistant" } as const
-  const made = await f.invoke("grantedNewFolder", { label: "Deep links" }, granted) as { id: string }
-  await f.invoke("grantedFileWorker", { workerId: "iso", folder: made.id }, granted)
-  await f.invoke("renameFolder", { folder: made.id, label: "Deep links v2" }, granted)
-  await f.invoke("groupWorkers", { by: "folder" }, granted)
-  const shelf = await f.invoke("grantedFolders", {}, granted) as { folders: { id: string; label: string; workers: string[] }[] }
-  expect(shelf.folders).toEqual([expect.objectContaining({ id: made.id, label: "Deep links v2", workers: ["iso"] })])
-  expect(f.draws.at(-1)!.folders).toMatchObject({ grouping: "folder" })
-  await expect(f.invoke("fileWorker", { workerId: "shr", folder: made.id }, granted)).rejects.toThrow("Only a Worker of this context can file one.")
-  await expect(f.invoke("removeFolder", { folder: made.id }, granted)).rejects.toThrow("The folders themselves are the person's")
-  /* The person's page calls the same verbs with the user's credential, unchanged. */
-  await f.invoke("sortFolder", { by: "name" })
-  await f.invoke("fileWorker", { workerId: "shr", folder: made.id })
 })
 
 const tidyPass = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, context = f.context) => {
@@ -852,29 +834,71 @@ const tidyPass = async (f: Awaited<ReturnType<typeof fixture>>, requests: Reques
   await context.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), ...requests.props("workers") })
   return { tend, draw: draws.at(-1)! }
 }
+const answerTo = (requests: RequestTestKit, id: string) => requests.props("day").asked.find((request) => request.id === id)!.outcome
 
-test("Day's tidy is recorded as rows on Workers' page and answered at once with how many stand; only Day may ask, an id is raised once, and a Worker nobody can do the act to raises nothing", async () => {
+test("Day's folder acts are applied the moment Workers reads them, in Day's order, and answered per proposal — a folder named by id or by name", async () => {
+  const f = await fixture()
+  const requests = requestTestKit({ contexts: ["day", "workers"] })
+  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [
+    { id: "t-1", kind: "newFolder", name: "Deep links", reason: "Two Workers build them." },
+    { id: "t-2", kind: "file", workerId: "iso", folder: "deep LINKS", reason: "It builds one." },
+    { id: "t-3", kind: "file", workerId: f.shared.id, folder: "Nowhere", reason: "It reads one." },
+    { id: "t-4", kind: "file", workerId: "nobody", folder: "Deep links", reason: "Gone." },
+  ] } })
+  const first = await tidyPass(f, requests)
+  const made = first.draw.folders!.folders[0]!
+  expect(made.label).toBe("Deep links")
+  expect(first.draw.folders!.filed.iso?.folder).toBe(made.id)
+  expect(answerTo(requests, "tidy-a")).toMatchObject({ state: "settled", result: {
+    results: [
+      { id: "t-1", state: "applied" },
+      { id: "t-2", state: "applied" },
+      { id: "t-3", state: "refused", reason: "No folder is called “Nowhere”." },
+      { id: "t-4", state: "refused", reason: "No Worker here answers to that id." },
+    ],
+    accepted: 0,
+  } })
+  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-b", input: { proposals: [
+    { id: "t-5", kind: "renameFolder", folder: made.id, name: "Links", reason: "Shorter." },
+    { id: "t-6", kind: "file", workerId: f.shared.id, folder: "Links", reason: "It reads one." },
+  ] } })
+  const second = await tidyPass(f, requests)
+  expect(second.draw.folders!.folders.map((folder) => folder.label)).toEqual(["Links"])
+  expect(second.draw.folders!.filed.shr?.folder).toBe(made.id)
+  expect(answerTo(requests, "tidy-b")).toMatchObject({ result: { results: [{ id: "t-5", state: "applied" }, { id: "t-6", state: "applied" }] } })
+})
+
+test("Day's confirmed proposals stand as rows on Workers' page, answered pending, or refused saying why; only Day may ask, and the rows survive a restart", async () => {
   const f = await fixture()
   const requests = requestTestKit({ contexts: ["day", "backlog", "workers"] })
   const proposals = [
     { id: "t-1", kind: "archive", workerId: "shr", reason: "Its question was answered on Monday." },
-    { id: "t-2", kind: "stop", workerId: f.isolated.id, reason: "The ticket was closed." },
+    { id: "t-2", kind: "fresh", workerId: f.isolated.id, reason: "Its conversation ran long." },
     { id: "t-3", kind: "deleteClone", workerId: "iso", reason: "Nothing kept here." },
     { id: "t-4", kind: "archive", workerId: "nobody", reason: "Gone." },
+    { id: "t-5", kind: "fresh", workerId: "frn", reason: "Dragged in long ago." },
   ]
   await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals } })
   await requests.handle("backlog").open({ to: "workers", kind: "tidy", id: "tidy-b", input: { proposals: [proposals[0]] } })
   const { draw } = await tidyPass(f, requests)
-  expect(requests.props("day").asked[0]!.outcome).toMatchObject({ state: "settled", result: { accepted: 2 } })
+  expect(answerTo(requests, "tidy-a")).toMatchObject({ state: "settled", result: {
+    results: [
+      { id: "t-1", state: "pending" },
+      { id: "t-2", state: "pending" },
+      { id: "t-3", state: "refused", reason: "iso has no retained clone to delete." },
+      { id: "t-4", state: "refused", reason: "No Worker here answers to nobody." },
+      { id: "t-5", state: "refused", reason: "frn is not a live frontline Worker in a workspace Tend keeps, so there is no session to start afresh." },
+    ],
+    accepted: 2,
+  } })
   expect(requests.props("backlog").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Only day proposes a tidy." })
   expect(draw.tidy).toEqual([
     { id: "t-1", kind: "archive", slot: "shr", reason: "Its question was answered on Monday." },
-    { id: "t-2", kind: "stop", slot: "iso", reason: "The ticket was closed." },
+    { id: "t-2", kind: "fresh", slot: "iso", reason: "Its conversation ran long." },
   ])
-  /* The same ids again, from a fresh activation: nothing is raised twice, and the rows survived the restart. */
   await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-c", input: { proposals: [proposals[0]] } })
   const again = await tidyPass(f, requests, createWorkersContext(work()))
-  expect(requests.props("day").asked.find((request) => request.id === "tidy-c")!.outcome).toMatchObject({ state: "settled", result: { accepted: 1 } })
+  expect(answerTo(requests, "tidy-c")).toMatchObject({ state: "settled", result: { results: [{ id: "t-1", state: "pending" }], accepted: 1 } })
   expect(again.draw.tidy?.map((row) => row.id)).toEqual(["t-1", "t-2"])
 })
 
@@ -883,7 +907,7 @@ test("Brian's press on a row does its act and takes the row off; dismiss lets it
   const requests = requestTestKit({ contexts: ["day", "workers"] })
   await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [
     { id: "t-1", kind: "archive", workerId: "shr", reason: "Answered." },
-    { id: "t-2", kind: "stop", workerId: "iso", reason: "Closed." },
+    { id: "t-2", kind: "fresh", workerId: "iso", reason: "Long." },
   ] } })
   const { tend } = await tidyPass(f, requests)
   const archived: string[] = []
@@ -896,13 +920,43 @@ test("Brian's press on a row does its act and takes the row off; dismiss lets it
   expect(archived).toEqual([f.shared.id])
   const feed = await readDayWorkerFeed(dayWorkerFeedRoot(process.env, work().state.namespace("workers")))
   const tidyOf = (slot: string) => feed.workers.find((worker) => worker.slot === slot)?.tidy
-  expect(tidyOf("iso")).toEqual([{ id: "t-2", kind: "stop", state: "dismissed" }])
+  expect(tidyOf("iso")).toEqual([{ id: "t-2", kind: "fresh", state: "dismissed" }])
   expect(tidyOf("shr")).toBeUndefined()
-  /* Proposed again, a dismissed id stays down. */
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-b", input: { proposals: [{ id: "t-2", kind: "stop", workerId: "iso", reason: "Closed." }] } })
+  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-b", input: { proposals: [{ id: "t-2", kind: "fresh", workerId: "iso", reason: "Long." }] } })
   const { draw } = await tidyPass(f, requests)
-  expect(requests.props("day").asked.find((request) => request.id === "tidy-b")!.outcome).toMatchObject({ state: "settled", result: { accepted: 0 } })
+  expect(answerTo(requests, "tidy-b")).toMatchObject({ state: "settled", result: { results: [{ id: "t-2", state: "refused", reason: "Brian dismissed this proposal." }], accepted: 0 } })
   expect(draw.tidy).toEqual([])
+})
+
+test("a confirmed fresh session is a new Worker on the same goal in the same checkout and folder; the old one is archived and its clone stays for the new one", async () => {
+  const f = await fixture()
+  const requests = requestTestKit({ contexts: ["day", "workers"] })
+  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [
+    { id: "t-0", kind: "newFolder", name: "Fixes", reason: "Fixes." },
+    { id: "t-1", kind: "file", workerId: "iso", folder: "Fixes", reason: "A fix." },
+    { id: "t-2", kind: "fresh", workerId: "iso", reason: "Its conversation ran long." },
+  ] } })
+  const { tend } = await tidyPass(f, requests)
+  const archived: string[] = []
+  const sessions = f.tend.sessions as unknown as Record<string, unknown>
+  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], caller: { kind: "user" as const } }
+  sessions.archive = async (id: string) => {
+    const lane = f.kit.get(id)
+    await f.context.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
+    archived.push(id)
+  }
+  const done = await f.context.actions!.confirmTidy!.run(tend, { id: "t-2" } as never, ctx) as { slot: string; sessionId: string; replaced: string }
+  expect(done.replaced).toBe("iso")
+  expect(archived).toEqual([f.isolated.id])
+  const entries = await f.roster.entries()
+  const old = entries.find((entry) => entry.slot === "iso")!
+  const fresh = entries.find((entry) => entry.slot === done.slot)!
+  expect(fresh).toMatchObject({ goal: "iso", role: "frontline", origin: { kind: "user" }, sessionId: done.sessionId, workspace: { mode: "shared", cwd: f.clone } })
+  expect(old.archived).toBe(true)
+  expect(old.cloneRetention?.reason).toBe(CLONE_RETENTION.heldElsewhere.sentence)
+  expect(existsSync(join(f.clone, "a.ts"))).toBe(true)
+  const shelf = await f.invoke("folders", {}) as { folders: { label: string; workers: string[] }[] }
+  expect(shelf.folders.find((folder) => folder.label === "Fixes")?.workers).toContain(done.slot)
 })
 
 test("a proposal goes when its Worker no longer stands for the act — from the page and from Day's feed", async () => {

@@ -2,6 +2,7 @@ import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, writePrivateJson } from "./private-state"
 import { isRecord } from "./decode"
+import { CONFIRMED_KINDS, type ConfirmedKind } from "./tidy-requests"
 
 /** Workers publishes this narrow readout for Day. It owns the meanings of a
  * Worker's state; Day only places the row beside its own blocks. */
@@ -44,7 +45,7 @@ export type DayWorkerLifecycleFact = Omit<DayWorkerFact, "children"> & {
 
 export type DayWorkerTidy = {
   readonly id: string
-  readonly kind: "stop" | "archive" | "deleteClone"
+  readonly kind: ConfirmedKind
   readonly state: "pending" | "dismissed"
 }
 
@@ -127,7 +128,7 @@ const retirementOf = (value: unknown): DayWorkerLifecycleFact["retirement"] => {
 const tidyOf = (value: unknown): readonly DayWorkerTidy[] | undefined => {
   if (value === undefined) return undefined
   const isTidy = (entry: unknown): entry is DayWorkerTidy => isRecord(entry) && typeof entry.id === "string" &&
-    ["stop", "archive", "deleteClone"].includes(String(entry.kind)) && ["pending", "dismissed"].includes(String(entry.state))
+    CONFIRMED_KINDS.some((kind) => kind === entry.kind) && ["pending", "dismissed"].includes(String(entry.state))
   if (!Array.isArray(value) || !value.every(isTidy)) throw new Error(SHAPE)
   return value.map((entry) => ({ id: entry.id, kind: entry.kind, state: entry.state }))
 }

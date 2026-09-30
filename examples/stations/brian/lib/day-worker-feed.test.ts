@@ -74,3 +74,20 @@ test("a legacy v1 feed reads with unknown lifecycle instead of inventing a retir
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("the tidy proposals Workers holds for a Worker ride its fact: a fresh session, an archive or a clone's deletion, pending or dismissed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "day-workers-tidy-"))
+  const fact: DayWorkerLifecycleFact = {
+    slot: "w-1", sessionId: "s-1", title: "Review the plan", work: "working", ownNeeds: false,
+    word: "working", hand: "", at: null, children: [], lifecycle: "running",
+    tidy: [{ id: "t-1", kind: "fresh", state: "pending" }, { id: "t-2", kind: "archive", state: "dismissed" }],
+  }
+  try {
+    await publishDayWorkerFeed(root, [fact], 1_000_000)
+    expect((await readDayWorkerFeed(root, 1_000_001)).workers[0]?.tidy).toEqual(fact.tidy!)
+    await publishDayWorkerFeed(root, [{ ...fact, tidy: [{ id: "t-1", kind: "stop" as never, state: "pending" }] }], 1_000_002)
+    await expect(readDayWorkerFeed(root, 1_000_003)).rejects.toThrow()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

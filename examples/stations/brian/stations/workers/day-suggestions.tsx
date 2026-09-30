@@ -3,22 +3,21 @@ import { IconButton, Plate, Row, type IconName, type RegionProps } from "tend/ki
 
 import type { WorkerCard, WorkerRegion, WorkerSummary } from "./controller";
 import { messageOf } from "./lib/errors";
-import type { TidyKind } from "./lib/tidy-requests";
+import type { ConfirmedKind } from "./lib/tidy-requests";
 import { workerTitle } from "./lib/worker-identity";
 import type { DaySuggestion } from "./tidy-proposals";
 
 type Dispatch = RegionProps<WorkerRegion, WorkerCard>["dispatch"];
 
-/** Each kind's press and what it costs, said plainly on the row. "stop" is
- *  Workers' Clean up: the session ends and its clone goes, local work too. */
-const KIND: Record<TidyKind, { headline: string; icon: IconName; isDestructive: boolean; consequence: string }> = {
-	stop: { headline: "Clean up", icon: "trash", isDestructive: true, consequence: "Ends its session and deletes its clone, local work included." },
+/** Each kind's press and what it costs, said plainly on the row. */
+const KIND: Record<ConfirmedKind, { headline: string; icon: IconName; isDestructive: boolean; consequence: string }> = {
+	fresh: { headline: "Fresh session", icon: "refresh", isDestructive: false, consequence: "A new session on its goal in the same checkout; this one is archived, its clone kept." },
 	archive: { headline: "Archive", icon: "archive", isDestructive: false, consequence: "Archives it; a clone with local work is kept." },
 	deleteClone: { headline: "Delete clone", icon: "trash", isDestructive: true, consequence: "Deletes its clone, local edits and unpushed commits included." },
 };
 
 /**
- * Day's tidy proposals (Q9, 2026-09-30): one row each — the Worker, what Day
+ * Day's confirmed tidy proposals (rulings 9, 10 — 2026-09-30): one row each — the Worker, what Day
  * proposes and why, and what it costs — with the press that does it and the
  * one that lets it go. Nothing here acts until Brian presses on its row.
  */

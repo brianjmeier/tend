@@ -1824,22 +1824,22 @@ describe("a New worker draft on its desk", () => {
   })
 })
 
-describe("Day suggests (Q9, 2026-09-30)", () => {
+describe("Day suggests (rulings 9, 10 — 2026-09-30)", () => {
   const suggested = (d: ReturnType<typeof daemon>) => render(
     <TendViewProvider runtime={runtime}>
       <WorkersView draw={draw({ tidy: [
-        { id: "t-1", kind: "stop", slot: "s-fix", reason: "The ticket was closed on Monday." },
+        { id: "t-1", kind: "fresh", slot: "s-fix", reason: "Its conversation ran long." },
         { id: "t-2", kind: "archive", slot: "s-bare", reason: "Nothing said for a week." },
       ] })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
     </TendViewProvider>,
   )
 
-  test("each proposal is a row naming the Worker, what Day proposes and why, and what it deletes", () => {
+  test("each proposal is a row naming the Worker, what Day proposes and why, and what it costs", () => {
     const view = suggested(daemon())
     const rows = [...view.container.querySelectorAll("[data-suggestion]")] as HTMLElement[]
     expect(rows.map((row) => row.getAttribute("data-suggestion"))).toEqual(["t-1", "t-2"])
-    expect(within(rows[0]!).getByText("The ticket was closed on Monday.")).toBeDefined()
-    expect(within(rows[0]!).getByText("Ends its session and deletes its clone, local work included.")).toBeDefined()
+    expect(within(rows[0]!).getByText("Its conversation ran long.")).toBeDefined()
+    expect(within(rows[0]!).getByText("A new session on its goal in the same checkout; this one is archived, its clone kept.")).toBeDefined()
     expect(within(rows[1]!).getByText("Archives it; a clone with local work is kept.")).toBeDefined()
   })
 
@@ -1849,7 +1849,7 @@ describe("Day suggests (Q9, 2026-09-30)", () => {
     expect(d.of("confirmTidy")).toEqual([])
     const rows = [...view.container.querySelectorAll("[data-suggestion]")] as HTMLElement[]
     await act(async () => {
-      fireEvent.click(within(rows[0]!).getByRole("button", { name: "Clean up" }))
+      fireEvent.click(within(rows[0]!).getByRole("button", { name: "Fresh session" }))
       fireEvent.click(within(rows[1]!).getByRole("button", { name: "Dismiss" }))
     })
     expect(d.of("confirmTidy").map((call) => call.input)).toEqual([{ id: "t-1" }])
