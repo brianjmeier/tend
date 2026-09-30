@@ -469,3 +469,38 @@ describe("an authored ⋯ entry that opens something the view owns", () => {
     expect(document.querySelector("[role='menu']")).toBeNull()
   })
 })
+
+describe("an authored ⋯ entry disabled with a reason", () => {
+  test("draws disabled with the reason as its tooltip, dispatches and opens nothing, and focus walks past it", () => {
+    const opened: string[] = []
+    const dispatched: string[] = []
+    const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_context: string, action: string) => { dispatched.push(action); return {} } }
+    render(
+      <ContextPage
+        context={context({ presentation: { menu: [
+          { id: "wrap", label: "Wrap up now", action: "wrap", disabled: { reason: "AFK is on" } },
+          { id: "sheet", label: "Calendars", opens: "calendars", disabled: { reason: "No calendars yet" } },
+          { id: "now", label: "Do it now", action: "now" },
+        ] } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        onOpen={(key) => opened.push(key)}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(document.querySelector("button[aria-label='Context menu']")!)
+    const menu = document.querySelector("[role='menu']") as HTMLElement
+    const wrap = within(menu).getByText("Wrap up now").closest("button") as HTMLButtonElement
+    const calendars = within(menu).getByText("Calendars").closest("button") as HTMLButtonElement
+    expect([wrap.disabled, wrap.title]).toEqual([true, "AFK is on"])
+    expect([calendars.disabled, calendars.title]).toEqual([true, "No calendars yet"])
+    expect(document.activeElement).toBe(within(menu).getByText("Do it now").closest("button"))
+    fireEvent.click(wrap)
+    fireEvent.click(calendars)
+    expect(dispatched).toEqual([])
+    expect(opened).toEqual([])
+    expect(document.querySelector("[role='menu']")).not.toBeNull()
+  })
+})

@@ -108,9 +108,17 @@ export type RelatedSession = {
   readonly model?: string
 }
 
+/** The longest reason a disabled ⋯ entry may give: one line, a tooltip's worth. */
+export const MENU_REASON_MAX = 120
+
 /** Entries sharing a `group` stand together in the ⋯, a rule between one
- *  group and the next; the key is the author's and core never reads it. */
-type ContextMenuGrouping = { readonly group?: string }
+ *  group and the next; the key is the author's and core never reads it.
+ *  A `disabled` entry stays in its place, shut, its reason shown (ruling 8)
+ *  rather than disappearing. */
+type ContextMenuGrouping = {
+  readonly group?: string
+  readonly disabled?: { readonly reason: string }
+}
 
 /** A row's verb (CK-04) with, for the ⋯ menu, an optional control. */
 export type ContextMenuAction = StationSearchVerb & ContextMenuGrouping & {

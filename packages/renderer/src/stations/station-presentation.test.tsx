@@ -67,6 +67,12 @@ test.each([
   { icon: "not-an-icon" },
   { menu: [{ id: "x", label: "X", opens: "" }] },
   { menu: [{ id: "x", label: "X", opens: "sheet", action: "run" }] },
+  { menu: [{ id: "x", label: "X", action: "run", disabled: true }] },
+  { menu: [{ id: "x", label: "X", action: "run", disabled: {} }] },
+  { menu: [{ id: "x", label: "X", action: "run", disabled: { reason: "" } }] },
+  { menu: [{ id: "x", label: "X", action: "run", disabled: { reason: "two\nlines" } }] },
+  { menu: [{ id: "x", label: "X", action: "run", disabled: { reason: "x".repeat(121) } }] },
+  { menu: [{ id: "x", label: "X", opens: "sheet", disabled: { reason: 1 } }] },
 ])("malformed authored presentation falls back without breaking navigation: %j", (answer) => {
   const value = station()
   const present = (() => answer) as unknown as import("../../../protocol/src/presentation").StationPresenter
@@ -92,6 +98,15 @@ test("an authored icon stands over the declared one while the presentation says 
 test("a menu entry may ask the view to open something by an opaque key, grouped by the author", () => {
   const value = context()
   const menu = [{ id: "a", label: "Settings", opens: "anything-at-all", group: "reads" }, { id: "b", label: "Run", action: "run", group: "acts" }]
+  expect(presentContext(value, () => ({ menu })).presentation?.menu).toEqual(menu)
+})
+
+test("a menu entry, action or opening, may stand disabled with a one-line reason", () => {
+  const value = context()
+  const menu = [
+    { id: "a", label: "Wrap up now", action: "wrap", disabled: { reason: "Nothing to wrap up yet" } },
+    { id: "b", label: "Settings", opens: "settings", disabled: { reason: "x".repeat(120) } },
+  ]
   expect(presentContext(value, () => ({ menu })).presentation?.menu).toEqual(menu)
 })
 

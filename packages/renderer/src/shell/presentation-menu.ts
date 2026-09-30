@@ -45,12 +45,14 @@ export function usePresentationMenu(
       refuse(error)
     })
   }
-  const itemOf = (entry: ContextMenuEntry): MenuItem => {
+  const liveItemOf = (entry: ContextMenuEntry): MenuItem => {
     if (isMenuOpening(entry)) return { label: entry.label, onSelect: () => { close(); open(entry.opens) } }
     const value = held[entry.id] ?? entry.control?.value
     if (typeof value === "boolean") return { label: entry.label, switch: { on: value, onToggle: () => run(entry, !value) } }
     if (typeof value === "string") return { label: entry.label, choice: { value, options: entry.control?.options ?? [], onChoose: (next) => run(entry, next) } }
     return { label: entry.label, onSelect: () => run(entry) }
   }
+  const itemOf = (entry: ContextMenuEntry): MenuItem =>
+    entry.disabled === undefined ? liveItemOf(entry) : { ...liveItemOf(entry), disabled: true, title: entry.disabled.reason }
   return groupsOf(entries, itemOf)
 }
