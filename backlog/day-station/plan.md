@@ -738,10 +738,19 @@ Built on tend#449 from `needs-you-rulings.md` over designs v2 and v3. Record: th
 - **Catch up:** glyph presses, Change built, answers kept per AFK window.
 - **The land corner line fades after 15 s**; Cancelled stays a Log line.
 
-Left for the next slice: turning hard-coded refusals into rows with an agent (the refusal audit). The assistant's double is dropped (ruling).
+The refusal audit is built below. The assistant's double is dropped (ruling).
 
 **Doubles round (tend#449).** Record: the ADR's Doubles round section.
 
 - **A worker's suggested ticket while AFK goes to its double.** A ticket suggested on a worker's north or Goal suggestion inside the AFK window is claimed for the worker's double under its own grant (the worker, that proposal, Day's filing press). The double files it through `fileProposalTicket` / `fileGoalTicket` or holds it. Catch up shows `Filed THE-123 for you · <reason> · Undo: withdraw` once the daemon journal holds the call, and Change asks Backlog `withdraw-ticket`. Code: `doubles/tickets.ts`, `doubles/claims.ts`, `goal-proposal.ts` (`askSuggestedGoalTicket`).
 - **Talk to the double after Back re-grants it for that one claim** — the doors it used, a fresh epoch, until it records its undo (`recordDoubleUndo`) or for 30 minutes — and briefs it to undo or correct its own decision only. Code: `doubles/undo-grant.ts`, `talkToDouble`, `withdrawFiledTicket`.
 - **A double retires** (archived, re-grants revoked) once its worker retired and every answer it gave is marked; until then it stays among Day's sessions. Code: `doubles/retire.ts`.
+
+**The refusal audit (tend#449).** Record: the ADR's refusal audit section, which holds the inventory table (a safety gate · a blocker · fine as is).
+
+- **Blocked Tonight is Brian's to decide, not a refusal.** Tonight on a thing Backlog publishes blocked goes on the list and raises a Day row, **Blocked by THE-12 · decide**. ↗ opens Talk to Day pre-filled with the blocker and the options. **Run tonight anyway** in ⋯ is recorded on the item and in the Log. Remove from Tonight is there too. At night it waits unmarked and starts on the pass after he decides. Code: `night.ts` (`heldOf`, `runTonightAnyway`, `tonightDecisionsOf`), `needs-you.ts` (`tonightRowsOf`), the `tonightAnyway` action.
+- **No repository is a decision too.** The thing goes on the list with a row, **Needs a repository · decide**. **Attach a repository** is a choice in the row, and a Later row can now wear one (`repository.ts`).
+- **The assistant can act on the resolution.** It reads Backlog's tickets (`read`, `search`, reads only). It proposes `proposeTonight … anyway` with its why, for a thing listed or not, and `proposeRepository` for a block or a Later row. Brian takes each, and each Take undoes.
+- **Smaller gaps closed.** A proposal Take would refuse now quotes the reason to the assistant. A land PRs refused hops to PRs at the pull request.
+- **Open:** Backlog has no verb to drop or relate a blocking relation, so the assistant proposes and Brian acts on the tracker. An `unblock` request kind on Backlog is the collaboration fix, if he wants it.
+

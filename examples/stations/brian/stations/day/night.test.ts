@@ -15,7 +15,7 @@ import { repositoriesOf } from "./lib/managed-repositories"
 import type { PrFeed } from "./lib/pr-items"
 import type { Items } from "./lib/published-items"
 import { decodeState, EMPTY_STATE, encodeState, type State } from "./memory"
-import { addTonight, againDelegationOf, decodeNight, encodeNight, endNight, isNightEndDue, isNightOn, keyOf, landRefusalOf, lastNightLinesOf, NIGHT_BRIEF, NIGHT_NEVER_MERGES, nightDrawnOf, nightStartsOf, removeTonight, tonightItemOf, tonightRefusalOf, turnNightOn, untilOf, workBySlotOf, type Briefing, type Eligibility, type TonightRef } from "./night"
+import { addTonight, againDelegationOf, decodeNight, encodeNight, endNight, isNightEndDue, isNightOn, keyOf, landRefusalOf, lastNightLinesOf, NIGHT_BRIEF, NIGHT_NEVER_MERGES, nightDrawnOf, nightStartsOf, removeTonight, runTonightAnyway, tonightDecisionsOf, tonightItemOf, tonightRefusalOf, turnNightOn, untilOf, workBySlotOf, type Briefing, type Eligibility, type TonightRef } from "./night"
 import { delegationOf, type WorkerStart } from "./start"
 import { planningClockOf } from "./time"
 
@@ -52,7 +52,7 @@ describe("Q6: what may run tonight is decided by an if", () => {
     ["a Later row named by a ticket", day, REF("later", "l-fold"), "", ""],
     ["a line of text with a brief and a repository", day, REF("later", "l-idea"), "Split the notes by day.", ""],
     ["a line of text without a brief, its words the brief by Brian's press (ruling 16)", day, REF("later", "l-idea"), "", ""],
-    ["a line of text with no repository", { ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), "Do it.", "Night needs a repository: attach one from its ⋯."],
+    ["a line of text with no repository", { ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), "Do it.", "Night needs a repository."],
     ["a planned AFK break", { ...day, blocks: [block({ id: "b-walk", name: { kind: "text", line: "Walk", isResolving: false }, purpose: "afk" })] }, REF("block", "b-walk"), "", "An AFK break runs no worker."],
     ["a Land block", { ...day, blocks: [block({ id: "b-land", pr: { repository: "tend", number: 12 } })] }, REF("block", "b-land"), "", "A Land block is PRs' to land, and Night never merges."],
     ["a done ticket", day, REF("ticket", "t-12"), "", "It is done."],
@@ -122,8 +122,8 @@ describe("tonight's list", () => {
     expect(listed.undo).toBe(day.undo)
   })
 
-  test("a thing that may not run is refused with the reason, and one already listed is refused again", () => {
-    expect(() => addTonight({ ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), "", PORTS, at("18:40"))).toThrow("Night needs a repository")
+  test("a thing that may never run is refused with the reason, and one already listed is refused again", () => {
+    expect(() => addTonight({ ...day, blocks: [block({ id: "b-land", pr: { repository: "tend", number: 12 } })] }, REF("block", "b-land"), "", PORTS, at("18:40"))).toThrow("A Land block is PRs' to land, and Night never merges.")
     const listed = addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40"))
     expect(() => addTonight(listed, REF("block", "b-wire"), "", PORTS, at("18:41"))).toThrow("It is already on tonight's list.")
   })
@@ -138,11 +138,65 @@ describe("tonight's list", () => {
   test("a row's ⋯ offers Tonight, disabled with the reason when it may not run, and Remove once listed; an AFK break none", () => {
     expect(tonightItemOf(day, REF("block", "b-wire"), PORTS)).toEqual([{ label: "Tonight", action: "tonight" }])
     expect(tonightItemOf(day, REF("later", "l-idea"), PORTS)).toEqual([{ label: "Tonight", action: "tonight" }])
-    expect(tonightItemOf({ ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), PORTS)).toEqual([{ label: "Tonight", action: "tonight", reason: "Night needs a repository: attach one from its ⋯." }])
+    expect(tonightItemOf({ ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), PORTS)).toEqual([{ label: "Tonight", action: "tonight" }])
+    expect(tonightItemOf({ ...day, starts: [running] }, REF("block", "b-wire"), PORTS)).toEqual([{ label: "Tonight", action: "tonight", reason: "Its worker is already running." }])
     const listed = addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40"))
     expect(tonightItemOf(listed, REF("block", "b-wire"), PORTS)).toEqual([{ label: "Remove from Tonight", action: "untonight" }])
     const walk = { ...day, blocks: [block({ id: "b-walk", purpose: "afk" })] }
     expect(tonightItemOf(walk, REF("block", "b-walk"), PORTS)).toEqual([])
+  })
+})
+
+describe("the refusal audit: what holds a thing back tonight is Brian's to decide, not a refusal", () => {
+  const BLOCKED: Items = { ...ITEMS, items: [...ITEMS.items, { kind: "ticket", id: "t-13", key: "ONE-13", title: "Split the log", isDone: false, url: "", repository: "tend", spec: "specced", blockedBy: ["ONE-11"] }] }
+  const ports: Eligibility = { ...PORTS, items: BLOCKED }
+  const blockedBriefing = (): Briefing => ({ ...ports, delegation: (each) => delegationOf(each, BLOCKED, [], ports.repositories, []), newId: () => "b-night-blocked" })
+  const BARE = row({ id: "l-bare" })
+  const SPLIT = REF("ticket", "t-13")
+
+  test("Brian's Tonight on a blocked ticket puts it on the list, waiting on his decision, and logs why", () => {
+    const listed = addTonight(day, SPLIT, "", ports, at("18:40"))
+    expect(listed.night.list).toEqual([{ ref: SPLIT, note: "", at: at("18:40") }])
+    expect(listed.log.at(-1)?.what).toBe("Tonight · Split the log · Blocked by ONE-11.")
+    expect(tonightDecisionsOf(listed, ports)).toEqual([{ key: "ticket:t-13", ref: SPLIT, title: "Split the log", hold: "blocked", reason: "Blocked by ONE-11.", at: at("18:40") }])
+    expect(nightDrawnOf(listed, clock, ports, new Map()).rows[0]).toMatchObject({
+      headline: "Waiting · Blocked by ONE-11.", headlineTone: "warn",
+      menu: [{ label: "Run tonight anyway", action: "tonightAnyway" }, { label: "Remove from Tonight", action: "untonight" }],
+    })
+  })
+
+  test("a line of Later with no repository goes on too, waiting for one", () => {
+    const listed = addTonight({ ...day, later: [BARE] }, REF("later", "l-bare"), "", PORTS, at("18:40"))
+    expect(tonightDecisionsOf(listed, PORTS)).toEqual([{ key: "later:l-bare", ref: REF("later", "l-bare"), title: "Tidy the notes", hold: "repository", reason: "Night needs a repository.", at: at("18:40") }])
+  })
+
+  test("Run tonight anyway is recorded on the item and in the Log, and nothing holds it back after", () => {
+    const listed = addTonight(day, SPLIT, "", ports, at("18:40"))
+    const anyway = runTonightAnyway(listed, "ticket:t-13", ports, at("18:45"))
+    expect(anyway.night.list).toEqual([{ ref: SPLIT, note: "", at: at("18:40"), anyway: { at: at("18:45"), reason: "", over: "Blocked by ONE-11." } }])
+    expect(anyway.log.at(-1)?.what).toBe("Tonight anyway · Split the log · over Blocked by ONE-11.")
+    expect(tonightRefusalOf(anyway, SPLIT, "", ports)).toBe("")
+    expect(tonightDecisionsOf(anyway, ports)).toEqual([])
+    expect(nightDrawnOf(anyway, clock, ports, new Map()).rows[0]).toMatchObject({ headline: "Waiting · runs anyway over Blocked by ONE-11.", headlineTone: "none" })
+    expect(decodeNight(JSON.parse(JSON.stringify(encodeNight(anyway.night))))).toEqual(anyway.night)
+  })
+
+  test("Run tonight anyway sets aside only what Brian may decide: a repository is still needed, and a thing nothing holds needs none", () => {
+    const bare = addTonight({ ...day, later: [BARE] }, REF("later", "l-bare"), "", PORTS, at("18:40"))
+    expect(() => runTonightAnyway(bare, "l-bare", PORTS, at("18:45"))).toThrow("A worker needs a repository even tonight: attach one first.")
+    const free = addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40"))
+    expect(() => runTonightAnyway(free, "b-wire", PORTS, at("18:45"))).toThrow("Nothing holds it back: it runs tonight as it is.")
+    const twice = runTonightAnyway(addTonight(day, SPLIT, "", ports, at("18:40")), "ticket:t-13", ports, at("18:45"))
+    expect(() => runTonightAnyway(twice, "ticket:t-13", ports, at("18:46"))).toThrow("It already runs tonight anyway.")
+  })
+
+  test("at night a thing waiting on Brian is neither started nor marked, and starts on the pass after he runs it anyway", () => {
+    const on = nightOn(addTonight(day, SPLIT, "", ports, at("18:40")))
+    const first = nightStartsOf(on, blockedBriefing(), at("21:00"))
+    expect(first.requests).toEqual([])
+    expect(first.state).toBe(on)
+    const anyway = runTonightAnyway(first.state, "ticket:t-13", ports, at("23:00"))
+    expect(nightStartsOf(anyway, blockedBriefing(), at("23:00")).requests).toHaveLength(1)
   })
 })
 

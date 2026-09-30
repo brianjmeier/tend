@@ -44,6 +44,10 @@ function NeedRow({ row, hands, see }: { readonly row: DrawnNeed; readonly hands:
 		const entry = { label: item.label, danger: item.danger === true, ...waitingOf(item) };
 		if (item.opens !== undefined) return { ...entry, onSelect: () => { see(row); hands.openTarget(item.opens!); } };
 		if (item.href !== undefined) return { ...entry, onSelect: () => { see(row); hands.openHref(item.href!); } };
+		if (item.choice !== undefined) {
+			const { field, options } = item.choice;
+			return { ...entry, choice: { value: "", options, onChoose: (value) => run(item.action, subjectOf(row, item), { [field]: value }) } };
+		}
 		return { ...entry, onSelect: () => run(item.action, subjectOf(row, item)) };
 	};
 	const hop = (target: Hop) => {

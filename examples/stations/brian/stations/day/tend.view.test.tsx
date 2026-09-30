@@ -927,6 +927,20 @@ describe("one planned Day surface", () => {
     expect(view.queryByRole("menuitem", { name: "Snooze · 1h" })).toBeNull()
   })
 
+  test("the refusal audit: a blocked Tonight row's ⋯ runs it anyway, and a repository is attached in place through its choice", async () => {
+    const tonight = need("tonight:later:l-bare:x", { title: "Tidy the notes", word: "Needs a repository", headline: "decide", target: "later:l-bare", isBlocked: true,
+      menu: [{ label: "Attach a repository", action: "attach", subject: "l-bare", choice: { field: "repository", options: [{ value: "tend", label: "tend" }, { value: "michiadas", label: "michiadas" }] } }, { label: "Remove from Tonight", action: "untonight" }] })
+    const blocked = need("tonight:ticket:t-13:y", { title: "Split the log", word: "Blocked by ONE-11", headline: "decide", target: "ticket:t-13", isBlocked: true,
+      menu: [{ label: "Run tonight anyway", action: "tonightAnyway" }, { label: "Remove from Tonight", action: "untonight" }] })
+    const { view, dispatched } = mount({ ...draw, needsYou: { total: 2, newCount: 0, groups: [{ station: DAY_STATION, rows: [tonight, blocked], newCount: 0 }] } })
+    fireEvent.click(within(q(view, '[data-need="tonight:ticket:t-13:y"]')).getByRole("button", { name: "More" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Run tonight anyway" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "tonightAnyway", input: { id: "ticket:t-13" } }))
+    fireEvent.click(within(q(view, '[data-need="tonight:later:l-bare:x"]')).getByRole("button", { name: "More" }))
+    fireEvent.click(await view.findByRole("menuitemradio", { name: /michiadas/, hidden: true }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "attach", input: { id: "l-bare", repository: "michiadas" } }))
+  })
+
   test("Take all stands in a group's ⋯ only, and presses every row's own lead in turn", async () => {
     const { view, dispatched } = mount(withNeeds)
     expect(within(q(view, "[data-needs-you]")).queryByRole("button", { name: /Take all/ })).toBeNull()

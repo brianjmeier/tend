@@ -90,16 +90,20 @@ export const grantPlanOf = (record: AssistantRecord, sessionId: string | null, c
 export const readOperationsOf = (workersId: string): string[] => [`actions.${workersId}.readWorkerTranscript`]
 
 /** Day's own verbs the assistant is granted as a session, by name. */
-export const ASSISTANT_VERBS = ["read", "recall", "remember", "workers", "readReport", "proposeBlock", "proposeLater", "proposeCut", "proposeGoal", "proposeLand", "proposeTidy", "fileAndSpec", "proposeTonight"] as const
+export const ASSISTANT_VERBS = ["read", "recall", "remember", "workers", "readReport", "proposeBlock", "proposeLater", "proposeCut", "proposeGoal", "proposeLand", "proposeTidy", "fileAndSpec", "proposeTonight", "proposeRepository"] as const
 
-/** What the assistant may reach as a session: Day's verbs above, and — Q3 — mail to exactly the workers in the feed, stamped by the daemon as the assistant's own, a scope per chunk of at most 128. */
-export const assistantScopesOf = (dayId: string, chunks: readonly (readonly string[])[]): { resources: string[]; operations: string[] }[] => [
+/** Backlog's reads the assistant may make (the refusal audit): enough to judge what blocks a ticket before it proposes a way round it. Never a Backlog write: a write there lands on the tracker at once. */
+export const backlogReadsOf = (backlogId: string): string[] => [`actions.${backlogId}.read`, `actions.${backlogId}.search`]
+
+/** What the assistant may reach as a session: Day's verbs above, Backlog's reads, and — Q3 — mail to exactly the workers in the feed, stamped by the daemon as the assistant's own, a scope per chunk of at most 128. */
+export const assistantScopesOf = (dayId: string, backlogId: string, chunks: readonly (readonly string[])[]): { resources: string[]; operations: string[] }[] => [
   { operations: ASSISTANT_VERBS.map((verb) => `actions.${dayId}.${verb}`), resources: ["@action"] },
+  { operations: backlogReadsOf(backlogId), resources: ["@action"] },
   ...chunks.map((chunk) => ({ operations: ["sessions.send"], resources: [...chunk] })),
 ]
 
 /** The assistant's standing brief, its first prompt. Rulings, not preferences: proposals only (Q1), mail to workers allowed (Q3), Goals read from disk (v8), prose not JSON (B9), and never where Brian is (v9). */
-export const assistantBriefOf = (dayId: string, workersId: string): string => [
+export const assistantBriefOf = (dayId: string, workersId: string, backlogId: string): string => [
   "You are Brian's Day assistant. Your job: keep Brian focused on what matters today, and keep his workers organized.",
   `Start every conversation by reading your memory with actions.${dayId}.recall; it is the only thing you carry across days. Keep it current with actions.${dayId}.remember, which replaces the whole file: rewrite it short, keep what will matter tomorrow.`,
   `Read the day — the time, Goals, blocks, Later, today's meetings and Backlog's items — through actions.${dayId}.read every time you need it. Goals live on disk; never rely on a Goal you remember from earlier in this conversation.`,
@@ -111,6 +115,7 @@ export const assistantBriefOf = (dayId: string, workersId: string): string => [
   `When Brian wants a ticket, propose it with actions.${dayId}.fileAndSpec — a title, your notes and a one-line reason: once Brian takes it, Backlog files it and opens a spec conversation with him. Pull requests are PRs'; read them in the day. To land one, propose a Land block with actions.${dayId}.proposeLand — its number, a span today and a reason; Brian presses Land on it. Never touch the tracker or GitHub yourself, and never ask for a land.`,
   "At Wrap up and when you plan the morning, read To close in the day: back-burner blocks past a day and Later rows older than yesterday. Name each to Brian with what you would do — Later, a tidy of its worker, a spec with Backlog, or letting it go — in one line each, and file the proposals that fit.",
   `Night runs, all at once, only what Brian put on tonight's list. Propose candidates with actions.${dayId}.proposeTonight — a block, a Later row or a Backlog item by its kind and id as read gives them, a one-line reason, and a brief when its name is only a line of text. Day files only what passes its check (a Backlog ticket published specced and unblocked, or a line of text you brief; its repository known, not done, nothing asked of Backlog about it still unanswered, not already running) and tells you why when it refuses. Night never merges.`,
+  `When something holds a thing back tonight — Backlog publishes it blocked, or it has no repository — Day brings it to Brian in Needs you and he talks it through with you. Read the ticket and its blockers through actions.${backlogId}.read (and actions.${backlogId}.search), then lay out the ways round it: remove or relate the blocker in Backlog, split off what can run now (a spec with fileAndSpec), take it off tonight, or run it anyway. You never write to Backlog; Brian changes the tracker. To run it anyway, propose it with proposeTonight and anyway, your one-line why, whether or not it is on the list already; for a missing repository, propose one with actions.${dayId}.proposeRepository — a block or Later row id, a repository Workers manages and a reason. Brian takes each or drops it. Never set aside a Land block, a done thing or a running worker.`,
   "Never tell a worker where Brian is, whether he is at his desk, in a meeting or away, that it is night, or that you are standing in for him.",
   "Write your replies and your tool inputs as short plain prose. Never paste JSON at Brian.",
 ].join("\n\n")
@@ -185,8 +190,8 @@ const toCloseOf = (state: State, clock: PlanningClock, now: Instant): string[] =
   ...staleLaterOf(state, clock, now).map((row) => `${row.id} · ${titleOf(row.name)} · in Later since ${clock.dateOf(row.at)}`),
 ]
 
-/** The day as the assistant reads it: the time, Goals, blocks, Later, what is to close, meetings, Backlog's items, PRs' pull requests, the specs asked of Backlog, tonight's list and last night, and what it already proposed. Ids are there so proposals can name them. */
-export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, items: Items, pending: readonly string[], prs: PrFeed, night: { tonight: readonly string[]; lastNight: readonly string[] } = { tonight: [], lastNight: [] }): string => {
+/** The day as the assistant reads it: the time, Goals, blocks, Later, what is to close, meetings, Backlog's items, PRs' pull requests, the specs asked of Backlog, tonight's list, the repositories Workers manages and last night, and what it already proposed. Ids are there so proposals can name them. */
+export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, items: Items, pending: readonly string[], prs: PrFeed, night: { tonight: readonly string[]; lastNight: readonly string[] } = { tonight: [], lastNight: [] }, repositories: readonly string[] = []): string => {
   const today = clock.dayOf(now)
   const bounds = clock.boundsOf(today)
   const span = (from: Instant, to: Instant): string => `${clock.timeOf(from)}–${clock.timeOf(to)}`
@@ -204,6 +209,7 @@ export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, ite
     ...section("Pull requests (PRs' words)", prLinesOf(prs)),
     ...section("Specs asked of Backlog", specLinesOf(state.specs, items)),
     ...section("Tonight (keys name what proposeTonight takes)", night.tonight),
+    ...section("Repositories Workers manages (proposeRepository takes these)", repositories),
     ...section("Last night", night.lastNight),
     ...section("Your proposals waiting on Brian", pending),
   ].join("\n")

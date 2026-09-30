@@ -113,7 +113,7 @@ export const rowInput = {
 } as const
 
 export const attachInput = {
-  id: { type: "string", description: "The block that resolves no repository." },
+  id: { type: "string", description: "The block, or the row of Later, that resolves no repository." },
   repository: { type: "string", description: "The repository its worker starts in, by the name Workers manages it under." },
 } as const
 
@@ -242,6 +242,13 @@ export const proposeTonightInput = {
   },
   note: { type: "string", optional: true, description: "The brief its worker gets, when its name is only a line of text: what to do, in a few lines." },
   reason: { type: "string", description: "Why tonight, in one line Brian reads beside the proposal." },
+  anyway: { type: "string", optional: true, description: "To run it over what Backlog says holds it back — blocked, not yet specced — your one-line why; also runs a thing Brian already listed anyway. Never over a gate or a missing repository." },
+} as const
+
+export const proposeRepositoryInput = {
+  id: { type: "string", description: "The block in the day or the row in Later, by its id as read gives it." },
+  repository: { type: "string", description: "A repository Workers manages, by the name read lists." },
+  reason: { type: "string", description: "Why this repository, in one line Brian reads beside the proposal." },
 } as const
 
 export const seeNeedsInput = {

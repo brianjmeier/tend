@@ -1,14 +1,14 @@
-// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked.
+// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway or a repository for him to take; merges, reviews and Night's never-land stay `if`s.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
-import { afkInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeTidyInput, proposeTonightInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
+import { afkInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, readOperationsOf, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
-import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeSpec, proposeTonight, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
 import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReportShelf } from "./needs-you"
 import type { Asked, Opening } from "./asked"
@@ -50,7 +50,7 @@ import { CLEAR_LAND, LAND } from "./lib/land-requests"
 import { NO_PR_ITEMS, prItemsPath, readPrItems, type PrFeed } from "./lib/pr-items"
 import { TIDY } from "./lib/tidy-requests"
 import { askClearLand, askLand, endedLands, heardLands, landDrawnOf } from "./land"
-import { addTonight, againDelegationOf, endNight, isNightEndDue, isNightOn, isStartedTonight, keyOf, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, STARTED_TONIGHT, tonightLinesOf, turnNightOn, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
+import { addTonight, againDelegationOf, endNight, isNightEndDue, isNightOn, isStartedTonight, keyOf, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, runTonightAnyway, STARTED_TONIGHT, tonightDecisionsOf, tonightLinesOf, turnNightOn, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
 import { askRowSpec, heardSpecs, heardWithdraws, withdrawOpeningsOf } from "./spec"
 import { tidyAskOf, tidyHeardOf } from "./tidy"
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
@@ -534,6 +534,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const needsYou = needsYouOf({
       state, clock, now: at, stations: needStations(), blocks, proposals: base.proposals, goalProposals: base.goalProposals, dayProposals, wrapUp: base.wrapUp,
       catchUp, feed, items: ports.items, prs, reports: await reportShelf(), assistant: assistantAsking(lastSessions), standing,
+      tonight: tonightDecisionsOf(state, ports), repositories: Object.keys(repositories.catalog),
     })
     lastNeeds = needsYou
     await tend.draw({ ...base, blocks,
@@ -960,7 +961,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       if (!standing.alive) await tend.sessions.revive(standing.id)
       return standing.id
     }
-    const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { prompt: assistantBriefOf(dayId, workersId) } })
+    const spawned = await tend.sessions.spawn({ displayName: ASSISTANT_NAME, refs: [{ kind: ASSISTANT_REF_KIND, id: dayId }], conversation: { prompt: assistantBriefOf(dayId, workersId, backlogId) } })
     await inTurn(async () => {
       const state = await store.load()
       const at = now()
@@ -1036,7 +1037,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     machine: profile.execution.machine(sweep !== undefined || assistantOn),
     /* The assistant reaches Day's own verbs and, by mail, exactly the workers in the feed; every other session Day owns — doubles, sweeps, checkers — declares nothing here and holds only what Day mints it. */
     sessionCapabilities: {
-      forSession: async (session) => (assistantOn && isAssistantSession(session) ? assistantScopesOf(dayId, grantedChunksOf(await currentWorkers())) : []),
+      forSession: async (session) => (assistantOn && isAssistantSession(session) ? assistantScopesOf(dayId, backlogId, grantedChunksOf(await currentWorkers())) : []),
     },
     loop: {
       every: "30s",
@@ -1189,7 +1190,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
             const ports = await eligibility()
             const workers = await currentWorkers()
             const night = { tonight: tonightLinesOf(state, clock, ports, workBySlotOf(workers)), lastNight: await lastNightLines(tend, state, workers) }
-            return { now: at, day: dayProseOf(state, clock, at, ports.items, state.assistantProposals.map((proposal) => proposalLineOf(proposal, clock)), await currentPrs(), night) }
+            return { now: at, day: dayProseOf(state, clock, at, ports.items, state.assistantProposals.map((proposal) => proposalLineOf(proposal, clock)), await currentPrs(), night, Object.keys(repositories.catalog)) }
           }
           const seat = (await seats()).find((entry) => entry.sessionId === caller.sessionId)
           const start = seat === undefined ? undefined : state.starts.filter((entry) => (entry.state === "accepted" || entry.state === "started") && (entry.requestId === seat.requestId || entry.slot === seat.slot)).at(-1)
@@ -1504,7 +1505,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => asking(tend, backlogId, fileRow(await store.load(), input.id, now()))),
       },
       attach: {
-        description: "Attach or change a block's repository from the ones Workers manages, so its next worker starts there; opens nothing.",
+        description: "Attach or change the repository of a block, or of a row of Later, from the ones Workers manages, so its next worker — tonight's included — starts there; opens nothing.",
         input: attachInput, title: "Attach a repository", access: "user",
         run: (tend, input: InferActionInput<typeof attachInput>) => acting(tend, (state, at) => withinDay(attachRepository(state, input.id, input.repository, catalog, at))),
       },
@@ -1579,7 +1580,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         },
       },
       tonight: {
-        description: "Put a block or a Later row on tonight's list: only what is on it runs at Night. Brian's press stands for its spec and brief: a line of text goes on, its words the brief. Refused, saying why, unless its repository is known, it is not done, Backlog does not publish it blocked, nothing asked of Backlog about it is unanswered, and its worker is not already running. While Night is on it starts at once.",
+        description: "Put a block or a Later row on tonight's list: only what is on it runs at Night. Brian's press stands for its spec and brief: a line of text goes on, its words the brief. Refused, saying why, when it may never run tonight: an AFK break, a Land block, done, Backlog still filing or speccing it, or its worker already running. One Backlog publishes blocked, or with no repository, goes on and waits on Brian's decision in Needs you, Day's assistant a hop away. While Night is on it starts at once when nothing holds it back.",
         input: tonightInput, title: "Tonight", access: "user",
         run: async (tend, input: InferActionInput<typeof tonightInput>, ctx) => {
           const ports = await eligibility()
@@ -1587,6 +1588,17 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
             const state = await store.load()
             await store.save(addTonight(state, pressedRefOf(state, input.id), "", ports, now()))
           })
+          await startTonight({ tend, ctx })
+          await drawn(tend)
+          return {}
+        },
+      },
+      tonightAnyway: {
+        description: "Run tonight anyway: Brian's word over what Backlog says holds a thing on tonight's list back, recorded on it and in the Log. A missing repository is not set aside. While Night is on it starts at once.",
+        input: tonightInput, title: "Run tonight anyway", access: "user",
+        run: async (tend, input: InferActionInput<typeof tonightInput>, ctx) => {
+          const ports = await eligibility()
+          await inTurn(async () => store.save(runTonightAnyway(await store.load(), input.id, ports, now())))
           await startTonight({ tend, ctx })
           await drawn(tend)
           return {}
@@ -1619,9 +1631,14 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, _input, ctx) => endingNight(tend, ctx.sessions, "Day"),
       },
       proposeTonight: {
-        description: "Day's assistant only: propose something for tonight's list — a block, a Later row or a Backlog item by its kind and id — with a one-line reason, and a brief when its name is only a line of text. Day files it only when it passes Night's check — a Backlog ticket published specced and unblocked — and says why when it does not. Brian takes it or drops it; only what he takes runs.",
+        description: "Day's assistant only: propose something for tonight's list — a block, a Later row or a Backlog item by its kind and id — with a one-line reason, and a brief when its name is only a line of text. Day files it only when it passes Night's check — a Backlog ticket published specced and unblocked — and says why when it does not. With anyway, your one-line why, it runs over what Backlog says holds it back, listed already or not — never over a gate or a missing repository. Brian takes it or drops it; only what he takes runs.",
         input: proposeTonightInput, title: "Propose for tonight", access: "all",
         run: (tend, input: InferActionInput<typeof proposeTonightInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeTonight(state, input, ports)),
+      },
+      proposeRepository: {
+        description: "Day's assistant only: propose the repository a block or a Later row starts its worker in — one Workers manages — with a one-line reason. Brian takes it (the same act as his Attach, undoable) or drops it.",
+        input: proposeRepositoryInput, title: "Propose a repository", access: "all",
+        run: (tend, input: InferActionInput<typeof proposeRepositoryInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeRepository(state, input, ports)),
       },
       undo: {
         description: calendarWritable ? "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it." : "Walk the local Day edit history back one act; calendars are read-only.",
@@ -1733,7 +1750,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         run: (tend, input: InferActionInput<typeof fileAndSpecInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeSpec(state, input, ports)),
       },
       takeDayProposal: {
-        description: "Take one of the assistant's proposals: the same act as Brian's own cut, plan, Later, Goal or spec press, undoable like it; undo puts the proposal back.",
+        description: "Take one of the assistant's proposals: the same act as Brian's own cut, plan, Later, Goal, Tonight, Run tonight anyway, Attach or spec press, undoable like it; undo puts the proposal back.",
         input: proposalInput, title: "Take", access: "user",
         run: async (tend, input: InferActionInput<typeof proposalInput>) => {
           const items = await names.read()

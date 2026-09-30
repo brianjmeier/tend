@@ -8,6 +8,7 @@ import { EMPTY_STATE, type State } from "./memory"
 import { dismissNeed, seeNeeds, snoozeNeed, wakeSnoozes } from "./need-memory"
 import { changeComposeOf, knowsOf, needIn, needsYouOf, withCatchUpHops, type NeedInputs } from "./needs-you"
 import { EMPTY_CATCH_UP, type DrawnCatchUpRow, type DrawnDayProposal, type DrawnNeed, type DrawnWrapUp } from "./presentation"
+import type { TonightDecision } from "./night"
 import type { ReportDraft } from "./report"
 import { planningClockOf } from "./time"
 
@@ -32,6 +33,7 @@ const NO_PRS: PrFeed = { repository: "", publishedAt: 0, items: [], lands: [], s
 const inputs = (over: Partial<NeedInputs> = {}): NeedInputs => ({
   state: EMPTY_STATE, clock, now: NOW, stations: STATIONS, blocks: [], proposals: [], goalProposals: [], dayProposals: [], wrapUp: WRAP_UP,
   catchUp: EMPTY_CATCH_UP, feed: feedOf([]), items: NO_ITEMS, prs: NO_PRS, reports: { drafts: [], runs: [], sent: new Set() }, assistant: null, standing: new Set(),
+  tonight: [], repositories: [],
   ...over,
 })
 
@@ -183,5 +185,56 @@ describe("Catch up's Change, and what he should only know", () => {
     ])
     expect(knowsOf({ state, items: NO_ITEMS, prs, now: at("13:00") + 25 * 60 * 60 * 1000 })).toEqual([])
     expect(needsYouOf(inputs({ state, prs })).total).toBe(0)
+  })
+})
+
+describe("the refusal audit: what holds a thing back tonight is a Day row, the assistant a hop away", () => {
+  const decision = (over: Partial<TonightDecision> = {}): TonightDecision => ({ key: "ticket:t-13", ref: { kind: "ticket", id: "t-13" }, title: "Split the log", hold: "blocked", reason: "Blocked by ONE-11.", at: at("13:00"), ...over })
+
+  test("a blocked thing on tonight's list reads Blocked by ONE-11 · decide: Talk to Day pre-filled with the options, Run tonight anyway and Remove in its ⋯", () => {
+    const row = rowsOf(needsYouOf(inputs({ tonight: [decision()] })))[0]!
+    expect(row).toMatchObject({
+      station: { title: "Day" }, title: "Split the log", word: "Blocked by ONE-11", headline: "decide", isBlocked: true, canDismiss: false, canSnooze: false, target: "ticket:t-13", lead: null,
+      menu: [{ label: "Run tonight anyway", action: "tonightAnyway" }, { label: "Remove from Tonight", action: "untonight" }],
+    })
+    expect(row.hop.lead).toEqual({ label: "Talk to Day", to: { kind: "day" }, compose: `"Split the log" is on tonight's list, but Backlog publishes it blocked by ONE-11. Help me decide: remove or relate the blocker in Backlog, split off what can run now, take it off tonight, or run it tonight anyway. ` })
+    expect(row.hop.others).toEqual([])
+  })
+
+  test("a row of Later with no repository reads Needs a repository · decide: one attached in place, the row a hop away, Talk to Day pre-filled", () => {
+    const bare = decision({ key: "later:l-bare", ref: { kind: "later", id: "l-bare" }, title: "Tidy the notes", hold: "repository", reason: "Night needs a repository." })
+    const row = rowsOf(needsYouOf(inputs({ tonight: [bare], repositories: ["tend", "michiadas"] })))[0]!
+    expect(row).toMatchObject({
+      word: "Needs a repository", headline: "decide", isBlocked: true, opens: { kind: "later", id: "l-bare" },
+      menu: [
+        { label: "Attach a repository", action: "attach", subject: "l-bare", choice: { field: "repository", options: [{ value: "tend", label: "tend" }, { value: "michiadas", label: "michiadas" }] } },
+        { label: "Remove from Tonight", action: "untonight" },
+      ],
+    })
+    expect(row.hop.lead.compose).toBe(`"Tidy the notes" is on tonight's list, but Night has no repository to run it in. Help me decide which repository it runs in, or take it off tonight. `)
+    expect(row.hop.others).toEqual([{ label: "Show the row in Later", to: { kind: "page", target: { kind: "later", id: "l-bare" } }, compose: "" }])
+  })
+
+  test("the row is new again when what holds it back changes", () => {
+    const one = rowsOf(needsYouOf(inputs({ tonight: [decision()] })))[0]!
+    const other = rowsOf(needsYouOf(inputs({ tonight: [decision({ reason: "Blocked by ONE-11, ONE-14." })] })))[0]!
+    expect(other.id).not.toBe(one.id)
+  })
+
+  test("a proposal Take would refuse hops to the assistant with the reason quoted, so it can propose again", () => {
+    const stale = { ...proposal("dp-1", "Review the intake", "13:00"), press: { action: "takeDayProposal", label: "Take", icon: "check" as const, reason: "Its Later row is gone." } }
+    const row = rowsOf(needsYouOf(inputs({ dayProposals: [stale] })))[0]!
+    expect(row.hop.lead.compose).toBe(`About your proposal "Review the intake" (Fits before Wrap up.): Take refuses it — Its Later row is gone. `)
+  })
+
+  test("a land PRs refused keeps PRs' page at the pull request a hop away", () => {
+    const state: State = {
+      ...EMPTY_STATE,
+      blocks: [{ id: "b-land", name: textName("Land #12 · PR 12", false), start: at("15:00"), end: at("16:00"), reason: "", repository: "", pr: { repository: "brian/tend", number: 12 } }],
+      lands: [{ block: "b-land", id: "land-b-land-1", state: "refused", reason: "#12 is a draft.", prs: [], at: at("13:00"), end: null }],
+    }
+    const row = rowsOf(needsYouOf(inputs({ state })))[0]!
+    expect(row.word).toBe("PRs refused")
+    expect(row.hop.others[0]).toEqual({ label: "Open in PRs", to: { kind: "desk", context: "prs", desk: "12" }, compose: "" })
   })
 })

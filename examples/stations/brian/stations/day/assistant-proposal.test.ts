@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { decodeProposal, drawnProposalOf, dropProposal, encodeProposal, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeSpec, proposeTonight, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { decodeProposal, drawnProposalOf, dropProposal, encodeProposal, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { decodeState, encodeState } from "./memory"
 import type { PrFeed } from "./lib/pr-items"
 import { textName } from "./block"
@@ -14,6 +14,7 @@ import type { LaterRow } from "./later"
 import { repositoriesOf } from "./lib/managed-repositories"
 import type { Items } from "./lib/published-items"
 import { EMPTY_STATE, type State } from "./memory"
+import { addTonight } from "./night"
 import { planningClockOf } from "./time"
 import { stepOf, steppedState } from "./undo"
 
@@ -264,5 +265,59 @@ describe("a Tonight proposal (slice 8, Q6)", () => {
     const both: State = { ...listed, assistantProposals: filed.state.assistantProposals }
     expect(drawnProposalOf(both, clock)(both.assistantProposals[0]!).press.reason).toBe("It is already on tonight's list.")
     expect(() => proposeTonight(day, { ref: { kind: "pr", id: "12" } as never, reason: "Why." }, filing())).toThrow("Name what runs tonight by its kind")
+  })
+})
+
+describe("the refusal audit: the assistant proposes a way round what holds a thing back tonight; Brian takes it", () => {
+  const BLOCKED: Items = { ...ITEMS, items: [...ITEMS.items, { kind: "ticket", id: "t-13", key: "ONE-13", title: "Split the log", isDone: false, url: "", repository: "tend", spec: "specced", blockedBy: ["ONE-11"] }] }
+  const TWO = { catalog: repositoriesOf(["brianjmeier/tend", "brianjmeier/michiadas"]), fallback: "" }
+  const blockedFiling = (): FilingPorts => ({ ...filing(), items: BLOCKED })
+  const blockedTaking = (): TakingPorts => taking({ items: BLOCKED })
+  const SPLIT = { kind: "ticket" as const, id: "t-13" }
+  const WHY = "ONE-11 renames a field this does not read."
+
+  test("a blocked ticket is proposed only with anyway, its one-line why; taking it lists it to run anyway, and undo takes it off", () => {
+    expect(() => proposeTonight(day, { ref: SPLIT, reason: "Small." }, blockedFiling())).toThrow("Not for tonight: Blocked by ONE-11. To run it anyway, propose it again with anyway, your one-line why; Brian takes it or drops it.")
+    const filed = proposeTonight(day, { ref: SPLIT, reason: "Small.", anyway: WHY }, blockedFiling())
+    expect(filed.state.assistantProposals[0]).toMatchObject({ kind: "tonight", ref: SPLIT, anyway: WHY })
+    expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!).headline).toBe(`runs anyway: ${WHY} · Small.`)
+    expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
+    const taken = takeProposal(filed.state, "dp-1", blockedTaking())
+    expect(taken.state.night.list).toEqual([{ ref: SPLIT, note: "", at: at("08:10"), anyway: { at: at("08:10"), reason: WHY, over: "Blocked by ONE-11." } }])
+    expect(undo(taken.state).night.list).toEqual([])
+  })
+
+  test("a blocked thing already on the list: the proposal runs it anyway once taken, and undo puts it back waiting", () => {
+    const listed = addTonight(day, SPLIT, "", { items: BLOCKED, repositories: REPOSITORIES }, at("08:00"))
+    expect(() => proposeTonight(listed, { ref: SPLIT, reason: "Small." }, blockedFiling())).toThrow("It is already on tonight's list.")
+    const filed = proposeTonight(listed, { ref: SPLIT, reason: "Small.", anyway: WHY }, blockedFiling())
+    expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!).press.reason).toBeUndefined()
+    const taken = takeProposal(filed.state, "dp-1", blockedTaking())
+    expect(taken.state.night.list).toEqual([{ ...listed.night.list[0]!, anyway: { at: at("08:10"), reason: WHY, over: "Blocked by ONE-11." } }])
+    expect(undo(taken.state).night.list).toEqual(listed.night.list)
+  })
+
+  test("anyway never sets aside a gate, nor a missing repository", () => {
+    const land: State = { ...day, blocks: [{ id: "b-land", name: textName("Land #12 · PR 12", false), start: at("10:00"), end: at("11:00"), reason: "", repository: "", pr: { repository: "tend", number: 12 } }] }
+    expect(() => proposeTonight(land, { ref: { kind: "block", id: "b-land" }, reason: "x", anyway: "y" }, filing())).toThrow("Not for tonight: A Land block is PRs' to land, and Night never merges.")
+    expect(() => proposeTonight(day, { ref: { kind: "later", id: "l-idea" }, note: "Do it.", reason: "x", anyway: "y" }, { ...filing(), repositories: TWO })).toThrow("Not for tonight: Night needs a repository. Propose one with proposeRepository first.")
+  })
+
+  test("a repository for a block or a row of Later is proposed; taking it attaches it, undoably", () => {
+    const filed = proposeRepository(day, { id: "l-idea", repository: "michiadas", reason: "The notes live there." }, { ...filing(), repositories: TWO })
+    expect(filed.state.assistantProposals).toEqual([{ id: "dp-1", kind: "repository", title: "A richer station layout", target: "l-idea", repository: "michiadas", reason: "The notes live there.", at: at("08:05"), cut: "" }])
+    expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!)).toMatchObject({ word: "Repository", headline: "michiadas · The notes live there." })
+    expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
+    const taken = takeProposal(filed.state, "dp-1", taking({ repositories: TWO }))
+    expect(taken.state.later[0]!.repository).toBe("michiadas")
+    expect(taken.state.log.at(-1)?.what).toBe("repository attached · A richer station layout · michiadas")
+    expect(undo(taken.state).later[0]!.repository).toBeUndefined()
+    const gone: State = { ...filed.state, later: [] }
+    expect(drawnProposalOf(gone, clock)(gone.assistantProposals[0]!).press.reason).toBe("Its block or row is gone.")
+  })
+
+  test("a repository proposal names one Workers manages and a block or row that stands", () => {
+    expect(() => proposeRepository(day, { id: "l-idea", repository: "elsewhere", reason: "x" }, { ...filing(), repositories: TWO })).toThrow("A block's repository is one Workers manages: tend, michiadas.")
+    expect(() => proposeRepository(day, { id: "l-gone", repository: "tend", reason: "x" }, { ...filing(), repositories: TWO })).toThrow("There is no block or row l-gone.")
   })
 })

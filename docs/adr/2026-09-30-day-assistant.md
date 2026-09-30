@@ -187,7 +187,8 @@ that works, without him, only the items he agreed for the night:
    the assistant's proposal — stands for the spec and the brief (ruling 16):
    a plain line of Later goes on the list, its words the brief its worker
    gets, and a ticket Backlog has not specced goes on too. A published
-   blocker still refuses it. The assistant's `proposeTonight` (a kind in the
+   blocker, or no repository, no longer refuses it: it goes on the list
+   and waits on his decision (see the refusal audit below). The assistant's `proposeTonight` (a kind in the
    TAKES table) runs the stricter check; Brian's Take, and Night when it
    starts the item, run his.
 3. **Good night opens a window.** Brian presses **Good night** on the Wrap
@@ -392,3 +393,94 @@ that works, without him, only the items he agreed for the night:
 - **Filing through `file-and-spec`.** The ruling names Day's own
   `fileProposalTicket` / `fileGoalTicket`, Brian's own presses.
 - **A witness-only double after Back** (v3 §2b). Ruled the other way.
+
+## The refusal audit (2026-09-30)
+
+Brian, on a blocked Tonight ticket: "The blocked is brought to my attention
+and I decide how we work around the dependency or remove it … If we hardcode
+too much on the UI and have a workflow that can only work through the UI and
+not through agent we are ignoring Tend's principles … On PRs I would not put
+an agent to decide what gets merged or reviewed … But when that's not enough
+an agent with clear permissions should always be there to unblock me."
+
+### Decision
+
+Every refusal in Day is one of three kinds:
+
+- **(a) Safety gate.** It guards a merge, a review, a destructive act, or
+  who may act. The `if` stays and refuses.
+- **(b) Blocker.** It can leave Brian stuck. It becomes a Needs you row in
+  the group of the station it comes from. The row hops to the agent that
+  can resolve it, pre-filled with the refusal and the options, and that
+  agent can act on the resolution through the owning station. The assistant
+  proposes and Brian takes wherever tracker or product state changes.
+- **(c) Fine as is.** Validation of malformed or stale input, or a
+  transient wait that resolves by itself. The refusal says what to do
+  instead, and nobody waits on it.
+
+| Where | Refusal | Kind | Now |
+|---|---|---|---|
+| Tonight (`night.ts`) | An AFK break runs no worker | c | Unchanged; no Tonight entry is drawn on a break. |
+| Tonight | A Land block is PRs' to land (Q5) | a | Unchanged: Night never merges. |
+| Tonight | It is done | c | Unchanged. |
+| Tonight, assistant | A line of text is no brief | c | Unchanged: malformed proposal. |
+| Tonight | **No repository** | b | Brian's press puts it on the list. It waits in a Day row, **Needs a repository · decide**. **Attach a repository** is a choice in the row's ⋯ (a Later row can now wear one too). ↗ opens **Talk to Day** pre-filled, and the assistant proposes one with `proposeRepository`. Run tonight anyway never sets this aside, because a worker needs a repository. |
+| Tonight | Backlog is still filing it / has not answered the spec | c | Unchanged: a wait on an in-flight request. A refusal from Backlog is already its own Backlog row. |
+| Tonight | **Blocked by THE-12** | b | Brian's press puts it on the list. It waits in a Day row, **Blocked by THE-12 · decide**. ↗ opens Talk to Day pre-filled with the blocker and the options: remove or relate the blocker, split off what can run, take it off tonight, or run it anyway. **Run tonight anyway** in ⋯ is recorded on the item (`anyway: {at, reason, over}`) and in the Log. The assistant reads the tickets through Backlog's `read`/`search` and proposes `proposeTonight … anyway` with its why. Brian's Take records it, and undo puts it back waiting. |
+| Tonight, assistant | Backlog says nothing of blockers / has not specced it (ruling 17) | b | With `anyway` the assistant may propose it over these. Brian's Take is his word, as his own press is (ruling 16). |
+| Tonight | Its worker is already running; gone; already listed; list full; already proposed | c | Unchanged. |
+| Night start | An item held back at the pass | b | A thing waiting on Brian's decision is neither started nor marked `Not started`. It starts on the pass after he decides, even mid-night. Gates are still recorded `Not started · reason`. |
+| Remove from Tonight | It started tonight | a | Unchanged: its worker keeps running; stopping it is Workers'. |
+| Start (`start.ts`) | Start needs a repository | b | The refusal on his press names the fix on the same ⋯ (Attach). The assistant can now propose the repository (`proposeRepository`). No row: nobody waits, since he is at the press. |
+| Start | Workers refused / start failed | b | Already a Day row with Retry, the block and Talk to Day. Unchanged. |
+| Proposals (`staleReasonOf`) | Later row / Goal gone, already listed, withdrawing, already asked; span passed with no time left | b | Already a row with Take shut and the reason. Its Talk to Day now quotes the reason ("Take refuses it — …"), so the assistant proposes again. Drop is in ⋯. |
+| Proposals, filing | Span outside today, reason not one line, 40 waiting, cut of 1–24 | c | The assistant gets the words. |
+| Land | PRs refused | a | PRs' merge gate stands. The row gains **Open in PRs** at the pull request, beside Show the block and Talk to Day. |
+| Land | Night never merges (a caller other than Brian while Night is on) | a | Unchanged. |
+| Land | No feed, asked, ended, not a Land block | c | Unchanged. |
+| Spec | Backlog refused / would not withdraw | b | Already a Backlog row (Spec again, Talk to Day). The assistant may propose `fileAndSpec` again. Unchanged. |
+| Spec | Already speccing, withdrawing, not an idea | c | Unchanged. |
+| Night | Good night while AFK is on (ruling 19) | a | Unchanged. |
+| Night / AFK | Night already on; AFK already on; Back with AFK off | c | Unchanged. |
+| Later / drop | Move or drop a planned break while in it | a | Unchanged: it keeps the AFK window whole, and Back is one press. |
+| Meeting | Take over no longer available; not on a selected calendar | c | Stale input. |
+| Cut / arrange / Later / Park / Plan / File | Off the rail, ends before it starts, a running worker (→ Back-burner), not in progress, no empty time, not an idea | c | Each refusal names the verb that fits. |
+| Goals / norths | Not on today's roster; Brian proposing a north; assistant-only verbs; a ticket on the assistant's Goal | a | Who may propose. Unchanged. |
+| Goals | Stale revision; source block gone when attaching; dismiss while filing | c | Approving without attaching still works. |
+| Tidy | Archive / fresh start / delete clone | a | Destructive: Brian confirms each on Workers' page. |
+| Tidy | Unknown worker or folder | c | The assistant's input. |
+| Doubles | Only the double of that worker records; only the re-granted double undoes; an archived double | a | Grants. |
+| Undo | Redo of a spec; undo of a Tonight Take once its worker started; calendar pending | a / c | The act already left Day. |
+| Report / Wrap up | Stale revision, applying; already wrapped / skipped | c | Unchanged. |
+
+**Where it lives.** `night.ts`:
+
+- Each check carries its `hold` — `refused`, `repository` or `blocked` —
+  and `heldOf` reads it.
+- `addTonight` refuses only `refused`.
+- `runTonightAnyway` records Brian's word.
+- `tonightDecisionsOf` lists what waits on him.
+- `nightStartsOf` skips a waiting item without marking it.
+
+`needs-you.ts` draws those as Day rows with the hop. `assistant-proposal.ts`
+gains `anyway` on a Tonight proposal (also for a thing already listed) and a
+`repository` proposal kind. `repository.ts` attaches to a Later row too.
+`assistant.ts` gives the assistant Backlog's `read` and `search` as a
+session: reads only, because Backlog applies a write from a caller outside
+its own lanes at once. It also gives `proposeRepository`, and a brief that
+says how to work round what holds a thing back. The shared `attach` action
+takes a Later row, and `tonightAnyway` is Brian's action.
+
+### Not chosen
+
+- **Letting the assistant write to Backlog to drop a blocking relation.**
+  Backlog exposes no relation verb, and a write from the assistant would
+  land on the tracker at once, not as a proposal. The assistant lays out
+  the options, and Brian acts on Backlog or the tracker. This stays open
+  until Backlog grows an `unblock` request kind.
+- **A Needs you row for Start with no repository.** Brian is at the press.
+  The refusal names Attach on the same ⋯, and the assistant can propose
+  the repository.
+- **Treating Backlog-still-filing as a blocker.** It resolves by itself.
+  Backlog's refusal already arrives as its own row.
+

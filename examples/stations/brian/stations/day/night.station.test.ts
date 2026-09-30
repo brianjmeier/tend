@@ -219,6 +219,36 @@ describe("Tonight and its proposal", () => {
     expect(delegates(kit).map((request) => (request.input as { goal: string }).goal)).toEqual([expect.stringContaining("Tidy the notes")])
   })
 
+  test("the refusal audit: Tonight on a blocked ticket's block lists it and raises Blocked by ONE-11 · decide; Run tonight anyway starts it at night", async () => {
+    now = at("21:00")
+    const store = createDayStore(join(root, "day.json"))
+    const SPLIT: Block = { id: "b-split", name: { kind: "ticket", id: "t-13", key: "ONE-13", title: "Split the log", isDone: false }, start: at("15:00"), end: at("16:00"), reason: "", repository: "" }
+    await store.save({ ...(await store.load()), blocks: [WIRE, LAND_BLOCK, SPLIT] })
+    const station = dayWith()
+    const { tend, kit, draws } = harness()
+    const tonightRows = () => draws.at(-1)!.needsYou!.groups.flatMap((group) => group.rows).filter((each) => each.id.startsWith("tonight:"))
+    await station.actions!.tonight!.run(tend, { id: "b-split" } as never, asBrian)
+    expect(tonightRows()).toMatchObject([{ title: "Split the log", word: "Blocked by ONE-11", headline: "decide", target: "block:b-split", hop: { lead: { label: "Talk to Day", to: { kind: "day" } } } }])
+    await station.actions!.night!.run(tend, {} as never, asBrian)
+    expect(delegates(kit)).toHaveLength(0)
+    await station.actions!.tonightAnyway!.run(tend, { id: "block:b-split" } as never, asBrian)
+    expect(delegates(kit)).toHaveLength(1)
+    expect(tonightRows()).toEqual([])
+    expect((await load()).log.some((line) => line.what === "Tonight anyway · Split the log · over Blocked by ONE-11.")).toBe(true)
+    expect(station.actions!.tonightAnyway!.access).toBe("user")
+  })
+
+  test("the refusal audit: the assistant proposes a repository; Brian's Take attaches it to the block", async () => {
+    now = at("21:00")
+    await seed()
+    const station = dayWith()
+    const { tend } = harness()
+    const proposed = await station.actions!.proposeRepository!.run(tend, { id: "b-wire", repository: "michiadas", reason: "The day cut lives there." } as never, asAssistant) as { id: string }
+    await expect(station.actions!.proposeRepository!.run(tend, { id: "b-wire", repository: "tend", reason: "x" } as never, asBrian)).rejects.toThrow("Only Day's assistant")
+    await station.actions!.takeDayProposal!.run(tend, { id: proposed.id } as never, asBrian)
+    expect((await load()).blocks.find((block) => block.id === "b-wire")!.repository).toBe("michiadas")
+  })
+
   test("Good night waits, saying AFK is on, while an AFK window is open (ruling 19)", async () => {
     now = at("21:00")
     await seed()

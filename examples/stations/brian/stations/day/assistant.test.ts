@@ -31,7 +31,7 @@ describe("the one assistant", () => {
   })
 
   test("its brief keeps the rulings: proposals only, Goals read from disk, prose, and never where Brian is", () => {
-    const brief = assistantBriefOf("day", "workers")
+    const brief = assistantBriefOf("day", "workers", "backlog")
     expect(brief).toContain("actions.day.recall")
     expect(brief).toContain("proposal Brian takes or drops")
     expect(brief).toContain("Goals live on disk")
@@ -40,7 +40,7 @@ describe("the one assistant", () => {
   })
 
   test("its brief sends every folder act and every tidy through proposeTidy, names folders by name, and keeps tickets, Land blocks and tidies as proposals", () => {
-    const brief = assistantBriefOf("day", "workers")
+    const brief = assistantBriefOf("day", "workers", "backlog")
     expect(brief).not.toContain("granted")
     expect(brief).toContain("Folders are Workers'")
     expect(brief).toContain("Name a folder exactly as actions.day.workers lists it")
@@ -101,11 +101,19 @@ describe("the grants over every worker (ruling 15)", () => {
     expect(grantPlanOf(NO_ASSISTANT, null, [])).toEqual({ record: NO_ASSISTANT, mints: [], revokes: [] })
   })
 
-  test("as a session it reaches Day's verbs and mail to exactly the workers in the feed, a scope per chunk", () => {
-    const scopes = assistantScopesOf("day", [["w-1", "w-2"], ["w-3"]])
-    expect(scopes[0]).toEqual({ resources: ["@action"], operations: expect.arrayContaining(["actions.day.read", "actions.day.recall", "actions.day.proposeCut", "actions.day.proposeGoal"]) })
-    expect(scopes.slice(1)).toEqual([{ operations: ["sessions.send"], resources: ["w-1", "w-2"] }, { operations: ["sessions.send"], resources: ["w-3"] }])
-    expect(assistantScopesOf("day", [])).toHaveLength(1)
+  test("as a session it reaches Day's verbs, Backlog's reads, and mail to exactly the workers in the feed, a scope per chunk", () => {
+    const scopes = assistantScopesOf("day", "backlog", [["w-1", "w-2"], ["w-3"]])
+    expect(scopes[0]).toEqual({ resources: ["@action"], operations: expect.arrayContaining(["actions.day.read", "actions.day.recall", "actions.day.proposeCut", "actions.day.proposeGoal", "actions.day.proposeRepository"]) })
+    expect(scopes[1]).toEqual({ resources: ["@action"], operations: ["actions.backlog.read", "actions.backlog.search"] })
+    expect(scopes.slice(2)).toEqual([{ operations: ["sessions.send"], resources: ["w-1", "w-2"] }, { operations: ["sessions.send"], resources: ["w-3"] }])
+    expect(assistantScopesOf("day", "backlog", [])).toHaveLength(2)
+  })
+
+  test("the refusal audit: its brief says how it works round what holds a thing back tonight, and that Brian takes the act", () => {
+    const brief = assistantBriefOf("day", "workers", "backlog")
+    expect(brief).toContain("actions.backlog.read")
+    expect(brief).toContain("anyway")
+    expect(brief).toContain("proposeRepository")
   })
 })
 
