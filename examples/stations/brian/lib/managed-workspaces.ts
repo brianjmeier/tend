@@ -95,6 +95,18 @@ export const deterministicSlot = (seed: string): string => {
 const CONTROL = /[\u0000-\u0020\u007f]/;
 const ROOT_ERROR = "The managed workspace root is not private owned state.";
 
+/** Ignored directories a checkout rebuilds on its own: dependencies,
+ *  caches and build output. Any other ignored file — a local `.env` — is
+ *  work the clone alone holds. */
+const REBUILDABLE = new Set([
+	"node_modules", ".cache", "dist", "build", "out", "target", "coverage",
+	".turbo", ".next", ".nuxt", ".svelte-kit", ".vite", ".parcel-cache",
+	".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+	".direnv", ".gradle", ".tox",
+]);
+const isRebuildable = (path: string): boolean =>
+	path.split("/").some((segment) => REBUILDABLE.has(segment)) || path.endsWith(".DS_Store") || path.endsWith(".tsbuildinfo");
+
 const validBranch = (branch: string): string => {
 	if (
 		branch.length === 0 ||
@@ -188,11 +200,13 @@ export const createManagedWorkspaces = ({
 		try {
 			const origin = (await git(["remote", "get-url", "origin"], options)).trim();
 			if (origin !== metadata.origin) return assessed("preserved", CLONE_RETENTION.originChanged);
-			const status = await git(["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], options);
-			if (status !== "") return assessed("preserved", CLONE_RETENTION.dirty);
-			/* Include stash and reflog-only commits: reset/abandoned work must not
-			   disappear just because HEAD itself has been pushed. */
-			const local = await git(["rev-list", "--max-count=1", "--all", "--reflog", "HEAD", "--not", "--remotes=origin"], options);
+			const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching"], options);
+			const paths = status.split("\0").filter((line) => line.length > 0);
+			if (paths.some((line) => !line.startsWith("!! "))) return assessed("preserved", CLONE_RETENTION.dirty);
+			if (paths.some((line) => !isRebuildable(line.slice(3)))) return assessed("preserved", CLONE_RETENTION.ignoredLocalFiles);
+			/* `--all` holds the stash; a commit only the reflog reaches is one
+			   the checkout itself already let go of. */
+			const local = await git(["rev-list", "--max-count=1", "--all", "HEAD", "--not", "--remotes=origin"], options);
 			if (local.trim() !== "") return assessed("preserved", CLONE_RETENTION.localCommits);
 			return assessed("clean", CLONE_RETENTION.clean);
 		} catch (error) {
