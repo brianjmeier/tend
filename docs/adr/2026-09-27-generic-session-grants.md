@@ -46,8 +46,9 @@ reconciles the returned exact scopes with daemon-owned grants. It revokes the
 old owner's grants on a move. `access: "all"` makes an action eligible for
 cross-context publication, but does not itself grant any session authority.
 The tool menu filters by current grants; each call checks them again. The
-agent keeps only its own-card draw, self-archive, own-mail read and wait as a
-base. A station loop never has to provision or repair grants explicitly.
+agent keeps only its own-card draw, self-archive, own-mail read, wait, and its
+own station's model catalogue (`stations.models`) as a base. A station loop
+never has to provision or repair grants explicitly.
 
 An action may declare `delegable: true` next to `access: "user"`. This is an
 explicit opt-in to that action's existing behavior; it does not widen other
@@ -85,3 +86,12 @@ act outside Tend's authenticated procedure boundary.
 - A tool palette is descriptive only; admission is decided from current
   daemon grant state on every call.
 - Each invocation journal entry is a daemon fact, not agent-supplied state.
+
+## Amendment 2026-09-30: `stations.models` is base reach
+
+An agent reads its own station's cached model catalogue without a grant
+(`isAgentBaseCall` in `packages/tend/src/catalogue.ts`). The procedure itself
+still refuses any other station's models to an agent credential, so the
+widening is the one read a session needs to choose its own model or name a
+fallback; nothing crosses a station boundary. Ruling 4 of the agent-policy
+build; see `docs/adr/2026-09-30-agent-policy.md`.

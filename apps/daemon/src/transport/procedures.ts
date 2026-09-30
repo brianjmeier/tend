@@ -38,6 +38,7 @@ import {
   tendToolInputSchema,
   TEND_TOOL_DEFINITIONS,
   agentToolResource,
+  AGENT_BASE_TOOLS,
   isAgentBaseCall,
   type ConversationConfigureInput,
   type ConversationDraftInput,
@@ -639,7 +640,7 @@ export const buildProcedures = (options: {
       return {
         tools: [
           ...agentTools.filter((tool) =>
-            ["sessions.draw", "sessions.archive", "sessions.messages", "sessions.await"].includes(tool.name) ||
+            AGENT_BASE_TOOLS.includes(tool.name) ||
             hasSessionOperation(tool.name)),
           ...options.actionTools({
             kind: "agent",

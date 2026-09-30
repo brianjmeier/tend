@@ -1045,6 +1045,7 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "sessions.archive" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
+      expect.objectContaining({ name: "stations.models" }),
     ]
     expect(discoveries).toEqual([
       { tools: directReach },

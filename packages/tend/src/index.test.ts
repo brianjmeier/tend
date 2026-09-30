@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import {
   defineStation,
   decodeTendToolInput,
+  isAgentBaseCall,
   local,
   parseEvery,
   ssh,
@@ -77,6 +78,12 @@ test("stations.models is a catalogued read of one station and program", () => {
   expect(() => decodeTendToolInput("stations.models", { stationId: "not an id!", program: "pi" })).toThrow(/stationId/)
   expect(() => decodeTendToolInput("stations.models", { stationId: "workers", program: "pi", endpoint: "private" })).toThrow()
   expect(TEND_TOOL_DEFINITIONS.find(entry => entry.name === "stations.models")).toMatchObject({ kind: "read", agent: { omit: [] } })
+})
+
+test("an agent reads its station's models without a grant, and opens requests only with one", () => {
+  expect(isAgentBaseCall("stations.models", { stationId: "workers", program: "codex" }, "sess-1")).toBe(true)
+  expect(isAgentBaseCall("requests.open", { to: "workers", kind: "ask", input: null }, "sess-1")).toBe(false)
+  expect(isAgentBaseCall("sessions.messages", { id: "sess-2" }, "sess-1")).toBe(false)
 })
 
 test("remote station loading requires the intended manifest and preserves local input compatibility", () => {

@@ -49,15 +49,15 @@ import { bootTestHosting, serveTestDaemon } from "./test-daemon"
  * the file and the pixels' input.
  */
 
-/** An agent's base reach before its station grants it anything (ADR
- *  2026-09-27 generic session grants), in catalogue order: draw and archive
- *  itself, read its own inbox, and wait. Every other tool — models, requests,
- *  mail to others — is served only under a current grant. */
+/** An agent's base reach, in catalogue order: draw and archive itself, read
+ *  its own inbox, wait, and read its own station's cached models. Everything
+ *  else arrives through a grant. */
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
   "sessions.archive",
   "sessions.messages",
   "sessions.await",
+  "stations.models",
 ] as const
 
 type World = {

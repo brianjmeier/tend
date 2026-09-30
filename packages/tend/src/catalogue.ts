@@ -103,8 +103,14 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
   return typeof target === "string" ? target : AGENT_TOOL_RESOURCE
 }
 
+/** What every agent reaches without a grant: its own card, its own archive,
+ *  its own mailbox, waiting, and its own station's model catalogue. */
+export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
+  "sessions.draw", "sessions.archive", "sessions.messages", "sessions.await", "stations.models",
+])
+
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.archive" ||
+  name === "sessions.draw" || name === "sessions.archive" || name === "stations.models" ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
