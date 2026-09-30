@@ -1278,11 +1278,6 @@ const RATE_LIMIT_SLOTS = ["primary", "secondary"] as const
 const USAGE_LIMIT_EXCEEDED = "usageLimitExceeded"
 const NO_LIMIT_REPORTED: UsageLimit = Object.freeze({ window: UNNAMED_LIMIT_WINDOW, exhausted: false, detail: "" })
 
-const recordAt = (record: Record<string, unknown>, key: string): Record<string, unknown> => {
-  const value = record[key]
-  return isRecord(value) ? value : {}
-}
-
 const windowNameOf = (minutes: number | undefined, slot: string): string => {
   if (minutes === undefined || minutes <= 0) return slot
   if (minutes % 1440 === 0) return `${minutes / 1440}_day`
@@ -1295,7 +1290,7 @@ const windowNameOf = (minutes: number | undefined, slot: string): string => {
 const rateLimitOf = (snapshot: unknown): UsageLimit | undefined => {
   const record = isRecord(snapshot) ? snapshot : {}
   const windows = RATE_LIMIT_SLOTS.flatMap((slot) => {
-    const window = recordAt(record, slot)
+    const window = isRecord(record[slot]) ? record[slot] : {}
     const used = numberOf(window.usedPercent)
     return used === undefined ? [] : [{ slot, used, window }]
   })

@@ -50,9 +50,9 @@ export type AgentStationRow = {
   readonly programs: readonly AgentStationProgram[]
 }
 
-export type AgentPolicyHost = {
-  readonly machine: string
-  readonly local: boolean
+type AgentHost = { readonly machine: string; readonly local: boolean }
+
+export type AgentPolicyHost = AgentHost & {
   readonly default?: AgentChoice
   readonly fallback: readonly AgentChoice[]
   /** The handoff strategy's id; the shipped `compact-on-target` when unset. */
@@ -63,21 +63,17 @@ export type AgentPolicyHost = {
 
 export type MachineUnreachable = { readonly machineId: string; readonly detail: string }
 
-export type AgentPolicyListing = {
-  readonly hosts: readonly AgentPolicyHost[]
+/** A read or verb fanned in across machines: who answered, and who could not be reached. */
+type FannedIn<Host> = {
+  readonly hosts: readonly Host[]
   readonly unreachable: readonly MachineUnreachable[]
 }
 
-export type AgentAccountHost = {
-  readonly machine: string
-  readonly local: boolean
-  readonly accounts: readonly AgentAccountRow[]
-}
+export type AgentPolicyListing = FannedIn<AgentPolicyHost>
 
-export type AgentAccountListing = {
-  readonly hosts: readonly AgentAccountHost[]
-  readonly unreachable: readonly MachineUnreachable[]
-}
+export type AgentAccountHost = AgentHost & { readonly accounts: readonly AgentAccountRow[] }
+
+export type AgentAccountListing = FannedIn<AgentAccountHost>
 
 /** `agents.configure`: each key present replaces its field; `null` clears. */
 export type AgentPolicyChange = {
@@ -87,10 +83,7 @@ export type AgentPolicyChange = {
 }
 
 /** The hosts that took an `agents.configure`, and those it could not reach. */
-export type AgentPolicyConfigured = {
-  readonly hosts: readonly { readonly machine: string; readonly local: boolean }[]
-  readonly unreachable: readonly MachineUnreachable[]
-}
+export type AgentPolicyConfigured = FannedIn<AgentHost>
 
 export type AgentSignInStarted = { readonly key: string; readonly url: string; readonly userCode?: string }
 
@@ -175,11 +168,15 @@ const unreachableOf = (value: unknown): MachineUnreachable => {
   return { machineId: expectString(entry.machineId, "machineId"), detail: expectString(entry.detail, "detail") }
 }
 
+const hostOf = (host: Record<string, unknown>): AgentHost => ({
+  machine: expectNonEmptyString(host.machine, "machine"),
+  local: expectBoolean(host.local, "local"),
+})
+
 const policyHostOf = (value: unknown): AgentPolicyHost => {
   const host = expectRecord(value, "host")
   return {
-    machine: expectNonEmptyString(host.machine, "machine"),
-    local: expectBoolean(host.local, "local"),
+    ...hostOf(host),
     ...optional(host, "default", decodeAgentChoice),
     fallback: listOf(host.fallback, decodeAgentChoice),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
@@ -190,34 +187,22 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
 
 const accountHostOf = (value: unknown): AgentAccountHost => {
   const host = expectRecord(value, "host")
-  return {
-    machine: expectNonEmptyString(host.machine, "machine"),
-    local: expectBoolean(host.local, "local"),
-    accounts: listOf(host.accounts, accountOf),
-  }
+  return { ...hostOf(host), accounts: listOf(host.accounts, accountOf) }
 }
 
-const configuredHostOf = (value: unknown): AgentPolicyConfigured["hosts"][number] => {
-  const host = expectRecord(value, "host")
-  return { machine: expectNonEmptyString(host.machine, "machine"), local: expectBoolean(host.local, "local") }
+const fannedIn = <Host>(where: string, hostOfEntry: (value: unknown) => Host) => (value: unknown): FannedIn<Host> => {
+  const answer = expectRecord(value, where)
+  return { hosts: listOf(answer.hosts, hostOfEntry), unreachable: listOf(answer.unreachable, unreachableOf) }
 }
 
-export const decodeAgentPolicyListing = (value: unknown): AgentPolicyListing => {
-  const listing = expectRecord(value, "listing")
-  return { hosts: listOf(listing.hosts, policyHostOf), unreachable: listOf(listing.unreachable, unreachableOf) }
-}
+export const decodeAgentPolicyListing: (value: unknown) => AgentPolicyListing = fannedIn("listing", policyHostOf)
 
-export const decodeAgentAccountListing = (value: unknown): AgentAccountListing => {
-  const listing = expectRecord(value, "listing")
-  return { hosts: listOf(listing.hosts, accountHostOf), unreachable: listOf(listing.unreachable, unreachableOf) }
-}
+export const decodeAgentAccountListing: (value: unknown) => AgentAccountListing = fannedIn("listing", accountHostOf)
 
 export const decodeAgentAccountRow = accountOf
 
-export const decodeAgentPolicyConfigured = (value: unknown): AgentPolicyConfigured => {
-  const answer = expectRecord(value, "configured")
-  return { hosts: listOf(answer.hosts, configuredHostOf), unreachable: listOf(answer.unreachable, unreachableOf) }
-}
+export const decodeAgentPolicyConfigured: (value: unknown) => AgentPolicyConfigured =
+  fannedIn("configured", (value) => hostOf(expectRecord(value, "host")))
 
 export const decodeAgentSignInStarted = (value: unknown): AgentSignInStarted => {
   const started = expectRecord(value, "sign-in")

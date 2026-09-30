@@ -6,6 +6,7 @@
  */
 
 import { isAbsolute, join } from "node:path"
+import { speakably } from "./refusals"
 
 export type AccountProgramId = "claude-code" | "codex"
 
@@ -28,10 +29,6 @@ export type ProgramAccounts = {
   primaryHome(environment: Readonly<Record<string, string | undefined>>): string
 }
 
-const refuse = (message: string): never => {
-  throw new Error(message)
-}
-
 const homeUnder = (
   environment: Readonly<Record<string, string | undefined>>,
   variable: string,
@@ -42,7 +39,7 @@ const homeUnder = (
   if (explicit !== undefined && isAbsolute(explicit)) return explicit
   const home = environment.HOME
   if (home !== undefined && isAbsolute(home)) return join(home, fallback)
-  return refuse(`${label}'s primary home is not set: the environment carries neither an absolute ${variable} nor HOME.`)
+  return speakably(`${label}'s primary home is not set: the environment carries neither an absolute ${variable} nor HOME.`)
 }
 
 export const CLAUDE_CODE_ACCOUNTS: ProgramAccounts = {
