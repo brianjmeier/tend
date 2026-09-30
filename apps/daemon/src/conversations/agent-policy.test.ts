@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test"
+
+import type { AgentChoice } from "../../../../packages/tend/src/index"
+import { NO_AGENT_OVERRIDE, nextFallback, resolveAgentChoice, type AgentLayers } from "./agent-policy"
+
+const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
+const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
+const GPT = { provider: "openai", modelId: "gpt-5.6" }
+
+const layers = (overrides: Partial<AgentLayers>): AgentLayers => ({
+  explicit: NO_AGENT_OVERRIDE,
+  station: NO_AGENT_OVERRIDE,
+  global: NO_AGENT_OVERRIDE,
+  declared: "pi",
+  offered: ["pi", "claude-code", "codex"],
+  stationTitle: "Workers",
+  ...overrides,
+})
+
+describe("resolveAgentChoice", () => {
+  test.each<[string, Partial<AgentLayers>, AgentChoice]>([
+    ["nothing said: the station's declared agent", {}, { program: "pi" }],
+    ["the global default beats the declared agent", { global: { program: "claude-code", model: OPUS, effort: "medium" } },
+      { program: "claude-code", model: OPUS, effort: "medium" }],
+    ["the station override beats the global default", {
+      global: { program: "claude-code", model: OPUS },
+      station: { program: "codex", effort: "high" },
+    }, { program: "codex", effort: "high" }],
+    ["the explicit choice beats every layer", {
+      global: { program: "claude-code", model: OPUS },
+      station: { program: "codex", effort: "high" },
+      explicit: { program: "pi" },
+    }, { program: "pi" }],
+    ["a layer on the same program keeps the lower layers' words it does not replace", {
+      global: { program: "claude-code", model: OPUS, effort: "medium", account: "work" },
+      station: { program: "claude-code", effort: "high" },
+    }, { program: "claude-code", model: OPUS, effort: "high", account: "work" }],
+    ["a layer naming no program refines whichever program stands", {
+      global: { program: "claude-code", model: OPUS },
+      explicit: { model: SONNET },
+    }, { program: "claude-code", model: SONNET }],
+    ["a model with no program named anywhere wears the declared agent", { station: { model: GPT } }, { program: "pi", model: GPT }],
+    ["another program discards the lower model, effort and account", {
+      global: { program: "claude-code", model: OPUS, effort: "max", account: "work" },
+      explicit: { program: "codex" },
+    }, { program: "codex" }],
+    ["an undefined field is silence, not an erasure", {
+      global: { program: "claude-code", model: OPUS },
+      explicit: { model: undefined, effort: "low" },
+    }, { program: "claude-code", model: OPUS, effort: "low" }],
+  ])("%s", (_, given, expected) => {
+    expect(resolveAgentChoice(layers(given))).toEqual(expected)
+  })
+
+  test("a program the station does not offer is refused with the station's name", () => {
+    expect(() => resolveAgentChoice(layers({ global: { program: "opencode" } }))).toThrow(
+      'The station "Workers" does not offer the agent "opencode".',
+    )
+  })
+})
+
+describe("nextFallback", () => {
+  const AT = Date.parse("2026-09-30T12:00:00Z")
+  const claude: AgentChoice = { program: "claude-code", model: OPUS }
+  const claudeWork: AgentChoice = { program: "claude-code", account: "work" }
+  const codex: AgentChoice = { program: "codex", effort: "high" }
+  const ladder = [claude, claudeWork, codex]
+
+  test("the first rung on another program or account is next", () => {
+    expect(nextFallback(ladder, claude, { at: AT, marks: [{ program: "claude-code" }] })).toEqual(claudeWork)
+  })
+
+  test("a rung on the current program and account is never next, whatever its model", () => {
+    expect(nextFallback([{ program: "claude-code", model: SONNET }, codex], claude, { at: AT, marks: [] })).toEqual(codex)
+  })
+
+  test("an exhausted rung is skipped until its reset, then offered again", () => {
+    const marks = [{ program: "claude-code", account: "work", until: "2026-09-30T14:00:00Z" }]
+    expect(nextFallback(ladder, claude, { at: AT, marks })).toEqual(codex)
+    expect(nextFallback(ladder, claude, { at: Date.parse("2026-09-30T14:00:00Z"), marks })).toEqual(claudeWork)
+  })
+
+  test("a mark without a reset holds until it is cleared", () => {
+    expect(nextFallback(ladder, claude, { at: AT + 1e12, marks: [{ program: "claude-code", account: "work" }] })).toEqual(codex)
+  })
+
+  test("a rung already passed is offered again once its reset has come", () => {
+    const marks = [{ program: "claude-code", until: "2026-09-30T11:00:00Z" }, { program: "claude-code", account: "work" }]
+    expect(nextFallback(ladder, codex, { at: AT, marks })).toEqual(claude)
+  })
+
+  test("no rung left answers nothing", () => {
+    const marks = [{ program: "claude-code", account: "work" }, { program: "codex" }]
+    expect(nextFallback(ladder, claude, { at: AT, marks })).toBeUndefined()
+    expect(nextFallback([], claude, { at: AT, marks: [] })).toBeUndefined()
+  })
+})
