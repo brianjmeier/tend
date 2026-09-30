@@ -4315,6 +4315,23 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the ★ keeps a station override's effort and account on the declared agent, and clearing it clears only the model", async () => {
+    const { writer, host } = await openWorld()
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => (station.id === "planner" ? { ...station, agent: "pi" } : station)),
+    }))
+    const user = host.userVerbs()
+    const defaultsOf = () => writer.current().stations.find((station) => station.id === "planner")?.defaults
+    const everyday = { provider: "litellm", modelId: "everyday" }
+    await user.configureStationDefaults("planner", { agent: { program: "pi", effort: "high", account: "work" } })
+    await user.configureStationDefaults("planner", { model: everyday })
+    expect(defaultsOf()).toEqual({ agent: { program: "pi", effort: "high", account: "work", model: everyday } })
+    await user.configureStationDefaults("planner", { model: null })
+    expect(defaultsOf()).toEqual({ agent: { program: "pi", effort: "high", account: "work" } })
+    await runtime.dispose(); await writer.close()
+  })
+
   test("stations.programs judges the station's catalog for a session not yet started, with the declared agent current; a station without an agent refuses (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const asked: Array<{ programs: string[]; defaultProgram: string }> = []
