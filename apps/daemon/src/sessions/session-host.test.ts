@@ -4112,8 +4112,8 @@ describe("the user's procedures", () => {
       user.configureStationDefaults("nowhere", { model: null }),
     ).rejects.toThrow(/not on the board/)
     await expect(
-      user.configureStationDefaults("planner", { model: { provider: "", modelId: "x" } }),
-    ).rejects.toThrow(/provider, modelId/)
+      user.configureStationDefaults("planner", { model: { provider: "", modelId: "" } }),
+    ).rejects.toThrow(/model\.modelId must be a non-empty string/)
     await runtime.dispose(); await writer.close()
   })
 
@@ -4312,6 +4312,18 @@ describe("the user's procedures", () => {
     await user.configureStationDefaults("planner", { model: null })
     expect(defaultsOf()).toBeUndefined()
     await expect(user.configureStationDefaults("planner", { model: everyday, agent: null } as never)).rejects.toThrow(/exactly one change/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the ★ takes a model Claude Code names by its bare id, with no provider", async () => {
+    const { writer, host } = await openWorld()
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => (context.id === "planner" ? { ...context, agent: "claude-code" } : context)),
+    }))
+    const opus = { provider: "", modelId: "claude-opus-5-5" }
+    await host.userVerbs().configureContext("planner", { model: opus })
+    expect(writer.current().contexts.find((context) => context.id === "planner")?.defaults).toEqual({ agent: { program: "claude-code", model: opus } })
     await runtime.dispose(); await writer.close()
   })
 

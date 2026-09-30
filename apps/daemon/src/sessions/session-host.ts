@@ -34,7 +34,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
 import { narrateCondition } from "../stations/condition-narration"
 import { SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
 import type { StationRecord } from "../state/state-document"
-import { decodeAgentOverride } from "../../../../packages/protocol/src/decode"
+import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, resolveStationChoice } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
@@ -241,20 +241,8 @@ type AgentModel = { provider: string; modelId: string }
 
 const refuseConfigure = (detail: string): never => speakably(`stations.configureDefaults: ${detail}.`)
 
-const expectDefaultModel = (model: unknown): AgentModel | null => {
-  if (model === null) return null
-  if (
-    !isRecord(model) ||
-    !hasExactKeys(model, ["provider", "modelId"]) ||
-    typeof model.provider !== "string" ||
-    model.provider === "" ||
-    typeof model.modelId !== "string" ||
-    model.modelId === ""
-  ) {
-    speakably("model must be null or { provider, modelId }.")
-  }
-  return { provider: model.provider, modelId: model.modelId }
-}
+const expectDefaultModel = (model: unknown): AgentModel | null =>
+  model === null ? null : decodeAgentModel(model, "model", refuseConfigure)
 
 const expectAgentOverride = (agent: unknown): AgentOverride | null =>
   agent === null ? null : decodeAgentOverride(agent, "agent", refuseConfigure)

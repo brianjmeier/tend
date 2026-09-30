@@ -60,9 +60,8 @@ import {
   type TendToolName,
   type TendVerbName,
   type UploadedFile,
-  type AgentChoice,
-  type AgentOverride,
 } from "../../../../packages/tend/src/index"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 
@@ -122,38 +121,7 @@ const expectOnly = (
   return body
 }
 
-const expectModel = (value: unknown, what: string): { provider: string; modelId: string } => {
-  const record = expectOnly(value, what, ["provider", "modelId"])
-  return {
-    provider: expectString(record.provider, "model.provider"),
-    modelId: expectString(record.modelId, "model.modelId"),
-  }
-}
-
-/** A choice's model: a program that names its models by a bare id
- *  (Claude Code, Codex) routes them through no provider, so the provider
- *  may be empty; the id may not. */
-const expectAgentModel = (value: unknown, what: string): { provider: string; modelId: string } => {
-  const record = expectOnly(value, what, ["provider", "modelId"])
-  if (typeof record.provider !== "string") speakably("model.provider must be a string.")
-  return { provider: record.provider as string, modelId: expectString(record.modelId, "model.modelId") }
-}
-
-const expectAgentOverride = (value: unknown, what: string): AgentOverride => {
-  const body = expectOnly(value, what, ["program", "model", "effort", "account"])
-  return {
-    ...(body.program === undefined ? {} : { program: expectString(body.program, `${what} program`) }),
-    ...(body.model === undefined ? {} : { model: expectAgentModel(body.model, `${what} model`) }),
-    ...(body.effort === undefined ? {} : { effort: expectString(body.effort, `${what} effort`) }),
-    ...(body.account === undefined ? {} : { account: expectString(body.account, `${what} account`) }),
-  }
-}
-
-const expectAgentChoice = (value: unknown, what: string): AgentChoice => {
-  const override = expectAgentOverride(value, what)
-  if (override.program === undefined) speakably(`${what} must name a program.`)
-  return { ...override, program: override.program }
-}
+const refuseProcedure = (detail: string): never => speakably(`${detail}.`)
 
 const expectNullableHandoff = (value: unknown): string | null =>
   value === null ? null : expectString(value, "handoff")
@@ -775,14 +743,11 @@ export const buildProcedures = (options: {
     "composer.recent": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "composer.recent", ["model"])
-      const model = expectOnly(body.model, "composer.recent model", ["provider", "modelId"])
+      const model = decodeAgentModel(body.model, "composer.recent model", refuseProcedure)
       if (options.composer === undefined) {
         speakably('The procedure "composer.recent" does not exist.')
       }
-      await options.composer.note({
-        provider: expectString(model.provider, "model.provider"),
-        modelId: expectString(model.modelId, "model.modelId"),
-      })
+      await options.composer.note(model)
       return {}
     },
     "stations.configureDefaults": async (input, execution) => {
@@ -797,11 +762,11 @@ export const buildProcedures = (options: {
         speakably("stations.configureDefaults takes a model or an agent: null clears the default.")
       }
       if (Object.hasOwn(body, "agent")) {
-        const agent = body.agent === null ? null : expectAgentOverride(body.agent, "stations.configureDefaults agent")
+        const agent = body.agent === null ? null : decodeAgentOverride(body.agent, "stations.configureDefaults agent", refuseProcedure)
         await user.configureStationDefaults(stationId, { agent })
         return
       }
-      const model = body.model === null ? null : expectModel(body.model, "stations.configureDefaults model")
+      const model = body.model === null ? null : decodeAgentModel(body.model, "stations.configureDefaults model", refuseProcedure)
       await user.configureStationDefaults(stationId, { model })
     },
     /* The start picker's read (AG-03): what a station's machine offers a
@@ -890,8 +855,8 @@ export const buildProcedures = (options: {
       }
       const agents = requireAgents()
       await agents.configure({
-        ...(body.default === undefined ? {} : { default: body.default === null ? null : expectAgentChoice(body.default, "default") }),
-        ...(body.fallback === undefined ? {} : { fallback: body.fallback.map((rung, index) => expectAgentChoice(rung, `fallback[${index}]`)) }),
+        ...(body.default === undefined ? {} : { default: body.default === null ? null : decodeAgentChoice(body.default, "default", refuseProcedure) }),
+        ...(body.fallback === undefined ? {} : { fallback: body.fallback.map((rung, index) => decodeAgentChoice(rung, `fallback[${index}]`, refuseProcedure)) }),
         ...(body.handoff === undefined ? {} : { handoff: expectNullableHandoff(body.handoff) }),
       })
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }

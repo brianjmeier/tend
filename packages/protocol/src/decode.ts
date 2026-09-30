@@ -135,6 +135,21 @@ export const decoderWith = (refuse: Refuse) => ({
   expectOneOf: <T extends string>(value: unknown, words: readonly T[], where: string) => expectOneOf(value, words, where, refuse),
 })
 
+/** A model as an agent choice names it: a program that names its models by
+ *  a bare id (Claude Code, Codex) routes them through no provider, so the
+ *  provider may be empty; the id may not. */
+export const decodeAgentModel = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): { provider: string; modelId: string } => {
+  const model = expectExactRecord(value, ["provider", "modelId"], where, refuse)
+  return {
+    provider: expectString(model.provider, `${where}.provider`, refuse),
+    modelId: expectNonEmptyString(model.modelId, `${where}.modelId`, refuse),
+  }
+}
+
 /** One layer's words about an agent choice, exactly: a program id, a
  *  model, an effort, an account — each optional, nothing else. */
 export const decodeAgentOverride = (
@@ -144,19 +159,22 @@ export const decodeAgentOverride = (
 ): { program?: string; model?: { provider: string; modelId: string }; effort?: string; account?: string } => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, [], ["program", "model", "effort", "account"], where, refuse)
-  if (record.program === "") refuse(`${where}.program must name a program`)
-  const model = Object.hasOwn(record, "model") ? expectExactRecord(record.model, ["provider", "modelId"], `${where}.model`, refuse) : undefined
   return {
-    ...(Object.hasOwn(record, "program") ? { program: expectString(record.program, `${where}.program`, refuse) } : {}),
-    ...(model === undefined ? {} : {
-      model: {
-        provider: expectString(model.provider, `${where}.model.provider`, refuse),
-        modelId: expectString(model.modelId, `${where}.model.modelId`, refuse),
-      },
-    }),
+    ...(Object.hasOwn(record, "program") ? { program: expectNonEmptyString(record.program, `${where}.program`, refuse) } : {}),
+    ...(Object.hasOwn(record, "model") ? { model: decodeAgentModel(record.model, `${where}.model`, refuse) } : {}),
     ...(Object.hasOwn(record, "effort") ? { effort: expectString(record.effort, `${where}.effort`, refuse) } : {}),
     ...(Object.hasOwn(record, "account") ? { account: expectString(record.account, `${where}.account`, refuse) } : {}),
   }
+}
+
+/** A whole agent choice: an override that names its program. */
+export const decodeAgentChoice = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): { program: string; model?: { provider: string; modelId: string }; effort?: string; account?: string } => {
+  const override = decodeAgentOverride(value, where, refuse)
+  return { ...override, program: expectNonEmptyString(override.program, `${where}.program`, refuse) }
 }
 
 /** The most questions one `questions` ask may carry. */

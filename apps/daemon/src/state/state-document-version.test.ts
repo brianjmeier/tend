@@ -939,10 +939,10 @@ describe("the agent-policy rung", () => {
 
   test("a malformed policy is refused for what it is", () => {
     const bad = (agents: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents })
-    expect(() => restore(bad({ default: { model: { provider: "a", modelId: "b" } } }))).toThrow(/agents\.default\.program is required/)
+    expect(() => restore(bad({ default: { model: { provider: "a", modelId: "b" } } }))).toThrow(/agents\.default\.program must be a non-empty string/)
     expect(() => restore(bad({ fallback: { program: "codex" } }))).toThrow(/agents\.fallback must be an array/)
     expect(() => restore(bad({ fallback: [{ program: "codex", wear: "x" }] }))).toThrow(/"wear"/)
-    expect(() => restore(bad({ default: { program: "" } }))).toThrow(/must name a program/)
+    expect(() => restore(bad({ default: { program: "" } }))).toThrow(/agents\.default\.program must be a non-empty string/)
     expect(() => restore(bad({ ladder: [] }))).toThrow(/"ladder"/)
   })
 })

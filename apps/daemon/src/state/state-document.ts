@@ -46,7 +46,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentOverride, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentOverride, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
@@ -1697,20 +1697,14 @@ const decodePendingVersion = (
   }
 }
 
-const decodeAgentChoice = (value: unknown, where: string): AgentChoice => {
-  const override = decodeAgentOverride(value, where, refuse)
-  if (override.program === undefined) refuse(`${where}.program is required`)
-  return { ...override, program: override.program }
-}
-
 export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, [], ["default", "fallback", "handoff"], where)
   if (Object.hasOwn(value, "fallback") && !Array.isArray(value.fallback)) refuse(`${where}.fallback must be an array`)
   return {
-    ...(Object.hasOwn(value, "default") ? { default: decodeAgentChoice(value.default, `${where}.default`) } : {}),
+    ...(Object.hasOwn(value, "default") ? { default: decodeAgentChoice(value.default, `${where}.default`, refuse) } : {}),
     ...(Object.hasOwn(value, "fallback")
-      ? { fallback: (value.fallback as unknown[]).map((entry, index) => decodeAgentChoice(entry, `${where}.fallback[${index}]`)) }
+      ? { fallback: (value.fallback as unknown[]).map((entry, index) => decodeAgentChoice(entry, `${where}.fallback[${index}]`, refuse)) }
       : {}),
     ...(Object.hasOwn(value, "handoff") ? { handoff: expectString(value.handoff, `${where}.handoff`) } : {}),
   }

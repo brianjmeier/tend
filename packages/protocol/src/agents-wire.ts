@@ -10,7 +10,7 @@
  */
 
 import { decodeEfforts } from "./conversation-wire"
-import { decoderWith } from "./decode"
+import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
 import type { AgentChoice, AgentOverride } from "../../tend/src/index"
 
@@ -115,25 +115,18 @@ const optional = <Key extends string, Value>(
 ): { [K in Key]?: Value } =>
   (record[key] === undefined ? {} : { [key]: decode(record[key], key) }) as { [K in Key]?: Value }
 
-const modelOf = (value: unknown): { provider: string; modelId: string } => {
-  const model = expectRecord(value, "model")
-  return { provider: expectString(model.provider, "provider"), modelId: expectNonEmptyString(model.modelId, "modelId") }
+/** The keys of `record` the decoder reads: an answer may carry more. */
+const knownOf = (record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> =>
+  Object.fromEntries(keys.filter(key => Object.hasOwn(record, key)).map(key => [key, record[key]]))
+
+const agentWordsOf = (value: unknown): Record<string, unknown> => {
+  const choice = knownOf(expectRecord(value, "agent"), ["program", "model", "effort", "account"])
+  return Object.hasOwn(choice, "model") ? { ...choice, model: knownOf(expectRecord(choice.model, "model"), ["provider", "modelId"]) } : choice
 }
 
-export const decodeAgentOverride = (value: unknown): AgentOverride => {
-  const choice = expectRecord(value, "agent")
-  return {
-    ...optional(choice, "program", expectNonEmptyString),
-    ...optional(choice, "model", modelOf),
-    ...optional(choice, "effort", expectNonEmptyString),
-    ...optional(choice, "account", expectNonEmptyString),
-  }
-}
+const decodeAgentOverride = (value: unknown): AgentOverride => decodeAgentOverrideOf(agentWordsOf(value), "agent", refuse)
 
-export const decodeAgentChoice = (value: unknown): AgentChoice => {
-  const choice = decodeAgentOverride(value)
-  return { ...choice, program: expectNonEmptyString(choice.program, "program") }
-}
+const decodeAgentChoice = (value: unknown): AgentChoice => decodeAgentChoiceOf(agentWordsOf(value), "agent", refuse)
 
 const exhaustionOf = (value: unknown): AgentExhaustion => {
   const exhaustion = expectRecord(value, "exhausted")
