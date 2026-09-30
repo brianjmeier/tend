@@ -71,6 +71,8 @@ import {
 } from "../agents/source"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { createConversationHost } from "../conversations/conversation-host"
+import { openAgentAccounts } from "../conversations/agent-accounts"
+import { createAgentSettings } from "../conversations/agent-settings"
 import { createMachineFileStore } from "../machines/machine-files"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -552,8 +554,15 @@ const boot = bootDaemonWithRollback({
     /* The bounded trace ring (TEL-01): the wire records a carried request's
        stages here; `tend diagnose` exports it through `diagnostics.read`. */
     const traces = createTraceCapture({ scope: runtime.scope("services") })
+    const agents = createAgentSettings({
+      machine: machineId,
+      writer,
+      stations: sessions.userVerbs(),
+      accounts: await openAgentAccounts({ stateDirectory, scope: runtime.scope("services") }),
+    })
     const localProcedures = buildProcedures({
       sessions,
+      agents,
       diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
       loadStation: input => {
         if (!stationLoads) return Promise.reject(new Error("Remote station loading is not supported yet."))

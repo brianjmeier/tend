@@ -57,6 +57,16 @@ const localSource: SnapshotSource = {
   subscribe: () => () => {},
 }
 
+const localPolicyHost = {
+  machine: "local",
+  local: true,
+  default: { program: "claude-code", effort: "high" },
+  fallback: [{ program: "codex" }],
+  handoff: "compact-on-target",
+  stations: [],
+  accounts: [{ program: "claude-code", name: "own", state: "own" }],
+}
+
 const world = (options?: {
   readonly localArchived?: unknown[]
   readonly remoteArchived?: unknown[]
@@ -184,6 +194,11 @@ const world = (options?: {
       "boards.absent",
       "credentials.list",
       "credentials.enter",
+      "agents.policy",
+      "agents.configure",
+      "accounts.list",
+      "accounts.add",
+      "accounts.signIn.begin",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -201,6 +216,9 @@ const world = (options?: {
             unreachable: [],
           }
         }
+        if (name === "agents.policy") return { hosts: [localPolicyHost], unreachable: [] }
+        if (name === "agents.configure") return { hosts: [{ machine: "local", local: true }], unreachable: [] }
+        if (name === "accounts.list") return { hosts: [{ machine: "local", local: true, accounts: localPolicyHost.accounts }], unreachable: [] }
         return { local: name }
       },
     ]),
@@ -2435,4 +2453,79 @@ test("credentials.list from an agent stays local, where the user-only procedure 
   await routed.procedures["credentials.list"]!({}, agent)
 
   expect(remoteCalls).toEqual([])
+})
+
+test("agents.policy gathers every host's policy and names the machine it cannot reach", async () => {
+  const unreachableMachineId = "brian@laptop.internal"
+  const { routed, remoteCalls } = world({
+    additionalMachineIds: [unreachableMachineId],
+    remoteRpc: async (name) => {
+      if (name !== "agents.policy") return { remote: name }
+      return {
+        hosts: [{
+          machine: "brian@dev.internal",
+          local: true,
+          fallback: [],
+          handoff: "compact-on-target",
+          stations: [{ contextId: "workers", title: "Workers", declared: "pi", programs: [], smuggled: "x" }],
+          accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],
+        }],
+        unreachable: [],
+      }
+    },
+  })
+
+  const listed = await routed.procedures["agents.policy"]!({})
+
+  expect(listed).toEqual({
+    hosts: [
+      localPolicyHost,
+      {
+        machine: "brian@dev.internal",
+        local: false,
+        fallback: [],
+        handoff: "compact-on-target",
+        stations: [{ contextId: "workers", title: "Workers", declared: "pi", programs: [] }],
+        accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],
+      },
+    ],
+    unreachable: [{ machineId: unreachableMachineId, detail: `The machine "${unreachableMachineId}" is unreachable.` }],
+  })
+  expect(remoteCalls.map(({ name }) => name)).toEqual(["agents.policy"])
+})
+
+test("agents.configure lands on every machine it can reach and names the one it cannot", async () => {
+  const unreachableMachineId = "brian@laptop.internal"
+  const change = { default: { program: "codex", effort: "high" } }
+  const { routed, remoteCalls, localCalls } = world({
+    additionalMachineIds: [unreachableMachineId],
+    remoteRpc: async (name) =>
+      name === "agents.configure"
+        ? { hosts: [{ machine: "brian@dev.internal", local: true }], unreachable: [] }
+        : { remote: name },
+  })
+
+  const answer = await routed.procedures["agents.configure"]!(change)
+
+  expect(answer).toEqual({
+    hosts: [{ machine: "local", local: true }, { machine: "brian@dev.internal", local: false }],
+    unreachable: [{ machineId: unreachableMachineId, detail: `The machine "${unreachableMachineId}" is unreachable.` }],
+  })
+  expect(localCalls).toEqual([{ name: "agents.configure", input: change }])
+  expect(remoteCalls.map(({ name, input }) => ({ name, input }))).toEqual([{ name: "agents.configure", input: change }])
+})
+
+test("an account verb goes to the machine it names, and stays here for the local one", async () => {
+  const { routed, remoteCalls, localCalls } = world({
+    remoteRpc: async (name) => (name === "accounts.signIn.begin" ? { key: "k-1", url: "https://claude.ai/oauth" } : { remote: name }),
+  })
+
+  expect(await routed.procedures["accounts.signIn.begin"]!({ machine: "brian@dev.internal", program: "claude-code", name: "work" }))
+    .toEqual({ key: "k-1", url: "https://claude.ai/oauth" })
+  await routed.procedures["accounts.add"]!({ machine: "local", program: "codex", name: "spare" })
+
+  expect(remoteCalls.map(({ name, input }) => ({ name, input }))).toEqual([
+    { name: "accounts.signIn.begin", input: { machine: "brian@dev.internal", program: "claude-code", name: "work" } },
+  ])
+  expect(localCalls).toEqual([{ name: "accounts.add", input: { machine: "local", program: "codex", name: "spare" } }])
 })

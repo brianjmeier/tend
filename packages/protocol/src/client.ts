@@ -17,12 +17,22 @@ import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { ConversationRead } from "./conversation-pages"
 import type { CredentialListing } from "./credentials-wire"
 import type {
+  AgentAccountListing,
+  AgentAccountRow,
+  AgentPolicyChange,
+  AgentPolicyConfigured,
+  AgentPolicyListing,
+  AgentSignInStarted,
+  AgentSignInStatus,
+} from "./agents-wire"
+import type {
   GatewayAddress,
   GatewayStatus,
   HomeLinkStatus,
   PairedPhoneView,
 } from "./phone-gateway-wire"
 import type {
+  AgentOverride,
   BoardCommentDeleteInput,
   BoardCommentDraftInput,
   BoardCommentReplyInput,
@@ -714,6 +724,26 @@ export interface TendGatewayPort {
   readonly rekey: () => Promise<TendGatewayStatus>
 }
 
+export type TendStationDefaultsChange =
+  | { readonly model: TendModelRef | null }
+  | { readonly agent: AgentOverride | null }
+
+/** Settings › Agents: the daemon's one view model of the agent policy and
+ *  accounts, fanned in across machines, and the user's verbs on it. An
+ *  account verb names the machine whose account it is. Every verb rejects
+ *  with the daemon's speakable refusal. */
+export interface TendAgentsPort {
+  readonly policy: () => Promise<AgentPolicyListing>
+  /** Fanned out to every reachable machine; the answer names who took it. */
+  readonly configure: (change: AgentPolicyChange) => Promise<AgentPolicyConfigured>
+  readonly listAccounts: () => Promise<AgentAccountListing>
+  readonly addAccount: (machine: string, program: string, name: string) => Promise<AgentAccountRow>
+  readonly removeAccount: (machine: string, program: string, name: string) => Promise<void>
+  readonly beginSignIn: (machine: string, program: string, name: string) => Promise<AgentSignInStarted>
+  readonly completeSignIn: (machine: string, key: string, code: string) => Promise<AgentSignInStatus>
+  readonly signInStatus: (machine: string, key: string) => Promise<AgentSignInStatus>
+}
+
 /** One station the board lists: a directory from a shipped or user root. */
 export interface TendStation {
   readonly name: string
@@ -741,11 +771,12 @@ export interface TendClientPort {
     expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
-  /** The user's default model on one station — `null` clears it. Lands
-   *  on the record and rides the next snapshot; rejects speakably. */
+  /** The user's default on one station — its model, or its agent
+   *  override — `null` clears it. Lands on the record and rides the next
+   *  snapshot; rejects speakably. */
   readonly configureStationDefaults: (
     stationId: string,
-    change: { readonly model: TendModelRef | null },
+    change: TendStationDefaultsChange,
   ) => Promise<void>
   /** Draw on a conversation's whiteboard — `board.patch`, the user's hand.
    *  Lands on the record and rides the next snapshot; rejects speakably. */
@@ -829,6 +860,7 @@ export interface TendClientPort {
   readonly gateway: TendGatewayPort
   /** The composer's recents (ledger 59). */
   readonly composer: TendComposerPort
+  readonly agents: TendAgentsPort
 }
 
 // ---------------------------------------------------------------------------
@@ -858,10 +890,7 @@ export interface FakeTendClientOptions {
   readonly stationHistory?: (stationId: string) => Promise<readonly TendStationChange[]>
   readonly listRequests?: (stationId: string) => Promise<readonly TendStationRequest[]>
   readonly refuseRequest?: (stationId: string, id: string, refusal: string) => Promise<void>
-  readonly configureStationDefaults?: (
-    stationId: string,
-    change: { readonly model: TendModelRef | null },
-  ) => Promise<void>
+  readonly configureStationDefaults?: TendClientPort["configureStationDefaults"]
   readonly patchBoard?: (input: BoardPatchRequest) => Promise<void>
   readonly boardArchive?: TendBoardArchivePort
   readonly boardComments?: TendBoardCommentsPort
@@ -882,6 +911,7 @@ export interface FakeTendClientOptions {
   /** The composer verbs; absent, the fake moves the model to the head of
    *  its own snapshot's recents and republishes. */
   readonly composer?: TendComposerPort
+  readonly agents?: TendAgentsPort
 }
 
 /* The fake must not be steadier than the thing it stands for: production
@@ -993,6 +1023,17 @@ const presenceUnavailable: TendBoardPresencePort = {
   absent: () => Promise.resolve(),
 }
 
+const agentsUnavailable: TendAgentsPort = {
+  policy: noDaemon,
+  configure: noDaemon,
+  listAccounts: noDaemon,
+  addAccount: noDaemon,
+  removeAccount: noDaemon,
+  beginSignIn: noDaemon,
+  completeSignIn: noDaemon,
+  signInStatus: noDaemon,
+}
+
 /* No daemon, no gateway: the read answers "off, nowhere to bind, nobody
    paired" — the same empty state a daemonless board gives its drawers —
    and the verbs refuse. */
@@ -1080,6 +1121,7 @@ export const createFakeTendClient = (
     dispatchAction: options.dispatchAction ?? noDaemon,
     stationPrograms: options.stationPrograms ?? chatUnavailableRefusal,
     gateway: options.gateway ?? gatewayUnavailable,
+    agents: options.agents ?? agentsUnavailable,
     composer: options.composer ?? {
       recent: (model) => {
         const snapshot = state.snapshot

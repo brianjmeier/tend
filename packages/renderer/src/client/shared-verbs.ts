@@ -8,6 +8,14 @@
  */
 
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
+import {
+  decodeAgentAccountListing,
+  decodeAgentAccountRow,
+  decodeAgentPolicyConfigured,
+  decodeAgentPolicyListing,
+  decodeAgentSignInStarted,
+  decodeAgentSignInStatus,
+} from "../../../protocol/src/agents-wire"
 import type { BoardPatchInput, ConversationProgramsAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
@@ -397,6 +405,7 @@ export interface ProcedurePorts {
   readonly stationPrograms: TendClientPort["stationPrograms"]
   readonly gateway: TendGatewayPort
   readonly composer: TendClientPort["composer"]
+  readonly agents: TendClientPort["agents"]
 }
 
 export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
@@ -433,7 +442,23 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       await call("requests.settle", { id, stationId, refusal })
     },
     configureStationDefaults: async (stationId, change) => {
-      await call("stations.configureDefaults", { stationId, model: change.model })
+      await call("stations.configureDefaults", { stationId, ...change })
+    },
+    agents: {
+      policy: async () => decodeAgentPolicyListing(await call("agents.policy", {})),
+      configure: async (change) => decodeAgentPolicyConfigured(await call("agents.configure", change)),
+      listAccounts: async () => decodeAgentAccountListing(await call("accounts.list", {})),
+      addAccount: async (machine, program, name) =>
+        decodeAgentAccountRow(await call("accounts.add", { machine, program, name })),
+      removeAccount: async (machine, program, name) => {
+        await call("accounts.remove", { machine, program, name })
+      },
+      beginSignIn: async (machine, program, name) =>
+        decodeAgentSignInStarted(await call("accounts.signIn.begin", { machine, program, name })),
+      completeSignIn: async (machine, key, code) =>
+        decodeAgentSignInStatus(await call("accounts.signIn.complete", { machine, key, code })),
+      signInStatus: async (machine, key) =>
+        decodeAgentSignInStatus(await call("accounts.signIn.status", { machine, key })),
     },
     patchBoard: async (input: BoardPatchInput) => {
       await call("board.patch", input)

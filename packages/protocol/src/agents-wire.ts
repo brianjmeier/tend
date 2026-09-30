@@ -1,0 +1,239 @@
+/**
+ * Settings › Agents on the wire: `agents.policy` (per host, the Tend-wide
+ * default, the fallback ladder, the handoff strategy, every agent station's
+ * override and effective choice with the programs it offers, and the host's
+ * accounts), `accounts.list`, and the answers of `agents.configure` and the
+ * sign-in verbs. Decoding rebuilds every object from its known fields alone,
+ * so nothing else a far daemon answers crosses a hop. A program's model
+ * catalog rides as the `stations.models` answer it is, opaque here as it is
+ * on that read.
+ */
+
+import { decoderWith } from "./decode"
+import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
+import type { AgentChoice, AgentOverride } from "../../tend/src/index"
+
+export type AgentAccountState = "own" | "signed-in" | "signed-out" | "unknown"
+
+export type AgentExhaustion = { readonly window: string; readonly until: string }
+
+export type AgentAccountRow = {
+  readonly program: string
+  readonly name: string
+  readonly state: AgentAccountState
+  readonly exhausted?: AgentExhaustion
+}
+
+export type AgentStationProgram = {
+  readonly id: string
+  readonly label: string
+  readonly icon?: string
+  readonly state: ConversationProgramState
+  readonly available: boolean
+  readonly reason?: string
+  /** The `stations.models` answer for this station and program. */
+  readonly catalog: unknown
+}
+
+export type AgentStationRow = {
+  readonly contextId: string
+  readonly title: string
+  /** The station's authored `machine.agent`. */
+  readonly declared: string
+  readonly override?: AgentOverride
+  /** What a spawn naming nothing starts on; absent when resolution refuses. */
+  readonly effective?: AgentChoice
+  readonly refusal?: string
+  readonly programs: readonly AgentStationProgram[]
+}
+
+export type AgentPolicyHost = {
+  readonly machine: string
+  readonly local: boolean
+  readonly default?: AgentChoice
+  readonly fallback: readonly AgentChoice[]
+  /** The handoff strategy's id; the shipped `compact-on-target` when unset. */
+  readonly handoff: string
+  readonly stations: readonly AgentStationRow[]
+  readonly accounts: readonly AgentAccountRow[]
+}
+
+export type MachineUnreachable = { readonly machineId: string; readonly detail: string }
+
+export type AgentPolicyListing = {
+  readonly hosts: readonly AgentPolicyHost[]
+  readonly unreachable: readonly MachineUnreachable[]
+}
+
+export type AgentAccountHost = {
+  readonly machine: string
+  readonly local: boolean
+  readonly accounts: readonly AgentAccountRow[]
+}
+
+export type AgentAccountListing = {
+  readonly hosts: readonly AgentAccountHost[]
+  readonly unreachable: readonly MachineUnreachable[]
+}
+
+/** `agents.configure`: each key present replaces its field; `null` clears. */
+export type AgentPolicyChange = {
+  readonly default?: AgentChoice | null
+  readonly fallback?: readonly AgentChoice[]
+  readonly handoff?: string | null
+}
+
+/** The hosts that took an `agents.configure`, and those it could not reach. */
+export type AgentPolicyConfigured = {
+  readonly hosts: readonly { readonly machine: string; readonly local: boolean }[]
+  readonly unreachable: readonly MachineUnreachable[]
+}
+
+export type AgentSignInStarted = { readonly key: string; readonly url: string; readonly userCode?: string }
+
+export type AgentSignInStatus =
+  | { readonly state: "pending" }
+  | { readonly state: "signed-in" }
+  | { readonly state: "failed"; readonly detail: string }
+
+const ACCOUNT_STATES: readonly AgentAccountState[] = ["own", "signed-in", "signed-out", "unknown"]
+
+const { refuse, expectRecord, expectString, expectNonEmptyString, expectBoolean, expectOneOf } = decoderWith(() => {
+  throw new Error("The agents answer was refused.")
+})
+
+const listOf = <Item>(value: unknown, item: (entry: unknown) => Item): Item[] =>
+  Array.isArray(value) ? value.map(item) : refuse("list")
+
+const optional = <Key extends string, Value>(
+  record: Record<string, unknown>,
+  key: Key,
+  decode: (value: unknown, where: string) => Value,
+): { [K in Key]?: Value } =>
+  (record[key] === undefined ? {} : { [key]: decode(record[key], key) }) as { [K in Key]?: Value }
+
+const modelOf = (value: unknown): { provider: string; modelId: string } => {
+  const model = expectRecord(value, "model")
+  return { provider: expectNonEmptyString(model.provider, "provider"), modelId: expectNonEmptyString(model.modelId, "modelId") }
+}
+
+export const decodeAgentOverride = (value: unknown): AgentOverride => {
+  const choice = expectRecord(value, "agent")
+  return {
+    ...optional(choice, "program", expectNonEmptyString),
+    ...optional(choice, "model", modelOf),
+    ...optional(choice, "effort", expectNonEmptyString),
+    ...optional(choice, "account", expectNonEmptyString),
+  }
+}
+
+export const decodeAgentChoice = (value: unknown): AgentChoice => {
+  const choice = decodeAgentOverride(value)
+  return { ...choice, program: expectNonEmptyString(choice.program, "program") }
+}
+
+const exhaustionOf = (value: unknown): AgentExhaustion => {
+  const exhaustion = expectRecord(value, "exhausted")
+  return { window: expectString(exhaustion.window, "window"), until: expectString(exhaustion.until, "until") }
+}
+
+const accountOf = (value: unknown): AgentAccountRow => {
+  const row = expectRecord(value, "account")
+  return {
+    program: expectNonEmptyString(row.program, "program"),
+    name: expectNonEmptyString(row.name, "name"),
+    state: expectOneOf(row.state, ACCOUNT_STATES, "state"),
+    ...optional(row, "exhausted", exhaustionOf),
+  }
+}
+
+const programOf = (value: unknown): AgentStationProgram => {
+  const program = expectRecord(value, "program")
+  return {
+    id: expectNonEmptyString(program.id, "id"),
+    label: expectString(program.label, "label"),
+    ...optional(program, "icon", expectString),
+    state: expectOneOf(program.state, CONVERSATION_PROGRAM_STATES, "state"),
+    available: expectBoolean(program.available, "available"),
+    ...optional(program, "reason", expectString),
+    catalog: program.catalog,
+  }
+}
+
+const stationOf = (value: unknown): AgentStationRow => {
+  const station = expectRecord(value, "station")
+  return {
+    contextId: expectNonEmptyString(station.contextId, "contextId"),
+    title: expectString(station.title, "title"),
+    declared: expectNonEmptyString(station.declared, "declared"),
+    ...optional(station, "override", decodeAgentOverride),
+    ...optional(station, "effective", decodeAgentChoice),
+    ...optional(station, "refusal", expectString),
+    programs: listOf(station.programs, programOf),
+  }
+}
+
+const unreachableOf = (value: unknown): MachineUnreachable => {
+  const entry = expectRecord(value, "unreachable")
+  return { machineId: expectString(entry.machineId, "machineId"), detail: expectString(entry.detail, "detail") }
+}
+
+const policyHostOf = (value: unknown): AgentPolicyHost => {
+  const host = expectRecord(value, "host")
+  return {
+    machine: expectNonEmptyString(host.machine, "machine"),
+    local: expectBoolean(host.local, "local"),
+    ...optional(host, "default", decodeAgentChoice),
+    fallback: listOf(host.fallback, decodeAgentChoice),
+    handoff: expectNonEmptyString(host.handoff, "handoff"),
+    stations: listOf(host.stations, stationOf),
+    accounts: listOf(host.accounts, accountOf),
+  }
+}
+
+const accountHostOf = (value: unknown): AgentAccountHost => {
+  const host = expectRecord(value, "host")
+  return {
+    machine: expectNonEmptyString(host.machine, "machine"),
+    local: expectBoolean(host.local, "local"),
+    accounts: listOf(host.accounts, accountOf),
+  }
+}
+
+const configuredHostOf = (value: unknown): AgentPolicyConfigured["hosts"][number] => {
+  const host = expectRecord(value, "host")
+  return { machine: expectNonEmptyString(host.machine, "machine"), local: expectBoolean(host.local, "local") }
+}
+
+export const decodeAgentPolicyListing = (value: unknown): AgentPolicyListing => {
+  const listing = expectRecord(value, "listing")
+  return { hosts: listOf(listing.hosts, policyHostOf), unreachable: listOf(listing.unreachable, unreachableOf) }
+}
+
+export const decodeAgentAccountListing = (value: unknown): AgentAccountListing => {
+  const listing = expectRecord(value, "listing")
+  return { hosts: listOf(listing.hosts, accountHostOf), unreachable: listOf(listing.unreachable, unreachableOf) }
+}
+
+export const decodeAgentAccountRow = accountOf
+
+export const decodeAgentPolicyConfigured = (value: unknown): AgentPolicyConfigured => {
+  const answer = expectRecord(value, "configured")
+  return { hosts: listOf(answer.hosts, configuredHostOf), unreachable: listOf(answer.unreachable, unreachableOf) }
+}
+
+export const decodeAgentSignInStarted = (value: unknown): AgentSignInStarted => {
+  const started = expectRecord(value, "sign-in")
+  return {
+    key: expectNonEmptyString(started.key, "key"),
+    url: expectNonEmptyString(started.url, "url"),
+    ...optional(started, "userCode", expectNonEmptyString),
+  }
+}
+
+export const decodeAgentSignInStatus = (value: unknown): AgentSignInStatus => {
+  const status = expectRecord(value, "sign-in")
+  const state = expectOneOf(status.state, ["pending", "signed-in", "failed"] as const, "state")
+  if (state === "failed") return { state, detail: expectString(status.detail, "detail") }
+  return { state }
+}

@@ -1,0 +1,79 @@
+import { expect, test } from "bun:test"
+
+import {
+  decodeAgentAccountListing,
+  decodeAgentPolicyConfigured,
+  decodeAgentPolicyListing,
+  decodeAgentSignInStarted,
+  decodeAgentSignInStatus,
+} from "./agents-wire"
+
+test("a policy listing keeps each host's policy, stations and accounts, and nothing else", () => {
+  const catalog = { status: "ok", models: { models: [{ value: "litellm/sol", label: "Sol" }] } }
+  const listing = decodeAgentPolicyListing({
+    hosts: [{
+      machine: "brian@dev-brian",
+      local: false,
+      default: { program: "codex", effort: "high", token: "leak" },
+      fallback: [{ program: "claude-code", account: "work" }],
+      handoff: "compact-on-target",
+      home: "/Users/brian",
+      stations: [{
+        contextId: "workers",
+        title: "Workers",
+        declared: "pi",
+        override: { model: { provider: "litellm", modelId: "sol", key: "x" } },
+        effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
+        programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog, path: "/bin/pi" }],
+      }],
+      accounts: [{ program: "claude-code", name: "work", state: "signed-in", home: "/x", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
+    }],
+    unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable.", extra: 1 }],
+  })
+
+  expect(listing).toEqual({
+    hosts: [{
+      machine: "brian@dev-brian",
+      local: false,
+      default: { program: "codex", effort: "high" },
+      fallback: [{ program: "claude-code", account: "work" }],
+      handoff: "compact-on-target",
+      stations: [{
+        contextId: "workers",
+        title: "Workers",
+        declared: "pi",
+        override: { model: { provider: "litellm", modelId: "sol" } },
+        effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
+        programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog }],
+      }],
+      accounts: [{ program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
+    }],
+    unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable." }],
+  })
+})
+
+test("a policy listing that is not the shape is refused", () => {
+  const host = { machine: "local", local: true, fallback: [], handoff: "compact-on-target", stations: [], accounts: [] }
+  expect(() => decodeAgentPolicyListing({ hosts: [host] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, default: { effort: "high" } }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, accounts: [{ program: "codex", name: "own", state: "asleep" }] }], unreachable: [] }))
+    .toThrow("The agents answer was refused.")
+})
+
+test("an account listing and the configure answer keep only their fields", () => {
+  expect(decodeAgentAccountListing({
+    hosts: [{ machine: "local", local: true, accounts: [{ program: "codex", name: "own", state: "own", secret: "s" }] }],
+    unreachable: [],
+  })).toEqual({ hosts: [{ machine: "local", local: true, accounts: [{ program: "codex", name: "own", state: "own" }] }], unreachable: [] })
+  expect(decodeAgentPolicyConfigured({ hosts: [{ machine: "local", local: true, stray: 1 }], unreachable: [] }))
+    .toEqual({ hosts: [{ machine: "local", local: true }], unreachable: [] })
+})
+
+test("a sign-in start carries its key and address; its status is one of three", () => {
+  expect(decodeAgentSignInStarted({ key: "k-1", url: "https://auth.openai.com/device", userCode: "ABCD-EFGH", child: 42 }))
+    .toEqual({ key: "k-1", url: "https://auth.openai.com/device", userCode: "ABCD-EFGH" })
+  expect(decodeAgentSignInStatus({ state: "pending" })).toEqual({ state: "pending" })
+  expect(decodeAgentSignInStatus({ state: "failed", detail: "The code was refused.", code: "abc" })).toEqual({ state: "failed", detail: "The code was refused." })
+  expect(() => decodeAgentSignInStatus({ state: "done" })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentSignInStarted({ key: "k-1" })).toThrow("The agents answer was refused.")
+})

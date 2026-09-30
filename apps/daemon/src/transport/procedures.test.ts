@@ -8,6 +8,7 @@ import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
+import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -1536,6 +1537,211 @@ describe("connections.rearm", () => {
     await expect(
       procedures["connections.rearm"]({}, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } }),
     ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+})
+
+describe("Settings › Agents procedures", () => {
+  const agentCaller = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+
+  const workerStations: AgentStationsPort = {
+    stationPrograms: async ({ stationId }) => {
+      if (stationId !== "workers") throw new Error(`The station "${stationId}" runs no agent.`)
+      return {
+        currentProgram: "pi",
+        programs: [
+          { id: "pi", label: "pi", state: "installed", available: true },
+          { id: "codex", label: "Codex", state: "ready", available: true },
+        ],
+      }
+    },
+    models: async ({ program }) => {
+      if (program === "codex") throw new Error("The model catalog is unavailable; retry shortly.")
+      return { status: "ok", sourceProgram: program, commands: { commands: [] }, models: { models: [{ value: "litellm/sol", label: "Sol" }] }, thinkingLevels: { levels: [] }, stats: null }
+    },
+  }
+
+  const fakeAccounts = () => {
+    const calls: unknown[][] = []
+    const accounts: AgentAccountsPort = {
+      list: async () => [
+        { program: "claude-code", name: "own", state: "own" },
+        { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+      ],
+      add: async (program, name) => {
+        calls.push(["add", program, name])
+        return { program: "codex", name, state: "signed-out" }
+      },
+      remove: async (program, name) => {
+        calls.push(["remove", program, name])
+      },
+      beginSignIn: async (program, name) => {
+        calls.push(["begin", program, name])
+        return { key: "k-1", url: "https://claude.ai/oauth/authorize?code=true" }
+      },
+      completeSignIn: async (key, code) => {
+        calls.push(["complete", key, code])
+        return { state: "signed-in" }
+      },
+      signInStatus: (key) => {
+        calls.push(["status", key])
+        return { state: "pending" }
+      },
+    }
+    return { accounts, calls }
+  }
+
+  const openAgentsWorld = async () => {
+    const world = await openWorld()
+    const { accounts, calls } = fakeAccounts()
+    const procedures = buildProcedures({
+      sessions: world.sessions,
+      agents: createAgentSettings({ machine: "brian@dev-brian", writer: world.writer, stations: workerStations, accounts }),
+      drawStation: async () => {},
+      actionTools: () => [],
+      reloadStation: async () => ({ fingerprint: "f", revision: 1 }),
+      releaseMachinePin: async () => {},
+    })
+    return { ...world, procedures, calls }
+  }
+
+  test("every agents and accounts procedure is the user's alone", async () => {
+    const { writer, procedures, calls } = await openAgentsWorld()
+    const inputs: Record<string, unknown> = {
+      "agents.policy": {},
+      "agents.configure": { default: { program: "codex" } },
+      "accounts.list": {},
+      "accounts.add": { machine: "brian@dev-brian", program: "codex", name: "spare" },
+      "accounts.remove": { machine: "brian@dev-brian", program: "codex", name: "spare" },
+      "accounts.signIn.begin": { machine: "brian@dev-brian", program: "claude-code", name: "work" },
+      "accounts.signIn.complete": { machine: "brian@dev-brian", key: "k-1", code: "abc" },
+      "accounts.signIn.status": { machine: "brian@dev-brian", key: "k-1" },
+    }
+    for (const [name, input] of Object.entries(inputs)) {
+      await expect(procedures[name]!(input, agentCaller)).rejects.toThrow(/cannot reach that procedure/)
+    }
+    expect(calls).toEqual([])
+    expect(writer.current().agents).toBeUndefined()
+    expect(TEND_TOOL_DEFINITIONS.some((definition) => definition.name.startsWith("agents.") || definition.name.startsWith("accounts."))).toBe(false)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("agents.configure writes the policy and agents.policy reads it back with what each station resolves to", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    await writer.write((document) => ({
+      ...document,
+      stations: [
+        ...document.stations.map((station) => (station.id === "workers" ? { ...station, defaults: { agent: { effort: "low" } } } : station)),
+        bareStation("shells"),
+      ],
+    }))
+
+    expect(await procedures["agents.configure"]!({
+      default: { program: "codex", effort: "high" },
+      fallback: [{ program: "pi" }, { program: "codex", account: "work" }],
+      handoff: "compact-on-target",
+    })).toEqual({ hosts: [{ machine: "brian@dev-brian", local: true }], unreachable: [] })
+
+    expect(await procedures["agents.policy"]!({})).toEqual({
+      hosts: [{
+        machine: "brian@dev-brian",
+        local: true,
+        default: { program: "codex", effort: "high" },
+        fallback: [{ program: "pi" }, { program: "codex", account: "work" }],
+        handoff: "compact-on-target",
+        stations: [{
+          stationId: "workers",
+          title: "workers",
+          declared: "pi",
+          override: { effort: "low" },
+          effective: { program: "codex", effort: "low" },
+          programs: [
+            {
+              id: "pi", label: "pi", state: "installed", available: true,
+              catalog: { status: "ok", sourceProgram: "pi", commands: { commands: [] }, models: { models: [{ value: "litellm/sol", label: "Sol" }] }, thinkingLevels: { levels: [] }, stats: null },
+            },
+            {
+              id: "codex", label: "Codex", state: "ready", available: true,
+              catalog: { status: "unavailable", message: "The model catalog is unavailable; retry shortly.", commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null },
+            },
+          ],
+        }],
+        accounts: [
+          { program: "claude-code", name: "own", state: "own" },
+          { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+        ],
+      }],
+      unreachable: [],
+    })
+
+    await procedures["agents.configure"]!({ default: { program: "opencode" } })
+    const [host] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ stations: unknown[] }> }).hosts
+    expect(host!.stations[0]).toMatchObject({ refusal: 'The station "workers" does not offer the agent "opencode".' })
+    expect(host!.stations[0]).not.toHaveProperty("effective")
+
+    await procedures["agents.configure"]!({ default: null, fallback: [], handoff: null })
+    expect("agents" in writer.current()).toBe(false)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("agents.configure refuses a change it cannot read", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    await expect(procedures["agents.configure"]!({})).rejects.toThrow("agents.configure takes a default, a fallback or a handoff.")
+    await expect(procedures["agents.configure"]!({ default: { effort: "high" } })).rejects.toThrow("default must name a program.")
+    await expect(procedures["agents.configure"]!({ fallback: { program: "pi" } })).rejects.toThrow(/fallback must be an array/)
+    await expect(procedures["agents.configure"]!({ fallback: [{ program: "pi", temperature: 1 }] })).rejects.toThrow(/does not know the key "temperature"/)
+    await expect(procedures["agents.configure"]!({ default: { program: "pi" }, ladder: [] })).rejects.toThrow(/does not know the key "ladder"/)
+    await expect(procedures["agents.policy"]!({ all: true })).rejects.toThrow("agents.policy takes no input.")
+    expect(writer.current().agents).toBeUndefined()
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("accounts are listed, added, removed and signed in on the machine that holds them", async () => {
+    const { writer, procedures, calls } = await openAgentsWorld()
+    const here = "brian@dev-brian"
+
+    expect(await procedures["accounts.list"]!({})).toEqual({
+      hosts: [{
+        machine: here,
+        local: true,
+        accounts: [
+          { program: "claude-code", name: "own", state: "own" },
+          { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+        ],
+      }],
+      unreachable: [],
+    })
+    expect(await procedures["accounts.add"]!({ machine: here, program: "codex", name: "spare" })).toEqual({ program: "codex", name: "spare", state: "signed-out" })
+    expect(await procedures["accounts.signIn.begin"]!({ machine: here, program: "claude-code", name: "work" }))
+      .toEqual({ key: "k-1", url: "https://claude.ai/oauth/authorize?code=true" })
+    expect(await procedures["accounts.signIn.status"]!({ machine: here, key: "k-1" })).toEqual({ state: "pending" })
+    expect(await procedures["accounts.signIn.complete"]!({ machine: here, key: "k-1", code: "code-from-browser" })).toEqual({ state: "signed-in" })
+    expect(await procedures["accounts.remove"]!({ machine: here, program: "codex", name: "spare" })).toEqual({})
+    expect(calls).toEqual([
+      ["add", "codex", "spare"],
+      ["begin", "claude-code", "work"],
+      ["status", "k-1"],
+      ["complete", "k-1", "code-from-browser"],
+      ["remove", "codex", "spare"],
+    ])
+
+    await expect(procedures["accounts.add"]!({ machine: "local", program: "codex", name: "spare" }))
+      .rejects.toThrow('This daemon holds the accounts of "brian@dev-brian", not "local".')
+    await expect(procedures["accounts.signIn.complete"]!({ machine: here, key: "k-1" })).rejects.toThrow("code must be a non-empty string.")
+    await expect(procedures["accounts.signIn.begin"]!({ machine: here, program: "claude-code", name: "work", password: "x" }))
+      .rejects.toThrow(/does not know the key "password"/)
+    expect(calls).toHaveLength(5)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.configureDefaults takes a model or an agent override, never both", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    await expect(procedures["stations.configureDefaults"]!({ stationId: "workers", model: null, agent: null }))
+      .rejects.toThrow("stations.configureDefaults takes a model or an agent: null clears the default.")
+    await expect(procedures["stations.configureDefaults"]!({ stationId: "workers", agent: { program: "codex", sandbox: "none" } }))
+      .rejects.toThrow('stations.configureDefaults agent does not know the key "sandbox".')
+    await expect(procedures["stations.configureDefaults"]!({ stationId: "workers", agent: { model: { provider: "openai" } } }))
+      .rejects.toThrow(/modelId/)
     await runtime.dispose(); await writer.close()
   })
 })

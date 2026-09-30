@@ -24,6 +24,7 @@ import type {
   StationRow,
 } from "../stations/station-hosting"
 import type { CredentialRow } from "../stations/station-credentials"
+import type { AgentSettings } from "../conversations/agent-settings"
 import type { SessionHost } from "../sessions/session-host"
 import type { MachineFileStore } from "../machines/machine-files"
 import type {
@@ -59,6 +60,8 @@ import {
   type TendToolName,
   type TendVerbName,
   type UploadedFile,
+  type AgentChoice,
+  type AgentOverride,
 } from "../../../../packages/tend/src/index"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
@@ -118,6 +121,33 @@ const expectOnly = (
   }
   return body
 }
+
+const expectModel = (value: unknown, what: string): { provider: string; modelId: string } => {
+  const record = expectOnly(value, what, ["provider", "modelId"])
+  return {
+    provider: expectString(record.provider, "model.provider"),
+    modelId: expectString(record.modelId, "model.modelId"),
+  }
+}
+
+const expectAgentOverride = (value: unknown, what: string): AgentOverride => {
+  const body = expectOnly(value, what, ["program", "model", "effort", "account"])
+  return {
+    ...(body.program === undefined ? {} : { program: expectString(body.program, `${what} program`) }),
+    ...(body.model === undefined ? {} : { model: expectModel(body.model, `${what} model`) }),
+    ...(body.effort === undefined ? {} : { effort: expectString(body.effort, `${what} effort`) }),
+    ...(body.account === undefined ? {} : { account: expectString(body.account, `${what} account`) }),
+  }
+}
+
+const expectAgentChoice = (value: unknown, what: string): AgentChoice => {
+  const override = expectAgentOverride(value, what)
+  if (override.program === undefined) speakably(`${what} must name a program.`)
+  return { ...override, program: override.program }
+}
+
+const expectNullableHandoff = (value: unknown): string | null =>
+  value === null ? null : expectString(value, "handoff")
 
 const expectUploadedFile = (input: unknown, procedure: string): UploadedFile => {
   const body = expectOnly(input, procedure, [
@@ -268,6 +298,9 @@ export const buildProcedures = (options: {
     list(): Promise<readonly CredentialRow[]>
     enter(input: { readonly name: string; readonly value: unknown }): Promise<void>
   }
+  /** Settings › Agents on this host: the policy view, its writer, and the
+   *  account registry. The user's alone, outside the agent catalogue. */
+  agents?: AgentSettings
   remoteHosting?: RemoteHostingController
   /** Every redial this daemon keeps — machines and the home link — started
    *  over on the shell's word (a wake from sleep, a network-path change). */
@@ -313,6 +346,20 @@ export const buildProcedures = (options: {
     if (execution?.caller?.kind === "device") {
       speakably(`${subject} is the desktop's alone.`)
     }
+  }
+  const requireAgents = (): AgentSettings => {
+    if (!options.agents) throw new Error("Agent settings are unavailable on this daemon.")
+    return options.agents
+  }
+  /* An account lives on the machine that runs its program: the body names
+     it, and a daemon answers only for its own. */
+  const accountsOn = (body: Record<string, unknown>): AgentSettings["accounts"] => {
+    const machine = expectString(body.machine, "machine")
+    const agents = requireAgents()
+    if (machine !== agents.machine) {
+      speakably(`This daemon holds the accounts of "${agents.machine}", not "${machine}".`)
+    }
+    return agents.accounts
   }
   const verbs = {
     "grants.mint": async () => speakably("Session grants are minted only by trusted station code."),
@@ -734,24 +781,18 @@ export const buildProcedures = (options: {
       const body = expectOnly(input, "stations.configureDefaults", [
         "stationId",
         "model",
+        "agent",
       ])
       const stationId = expectString(body.stationId, "stationId")
-      if (!Object.hasOwn(body, "model")) {
-        speakably("stations.configureDefaults takes a model: null clears the default.")
+      if (Object.hasOwn(body, "model") === Object.hasOwn(body, "agent")) {
+        speakably("stations.configureDefaults takes a model or an agent: null clears the default.")
       }
-      const model =
-        body.model === null
-          ? null
-          : (() => {
-              const record = expectOnly(body.model, "stations.configureDefaults model", [
-                "provider",
-                "modelId",
-              ])
-              return {
-                provider: expectString(record.provider, "model.provider"),
-                modelId: expectString(record.modelId, "model.modelId"),
-              }
-            })()
+      if (Object.hasOwn(body, "agent")) {
+        const agent = body.agent === null ? null : expectAgentOverride(body.agent, "stations.configureDefaults agent")
+        await user.configureStationDefaults(stationId, { agent })
+        return
+      }
+      const model = body.model === null ? null : expectModel(body.model, "stations.configureDefaults model")
       await user.configureStationDefaults(stationId, { model })
     },
     /* The start picker's read (AG-03): what a station's machine offers a
@@ -820,6 +861,70 @@ export const buildProcedures = (options: {
       if (!options.credentials) throw new Error("Credentials are unavailable on this daemon.")
       await options.credentials.enter({ name, value: body.value })
       return {}
+    },
+    "agents.policy": async (input, execution) => {
+      requireUser(execution)
+      if (Object.keys(expectRecord(input, "agents.policy")).length > 0) {
+        speakably("agents.policy takes no input.")
+      }
+      const agents = requireAgents()
+      return { hosts: [await agents.policy()], unreachable: [] }
+    },
+    "agents.configure": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "agents.configure", ["default", "fallback", "handoff"])
+      if (Object.keys(body).length === 0) {
+        speakably("agents.configure takes a default, a fallback or a handoff.")
+      }
+      if (body.fallback !== undefined && !Array.isArray(body.fallback)) {
+        speakably("agents.configure fallback must be an array of agent choices.")
+      }
+      const agents = requireAgents()
+      await agents.configure({
+        ...(body.default === undefined ? {} : { default: body.default === null ? null : expectAgentChoice(body.default, "default") }),
+        ...(body.fallback === undefined ? {} : { fallback: body.fallback.map((rung, index) => expectAgentChoice(rung, `fallback[${index}]`)) }),
+        ...(body.handoff === undefined ? {} : { handoff: expectNullableHandoff(body.handoff) }),
+      })
+      return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }
+    },
+    "accounts.list": async (input, execution) => {
+      requireUser(execution)
+      if (Object.keys(expectRecord(input, "accounts.list")).length > 0) {
+        speakably("accounts.list takes no input.")
+      }
+      const agents = requireAgents()
+      return { hosts: [{ machine: agents.machine, local: true, accounts: await agents.accounts.list() }], unreachable: [] }
+    },
+    "accounts.add": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "accounts.add", ["machine", "program", "name"])
+      const accounts = accountsOn(body)
+      return accounts.add(expectString(body.program, "program"), expectString(body.name, "name"))
+    },
+    "accounts.remove": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "accounts.remove", ["machine", "program", "name"])
+      const accounts = accountsOn(body)
+      await accounts.remove(expectString(body.program, "program"), expectString(body.name, "name"))
+      return {}
+    },
+    "accounts.signIn.begin": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "accounts.signIn.begin", ["machine", "program", "name"])
+      const accounts = accountsOn(body)
+      return accounts.beginSignIn(expectString(body.program, "program"), expectString(body.name, "name"))
+    },
+    "accounts.signIn.complete": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "accounts.signIn.complete", ["machine", "key", "code"])
+      const accounts = accountsOn(body)
+      return accounts.completeSignIn(expectString(body.key, "key"), expectString(body.code, "code"))
+    },
+    "accounts.signIn.status": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "accounts.signIn.status", ["machine", "key"])
+      const accounts = accountsOn(body)
+      return accounts.signInStatus(expectString(body.key, "key"))
     },
     "stations.repair": async (input, execution) => {
       requireUser(execution)

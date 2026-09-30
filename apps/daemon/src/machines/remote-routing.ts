@@ -28,7 +28,13 @@ import type { InstallationView } from "../bootstrap/installation-view"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { decodeCredentialListing, type CredentialListing } from "../../../../packages/protocol/src/credentials-wire"
+import { decodeCredentialListing } from "../../../../packages/protocol/src/credentials-wire"
+import {
+  decodeAgentAccountListing,
+  decodeAgentPolicyConfigured,
+  decodeAgentPolicyListing,
+  type MachineUnreachable,
+} from "../../../../packages/protocol/src/agents-wire"
 
 export type RemoteRoutingPort = {
   activate(
@@ -527,7 +533,15 @@ export const createRemoteProcedureRouter = (options: {
     }
 
   const procedures = { ...options.local }
-  for (const name of ["machines.upload", "machines.discard"] as const) {
+  for (const name of [
+    "machines.upload",
+    "machines.discard",
+    "accounts.add",
+    "accounts.remove",
+    "accounts.signIn.begin",
+    "accounts.signIn.complete",
+    "accounts.signIn.status",
+  ] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardMachine(name, local)
   }
@@ -998,17 +1012,26 @@ export const createRemoteProcedureRouter = (options: {
     }
   }
 
-  const localCredentials = options.local["credentials.list"]
-  if (localCredentials !== undefined) {
-    procedures["credentials.list"] = async (input, execution) => {
-      const here = decodeCredentialListing(await localCredentials(input, execution))
+  /* Per-host settings (credentials, agent policy, accounts) are asked of
+     every machine: each answers for itself, a remote host is never the
+     reader's local one, and a machine that cannot answer is NAMED beside
+     the hosts that could (h8). `agents.configure` rides the same fan: the
+     policy lives in each hosting daemon's document. */
+  const acrossMachines = <Host extends { readonly local: boolean }>(
+    name: string,
+    decode: (value: unknown) => { readonly hosts: readonly Host[]; readonly unreachable: readonly MachineUnreachable[] },
+  ): void => {
+    const local = options.local[name]
+    if (local === undefined) return
+    procedures[name] = async (input, execution) => {
+      const here = decode(await local(input, execution))
       if (execution?.caller?.kind === "agent") return here
       const machineIds = options.remote.machineIds().sort((left, right) => left.localeCompare(right))
       const answers = await settleInOrder(
-        machineIds.map(async (machineId): Promise<CredentialListing> => {
+        machineIds.map(async (machineId) => {
           try {
-            const answer = decodeCredentialListing(
-              await callRemote({ machineId, client: options.remote.clientForMachine(machineId) }, "credentials.list", input, execution),
+            const answer = decode(
+              await callRemote({ machineId, client: options.remote.clientForMachine(machineId) }, name, input, execution),
             )
             return { hosts: answer.hosts.map((host) => ({ ...host, local: false })), unreachable: answer.unreachable }
           } catch (error) {
@@ -1022,6 +1045,10 @@ export const createRemoteProcedureRouter = (options: {
       }
     }
   }
+  acrossMachines("credentials.list", decodeCredentialListing)
+  acrossMachines("agents.policy", decodeAgentPolicyListing)
+  acrossMachines("agents.configure", decodeAgentPolicyConfigured)
+  acrossMachines("accounts.list", decodeAgentAccountListing)
 
   const localReload = options.local["host.reload"]
   if (localReload !== undefined) {

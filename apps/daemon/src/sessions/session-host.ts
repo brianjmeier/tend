@@ -228,7 +228,8 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
 }
 
 export type StationDefaultsChange = {
-  model: { provider: string; modelId: string } | null
+  model?: { provider: string; modelId: string } | null
+  agent?: StationDefaults["agent"] | null
 }
 
 export type UserSessionVerbs = {
