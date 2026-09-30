@@ -110,3 +110,27 @@ export const nextFallback = (
   ledger: ExhaustionLedger,
 ): AgentChoice | undefined =>
   ladder.find((rung) => !isSameAccount(rung, current) && !isExhausted(rung, ledger))
+
+/** How long a spent limit holds its `(program, account)` when the program
+ *  names no reset and no window Tend can measure. */
+export const UNMEASURED_HOLD_MS = 5 * 60 * 60 * 1000
+
+const WINDOW_UNIT_MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000 } as const
+const WINDOW_COUNT_WORDS: Readonly<Record<string, number>> = { five: 5, seven: 7 }
+
+/** A limit window's length, from the name its program gives it: Codex's
+ *  `10080`-minute window arrives as `7_day`, Claude's as `seven_day` or
+ *  `five_hour`. Undefined for a name that says no length. */
+export const windowLengthOf = (window: string): number | undefined => {
+  const match = /^([a-z]+|\d+)_(minute|hour|day)(?:_|$)/.exec(window)
+  if (match === null) return undefined
+  const [, countWord = "", unit = "minute"] = match
+  const count = WINDOW_COUNT_WORDS[countWord] ?? Number(countWord)
+  const isMeasured = Number.isSafeInteger(count) && count > 0
+  return isMeasured ? count * WINDOW_UNIT_MS[unit as keyof typeof WINDOW_UNIT_MS] : undefined
+}
+
+/** Until when a spent limit holds its `(program, account)`: the reset the
+ *  program named, else one window's length from `at`, else five hours. */
+export const exhaustedUntilOf = (limit: { readonly window: string; readonly resetsAt?: string }, at: number): string =>
+  limit.resetsAt ?? new Date(at + (windowLengthOf(limit.window) ?? UNMEASURED_HOLD_MS)).toISOString()

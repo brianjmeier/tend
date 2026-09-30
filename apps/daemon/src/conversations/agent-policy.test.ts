@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { AgentChoice } from "../../../../packages/tend/src/index"
-import { NO_AGENT_OVERRIDE, nextFallback, resolveAgentChoice, type AgentLayers } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, exhaustedUntilOf, nextFallback, resolveAgentChoice, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -93,5 +93,25 @@ describe("nextFallback", () => {
     const marks = [{ program: "claude-code", account: "work" }, { program: "codex" }]
     expect(nextFallback(ladder, claude, { at: AT, marks })).toBeUndefined()
     expect(nextFallback([], claude, { at: AT, marks: [] })).toBeUndefined()
+  })
+})
+
+describe("exhaustedUntilOf", () => {
+  const at = Date.parse("2026-09-30T12:00:00.000Z")
+
+  test("a spent limit holds until the reset its program named", () => {
+    expect(exhaustedUntilOf({ window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }, at)).toBe("2026-10-01T14:10:00.000Z")
+  })
+
+  test("without a reset it holds for the window's length, as Claude or Codex names the window", () => {
+    expect(exhaustedUntilOf({ window: "five_hour" }, at)).toBe("2026-09-30T17:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "seven_day_opus" }, at)).toBe("2026-10-07T12:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "7_day" }, at)).toBe("2026-10-07T12:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "90_minute" }, at)).toBe("2026-09-30T13:30:00.000Z")
+  })
+
+  test("a window that says no length holds for five hours", () => {
+    expect(exhaustedUntilOf({ window: "primary" }, at)).toBe("2026-09-30T17:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "many_day" }, at)).toBe("2026-09-30T17:00:00.000Z")
   })
 })

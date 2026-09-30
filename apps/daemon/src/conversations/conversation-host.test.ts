@@ -7596,6 +7596,59 @@ describe("a usage limit", () => {
     await host.kill(id)
   }, 20_000)
 
+  test("a spent limit that names no reset holds its program and account for the window's length", async () => {
+    const source = limitedAgent("fake-a", { window: "seven_day", exhausted: true, detail: "rejected" })
+    const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "No reset", program: source }, "first attempt")
+    const before = Date.now()
+    await host.prompt(id, { message: CUE })
+    await sessionLinesOf(writer, id, "fake-b", 5)
+    const after = Date.now()
+    const week = 7 * 24 * 60 * 60 * 1000
+    expect(marks).toHaveLength(1)
+    const until = Date.parse(marks[0]!.until)
+    expect(until).toBeGreaterThanOrEqual(before + week)
+    expect(until).toBeLessThanOrEqual(after + week)
+    await host.kill(id)
+  }, 20_000)
+
+  test("a handoff strategy no running station supplies falls back to compactOnTarget and names the missing id on the lane", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy } = policyOf([source, plainAgent("fake-b")])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }], "gone-strategy")
+    const { id } = await spawnSettled(host, writer, { displayName: "Missing strategy", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 5)
+    expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+    expect(notesOf(host.transcript(id)?.items).some(note => note.includes('"gone-strategy"') && note.includes("compactOnTarget"))).toBe(true)
+    await host.kill(id)
+  }, 20_000)
+
+  test("a warning runs its strategy once per window, and again once the limit has cleared", async () => {
+    const runs: string[] = []
+    const counted: HandoffStrategy = {
+      id: "counted",
+      handOff: async (input) => { runs.push(input.limit.window); return "stayed" },
+    }
+    const source = limitedAgent("fake-a", WARNED)
+    const { policy } = policyOf([source, plainAgent("fake-b")], [counted])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }], "counted")
+    const { id } = await spawnSettled(host, writer, { displayName: "Warned twice", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    await until(() => runs.length > 0 ? true : undefined, "the first warning's strategy")
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: CUE }), `You said: ${CUE}`)
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "the limit clears" }), "You said: the limit clears")
+    expect(runs).toEqual(["seven_day"])
+    await host.prompt(id, { message: CUE })
+    await until(() => runs.length > 1 ? true : undefined, "the warning after the limit cleared")
+    expect(runs).toEqual(["seven_day", "seven_day"])
+    await host.kill(id)
+  }, 20_000)
+
   test("a warning under compactOnTarget stays on the source and marks nothing", async () => {
     const outcomes: string[] = []
     const observed: HandoffStrategy = {
@@ -7650,7 +7703,7 @@ describe("a usage limit", () => {
     expect(readFileSync(fakeSessionFileOf(sourceDir), "utf8")).toContain("What matters?")
     expect(lines[0]!.text.startsWith(HANDOFF_OPEN)).toBe(true)
     expect(lines[0]!.text.endsWith(`Continue from ${finished!.path}`)).toBe(true)
-    expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is nearly reached (92% used)") && note.endsWith("switched to fake-b (high)."))).toBe(true)
+    expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is nearly reached (92% used)") && note.endsWith("switched to fake-b."))).toBe(true)
     expect(runOf(writer, id).configured?.thinkingLevel).toBeUndefined()
     await host.kill(id)
   }, 20_000)

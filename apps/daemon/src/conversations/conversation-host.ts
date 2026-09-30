@@ -42,6 +42,7 @@
 
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import {
+  compactOnTarget,
   expectConversationTransport,
   type AgentChoice,
   type AgentProgram,
@@ -147,7 +148,7 @@ import {
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import { nextFallback, type ExhaustionLedger } from "./agent-policy"
+import { exhaustedUntilOf, nextFallback, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
@@ -1540,6 +1541,10 @@ export const createConversationHost = (options: {
   /** Sessions a usage limit is moving: the composer and mail wait until the
    *  handoff strategy finishes. */
   const governing = new Set<string>()
+  /** The limit window each conversation's last warning was handed over in,
+   *  keyed by the program and account that heard it: a warning runs its
+   *  strategy once per window, until the window changes or the limit clears. */
+  const warnedWindows = new Map<string, string>()
   /** One answer per (session, epoch, request) in flight: a second press
    *  while the program is being told joins the first attempt instead of
    *  speaking to it twice. */
@@ -3699,12 +3704,13 @@ export const createConversationHost = (options: {
          own bounds, each image where it stood, ended by Tend's
          note of what moved and what the carry did. */
       const held = (await heldImagesOf(id)).length
-      const carried = carriedRowsOf(
+      const switchedAt = new Date(now()).toISOString()
+      const carriedWearing = (worn: AgentWear) => carriedRowsOf(
         prefixRowsOf(history ?? []),
         {
           switched: {
             from: source?.label ?? run.program,
-            faces: switchFacesOf(run, program, wear),
+            faces: switchFacesOf(run, program, worn),
             ...(options?.reason === undefined ? {} : { reason: options.reason }),
             ...(account === undefined ? {} : { account }),
           },
@@ -3714,8 +3720,9 @@ export const createConversationHost = (options: {
           ...(unread === undefined ? {} : { unread }),
         },
         join(targetDir, HANDOFF_HISTORY_FILE),
-        new Date(now()).toISOString(),
+        switchedAt,
       )
+      let carried = carriedWearing(wear)
       let target: Running | undefined
       let planned: {
         handoff: ConversationHandoffRecord
@@ -3734,7 +3741,7 @@ export const createConversationHost = (options: {
       try {
         const prepared = await prepareSwitchLaunchFiles(id, program.files)
         await mkdir(targetDir, { mode: 0o700 })
-        const prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
+        let prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
         const authored = configuredLaunch.env
         const environment = launchEnvironment(base, authored)
         const launch = program.command({ stateDir: targetDir, files: prepared.files, environment, wear })
@@ -3803,6 +3810,12 @@ export const createConversationHost = (options: {
         const isTargetBusy = live.state.busy !== null
         if (failure !== undefined || probe.kind !== "complete" || didTargetLeave || hasTargetAsked || isTargetBusy) {
           throw failure ?? provisional.failure ?? new Error("The new program's history could not be read.")
+        }
+        if (wornEffort === undefined && wear.effort !== undefined) {
+          const { effort: _unworn, ...withoutEffort } = wear
+          carried = carriedWearing(withoutEffort)
+          prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
+          live.prefix = carried.rows
         }
         live.state = withItems(live.state, canonicalRows(carried.rows, probe.rows, undefined))
         const {
@@ -3979,6 +3992,7 @@ export const createConversationHost = (options: {
    *  has been read back. */
   const actOnLimit = (entry: Running, after: Promise<void>): void => {
     const limit = entry.heardLimit
+    if (limit === undefined && entry.state.limit === undefined) warnedWindows.delete(entry.sessionId)
     if (limit === undefined || policy === undefined) return
     entry.heardLimit = undefined
     report(operations, async () => {
@@ -4002,8 +4016,8 @@ export const createConversationHost = (options: {
     const current = choiceOfRun(run)
     const label = programLabelOf(run)
     const reason = limitReasonOf(label, limit)
-    if (limit.exhausted && limit.resetsAt !== undefined) {
-      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: limit.resetsAt })
+    if (limit.exhausted) {
+      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
     const agents = writer.current().agents
@@ -4013,11 +4027,15 @@ export const createConversationHost = (options: {
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
       return
     }
-    const strategy = handoffStrategyOf(agents?.handoff, agentPolicy.strategies())
-    if (strategy === undefined) {
-      noteOn(id, `${reason}; the handoff strategy "${agents?.handoff ?? ""}" is not supplied by any running station, so the conversation stays.`)
-      return
-    }
+    const warned = `${current.program}\u0000${current.account ?? ""}\u0000${limit.window}`
+    if (!limit.exhausted && warnedWindows.get(id) === warned) return
+    if (!limit.exhausted) warnedWindows.set(id, warned)
+    const named = handoffStrategyOf(agents?.handoff, agentPolicy.strategies())
+    const movedBecause = named === undefined
+      ? `${reason} (the handoff strategy "${agents?.handoff ?? ""}" is not supplied by any running station, so compactOnTarget hands the conversation over instead)`
+      : reason
+    if (named === undefined) noteOn(id, movedBecause)
+    const strategy = named ?? compactOnTarget
     const targetProgram = agentPolicy.programOf(found.contextId, target.program)!
     const sourceProgram = agentPolicy.programOf(found.contextId, run.program)
     const sourceDir = run.stateDir ?? stateDirOf(id)
@@ -4030,7 +4048,7 @@ export const createConversationHost = (options: {
         ...(target.model === undefined ? {} : { targetModel: { value: modelValueOf(target.model) } }),
         ...(target.effort === undefined ? {} : { effort: target.effort }),
         ...(target.account === undefined ? {} : { account: target.account }),
-        reason,
+        reason: movedBecause,
       })
       hasStood = true
     }
