@@ -29,7 +29,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -252,11 +252,9 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
        nothing else. Reading a field of it here is the one thing this
        decoder must not do — the shape belongs to the desk that wrote it. */
     ...(Object.hasOwn(record, "desk") ? { desk: expectString(record.desk, `${where}.desk`) } : {}),
-    ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrue(record.unlisted, `${where}.unlisted`) } : {}),
+    ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrueWith(record.unlisted, `${where}.unlisted`, refuse) } : {}),
   }
 }
-
-const expectTrue = (value: unknown, where: string): true => (value === true ? true : refuse(`${where} must be true when present`))
 
 const expectStamp = (value: unknown, where: string): string => {
   const stamp = expectString(value, where)

@@ -4,6 +4,7 @@ import type {
   TendBoardSession,
   TendClientState,
 } from "./client"
+import { listedSessions } from "./listed-sessions"
 
 export type TendObservedSession = Readonly<Pick<TendBoardSession,
   "id" | "displayName" | "alive" | "machine" | "createdAt" | "lastActiveAt" | "parentId"
@@ -47,7 +48,7 @@ export const observeStations = (state: TendClientState): TendObservedStations | 
         name: action.name, title: action.title, takesInput: action.takesInput,
         ...(action.primary === true ? { primary: true as const } : {}),
       })) }),
-      sessions: station.sessions.filter(session => session.unlisted !== true).map(session => ({
+      sessions: listedSessions(station.sessions).map(session => ({
         id: session.id, displayName: session.displayName, alive: session.alive, machine: session.machine,
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),

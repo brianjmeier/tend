@@ -8,7 +8,7 @@ import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
-import { DraftChoices, defaultWorkspaceOf, draftSessionOf, workspaceWire, type DraftWorkspace } from "./intake";
+import { DraftChoices, defaultWorkspaceOf, draftSessionOf, draftWorkspaceOf, letDraftGo, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
@@ -31,8 +31,8 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	/* Leaving a New worker draft unsent lets it go. A remount — a relayout, a
 	   reloaded bundle — is not leaving: the draft still standing in the page
 	   a moment later keeps it. */
+	const staged = sessionOfKey(props.staged) ?? props.staged;
 	useEffect(() => {
-		const staged = sessionOfKey(props.staged) ?? props.staged;
 		return () => {
 			const session = sessionsRef.current.find((candidate) => candidate.id === staged);
 			const slot = session?.unlisted === true ? slotFromDisplayName(session.displayName) : undefined;
@@ -40,10 +40,10 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			const dispatch = dispatchRef.current;
 			window.setTimeout(() => {
 				if (document.querySelector(`[data-draft-session="${staged}"]`) !== null) return;
-				void dispatch("discardDraft", { slot }).catch(() => {});
+				letDraftGo(dispatch, slot);
 			}, 1_000);
 		};
-	}, [props.staged]);
+	}, [staged]);
 	/* The shell lends a new dispatcher on each snapshot. Keep the component
 	   type standing so those updates cannot replace a focused conversation. */
 	const WorkerConversation = useMemo<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>(() => {
@@ -82,9 +82,8 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			{worker?.done === undefined ? null : <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />}
 		</>;
 	};
-	const draftSession = sessionOfKey(props.staged) ?? props.staged;
-	const isDraft = sessions.some((session) => session.id === draftSession && session.unlisted === true);
-	return <div className="contents" {...(isDraft ? { "data-draft-session": draftSession } : {})}><WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} /></div>;
+	const isDraft = sessions.some((session) => session.id === staged && session.unlisted === true);
+	return <div className="contents" {...(isDraft ? { "data-draft-session": staged } : {})}><WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} /></div>;
 }
 
 /** A New worker draft's one decision above its words: where it works. A
@@ -99,7 +98,7 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 }) {
 	const slot = slotFromDisplayName(session.displayName) ?? null;
 	const drafted = draw?.drafts?.find((candidate) => candidate.slot === slot)?.workspace;
-	const standing: DraftWorkspace = drafted === undefined ? defaultWorkspaceOf(draw) : drafted.mode === "isolated" && drafted.repository !== undefined ? { mode: "isolated", repository: drafted.repository } : { mode: "conversation" };
+	const standing = drafted === undefined ? defaultWorkspaceOf(draw) : draftWorkspaceOf(drafted);
 	const [chosen, setChosen] = useState<DraftWorkspace | null>(null);
 	const [pending, setPending] = useState<string | null>(null);
 	const [refusal, setRefusal] = useState<string | null>(null);
@@ -112,7 +111,7 @@ function DraftHead({ session, draw, sessions, dispatch, stage }: {
 		setRefusal(null);
 		try {
 			const answer = await dispatch("prestart", { requestId: crypto.randomUUID(), workspace: workspaceWire(workspace) });
-			if (typeof answer === "object" && answer !== null && "slot" in answer && typeof answer.slot === "string") setPending(answer.slot);
+			setPending(slotOf(answer));
 		} catch (error) {
 			setChosen(null);
 			setRefusal(messageOf(error));

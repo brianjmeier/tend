@@ -180,6 +180,8 @@ export const createWorkersStation = (
 	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner });
 	/* The last monitor facts the loop drew: a cue redraws with them. */
 	let standingMonitors: MonitorFacts = {};
+	/** The default repository's spare, warmed once per activation; every claim warms the next. */
+	let hasWarmedSpare = false;
 	/* The monitor chip each session's card wears, so a card is redrawn
 	   only when it changed. */
 	const wornChips = new Map<string, string>();
@@ -272,9 +274,12 @@ export const createWorkersStation = (
 		await publishDayWorkerFeed(dayFeedRoot, dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now()));
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
-	/** The page with the roster as it stands, its drafts included, without a reconcile pass: a draft is answered at once. */
-	const drafted = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
-		publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
+	/** The page with the roster as it stands, its drafts included, without a reconcile pass: a draft is answered at once.
+	 *  Drafts are off the rows, so the Day feed they would rewrite stands as it is. */
+	const drafted = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => {
+		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
+		await tend.draw(await regionOf(tend, standing, ctx));
+	};
 	/** The page again from the projection this activation last drew; reconciled afresh only before the first tick. */
 	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 	/** The page from a fresh reconcile: the verb changed what the roster holds. */
@@ -357,7 +362,10 @@ export const createWorkersStation = (
 				/* Drafts nobody holds, and unlisted sessions no draft owns, go first;
 				   the default repository keeps a spare so a New worker claims, not clones. */
 				await quietly(workerController.drafts.reap(tend, ctx));
-				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
+				if (!hasWarmedSpare && profile.repositories.default !== undefined) {
+					hasWarmedSpare = true;
+					await quietly(workerController.warmSpare(tend, profile.repositories.default));
+				}
 				const projection = await workerController.reconcile(tend, ctx);
 				/* Workers launched for a workflow node that landed while no
 				   landing hook heard them — a reload in between — go in now. */
@@ -548,9 +556,10 @@ export const createWorkersStation = (
 				grantResource: "workerId",
 				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
 					/* A draft's first word from the person locks it into the Worker it asks for. */
-					const isLocked = ctx.caller.kind === "user" && (await workerController.drafts.lock(tend, ctx, input.workerId, input.text));
+					const isDraft = ctx.caller.kind === "user" && ctx.sessions.some((session) => session.id === input.workerId && session.unlisted === true);
+					const isLocked = isDraft && (await workerController.drafts.lock(tend, ctx, input.workerId, input.text));
 					const answered = await interactionFor(ctx).reply(tend, input);
-					if (isLocked) await drafted(tend, ctx);
+					if (isLocked) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
 					return answered;
 				},
 			},
@@ -559,7 +568,6 @@ export const createWorkersStation = (
 				input: prestartInput(profile),
 				access: "user",
 				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => {
-					if (input.replaces !== undefined) void quietly(workerController.drafts.discard(tend, ctx, input.replaces));
 					const selected = await workerController.validateSelection(tend, ctx, { program: ctx.start?.program, model: input.model, thinkingLevel: undefined });
 					const accepted = await workerController.enqueue(tend, ctx, {
 						role: "frontline",

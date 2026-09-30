@@ -97,7 +97,7 @@ export type ConversationTestKit = {
       subtitle?: string
       refs?: SessionRef[]
       conversation: ConversationSpawnDetails
-      unlisted?: boolean
+      unlisted?: true
     }): Promise<{ id: string }>
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
      *  preserved, `null` clears, a value replaces. */
@@ -198,7 +198,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           displayName: input.displayName,
           ...identityOf(input),
           alive: true,
-          ...(input.unlisted === true ? { unlisted: true as const } : {}),
+          ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
           details: input.conversation,
           glance: {
             program: "test",
@@ -316,7 +316,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           ...identityOf(lane),
           alive: lane.alive,
           conversation: { ...lane.glance },
-          ...(lane.unlisted === true ? { unlisted: true as const } : {}),
+          ...(lane.unlisted === undefined ? {} : { unlisted: lane.unlisted }),
         })),
   }
 }

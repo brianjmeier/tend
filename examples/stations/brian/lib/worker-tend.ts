@@ -59,6 +59,9 @@ export interface WorkerTend extends ManagedCommandHost {
 		/** The one archive path: it runs core's verb and this station's
 		 *  `sessionLifecycle.remove` hook, never a private cleanup route. */
 		archive(id: string): Promise<void>;
+		/** Permanently deletes an archived session; only a New worker draft
+		 *  nobody holds is ended this way, right after its archive. */
+		delete(id: string): Promise<void>;
 		/** The display name, once the conversation has earned a real one. */
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
 		/** The conversation's items, read whole and excerpted here. */

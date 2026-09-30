@@ -344,10 +344,10 @@ function Connected({
   }, [controller])
   const palette = useAgentPalette(model)
   const running = model.status === "running" && alive
+  const busy = (model.status === "running" || model.busy !== null) && alive
   /* Words on their way to a program still starting wear the same leaf a
      running turn does: the wait is the program's, not a separate state. */
-  const hasWordsOnTheWay = model.entries.some((entry) => entry.kind === "user" && entry.delivery === "sending")
-  const busy = (model.status === "running" || model.busy !== null || hasWordsOnTheWay) && alive
+  const hasWordsOnTheWay = useMemo(() => model.entries.some((entry) => entry.kind === "user" && entry.delivery === "sending"), [model.entries])
   const { toasts, toast } = useToasts(model.notices)
   /* Esc / the stop square abort the live turn only: pi keeps its steer and
      follow-up queue and runs it at once (no wire verb drops it — ledger 75),
@@ -1039,7 +1039,7 @@ function Connected({
   /* The session's live word has the same position regardless of children. */
   const identity = { sessionId, epoch: model.epoch }
   const activityFacts = { ...identity, ...(model.busy === null ? { status: "running" as const } : { status: "busy" as const, word: model.busy }) }
-  const leaf = busy ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
+  const leaf = busy || (hasWordsOnTheWay && alive) ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
 
   /* The strip over the composer, inside the composer's own centred column —
      which a resting session draws too, under its Revive, so the children

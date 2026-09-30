@@ -92,6 +92,10 @@ export const expectBoolean = (value: unknown, where: string, refuse: Refuse): bo
   return value
 }
 
+/** A flag that is only ever written when set: `true`, or absent. */
+export const expectTrue = (value: unknown, where: string, refuse: Refuse): true =>
+  value === true ? true : refuse(`${where} must be true when present`)
+
 export const expectSafeInteger = (value: unknown, where: string, refuse: Refuse): number => {
   if (typeof value !== "number" || !Number.isSafeInteger(value)) refuse(`${where} must be an integer`)
   return value
@@ -130,6 +134,7 @@ export const decoderWith = (refuse: Refuse) => ({
   expectNonEmptyString: (value: unknown, where: string) => expectNonEmptyString(value, where, refuse),
   expectNullableString: (value: unknown, where: string) => expectNullableString(value, where, refuse),
   expectBoolean: (value: unknown, where: string) => expectBoolean(value, where, refuse),
+  expectTrue: (value: unknown, where: string) => expectTrue(value, where, refuse),
   expectSafeInteger: (value: unknown, where: string) => expectSafeInteger(value, where, refuse),
   expectNonNegativeInteger: (value: unknown, where: string) => expectNonNegativeInteger(value, where, refuse),
   expectOneOf: <T extends string>(value: unknown, words: readonly T[], where: string) => expectOneOf(value, words, where, refuse),

@@ -3,6 +3,7 @@ import { presentFixtureStation } from "../../../../tooling/visual/src/presentati
 import { describe, expect, test } from "bun:test"
 
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
+import { listedStations } from "../../../protocol/src/listed-sessions"
 import {
   stationIcon,
   insideChildrenOf,
@@ -67,7 +68,7 @@ test("sidebar rows carry subtitles only from verified session targets", () => {
 
 test("an unlisted session is off the sidebar and its count until it is shown", () => {
   const draft = session("s2", "New worker", { unlisted: true, conversation: glance("waiting", 1) })
-  const section = sidebarSections({ stations: [station("c", "C", [session("s1", "Listed"), draft])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!
+  const section = sidebarSections({ stations: listedStations([station("c", "C", [session("s1", "Listed"), draft])]), machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!
   expect(section.rows.map((row) => row.sessionId)).toEqual(["s1"])
   expect(section.count).toBe(1)
   expect(section.needsYou).toBe(0)

@@ -5,7 +5,6 @@ import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission"
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
-import { workerBrief } from "./worker-brief";
 import { createSupervisorMail, type MailFailure } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
@@ -62,7 +61,6 @@ export const createWorkerDelegation = ({
 	workspacesFor,
 	createSlot = randomUUID,
 	now = () => new Date().toISOString(),
-	brief = workerBrief,
 	depthLimit,
 	thinkingLevel,
 	namerFor,
@@ -86,10 +84,6 @@ export const createWorkerDelegation = ({
 	 *  reconcile, bounded by `NAMING`). Absent, lanes keep the name they were
 	 *  spawned with. */
 	namerFor?(tend: WorkerTend): ConversationNamer;
-	/** The brief a delegated session starts with. Absent means the Worker
-	 *  brief; a station reusing this machinery for its own collaborators —
-	 *  subreviewers — speaks its own here. */
-	brief?(input: { goal: string; supervisor?: string }): string;
 	/** The maximum `WorkerSummary.depth` a Worker may reach, not a delegation
 	 *  hop count. Omitted is unlimited; zero leaves Workers unable to delegate,
 	 *  while one permits specialists but no grandchildren. */
@@ -117,7 +111,6 @@ export const createWorkerDelegation = ({
 		admission,
 		catalog,
 		workspacesFor,
-		brief,
 		depthLimit,
 		thinkingLevel,
 		reconcile: (tend, ctx) => reconcile(tend, ctx),

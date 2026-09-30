@@ -3132,9 +3132,10 @@ export const createConversationHost = (options: {
       recall?: string
     },
   ): Promise<void> => {
-    /* A conversation still standing up holds its gate: the prompt takes its
-       turn behind the spawn instead of being refused as resting. */
-    const entry = nascent.has(id) ? undefined : requireRunning(id)
+    /* A conversation with no program standing yet while its gate is held —
+       a spawn or a revive under way — is judged when the prompt's turn
+       comes, not refused as resting now. */
+    const entry = running.get(id) === undefined && gates.has(id) ? undefined : requireRunning(id)
     if (entry !== undefined && entry.state.busy !== null) {
       speakably(`The conversation is ${entry.state.busy}; wait for it to finish before sending a message.`)
     }

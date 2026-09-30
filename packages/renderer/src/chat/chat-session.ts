@@ -627,8 +627,9 @@ export const createChatController = (
      visible here until the daemon can accept them as its ordinary queue. */
   let whileBusy: OutgoingMessage[] = []
   let drainingBusy = false
-  /** A program switch is in flight: words wait for the new program. */
-  let switching = false
+  /** Changes still in flight: words wait for them, so they never reach a
+   *  program that is being replaced (a switch) or reconfigured. */
+  let configuring = 0
   /* The live tail's parts, keyed on the part index the deltas name. */
   let liveParts: (LivePart | undefined)[] | null = null
   let liveBytes = 0
@@ -1181,8 +1182,8 @@ export const createChatController = (
     const busy = model.busy !== null
     /* Held words land after the busy operation in the program's queued mode,
        or as a plain prompt when it declares none. Words typed before the
-       conversation syncs, or while its program switches, wait as sent. */
-    const isHeld = busy || switching || (consumeDraft !== undefined && !model.synced)
+       conversation syncs, or while a change is in flight, wait as sent. */
+    const isHeld = busy || configuring > 0 || (consumeDraft !== undefined && !model.synced)
     const receipt = outgoing.add(nextKey("u"), message, attachments, busy ? queuedModeOf(model.modes) : mode, busy, recall)
     if (isHeld) whileBusy.push(receipt)
     if (consumeDraft !== undefined) draft.edit("")
@@ -1190,7 +1191,7 @@ export const createChatController = (
     return isHeld ? Promise.resolve() : deliver(receipt)
   }
 
-  const isHolding = (): boolean => model.busy !== null || switching || !model.synced
+  const isHolding = (): boolean => model.busy !== null || configuring > 0 || !model.synced
 
   const drainWhileBusy = (): void => {
     if (stopped || drainingBusy || isHolding() || whileBusy.length === 0) return
@@ -1684,8 +1685,7 @@ export const createChatController = (
     },
     configure: async (change) => {
       const compaction = change.setting === COMPACT_SETTING
-      const isSwitch = change.setting === "program"
-      if (isSwitch) switching = true
+      configuring += 1
       const previousBusy = model.busy
       if (compaction && previousBusy === null && model.status === "idle") {
         /* The optimistic run pill, until the program speaks its own word. */
@@ -1710,10 +1710,8 @@ export const createChatController = (
           publish()
           drainWhileBusy()
         }
-        if (isSwitch) {
-          switching = false
-          drainWhileBusy()
-        }
+        configuring -= 1
+        drainWhileBusy()
       }
       return accepted
     },

@@ -979,7 +979,7 @@ const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
 
-const { expectKeys, expectExactKeys, expectString, expectBoolean, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
+const { expectKeys, expectExactKeys, expectString, expectBoolean, expectTrue, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
 
 const decodeLaunchEnv = (
   value: unknown,
@@ -1518,8 +1518,6 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
   refuse(`${where}.kind must be "terminal" or "conversation"`)
 }
 
-const unlistedOf = (value: unknown, where: string): true => value === true ? true : refuse(`${where} must be true when present`)
-
 const decodeSession = (value: unknown, where: string): SessionRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1601,7 +1599,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     ...(Object.hasOwn(record, "desk")
       ? { desk: expectDesk(record.desk, `${where}.desk`) }
       : {}),
-    ...(Object.hasOwn(record, "unlisted") ? { unlisted: unlistedOf(record.unlisted, `${where}.unlisted`) } : {}),
+    ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrue(record.unlisted, `${where}.unlisted`) } : {}),
   }
   if (isConfiguredAgentLaunch(launch)) {
     if (run?.kind !== "conversation") {

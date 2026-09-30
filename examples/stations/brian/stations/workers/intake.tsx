@@ -15,6 +15,7 @@ import {
 } from "tend/kit";
 
 import type { WorkerRegion } from "./controller";
+import type { WorkerLaunchWorkspace } from "./lib/roster-entry";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { NewWorkerModelPicker } from "./new-worker-model-picker";
 
@@ -27,6 +28,19 @@ export const workspaceWire = (workspace: DraftWorkspace) =>
 export const defaultWorkspaceOf = (region: WorkerRegion | null): DraftWorkspace => {
 	const repository = region?.defaultRepository ?? region?.repositories?.[0] ?? "";
 	return repository === "" ? { mode: "conversation" } : { mode: "isolated", repository };
+};
+
+/** The workspace a draft was started on, as the choice names it. */
+export const draftWorkspaceOf = (workspace: WorkerLaunchWorkspace): DraftWorkspace =>
+	workspace.mode === "isolated" && workspace.repository !== undefined ? { mode: "isolated", repository: workspace.repository } : { mode: "conversation" };
+
+/** The slot a `prestart` answered with. */
+export const slotOf = (answer: unknown): string | null =>
+	typeof answer === "object" && answer !== null && "slot" in answer && typeof answer.slot === "string" ? answer.slot : null;
+
+/** Let a draft go, session and clone; a refusal leaves it to the reap. */
+export const letDraftGo = (dispatch: RegionProps["dispatch"], slot: string): void => {
+	void dispatch("discardDraft", { slot }).catch(() => {});
 };
 
 /** The session a draft's slot stands for, once its record exists. */
@@ -94,7 +108,7 @@ export function NewWorker({
 	current.current = draft;
 
 	const letGo = (slot: string | null) => {
-		if (slot !== null) void dispatch("discardDraft", { slot }).catch(() => {});
+		if (slot !== null) letDraftGo(dispatch, slot);
 	};
 	const begin = async (workspace: DraftWorkspace, program: string | null, model: string) => {
 		const requestId = crypto.randomUUID();
@@ -113,7 +127,7 @@ export function NewWorker({
 		});
 		try {
 			const answer = await (start === undefined ? submit() : start.run(program, submit));
-			const slot = typeof answer === "object" && answer !== null && "slot" in answer && typeof answer.slot === "string" ? answer.slot : null;
+			const slot = slotOf(answer);
 			if (current.current?.requestId !== requestId) return letGo(slot);
 			const started = { ...next, slot };
 			current.current = started;

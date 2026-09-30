@@ -138,14 +138,15 @@ export const delegateInput = (profile: WorkflowProfile) =>
 	}) as const;
 
 /** A New worker draft (lib/worker-drafts): started before its first word. */
-export const prestartInput = (profile: WorkflowProfile) =>
-	({
+export const prestartInput = (profile: WorkflowProfile) => {
+	const { workspace, model, link } = delegateInput(profile);
+	return {
 		requestId: { type: "string", description: "The draft's own id: asking again with it answers the same draft." },
-		workspace: delegateInput(profile).workspace,
-		model: delegateInput(profile).model,
-		link: delegateInput(profile).link,
-		replaces: { type: "string", optional: true, description: "The draft's slot this one starts over from, on another workspace; it is discarded." },
-	}) as const;
+		workspace,
+		model,
+		link,
+	} as const;
+};
 
 export const draftInput = { slot: { type: "string", description: "The draft's slot." } } as const;
 export const draftWordsInput = {

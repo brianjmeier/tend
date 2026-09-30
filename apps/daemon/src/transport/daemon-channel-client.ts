@@ -227,7 +227,7 @@ const decodeSession = (value: unknown): WireSession => {
     /* A remote daemon's remembered desk crosses as it is: a string of a
        bounded length, never parsed (DK-08). */
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
-    ...(record.unlisted === true ? { unlisted: true as const } : Object.hasOwn(record, "unlisted") ? refuse() : {}),
+    ...(Object.hasOwn(record, "unlisted") ? { unlisted: decode.expectTrue(record.unlisted, "unlisted") } : {}),
   }
 }
 

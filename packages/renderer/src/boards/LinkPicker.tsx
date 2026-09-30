@@ -17,7 +17,7 @@ import { useCallback, useRef, useState } from "react"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { sessionStateWord } from "./glance"
-import { listedSessions } from "../sessions/listed"
+import { listedSessions } from "../../../protocol/src/listed-sessions"
 
 /** Past this many rows the panel grows a filter field (the composer's rule). */
 export const FILTER_FROM = 12

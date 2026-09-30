@@ -14,7 +14,6 @@ import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/inde
 import type { TendBoardStation } from "../../../protocol/src/client"
 import type { StationSearchPreview, StationSearchRow } from "../../../protocol/src/presentation"
 import { searchScorer } from "./search-match"
-import { listedStations } from "../sessions/listed"
 import { ageOf } from "../sessions/subagents"
 import { isOwnedStation, ownerOf } from "../stations/owned-station"
 import type { SplitEdge } from "../boards/workspace-layout"
@@ -181,9 +180,8 @@ const authoredRowOfTab = (
 
 export const paletteSections = (
   rawQuery: string,
-  everything: PaletteWorld,
+  world: PaletteWorld,
 ): readonly PaletteSectionModel[] => {
-  const world = { ...everything, stations: listedStations(everything.stations) }
   const query = rawQuery.trim()
   const score = searchScorer(query)
   /* Navigation is authored explicitly; the draw remains opaque. */

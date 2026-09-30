@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 
 import { admissionPolicyOf } from "./profile-workers"
-import { workerBrief } from "./worker-brief"
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation"
 import { createWorkflowProfile } from "./workflow-profile"
 import type { WorkflowSettings } from "./workflow-settings"
@@ -307,11 +306,6 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Plain", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/plain" } })
 	expect(told).toHaveLength(1)
 	expect(spawned).toHaveLength(2)
-})
-
-test("a Worker's first message is its delegator's goal exactly — supervised or not, it carries no supervisor, protocol or monitor text", () => {
-	expect(workerBrief({ goal: "Fix the thing." })).toBe("Fix the thing.")
-	expect(workerBrief({ goal: "Fix the thing.", supervisor: "sess-boss" })).toBe("Fix the thing.")
 })
 
 /* The log regression over common rows: speech, notices, and failed tool markers

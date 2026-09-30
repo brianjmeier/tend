@@ -16,7 +16,7 @@ import type { TendBoardSession } from "../../../protocol/src/client"
 import { ageOf, Chip, EmptyState, Link, Plate, Press, Refusal, RegionIntake, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
 import { useNow } from "./clock"
 import { insideChildrenOf, primaryActionOf, sessionState } from "./sidebar-model"
-import { listedSessions } from "../sessions/listed"
+import { listedSessions } from "../../../protocol/src/listed-sessions"
 
 /** The pinned shape a view-less station may draw (§9). */
 export type DefaultRegionDraw = {

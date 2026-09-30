@@ -36,6 +36,6 @@ test("a New worker draft stands off the rows and the ungrouped lane, and is list
     { id: "session-orphan", displayName: "Nobody's", alive: true, unlisted: true },
   ])
   expect(projection.workers.map((worker) => worker.slot)).toEqual(["real"])
-  expect(projection.drafts).toEqual([{ slot: "draft", sessionId: "session-draft", workspace: { mode: "conversation" } }])
+  expect(projection.drafts).toEqual([{ slot: "draft", workspace: { mode: "conversation" } }])
   expect(projection.ungrouped).toEqual([])
 })

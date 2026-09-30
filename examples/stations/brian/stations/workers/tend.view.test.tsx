@@ -26,7 +26,7 @@ import { NO_FILES } from "./desk/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
 import { IDLE_DAYS } from "./view-model-rows"
 
-afterEach(() => { cleanup(); window.sessionStorage.removeItem("tend.workers.new-draft.v1:workers"); })
+afterEach(() => { cleanup(); })
 
 const machine = "brian@dev.internal"
 
@@ -1690,7 +1690,7 @@ describe("Workers composed tool presentation", () => {
 
 describe("a New worker draft on its desk", () => {
   const drafting = { ...session("w-draft", "worker:slot-a · New worker"), unlisted: true as const }
-  const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend", drafts: [{ slot: "slot-a", sessionId: drafting.id, workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } }] })
+  const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend", drafts: [{ slot: "slot-a", workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } }] })
 
   test("its head is where it works; another place starts it over there and the desk moves to the new session", async () => {
     const calls: Array<{ action: string; input: object }> = []

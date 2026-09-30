@@ -777,7 +777,7 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   expect(lane.details.prompt).toBeUndefined()
   const drawn = f.draws.at(-1)!
   expect(drawn.workers.some((worker) => worker.slot === answer.slot)).toBe(false)
-  expect(drawn.drafts).toEqual([{ slot: answer.slot, sessionId: null, workspace: { mode: "conversation" } }])
+  expect(drawn.drafts).toEqual([{ slot: answer.slot, workspace: { mode: "conversation" } }])
   /* Asking again with the same draft id answers the same draft. */
   expect(await f.invoke("prestart", { requestId: "draft-1", workspace: { mode: "conversation" } })).toMatchObject({ slot: answer.slot })
 

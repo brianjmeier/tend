@@ -95,7 +95,6 @@ export const createWorkerLaunches = ({
 	admission: { policy, resolveModel, assertAllowedRepository },
 	catalog: { validateModel },
 	workspacesFor,
-	brief,
 	depthLimit,
 	thinkingLevel,
 	reconcile,
@@ -106,7 +105,6 @@ export const createWorkerLaunches = ({
 	admission: WorkerAdmission;
 	catalog: ModelCatalog;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
-	brief(input: { goal: string; supervisor?: string }): string;
 	depthLimit: number | undefined;
 	thinkingLevel: string | undefined;
 	/** A launch that failed reconciles at once, so a visible supervisor gets its envelope without waiting for the loop. */
@@ -430,9 +428,20 @@ export const createWorkerLaunches = ({
 			...(entry.provisional === true ? { unlisted: true } : {}),
 		});
 		progress.sessionId = session.id;
-		await roster.patch(slot, (candidate) =>
-			withAdoptedSession({ ...candidate, workspace: provisioned.workspace }, session.id),
-		);
+		const isAdopted = await roster.mutate((current) => ({
+			entries: current.map((candidate) =>
+				candidate.slot === slot ? withAdoptedSession({ ...candidate, workspace: provisioned.workspace }, session.id) : candidate,
+			),
+			result: current.some((candidate) => candidate.slot === slot),
+		}));
+		/* A draft let go while its session was spawning: nobody holds the session. */
+		if (!isAdopted && entry.provisional === true) {
+			await quietly((async () => {
+				await tend.sessions.archive(session.id);
+				await tend.sessions.delete(session.id);
+			})());
+			return undefined;
+		}
 		// Drawing is presentation, not launch authority. A later arrival or loop
 		// redraw repairs a transient refusal without turning a live Worker into
 		// a false startup failure.
@@ -443,8 +452,9 @@ export const createWorkerLaunches = ({
 		return { sessionId: session.id, slot };
 	};
 
-	/** The conversation a lane opens with: its checkout, the brief unless it is
-	 *  interactive, and the route and level the recipe carries. */
+	/** The conversation a lane opens with: its checkout, its delegator's goal
+	 *  word for word unless it is interactive, and the route and level the
+	 *  recipe carries. */
 	const conversationOf = (
 		entry: RosterEntry,
 		launch: WorkerLaunch,
@@ -456,12 +466,7 @@ export const createWorkerLaunches = ({
 		program,
 		...(launch.interactive === true
 			? {}
-			: {
-					prompt: brief({
-						goal: entry.goal,
-						...(entry.supervisor === null ? {} : { supervisor: entry.supervisor }),
-					}),
-				}),
+			: { prompt: entry.goal }),
 		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { provider: "", modelId: modelRoute } }),
 		...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
 	});

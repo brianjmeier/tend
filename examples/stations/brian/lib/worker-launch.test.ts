@@ -22,10 +22,12 @@ const resume = (entry: RosterEntry, options: {
 	changePolicy?: (current: ReturnType<typeof policy>) => ReturnType<typeof policy>;
 	sessions?: { id: string; displayName: string; alive: boolean; conversation: { program: string; status: "idle"; revision: number; epoch: number; pendingRequests: number } }[];
 	agentInfo?: (input: { id: string; program: string }) => Promise<unknown>;
+	onSpawn?: (drop: () => void) => void;
 } = {}) => {
 	let entries = [entry];
 	const prepared: unknown[] = [];
 	const spawned: unknown[] = [];
+	const killed: string[] = [];
 	const validated: unknown[] = [];
 	let managed: Promise<unknown> | undefined;
 	const basePolicy = policy();
@@ -53,21 +55,21 @@ const resume = (entry: RosterEntry, options: {
 		}) as never,
 		now: () => "2026-09-28T00:00:00.000Z",
 		createSlot: () => "new-slot",
-		brief: ({ goal }) => goal,
 		depthLimit: undefined,
 		thinkingLevel: undefined,
 		reconcile: async () => ({}) as never,
 	});
 	const tend = {
 		sessions: {
-			spawn: async (input: unknown) => { spawned.push(input); return { id: "session-1" }; },
+			spawn: async (input: unknown) => { spawned.push(input); options.onSpawn?.(() => { entries = []; }); return { id: "session-1" }; },
+			kill: async (id: string) => { killed.push(id); },
 			draw: async () => {},
 			...(options.agentInfo === undefined ? {} : { agentInfo: options.agentInfo }),
 		},
 		manage: (work: () => { result: Promise<unknown> }) => { managed = work().result; return managed; },
 	} as unknown as WorkerTend;
 	launches.scheduleLaunch(tend, { sessions: options.sessions ?? [] }, entry.slot);
-	return { outcome: managed!, prepared, spawned, validated, entries: () => entries };
+	return { outcome: managed!, prepared, spawned, killed, validated, entries: () => entries };
 };
 
 test("a legacy accepted launch with no program resumes on the current declared default", async () => {
@@ -158,4 +160,20 @@ test("a legacy recipe still needs a declared program and an admitted repository"
 	});
 	await expect(noRepository.outcome).rejects.toThrow("The managed workspace repository is not allowed.");
 	expect(noRepository.prepared).toEqual([]);
+});
+
+test("a delegated Worker's first message is its delegator's goal word for word — no supervisor, protocol or monitor text rides it", async () => {
+	const supervised = { ...persisted({ workspace: { mode: "isolated", repository: "tend" }, program: "opencode" }), role: "background" as const, supervisor: "sess-boss" };
+	const { outcome, spawned } = resume(supervised);
+	await outcome;
+	expect(spawned[0]).toMatchObject({ conversation: { prompt: "Finish the old accepted job" } });
+});
+
+test("a New worker draft let go while its session was spawning takes that session down with it", async () => {
+	const draft = { ...persisted({ workspace: { mode: "conversation" }, program: "opencode", interactive: true }), provisional: true };
+	const { outcome, spawned, killed, entries } = resume(draft, { onSpawn: (drop) => drop() });
+	await expect(outcome).resolves.toBeUndefined();
+	expect(spawned[0]).toMatchObject({ unlisted: true });
+	expect(killed).toEqual(["session-1"]);
+	expect(entries()).toEqual([]);
 });

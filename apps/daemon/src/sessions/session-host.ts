@@ -2780,6 +2780,33 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ): Promise<{ deleted: number; skipped: number }> =>
     deleteArchives({ withinStationId }, lease)
 
+  /** One session's record rewritten in place: its owner judged before the
+   *  write and again at the commit, and an unchanged record written not at all. */
+  const patchOwnedSession = async (
+    id: string,
+    withinStationId: string | undefined,
+    lease: MutationLease | undefined,
+    words: { clause: string; departed: string },
+    patch: (session: SessionRecord) => SessionRecord,
+  ): Promise<void> => {
+    const found = requireSession(id)
+    requireOwnership(id, found.stationId, withinStationId, words.clause)
+    await writer.writeIfChanged((document: StateDocument) => {
+      lease?.assertLive()
+      const current = requireSessionAtCommit(document, id, words.departed)
+      requireOwnership(id, current.stationId, withinStationId, words.clause)
+      const next = patch(current.session)
+      if (next === current.session) return undefined
+      return {
+        ...document,
+        stations: document.stations.map((candidate) => ({
+          ...candidate,
+          sessions: candidate.sessions.map((session) => (session.id === id ? next : session)),
+        })),
+      }
+    })
+  }
+
   const renameSession = async (
     id: string,
     identity: SessionIdentity,
@@ -2788,64 +2815,22 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ) => {
     const decoded = decodeTendToolInput("sessions.rename", { id, ...identity })
     const applyIdentity = identityPatchOf(decoded as SessionIdentity)
-    const found = requireSession(id)
-    requireOwnership(
-      id,
-      found.stationId,
-      withinStationId,
-      "a station renames only its own sessions",
-    )
-    await writer.write((document: StateDocument) => {
-      lease?.assertLive()
-      const current = requireSessionAtCommit(
-        document,
-        id,
-        `The session "${id}" left the board mid-rename.`,
-      )
-      requireOwnership(
-        id,
-        current.stationId,
-        withinStationId,
-        "a station renames only its own sessions",
-      )
-      return {
-        ...document,
-        stations: document.stations.map((candidate) => ({
-          ...candidate,
-          sessions: candidate.sessions.map((session) =>
-            session.id === id ? applyIdentity(session) : session,
-          ),
-        })),
-      }
-    })
+    await patchOwnedSession(id, withinStationId, lease, {
+      clause: "a station renames only its own sessions",
+      departed: `The session "${id}" left the board mid-rename.`,
+    }, applyIdentity)
   }
 
   /** Lists a session spawned unlisted; a listed one is left alone. */
-  const showSession = async (
-    id: string,
-    withinStationId?: string,
-    lease?: MutationLease,
-  ) => {
-    const found = requireSession(id)
-    requireOwnership(id, found.stationId, withinStationId, "a station shows only its own sessions")
-    await writer.writeIfChanged((document: StateDocument) => {
-      lease?.assertLive()
-      const current = requireSessionAtCommit(document, id, `The session "${id}" left the board before it was shown.`)
-      requireOwnership(id, current.stationId, withinStationId, "a station shows only its own sessions")
-      if (current.session.unlisted !== true) return document
-      return {
-        ...document,
-        stations: document.stations.map((candidate) => ({
-          ...candidate,
-          sessions: candidate.sessions.map((session) => {
-            if (session.id !== id) return session
-            const { unlisted: _, ...listed } = session
-            return listed
-          }),
-        })),
-      }
+  const showSession = (id: string, withinStationId?: string, lease?: MutationLease) =>
+    patchOwnedSession(id, withinStationId, lease, {
+      clause: "a station shows only its own sessions",
+      departed: `The session "${id}" left the board before it was shown.`,
+    }, (session) => {
+      if (session.unlisted !== true) return session
+      const { unlisted: _, ...listed } = session
+      return listed
     })
-  }
 
   /**
    * The desk this session was left on (DK-08). Written whole, read never:
@@ -2874,39 +2859,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         `That desk is ${desk.length} characters; a remembered desk keeps at most ${SESSION_DESK_MAX_BYTES}.`,
       )
     }
-    const found = requireSession(id)
-    requireOwnership(
-      id,
-      found.stationId,
-      withinStationId,
-      "a station remembers only its own sessions' desks",
-    )
-    await writer.write((document: StateDocument) => {
-      lease?.assertLive()
-      const current = requireSessionAtCommit(
-        document,
-        id,
-        `The session "${id}" left the board mid-write.`,
-      )
-      requireOwnership(
-        id,
-        current.stationId,
-        withinStationId,
-        "a station remembers only its own sessions' desks",
-      )
-      const put = (session: SessionRecord): SessionRecord => {
-        const { desk: _forgotten, ...rest } = session
-        return desk === null ? rest : { ...rest, desk }
-      }
-      return {
-        ...document,
-        stations: document.stations.map((candidate) => ({
-          ...candidate,
-          sessions: candidate.sessions.map((session) =>
-            session.id === id ? put(session) : session,
-          ),
-        })),
-      }
+    await patchOwnedSession(id, withinStationId, lease, {
+      clause: "a station remembers only its own sessions' desks",
+      departed: `The session "${id}" left the board mid-write.`,
+    }, (session) => {
+      const { desk: _forgotten, ...rest } = session
+      return desk === null ? rest : { ...rest, desk }
     })
   }
 

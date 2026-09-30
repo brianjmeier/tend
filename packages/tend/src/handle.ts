@@ -700,7 +700,7 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  runtime refusal. */
     spawn(
       input:
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: boolean }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: true }
         | {
             displayName: string
             subtitle?: string
@@ -717,7 +717,7 @@ export interface Tend<Region = unknown, Card = unknown> {
             /** Kept out of every list the person reads — sidebar, palette,
              *  counts — until `sessions.show`; still openable by id and
              *  seen by its owning station. */
-            unlisted?: boolean
+            unlisted?: true
           },
     ): Promise<{ id: string }>
     /** Verb: revive a dead session — clears the terminal's remnant of it,

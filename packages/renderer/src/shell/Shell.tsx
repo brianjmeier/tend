@@ -120,7 +120,7 @@ import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } fro
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
-import { listedSessions } from "../sessions/listed"
+import { listedStations } from "../../../protocol/src/listed-sessions"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
@@ -378,6 +378,9 @@ export function Shell({
 
   /* ————— the world ————— */
   const stationsById = useMemo(() => new Map(stations.map((station) => [station.id, station])), [stations])
+  /* Every list the shell draws — sidebar, palette, menus — reads the listed
+     stations; opening by key reads them whole. */
+  const listed = useMemo(() => listedStations(stations), [stations])
   const sessionsById = useMemo(
     () =>
       new Map(
@@ -1816,7 +1819,7 @@ export function Shell({
      cue — the dot beside its count — never a word shouting from the rail. */
   const viewFailures = useViewFailures()
   const sections = sidebarSections({
-    stations,
+    stations: listed,
     machinePins,
     folded: preferences.collapsedStationIds,
     expanded,
@@ -2051,7 +2054,7 @@ export function Shell({
   const paletteSessionId = palette?.session ?? (focusedTile === null ? null : sessionOfTab(focusedTile.active))
   const paletteSession = paletteSessionId === null ? undefined : sessionsById.get(paletteSessionId)?.session
   const paletteWorld = {
-    stations,
+    stations: listed,
     panes,
     focused: focusedIndex,
     pending: pendingIds.length,
@@ -2268,9 +2271,9 @@ export function Shell({
                     <div ref={floating} className="absolute left-0 top-full z-[var(--z-menu)] mt-0.5" onKeyDown={stepMenuFocus}>
                       <Menu
                         label="Open a station"
-                        items={stations.map((station) => ({
+                        items={listed.map((station) => ({
                           label: station.title,
-                          fact: String(listedSessions(station.sessions).length),
+                          fact: String(station.sessions.length),
                           onSelect: closing(() => openTab(pageTab(station.id))),
                         }))}
                       />
