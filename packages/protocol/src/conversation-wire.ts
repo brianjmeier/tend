@@ -404,6 +404,12 @@ export const splitModelValue = (value: string): { provider: string; id: string }
 export const textOfItem = (item: ConversationItem): string =>
   item.parts.flatMap(part => (part.kind === "text" ? [part.text] : [])).join("")
 
+/** A program's effort words: a list of non-empty strings. */
+export const decodeEfforts = (value: unknown, where: string, refuse: Refuse): readonly string[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return (value as unknown[]).map((effort, index) => expectNonEmptyString(effort, `${where}[${index}]`, refuse))
+}
+
 /** `sessions.programs`'s answer, read hostile: the current program and
  *  every candidate row exactly — its id, label, state, whether it can be
  *  chosen, and the sentence it shows. `available` must agree with the
@@ -417,7 +423,7 @@ export const decodeConversationProgramsAnswer = (value: unknown, where: string, 
   const programs = (record.programs as unknown[]).map((row, index) => {
     const at = `${where}.programs[${index}]`
     const entry = expectRecord(row, at, refuse)
-    expectKeys(entry, ["id", "label", "state", "available"], ["reason", "icon"], at, refuse)
+    expectKeys(entry, ["id", "label", "state", "available"], ["reason", "icon", "efforts"], at, refuse)
     const state = expectOneOf(entry.state, CONVERSATION_PROGRAM_STATES, `${at}.state`, refuse)
     const available = expectBoolean(entry.available, `${at}.available`, refuse)
     if (available !== (state === "ready" || state === "installed")) refuse(`${at}.available must agree with its state "${state}"`)
@@ -428,6 +434,7 @@ export const decodeConversationProgramsAnswer = (value: unknown, where: string, 
       state,
       available,
       ...(Object.hasOwn(entry, "reason") ? { reason: expectString(entry.reason, `${at}.reason`, refuse) } : {}),
+      ...(Object.hasOwn(entry, "efforts") ? { efforts: decodeEfforts(entry.efforts, `${at}.efforts`, refuse) } : {}),
     }
   })
   return { currentProgram, programs }

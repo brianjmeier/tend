@@ -130,11 +130,20 @@ const expectModel = (value: unknown, what: string): { provider: string; modelId:
   }
 }
 
+/** A choice's model: a program that names its models by a bare id
+ *  (Claude Code, Codex) routes them through no provider, so the provider
+ *  may be empty; the id may not. */
+const expectAgentModel = (value: unknown, what: string): { provider: string; modelId: string } => {
+  const record = expectOnly(value, what, ["provider", "modelId"])
+  if (typeof record.provider !== "string") speakably("model.provider must be a string.")
+  return { provider: record.provider as string, modelId: expectString(record.modelId, "model.modelId") }
+}
+
 const expectAgentOverride = (value: unknown, what: string): AgentOverride => {
   const body = expectOnly(value, what, ["program", "model", "effort", "account"])
   return {
     ...(body.program === undefined ? {} : { program: expectString(body.program, `${what} program`) }),
-    ...(body.model === undefined ? {} : { model: expectModel(body.model, `${what} model`) }),
+    ...(body.model === undefined ? {} : { model: expectAgentModel(body.model, `${what} model`) }),
     ...(body.effort === undefined ? {} : { effort: expectString(body.effort, `${what} effort`) }),
     ...(body.account === undefined ? {} : { account: expectString(body.account, `${what} account`) }),
   }

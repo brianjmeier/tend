@@ -1,0 +1,373 @@
+/**
+ * Settings › Agents: the daemon's one view model (`agents.policy`) drawn
+ * whole. The Tend-wide policy — the default (program → model → effort →
+ * account), the fallback ladder, the handoff strategy — is written to every
+ * reachable machine at once, so it stands once; then each host's stations
+ * (what a spawn naming nothing starts on, and the station's own override)
+ * and its accounts; then the machines out of reach. Every choice is made in
+ * one editor: the program menu, the model menu and the effort and account
+ * choices the rest of the app already uses. Nothing here resolves a choice —
+ * the effective one is the daemon's word.
+ */
+
+import { useEffect, useRef, useState } from "react"
+
+import {
+  Banner,
+  cx,
+  EmptyState,
+  faceOfRow,
+  Icon,
+  IconButton,
+  IntakeChoice,
+  Press,
+  ProgramMenu,
+  ProgramTrigger,
+  StateDot,
+  useDismiss,
+} from "../../../kit/src/index"
+import type { AgentAccountRow, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
+import type { TendClientPort } from "../../../protocol/src/client"
+import type { AgentChoice, AgentOverride } from "../../../tend/src/index"
+import { ModelMenu } from "../sessions/model-menu"
+import { shortModel } from "../sessions/names"
+import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
+import { AccountSettings } from "./AccountSettings"
+
+const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
+const NO_ACCOUNTS: readonly AgentAccountRow[] = Object.freeze([])
+const NO_OVERRIDE: AgentOverride = Object.freeze({})
+const DEFAULT_EFFORT = ""
+const OWN_ACCOUNT = "own"
+
+const refusalOf = (error: unknown, fallback: string): string => (error instanceof Error ? error.message : fallback)
+
+const modelValueOf = (model: NonNullable<AgentOverride["model"]>): string =>
+  model.provider === "" ? model.modelId : `${model.provider}/${model.modelId}`
+
+/** Every program a host's stations offer, once each, the first station's
+ *  row (and so its model catalog) standing for it. */
+export const programsOfHost = (host: AgentPolicyHost): readonly AgentStationProgram[] => {
+  const seen = new Map<string, AgentStationProgram>()
+  for (const station of host.stations) {
+    for (const program of station.programs) {
+      if (!seen.has(program.id)) seen.set(program.id, program)
+    }
+  }
+  return [...seen.values()]
+}
+
+/** A choice in words: program · model · effort · account, each only when named. */
+export const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
+  const label = programs.find((program) => program.id === choice.program)?.label ?? choice.program
+  return [
+    label,
+    choice.model === undefined ? undefined : shortModel(choice.model.modelId),
+    choice.effort,
+    choice.account,
+  ].filter((word): word is string => word !== undefined).join(" · ")
+}
+
+/** Whether every host holds the same Tend-wide policy — an unreachable one
+ *  at the last write may not. */
+const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
+  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff])
+  return hosts.every((host) => policyOf(host) === policyOf(hosts[0]!))
+}
+
+/**
+ * One agent choice, edited: the program menu, then the model menu over that
+ * program's catalog, the effort the program accepts, and — for a program
+ * with accounts — the account. Choosing a program drops the rest: a model
+ * belongs to its program. `inherited` is what an override stands on when it
+ * names no program of its own.
+ */
+export function AgentChoiceEditor({
+  label,
+  value,
+  inherited,
+  programs,
+  accounts,
+  onChange,
+}: {
+  readonly label: string
+  readonly value: AgentOverride
+  readonly inherited?: string
+  readonly programs: readonly AgentStationProgram[]
+  readonly accounts: readonly AgentAccountRow[]
+  readonly onChange: (next: AgentOverride) => void
+}) {
+  const [open, setOpen] = useState<"program" | "model" | null>(null)
+  const root = useRef<HTMLDivElement | null>(null)
+  useDismiss(open !== null, (target) => target instanceof Node && root.current?.contains(target) === true, () => setOpen(null))
+  const programId = value.program ?? inherited ?? programs[0]?.id ?? ""
+  const program = programs.find((candidate) => candidate.id === programId)
+  const models = modelsFromInfo(program?.catalog)
+  const age = catalogAgeFromInfo(program?.catalog)
+  const isCatalogOld = age !== null && !age.selectable
+  const unavailable = (program?.catalog as { readonly message?: unknown } | undefined)?.message
+  const efforts = program?.efforts ?? []
+  const programAccounts = accounts.filter((account) => account.program === programId)
+  const model = value.model
+  const modelWord = model === undefined ? "default model" : shortModel(model.modelId)
+  const choose = (next: AgentOverride) => {
+    setOpen(null)
+    onChange(next)
+  }
+  const { model: _model, ...withoutModel } = value
+  return (
+    <div ref={root} role="group" aria-label={label} className="relative flex min-w-0 flex-wrap items-center gap-1" data-agent-choice={label}>
+      <div className="relative">
+        <ProgramTrigger face={faceOfRow(programs, programId)} open={open === "program"} onPress={() => setOpen((held) => (held === "program" ? null : "program"))} />
+        {open === "program" ? (
+          <ProgramMenu rows={programs} currentId={programId} placement="below" onChoose={(row) => choose({ program: row.id })} />
+        ) : null}
+      </div>
+      <div className="relative">
+        <Press kind="ghost" size="sm" icon="sparkles" label={`${label} model: ${modelWord}`} onClick={() => setOpen((held) => (held === "model" ? null : "model"))}>
+          <span className="max-w-[160px] truncate">{modelWord}</span>
+        </Press>
+        {open === "model" ? (
+          <div className="absolute left-0 top-7 z-[30] w-[320px]">
+            <ModelMenu
+              rows={models}
+              current={model === undefined ? null : modelValueOf(model)}
+              defaultKey={null}
+              label={`${label} model`}
+              emptyMessage={typeof unavailable === "string" ? unavailable : "No models listed"}
+              {...(isCatalogOld ? { note: "This catalog is too old to choose from; start a session to refresh it." } : {})}
+              disabled={isCatalogOld}
+              programLabel={program?.label ?? programId}
+              onChoose={(choice) => choose({ ...value, program: programId, model: { provider: choice.provider, modelId: choice.id } })}
+            />
+          </div>
+        ) : null}
+      </div>
+      {model === undefined ? null : (
+        <IconButton name="x" label={`Clear ${label} model`} size={12} box={24} tone="faint" onClick={() => onChange(withoutModel)} />
+      )}
+      {efforts.length === 0 ? null : (
+        <span role="group" aria-label={`${label} effort`}>
+          <IntakeChoice
+            icon="brain"
+            value={value.effort ?? "default effort"}
+            options={[{ label: "default effort", value: DEFAULT_EFFORT }, ...efforts.map((effort) => ({ label: effort, value: effort }))]}
+            onChoose={(effort) => {
+              const { effort: _effort, ...withoutEffort } = value
+              onChange(effort === DEFAULT_EFFORT ? withoutEffort : { ...value, program: programId, effort })
+            }}
+          />
+        </span>
+      )}
+      {programAccounts.length === 0 ? null : (
+        <span role="group" aria-label={`${label} account`}>
+          <IntakeChoice
+            icon="users"
+            value={value.account ?? OWN_ACCOUNT}
+            options={programAccounts.map((account) => ({ label: account.name, value: account.name }))}
+            onChoose={(account) => {
+              const { account: _account, ...withoutAccount } = value
+              onChange(account === OWN_ACCOUNT ? withoutAccount : { ...value, program: programId, account })
+            }}
+          />
+        </span>
+      )}
+    </div>
+  )
+}
+
+export function AgentSettings({
+  client,
+  phone,
+  signInPollMs,
+}: {
+  readonly client: Pick<TendClientPort, "agents" | "configureContext">
+  readonly phone?: boolean
+  /** How often a device sign-in is asked whether it settled. */
+  readonly signInPollMs?: number
+}) {
+  const [listing, setListing] = useState<AgentPolicyListing>(NOTHING_LISTED)
+  const [hasAnswered, setHasAnswered] = useState(false)
+  const [readFailure, setReadFailure] = useState<string | null>(null)
+  const [writeFailure, setWriteFailure] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+
+  const read = () =>
+    client.agents.policy().then(
+      (answer) => {
+        setListing(answer)
+        setReadFailure(null)
+        setHasAnswered(true)
+      },
+      (error: unknown) => setReadFailure(refusalOf(error, "Tend could not read the agent settings.")),
+    )
+
+  useEffect(() => {
+    void read()
+  }, [client])
+
+  const write = (verb: () => Promise<unknown>, fallback: string) => {
+    setWriteFailure(null)
+    void verb().then(
+      () => read(),
+      (error: unknown) => setWriteFailure(refusalOf(error, fallback)),
+    )
+  }
+
+  const configure = (change: AgentPolicyChange) =>
+    write(() => client.agents.configure(change), "Tend could not change the agent policy.")
+
+  const override = (contextId: string, agent: AgentOverride | null) =>
+    write(() => client.configureContext(contextId, { agent }), "Tend could not change the station's agent.")
+
+  const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
+  const inset = phone ? "pl-4" : "pl-[22px]"
+  const note = cx("m-0 py-1 text-meta text-muted", phone ? "px-4" : "pl-[22px]")
+  const pressSize = phone ? "touch" : "sm"
+  const hosts = listing.hosts
+  const policy = hosts.find((host) => host.local) ?? hosts[0]
+  const programs = hosts.flatMap(programsOfHost).filter((program, index, all) => all.findIndex((other) => other.id === program.id) === index)
+  const accounts = policy?.accounts ?? NO_ACCOUNTS
+  const firstProgram = programs[0]?.id
+  const labelOf = (program: string): string => programs.find((candidate) => candidate.id === program)?.label ?? program
+
+  const offer = (words: string, change: (program: string) => AgentPolicyChange) =>
+    firstProgram === undefined ? null : (
+      <Press kind="quiet" size={pressSize} icon="plus" onClick={() => configure(change(firstProgram))}>{words}</Press>
+    )
+
+  const policySection = (held: AgentPolicyHost) => {
+    const fallback = held.fallback
+    const withRung = (index: number, rung: AgentChoice): AgentChoice[] => fallback.map((each, at) => (at === index ? rung : each))
+    const moved = (index: number, by: -1 | 1): AgentChoice[] => {
+      const next = [...fallback]
+      const [rung] = next.splice(index, 1)
+      next.splice(index + by, 0, rung!)
+      return next
+    }
+    return (
+      <section aria-label="Every machine" data-agent-policy="">
+        <div className={row}>
+          <Icon name="users" size={14} className="text-faint" />
+          <span className="min-w-0 flex-1 truncate font-medium">Every machine</span>
+          <span className="font-mono text-fact text-muted">written to each reachable host</span>
+        </div>
+        {isPolicyShared(hosts) ? null : (
+          <p className={note}>The machines hold different policies; the next change here writes this one to all of them.</p>
+        )}
+        <div className={cx(row, inset)} data-agent-default="">
+          <span className="w-[72px] flex-none text-muted">Default</span>
+          {held.default === undefined ? (
+            <>
+              <span className="min-w-0 flex-1 truncate text-muted">Each station's own agent</span>
+              {offer("Set default", (program) => ({ default: { program } }))}
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 flex-1">
+                <AgentChoiceEditor label="Default" value={held.default} programs={programs} accounts={accounts} onChange={(next) => configure({ default: { ...next, program: next.program ?? held.default!.program } })} />
+              </div>
+              <IconButton name="x" label="Clear the default" size={13} box={24} tone="faint" onClick={() => configure({ default: null })} />
+            </>
+          )}
+        </div>
+        {fallback.map((rung, index) => (
+          <div key={`${index}:${rung.program}`} className={cx(row, inset)} data-agent-rung={index + 1}>
+            <span className="w-[72px] flex-none text-muted">{index === 0 ? "Fallback" : ""} <span className="font-mono text-fact">{index + 1}</span></span>
+            <div className="min-w-0 flex-1">
+              <AgentChoiceEditor label={`Fallback ${index + 1}`} value={rung} programs={programs} accounts={accounts} onChange={(next) => configure({ fallback: withRung(index, { ...next, program: next.program ?? rung.program }) })} />
+            </div>
+            <IconButton name="chevron_d" label={`Move fallback ${index + 1} up`} size={13} box={24} tone="faint" className="rotate-180" disabled={index === 0} onClick={() => configure({ fallback: moved(index, -1) })} />
+            <IconButton name="chevron_d" label={`Move fallback ${index + 1} down`} size={13} box={24} tone="faint" disabled={index === fallback.length - 1} onClick={() => configure({ fallback: moved(index, 1) })} />
+            <IconButton name="trash" label={`Remove fallback ${index + 1}`} size={13} box={24} tone="faint" onClick={() => configure({ fallback: fallback.filter((_, at) => at !== index) })} />
+          </div>
+        ))}
+        <div className={cx(row, inset)}>
+          <span className="w-[72px] flex-none text-muted">{fallback.length === 0 ? "Fallback" : ""}</span>
+          <span className="min-w-0 flex-1 truncate text-muted">{fallback.length === 0 ? "None: an exhausted conversation waits for its limit to reset" : ""}</span>
+          {offer("Add fallback", (program) => ({ fallback: [...fallback, { program }] }))}
+        </div>
+        <div className={cx(row, inset)} data-agent-handoff={held.handoff}>
+          <span className="w-[72px] flex-none text-muted">Handoff</span>
+          <span className="min-w-0 flex-1 truncate font-mono">{held.handoff}</span>
+        </div>
+      </section>
+    )
+  }
+
+  const stationRow = (host: AgentPolicyHost, station: AgentStationRow) => {
+    const key = `${host.machine}/${station.contextId}`
+    const isEditing = editing === key
+    const hasOverride = station.override !== undefined
+    return (
+      <div key={station.contextId} className={inset} data-agent-station={station.contextId}>
+        <div className={row}>
+          <StateDot state={station.refusal === undefined ? "settled" : "broken"} size={6} />
+          <span className="min-w-0 flex-1 truncate">{station.title}</span>
+          <span className="truncate font-mono text-fact text-muted">
+            {station.effective === undefined ? "refused" : choiceWords(station.effective, station.programs)}
+          </span>
+          {hasOverride ? <span className="font-mono text-fact text-accent">override</span> : null}
+          <IconButton name="pencil" label={`Change ${station.title}'s agent`} size={13} box={24} tone="faint" active={isEditing} onClick={() => setEditing((held) => (held === key ? null : key))} />
+          {hasOverride ? (
+            <IconButton name="x" label={`Clear ${station.title}'s override`} size={13} box={24} tone="faint" onClick={() => override(station.contextId, null)} />
+          ) : null}
+        </div>
+        {station.refusal === undefined ? null : <p className={cx(note, "text-red")}>{station.refusal}</p>}
+        {isEditing ? (
+          <div className="py-2">
+            <AgentChoiceEditor
+              label={`${station.title} override`}
+              value={station.override ?? NO_OVERRIDE}
+              {...(station.effective === undefined ? {} : { inherited: station.effective.program })}
+              programs={station.programs}
+              accounts={host.accounts}
+              onChange={(next) => override(station.contextId, next)}
+            />
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <div className={phone ? "" : "px-[10px] py-1"} data-agent-settings="">
+      {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
+      {writeFailure === null ? null : <Banner tone="lost">{writeFailure}</Banner>}
+      {hasAnswered && hosts.length === 0 && listing.unreachable.length === 0 ? <EmptyState icon="leaf">No machine answered</EmptyState> : null}
+      {policy === undefined ? null : policySection(policy)}
+      {hosts.map((host) => (
+        <section key={host.machine} aria-label={host.machine} data-agent-host={host.machine}>
+          <div className={row}>
+            <Icon name="bolt" size={14} className="text-faint" />
+            <span className="min-w-0 flex-1 truncate font-mono font-medium">{host.machine}</span>
+            <span className="font-mono text-fact text-muted">
+              {host.stations.length} {host.stations.length === 1 ? "station" : "stations"}
+            </span>
+          </div>
+          {host.stations.length === 0 ? <p className={note}>No station here runs an agent.</p> : null}
+          {host.stations.map((station) => stationRow(host, station))}
+          <AccountSettings
+            machine={host.machine}
+            accounts={host.accounts}
+            programLabel={labelOf}
+            agents={client.agents}
+            onChanged={() => void read()}
+            {...(phone === undefined ? {} : { phone })}
+            {...(signInPollMs === undefined ? {} : { pollMs: signInPollMs })}
+          />
+        </section>
+      ))}
+      {listing.unreachable.map((entry) => (
+        <section key={entry.machineId} aria-label={entry.machineId} data-agent-host={entry.machineId} data-agent-unreachable="">
+          <div className={row}>
+            <StateDot state="gone" size={6} />
+            <span className="min-w-0 flex-1 truncate font-mono font-medium">{entry.machineId}</span>
+            <span className="font-mono text-fact text-muted">out of reach</span>
+          </div>
+          <p className={note}>{entry.detail}</p>
+        </section>
+      ))}
+    </div>
+  )
+}

@@ -72,7 +72,7 @@ import { shortModel } from "./names"
 import { askOf, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { printFactsOf } from "./print-line"
-import { LevelSlider, modelKey } from "./model-menu"
+import { LevelSlider, modelKey, stationDefaultChange } from "./model-menu"
 import { CombinedModelPicker } from "./combined-model-picker"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { historyStep, type HistoryBrowse } from "./composer-history"
@@ -812,7 +812,7 @@ function Connected({
   const defaultKey = station.defaults?.model === undefined ? null : `${station.defaults.model.provider}/${station.defaults.model.modelId}`
   const setDefault = (choice: ModelChoice | null) =>
     void client
-      .configureStationDefaults(station.id, { model: choice === null ? null : { provider: choice.provider, modelId: choice.id } })
+      .configureStationDefaults(station.id, stationDefaultChange(station.agent, choice))
       .catch((error: unknown) => toast(reasonOf(error, String(error))))
 
   /* ————— the keys ————— */

@@ -1,0 +1,260 @@
+/**
+ * Settings › Agents: the daemon's policy view drawn whole and every verb on
+ * it — the Tend-wide default and fallback ladder (written to every machine
+ * at once), the handoff strategy, a station's override, and each host's
+ * accounts with their sign-in. Rendered against a fake daemon that answers
+ * each write by changing what the next read says, read as a hand would.
+ */
+
+import "../../test-support/test-dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
+import type { TendAgentsPort, TendContextDefaultsChange } from "../../../protocol/src/client"
+import { AgentSettings } from "./AgentSettings"
+
+afterEach(cleanup)
+
+const catalogOf = (models: ReadonlyArray<{ value: string; label: string }>) => ({ status: "ok", models: { models } })
+
+const HERE: AgentPolicyHost = {
+  machine: "brian@dev-brian",
+  local: true,
+  default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
+  fallback: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }],
+  handoff: "compact-on-target",
+  stations: [{
+    contextId: "workers",
+    title: "Workers",
+    declared: "pi",
+    effective: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "medium" },
+    programs: [
+      { id: "pi", label: "Pi", state: "installed", available: true, catalog: catalogOf([{ value: "litellm/sol", label: "Sol" }]) },
+      { id: "claude-code", label: "Claude Code", state: "ready", available: true, efforts: ["low", "medium", "high", "xhigh", "max"], catalog: catalogOf([{ value: "claude-opus-5-5", label: "Opus 5.5" }, { value: "claude-sonnet-5", label: "Sonnet 5" }]) },
+      { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: { status: "unavailable", message: "Codex's catalog is unavailable; retry shortly.", models: { models: [] } } },
+    ],
+  }, {
+    contextId: "prs",
+    title: "PRs",
+    declared: "codex",
+    override: { program: "codex", effort: "low" },
+    effective: { program: "codex", effort: "low" },
+    programs: [{ id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: null }],
+  }],
+  accounts: [
+    { program: "claude-code", name: "own", state: "own" },
+    { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+    { program: "codex", name: "own", state: "own" },
+  ],
+}
+
+const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: AgentSignInStatus[]; readonly refusal?: string } = {}) => {
+  let listing = initial
+  const calls: unknown[][] = []
+  const statuses = [...(options.statuses ?? [])]
+  const hostsWith = (change: (host: AgentPolicyHost) => AgentPolicyHost) => {
+    listing = { ...listing, hosts: listing.hosts.map(change) }
+  }
+  const agents: TendAgentsPort = {
+    policy: async () => listing,
+    configure: async (change: AgentPolicyChange) => {
+      calls.push(["configure", change])
+      if (options.refusal !== undefined) throw new Error(options.refusal)
+      hostsWith(({ default: _default, ...host }) => ({
+        ...host,
+        ...(change.default === null ? {} : { default: change.default ?? _default! }),
+        fallback: change.fallback === undefined ? host.fallback : [...change.fallback],
+      }))
+      return { hosts: listing.hosts.map(({ machine, local }) => ({ machine, local })), unreachable: [] }
+    },
+    listAccounts: async () => ({ hosts: [], unreachable: [] }),
+    addAccount: async (machine, program, name) => {
+      calls.push(["add", machine, program, name])
+      const row = { program, name, state: "signed-out" as const }
+      hostsWith((host) => ({ ...host, accounts: [...host.accounts, row] }))
+      return row
+    },
+    removeAccount: async (machine, program, name) => {
+      calls.push(["remove", machine, program, name])
+      hostsWith((host) => ({ ...host, accounts: host.accounts.filter((row) => !(row.program === program && row.name === name)) }))
+    },
+    beginSignIn: async (machine, program, name) => {
+      calls.push(["begin", machine, program, name])
+      return program === "codex"
+        ? { key: "k-device", url: "https://auth.openai.com/codex/device", userCode: "ABCD-1234" }
+        : { key: "k-code", url: "https://claude.ai/oauth/authorize?code=true" }
+    },
+    completeSignIn: async (machine, key, code) => {
+      calls.push(["complete", machine, key, code])
+      hostsWith((host) => ({ ...host, accounts: host.accounts.map((row) => (row.name === "work" ? { ...row, state: "signed-in" as const } : row)) }))
+      return { state: "signed-in" }
+    },
+    signInStatus: async (machine, key) => {
+      calls.push(["status", machine, key])
+      return statuses.shift() ?? { state: "pending" }
+    },
+  }
+  const configureContext = async (contextId: string, change: TendContextDefaultsChange) => {
+    calls.push(["configureContext", contextId, change])
+  }
+  return { client: { agents, configureContext }, calls }
+}
+
+const configured = (calls: unknown[][]) => calls.filter(([verb]) => verb === "configure").map(([, change]) => change)
+
+test("the policy stands once, each host's stations say what they start on, and a machine out of reach is listed", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable." }] })
+  const view = render(<AgentSettings client={client} />)
+
+  const policy = await view.findByRole("region", { name: "Every machine" })
+  expect(within(policy).getByRole("group", { name: "Default" }).textContent).toContain("claude-opus-5-5")
+  expect(within(within(policy).getByRole("group", { name: "Default effort" })).getByText("medium")).toBeDefined()
+  expect(within(policy).getByRole("group", { name: "Fallback 1" })).toBeDefined()
+  expect(within(within(policy).getByRole("group", { name: "Fallback 2 account" })).getByText("work")).toBeDefined()
+  expect(within(policy).getByText("compact-on-target")).toBeDefined()
+  expect(within(policy).queryByRole("button", { name: /handoff/i })).toBeNull()
+
+  const host = view.getByRole("region", { name: "brian@dev-brian" })
+  const workers = host.querySelector('[data-agent-station="workers"]') as HTMLElement
+  expect(within(workers).getByText("Claude Code · claude-opus-5-5 · medium")).toBeDefined()
+  const prs = host.querySelector('[data-agent-station="prs"]') as HTMLElement
+  expect(within(prs).getByText("override")).toBeDefined()
+  expect(within(prs).getByRole("button", { name: "Clear PRs's override" })).toBeDefined()
+  expect(within(workers).queryByRole("button", { name: /override/ })).toBeNull()
+
+  const away = view.getByRole("region", { name: "brian@laptop" })
+  expect(within(away).getByText("out of reach")).toBeDefined()
+})
+
+test("every press on the page carries a glyph", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  await view.findByRole("region", { name: "Every machine" })
+  const presses = view.getAllByRole("button")
+  expect(presses.length).toBeGreaterThan(10)
+  for (const press of presses) expect({ press: press.textContent, glyph: press.querySelector("svg") !== null }).toEqual({ press: press.textContent, glyph: true })
+})
+
+test("the default is chosen program, then model, then effort, and each choice is written to every machine", async () => {
+  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: [] }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const choice = await view.findByRole("group", { name: "Default" })
+
+  fireEvent.click(within(choice).getByRole("button", { name: "Default model: claude-opus-5-5" }))
+  fireEvent.click(within(view.getByRole("menu", { name: "Default model" })).getByRole("menuitemradio", { name: /Sonnet 5/ }))
+  await waitFor(() => expect(configured(calls)).toEqual([
+    { default: { program: "claude-code", model: { provider: "", modelId: "claude-sonnet-5" }, effort: "medium" } },
+  ]))
+
+  fireEvent.click(within(view.getByRole("group", { name: "Default effort" })).getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "max" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "claude-code", model: { provider: "", modelId: "claude-sonnet-5" }, effort: "max" } }))
+
+  fireEvent.click(within(view.getByRole("group", { name: "Default" })).getByRole("button", { name: /^Provider: / }))
+  fireEvent.click(view.getByRole("menuitemradio", { name: "Codex" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "codex" } }))
+
+  fireEvent.click(view.getByRole("button", { name: "Clear the default" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: null }))
+  expect(await view.findByText("Each station's own agent")).toBeDefined()
+  fireEvent.click(view.getByRole("button", { name: "Set default" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "pi" } }))
+})
+
+test("a program whose catalog cannot be read says why instead of offering models", async () => {
+  const { client } = daemon({ hosts: [{ ...HERE, default: { program: "codex" } }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const choice = await view.findByRole("group", { name: "Default" })
+  fireEvent.click(within(choice).getByRole("button", { name: "Default model: default model" }))
+  const menu = view.getByRole("menu", { name: "Default model" })
+  expect(within(menu).getByText("Codex's catalog is unavailable; retry shortly.")).toBeDefined()
+  expect(within(menu).queryByRole("menuitemradio")).toBeNull()
+})
+
+test("the fallback ladder is added to, reordered and cut, each time written whole", async () => {
+  const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  await view.findByRole("group", { name: "Fallback 2" })
+
+  expect((view.getByRole("button", { name: "Move fallback 1 up" }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(view.getByRole("button", { name: "Move fallback 2 up" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }] }))
+
+  await waitFor(() => expect(within(view.getByRole("group", { name: "Fallback 1 account" })).getByText("work")).toBeDefined())
+  fireEvent.click(view.getByRole("button", { name: "Remove fallback 2" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [{ program: "claude-code", account: "work" }] }))
+
+  fireEvent.click(await view.findByRole("button", { name: "Add fallback" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [{ program: "claude-code", account: "work" }, { program: "pi" }] }))
+
+  fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: [{ program: "pi" }] }))
+})
+
+test("a refused write says the daemon's reason and changes nothing drawn", async () => {
+  const { client } = daemon({ hosts: [HERE], unreachable: [] }, { refusal: "The machine \"brian@laptop\" refused the policy." })
+  const view = render(<AgentSettings client={client} />)
+  fireEvent.click(await view.findByRole("button", { name: "Clear the default" }))
+  expect(await view.findByText("The machine \"brian@laptop\" refused the policy.")).toBeDefined()
+  expect(view.getByRole("group", { name: "Default" })).toBeDefined()
+})
+
+test("a station's override is picked in the same editor and written as the station's agent; clearing it writes null", async () => {
+  const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  fireEvent.click(await view.findByRole("button", { name: "Change Workers's agent" }))
+  const editor = view.getByRole("group", { name: "Workers override" })
+  expect(within(editor).getByRole("button", { name: "Provider: Claude Code" })).toBeDefined()
+  fireEvent.click(within(editor).getByRole("button", { name: "Provider: Claude Code" }))
+  fireEvent.click(within(editor).getByRole("menuitemradio", { name: "Pi" }))
+  await waitFor(() => expect(calls.filter(([verb]) => verb === "configureContext")).toEqual([["configureContext", "workers", { agent: { program: "pi" } }]]))
+
+  fireEvent.click(view.getByRole("button", { name: "Clear PRs's override" }))
+  await waitFor(() => expect(calls.filter(([verb]) => verb === "configureContext").at(-1)).toEqual(["configureContext", "prs", { agent: null }]))
+})
+
+test("accounts stand per program with their state and exhaustion; one is added and one removed on its own machine", async () => {
+  const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const claude = await view.findByRole("region", { name: "Claude Code accounts" })
+  const work = claude.querySelector('[data-account-row="claude-code/work"]') as HTMLElement
+  expect(work.dataset.accountState).toBe("signed-out")
+  expect(within(work).getByText(/five_hour exhausted until/)).toBeDefined()
+  const own = claude.querySelector('[data-account-row="claude-code/own"]') as HTMLElement
+  expect(within(own).queryByRole("button")).toBeNull()
+
+  const codex = view.getByRole("region", { name: "Codex accounts" })
+  fireEvent.change(within(codex).getByRole("textbox", { name: "New Codex account name" }), { target: { value: "spare" } })
+  fireEvent.click(within(codex).getByRole("button", { name: "Add account" }))
+  await waitFor(() => expect(calls).toContainEqual(["add", "brian@dev-brian", "codex", "spare"]))
+  expect(await within(view.getByRole("region", { name: "Codex accounts" })).findByText("spare")).toBeDefined()
+
+  fireEvent.click(view.getByRole("button", { name: "Remove spare" }))
+  await waitFor(() => expect(calls).toContainEqual(["remove", "brian@dev-brian", "codex", "spare"]))
+  await waitFor(() => expect(view.queryByText("spare")).toBeNull())
+})
+
+test("signing in with a pasted code goes through the masked field; a device code is shown and watched until it settles", async () => {
+  const hereWithCodex: AgentPolicyHost = { ...HERE, accounts: [...HERE.accounts, { program: "codex", name: "spare", state: "signed-out" }] }
+  const { client, calls } = daemon({ hosts: [hereWithCodex], unreachable: [] }, { statuses: [{ state: "pending" }, { state: "signed-in" }] })
+  const view = render(<AgentSettings client={client} signInPollMs={10} />)
+  const claude = await view.findByRole("region", { name: "Claude Code accounts" })
+  const work = claude.querySelector('[data-account-row="claude-code/work"]') as HTMLElement
+  fireEvent.click(within(work).getByRole("button", { name: "Sign in" }))
+  const code = (await within(work).findByLabelText("Sign-in code")) as HTMLInputElement
+  expect(code.type).toBe("password")
+  expect(within(work).getByRole("link", { name: /Open the sign-in page/ }).getAttribute("href")).toBe("https://claude.ai/oauth/authorize?code=true")
+  fireEvent.input(code, { target: { value: "pasted-code" } })
+  fireEvent.keyDown(code, { key: "Enter" })
+  await waitFor(() => expect(calls).toContainEqual(["complete", "brian@dev-brian", "k-code", "pasted-code"]))
+  await waitFor(() => expect((view.container.querySelector('[data-account-row="claude-code/work"]') as HTMLElement).dataset.accountState).toBe("signed-in"))
+  expect(view.container.textContent).not.toContain("pasted-code")
+
+  const spare = view.container.querySelector('[data-account-row="codex/spare"]') as HTMLElement
+  fireEvent.click(within(spare).getByRole("button", { name: "Sign in" }))
+  expect(await within(spare).findByText("ABCD-1234")).toBeDefined()
+  await waitFor(() => expect(calls.filter(([verb]) => verb === "status")).toHaveLength(2))
+  await waitFor(() => expect(view.container.querySelector('[data-account-row="codex/spare"] [data-account-sign-in]')).toBeNull())
+})

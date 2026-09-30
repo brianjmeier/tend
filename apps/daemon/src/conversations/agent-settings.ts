@@ -81,6 +81,7 @@ export const createAgentSettings = (options: {
     state: program.state,
     available: program.available,
     ...(program.reason === undefined ? {} : { reason: program.reason }),
+    ...(program.efforts === undefined ? {} : { efforts: program.efforts }),
     catalog: await options.stations.models({ contextId, program: program.id }).catch(catalogUnavailable),
   })
 

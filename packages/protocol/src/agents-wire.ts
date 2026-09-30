@@ -9,6 +9,7 @@
  * on that read.
  */
 
+import { decodeEfforts } from "./conversation-wire"
 import { decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
 import type { AgentChoice, AgentOverride } from "../../tend/src/index"
@@ -31,6 +32,8 @@ export type AgentStationProgram = {
   readonly state: ConversationProgramState
   readonly available: boolean
   readonly reason?: string
+  /** The efforts the program accepts, offered before any conversation runs it. */
+  readonly efforts?: readonly string[]
   /** The `stations.models` answer for this station and program. */
   readonly catalog: unknown
 }
@@ -114,7 +117,7 @@ const optional = <Key extends string, Value>(
 
 const modelOf = (value: unknown): { provider: string; modelId: string } => {
   const model = expectRecord(value, "model")
-  return { provider: expectNonEmptyString(model.provider, "provider"), modelId: expectNonEmptyString(model.modelId, "modelId") }
+  return { provider: expectString(model.provider, "provider"), modelId: expectNonEmptyString(model.modelId, "modelId") }
 }
 
 export const decodeAgentOverride = (value: unknown): AgentOverride => {
@@ -156,6 +159,7 @@ const programOf = (value: unknown): AgentStationProgram => {
     state: expectOneOf(program.state, CONVERSATION_PROGRAM_STATES, "state"),
     available: expectBoolean(program.available, "available"),
     ...optional(program, "reason", expectString),
+    ...optional(program, "efforts", (value, where) => decodeEfforts(value, where, refuse)),
     catalog: program.catalog,
   }
 }

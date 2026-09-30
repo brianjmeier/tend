@@ -178,3 +178,22 @@ test("Claude Code wears the resolved model and effort on its command line over i
   expect(flagsOf(claudeCode().command({ ...launch, wear: { model: "haiku" } }).args)).toEqual(["haiku"])
   expect(() => authored.command({ ...launch, wear: { effort: "minimal" } })).toThrow(/wears effort/)
 })
+
+test("each shipped program names the efforts it accepts, or none, so a picker offers them before any conversation runs", () => {
+  expect(claudeCode().efforts).toEqual(["low", "medium", "high", "xhigh", "max"])
+  expect(codex().efforts).toEqual(["minimal", "low", "medium", "high", "xhigh"])
+  expect(pi().efforts).toBeUndefined()
+  expect(opencode().efforts).toBeUndefined()
+  for (const effort of claudeCode().efforts!) expect(() => claudeCode({ effort })).not.toThrow()
+  for (const effort of codex().efforts!) expect(() => codex({ effort })).not.toThrow()
+})
+
+test("a custom program's efforts are a non-empty list of one-line words, checked where they are written", () => {
+  const terminal = { id: "t", spawn: () => ({ result: Promise.resolve("s"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["t"] }) }
+  const custom = (efforts: unknown) => ({ ...fakeAgent(), id: "custom", efforts }) as unknown as AgentProgram
+  const refusal = "needs efforts as a non-empty list of one-line words"
+  expect(() => local({ terminal, agents: [custom(["quick", "deep"])] })).not.toThrow()
+  expect(() => local({ terminal, agents: [custom([])] })).toThrow(refusal)
+  expect(() => local({ terminal, agents: [custom("deep")] })).toThrow(refusal)
+  expect(() => local({ terminal, agents: [custom(["deep\nwide"])] })).toThrow(refusal)
+})

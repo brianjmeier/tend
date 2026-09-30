@@ -7,6 +7,10 @@
  * deep (G16). Changes apply instantly, no Cancel/Done. The phone and path
  * pieces are today's (PhoneSettings, PathField).
  *
+ * Agents renders the daemon's agent policy view whole: the Tend-wide
+ * default, fallback ladder and handoff, each station's override, and each
+ * host's accounts.
+ *
  * Credentials (CFG-05b) lists every host's declared credentials, entered
  * or not, and takes a value for this host's own.
  *
@@ -32,6 +36,7 @@ import { shortMachine } from "../sessions/names"
 import { FRAME_WORD, frameBusy } from "./StationPage"
 import { BUILDER_STATION_ID, builderInstalled, builderStationIdOn, DOCS_HREF } from "./palette-index"
 import { beginNewStation, newStationRequestId, readNewStationRecord, settleNewStation, writeNewStationRecord, type NewStationAttempt } from "./new-station-request"
+import { AgentSettings } from "./AgentSettings"
 import { CredentialSettings } from "./CredentialSettings"
 import { PathField } from "./PathField"
 import { PhoneSettings } from "./PhoneSettings"
@@ -39,7 +44,7 @@ import { stationOf } from "./station-of"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSettings } from "./UpdateSettings"
 
-export type SettingsSection = "appearance" | "stations" | "credentials" | "phone" | "machines" | "keyboard" | "updates"
+export type SettingsSection = "appearance" | "stations" | "agents" | "credentials" | "phone" | "machines" | "keyboard" | "updates"
 
 export const isSettingsSection = (value: string | undefined): value is SettingsSection =>
   SECTIONS.some(([section]) => section === value)
@@ -47,6 +52,7 @@ export const isSettingsSection = (value: string | undefined): value is SettingsS
 const SECTIONS: ReadonlyArray<readonly [SettingsSection, string]> = [
   ["appearance", "Appearance"],
   ["stations", "Stations"],
+  ["agents", "Agents"],
   ["credentials", "Credentials"],
   ["phone", "Connections"],
   ["machines", "Machines"],
@@ -565,6 +571,7 @@ export function SettingsPage({
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: live?.appearance ?? "",
     stations: live?.stationsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
+    agents: "",
     credentials: "",
     phone: "",
     machines: String(machines.length),
@@ -923,6 +930,8 @@ export function SettingsPage({
             )}
           </div>
         )
+      case "agents":
+        return <AgentSettings client={client} phone={phone} />
       case "credentials":
         return <CredentialSettings client={client} phone={phone} />
       case "phone":

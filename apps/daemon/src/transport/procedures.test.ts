@@ -1551,7 +1551,7 @@ describe("Settings › Agents procedures", () => {
         currentProgram: "pi",
         programs: [
           { id: "pi", label: "pi", state: "installed", available: true },
-          { id: "codex", label: "Codex", state: "ready", available: true },
+          { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"] },
         ],
       }
     },
@@ -1661,7 +1661,7 @@ describe("Settings › Agents procedures", () => {
               catalog: { status: "ok", sourceProgram: "pi", commands: { commands: [] }, models: { models: [{ value: "litellm/sol", label: "Sol" }] }, thinkingLevels: { levels: [] }, stats: null },
             },
             {
-              id: "codex", label: "Codex", state: "ready", available: true,
+              id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"],
               catalog: { status: "unavailable", message: "The model catalog is unavailable; retry shortly.", commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null },
             },
           ],
@@ -1681,6 +1681,14 @@ describe("Settings › Agents procedures", () => {
 
     await procedures["agents.configure"]!({ default: null, fallback: [], handoff: null })
     expect("agents" in writer.current()).toBe(false)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("agents.configure keeps a model a program names by its bare id, with no provider", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    await procedures["agents.configure"]!({ default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "high" } })
+    expect(writer.current().agents?.default).toEqual({ program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" }, effort: "high" })
+    await expect(procedures["agents.configure"]!({ default: { program: "claude-code", model: { provider: "", modelId: "" } } })).rejects.toThrow("model.modelId must be a non-empty string.")
     await runtime.dispose(); await writer.close()
   })
 

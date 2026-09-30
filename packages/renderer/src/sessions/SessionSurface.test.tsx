@@ -17,7 +17,7 @@ import type { ReactNode } from "react"
 import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendMachineFilesPort } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort } from "../../../protocol/src/client"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
@@ -174,7 +174,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
@@ -182,7 +182,7 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }) }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
-    { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
+    { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
@@ -2436,12 +2436,14 @@ test("an OpenCode session in a Pi station cannot set the station's Pi default mo
   expect(within(menu).queryByRole("button", { name: /station's default/ })).toBeNull()
 })
 
-test("a Pi session in its Pi station retains the station-default star", async () => {
-  const { view } = mount({ status: "idle", items: [] }, { agent: "pi" })
+test("a Pi session in its Pi station retains the station-default star, which writes the station's agent override", async () => {
+  const configured: unknown[] = []
+  const { view } = mount({ status: "idle", items: [] }, { agent: "pi", configureStationDefaults: async (stationId, change) => { configured.push([stationId, change]) } })
   fireEvent.click(await view.findByRole("button", { name: /Provider and model: pi/ }))
   const menu = await view.findByRole("dialog", { name: "Provider and model" })
   expect(await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })).toBeDefined()
-  expect(within(menu).getByRole("button", { name: /Make Kimi K3 .*station's default/ })).toBeDefined()
+  fireEvent.click(within(menu).getByRole("button", { name: /Make Kimi K3 .*station's default/ }))
+  await waitFor(() => expect(configured).toEqual([["workers", { agent: { program: "pi", model: { provider: "moonshot", modelId: "kimi-k3" } } }]]))
 })
 
 test("a refused model and program switch shows the controller's exact reason", async () => {

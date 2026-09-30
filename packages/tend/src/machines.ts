@@ -195,6 +195,10 @@ export interface AgentProgram {
   /** A short authored note when an outer launcher is present but the
    *  program inside it was not probed, shown beside its selectable row. */
   readonly availabilityNote?: string
+  /** The efforts this program accepts, in its own spelling and order —
+   *  what a settings picker offers before any conversation runs it. Absent,
+   *  the program names no fixed effort vocabulary. */
+  readonly efforts?: readonly string[]
   /** An authored, read-only catalog of public model facts for resting
    *  conversations. A live child remains authoritative. This callback must
    *  read an activation-owned cache; it must not launch a child per read. */
@@ -718,6 +722,9 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   }
   if (agent.availabilityNote !== undefined && (!oneLine(agent.availabilityNote) || agent.availabilityNote.length > 160)) {
     speakably(`${where} needs an availability note of one non-empty line (at most 160 characters).`)
+  }
+  if (agent.efforts !== undefined && (!Array.isArray(agent.efforts) || agent.efforts.length === 0 || !agent.efforts.every(oneLine))) {
+    speakably(`${where} needs efforts as a non-empty list of one-line words.`)
   }
   if (agent.modelCatalog !== undefined && typeof agent.modelCatalog !== "function") {
     speakably(`${where} needs a model catalog read function.`)

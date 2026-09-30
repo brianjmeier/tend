@@ -192,7 +192,7 @@ const codexGuidanceOf = (name: string, selection: false | { source: string } | u
   return pairing === undefined ? TEND_CLI_GUIDANCE : `${TEND_CLI_GUIDANCE}\n\n${pairing}`
 }
 
-const CLAUDE_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"])
+const CLAUDE_EFFORTS: readonly string[] = Object.freeze(["low", "medium", "high", "xhigh", "max"])
 
 const NO_WEAR: AgentWear = Object.freeze({})
 
@@ -250,7 +250,7 @@ export const claudeCode = (options?: {
     speakably("claudeCode(...) permissionMode must be a non-empty string; the program answers for the modes it supports.")
   }
   const effort = options?.effort
-  if (effort !== undefined && (typeof effort !== "string" || !CLAUDE_EFFORTS.has(effort))) speakably('claudeCode(...) effort takes "low", "medium", "high", "xhigh" or "max".')
+  if (effort !== undefined && (typeof effort !== "string" || !CLAUDE_EFFORTS.includes(effort))) speakably('claudeCode(...) effort takes "low", "medium", "high", "xhigh" or "max".')
   const bare = options?.bare ?? false
   if (typeof bare !== "boolean") speakably("claudeCode(...) bare must be a boolean.")
   const selection = options?.guidance
@@ -266,6 +266,7 @@ export const claudeCode = (options?: {
     id: "claude-code",
     label: "Claude Code",
     install: CLAUDE_CODE_INSTALL,
+    efforts: CLAUDE_EFFORTS,
     files,
     transport: claudeCodeTransport({ ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }),
     /* This is a separate no-prompt CLI connection. Safe mode retains the
@@ -282,7 +283,7 @@ export const claudeCode = (options?: {
     command: ({ files: prepared, resume, environment, wear = NO_WEAR }: Parameters<AgentProgram["command"]>[0]) => {
       const wornModel = wear.model ?? model
       const wornEffort = wear.effort ?? effort
-      if (wornEffort !== undefined && !CLAUDE_EFFORTS.has(wornEffort)) speakably('claudeCode() wears effort "low", "medium", "high", "xhigh" or "max".')
+      if (wornEffort !== undefined && !CLAUDE_EFFORTS.includes(wornEffort)) speakably('claudeCode() wears effort "low", "medium", "high", "xhigh" or "max".')
       const guidance = prepared?.["tend-claude-code.md"]
       if (guidance === undefined) speakably("claudeCode() needs its prepared guidance file; launch it through the station's agent program.")
       const captured = capturedHomeEnvironment(environment)
@@ -385,6 +386,7 @@ export const codex = (options?: {
     id: "codex",
     label: "Codex",
     install: CODEX_INSTALL,
+    efforts: REASONING_EFFORTS,
     transport: codexTransport({
       guidance,
       ...(model === undefined ? {} : { model }),

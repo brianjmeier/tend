@@ -15,7 +15,7 @@ import { cx, FOCUS_RING, IconButton, Menu, PageHeader, RequestList, type HeaderS
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 import { StationHistoryMenu } from "./station-history-menu"
-import { ModelMenu } from "../sessions/model-menu"
+import { ModelMenu, stationDefaultChange } from "../sessions/model-menu"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { modelsFromInfo, paletteOf, type ModelChoice } from "../sessions/use-chat"
@@ -381,13 +381,11 @@ export function StationPage({
                   defaultKey={defaultKey}
                   onChoose={(choice) => {
                     close()
-                    void client.configureStationDefaults(station.id, { model: { provider: choice.provider, modelId: choice.id } }).catch(onRefuse)
+                    void client.configureStationDefaults(station.id, stationDefaultChange(station.agent, choice)).catch(onRefuse)
                   }}
                   onDefault={(choice) => {
                     close()
-                    void client
-                      .configureStationDefaults(station.id, { model: choice === null ? null : { provider: choice.provider, modelId: choice.id } })
-                      .catch(onRefuse)
+                    void client.configureStationDefaults(station.id, stationDefaultChange(station.agent, choice)).catch(onRefuse)
                   }}
                 />
               ),

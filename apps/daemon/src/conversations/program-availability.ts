@@ -155,8 +155,13 @@ const candidateAvailability = async (
 ): Promise<ConversationProgram> => {
   const row = await candidateState(program, input)
   /* The row names the program by its mark: an authored one's own, riding
-     beside the name in whatever state the row is in. */
-  return isProgramIcon(program.icon) ? { ...row, icon: program.icon } : row
+     beside the name in whatever state the row is in; and the efforts it
+     takes, so a picker offers them before any conversation runs it. */
+  return {
+    ...row,
+    ...(isProgramIcon(program.icon) ? { icon: program.icon } : {}),
+    ...(program.efforts === undefined ? {} : { efforts: [...program.efforts] }),
+  }
 }
 
 const candidateState = async (

@@ -423,6 +423,9 @@ export type ConversationProgram = {
   state: ConversationProgramState
   available: boolean
   reason?: string
+  /** The efforts the program accepts (`AgentProgram.efforts`); absent when
+   *  it names none. */
+  efforts?: readonly string[]
 }
 
 /** Every program the session's owning station offers, with the program

@@ -196,6 +196,24 @@ test("a row carries an authored program's own mark beside its name, in every sta
   expect(Object.hasOwn(rows[2]!, "icon")).toBe(false)
 })
 
+test("a row carries the efforts its program accepts, in every state; a program naming none carries none", async () => {
+  const directory = await scratch()
+  await executableAt(directory, "present")
+  const rows = await programAvailability(
+    inputFor(
+      [
+        { ...candidate("deep", () => ({ executable: "present", args: [] })), efforts: ["quick", "deep"] },
+        { ...candidate("gone", () => ({ executable: "absent", args: [] })), efforts: ["deep"] },
+        candidate("plain", () => ({ executable: "present", args: [] })),
+      ],
+      { environmentFor: (derived) => ({ PATH: directory, ...derived }), pathFor: () => directory },
+    ),
+  )
+  expect(rows[0]).toEqual({ id: "deep", label: "deep", efforts: ["quick", "deep"], state: "installed", available: true })
+  expect(rows[1]).toMatchObject({ id: "gone", efforts: ["deep"], state: "missing" })
+  expect(Object.hasOwn(rows[2]!, "efforts")).toBe(false)
+})
+
 test("a thrown command or a missing transport disables only its own row", async () => {
   const directory = await scratch()
   await executableAt(directory, "present")

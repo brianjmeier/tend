@@ -77,3 +77,20 @@ test("a sign-in start carries its key and address; its status is one of three", 
   expect(() => decodeAgentSignInStatus({ state: "done" })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentSignInStarted({ key: "k-1" })).toThrow("The agents answer was refused.")
 })
+
+test("a station's program keeps the efforts it accepts, and a choice may name a model by its bare id", () => {
+  const host = {
+    machine: "local", local: true, handoff: "compact-on-target", accounts: [],
+    default: { program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" } },
+    fallback: [],
+    stations: [{ contextId: "workers", title: "Workers", declared: "codex", programs: [
+      { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"], catalog: null },
+    ] }],
+  }
+  const [decoded] = decodeAgentPolicyListing({ hosts: [host], unreachable: [] }).hosts
+  expect(decoded!.default).toEqual({ program: "claude-code", model: { provider: "", modelId: "claude-opus-5-5" } })
+  expect(decoded!.stations[0]!.programs[0]!.efforts).toEqual(["low", "high"])
+  const withEfforts = (efforts: unknown) => ({ ...host, stations: [{ ...host.stations[0]!, programs: [{ ...host.stations[0]!.programs[0]!, efforts }] }] })
+  expect(() => decodeAgentPolicyListing({ hosts: [withEfforts("high")], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [withEfforts([""])], unreachable: [] })).toThrow("The agents answer was refused.")
+})

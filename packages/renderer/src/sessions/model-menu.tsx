@@ -8,10 +8,19 @@
 import type { Ref } from "react"
 
 import { cx, FOCUS_RING, Icon, LegacyModelSection } from "../../../kit/src/index"
+import type { TendContextDefaultsChange } from "../../../protocol/src/client"
 import { shortModel } from "./names"
 import type { ModelChoice } from "./use-chat"
 
 export const modelKey = (choice: ModelChoice): string => choice.value
+
+/** What the ★ writes: the station's one stored agent override — this model
+ *  on the station's declared agent — or, for null, no override at all. */
+export const stationDefaultChange = (declared: string | undefined, choice: ModelChoice | null): TendContextDefaultsChange => ({
+  agent: choice === null
+    ? null
+    : { ...(declared === undefined ? {} : { program: declared }), model: { provider: choice.provider, modelId: choice.id } },
+})
 
 /** Keep upstream routes for same-name models; a bare alias wears its program's name. */
 export const modelProviderLabel = (choice: ModelChoice, programLabel?: string): string => {

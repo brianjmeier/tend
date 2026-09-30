@@ -1087,3 +1087,52 @@ test("Settings › Credentials lists every host's declared credentials, on the p
   expect(await handset.findByText("JEV_KEY")).toBeDefined()
   expect(handset.getByRole("button", { name: "Enter JEV_KEY" })).toBeDefined()
 })
+
+test("Settings › Agents renders the daemon's agent policy view, on the pane and a section deep on the phone", async () => {
+  const client = createFakeTendClient(
+    { status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } },
+    {
+      agents: {
+        policy: async () => ({
+          hosts: [{ machine: "local", local: true, fallback: [], handoff: "compact-on-target", accounts: [], stations: [{
+            contextId: "workers", title: "Workers", declared: "pi", effective: { program: "pi" },
+            programs: [{ id: "pi", label: "Pi", state: "installed", available: true, catalog: null }],
+          }] }],
+          unreachable: [],
+        }),
+        configure: async () => ({ hosts: [], unreachable: [] }),
+        listAccounts: async () => ({ hosts: [], unreachable: [] }),
+        addAccount: async () => ({ program: "codex", name: "spare", state: "signed-out" }),
+        removeAccount: async () => {},
+        beginSignIn: async () => ({ key: "k", url: "https://example.com" }),
+        completeSignIn: async () => ({ state: "signed-in" }),
+        signInStatus: async () => ({ state: "pending" }),
+      },
+    },
+  )
+  const page = (phone: boolean) => (
+    <SettingsPage
+      client={client}
+      settings={client.getState().settings}
+      contexts={[]}
+      stations={[]}
+      pins={[]}
+      reloading={new Set()}
+      releasing={new Set()}
+      onReload={() => {}}
+      onRelease={() => {}}
+      onOpenContext={() => {}}
+      onRefreshStations={() => {}}
+      {...(phone ? { phone: true } : {})}
+    />
+  )
+  const pane = render(page(false))
+  fireEvent.click(pane.getByRole("button", { name: "Agents" }))
+  expect(await pane.findByText("Workers")).toBeDefined()
+  expect(pane.getByText("compact-on-target")).toBeDefined()
+  pane.unmount()
+
+  const handset = render(page(true))
+  fireEvent.click(handset.getByRole("button", { name: /^Agents/ }))
+  expect(await handset.findByText("Workers")).toBeDefined()
+})

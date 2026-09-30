@@ -42,3 +42,10 @@ test("an authored program's row carries its own mark, path data only", () => {
   expect(decode({ currentProgram: "house", programs: [row] })).toEqual({ currentProgram: "house", programs: [row] } as never)
   expect(() => decode({ currentProgram: "house", programs: [{ ...row, icon: "<svg/>" }] })).toThrow("programs.programs[0].icon")
 })
+
+test("a row carries the efforts its program accepts, non-empty words only", () => {
+  const row = { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"] }
+  expect(decode({ currentProgram: "codex", programs: [row] }).programs[0]!.efforts).toEqual(["low", "high"])
+  expect(() => decode({ currentProgram: "codex", programs: [{ ...row, efforts: "high" }] })).toThrow("programs.programs[0].efforts must be an array")
+  expect(() => decode({ currentProgram: "codex", programs: [{ ...row, efforts: [""] }] })).toThrow("programs.programs[0].efforts[0]")
+})
