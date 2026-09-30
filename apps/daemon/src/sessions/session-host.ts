@@ -3,7 +3,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 /**
- * Sessions (§5): spawn, kill, revive — the verbs, the credential, and the
+ * Sessions (§5): spawn, revive, archive — the verbs, the credential, and the
  * poll that keeps `alive` honest.
  *
  * The host knows terminals only through the §10 interface, and it reaches
@@ -125,7 +125,7 @@ const ADAPTER_CALL_TIMEOUT_MESSAGE =
   "The terminal adapter did not answer within 5 seconds."
 /** §6's bound on one lifecycle hook invocation. A hook that runs longer has
  *  stopped being an answer; the verb refuses and stays retryable. Exported
- *  because a forwarded archive, kill or restore must outlive it. */
+ *  because a forwarded archive or restore must outlive it. */
 export const SESSION_LIFECYCLE_HOOK_TIMEOUT_MS = 60_000
 const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
   "the hook did not answer within 60 seconds"
@@ -327,7 +327,7 @@ export type HostingPort = {
    *  section (§6). Spawn records the owner only when it does. */
   declaresSessionLifecycle(stationId: string): boolean
   /** The owner's `remove` hook: dispatched after terminal custody stops and
-   *  before archive or kill commits. Resolves when the hook resolves. */
+   *  before archive or delete commits. Resolves when the hook resolves. */
   runSessionRemoval(
     stationId: string,
     event: {
@@ -363,13 +363,6 @@ export type ConversationCustody = {
       link?: SpawnLink
     },
   ): Promise<{ id: string }>
-  kill(
-    id: string,
-    options?: {
-      /** Runs inside the removal commit with the record as it stands. */
-      guard?: (record: SessionRecord, ownerStationId: string) => void
-    },
-  ): Promise<void>
   /** Resume the conversation — with its program at hand when its station
    *  is running, so the launch is derived again with the program's resume. */
   revive(id: string, options?: ProgramAtHand): Promise<void>
@@ -950,7 +943,7 @@ export const createSessionHost = (options: {
     session.terminalSessionId === expected.terminalSessionId &&
     session.alive === expected.alive
 
-  /** Kill and archive judge one notch wider: their own adapter.kill races
+  /** Archive judges one notch wider: its own adapter.kill races
    *  the alive-poll, so a record still wearing the judged terminalSessionId
    *  but freshly dead is the verb's own fact converged — the terminal
    *  session is gone either way. A changed terminalSessionId still refuses:
@@ -1034,7 +1027,7 @@ export const createSessionHost = (options: {
   /** The session as it stands at commit — refused unless it still wears the
    *  incarnation the caller judged before awaiting external work. `matches`
    *  is the verb's CAS width over {terminalSessionId, alive}: revive demands
-   *  both exactly; kill and archive tolerate the one convergent drift; move
+   *  both exactly; archive tolerates the one convergent drift; move
    *  pins the terminalSessionId alone. */
   const requireCurrentIncarnation = (
     document: StateDocument,
@@ -1807,7 +1800,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   /** §6's window is wider than the hook it dispatches: a `remove` hook may
    *  take the session's workspace with it, and the fail-closed commit that
-   *  follows protects only the record. So an owned archive or kill holds the
+   *  follows protects only the record. So an owned archive holds the
    *  session from the custody stop through its own commit, and every verb
    *  that would compete for that custody refuses while the hold stands — a
    *  move that won mid-hook would leave a live session on the board whose
@@ -2431,7 +2424,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         await writer.write((document: StateDocument) => {
           lease?.assertLive()
           /* The world may have moved while the adapter call was in flight — a
-             kill, a move, a rename. The commit archives what stands NOW, or
+             move, a rename. The commit archives what stands NOW, or
              refuses when nothing does; the outer capture is only the wall's
              precheck. */
           const current = requireCurrentIncarnation(

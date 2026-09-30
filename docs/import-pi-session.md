@@ -47,7 +47,7 @@ change that would make it a single `tend spawn --import` command.
    about to replace. `--model` / `--thinking` are fine and are re-worn on
    every revive (below).
 
-2. **Archive it — never kill it.**
+2. **Archive it.**
 
    ```
    tend call sessions.archive id=sess-XXXXXXXXXXXXX
@@ -55,9 +55,8 @@ change that would make it a single `tend spawn --import` command.
 
    `archive` stops the child and *keeps the record*, launch and state
    directory included, which is exactly what `restore` + `revive` need.
-   `kill` removes the record from the board, so there is nothing left to
-   restore; `sessions.delete` on an archived conversation removes its
-   state directory.
+   `sessions.delete` on an archived conversation removes its state
+   directory.
 
 3. **Copy the source file over the conversation's file.** Copy, never move
    or symlink, and keep it private:

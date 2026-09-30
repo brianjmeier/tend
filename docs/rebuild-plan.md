@@ -1517,8 +1517,7 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
     as `retired` — oldest first, at most 16, a switch past the bound
     removing the oldest once it commits — kept while the conversation
     stands and removed at an archived delete, only inside the
-    store and never through a link. A killed conversation's current state
-    directory stays, as it always has. A boot removes a `<id>-<nonce>`
+    store and never through a link. A boot removes a `<id>-<nonce>`
     switch directory that a standing conversation names nowhere — a
     switch that stood its target and never committed.
   - *The carry.* The source is retired only after an atomic, guarded

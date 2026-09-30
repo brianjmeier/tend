@@ -26,7 +26,7 @@
  * child that then fails to stand takes its record back (spawn) or rests it
  * (revive).
  *
- * Verbs on one session are serialized through a per-id gate: a kill cannot
+ * Verbs on one session are serialized through a per-id gate: a rest cannot
  * interleave a revive's publish-then-adopt, and stop() drains every gate
  * before it takes the children.
  *
@@ -911,7 +911,7 @@ export type ConversationStreamLine =
   | { type: "hello"; epoch: number }
   | { type: "snapshot"; state: ConversationState }
   | { type: "progress"; revision: number; event: ConversationProgressEvent }
-  /** The conversation left the board (kill): the stream is over, not idle. */
+  /** The conversation was deleted: the stream is over, not idle. */
   | { type: "end" }
 
 /** Which of the daemon's events ride the stream as progress: the paint
@@ -1073,20 +1073,11 @@ export type ConversationHost = {
     stationId: string,
     input: ConversationSpawnInput,
   ): Promise<{ id: string }>
-  /** Ends the child and removes the record. The state directory stays — a
-   *  transcript is not the daemon's to destroy. `guard` runs inside the
-   *  removal commit with the record as it stands then — the caller's
-   *  ownership and lease recheck at the moment it matters. */
-  kill(
-    id: string,
-    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
-  ): Promise<void>
   /** Resumes the conversation under a fresh token and the next epoch.
    *  Reviving an alive conversation is a successful no-op (§5). */
   revive(id: string, options?: ProgramAtHand): Promise<void>
   /** Stops the child and rests the record in place — archive's half of
-   *  custody, where kill removes the record and this keeps it whole. A
-   *  resting conversation is a no-op. */
+   *  custody. A resting conversation is a no-op. */
   rest(id: string): Promise<void>
   /** Permanently remove the durable resources retained by archive. */
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
@@ -1420,7 +1411,7 @@ export const createConversationHost = (options: {
    *  running session survives its exit. */
   type Subscriber = { listen(line: ConversationStreamLine): void; scope: DaemonScope }
   const subscribers = new Map<string, Set<Subscriber>>()
-  /** One verb at a time per session: spawn/kill/revive interleavings are
+  /** One verb at a time per session: spawn/rest/revive interleavings are
    *  unrepresentable rather than CAS-caught after the fact. */
   const gates = new Map<string, Promise<void>>()
   const gateHeld = new Set<string>()
@@ -1934,7 +1925,7 @@ export const createConversationHost = (options: {
     entry: Running,
     exit: { code: number | null; reason?: string },
   ): Promise<void> => {
-    /* A kill or revive that already replaced this incarnation owns the
+    /* A rest or revive that already replaced this incarnation owns the
        record; this exit is then history, not news. */
     if (running.get(entry.sessionId) !== entry) return
     running.delete(entry.sessionId)
@@ -2436,78 +2427,6 @@ export const createConversationHost = (options: {
     return undefined
   }
 
-  const kill = async (
-    id: string,
-    options?: {
-      guard?: (record: SessionRecord, ownerStationId: string) => void
-    },
-  ): Promise<void> =>
-    withGate(id, async () => {
-      const found = requireConversation(id)
-      const epoch =
-        found.session.run?.kind === "conversation"
-          ? found.session.run.summary.epoch
-          : 0
-      const entry = running.get(id)
-      if (entry !== undefined) {
-        /* Leave the registry first: the exit handler must not write a
-           resting summary over a record this verb is removing. */
-        running.delete(id)
-        await takeChild(entry)
-      }
-      /* An open stream on a killed conversation would otherwise wait
-         forever on a socket with no idle timeout — say goodbye first. */
-      broadcast(id, { type: "end" })
-      for (const subscriber of subscribers.get(id) ?? []) void subscriber.scope.close().catch(reportClose(`a stream on the killed conversation "${id}"`))
-      subscribers.delete(id)
-      let retired: readonly string[] | undefined
-      await writer.write((document: StateDocument) => {
-        for (const station of document.stations) {
-          const current = station.sessions.find(
-            (candidate) => candidate.id === id,
-          )
-          if (current === undefined) continue
-          retired = current.run?.kind === "conversation" ? current.run.retired : undefined
-          if (
-            current.run?.kind === "conversation" &&
-            current.run.summary.epoch > epoch
-          ) {
-            speakably(`The session "${id}" was revived mid-kill.`)
-          }
-          /* The caller's walls, re-judged against the record as it stands
-             at commit — ownership after a concurrent move, a lease after a
-             reload. */
-          options?.guard?.(current, station.id)
-        }
-        return {
-          ...document,
-          stations: document.stations.map((candidate) => ({
-            ...candidate,
-            sessions: candidate.sessions.filter(
-              (session) => session.id !== id,
-            ),
-          })),
-        }
-      })
-      await machineFiles.releaseSession(id).catch((error: unknown) => {
-        /* The record is already gone. Report the cleanup failure without
-           turning a successful kill into a retryable-looking refusal; the
-           machine store's next reconciliation will release the stale claim. */
-        diagnose(
-          `[tend] attachment cleanup for deleted session "${id}" failed:`,
-          error,
-        )
-      })
-      await removeLaunchFiles(conversationsDirectory, id).catch((error: unknown) => {
-        diagnose(`[tend] program source cleanup for deleted session "${id}" failed; the next reconciliation will retry:`, error)
-      })
-      /* The places earlier programs kept leave with the record; the current
-         state directory stays, as a killed conversation's always has. */
-      for (const failure of await removeRetiredAll(retired, conversationsDirectory)) {
-        diagnose(`[tend] an old program directory of killed session "${id}" could not be removed:`, messageOf(failure))
-      }
-    })
-
   const rest = async (id: string): Promise<void> =>
     withGate(id, async () => {
       requireConversation(id)
@@ -2814,7 +2733,7 @@ export const createConversationHost = (options: {
       }
       await requireInstalled(options?.program ?? { id: run.program }, derived.runtime.executable, derived.runtime.lookupPath, derived.runtime.cwd)
       /* Publish the incarnation first — the credential law again. The gate
-         holds kill/revive callers out until this settles one way. */
+         holds rest/revive callers out until this settles one way. */
       await writer.write((document: StateDocument) => {
         const { document: next, changed } = mapRecord(
           document,
@@ -4034,7 +3953,7 @@ export const createConversationHost = (options: {
    *  boot, such a directory of a conversation that still stands (live or
    *  archived) and names it nowhere — not its state directory, not a
    *  retired one — is removed. A directory whose conversation left the
-   *  board is not touched: a killed conversation keeps its state directory. */
+   *  board is not touched. */
   const sweepAbandonedSwitchTargets = async (document: StateDocument): Promise<void> => {
     const records = [
       ...document.stations.flatMap(station => station.sessions),
@@ -4155,7 +4074,6 @@ export const createConversationHost = (options: {
     prepareForcedUpdate,
     commitUpdate,
     spawnInto: admittedStart(spawnInto),
-    kill: admitted(kill),
     revive: admittedStart(revive),
     rest: admitted(rest),
     deleteArchived: admitted(deleteArchived),

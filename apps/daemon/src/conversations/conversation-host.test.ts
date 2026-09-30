@@ -678,23 +678,6 @@ describe("the conversation host", () => {
     expect(played).toContain('"mimeType":"image/png"')
   })
 
-  test("accepted kill stays successful when source cleanup fails and reconciliation retries it", async () => {
-    const { host, writer } = await world()
-    let source = ""
-    const { id } = await host.spawnInto("workers", { displayName: "Cleanup retry", program: {
-      ...fakeProgram, files: { "guide.md": "keep until removed" }, command: input => { source = input.files!["guide.md"]!; return fakeProgram.command(input) },
-    } })
-    await chmod(dirname(source), 0)
-    try {
-      await expect(host.kill(id)).resolves.toBeUndefined()
-      expect(recordOf(writer, id)).toBeUndefined()
-      await chmod(dirname(source), 0o700)
-      expect(await Bun.file(source).exists()).toBe(true)
-    } finally { await chmod(dirname(source), 0o700) }
-    await host.bootReconcile()
-    expect(await Bun.file(source).exists()).toBe(false)
-  })
-
   test("an uncertain state replacement keeps source files that the next writer restores", async () => {
     const { writer, directory, files, runtime } = await world()
     const durable = createDurableDocument({ scope: runtime.scope("writer"),
@@ -809,7 +792,7 @@ describe("the conversation host", () => {
     await host.rest(id)
     await Bun.write(path, "changed")
     await expect(host.revive(id)).rejects.toThrow("changed")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("program source files and environment are pinned to a session across restart and revive", async () => {
@@ -848,7 +831,8 @@ describe("the conversation host", () => {
       ({ ...fakeProgram.command({ stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
     expect(await Bun.file(supplied!).text()).toBe("the original instructions")
     expect(recordOf(restarted.writer, id)?.launch).toEqual({ kind: "configured-agent", env: { SELECTED: "spawn" } })
-    await restarted.host.kill(id)
+    await restarted.host.rest(id)
+    await restarted.host.deleteArchived(id, runOf(restarted.writer, id))
     expect(await Bun.file(supplied!).exists()).toBe(false)
   })
 
@@ -909,9 +893,9 @@ describe("the conversation host", () => {
     )
   })
 
-  test("a prompt claims its uploaded files until the conversation is killed", async () => {
+  test("a prompt claims its uploaded files until the conversation is deleted", async () => {
     let now = 1_000
-    const { host, files } = await world({
+    const { host, writer, files } = await world({
       now: () => now,
       temporaryLeaseMs: 100,
     })
@@ -932,7 +916,8 @@ describe("the conversation host", () => {
     await files.collect()
     await expect(files.resolve(uploaded)).resolves.toBeString()
 
-    await host.kill(id)
+    await host.rest(id)
+    await host.deleteArchived(id, runOf(writer, id))
     await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
   })
 
@@ -1159,7 +1144,7 @@ describe("the conversation host", () => {
     )
     expect(JSON.stringify(newTranscript.items)).toContain("first attempt")
     expect(JSON.stringify(newTranscript.items)).not.toContain("second attempt")
-    await host.kill(forked.id!)
+    await host.rest(forked.id!)
   })
 
   test("a dialog is waiting on the board; the answer takes it back", async () => {
@@ -1260,7 +1245,7 @@ describe("the conversation host", () => {
     expect(recordOf(writer, id)).toBeDefined()
     expect(boardOf()?.shapes[0]?.link).toEqual({ session: id })
     expect(accepted.revision).toBeGreaterThan(before)
-    await host.kill(id)
+    await host.rest(id)
     await writer.write((document: StateDocument) => unlinkSessionInDocument(document, id))
     expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
 
@@ -1274,27 +1259,8 @@ describe("the conversation host", () => {
     ).rejects.toThrow()
     expect(
       writer.current().stations[0]!.sessions.map((session) => session.displayName),
-    ).toEqual(["Planner"])
+    ).toEqual(["Planner", "Worker"])
     expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
-  })
-
-  test("kill removes the record and keeps the transcript", async () => {
-    const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", {
-      displayName: "Short-lived",
-      program: fakeProgram,
-      prompt: "hello",
-    })
-    await until(
-      () => (rows(host, id) >= 2 ? true : undefined),
-      "the settle",
-    )
-    const sessionFile = sessionFileOf(writer, id)
-
-    await host.kill(id)
-    expect(recordOf(writer, id)).toBeUndefined()
-    expect(host.transcript(id)).toBeUndefined()
-    expect(await Bun.file(sessionFile).exists()).toBe(true)
   })
 
   test("permanent archived deletion removes the state directory and uploaded attachments", async () => {
@@ -1614,9 +1580,6 @@ describe("the conversation host", () => {
     expect(recordOf(rebooted.writer, survivor)?.alive).toBe(true)
     await rebooted.host.rest(survivor)
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBeUndefined()
-    /* A killed record is gone, mark and all. */
-    await rebooted.host.kill(sleeper)
-    expect(recordOf(rebooted.writer, sleeper)).toBeUndefined()
   })
 
   test("a graceful restart revives standing agents in every local station and leaves a person's rest alone", async () => {
@@ -2026,7 +1989,7 @@ describe("the conversation host", () => {
     expect(JSON.stringify(runOf(writer, id))).toBe(sourceBefore)
     expect(spawned).toHaveLength(1)
     expect(host.transcript(id)).toBeDefined()
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a pi from before get_entries describes itself and then refuses the history probe: it does not speak the transport, and never stands", async () => {
@@ -3112,7 +3075,7 @@ describe("a live history read under one overall deadline", () => {
     expect(whole).toContain("row-00010")
     expect(whole).toContain(`row-${String(TRANSCRIPT_MAX_ROWS + 9).padStart(5, "0")}`)
     for (let index = 0; index < 10; index += 1) expect(whole).not.toContain(`row-${String(index).padStart(5, "0")}`)
-    await host.kill(id)
+    await host.rest(id)
     await runtime.dispose().catch(() => {})
   })
 
@@ -3307,7 +3270,7 @@ describe("configured agent launch storage", () => {
         expect(readFileSync(path, "utf8")).not.toContain(secret)
       }
       expect(logs.join("\n")).not.toContain(secret)
-      await host.kill(id)
+      await host.rest(id)
     } finally {
       delete process.env.TEND_CANARY_INHERITED
     }
@@ -3330,8 +3293,7 @@ describe("configured agent launch storage", () => {
       process.env.TEND_SNAPSHOT = "mutated-after-call"
       const { id } = await pending
       expect(launches[0]!.env!.TEND_SNAPSHOT).toBe("captured")
-      await host.kill(id)
-      expect(writer.current().stations[0]?.sessions).toEqual([])
+      await host.rest(id)
     } finally {
       if (previous === undefined) delete process.env.TEND_SNAPSHOT
       else process.env.TEND_SNAPSHOT = previous
@@ -3354,7 +3316,7 @@ describe("configured agent launch storage", () => {
       const { id } = await host.spawnInto("workers", { displayName: "Caller home", program, env: { HOME: "/caller/home" } })
       expect(launches[0]!.env!.PROVIDER_CONFIG).toBe("/caller/home/.config/provider")
       expect(launches[0]!.env!.HOME).toBe("/caller/home")
-      await host.kill(id)
+      await host.rest(id)
     } finally {
       if (previous === undefined) delete process.env.HOME
       else process.env.HOME = previous
@@ -3378,7 +3340,7 @@ describe("configured agent launch storage", () => {
     expect(env.HOME).toBe("/authored/home")
     expect(env.TEND_SOCKET).toBe(join(directory, "daemon.sock"))
     expect(env.TEND_SESSION_TOKEN).toBe(recordOf(writer, id)!.token)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a legacy raw record keeps its recorded environment across a revive and never gains a newly derived secret", async () => {
@@ -3422,7 +3384,7 @@ describe("configured agent launch storage", () => {
     expect(JSON.stringify(record)).not.toContain("derived-secret")
     expect(launches.at(-1)!.env!.PROGRAM_HOME).toBe("/old/home")
     expect(launches.at(-1)!.env!.NEW_SECRET).toBe("derived-secret")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a missing or mismatched adapter refuses before any mutation, and a restored adapter retries the same record", async () => {
@@ -3454,8 +3416,7 @@ describe("configured agent launch storage", () => {
     expect(recordOf(writer, id)!.alive).toBe(true)
     expect(host.transcript(id)?.draft).toBe("half a thought")
     expect(said(host, id)).toContain("You said: remember me")
-    await host.kill(id)
-    expect(recordOf(writer, id)).toBeUndefined()
+    await host.rest(id)
   })
 
   test("a caller's later mutation of the supplied env cannot change what was recorded or what the child got", async () => {
@@ -3482,7 +3443,7 @@ describe("configured agent launch storage", () => {
     /* ...and the child's own environment carries neither mutation. */
     expect(launches[0]!.env!.SELECTED).toBe("authored")
     expect(launches[0]!.env!.INJECTED).toBeUndefined()
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("an explicit inheritedPath outranks the captured ambient PATH, and a derived PATH outranks the explicit one", async () => {
@@ -3509,7 +3470,7 @@ describe("configured agent launch storage", () => {
       const { id } = await host.spawnInto("workers", { displayName: "Derived path", program: derived })
       expect(launches.at(-1)!.env!.PATH).toBe(`${bin}:${bunDirectory}:/derived/bin`)
       expect(launches.at(-1)!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/derived/bin`)
-      await host.kill(id)
+      await host.rest(id)
     } finally {
       if (previous === undefined) delete process.env.PATH
       else process.env.PATH = previous
@@ -3565,7 +3526,7 @@ describe("configured agent launch storage", () => {
         expect(readFileSync(path, "utf8")).not.toContain(secret)
       }
       expect(logs.join("\n")).not.toContain(secret)
-      await host.kill(id)
+      await host.rest(id)
     } finally {
       delete process.env.TEND_ARCHIVE_CANARY
     }
@@ -3650,7 +3611,7 @@ describe("legacy launch storage", () => {
         expect(readFileSync(path, "utf8")).not.toContain(derivedCanary)
       }
       expect(logs.join("\n")).not.toContain(derivedCanary)
-      await host.kill(id)
+      await host.rest(id)
     } finally {
       if (previousHome === undefined) delete process.env.HOME
       else process.env.HOME = previousHome
@@ -3711,7 +3672,7 @@ describe("legacy launch storage", () => {
       expect(readFileSync(path, "utf8")).not.toContain(secret)
     }
     expect(logs.join("\n")).not.toContain(secret)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   /** A pi session as main's daemon left it: pi's own v3 lines in the file
@@ -3777,7 +3738,7 @@ describe("legacy launch storage", () => {
     expect(dirname(run.stateDir!)).toBe(join(directory, "conversations"))
     expect(await carriedText(writer, id)).toContain("imported question about the shelf")
     expect(notesOf(host.transcript(id)?.items)).toEqual(["Switched from Pi to fake-b. fake-b gets this conversation's earlier history with your next message."])
-    /* The source's own file stays until the conversation is killed or deleted. */
+    /* The source's own file stays until the conversation is deleted. */
     expect(readFileSync(sessionFile, "utf8")).toBe(MAIN_PI_SESSION)
     /* The target runs in the recorded directory on the authored env alone. */
     const child = launches.at(-1)!
@@ -3786,7 +3747,7 @@ describe("legacy launch storage", () => {
     expect(child.env!.TEND_PI_GUIDANCE_SUPPLIED).toBeUndefined()
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "continue from main" }), "continue from main")
     expect(handedOf(run.stateDir!)).toContain("imported answer: the shelf holds three books")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a raw record whose program is not at hand switches live with its env kept whole, and the note says so", async () => {
@@ -3811,7 +3772,7 @@ describe("legacy launch storage", () => {
       "Switched from pi to fake-b. fake-b gets this conversation's earlier history with your next message. The source's launch settings could not be told apart from its program's; they were kept.",
     ])
     expect(await carriedText(writer, id)).toContain("imported question about the shelf")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("the recorded raw launch runs verbatim when the adapter is not at hand", async () => {
@@ -3850,7 +3811,7 @@ describe("legacy launch storage", () => {
     expect(child.args).toEqual(recorded.args)
     expect(child.env!.PROGRAM_HOME).toBe("/old/home")
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
-    await host.kill(id)
+    await host.rest(id)
   })
 })
 
@@ -3908,7 +3869,7 @@ describe("forks through the reserved action", () => {
     expect(JSON.stringify(host.transcript(id)?.items ?? [])).toBe(beforeItems)
     expect(JSON.stringify(runOf(writer, id))).toBe(beforeRun)
     expect(JSON.stringify(recordOf(writer, id)!.launch)).toBe(beforeLaunch)
-    await host.kill(id)
+    await host.rest(id)
   })
 })
 
@@ -4160,7 +4121,7 @@ describe("transcript access", () => {
     expect(created.transcriptAccess).toBeDefined()
     expect(created.transcriptAccess!.epoch).toBe(1)
     expect(created.stateDir).not.toBe(source.stateDir)
-    await host.kill(forked.id!)
+    await host.rest(forked.id!)
   })
 
   test("a malformed, filesystem-root, excessive or duplicate declaration refuses before the record or child", async () => {
@@ -4227,20 +4188,6 @@ describe("transcript access", () => {
     expect(existsSync(stateDir)).toBe(false)
   })
 
-  test("kill leaves an external root untouched", async () => {
-    const { host, writer } = await world()
-    const external = fixtureDirectory("tend-external-")
-    const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Killed", program, prompt: "hello" })
-    await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the settle")
-    const sentinel = join(external, "sentinel.jsonl")
-    writeFileSync(sentinel, "{}\n")
-
-    await host.kill(id)
-    expect(existsSync(sentinel)).toBe(true)
-    expect(recordOf(writer, id)).toBeUndefined()
-  })
-
   test("a legacy revive without its adapter preserves the standing grant and its history", async () => {
     const launches: ChildSpawn[] = []
     const { host, writer, directory } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
@@ -4257,7 +4204,7 @@ describe("transcript access", () => {
     const primer = await host.spawnInto("workers", { displayName: "Primer", program, prompt: "remember me" })
     await until(() => said(host, primer.id).includes("You said: remember me") ? true : undefined, "the primer settle")
     expect(rootsCalls).toBe(1)
-    await host.kill(primer.id)
+    await host.rest(primer.id)
 
     const id = "sess-legacy-grant"
     const stateDir = join(directory, "conversations", id)
@@ -4372,7 +4319,7 @@ describe("transcript access", () => {
     expect(commandCalls).toBe(0)
     expect(runOf(writer, id).transcriptAccess).toBeUndefined()
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a stale standing grant refuses the revive before any mutation", async () => {
@@ -4402,7 +4349,7 @@ describe("transcript access", () => {
     expect(runOf(writer, id)).toEqual(stale)
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(host.transcript(id)).toBeUndefined()
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a failed fork leaves the source running and readable and cleans only the provisional session", async () => {
@@ -4430,7 +4377,7 @@ describe("transcript access", () => {
     expect(recordOf(writer, id)!.alive).toBe(true)
     expect(host.transcript(id)).toBeDefined()
     expect(said(host, id)).toContain("You said: remember me")
-    await host.kill(id)
+    await host.rest(id)
     await host.stop()
     expect(owner.activeChildren).toBe(0)
   })
@@ -4660,7 +4607,7 @@ describe("the fourth program through the same host: Codex", () => {
     }, "the new session")
     expect(JSON.stringify(branched.items)).toContain("hello codex")
     expect(JSON.stringify(branched.items)).not.toContain("ask me now")
-    await host.kill(forked.id!)
+    await host.rest(forked.id!)
     expect(runOf(writer, id).configured).toEqual({ thinkingLevel: "high", settings: { permissionMode: "never" } })
 
     /* A resting read from the rollout, then a revive resuming the thread
@@ -4742,7 +4689,7 @@ describe("the fourth program through the same host: Codex", () => {
       { questionId: "words", answer: { kind: "text", text: "a reply" } },
     ] })
     await until(() => said(host, id).includes("You wrote: a reply") ? true : undefined, "the answered group")
-    await host.kill(id)
+    await host.rest(id)
   })
 })
 
@@ -4841,7 +4788,7 @@ describe("the third program through the same host: Claude Code", () => {
     )
     expect(JSON.stringify(branched.items)).toContain("You said: hello claude")
     expect(JSON.stringify(branched.items)).not.toContain("You said: ask me now")
-    await host.kill(forked.id!)
+    await host.rest(forked.id!)
 
     /* A resting read, then a revive resuming the program's own session
        and wearing the mode again. */
@@ -4890,7 +4837,7 @@ describe("the third program through the same host: Claude Code", () => {
     const bare = await host.spawnInto("workers", { displayName: "Claude plain", program, prompt: "hello plain" })
     await settledOnRecord(host, writer, bare.id, "You said: hello plain")
     expect(Object.hasOwn(runOf(writer, bare.id).summary, "thinkingLevel")).toBe(false)
-    await host.kill(bare.id)
+    await host.rest(bare.id)
 
     /* The daemon dies with the conversation standing; the next boot rests
        it with the facts it last kept. */
@@ -4927,7 +4874,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(namedSetting).toMatchObject({ kind: "choice", value: "default" })
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
     expect(glanceOf(rebooted.writer, id)).toMatchObject({ model: "Default (recommended)", thinkingLevel: "high" })
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("a kept model does not outlive the launch that produced it: a record run on opus, revived by a launch naming no model, shows no model until the init names what runs (Brian, 2026-09-23: never a wrong one)", async () => {
@@ -4960,7 +4907,7 @@ describe("the third program through the same host: Claude Code", () => {
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Default (recommended)" })
     expect(glanceOf(rebooted.writer, id)).toMatchObject({ model: "Default (recommended)" })
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("a model picked after a revive, before any turn, is never shown as the one the record kept: through a restart and the revive that re-applies the worn model, the glance shows none until the init names it (Brian, 2026-09-23)", async () => {
@@ -5006,7 +4953,7 @@ describe("the third program through the same host: Claude Code", () => {
     await settledOnRecord(second.host, second.writer, id, "You said: after the second revive")
     expect(runOf(second.writer, id).summary).toMatchObject({ model: "Opus" })
     expect(glanceOf(second.writer, id)).toMatchObject({ model: "Opus" })
-    await second.host.kill(id)
+    await second.host.rest(id)
   })
 
   test("a revive whose launch names a model wears it over the kept one from the first describe, and a launch without an effort shows none — the kept effort leaves with the child's own word (Brian, 2026-09-23: nothing is guessed)", async () => {
@@ -5041,7 +4988,7 @@ describe("the third program through the same host: Claude Code", () => {
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Opus" })
     expect(Object.hasOwn(runOf(rebooted.writer, id).summary, "thinkingLevel")).toBe(false)
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("a branch of the same program opens on the model and effort the source's glance read — on its record from its first write — and keeps only what its own launch names once it describes itself (Brian, 2026-09-23: on the snapshot from first paint, never a wrong one)", async () => {
@@ -5078,9 +5025,9 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(writer, plain).summary).toMatchObject({ status: "idle" })
     expect(Object.hasOwn(runOf(writer, plain).summary, "model")).toBe(false)
     expect(Object.hasOwn(runOf(writer, plain).summary, "thinkingLevel")).toBe(false)
-    await host.kill(plain)
-    await host.kill(branch)
-    await host.kill(id)
+    await host.rest(plain)
+    await host.rest(branch)
+    await host.rest(id)
   })
 
   test("a legacy record without a captured grant still reads its private-home locator", async () => {
@@ -5302,7 +5249,7 @@ describe("Claude live transcript custody", () => {
     await until(() => (reports.some(message => message.includes("found no transcript file")) ? true : undefined), "the settle reconcile")
     expect(looks).toBeGreaterThan(seeded)
     expect(said(host, id)).toContain("You said: hello")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a daemon shutdown waits for a held stream finalizer, then closes the stream before the descriptor exactly once", async () => {
@@ -5865,7 +5812,7 @@ describe("actual child working directory", () => {
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent" })
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("an absolute authored cwd is canonicalized once, so a symlink alias and its physical target agree", async () => {
@@ -5882,7 +5829,7 @@ describe("actual child working directory", () => {
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: alias })
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a relative authored cwd resolves against the captured parent cwd", async () => {
@@ -5898,7 +5845,7 @@ describe("actual child working directory", () => {
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: "sub" })
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("one synchronous parent snapshot survives the launch's awaits without process.chdir", async () => {
@@ -5954,7 +5901,7 @@ describe("actual child working directory", () => {
     expect(received).toEqual([expected, expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
     expect(reportedCwd(spawns.reports[1]!)).toBe(expected)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a raw revive keeps the recorded authored cwd while the child and roots capture the current canonical directory", async () => {
@@ -6009,7 +5956,7 @@ describe("actual child working directory", () => {
     expect(recordOf(writer, id)!.launch).toEqual(recordedLaunch)
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a failed cwd resolution at revive leaves the session, epoch, grant and launch unchanged", async () => {
@@ -6100,7 +6047,7 @@ describe("actual child working directory", () => {
       expect(spawns.calls[0]!.env!.TEND_REVIVE_SNAPSHOT).toBe("before-revive")
       expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", cwd: "leaf" })
       expect(JSON.stringify(recordOf(writer, id))).not.toContain("TEND_REVIVE_SNAPSHOT")
-      await host.kill(id)
+      await host.rest(id)
     } finally {
       if (previous === undefined) delete process.env.TEND_REVIVE_SNAPSHOT
       else process.env.TEND_REVIVE_SNAPSHOT = previous
@@ -6129,7 +6076,7 @@ describe("actual child working directory", () => {
     expect(spawns.calls.length).toBe(childrenBefore)
     expect(runOf(writer, id).summary.epoch).toBe(beforeRun.summary.epoch)
     expect(recordOf(writer, id)!.launch).toEqual(beforeLaunch)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a resting revive surfaces a failed ambient cwd capture without touching the record", async () => {
@@ -6295,7 +6242,7 @@ describe("a program switch", () => {
     await rebooted.host.revive(id, { program: b })
     expect(runOf(rebooted.writer, id)).toMatchObject({ program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } })
     expect(rebooted.host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("a resting file-backed source stays resting at the same epoch when the target refuses its model", async () => {
@@ -6326,7 +6273,7 @@ describe("a program switch", () => {
     expect(recordOf(writer, id)?.alive).toBe(false)
   })
 
-  test("a switch retires its source's directory: kept while the conversation stands, removed when it is killed; the current one stays as a killed conversation's always has (A16)", async () => {
+  test("a switch retires its source's directory, and every earlier place is kept while the conversation stands (A16)", async () => {
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
@@ -6340,8 +6287,7 @@ describe("a program switch", () => {
     expect(runOf(writer, id).retired).toEqual([first, second])
     /* While it stands, every earlier place is kept. */
     expect([first, second, third].map(path => existsSync(path))).toEqual([true, true, true])
-    await host.kill(id)
-    expect([first, second, third].map(path => existsSync(path))).toEqual([false, false, true])
+    await host.rest(id)
   })
 
   test("an archived delete removes the retired directories with the rest", async () => {
@@ -6372,14 +6318,14 @@ describe("a program switch", () => {
     const abandoned = join(directory, "conversations", `${id}-0123456789ab`)
     mkdirSync(abandoned)
     writeFileSync(join(abandoned, "left.txt"), "a crash between the stand and the record")
-    /* A killed conversation's directory is not the sweep's: its record left. */
-    const killedOwner = join(directory, "conversations", "sess-gone0000-0000-fedcba987654")
-    mkdirSync(killedOwner)
+    /* A directory whose record left the board is not the sweep's. */
+    const goneOwner = join(directory, "conversations", "sess-gone0000-0000-fedcba987654")
+    mkdirSync(goneOwner)
     await host.bootReconcile()
     expect(existsSync(abandoned)).toBe(false)
     expect(existsSync(run.stateDir!)).toBe(true)
     expect(run.retired!.every(path => existsSync(path))).toBe(true)
-    expect(existsSync(killedOwner)).toBe(true)
+    expect(existsSync(goneOwner)).toBe(true)
   })
 
   test("past its bound the oldest retired directory is removed at the switch that overflows it", async () => {
@@ -6395,7 +6341,7 @@ describe("a program switch", () => {
     expect(run.retired).toEqual(dirs.slice(1, -1))
     expect(existsSync(dirs[0]!)).toBe(false)
     expect(dirs.slice(1).every(path => existsSync(path))).toBe(true)
-    await host.kill(id)
+    await host.rest(id)
   }, 20_000)
 
   test("an idle switch retains the whole history and hands it to the next explicit prompt exactly once", async () => {
@@ -6426,7 +6372,7 @@ describe("a program switch", () => {
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
     const firstRow = JSON.stringify({ role: "user", parts: [{ kind: "text", text: "first attempt" }] })
     expect(host.transcript(id)!.items.filter(row => JSON.stringify(row.item) === firstRow)).toHaveLength(1)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a switch refuses a running or waiting conversation without cancelling anything", async () => {
@@ -6446,7 +6392,7 @@ describe("a program switch", () => {
     await expect(host.switchProgram(id, b)).rejects.toThrow(/settle/)
     expect(runOf(writer, id).program).toBe("fake-a")
     await host.abort(id)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a target that never stands leaves the source record, child and history whole", async () => {
@@ -6460,7 +6406,7 @@ describe("a program switch", () => {
     expect(runOf(writer, id).handoff).toBeUndefined()
     expect(host.transcript(id)).toBeDefined()
     expect(said(host, id)).toContain("You said: first attempt")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a pending handoff survives a reboot and is delivered once by the next prompt", async () => {
@@ -6483,7 +6429,7 @@ describe("a program switch", () => {
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sent")
     const handed = readFileSync(fakeSessionFileOf(runOf(rebooted.writer, id).stateDir!), "utf8").trim().split("\n")[0]!
     expect(handed.match(/You said: first attempt/g)?.length).toBe(1)
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("an unconfirmed receipt keeps the lane closed rather than replaying the prefix", async () => {
@@ -6513,7 +6459,7 @@ describe("a program switch", () => {
     await expect(rebooted.host.prompt(id, { message: "second attempt" })).rejects.toThrow(/not confirmed/)
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
     expect(existsSync(fakeSessionFileOf(runOf(rebooted.writer, id).stateDir!))).toBe(false)
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("a first message its program refuses before a byte is written leaves the history to carry with the next one", async () => {
@@ -6546,7 +6492,7 @@ describe("a program switch", () => {
     expect(runOf(writer, id).handoff?.lifecycle).toBe("pending")
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "just words" }), "just words")
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a history past the transcript's bounds switches whole: the oldest rows the lane cannot show are in the history file, and the note says so", async () => {
@@ -6586,7 +6532,7 @@ describe("a program switch", () => {
     expect(text).toContain("old row 00000")
     expect(text).toContain(`old row ${String(TRANSCRIPT_MAX_ROWS - 2).padStart(5, "0")}`)
     expect(text).toContain("first attempt")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("switching back carries the whole display forward under the new source program", async () => {
@@ -6604,7 +6550,7 @@ describe("a program switch", () => {
     expect((await carriedText(writer, id))).toContain("second attempt")
     expect(said(host, id)).toContain("You said: first attempt")
     expect(said(host, id)).toContain("second attempt")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a same program switch is a no-op", async () => {
@@ -6614,7 +6560,7 @@ describe("a program switch", () => {
     const before = JSON.stringify(runOf(writer, id))
     await host.switchProgram(id, a)
     expect(JSON.stringify(runOf(writer, id))).toBe(before)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("the target's live echo of the first message shows the person's words alone, before the turn settles", async () => {
@@ -6632,7 +6578,7 @@ describe("a program switch", () => {
     await until(() => users().some(text => text.includes("carry this, then sleep")) ? true : undefined, "the live echo")
     expect(host.transcript(id)?.status).toBe("running")
     expect(users()).toEqual(["first attempt", "carry this, then sleep"])
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a switched target's handshake resume is durable across a reboot and returns its history on revive", async () => {
@@ -6657,7 +6603,7 @@ describe("a program switch", () => {
     await rebooted.host.revive(id, { program: b })
     await until(() => said(rebooted.host, id).includes("second attempt") ? true : undefined, "the revived target history")
     expect(runOf(rebooted.writer, id).resume).toEqual(switched.resume)
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("each stood-up incarnation notes its own process group, so the target's note outlives the source's", async () => {
@@ -6670,7 +6616,7 @@ describe("a program switch", () => {
     const after = ledgerNotes(directory).filter(name => name.startsWith(id))
     expect(after).toHaveLength(1)
     expect(after[0]!.startsWith(`${id}-2-`)).toBe(true)
-    await host.kill(id)
+    await host.rest(id)
     await until(() => ledgerNotes(directory).some(name => name.startsWith(id)) ? undefined : true, "the target note's retirement")
   })
 
@@ -6683,7 +6629,7 @@ describe("a program switch", () => {
     const notes = ledgerNotes(directory).filter(name => name.startsWith(id))
     expect(notes).toHaveLength(1)
     expect(notes[0]!.startsWith(`${id}-1-`)).toBe(true)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a resting switched program reads its retained prefix exactly once across a reboot", async () => {
@@ -6733,7 +6679,7 @@ describe("a program switch", () => {
     expect(readdirSync(launchFiles).sort()).toEqual(preparedBefore)
     expect(switchTargets(directory, id)).toEqual([])
     expect(said(host, id)).toContain("You said: first attempt")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   /** A fake program that keeps every prompt it was handed, attachments and
@@ -6785,7 +6731,7 @@ describe("a program switch", () => {
     expect(first!.message).toContain("Attached to this message ahead of the person's own attachments: 3 of these images")
     /* The rows keep the image where it stood. */
     expect(first!.message).toContain("[image image/png]")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a plain switch's note says what moved and nothing else", async () => {
@@ -6795,7 +6741,7 @@ describe("a program switch", () => {
     expect(notesOf(host.transcript(id)?.items)).toEqual([
       "Switched from fake-a to fake-b. fake-b gets this conversation's earlier history with your next message.",
     ])
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a switch carries a history past 4000 rows and 8 MiB whole: the document stays small, the next prompt is handed all of it, and a reboot reads every row once", async () => {
@@ -6860,7 +6806,7 @@ describe("a program switch", () => {
     expect(whole).not.toContain("asked 00000 ")
     expect(whole).toContain("asked 00010 ")
     expect(whole).toContain(`answered ${String(TRANSCRIPT_MAX_ROWS + 9).padStart(5, "0")} `)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a resting conversation switches: its history is carried, the target stands, and the record is alive on the new program", async () => {
@@ -6881,7 +6827,7 @@ describe("a program switch", () => {
     expect(host.transcript(id)?.status).toBe("idle")
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "second attempt" }), "second attempt")
     expect(handedOf(run.stateDir!)).toContain("You said: first attempt")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a graceful stop stamps a switched conversation, and the next boot's sweep revives it on the target with its handoff still pending (C6)", async () => {
@@ -6916,7 +6862,7 @@ describe("a program switch", () => {
     await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { message: "after the boot" }), "after the boot")
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sent")
     expect(handedOf(revived.stateDir!).match(/You said: first attempt/g)?.length).toBe(1)
-    await rebooted.host.kill(id)
+    await rebooted.host.rest(id)
   })
 
   test("a target whose command or root capture throws is abandoned without touching the source", async () => {
@@ -6933,7 +6879,7 @@ describe("a program switch", () => {
     await expect(host.switchProgram(id, badRoots)).rejects.toThrow(/root capture refused/)
     expect(JSON.stringify(runOf(writer, id))).toBe(before)
     expect(switchTargets(directory, id)).toEqual([])
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("an opaque program id with a path separator cannot name the target directory or escape the store", async () => {
@@ -6958,7 +6904,7 @@ describe("a program switch", () => {
     /* The source's own directory and history are intact. */
     expect(existsSync(sourceDir)).toBe(true)
     expect(said(host, id)).toContain("You said: first attempt")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("an uncertain commit fences the session, closes both children and preserves both directories", async () => {
@@ -7014,7 +6960,7 @@ describe("a program switch", () => {
     expect(owner?.id).toBe("planner")
     expect(runOf(writer, id).program).toBe("fake-a")
     expect(host.transcript(id)).toBeDefined()
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a fork transfers the complete pre-selection history, drafts the selected line and waits for a prompt", async () => {
@@ -7031,8 +6977,8 @@ describe("a program switch", () => {
     expect((await carriedText(writer, forked.id!))).not.toContain("second attempt")
     expect(said(host, forked.id!)).not.toContain("second attempt")
     expect(JSON.stringify(runOf(writer, id))).toBe(before)
-    await host.kill(forked.id!)
-    await host.kill(id)
+    await host.rest(forked.id!)
+    await host.rest(id)
   })
 
   test("a fork keeps the images the person attached for the branch, and hands them to its first message", async () => {
@@ -7050,12 +6996,12 @@ describe("a program switch", () => {
       "fake-a gets this branch's earlier history with your next message. The 1 image you attached goes with your next message: as images while the message has room, and past that named by the file Tend keeps, which the program can open.",
     ])
     /* The branch holds the file itself: it outlives its source. */
-    await host.kill(id)
+    await host.rest(id)
     expect((await files.claimedBy(forked.id!)).map(entry => entry.path)).toEqual([path])
     await settledTurn(host, writer, forked.id!, () => host.prompt(forked.id!, { message: "second attempt" }), "second attempt")
     const [first] = received.filter(request => request.message.includes("second attempt"))
     expect(first!.attachments!.map(attachment => [attachment.name, attachment.path, attachment.base64])).toEqual([["shot.png", path, "UE5HIQ=="]])
-    await host.kill(forked.id!)
+    await host.rest(forked.id!)
   })
 
   test("a fork of a history with images and past 8 MiB opens the new lane with the stand-ins and the note", async () => {
@@ -7081,8 +7027,8 @@ describe("a program switch", () => {
     expect(whole).not.toContain("asked 04998 ")
     await settledTurn(host, writer, forked.id!, () => host.prompt(forked.id!, { message: "branch here" }), "branch here")
     expect(handedOf(branch.stateDir!)).toContain(historyFile)
-    await host.kill(forked.id!)
-    await host.kill(id)
+    await host.rest(forked.id!)
+    await host.rest(id)
   })
 
   test("a resting source forks from its resting read and stays resting", async () => {
@@ -7104,8 +7050,8 @@ describe("a program switch", () => {
     expect(carried).not.toContain("second attempt")
     expect(runOf(writer, forked.id!).draft).toBe("second attempt")
     expect(host.transcript(forked.id!)?.status).toBe("idle")
-    await host.kill(forked.id!)
-    await host.kill(id)
+    await host.rest(forked.id!)
+    await host.rest(id)
   })
 
   test("while a compaction is running, mail refuses rather than queueing behind it", async () => {
@@ -7198,7 +7144,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the move" }), "after the move")
     /* The Provider menu there reads the conversation's own program as current. */
     expect((await sessions.userVerbs().programs({ id })).currentProgram).toBe("fake-b")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("the glance wears the face of the program the conversation runs: set at spawn, replaced whole at a switch, refreshed at a revive", async () => {
@@ -7226,7 +7172,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     await host.rest(id)
     await host.revive(id, { program: { ...base, id: "fake-b", label: "Renamed B" } })
     expect(glance().programLabel).toBe("Renamed B")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("an unnamed program whose id is no readable line still gets a glance and a switch note their readers accept", async () => {
@@ -7245,7 +7191,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     expect(decoded.parts.flatMap(part => part.kind === "note" && part.switched !== undefined ? [part.switched.to] : [])).toEqual([
       { program: longId, label: "x".repeat(80) },
     ])
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a station whose machine offers no program by the conversation's id refuses the move in words, and the conversation stays", async () => {
@@ -7256,7 +7202,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     )
     expect(ownerOf(writer, id)).toBe("workers")
     expect(JSON.stringify(recordOf(writer, id))).toBe(before)
-    await host.kill(id)
+    await host.rest(id)
   })
 })
 
@@ -7380,7 +7326,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(notesOf(host.transcript(id)?.items)).toEqual(["Switched from OpenCode to fake-b. fake-b gets this conversation's earlier history with your next message."])
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "on the new program" }), "on the new program")
     expect(handedOf(run.stateDir!)).toContain("You said: hello opencode")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a resting switch whose source program is not at hand carries what Tend holds and says, in the revive's own words, what could not be loaded", async () => {
@@ -7401,7 +7347,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(note).toStartWith("Switched from opencode to fake-b. fake-b gets this conversation's earlier history with your next message. The earlier history on opencode could not be loaded (")
     expect(note).toContain("configured program unavailable; restore its station/adapter to resume")
     expect(note).toContain(`so only what Tend itself carried is here; all of it is still in opencode's own store, under its session ${JSON.stringify(resume)}.`)
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a lost OpenCode session switches to another program with Tend's own carried rows and a note naming the session, in OpenCode's own words", async () => {
@@ -7438,7 +7384,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(note).toContain(`all of it is still in OpenCode's own store, under its session ${JSON.stringify(resume)}.`)
     await settledTurn(host, writer, id, () => host.prompt(id, { message: "on fake-b" }), "on fake-b")
     expect(handedOf(run.stateDir!)).toContain("You said: before opencode")
-    await host.kill(id)
+    await host.rest(id)
   })
 
   test("a fork opens a new lane on the retained history once and its revive keeps the prefix and the next prompt", async () => {

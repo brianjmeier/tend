@@ -215,7 +215,7 @@ lineage stay, and its history goes with it.
 - **Settings stay with their program.** A model or mode chosen for one
   program is not carried to another.
 - **Leftovers.** The old program's folder in Tend's store is kept while the
-  conversation exists and removed when it is killed or deleted. Records a
+  conversation exists and removed when it is deleted. Records a
   program keeps in its own home (an OpenCode session row, a Claude Code
   transcript) stay there: no provider offers a safe delete yet. That
   clean-up is tracked as

@@ -6,7 +6,7 @@
  * The proof drives every shipped program's real launch shape (`pi()`,
  * `claudeCode()`, `codex()`, `opencode()`, each on its deterministic
  * stand-in) through a conversation — spawn, prompt, a switch to the next
- * program in a ring, a prompt there, a kill, a boot sweep — against a scratch
+ * program in a ring, a prompt there, a rest, a boot sweep — against a scratch
  * HOME, CLAUDE_CONFIG_DIR, CODEX_HOME, XDG_CONFIG_HOME and XDG_DATA_HOME
  * seeded with the person's own files. Afterwards every one of those files is
  * byte for byte what it was, and the only new paths are the ones each
@@ -147,7 +147,7 @@ const shipped = {
 } satisfies Record<string, () => AgentProgram>
 
 /* Each program stands once as the launch and once as a switch's target, in
-   a ring, so every launch shape runs through spawn, prompt, switch, kill and
+   a ring, so every launch shape runs through spawn, prompt, switch, rest and
    the boot sweep; one test per pair names its own failure. */
 const RING: readonly (readonly [keyof typeof shipped, keyof typeof shipped])[] = [
   ["claude-code", "codex"],
@@ -157,7 +157,7 @@ const RING: readonly (readonly [keyof typeof shipped, keyof typeof shipped])[] =
 ]
 
 for (const [from, to] of RING) {
-  test(`${from} spawned, prompted and switched to ${to}, then killed and swept at boot, leaves the person's provider homes as they were, but for what each program keeps itself (C3)`, async () => {
+  test(`${from} spawned, prompted and switched to ${to}, then rested and swept at boot, leaves the person's provider homes as they were, but for what each program keeps itself (C3)`, async () => {
     const { host, directory } = await world()
     const { homes, env } = seededHomes(directory)
     const before = treeOf(homes)
@@ -166,7 +166,7 @@ for (const [from, to] of RING) {
     await promptSettled(host, id, `hello ${from}`)
     await host.switchProgram(id, shipped[to]())
     await promptSettled(host, id, `hello ${to}`)
-    await host.kill(id)
+    await host.rest(id)
     await host.bootReconcile()
 
     const after = treeOf(homes)

@@ -50,7 +50,7 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
       await world.conversations.revive(id)
       assert.deepEqual(skills((await world.conversations.agentInfo(id)).commands), before)
       summaries[name] = before
-      await world.conversations.kill(id)
+      await world.conversations.rest(id)
     }
     const raw = async (binary: string, name: string, extra: Record<string, string> = {}) => {
       const root = join(world.root, name)
