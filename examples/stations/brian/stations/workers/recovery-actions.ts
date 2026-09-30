@@ -13,9 +13,13 @@ import type { WorkerDelegation } from "./lib/worker-delegation";
 export const recoveryActions = (workerController: WorkerDelegation): Record<string, ActionSection<WorkerRegion, WorkerCard>> => ({
 	inspect: {
 		description:
-			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, and retry lineage. Answers every Worker when no id or root is named.",
+			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, and retry lineage. Answers every Worker when no id or root is named; self: true answers your own record, and its supervisor is who you report to.",
 		input: inspectInput,
-		run: (tend, input: InferActionInput<typeof inspectInput>, ctx) => workerController.inspect(tend, ctx, input),
+		run: (tend, input: InferActionInput<typeof inspectInput>, ctx) => {
+			if (input.self !== true) return workerController.inspect(tend, ctx, input);
+			if (ctx.caller.kind !== "agent") throw new Error("Only a Worker can inspect itself.");
+			return workerController.inspect(tend, ctx, { sessionId: ctx.caller.sessionId });
+		},
 	},
 	models: {
 		description:

@@ -9,7 +9,6 @@ import { NewWorker } from "./intake";
 
 afterEach(() => {
 	cleanup();
-	window.sessionStorage.removeItem("tend.workers.new-draft.v1:workers");
 });
 
 const fixture = (repositories: string[]) => {
@@ -21,23 +20,21 @@ const fixture = (repositories: string[]) => {
 	const calls: unknown[] = [];
 	const dispatch = async (_action: string, input: object) => { calls.push(input); return { slot: "slot-1" }; };
 	const view = render(<TendViewProvider runtime={{ station, titleId: "workers-title" }}>
-		<NewWorker dispatch={dispatch} open onClose={() => {}} onAccepted={() => {}} />
+		<NewWorker dispatch={dispatch} open onClose={() => {}} onHandedOff={() => {}} />
 	</TendViewProvider>);
 	fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Discuss the plan" } });
 	return { view, calls };
 };
 
-test("with no repositories the first message starts a conversation-only Worker", async () => {
+test("with no repositories the draft starts as a conversation-only Worker", async () => {
 	const { view, calls } = fixture([]);
+	await waitFor(() => expect(calls).toMatchObject([{ workspace: { mode: "conversation" } }]));
 	expect(view.getByText("This Worker starts with no checkout.")).toBeDefined();
 	expect(view.queryByText("Repository")).toBeNull();
-	fireEvent.click(view.getByRole("button", { name: "Send" }));
-	await waitFor(() => expect(calls).toMatchObject([{ goal: "Discuss the plan", workspace: { mode: "conversation" } }]));
 });
 
-test("with several repositories the default launches an isolated clone", async () => {
+test("with several repositories the draft starts on an isolated clone of the default", async () => {
 	const { view, calls } = fixture(["app", "other"]);
-	expect(view.getByRole("button", { name: "app" })).toBeDefined();
-	fireEvent.click(view.getByRole("button", { name: "Send" }));
 	await waitFor(() => expect(calls).toMatchObject([{ workspace: { mode: "isolated", repository: "app", branch: "main" } }]));
+	expect(view.getByRole("button", { name: "app" })).toBeDefined();
 });

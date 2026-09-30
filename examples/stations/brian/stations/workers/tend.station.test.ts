@@ -764,3 +764,49 @@ test("the source verbs are served to this station's agents", async () => {
   const f = await fixture()
   expect(f.station.actions?.stationSource?.access).toBe("station")
 })
+
+test("New worker: prestart starts an unlisted, briefless draft off the rows; the person's first reply locks it into the Worker it asks for", async () => {
+  const f = await fixture()
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const answer = await f.invoke("prestart", { requestId: "draft-1", workspace: { mode: "conversation" } }) as { slot: string }
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  expect(lane.unlisted).toBe(true)
+  expect(lane.displayName).toBe(`worker:${answer.slot} · New worker`)
+  expect(lane.details.prompt).toBeUndefined()
+  const drawn = f.draws.at(-1)!
+  expect(drawn.workers.some((worker) => worker.slot === answer.slot)).toBe(false)
+  expect(drawn.drafts).toEqual([{ slot: answer.slot, sessionId: null, workspace: { mode: "conversation" } }])
+  /* Asking again with the same draft id answers the same draft. */
+  expect(await f.invoke("prestart", { requestId: "draft-1", workspace: { mode: "conversation" } })).toMatchObject({ slot: answer.slot })
+
+  await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring" })
+  expect(lane.unlisted).toBeUndefined()
+  expect(lane.displayName).toBe(`worker:${answer.slot} · Fix the focus ring`)
+  expect(lane.prompts).toEqual([{ message: "Fix the focus ring" }])
+  const locked = (await f.roster.entries()).find((entry) => entry.slot === answer.slot)!
+  expect(locked.provisional).toBeUndefined()
+  expect(locked.goal).toBe("Fix the focus ring")
+  expect(f.draws.at(-1)!.workers.some((worker) => worker.slot === answer.slot)).toBe(true)
+})
+
+test("a discarded draft leaves no Worker and no session behind", async () => {
+  const f = await fixture()
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const { slot } = await f.invoke("prestart", { requestId: "draft-2", workspace: { mode: "conversation" } }) as { slot: string }
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  await f.invoke("discardDraft", { slot })
+  expect(f.kit.props().some((session) => session.id === lane.id)).toBe(false)
+  expect((await f.roster.entries()).some((entry) => entry.slot === slot)).toBe(false)
+})
+
+test("a Worker inspects itself to learn who it reports to; the person cannot inspect a self", async () => {
+  const f = await fixture()
+  Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
+  const answer = await f.invoke("inspect", { self: true }, { kind: "agent", sessionId: f.isolated.id }) as { workers: { slot: string; supervisor: string | null }[] }
+  expect(answer.workers).toEqual([expect.objectContaining({ slot: "iso", supervisor: null })])
+  await expect(f.invoke("inspect", { self: true })).rejects.toThrow("Only a Worker can inspect itself.")
+})

@@ -298,6 +298,7 @@ export const createWorkerLaunches = ({
 						createdAt: now(),
 						...(retryOf ? { retryOf } : {}),
 						...(requestId === undefined ? {} : { requestId }),
+						...(input.provisional === true ? { provisional: true } : {}),
 					},
 				],
 				result: { slot },
@@ -426,6 +427,7 @@ export const createWorkerLaunches = ({
 			...(launch.link === undefined ? {} : { link: launch.link }),
 			...(launch.refs === undefined ? {} : { refs: launch.refs }),
 			...(parent === undefined ? {} : { parent }),
+			...(entry.provisional === true ? { unlisted: true } : {}),
 		});
 		progress.sessionId = session.id;
 		await roster.patch(slot, (candidate) =>

@@ -11,6 +11,9 @@ import {
 	workspaceChoice,
 	workerTranscriptInput,
 	replyToWorkerInput,
+	prestartInput,
+	draftInput,
+	draftWordsInput,
 	type DelegateInput,
 } from "./action-inputs";
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
@@ -36,6 +39,7 @@ import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
+import { DRAFT_GOAL } from "./lib/worker-drafts";
 import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, workspaceTypeScript } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
@@ -268,6 +272,9 @@ export const createWorkersStation = (
 		await publishDayWorkerFeed(dayFeedRoot, dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now()));
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
+	/** The page with the roster as it stands, its drafts included, without a reconcile pass: a draft is answered at once. */
+	const drafted = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
+		publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
 	/** The page again from the projection this activation last drew; reconciled afresh only before the first tick. */
 	const redrawn = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 	/** The page from a fresh reconcile: the verb changed what the roster holds. */
@@ -347,6 +354,10 @@ export const createWorkersStation = (
 				   launch had already begun stands here — the log says where, for
 				   the person to archive it on this page. */
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
+				/* Drafts nobody holds, and unlisted sessions no draft owns, go first;
+				   the default repository keeps a spare so a New worker claims, not clones. */
+				await quietly(workerController.drafts.reap(tend, ctx));
+				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
 				/* Workers launched for a workflow node that landed while no
 				   landing hook heard them — a reload in between — go in now. */
@@ -535,8 +546,55 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				grantResource: "workerId",
-				run: (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) =>
-					interactionFor(ctx).reply(tend, input),
+				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
+					/* A draft's first word from the person locks it into the Worker it asks for. */
+					const isLocked = ctx.caller.kind === "user" && (await workerController.drafts.lock(tend, ctx, input.workerId, input.text));
+					const answered = await interactionFor(ctx).reply(tend, input);
+					if (isLocked) await drafted(tend, ctx);
+					return answered;
+				},
+			},
+			prestart: {
+				description: "Start a New worker draft before its first word: a waiting conversation on the chosen workspace, kept off the lists until the person's first message. User only.",
+				input: prestartInput(profile),
+				access: "user",
+				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => {
+					if (input.replaces !== undefined) void quietly(workerController.drafts.discard(tend, ctx, input.replaces));
+					const selected = await workerController.validateSelection(tend, ctx, { program: ctx.start?.program, model: input.model, thinkingLevel: undefined });
+					const accepted = await workerController.enqueue(tend, ctx, {
+						role: "frontline",
+						goal: DRAFT_GOAL,
+						origin: originOf(ctx.caller),
+						...opt("program", ctx.start?.program),
+						...opt("workspace", workspaceChoice(input.workspace)),
+						...opt("model", input.model),
+						...opt("link", input.link),
+						interactive: true,
+						provisional: true,
+						requestId: input.requestId,
+					}, selected);
+					await drafted(tend, ctx);
+					return accepted;
+				},
+			},
+			holdDraftWords: {
+				description: "Carry words typed into a New worker draft before its session stood into that session's composer. User only.",
+				input: draftWordsInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof draftWordsInput>) => {
+					await workerController.drafts.hold(tend, input.workerId, input.words);
+					return {};
+				},
+			},
+			discardDraft: {
+				description: "Let a New worker draft go: its session and clone are discarded, leaving nothing behind. User only.",
+				input: draftInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
+					await workerController.drafts.discard(tend, ctx, input.slot);
+					await drafted(tend, ctx);
+					return {};
+				},
 			},
 
 			/* ————— a port on the person's Mac: the ask is a mailbox line the Mac's tunnels station drains ————— */

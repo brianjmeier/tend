@@ -27,7 +27,7 @@ import {
 } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { NewWorker, StartingRow } from "./intake";
+import { NewWorker } from "./intake";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
@@ -312,11 +312,8 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			clearSelection();
 		}
 	};
-	/* Goals sent and not yet standing as rows (h8, ledger 138). */
-	const [starting, setStarting] = useState<readonly string[]>([]);
 	const [draftOpen, setDraftOpen] = useState(false);
 	const [draftPrefill, setDraftPrefill] = useState<IntakePrefill>();
-	const [acceptedDraft, setAcceptedDraft] = useState<{ readonly slot: string } | null>(null);
 	const handledIntake = useRef<number | null>(null);
 	useEffect(() => {
 		if (intakeRequest === undefined) {
@@ -332,22 +329,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		if (stage.key !== null) stage.close();
 		consumeIntake?.();
 	}, [intakeRequest, consumeIntake, stage]);
-	useEffect(() => {
-		if (acceptedDraft === null) return;
-		const worker = draw?.workers.find((candidate) => candidate.slot === acceptedDraft.slot);
-		if (worker?.sessionId) {
-			setAcceptedDraft(null);
-			setDraftOpen(false);
-			if (draftOpen && stage.key === null) stage.open(sessionKey(worker.sessionId));
-		} else if (worker?.state === "failed") {
-			setAcceptedDraft(null);
-			setDraftOpen(false);
-		}
-	}, [acceptedDraft, draw?.workers, draftOpen, stage]);
-	const goals = useMemo(() => new Set(rows.flatMap((row) => [row.name, ...row.children.map((child) => child.name)])), [rows]);
-	useEffect(() => {
-		setStarting((held) => (held.some((goal) => goals.has(goal)) ? held.filter((goal) => !goals.has(goal)) : held));
-	}, [goals]);
 
 	/* A row whose OWN conversation asks answers on line two (R10): the ask
 	   in ink where the hand stood, the answer at its right end in the ask's
@@ -574,10 +555,9 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					onClose={() => setFolderMenu(null)}
 				/>
 			)}
-			<NewWorker dispatch={dispatch} open={draftOpen} starting={acceptedDraft !== null} prefill={draftPrefill} onClose={() => setDraftOpen(false)} onAccepted={(goal, slot) => {
-				setStarting((held) => [...held, goal]);
-				if (slot === null) setDraftOpen(false);
-				else setAcceptedDraft({ slot });
+			<NewWorker dispatch={dispatch} open={draftOpen} prefill={draftPrefill} onClose={() => setDraftOpen(false)} onHandedOff={(sessionId) => {
+				setDraftOpen(false);
+				stage.open(sessionKey(sessionId));
 			}} />
 			<div style={{ display: draftOpen ? "none" : undefined }}>
 			{/* A cleanup that could not finish: one banner row, Retry = archive
@@ -607,7 +587,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			)}
 			{screen.loading ? (
 				<SkeletonRows />
-			) : rows.length === 0 && starting.length === 0 ? (
+			) : rows.length === 0 ? (
 				needsSetup ? null : (
 					<EmptyState
 						icon="users"
@@ -622,9 +602,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 				)
 			) : (
 				<div ref={listRef} className="px-2 pb-2 pt-1" onKeyDown={onListKeyDown}>
-					{starting.map((goal) => (
-						<StartingRow key={goal} goal={goal} />
-					))}
 					{/* The selection strip (WK-03): over the plates, above their
 					    sticky headers, while a range stands — its count and the
 					    verbs on the set; Esc or a plain click lets it go. */}

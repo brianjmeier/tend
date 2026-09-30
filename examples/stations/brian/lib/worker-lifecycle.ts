@@ -41,6 +41,8 @@ export type LifecycleSession = {
 	subtitle?: string;
 	alive: boolean;
 	conversation?: LifecycleConversationGlance;
+	/** Spawned unlisted: a New worker draft until its first word. */
+	unlisted?: true;
 };
 
 type RemovalReason = "archive" | "delete";

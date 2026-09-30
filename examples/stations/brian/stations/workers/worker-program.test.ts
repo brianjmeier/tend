@@ -17,7 +17,7 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { guidedMachine, skillSection } from "./worker-program"
 
-const SKILLS = ["board-drawing", "worker-monitors", "worker-workflows", "worker-tend-changes"]
+const SKILLS = ["board-drawing", "worker-monitors", "worker-delegation", "worker-workflows", "worker-tend-changes"]
 
 const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
   guidedMachine(createWorkflowProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra })))

@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { Press, StateDot, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Press, StateDot, sessionKey, sessionOfKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { PiConversationToolBody } from "./conversation-pi";
@@ -8,6 +8,8 @@ import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
+import { DraftChoices, defaultWorkspaceOf, draftSessionOf, workspaceWire, type DraftWorkspace } from "./intake";
+import { slotFromDisplayName } from "./lib/worker-identity";
 import type { WorkerDone } from "./view-model-rows";
 
 /* ————— the desk: one Worker's files, board and chat (docs/pairing-on-workers.md) ————— */
@@ -24,6 +26,24 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	useAskSettlementDraw(draw, sessions);
 	const dispatchRef = useRef(props.dispatch);
 	dispatchRef.current = props.dispatch;
+	const sessionsRef = useRef(sessions);
+	sessionsRef.current = sessions;
+	/* Leaving a New worker draft unsent lets it go. A remount — a relayout, a
+	   reloaded bundle — is not leaving: the draft still standing in the page
+	   a moment later keeps it. */
+	useEffect(() => {
+		const staged = sessionOfKey(props.staged) ?? props.staged;
+		return () => {
+			const session = sessionsRef.current.find((candidate) => candidate.id === staged);
+			const slot = session?.unlisted === true ? slotFromDisplayName(session.displayName) : undefined;
+			if (slot === undefined) return;
+			const dispatch = dispatchRef.current;
+			window.setTimeout(() => {
+				if (document.querySelector(`[data-draft-session="${staged}"]`) !== null) return;
+				void dispatch("discardDraft", { slot }).catch(() => {});
+			}, 1_000);
+		};
+	}, [props.staged]);
 	/* The shell lends a new dispatcher on each snapshot. Keep the component
 	   type standing so those updates cannot replace a focused conversation. */
 	const WorkerConversation = useMemo<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>(() => {
@@ -52,6 +72,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	/* What is read before the words: the Worker's own word that it is done,
 	   whose answer is the person's call, made here. */
 	const head = (session: DeskSession) => {
+		if (session.unlisted === true) return <DraftHead session={session} draw={draw} sessions={sessions} dispatch={props.dispatch} stage={props.stage} />;
 		const worker = draw?.workers.find((candidate) => candidate.sessionId === session.id);
 		const ask = openAskFrom(draw?.asks ?? [], session.id);
 		const personAsk = ask?.to.kind === "you" ? ask : null;
@@ -61,7 +82,46 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			{worker?.done === undefined ? null : <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />}
 		</>;
 	};
-	return <WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
+	const draftSession = sessionOfKey(props.staged) ?? props.staged;
+	const isDraft = sessions.some((session) => session.id === draftSession && session.unlisted === true);
+	return <div className="contents" {...(isDraft ? { "data-draft-session": draftSession } : {})}><WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} /></div>;
+}
+
+/** A New worker draft's one decision above its words: where it works. A
+ *  new place starts the draft over there — the session standing now is let
+ *  go the moment the desk moves to the new one. */
+function DraftHead({ session, draw, sessions, dispatch, stage }: {
+	readonly session: DeskSession;
+	readonly draw: WorkerRegion | null;
+	readonly sessions: DeskProps<WorkerRegion, WorkerCard>["sessions"];
+	readonly dispatch: DeskProps<WorkerRegion, WorkerCard>["dispatch"];
+	readonly stage: DeskProps<WorkerRegion, WorkerCard>["stage"];
+}) {
+	const slot = slotFromDisplayName(session.displayName) ?? null;
+	const drafted = draw?.drafts?.find((candidate) => candidate.slot === slot)?.workspace;
+	const standing: DraftWorkspace = drafted === undefined ? defaultWorkspaceOf(draw) : drafted.mode === "isolated" && drafted.repository !== undefined ? { mode: "isolated", repository: drafted.repository } : { mode: "conversation" };
+	const [chosen, setChosen] = useState<DraftWorkspace | null>(null);
+	const [pending, setPending] = useState<string | null>(null);
+	const [refusal, setRefusal] = useState<string | null>(null);
+	const next = draftSessionOf(sessions, pending);
+	useEffect(() => {
+		if (next !== undefined) stage.open(sessionKey(next.id), "replace");
+	}, [next?.id]);
+	const choose = async (workspace: DraftWorkspace) => {
+		setChosen(workspace);
+		setRefusal(null);
+		try {
+			const answer = await dispatch("prestart", { requestId: crypto.randomUUID(), workspace: workspaceWire(workspace) });
+			if (typeof answer === "object" && answer !== null && "slot" in answer && typeof answer.slot === "string") setPending(answer.slot);
+		} catch (error) {
+			setChosen(null);
+			setRefusal(messageOf(error));
+		}
+	};
+	return <div className="mx-auto w-full max-w-[680px] px-4 pt-3" data-draft-head="">
+		<DraftChoices workspace={chosen ?? standing} repositories={draw?.repositories ?? []} onChoose={(workspace) => void choose(workspace)} />
+		{refusal === null ? null : <p role="alert" className="m-0 pt-2 text-note text-red">{refusal}</p>}
+	</div>;
 }
 
 /** A Workers-authored ask belongs in the conversation it came from too.

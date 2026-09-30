@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { createLaneNaming } from "./lane-naming";
-import type { ManagedWorkspaces } from "./managed-workspaces";
+import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
 import { workerBrief } from "./worker-brief";
 import { createSupervisorMail, type MailFailure } from "./supervisor-mail";
@@ -11,6 +11,7 @@ import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./wo
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
 import { createWorkerLifecycle } from "./worker-lifecycle";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
+import { createWorkerDrafts } from "./worker-drafts";
 import { createWorkerRecovery } from "./worker-recovery";
 import { createWorkerRetirement } from "./worker-retirement";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
@@ -199,6 +200,7 @@ export const createWorkerDelegation = ({
 		standing === undefined ? reconcile(tend, ctx) : Promise.resolve(standing);
 
 	const recovery = createWorkerRecovery({ roster, now, projectionFor, launches });
+	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => lifecycle.discardPending(tend as unknown as WorkerTend, slot) });
 	const retirement = createWorkerRetirement({ roster, now, lifecycle, projectionFor, recovery });
 
 	return {
@@ -221,6 +223,11 @@ export const createWorkerDelegation = ({
 		stopTree: retirement.stopTree,
 		remove: lifecycle.remove,
 		restore: lifecycle.restore,
+		drafts,
+		/** A clone of the repository a New worker opens on, standing before it is asked for. */
+		warmSpare: async (tend: WorkerTend, repository: ManagedRepository): Promise<void> => {
+			await workspacesFor(tend, ISOLATED_NAMESPACE).warm?.(repository);
+		},
 	};
 };
 

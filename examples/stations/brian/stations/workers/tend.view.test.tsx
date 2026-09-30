@@ -118,7 +118,7 @@ const daemon = () => {
   return { calls, dispatch, of: (action: string) => calls.filter((call) => call.action === action) }
 }
 
-test("New worker opens the draft chat in place and its accepted first send opens the arriving session", async () => {
+test("New worker starts a draft in place and hands over to its session the moment the record stands", async () => {
   const titleActions = document.createElement("span")
   document.body.append(titleActions)
   const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
@@ -134,14 +134,12 @@ test("New worker opens the draft chat in place and its accepted first send opens
   fireEvent.click(within(titleActions).getByRole("button", { name: "New worker" }))
   expect(view.getByRole("region", { name: "New worker draft" })).toBeDefined()
   expect((view.getByText("Fix the wheel focus ring").closest("div[style]") as HTMLElement).style.display).toBe("none")
-  fireEvent.change(view.getByRole("textbox", { name: "Message" }), { target: { value: "Build the chat first" } })
-  fireEvent.click(view.getByRole("button", { name: "Send" }))
   await waitFor(() => expect(calls).toHaveLength(1))
-  expect(calls[0]).toEqual({ action: "delegate", input: { role: "frontline", goal: "Build the chat first", workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } } })
-  const arriving = session("w-new", "Build the chat first")
-  const arrived = draw({ ...startDraw, workers: [...startDraw.workers, worker("new-slot", arriving.id, "Build the chat first", { mode: "isolated", cwd: "/clones/new-slot", repository: "brian/tend", branch: "main" })] })
-  view.rerender(renderPage(arrived, [fix, bare, arriving]))
-  await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(arriving.id), how: undefined }))
+  expect(calls[0]).toMatchObject({ action: "prestart", input: { workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } } })
+  const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
+  view.rerender(renderPage(startDraw, [fix, bare, standing]))
+  await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(standing.id), how: undefined }))
+  expect(view.queryByText("worker:new-slot · New worker")).toBeNull()
   titleActions.remove()
 })
 
@@ -177,9 +175,7 @@ test("consumed Worker draft requests may reuse id 1 and carry each board shape's
   </TendViewProvider>)
   await waitFor(() => expect((view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Review the second shape"))
   expect(consumed).toBe(2)
-  fireEvent.click(view.getByRole("button", { name: "Send" }))
-  await waitFor(() => expect(calls).toHaveLength(1))
-  expect(calls[0]).toMatchObject({ goal: "Review the second shape", link: { session: "owner", board: "board-2", shape: "shape-2" } })
+  await waitFor(() => expect(calls.at(-1)).toMatchObject({ link: { session: "owner", board: "board-2", shape: "shape-2" } }))
 })
 
 /* ————— the page ————— */
@@ -1687,5 +1683,53 @@ describe("Workers composed tool presentation", () => {
     expect(Object.keys(first)).toEqual(["ToolBody"])
     view.rerender(<Desk {...inputs} />)
     expect((seen.at(-1) as { ToolBody: unknown }).ToolBody).toBe(first.ToolBody)
+  })
+})
+
+/* ————— New worker drafts on the desk ————— */
+
+describe("a New worker draft on its desk", () => {
+  const drafting = { ...session("w-draft", "worker:slot-a · New worker"), unlisted: true as const }
+  const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend", drafts: [{ slot: "slot-a", sessionId: drafting.id, workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } }] })
+
+  test("its head is where it works; another place starts it over there and the desk moves to the new session", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return { slot: "slot-b" } }
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const mount = (people: Session[]) => <TendViewProvider runtime={runtime}><Desk {...deskProps(drafting.id, daemon(), opened)} sessions={people} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
+    const view = render(mount([fix, drafting]))
+    const head = view.container.querySelector("[data-draft-head]") as HTMLElement
+    expect(within(head).getByRole("button", { name: "brian/tend" })).toBeDefined()
+    fireEvent.click(within(head).getByRole("button", { name: "Main · fresh clone" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Conversation · no checkout" }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toMatchObject({ action: "prestart", input: { workspace: { mode: "conversation" } } })
+    const next = { ...session("w-next", "worker:slot-b · New worker"), unlisted: true as const }
+    view.rerender(mount([fix, drafting, next]))
+    await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(next.id), how: "replace" }))
+  })
+
+  test("leaving it unsent lets it go; a desk that stands again at once keeps it", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return {} }
+    const mount = () => <TendViewProvider runtime={runtime}><Desk {...deskProps(drafting.id, daemon())} sessions={[fix, drafting]} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
+    const first = render(mount())
+    first.unmount()
+    const again = render(mount())
+    await new Promise((resolve) => setTimeout(resolve, 1_100))
+    expect(calls).toEqual([])
+    again.unmount()
+    await waitFor(() => expect(calls).toEqual([{ action: "discardDraft", input: { slot: "slot-a" } }]), { timeout: 2_000 })
+  })
+
+  test("a locked Worker's desk is no draft: no head of choices, and leaving it lets nothing go", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return {} }
+    const locked = { ...drafting, unlisted: undefined }
+    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(locked.id, daemon())} sessions={[fix, locked]} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
+    expect(view.container.querySelector("[data-draft-head]")).toBeNull()
+    view.unmount()
+    await new Promise((resolve) => setTimeout(resolve, 1_100))
+    expect(calls).toEqual([])
   })
 })

@@ -5,7 +5,7 @@
  */
 import { identityFromDisplayName } from "./display-name";
 import type { CleanupFailure } from "./worker-lifecycle";
-import { slotFromDisplayName, type RosterEntry, type WorkerOrigin, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
+import { slotFromDisplayName, type RosterEntry, type WorkerOrigin, type WorkerLaunchWorkspace, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
 import type { Card } from "./card";
 import type { MailSummary } from "./worker-mailbox";
 import type { WorkerSession } from "./worker-tend";
@@ -81,11 +81,15 @@ export type WorkersProjection = {
 	};
 	groups: WorkerGroup[];
 	workers: WorkerSummary[];
+	/** New worker drafts, off the rows: the workspace each was started on. */
+	drafts?: WorkerDraft[];
 	ungrouped: string[];
 	/** Reclamation that refused: the Worker stayed visible and it is retried
 	 *  on every activation until the clone is really gone. */
 	cleanupFailures: CleanupFailure[];
 };
+
+export type WorkerDraft = { slot: string; sessionId: string | null; workspace: WorkerLaunchWorkspace };
 
 const MIGRATED_PREFIX = "migrated:";
 const MAX_DEPTH = 32;
@@ -319,7 +323,7 @@ export const projectWorkers = (
 ): WorkersProjection => {
 	const live = new Map(sessions.map((session) => [session.id, session]));
 	const bySession = bySessionId(entries);
-	const workers = entries.map((entry): WorkerSummary => {
+	const workers = entries.filter((entry) => entry.provisional !== true).map((entry): WorkerSummary => {
 		const session = entry.sessionId === undefined ? undefined : live.get(entry.sessionId);
 		return {
 			slot: entry.slot,
@@ -370,7 +374,11 @@ export const projectWorkers = (
 		},
 		groups: groupsOf(workers),
 		workers,
-		ungrouped: unmigrated.filter((session) => !isRostered(session)).map((session) => session.id),
+		drafts: entries.flatMap((entry) => {
+			const workspace = (entry.launch ?? entry.recipe)?.workspace;
+			return entry.provisional === true && workspace !== undefined ? [{ slot: entry.slot, sessionId: entry.sessionId ?? null, workspace }] : [];
+		}),
+		ungrouped: unmigrated.filter((session) => !isRostered(session) && session.unlisted !== true).map((session) => session.id),
 		cleanupFailures: [...cleanupFailures],
 	};
 };

@@ -137,6 +137,22 @@ export const delegateInput = (profile: WorkflowProfile) =>
 		},
 	}) as const;
 
+/** A New worker draft (lib/worker-drafts): started before its first word. */
+export const prestartInput = (profile: WorkflowProfile) =>
+	({
+		requestId: { type: "string", description: "The draft's own id: asking again with it answers the same draft." },
+		workspace: delegateInput(profile).workspace,
+		model: delegateInput(profile).model,
+		link: delegateInput(profile).link,
+		replaces: { type: "string", optional: true, description: "The draft's slot this one starts over from, on another workspace; it is discarded." },
+	}) as const;
+
+export const draftInput = { slot: { type: "string", description: "The draft's slot." } } as const;
+export const draftWordsInput = {
+	workerId: { type: "string", description: "The draft's session." },
+	words: { type: "string", description: "What the person typed before the session stood." },
+} as const;
+
 export const modelsInput = {
 	program: { type: "string", optional: true, description: "Discover routes for this program. Defaults to the selected start program, then the station's declared program." },
 	sessionId: { type: "string", optional: true, description: "Read this live conversation's catalog; its program must match the requested program." },
@@ -169,6 +185,11 @@ export const inspectInput = {
 		type: "string",
 		optional: true,
 		description: "Inspect every Worker in one tree.",
+	},
+	self: {
+		type: "boolean",
+		optional: true,
+		description: "Inspect yourself: your own Worker record, with the supervisor session you report to (null when nobody delegated you).",
 	},
 } as const;
 

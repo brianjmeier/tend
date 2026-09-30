@@ -1,67 +1,82 @@
 import { useEffect, useRef, useState } from "react";
 import {
 	Composer,
+	DefaultConversationActivity,
 	IntakeChoice,
-	Loader,
 	Press,
 	refusalOf,
-	StateDot,
 	type IntakePrefill,
 	type RegionProps,
+	type TendBoardSession,
 	useStationView,
 	useRuntime,
 	useScreen,
+	UserTurn,
 } from "tend/kit";
 
 import type { WorkerRegion } from "./controller";
+import { slotFromDisplayName } from "./lib/worker-identity";
 import { NewWorkerModelPicker } from "./new-worker-model-picker";
 
+/** Where a draft works: a conversation with no checkout, or a fresh clone. */
+export type DraftWorkspace = { readonly mode: "conversation" } | { readonly mode: "isolated"; readonly repository: string };
+
+export const workspaceWire = (workspace: DraftWorkspace) =>
+	workspace.mode === "conversation" ? { mode: "conversation" as const } : { mode: "isolated" as const, repository: workspace.repository, branch: "main" };
+
+export const defaultWorkspaceOf = (region: WorkerRegion | null): DraftWorkspace => {
+	const repository = region?.defaultRepository ?? region?.repositories?.[0] ?? "";
+	return repository === "" ? { mode: "conversation" } : { mode: "isolated", repository };
+};
+
+/** The session a draft's slot stands for, once its record exists. */
+export const draftSessionOf = (sessions: readonly Pick<TendBoardSession, "id" | "displayName" | "unlisted" | "conversation">[], slot: string | null) =>
+	slot === null ? undefined : sessions.find((session) => slotFromDisplayName(session.displayName) === slot);
+
+/** The draft's one decision a conversation cannot make for itself: where it works. */
+export function DraftChoices({ workspace, repositories, onChoose }: {
+	readonly workspace: DraftWorkspace;
+	readonly repositories: readonly string[];
+	readonly onChoose: (workspace: DraftWorkspace) => void;
+}) {
+	const repository = workspace.mode === "isolated" ? workspace.repository : repositories[0] ?? "";
+	return <div className="flex flex-col gap-2" data-draft-choices="">
+		<div className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-card px-3 py-3">
+			<div className="flex min-w-[180px] flex-1 flex-col gap-1 text-meta text-muted"><span>Workspace</span>
+				<IntakeChoice value={workspace.mode === "conversation" ? "Conversation · no checkout" : "Main · fresh clone"} options={[{ label: "Conversation · no checkout", value: "conversation" }, ...(repositories.length === 0 ? [] : [{ label: "Main · fresh clone", value: "isolated" }])]} onChoose={(value) => onChoose(value === "isolated" ? { mode: "isolated", repository } : { mode: "conversation" })} />
+			</div>
+			{workspace.mode === "isolated" ? <div className="flex min-w-[180px] flex-1 flex-col gap-1 text-meta text-muted"><span>Repository</span>
+				<IntakeChoice value={workspace.repository} icon="git" options={repositories.map((name) => ({ label: name, value: name }))} onChoose={(name) => onChoose({ mode: "isolated", repository: name })} />
+			</div> : null}
+		</div>
+		<p className="m-0 text-note text-muted">{workspace.mode === "conversation" ? "This Worker starts with no checkout." : "A fresh clone of main gives this Worker its own checkout, separate from your existing working trees."}</p>
+	</div>;
+}
+
 type Draft = {
-	readonly message: string;
-	readonly model: string;
-	readonly repository: string;
-	readonly mode: "conversation" | "isolated";
+	readonly requestId: string;
+	readonly slot: string | null;
+	readonly workspace: DraftWorkspace;
 	readonly program: string | null;
-	readonly link?: IntakePrefill["link"];
+	readonly model: string;
 };
 
-const draftKey = (stationId: string) => `tend.workers.new-draft.v1:${stationId}`;
-const readDraft = (stationId: string): Draft | null => {
-	try {
-		const raw = window.sessionStorage.getItem(draftKey(stationId));
-		if (raw === null) return null;
-		const value: unknown = JSON.parse(raw);
-		if (typeof value !== "object" || value === null) return null;
-		const draft = value as Partial<Draft>;
-		if (typeof draft.message !== "string" || typeof draft.model !== "string" || typeof draft.repository !== "string" || !(draft.program === null || typeof draft.program === "string")) return null;
-		const link = draft.link;
-		return { message: draft.message, model: draft.model, repository: draft.repository, mode: draft.mode === "conversation" ? "conversation" : "isolated", program: draft.program, ...(link !== undefined && typeof link.session === "string" && typeof link.board === "string" && typeof link.shape === "string" ? { link } : {}) };
-	} catch { return null; }
-};
-const saveDraft = (stationId: string, draft: Draft, defaultRepository: string) => {
-	try {
-		if (draft.message === "" && draft.model === "" && draft.program === null && draft.link === undefined && draft.repository === defaultRepository && draft.mode === (defaultRepository === "" ? "conversation" : "isolated")) {
-			window.sessionStorage.removeItem(draftKey(stationId));
-		} else window.sessionStorage.setItem(draftKey(stationId), JSON.stringify(draft));
-	} catch { /* The mounted draft remains usable if browser storage refuses. */ }
-};
-
-/** A draft is a conversation before there is a session. Its first send is
- * the authored delegate goal, which becomes the launched conversation's
- * first prompt. There is no second sessions.send to duplicate those words. */
+/** New worker: a Worker started the moment it is asked for. The draft is
+ *  the started session's own desk; this stands in for it only until the
+ *  session's record exists, holding what is typed — and a first message
+ *  sent that early, under the same leaf a running turn wears — and hands
+ *  both over. Closing it lets the draft go. */
 export function NewWorker({
 	dispatch,
 	open,
 	onClose,
-	onAccepted,
+	onHandedOff,
 	prefill,
-	starting = false,
 }: {
 	readonly dispatch: RegionProps["dispatch"];
 	readonly open: boolean;
-	readonly starting?: boolean;
 	readonly onClose: () => void;
-	readonly onAccepted: (goal: string, slot: string | null) => void;
+	readonly onHandedOff: (sessionId: string) => void;
 	readonly prefill?: IntakePrefill;
 }) {
 	const station = useStationView();
@@ -69,99 +84,116 @@ export function NewWorker({
 	const phone = useScreen().kind === "phone";
 	const region = station.draw as WorkerRegion | null;
 	const repositories = region?.repositories ?? [];
-	const defaultRepository = region?.defaultRepository ?? repositories[0] ?? "";
-	const [saved] = useState(() => readDraft(station.id));
-	const [message, setMessage] = useState(saved?.message ?? "");
-	const [model, setModel] = useState(saved?.model ?? "");
-	const [repository, setRepository] = useState(saved?.repository ?? defaultRepository);
-	const [mode, setMode] = useState<"conversation" | "isolated">(saved?.mode ?? (defaultRepository === "" ? "conversation" : "isolated"));
-	const [program, setProgram] = useState<string | null>(saved?.program ?? null);
-	const [link, setLink] = useState<IntakePrefill["link"]>(saved?.link);
-	const [pending, setPending] = useState(false);
+	const [draft, setDraft] = useState<Draft | null>(null);
+	const [words, setWords] = useState("");
+	const [sent, setSent] = useState<string | null>(null);
 	const [refusal, setRefusal] = useState<string | null>(null);
-	const sending = useRef(false);
+	const current = useRef<Draft | null>(null);
+	const replied = useRef(false);
 	const textarea = useRef<HTMLTextAreaElement>(null);
+	current.current = draft;
+
+	const letGo = (slot: string | null) => {
+		if (slot !== null) void dispatch("discardDraft", { slot }).catch(() => {});
+	};
+	const begin = async (workspace: DraftWorkspace, program: string | null, model: string) => {
+		const requestId = crypto.randomUUID();
+		const previous = current.current;
+		const next: Draft = { requestId, slot: null, workspace, program, model };
+		current.current = next;
+		setDraft(next);
+		setRefusal(null);
+		letGo(previous?.slot ?? null);
+		const link = prefill?.link;
+		const submit = () => dispatch("prestart", {
+			requestId,
+			workspace: workspaceWire(workspace),
+			...(model === "" ? {} : { model }),
+			...(link === undefined ? {} : { link }),
+		});
+		try {
+			const answer = await (start === undefined ? submit() : start.run(program, submit));
+			const slot = typeof answer === "object" && answer !== null && "slot" in answer && typeof answer.slot === "string" ? answer.slot : null;
+			if (current.current?.requestId !== requestId) return letGo(slot);
+			const started = { ...next, slot };
+			current.current = started;
+			setDraft(started);
+		} catch (error) {
+			if (current.current?.requestId === requestId) setRefusal(refusalOf(error));
+		}
+	};
+	const reset = () => {
+		current.current = null;
+		replied.current = false;
+		setDraft(null);
+		setWords("");
+		setSent(null);
+		setRefusal(null);
+	};
+
 	useEffect(() => {
-		if (prefill?.prompt !== undefined) setMessage(prefill.prompt);
-		if (prefill !== undefined) setLink(prefill.link);
-	}, [prefill]);
+		if (!open || current.current !== null) return;
+		setWords(prefill?.prompt ?? "");
+		void begin(defaultWorkspaceOf(region), null, "");
+	}, [open]);
 	useEffect(() => {
 		if (open) textarea.current?.focus();
 	}, [open]);
+
+	const session = draftSessionOf(station.sessions, draft?.slot ?? null);
 	useEffect(() => {
-		if (repository === "" && defaultRepository !== "") setRepository(defaultRepository);
-	}, [repository, defaultRepository]);
-	useEffect(() => {
-		saveDraft(station.id, { message, model, repository, mode, program, ...(link === undefined ? {} : { link }) }, defaultRepository);
-	}, [station.id, message, model, repository, mode, program, link, defaultRepository]);
-	const send = async () => {
-		const goal = message.trim();
-		if (sending.current || starting || goal.length === 0) return;
-		if (mode === "isolated" && repository.length === 0) {
-			setRefusal("Add a repository in Workers settings before sending.");
+		if (session === undefined || !open) return;
+		const handOff = () => {
+			reset();
+			onHandedOff(session.id);
+		};
+		if (sent === null) {
+			if (words.trim() !== "") void dispatch("holdDraftWords", { workerId: session.id, words }).catch(() => {});
+			handOff();
 			return;
 		}
-		sending.current = true;
-		setPending(true);
-		setRefusal(null);
-		try {
-			const submit = () => dispatch("delegate", {
-				role: "frontline",
-				goal,
-				workspace: mode === "conversation" ? { mode: "conversation" } : { mode: "isolated", repository, branch: "main" },
-				...(model.trim() === "" ? {} : { model: model.trim() }),
-				...(link === undefined ? {} : { link }),
-			});
-			const answer = await (start === undefined ? submit() : start.run(program, submit));
-			const slot = typeof answer === "object" && answer !== null && "slot" in answer && typeof answer.slot === "string" ? answer.slot : null;
-			setMessage("");
-			setModel("");
-			setRepository(defaultRepository);
-			setMode(defaultRepository === "" ? "conversation" : "isolated");
-			setLink(undefined);
-			setProgram(null);
-			onAccepted(goal, slot);
-		} catch (error) {
-			setRefusal(refusalOf(error));
-		} finally {
-			sending.current = false;
-			setPending(false);
+		if (!replied.current) {
+			replied.current = true;
+			void dispatch("replyToWorker", { workerId: session.id, text: sent }).catch((error: unknown) => setRefusal(refusalOf(error)));
 		}
+		const glance = session.conversation;
+		if (glance?.status === "running" || (glance?.revision ?? 0) > 0) handOff();
+	}, [session, sent, open]);
+
+	const close = () => {
+		letGo(current.current?.slot ?? null);
+		reset();
+		onClose();
+	};
+	const send = () => {
+		const goal = words.trim();
+		if (goal === "" || sent !== null) return;
+		setSent(goal);
+		setWords("");
+	};
+	const restart = (workspace: DraftWorkspace) => {
+		if (draft !== null) void begin(workspace, draft.program, draft.model);
 	};
 	return <section style={{ display: open ? "flex" : "none" }} aria-label="New worker draft" className="min-h-[420px] flex-1 flex-col bg-paper" data-new-worker-draft="">
 		<div className="flex items-center gap-2 border-b border-line px-4 py-3">
-			<Press kind="quiet" size="sm" icon="chevron_l" disabled={pending} onClick={onClose}>Workers</Press>
+			<Press kind="quiet" size="sm" icon="chevron_l" onClick={close}>Workers</Press>
 			<h2 className="m-0 text-row-title font-semibold text-ink">New worker</h2>
 		</div>
 		<div className="flex min-h-0 flex-1 flex-col justify-end">
 			<div className="mx-auto w-full max-w-[680px] px-4 pb-3">
-				<p className="m-0 pb-3 text-prose text-muted">{starting ? "Starting worker…" : "What should this Worker do?"}</p>
-				{starting ? null : <div className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-card px-3 py-3">
-					<div className="flex min-w-[180px] flex-1 flex-col gap-1 text-meta text-muted"><span>Workspace</span>
-						<IntakeChoice value={mode === "conversation" ? "Conversation · no checkout" : "Main · fresh clone"} options={[{ label: "Conversation · no checkout", value: "conversation" }, ...(repositories.length === 0 ? [] : [{ label: "Main · fresh clone", value: "isolated" }])]} onChoose={(value) => setMode(value === "isolated" ? "isolated" : "conversation")} />
-					</div>
-					{mode === "isolated" ? <div className="flex min-w-[180px] flex-1 flex-col gap-1 text-meta text-muted"><span>Repository</span>
-						<IntakeChoice value={repository} icon="git" options={repositories.map((name) => ({ label: name, value: name }))} onChoose={setRepository} />
-					</div> : null}
-				</div>}
-				{starting ? null : <p className="m-0 pt-2 text-note text-muted">{mode === "conversation" ? "This Worker starts with no checkout." : "A fresh clone gives this Worker its own checkout, separate from your existing working trees. It starts from main when you send the first message."}</p>}
+				{sent === null ? <>
+					<p className="m-0 pb-3 text-prose text-muted">What should this Worker do?</p>
+					{draft === null ? null : <DraftChoices workspace={draft.workspace} repositories={repositories} onChoose={restart} />}
+				</> : <>
+					<UserTurn delivery="sending">{sent}</UserTurn>
+					<DefaultConversationActivity sessionId={session?.id ?? ""} epoch={null} status="running" />
+				</>}
 			</div>
 			{refusal === null ? null : <p role="alert" className="mx-auto w-full max-w-[680px] px-4 text-meta text-red">{refusal}</p>}
 			<div className="mx-auto w-full max-w-[680px]">
-				<Composer value={message} onChange={setMessage} textareaRef={textarea} placeholder="Message your new Worker…" model="" level="" modelInProvider disabled={pending || starting} attachable={false} phone={phone} onSend={() => void send()}
-					provider={start === undefined || starting ? undefined : <NewWorkerModelPicker stationId={station.id} start={start} program={program} model={model} blocked={pending} dispatch={dispatch} onChoose={(picked, route) => { setProgram(picked === start.agent.program ? null : picked); setModel(route); }} />}
-					footer={pending || starting ? <p role="status" className="m-0 px-4 py-2 text-note text-muted">Starting worker…</p> : undefined} />
+				<Composer value={words} onChange={setWords} textareaRef={textarea} placeholder="Message your new Worker…" model="" level="" modelInProvider disabled={sent !== null} attachable={false} phone={phone} onSend={send}
+					provider={start === undefined || draft === null ? undefined : <NewWorkerModelPicker stationId={station.id} start={start} program={draft.program} model={draft.model} blocked={sent !== null} dispatch={dispatch} onChoose={(picked, route) => void begin(draft.workspace, picked === start.agent.program ? null : picked, route)} />} />
 			</div>
 		</div>
 	</section>;
-}
-
-/** The roster shows accepted work while a session is still provisioning. */
-export function StartingRow({ goal }: { readonly goal: string }) {
-	return <div aria-busy="true" data-starting={goal} className="grid h-[38px] grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-[10px] border-b border-line pl-3 pr-2">
-		<StateDot state="working" />
-		<span className="truncate text-row-title font-medium text-ink">{goal}</span>
-		<span className="flex items-center gap-2 text-note text-muted"><Loader size="sm" label="starting" />starting</span>
-	</div>;
-
 }

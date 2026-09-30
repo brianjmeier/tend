@@ -124,6 +124,10 @@ export type RosterEntry = {
 	/** The Worker's own word that its work is finished — on GitHub as `pr`
 	 *  when there is one — and that what becomes of it is the person's call. */
 	done?: { at: string; summary: string; pr: number | null };
+	/** A New worker draft: started before its first word, its session kept
+	 *  unlisted, off the roster's rows, until the person's first message
+	 *  locks it — or discarded, session and clone, when the draft closes. */
+	provisional?: boolean;
 };
 
 /**

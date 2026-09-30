@@ -79,6 +79,9 @@ export interface ManagedWorkspaces {
 	list(): Promise<string[]>;
 	/** Reclaim excess speculative clones without creating any checkout. */
 	pruneSpares?(keep: 0 | 1): Promise<void>;
+	/** Stand a spare of the repository's default branch in the background,
+	 *  so the next prepare claims instead of cloning. */
+	warm?(repository: ManagedRepository): Promise<void>;
 }
 
 /**
@@ -245,6 +248,11 @@ export const createManagedWorkspaces = ({
 		dropServiceData: (projects) => dropServiceData(runner, projects),
 		pruneSpares: async (keep) => {
 			await trimSpares(await ownedRoot(), keep);
+		},
+		warm: async (name) => {
+			const repository = repositories[name];
+			if (repository === undefined) throw new Error("The managed workspace repository is invalid.");
+			warmSpare(await ownedRoot(), name, repository.origin, repository.defaultBranch);
 		},
 		list: async () => {
 			const owned = await ownedRoot();

@@ -267,7 +267,7 @@ const RETIRED_FIELDS = [
 	"discardClone",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
-const FLAG_FIELDS = ["completionReported", "departed", "archived"] as const;
+const FLAG_FIELDS = ["completionReported", "departed", "archived", "provisional"] as const;
 const NESTED_FIELDS = [
 	"workspace",
 	"launch",

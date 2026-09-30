@@ -309,16 +309,9 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	expect(spawned).toHaveLength(2)
 })
 
-test("a supervised Worker's brief names the one message verb and the choice it must make — queue for its terminal report, steer only to redirect work in flight — and forbids sessions.send and sessions.prompt; an unsupervised brief carries neither", () => {
-	const supervised = workerBrief({ goal: "Fix the thing.", supervisor: "sess-boss" })
-	expect(supervised).toContain("Supervisor session: sess-boss.")
-	expect(supervised).toContain("actions.workers.message { to, body, delivery }")
-	expect(supervised).toContain("never sessions.send or sessions.prompt")
-	expect(supervised).toContain("there is no default")
-	expect(supervised).toContain('"queue" is mail read at the recipient\'s next turn boundary')
-	expect(supervised).toContain('"steer" interrupts its running turn after the current tool call and redirects it now — only to stop or redirect work in flight')
-	expect(supervised).toContain('A terminal report is "queue".')
-	expect(workerBrief({ goal: "Fix the thing." })).not.toContain("actions.workers.message")
+test("a Worker's first message is its delegator's goal exactly — supervised or not, it carries no supervisor, protocol or monitor text", () => {
+	expect(workerBrief({ goal: "Fix the thing." })).toBe("Fix the thing.")
+	expect(workerBrief({ goal: "Fix the thing.", supervisor: "sess-boss" })).toBe("Fix the thing.")
 })
 
 /* The log regression over common rows: speech, notices, and failed tool markers

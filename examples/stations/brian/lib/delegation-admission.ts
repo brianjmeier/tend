@@ -50,6 +50,8 @@ export type DelegateWorkerInput = {
 	workflow?: WorkerLaunchWorkflow;
 	/** The durable request another station asked for this Worker by (lib/delegate-requests): admission is idempotent on it, so a replay answers with the slot it already started. */
 	requestId?: string;
+	/** A New worker draft (lib/worker-drafts): spawned unlisted, locked by its first word. */
+	provisional?: boolean;
 };
 
 /** The same rule for prose, minus the two characters prose is made of. */
