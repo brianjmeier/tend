@@ -167,3 +167,14 @@ test("the tend-board skill teaches the file card and says plainly how a change m
   expect(board).toContain("not at all while nothing on the desk is looking at the tree")
   expect(board).toContain("Where the station offers an action for saying you moved the tree, call it")
 })
+
+test("Claude Code wears the resolved model and effort on its command line over its own options", () => {
+  const launch = { stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: { HOME: "/home/me" } }
+  const flagsOf = (args: readonly string[]) => args.filter((_, index) => ["--model", "--effort"].includes(args[index - 1] ?? ""))
+  const authored = claudeCode({ model: "opus", effort: "medium" })
+  expect(flagsOf(authored.command(launch).args)).toEqual(["opus", "medium"])
+  expect(flagsOf(authored.command({ ...launch, wear: { model: "sonnet", effort: "high" } }).args)).toEqual(["sonnet", "high"])
+  expect(flagsOf(authored.command({ ...launch, wear: { effort: "max" } }).args)).toEqual(["opus", "max"])
+  expect(flagsOf(claudeCode().command({ ...launch, wear: { model: "haiku" } }).args)).toEqual(["haiku"])
+  expect(() => authored.command({ ...launch, wear: { effort: "minimal" } })).toThrow(/wears effort/)
+})

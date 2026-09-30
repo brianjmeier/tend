@@ -21,7 +21,7 @@
  * speaks or hears lives in `pi-transport.ts`, and nowhere else.
  */
 
-import type { AgentProgram, MachineDeclaration, TranscriptRootsInput } from "./index"
+import type { AgentProgram, AgentWear, MachineDeclaration, TranscriptRootsInput } from "./index"
 import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
 import { speakably } from "./refusals"
 import { piSessionFileOf, piTransport } from "./pi-transport"
@@ -194,6 +194,8 @@ const codexGuidanceOf = (name: string, selection: false | { source: string } | u
 
 const CLAUDE_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"])
 
+const NO_WEAR: AgentWear = Object.freeze({})
+
 /**
  * Claude Code over `claude -p --input-format stream-json --output-format
  * stream-json` (AG-01): the second shipped program, spoken to through
@@ -277,7 +279,10 @@ export const claudeCode = (options?: {
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
       ] }),
     } : undefined,
-    command: ({ files: prepared, resume, environment }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, resume, environment, wear = NO_WEAR }: Parameters<AgentProgram["command"]>[0]) => {
+      const wornModel = wear.model ?? model
+      const wornEffort = wear.effort ?? effort
+      if (wornEffort !== undefined && !CLAUDE_EFFORTS.has(wornEffort)) speakably('claudeCode() wears effort "low", "medium", "high", "xhigh" or "max".')
       const guidance = prepared?.["tend-claude-code.md"]
       if (guidance === undefined) speakably("claudeCode() needs its prepared guidance file; launch it through the station's agent program.")
       const captured = capturedHomeEnvironment(environment)
@@ -299,9 +304,9 @@ export const claudeCode = (options?: {
           "--permission-prompt-tool", "stdio",
           ...(bare ? ["--bare"] : []),
           "--append-system-prompt-file", guidance!,
-          ...(model === undefined ? [] : ["--model", model]),
+          ...(wornModel === undefined ? [] : ["--model", wornModel]),
           ...(permissionMode === undefined ? [] : ["--permission-mode", permissionMode]),
-          ...(effort === undefined ? [] : ["--effort", effort]),
+          ...(wornEffort === undefined ? [] : ["--effort", wornEffort]),
           /* A first launch names the session; a revive resumes the one the
              program spoke through `resume`. */
           ...(named === undefined ? ["--session-id", crypto.randomUUID()] : ["--resume", named.sessionId]),

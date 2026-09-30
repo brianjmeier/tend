@@ -152,6 +152,15 @@ export type AgentLaunchInput = {
    *  after the host captured it cannot reach this child. Direct callers of
    *  `command` may omit it; the daemon always supplies it. */
   readonly environment?: Readonly<Record<string, string>>
+  /** The model and effort the resolved agent choice wears, for a program
+   *  that takes them only on its command line. Absent, the program's own
+   *  options stand. */
+  readonly wear?: AgentWear
+}
+
+export type AgentWear = {
+  readonly model?: string
+  readonly effort?: string
 }
 
 /**
