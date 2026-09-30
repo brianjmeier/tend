@@ -10,6 +10,7 @@ import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, type Report, type Session } from "../memory"
 import { resetProviderWall } from "../rules"
+import { prItemsOf } from "../published"
 import { GitHubRateLimited, makeStore } from "../store"
 import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
@@ -457,6 +458,8 @@ export const tendOf = async (world: World) => {
     seen: (): Seen[] => seenRows(store.rows()),
     /** Each land PRs keeps, as it publishes them for Day. */
     lands: () => store.lands(),
+    /** What PRs publishes for Day, as its tick writes it. */
+    published: () => prItemsOf(store.listed(), store.rows(), "acme/repo", nowMs, store.lands(), store.landSessions()),
     /** What Tend remembers about a PR. */
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)

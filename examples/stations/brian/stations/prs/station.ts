@@ -75,7 +75,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	const publish = async (standing: Store) => {
 		const { refreshedAt } = standing.read();
 		if (refreshedAt === 0) return;
-		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt, standing.lands()));
+		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt, standing.lands(), standing.landSessions()));
 	};
 	/* Only Day's press asks for a land: no other station, and no agent, merges through PRs. */
 	const landPolicy = { asker: dayId, repository };

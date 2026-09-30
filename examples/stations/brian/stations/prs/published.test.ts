@@ -75,6 +75,8 @@ describe("published pull requests", () => {
 		expect(items.items.find((item) => item.number === 9)).toMatchObject({ reason: "Merged", landing: "Merged", isMerged: true, isAutoMergeOn: false, stack: { root: 9, position: 0, parent: null }, updatedAt: READ });
 		expect(items.items.find((item) => item.number === 1)).toMatchObject({ isMerged: false, stack: { root: 9, position: 1, parent: 9 } });
 		expect("sessions" in items.items.find((item) => item.number === 9)!).toBe(false);
+		const kept = prItemsOf(pullsOf(world).map((pr) => ({ ...pr, readAt: READ })), rows, "acme/repo", READ, [land], new Map([[9, [{ lane: "fix", sessionId: "s-9", isAlive: false }]]]));
+		expect(kept.items.find((item) => item.number === 9)!.sessions).toEqual([{ lane: "fix", sessionId: "s-9", isAlive: false }]);
 		expect(items.lands).toEqual([land]);
 	});
 });

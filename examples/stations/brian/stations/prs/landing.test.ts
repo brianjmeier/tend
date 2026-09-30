@@ -10,6 +10,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { readLands } from "./landing";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type World, type WorldPull } from "./testing/world";
 
@@ -193,6 +194,33 @@ describe("Land a stack", () => {
 		await tend.tick();
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
 		expect(armed(tend)).toEqual([{ kind: "autoMerge", pr: 1, on: true }, { kind: "autoMerge", pr: 2, on: true }]);
+	});
+
+	test("a PR it merged keeps publishing the lane sessions it had when last read open, across a restart", async () => {
+		const tend = await standing({ prs: [mine(1, { branch: "feature/base", base: "main" }), mine(2, { branch: "feature/child", base: "feature/base" })] });
+		await tend.press.land(1, { stack: true });
+		await tend.tick();
+		mergeBase(tend);
+		await tend.tick();
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		tend.github(2, { isMerged: true });
+		await tend.tick();
+		await tend.reboot();
+		const published = tend.published().items;
+		expect(published.find((item) => item.number === 2)).toMatchObject({ isMerged: true, sessions: [{ lane: "fix", sessionId: "sess-1", isAlive: false }] });
+		expect(published.find((item) => item.number === 1)).toMatchObject({ isMerged: true, sessions: [] });
+	});
+
+	test("a land file written before members kept their sessions still reads; a member's sessions of another shape do not", () => {
+		const member = { pr: 1, parent: null, title: "Base", url: "https://github.com/acme/repo/pull/1" };
+		const file = (members: unknown[]) => JSON.stringify({ version: 2, lands: [{ id: "land-1", root: 1, members, armed: [], rebasing: [], refused: [], merged: [], closed: [], at: 0, end: null }] });
+		expect(readLands(file([member])).get(1)!.members).toEqual([member]);
+		expect(() => readLands(file([{ ...member, sessions: "fix" }]))).toThrow();
 	});
 
 	test("a child that is not his is refused before anything lands", async () => {

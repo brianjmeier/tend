@@ -1,4 +1,4 @@
-// store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, the lands Brian asked for, and the presses only a PR has. Imports facts, memory, rules, briefs, lanes, view, landing, lib/lanes.
+// store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, the lands Brian asked for, and the presses only a PR has. Imports facts, memory, rules, briefs, lanes, view, landing, published, lib/lanes, lib/pr-items.
 
 import { quietly } from "./lib/errors"
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
@@ -10,7 +10,8 @@ import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWI
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 import { endedWordsOf, endOf, intakeOf, landsText, mergedRowOf, publishedOf, readLands, standingsOf, wordsOf, type LandEnd, type LandIntent, type Standing } from "./landing"
-import type { PrLand } from "./lib/pr-items"
+import type { PrLand, PrSession } from "./lib/pr-items"
+import { sessionsPublishedOf } from "./published"
 
 /** A review's word settled: held as a draft, or landed and kept for the desk. */
 const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
@@ -339,12 +340,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       } catch (error) { return { ...intent, refused: [...intent.refused, { pr: n, why: `GitHub refused auto merge: ${messageOf(error)}` }] } }
     },
   }
-  /* A PR's title as last read open: the one a merged PR keeps. */
+  /* A PR's title and lane sessions as last read open: the ones a merged PR keeps. */
   const freshened = (intent: LandIntent): LandIntent => ({
     ...intent,
     members: intent.members.map((member) => {
       const pr = openPr(member.pr)
-      return pr === undefined ? member : { ...member, title: pr.gh.title, url: pr.gh.url }
+      return pr === undefined ? member : { ...member, title: pr.gh.title, url: pr.gh.url, sessions: sessionsPublishedOf(pr.memory) }
     }),
   })
   const ended = (intent: LandIntent, end: LandEnd): LandIntent => ({ ...intent, end: { ...end, at: io.now() } })
@@ -371,6 +372,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const landOfRow = (n: number, word: { intent: LandIntent; reason: string } | undefined): Row["land"] =>
     word === undefined ? null : { root: word.intent.root, reason: word.reason, isMerged: word.intent.merged.includes(n), hasEnded: word.intent.end !== null }
   /** Each land PRs keeps, as it publishes it. */
+  /** The lane sessions each land kept of the PRs it holds, as they stood when last read open. */
+  const landSessions = (): Map<number, PrSession[]> =>
+    new Map([...lands.values()].flatMap((intent) => intent.members.flatMap((member) => (member.sessions === undefined ? [] : [[member.pr, member.sessions] as const]))))
   const landsPublished = (): PrLand[] => [...lands.values()].map((intent) => publishedOf(intent, standingsOf(intent, openPr, io.settings.me)))
 
   const read = (): StoreState => {
@@ -519,5 +523,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await core.tick()
     await advanceLands()
   }
-  return { read, rows, lands: landsPublished, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, lands: landsPublished, landSessions, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

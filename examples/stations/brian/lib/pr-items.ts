@@ -82,9 +82,9 @@ const isUrl = (value: unknown): value is string => isText(value, URL_AT_MOST) &&
 const isStack = (value: unknown): value is PrStack =>
 	isRecord(value) && isNumber(value.root) && Number.isSafeInteger(value.position) && (value.position as number) >= 0 && (value.parent === null || isNumber(value.parent));
 
-const isSession = (value: unknown): value is PrSession =>
+export const isPrSession = (value: unknown): value is PrSession =>
 	isRecord(value) && boundedLine(value.lane, LANE_AT_MOST) && boundedLine(value.sessionId, SESSION_ID_AT_MOST) && typeof value.isAlive === "boolean";
-const isSessions = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.length <= SESSIONS_AT_MOST && value.every(isSession));
+const isSessions = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.length <= SESSIONS_AT_MOST && value.every(isPrSession));
 
 const isItem = (value: unknown): boolean =>
 	isRecord(value) && isNumber(value.number) && boundedLine(value.repository, REPOSITORY_AT_MOST) && isText(value.title, TITLE_AT_MOST) && isUrl(value.url) &&

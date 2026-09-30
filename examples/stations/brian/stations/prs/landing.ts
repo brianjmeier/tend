@@ -1,13 +1,14 @@
-// landing.ts — a land Brian asked for: the PRs it lands, bottom first, kept on disk; where each stands now, read off GitHub's facts and what the land already did; and how the land ends by itself — Landed, or Held with the reason — kept with its merged PRs until Brian clears it. Only a land request opens one: nothing here merges on its own. Imports memory, rules, lanes, view, lib/pr-items.
+// landing.ts — a land Brian asked for: the PRs it lands, bottom first, kept on disk; where each stands now, read off GitHub's facts and what the land already did; and how the land ends by itself — Landed, or Held with the reason — kept with its merged PRs until Brian clears it. Only a land request opens one: nothing here merges on its own. Imports memory, published, rules, lanes, view, lib/pr-items.
 
-import type { PrLand } from "./lib/pr-items"
+import { isPrSession, type PrLand, type PrSession } from "./lib/pr-items"
 import { stackOrder } from "./lanes"
 import type { PullRequest } from "./memory"
+import { sessionsPublishedOf } from "./published"
 import { hasGivenUp, isBusy, isCaughtUp } from "./rules"
 import { landRefusalOf, type Row } from "./view"
 
-/** `title` and `url` as the PR stood when last read open: a merged PR stays listed in them. */
-export type LandMember = { pr: number; parent: number | null; title: string; url: string }
+/** `title`, `url` and its lane `sessions` as the PR stood when last read open: a merged PR stays listed in them. A land recorded before sessions were kept has none. */
+export type LandMember = { pr: number; parent: number | null; title: string; url: string; sessions?: PrSession[] }
 /** How a land ended: every PR merged; one it cannot move past, `pr` and its own `reason`; or Brian withdrew it after a PR of it merged. */
 export type LandEnd = { state: "Landed" } | { state: "Held"; pr: number; reason: string } | { state: "Cancelled" }
 /** `id` is the request that asked it; `armed` when the land turned each PR's auto merge on; `rebasing` the promoted children whose rebase it pressed; `refused` a press GitHub or the lane refused, and why; `end` how and when it ended, null while it stands. */
@@ -141,7 +142,7 @@ export const intakeOf = (id: string, root: number, isStack: boolean, listed: Pul
   const above = isStack ? stackOrder(listed.filter(descendsFrom(root))) : []
   const theirs = above.find((candidate) => candidate.gh.author !== me)
   if (theirs !== undefined) return { refusal: `#${theirs.gh.number} in the stack is not yours.` }
-  const members = [pr, ...above].map((member) => ({ pr: member.gh.number, parent: member.parent?.gh.number ?? null, title: member.gh.title, url: member.gh.url }))
+  const members = [pr, ...above].map((member) => ({ pr: member.gh.number, parent: member.parent?.gh.number ?? null, title: member.gh.title, url: member.gh.url, sessions: sessionsPublishedOf(member.memory) }))
   return { intent: { id, root, members, armed: [], rebasing: [], refused: [], merged: [], closed: [], at: now, end: null } }
 }
 
@@ -153,7 +154,8 @@ const isPr = (value: unknown): value is number => Number.isSafeInteger(value) &&
 const isPrs = (value: unknown): value is number[] => Array.isArray(value) && value.every(isPr)
 const isMember = (value: unknown): boolean => {
   const member = value as LandMember
-  return typeof value === "object" && value !== null && isPr(member.pr) && (member.parent === null || isPr(member.parent)) && typeof member.title === "string" && typeof member.url === "string"
+  return typeof value === "object" && value !== null && isPr(member.pr) && (member.parent === null || isPr(member.parent)) && typeof member.title === "string" && typeof member.url === "string" &&
+    (member.sessions === undefined || (Array.isArray(member.sessions) && member.sessions.every(isPrSession)))
 }
 const END_STATES: readonly LandEnd["state"][] = ["Landed", "Held", "Cancelled"]
 const isEnd = (value: unknown): boolean => {
