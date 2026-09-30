@@ -247,16 +247,6 @@ export type AgentChoice = {
  *  discards the lower layers' model, effort and account. */
 export type AgentOverride = Partial<AgentChoice>
 
-/** A program's usage window as its own frames report it. `exhausted` is
- *  true only when the program refused work for it; a warning is false. */
-export type UsageLimit = {
-  window: string
-  resetsAt?: string
-  utilization?: number
-  exhausted: boolean
-  detail: string
-}
-
 // ---------------------------------------------------------------------------
 // Conversations (chat-surface plan §5) — the verbs and reads for a session
 // whose program is an agent spoken to over RPC. The agent credential gets
