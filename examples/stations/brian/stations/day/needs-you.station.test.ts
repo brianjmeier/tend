@@ -18,7 +18,7 @@ import { ASSISTANT_REF_KIND } from "./assistant"
 import { createDayContext, type DayDraw, type DaySeams } from "./context"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import type { DayWorkerLifecycleFact } from "./lib/day-worker-feed"
-import { NO_ITEMS, WITHDRAW_TICKET } from "./lib/published-items"
+import { NO_ITEMS, REBLOCK, UNBLOCK, WITHDRAW_TICKET } from "./lib/published-items"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EMPTY_STATE } from "./memory"
 import { presentDay } from "./presentation"
@@ -146,5 +146,43 @@ describe("every Take undoes", () => {
     expect(after.log.map((line) => line.what)).toContain("Backlog withdrew ONE-9 · Intake notes")
     await day.actions!.redo!.run(tend, {} as never, user())
     expect((await createDayStore(path).load()).undo.last).toMatchObject({ isRefused: true, reason: "A spec is not filed again by redo: take it again from Needs you." })
+  })
+
+  test("Remove the blocker asks Backlog to unblock the ticket; Day keeps Backlog's answer, undo asks it to put the blocker back, and a redo asks nothing again", async () => {
+    const path = join(root, "day.json")
+    await createDayStore(path).save(EMPTY_STATE)
+    const { tend, requests } = harness()
+    const day = dayWith({ workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }) })
+    await day.actions!.removeBlocker!.run(tend, { id: "ONE-13", blockedBy: "ONE-11" } as never, user())
+    const unblock = requests.standing.find((request) => request.kind === UNBLOCK)!
+    expect(unblock.input).toEqual({ key: "ONE-13", blockedBy: "ONE-11" })
+    await requests.handle("backlog").settle({ id: unblock.id, result: { unblocked: "ONE-13" } })
+    await day.loop!.run(tend, tick(requests))
+    expect((await createDayStore(path).load()).unblocks).toMatchObject([{ key: "ONE-13", blockedBy: "ONE-11", state: "unblocked" }])
+    expect(requests.standing.some((request) => request.id === unblock.id)).toBe(false)
+    await day.actions!.undo!.run(tend, {} as never, user())
+    const reblock = requests.standing.find((request) => request.kind === REBLOCK)!
+    expect(reblock.input).toEqual({ key: "ONE-13", blockedBy: "ONE-11" })
+    await requests.handle("backlog").settle({ id: reblock.id, result: { reblocked: "ONE-13" } })
+    await day.loop!.run(tend, tick(requests))
+    const after = await createDayStore(path).load()
+    expect(after.unblocks).toEqual([])
+    expect(after.log.map((line) => line.what)).toContain("Backlog put back ONE-11 blocking ONE-13")
+    await day.actions!.redo!.run(tend, {} as never, user())
+    expect((await createDayStore(path).load()).undo.last).toMatchObject({ isRefused: true, reason: "A blocker is not removed again by redo: ask again from its row." })
+  })
+
+  test("the assistant proposes removing a blocker Backlog publishes; Brian's Take asks Backlog the same way", async () => {
+    const path = join(root, "day.json")
+    await createDayStore(path).save(EMPTY_STATE)
+    const items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket" as const, id: "t-13", key: "ONE-13", title: "Split the log", isDone: false, url: "", repository: "tend", spec: "specced" as const, blockedBy: ["ONE-11"] }] }
+    const { tend, requests } = harness()
+    const day = dayWith({ names: { read: async () => items }, workerFeed: async () => ({ status: "fresh", at: NOW, workers: [] }) })
+    const assistant = { ...(user() as object), caller: { kind: "agent", sessionId: "s-day-1" }, sessions: [{ id: "s-day-1", displayName: "Day", alive: true, refs: [{ kind: ASSISTANT_REF_KIND, id: "day" }] }] } as never
+    await day.actions!.proposeUnblock!.run(tend, { key: "ONE-13", blockedBy: "ONE-11", reason: "ONE-11 only renames a field." } as never, assistant)
+    const proposal = (await createDayStore(path).load()).assistantProposals[0]!
+    expect(proposal).toMatchObject({ kind: "unblock", key: "ONE-13", blockedBy: "ONE-11" })
+    await day.actions!.takeDayProposal!.run(tend, { id: proposal.id } as never, user())
+    expect(requests.standing.filter((request) => request.kind === UNBLOCK).map((request) => request.input)).toEqual([{ key: "ONE-13", blockedBy: "ONE-11" }])
   })
 })

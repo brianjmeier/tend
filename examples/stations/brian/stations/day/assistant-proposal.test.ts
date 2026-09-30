@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { decodeProposal, drawnProposalOf, dropProposal, encodeProposal, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { decodeProposal, drawnProposalOf, dropProposal, encodeProposal, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, proposeUnblock, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { decodeState, encodeState } from "./memory"
 import type { PrFeed } from "./lib/pr-items"
 import { textName } from "./block"
@@ -314,6 +314,24 @@ describe("the refusal audit: the assistant proposes a way round what holds a thi
     expect(undo(taken.state).later[0]!.repository).toBeUndefined()
     const gone: State = { ...filed.state, later: [] }
     expect(drawnProposalOf(gone, clock)(gone.assistantProposals[0]!).press.reason).toBe("Its block or row is gone.")
+  })
+
+  test("removing a blocker is proposed for a ticket Backlog publishes blocked by it; taking it asks Backlog to unblock, undoably: undo asks it to put the blocker back and puts the proposal back", () => {
+    expect(() => proposeUnblock(day, { key: "ONE-13", blockedBy: "ONE-12", reason: "x" }, blockedFiling())).toThrow("Backlog does not publish ONE-13 blocked by ONE-12; read the day again.")
+    expect(() => proposeUnblock(day, { key: "ONE-99", blockedBy: "ONE-11", reason: "x" }, blockedFiling())).toThrow("Backlog does not publish ONE-99 blocked by ONE-11; read the day again.")
+    const filed = proposeUnblock(day, { key: "ONE-13", blockedBy: "ONE-11", reason: WHY }, blockedFiling())
+    expect(filed.state.assistantProposals).toEqual([{ id: "dp-1", kind: "unblock", title: "Split the log", key: "ONE-13", blockedBy: "ONE-11", reason: WHY, at: at("08:05"), cut: "" }])
+    expect(filed.state.log.at(-1)?.what).toBe("Day proposed removing ONE-11 blocking ONE-13")
+    expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!)).toMatchObject({ word: "Unblock", headline: `removes ONE-11 blocking ONE-13 · ${WHY}` })
+    expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
+    expect(() => proposeUnblock(filed.state, { key: "ONE-13", blockedBy: "ONE-11", reason: "again" }, blockedFiling())).toThrow("You already proposed removing ONE-11 blocking ONE-13.")
+    const taken = takeProposal(filed.state, "dp-1", blockedTaking())
+    expect(taken.asks).toEqual([{ id: taken.state.unblocks[0]!.id, kind: "unblock", input: { key: "ONE-13", blockedBy: "ONE-11" } }])
+    expect(taken.state.unblocks).toMatchObject([{ key: "ONE-13", blockedBy: "ONE-11", state: "asked" }])
+    const back = undo(taken.state)
+    expect(back.unblocks).toMatchObject([{ state: "reblocking" }])
+    expect(back.assistantProposals.map((proposal) => proposal.id)).toEqual(["dp-1"])
+    expect(drawnProposalOf(back, clock)(back.assistantProposals[0]!).press.reason).toBe("Backlog is putting ONE-11 back; propose it again once it has.")
   })
 
   test("a repository proposal names one Workers manages and a block or row that stands", () => {

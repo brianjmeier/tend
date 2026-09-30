@@ -44,8 +44,8 @@ test("every unfiled ticket a standing worker suggested, on a north or a Goal sug
   expect(ticketSuggestionsOf(state, { ...feed, status: "stale" })).toEqual([])
 })
 
-test("a suggestion is claimed once in the window it arose in, with a grant epoch of its own, and survives the book's round trip", () => {
-  const first = claimTicketSuggestions(EMPTY_DOUBLE_CLAIMS, [suggestion, { ...suggestion, at: at("11:59"), ticket: { ...suggestion.ticket, proposalId: "p-old" } }], window)
+test("a suggestion is claimed once per window, with a grant epoch of its own, and survives the book's round trip", () => {
+  const first = claimTicketSuggestions(EMPTY_DOUBLE_CLAIMS, [suggestion], window)
   expect(first.added).toHaveLength(1)
   expect(first.added[0]).toMatchObject({ lifecycle: "ticket-suggested", sessionId: "w-1", ticket: suggestion.ticket })
   expect(first.added[0]!.mailBody).toContain("proposal p-1")
@@ -54,6 +54,16 @@ test("a suggestion is claimed once in the window it arose in, with a grant epoch
   expect(claimTicketSuggestions(first.book, [suggestion], window).added).toEqual([])
   expect(claimTicketSuggestions(first.book, [suggestion], undefined).added).toEqual([])
   expect(decodeDoubleClaimBook(JSON.parse(JSON.stringify(first.book)))).toEqual(first.book)
+})
+
+test("a suggestion from before AFK, still unfiled, is the double's once the window opens — once per window, and again in the next", () => {
+  const before = { ...suggestion, at: at("09:30"), ticket: { ...suggestion.ticket, proposalId: "p-old" } }
+  const first = claimTicketSuggestions(EMPTY_DOUBLE_CLAIMS, [before], window)
+  expect(first.added).toMatchObject([{ epoch: "afk-one", lifecycle: "ticket-suggested", ticket: before.ticket }])
+  expect(claimTicketSuggestions(first.book, [before], window).added).toEqual([])
+  const next = claimTicketSuggestions(first.book, [before], { epoch: "afk-two", from: at("15:00") })
+  expect(next.added).toMatchObject([{ epoch: "afk-two", ticket: before.ticket }])
+  expect(next.added[0]!.id).not.toBe(first.added[0]!.id)
 })
 
 test("a held ticket carries no timed default: it stays Brian's to file", () => {

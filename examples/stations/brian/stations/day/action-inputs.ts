@@ -251,6 +251,17 @@ export const proposeRepositoryInput = {
   reason: { type: "string", description: "Why this repository, in one line Brian reads beside the proposal." },
 } as const
 
+export const proposeUnblockInput = {
+  key: { type: "string", description: "The ticket Backlog publishes blocked, by its key." },
+  blockedBy: { type: "string", description: "The ticket blocking it that Backlog is to take away, by its key." },
+  reason: { type: "string", description: "Why the blocker can go, in one line Brian reads beside the proposal." },
+} as const
+
+export const removeBlockerInput = {
+  id: { type: "string", description: "The ticket Backlog publishes blocked, by its key." },
+  blockedBy: { type: "string", description: "The ticket blocking it that Backlog is to take away, by its key." },
+} as const
+
 export const seeNeedsInput = {
   ids: { type: "array", items: "string", description: "The Needs you rows Brian pressed or opened, by their ids." },
 } as const

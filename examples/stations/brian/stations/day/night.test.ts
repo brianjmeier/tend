@@ -158,7 +158,7 @@ describe("the refusal audit: what holds a thing back tonight is Brian's to decid
     const listed = addTonight(day, SPLIT, "", ports, at("18:40"))
     expect(listed.night.list).toEqual([{ ref: SPLIT, note: "", at: at("18:40") }])
     expect(listed.log.at(-1)?.what).toBe("Tonight · Split the log · Blocked by ONE-11.")
-    expect(tonightDecisionsOf(listed, ports)).toEqual([{ key: "ticket:t-13", ref: SPLIT, title: "Split the log", hold: "blocked", reason: "Blocked by ONE-11.", at: at("18:40") }])
+    expect(tonightDecisionsOf(listed, ports)).toEqual([{ key: "ticket:t-13", ref: SPLIT, title: "Split the log", hold: "blocked", reason: "Blocked by ONE-11.", at: at("18:40"), blocking: { key: "ONE-13", blockedBy: ["ONE-11"] } }])
     expect(nightDrawnOf(listed, clock, ports, new Map()).rows[0]).toMatchObject({
       headline: "Waiting · Blocked by ONE-11.", headlineTone: "warn",
       menu: [{ label: "Run tonight anyway", action: "tonightAnyway" }, { label: "Remove from Tonight", action: "untonight" }],
@@ -188,6 +188,30 @@ describe("the refusal audit: what holds a thing back tonight is Brian's to decid
     expect(() => runTonightAnyway(free, "b-wire", PORTS, at("18:45"))).toThrow("Nothing holds it back: it runs tonight as it is.")
     const twice = runTonightAnyway(addTonight(day, SPLIT, "", ports, at("18:40")), "ticket:t-13", ports, at("18:45"))
     expect(() => runTonightAnyway(twice, "ticket:t-13", ports, at("18:46"))).toThrow("It already runs tonight anyway.")
+  })
+
+  test("a row Backlog is still filing or speccing goes on the list and waits for Backlog, not for Brian: no Needs you row, no anyway, and it starts once Backlog answers", () => {
+    const filing = row({ id: "l-filing", repository: "tend", isFiling: true })
+    const SPEC = { id: "spec-l-idea", title: "Tidy the notes", later: "l-idea", state: "asked" as const, key: "", sessionId: "", reason: "", at: at("18:00") }
+    const cases: [State, TonightRef, string, State][] = [
+      [{ ...day, later: [filing] }, REF("later", "l-filing"), "Backlog is still filing it.", { ...day, later: [{ ...filing, isFiling: false }] }],
+      [{ ...day, specs: [SPEC] }, REF("later", "l-idea"), "Backlog has not answered the spec asked of it.", day],
+    ]
+    for (const [state, ref, reason, answered] of cases) {
+      expect(tonightItemOf(state, ref, PORTS)).toEqual([{ label: "Tonight", action: "tonight" }])
+      const listed = addTonight(state, ref, "", PORTS, at("18:40"))
+      expect(listed.night.list).toEqual([{ ref, note: "", at: at("18:40") }])
+      expect(listed.log.at(-1)?.what).toBe(`Tonight · Tidy the notes · ${reason}`)
+      expect(tonightDecisionsOf(listed, PORTS)).toEqual([])
+      expect(nightDrawnOf(listed, clock, PORTS, new Map()).rows[0]).toMatchObject({ headline: `Waiting · ${reason}`, menu: [{ label: "Remove from Tonight", action: "untonight" }] })
+      expect(() => runTonightAnyway(listed, keyOf(ref), PORTS, at("18:45"))).toThrow(`${reason} It starts once Backlog answers.`)
+      const on = nightOn(listed)
+      const first = nightStartsOf(on, briefing(on), at("21:00"))
+      expect(first.requests).toEqual([])
+      expect(first.state).toBe(on)
+      const heard = { ...answered, night: on.night, afk: on.afk }
+      expect(nightStartsOf(heard, briefing(heard), at("21:30")).requests).toHaveLength(1)
+    }
   })
 
   test("at night a thing waiting on Brian is neither started nor marked, and starts on the pass after he runs it anyway", () => {

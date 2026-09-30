@@ -192,7 +192,7 @@ const ticketSignalOf = (suggestion: TicketSuggestion, window: Pick<AfkWindow, "e
   return { ...signal, id, mailBody: mailBodyFor({ ...signal, id }) }
 }
 
-/** Needs-you rulings: a ticket a Worker suggested while he is away is claimed for its double, once per window, as a rest is; one suggested before AFK was his to see and stays his. */
+/** Needs-you rulings: every ticket a Worker suggested that is still unfiled — while he is away, or before and left waiting — is claimed for its double once per window: the double carries on with his work as he would. */
 export const claimTicketSuggestions = (
   book: DoubleClaimBook,
   suggestions: readonly TicketSuggestion[],
@@ -202,7 +202,7 @@ export const claimTicketSuggestions = (
   const known = new Set(book.claims.map(claimKey))
   const retired = new Set(book.retiredSlots)
   const added = suggestions
-    .filter((suggestion) => suggestion.at > openWindow.from && !retired.has(suggestion.slot))
+    .filter((suggestion) => !retired.has(suggestion.slot))
     .map((suggestion) => ticketSignalOf(suggestion, openWindow))
     .filter((signal) => !known.has(claimKey(signal)))
   if (added.length === 0) return { book, added }

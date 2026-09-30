@@ -174,8 +174,9 @@ that works, without him, only the items he agreed for the night:
    - it is not done;
    - for the assistant's proposal, a line of text carries a brief;
    - its repository resolves the way Start resolves it;
-   - Backlog is not still filing it;
-   - no spec asked of Backlog about it is still unanswered;
+   - Backlog is not still filing it, and no spec asked of Backlog about it
+     is still unanswered — each holds it on the list until Backlog answers,
+     never refusing it;
    - Backlog does not publish it blocked (`blockedBy` names open tickets);
    - for the assistant's proposal, Backlog says whether it is blocked and
      publishes it `specced` (rulings 16, 17). What Backlog says nothing of —
@@ -335,9 +336,10 @@ that works, without him, only the items he agreed for the night:
    ticket a worker suggested — on its north proposal (`proposeNorth`
    with `ticket`) or on its Goal suggestion (`proposeGoal` with
    `ticket`) — that nobody filed is claimed for that worker's double
-   when it arose inside an open AFK window, once per window, like a
-   rest (`claimTicketSuggestions`, `doubles/tickets.ts`). One suggested
-   before AFK was his to see and stays his. The claim is served under a
+   once an AFK window is open, once per window (`claimTicketSuggestions`,
+   `doubles/tickets.ts`) — one suggested before AFK and still unfiled (and
+   not refused) included: the double carries on with his work as he would
+   (needs-you rulings). The claim is served under a
    grant of its own: the daemon never changes a grant's scope under an
    epoch, and the window's grant is minted once per worker, so a ticket
    claim carries its own epoch (`grantEpochOf`), resources the worker and
@@ -425,8 +427,8 @@ Every refusal in Day is one of three kinds:
 | Tonight | It is done | c | Unchanged. |
 | Tonight, assistant | A line of text is no brief | c | Unchanged: malformed proposal. |
 | Tonight | **No repository** | b | Brian's press puts it on the list. It waits in a Day row, **Needs a repository · decide**. **Attach a repository** is a choice in the row's ⋯ (a Later row can now wear one too). ↗ opens **Talk to Day** pre-filled, and the assistant proposes one with `proposeRepository`. Run tonight anyway never sets this aside, because a worker needs a repository. |
-| Tonight | Backlog is still filing it / has not answered the spec | c | Unchanged: a wait on an in-flight request. A refusal from Backlog is already its own Backlog row. |
-| Tonight | **Blocked by THE-12** | b | Brian's press puts it on the list. It waits in a Day row, **Blocked by THE-12 · decide**. ↗ opens Talk to Day pre-filled with the blocker and the options: remove or relate the blocker, split off what can run, take it off tonight, or run it anyway. **Run tonight anyway** in ⋯ is recorded on the item (`anyway: {at, reason, over}`) and in the Log. The assistant reads the tickets through Backlog's `read`/`search` and proposes `proposeTonight … anyway` with its why. Brian's Take records it, and undo puts it back waiting. |
+| Tonight | Backlog is still filing it / has not answered the spec | c | No longer refused: Brian's press puts it on the list, **Waiting · Backlog is still filing it.** (hold `backlog`). No Needs you row — nobody but Backlog is waited on — and no Run anyway. It starts on the pass after Backlog answers. A refusal from Backlog is already its own Backlog row. The assistant's proposal still waits for Backlog's answer. |
+| Tonight | **Blocked by THE-12** | b | Brian's press puts it on the list. It waits in a Day row, **Blocked by THE-12 · decide**. ↗ opens Talk to Day pre-filled with the blocker and the options: remove or relate the blocker, split off what can run, take it off tonight, or run it anyway. **Run tonight anyway** in ⋯ is recorded on the item (`anyway: {at, reason, over}`) and in the Log. The assistant reads the tickets through Backlog's `read`/`search` and proposes `proposeTonight … anyway` with its why. Brian's Take records it, and undo puts it back waiting. **Remove the blocker** in ⋯ (a choice of the blockers Backlog publishes) asks Backlog's `unblock {key, blockedBy}`; the assistant proposes the same with `proposeUnblock {key, blockedBy, reason}`. Either is an act: undo asks Backlog's `reblock`, and Day forgets the record once Backlog put it back. A refusal either way is a Backlog row, **Not removed** / **Not put back**, with Talk to Day. |
 | Tonight, assistant | Backlog says nothing of blockers / has not specced it (ruling 17) | b | With `anyway` the assistant may propose it over these. Brian's Take is his word, as his own press is (ruling 16). |
 | Tonight | Its worker is already running; gone; already listed; list full; already proposed | c | Unchanged. |
 | Night start | An item held back at the pass | b | A thing waiting on Brian's decision is neither started nor marked `Not started`. It starts on the pass after he decides, even mid-night. Gates are still recorded `Not started · reason`. |
@@ -450,17 +452,28 @@ Every refusal in Day is one of three kinds:
 | Tidy | Archive / fresh start / delete clone | a | Destructive: Brian confirms each on Workers' page. |
 | Tidy | Unknown worker or folder | c | The assistant's input. |
 | Doubles | Only the double of that worker records; only the re-granted double undoes; an archived double | a | Grants. |
-| Undo | Redo of a spec; undo of a Tonight Take once its worker started; calendar pending | a / c | The act already left Day. |
+| Undo | Redo of a spec or a removed blocker; undo of a Tonight Take once its worker started; calendar pending | a / c | The act already left Day. |
 | Report / Wrap up | Stale revision, applying; already wrapped / skipped | c | Unchanged. |
 
 **Where it lives.** `night.ts`:
 
-- Each check carries its `hold` — `refused`, `repository` or `blocked` —
-  and `heldOf` reads it.
+- Each check carries its `hold` — `refused`, `repository`, `blocked` or
+  `backlog` (Backlog still filing or speccing it) — and `heldOf` reads it.
 - `addTonight` refuses only `refused`.
 - `runTonightAnyway` records Brian's word.
 - `tonightDecisionsOf` lists what waits on him.
-- `nightStartsOf` skips a waiting item without marking it.
+- `nightStartsOf` skips a waiting item — on Brian or on Backlog — without
+  marking it.
+- A blocked decision carries `blocking {key, blockedBy}`, what Remove the
+  blocker offers.
+
+`unblock.ts` holds what Day asked Backlog to remove (`State.unblocks`: asked ·
+unblocked · refused · reblocking), opens `unblock`/`reblock`
+(`lib/published-items.ts`), hears the answers and reopens what the daemon
+lost. Backlog's `unblock.ts` answers them for Day only, through the ticket
+source's `unblock`/`block` (Linear: `issueRelationDelete` on the blocking
+relation, `issueRelationCreate … type: blocks` to put it back; each a no-op
+when there is nothing to do).
 
 `needs-you.ts` draws those as Day rows with the hop. `assistant-proposal.ts`
 gains `anyway` on a Tonight proposal (also for a thing already listed) and a
@@ -474,13 +487,16 @@ takes a Later row, and `tonightAnyway` is Brian's action.
 ### Not chosen
 
 - **Letting the assistant write to Backlog to drop a blocking relation.**
-  Backlog exposes no relation verb, and a write from the assistant would
-  land on the tracker at once, not as a proposal. The assistant lays out
-  the options, and Brian acts on Backlog or the tracker. This stays open
-  until Backlog grows an `unblock` request kind.
+  A write from the assistant would land on the tracker at once, not as a
+  proposal. Backlog now accepts `unblock`/`reblock`, but only from Day, and
+  Day opens them only on Brian's press or his Take of `proposeUnblock`.
+- **Undo carried inside the unblock request.** A separate `reblock` kind
+  keeps each request one act with one answer, and Backlog's check of who
+  asks the same for both.
 - **A Needs you row for Start with no repository.** Brian is at the press.
   The refusal names Attach on the same ⋯, and the assistant can propose
   the repository.
-- **Treating Backlog-still-filing as a blocker.** It resolves by itself.
-  Backlog's refusal already arrives as its own row.
+- **Treating Backlog-still-filing as a blocker.** It resolves by itself, so
+  it is no Needs you row: the item waits on the list and starts once Backlog
+  answers. Backlog's refusal already arrives as its own row.
 

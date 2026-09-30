@@ -90,4 +90,8 @@ export type TicketSource = {
   update: (id: string, patch: Patch) => Promise<void>
   /** Takes the ticket out of the source as the source deletes: Linear's trash, which a person can still restore from. */
   remove: (id: string) => Promise<void>
+  /** Takes away what makes `blockedBy` block the ticket; nothing when nothing does. */
+  unblock: (id: string, blockedBy: string) => Promise<void>
+  /** Makes `blockedBy` block the ticket again; nothing when it already does. */
+  block: (id: string, blockedBy: string) => Promise<void>
 }

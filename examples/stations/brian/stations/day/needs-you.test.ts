@@ -189,20 +189,25 @@ describe("Catch up's Change, and what he should only know", () => {
 })
 
 describe("the refusal audit: what holds a thing back tonight is a Day row, the assistant a hop away", () => {
-  const decision = (over: Partial<TonightDecision> = {}): TonightDecision => ({ key: "ticket:t-13", ref: { kind: "ticket", id: "t-13" }, title: "Split the log", hold: "blocked", reason: "Blocked by ONE-11.", at: at("13:00"), ...over })
+  const decision = (over: Partial<TonightDecision> = {}): TonightDecision => ({ key: "ticket:t-13", ref: { kind: "ticket", id: "t-13" }, title: "Split the log", hold: "blocked", reason: "Blocked by ONE-11.", at: at("13:00"), blocking: { key: "ONE-13", blockedBy: ["ONE-11"] }, ...over })
 
-  test("a blocked thing on tonight's list reads Blocked by ONE-11 · decide: Talk to Day pre-filled with the options, Run tonight anyway and Remove in its ⋯", () => {
+  test("a blocked thing on tonight's list reads Blocked by ONE-11 · decide: Talk to Day pre-filled with the options, Run tonight anyway, Remove the blocker and Remove in its ⋯", () => {
     const row = rowsOf(needsYouOf(inputs({ tonight: [decision()] })))[0]!
     expect(row).toMatchObject({
       station: { title: "Day" }, title: "Split the log", word: "Blocked by ONE-11", headline: "decide", isBlocked: true, canDismiss: false, canSnooze: false, target: "ticket:t-13", lead: null,
-      menu: [{ label: "Run tonight anyway", action: "tonightAnyway" }, { label: "Remove from Tonight", action: "untonight" }],
+      menu: [
+        { label: "Run tonight anyway", action: "tonightAnyway" },
+        { label: "Remove the blocker", action: "removeBlocker", subject: "ONE-13", choice: { field: "blockedBy", options: [{ value: "ONE-11", label: "ONE-11" }] } },
+        { label: "Remove from Tonight", action: "untonight" },
+      ],
     })
     expect(row.hop.lead).toEqual({ label: "Talk to Day", to: { kind: "day" }, compose: `"Split the log" is on tonight's list, but Backlog publishes it blocked by ONE-11. Help me decide: remove or relate the blocker in Backlog, split off what can run now, take it off tonight, or run it tonight anyway. ` })
     expect(row.hop.others).toEqual([])
   })
 
   test("a row of Later with no repository reads Needs a repository · decide: one attached in place, the row a hop away, Talk to Day pre-filled", () => {
-    const bare = decision({ key: "later:l-bare", ref: { kind: "later", id: "l-bare" }, title: "Tidy the notes", hold: "repository", reason: "Night needs a repository." })
+    const { blocking: _none, ...unblocked } = decision()
+    const bare: TonightDecision = { ...unblocked, key: "later:l-bare", ref: { kind: "later", id: "l-bare" }, title: "Tidy the notes", hold: "repository", reason: "Night needs a repository." }
     const row = rowsOf(needsYouOf(inputs({ tonight: [bare], repositories: ["tend", "michiadas"] })))[0]!
     expect(row).toMatchObject({
       word: "Needs a repository", headline: "decide", isBlocked: true, opens: { kind: "later", id: "l-bare" },
@@ -213,6 +218,28 @@ describe("the refusal audit: what holds a thing back tonight is a Day row, the a
     })
     expect(row.hop.lead.compose).toBe(`"Tidy the notes" is on tonight's list, but Night has no repository to run it in. Help me decide which repository it runs in, or take it off tonight. `)
     expect(row.hop.others).toEqual([{ label: "Show the row in Later", to: { kind: "page", target: { kind: "later", id: "l-bare" } }, compose: "" }])
+  })
+
+  test("Remove the blocker offers each blocker Backlog publishes; one Backlog was already asked about is disabled saying so", () => {
+    const two = rowsOf(needsYouOf(inputs({ tonight: [decision({ reason: "Blocked by ONE-11, ONE-14.", blocking: { key: "ONE-13", blockedBy: ["ONE-11", "ONE-14"] } })] })))[0]!
+    expect(two.menu.find((item) => item.action === "removeBlocker")?.choice?.options.map((option) => option.value)).toEqual(["ONE-11", "ONE-14"])
+    const unblocks: State["unblocks"] = [{ id: "unblock-1", key: "ONE-13", blockedBy: "ONE-11", state: "asked", reason: "", at: at("13:30") }]
+    const asked = rowsOf(needsYouOf(inputs({ state: { ...EMPTY_STATE, unblocks }, tonight: [decision()] })))
+    expect(asked.find((row) => row.target === "ticket:t-13")!.menu.find((item) => item.action === "removeBlocker")).toMatchObject({ reason: "Backlog was asked to remove ONE-11; it answers on its next pass." })
+  })
+
+  test("a blocker Backlog would not remove, or would not put back, is a Backlog row with its words and Talk to Day; Dismiss takes it off", () => {
+    const unblocks: State["unblocks"] = [
+      { id: "unblock-1", key: "ONE-13", blockedBy: "ONE-11", state: "refused", reason: "No such relation.", at: at("13:30") },
+      { id: "unblock-2", key: "ONE-15", blockedBy: "ONE-12", state: "reblocking", reason: "The tracker is down.", at: at("13:40") },
+      { id: "unblock-3", key: "ONE-16", blockedBy: "ONE-12", state: "unblocked", reason: "", at: at("13:40") },
+    ]
+    const rows = rowsOf(needsYouOf(inputs({ state: { ...EMPTY_STATE, unblocks } })))
+    expect(rows.map((row) => [row.station.title, row.title, row.word, row.headline, row.canDismiss])).toEqual([
+      ["Backlog", "ONE-12 blocking ONE-15", "Not put back", "The tracker is down.", true],
+      ["Backlog", "ONE-11 blocking ONE-13", "Not removed", "No such relation.", true],
+    ])
+    expect(rows[1]!.hop.lead).toEqual({ label: "Talk to Day", to: { kind: "day" }, compose: "Backlog did not remove ONE-11 blocking ONE-13: No such relation. " })
   })
 
   test("the row is new again when what holds it back changes", () => {

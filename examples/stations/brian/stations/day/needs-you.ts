@@ -14,6 +14,7 @@ import type { ReportDraft, ReportRun } from "./report"
 import { isSpecced, type SpecAsk } from "./spec"
 import { stableIdOf } from "./stable-id"
 import { startOf, type WorkerStart } from "./start"
+import type { UnblockAsk } from "./unblock"
 import type { Instant, PlanningClock } from "./time"
 
 const MINUTE = 60 * 1000
@@ -419,9 +420,21 @@ const DECISION_WORDS: { readonly [K in TonightDecision["hold"]]: (decision: Toni
 
 const REMOVE_TONIGHT: DrawnMenuItem = { label: "Remove from Tonight", action: "untonight" }
 
-/** The fix Brian may make in place: run it anyway over its blockers; attach a repository to its block or row of Later, when Workers manages one. */
-const fixesOf = (decision: TonightDecision, place: Place, repositories: readonly string[]): DrawnMenuItem[] => {
-  if (decision.hold === "blocked") return [RUN_ANYWAY]
+const REMOVE_BLOCKER = "Remove the blocker"
+
+/** Remove the blocker (the refusal audit): Backlog asked to take away one of the blockers it publishes, each a choice — none it was already asked about; with none left, disabled saying so. */
+const removeBlockerOf = (blocking: NonNullable<TonightDecision["blocking"]>, unblocks: readonly UnblockAsk[]): DrawnMenuItem[] => {
+  const asked = new Set(unblocks.filter((ask) => ask.key === blocking.key && ask.state !== "refused").map((ask) => ask.blockedBy))
+  const left = blocking.blockedBy.filter((key) => !asked.has(key))
+  const item = { label: REMOVE_BLOCKER, action: "removeBlocker", subject: blocking.key }
+  if (left.length === 0) return [{ ...item, reason: `Backlog was asked to remove ${blocking.blockedBy.join(", ")}; it answers on its next pass.` }]
+  return [{ ...item, choice: { field: "blockedBy", options: left.map((key) => ({ value: key, label: key })) } }]
+}
+
+/** The fix Brian may make in place: run it anyway over its blockers, or ask Backlog to remove one; attach a repository to its block or row of Later, when Workers manages one. */
+const fixesOf = (decision: TonightDecision, place: Place, inputs: NeedInputs): DrawnMenuItem[] => {
+  if (decision.hold === "blocked") return [RUN_ANYWAY, ...(decision.blocking === undefined ? [] : removeBlockerOf(decision.blocking, inputs.state.unblocks))]
+  const { repositories } = inputs
   if (place.opens === undefined || repositories.length === 0) return []
   return [{ label: "Attach a repository", action: "attach", subject: decision.ref.id, choice: { field: "repository", options: repositories.map((name) => ({ value: name, label: name })) } }]
 }
@@ -433,11 +446,28 @@ const tonightRowsOf = (inputs: NeedInputs): Raw[] => inputs.tonight.map((decisio
   const place = PLACES[decision.ref.kind](decision.ref.id)
   return {
     id: `tonight:${decision.key}:${stableIdOf(decision.reason)}`, station, title: decision.title, word: words.word, headline: "decide", at: decision.at,
-    isBlocked: true, target: decision.key, lead: null, menu: [...fixesOf(decision, place, inputs.repositories), REMOVE_TONIGHT],
+    isBlocked: true, target: decision.key, lead: null, menu: [...fixesOf(decision, place, inputs), REMOVE_TONIGHT],
     ...(place.opens === undefined ? {} : { opens: place.opens }),
     hop: hopOf(talkToDayOf(words.compose), place.hops, talkToDayOf("")),
     canDismiss: false, canSnooze: false, severity: "needs",
   }
+})
+
+/** A blocker Backlog would not remove, or would not put back on Brian's undo: its words, Talk to Day — nobody waits on it, so it dismisses. */
+const UNBLOCK_TROUBLES: { readonly [K in UnblockAsk["state"]]?: string } = { refused: "Not removed", reblocking: "Not put back" }
+
+const unblockRowsOf = (inputs: NeedInputs): Raw[] => inputs.state.unblocks.flatMap((ask) => {
+  const word = UNBLOCK_TROUBLES[ask.state]
+  if (word === undefined || ask.reason === "") return []
+  const station = inputs.stations.backlog
+  const title = `${ask.blockedBy} blocking ${ask.key}`
+  const verb = ask.state === "refused" ? "remove" : "put back"
+  return [{
+    id: `unblock-${ask.state}:${ask.id}:${stableIdOf(ask.reason)}`, station, title, word, headline: ask.reason, at: ask.at,
+    isBlocked: false, target: "", lead: null, menu: [],
+    hop: hopOf(talkToDayOf(`Backlog did not ${verb} ${title}: ${ask.reason} `), [], talkToDayOf("")),
+    canDismiss: true, canSnooze: true, severity: "needs",
+  }]
 })
 
 /* ---------- PRs ---------- */
@@ -534,6 +564,7 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
     ...landRowsOf(inputs),
     ...specRefusedRowsOf(inputs),
     ...specWaitingRowsOf(inputs),
+    ...unblockRowsOf(inputs),
   ]
 }
 

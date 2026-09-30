@@ -101,6 +101,8 @@ export const backlogIo = (world: IoWorld): Io => {
       create: (draft) => tickets().create(draft),
       update: (id, patch) => tickets().update(id, patch),
       remove: (id) => tickets().remove(id),
+      unblock: (id, blockedBy) => tickets().unblock(id, blockedBy),
+      block: (id, blockedBy) => tickets().block(id, blockedBy),
     },
     builders: builders.builders,
     // Our own spec sessions off this station's roster, and the builders off Workers' through the requests.

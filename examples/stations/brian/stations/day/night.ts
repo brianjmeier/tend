@@ -1,4 +1,4 @@
-// night.ts — Night (slice 8, Q5–Q7 and Q10, 2026-09-30): Day turned into a full-AFK mode that works, all at once and with no limit (Q7), only the items Brian pressed Tonight on (Q6) — a block, a row of Later or a Backlog item, each first passing an `if`: its repository known, not done, not blocked by Backlog's word, nothing still asked of Backlog about it, not already running; Brian's own press takes a line of text as its brief and his word that it is specced (ruling 16), while the assistant proposes only what Backlog publishes specced and unblocked, or a line of text it briefs (ruling 17). The refusal audit: only a gate refuses — an AFK break, a Land block, done, Backlog still filing or speccing it, a worker already running; what Backlog publishes blocked, or a thing with no repository, goes on the list and waits on Brian's decision, a Needs you row with Day's assistant a hop away; Run tonight anyway — his press, or the assistant's proposal with its why he took — sets the blockers aside, recorded on the item and in the Log, never a missing repository. Good night opens a window from now to the set hour and turns AFK on so doubles answer; Day's code then starts every item once per night through the ordinary delegate request, keyed by the night's epoch and the item, its brief saying to leave the pull request open (Q5, Night never merges). The window ends itself at the set hour — read again on every tick, so a restart past it still ends it — or on Day or Back; nothing starts after the end, and running workers keep running. Workers never learn it is night (v9). Imports afk, block, lib/decode, log, names, repository, spec, stable-id, start and time; types from lib and memory. No Tend import; nothing here reaches node.
+// night.ts — Night (slice 8, Q5–Q7 and Q10, 2026-09-30): Day turned into a full-AFK mode that works, all at once and with no limit (Q7), only the items Brian pressed Tonight on (Q6) — a block, a row of Later or a Backlog item, each first passing an `if`: its repository known, not done, not blocked by Backlog's word, nothing still asked of Backlog about it, not already running; Brian's own press takes a line of text as its brief and his word that it is specced (ruling 16), while the assistant proposes only what Backlog publishes specced and unblocked, or a line of text it briefs (ruling 17). The refusal audit: only a gate refuses — an AFK break, a Land block, done, a worker already running; what Backlog is still filing or speccing goes on the list and starts once Backlog answers; what Backlog publishes blocked, or a thing with no repository, goes on the list and waits on Brian's decision, a Needs you row with Day's assistant a hop away; Run tonight anyway — his press, or the assistant's proposal with its why he took — sets the blockers aside, recorded on the item and in the Log, never a missing repository. Good night opens a window from now to the set hour and turns AFK on so doubles answer; Day's code then starts every item once per night through the ordinary delegate request, keyed by the night's epoch and the item, its brief saying to leave the pull request open (Q5, Night never merges). The window ends itself at the set hour — read again on every tick, so a restart past it still ends it — or on Day or Back; nothing starts after the end, and running workers keep running. Workers never learn it is night (v9). Imports afk, block, lib/decode, log, names, repository, spec, stable-id, start and time; types from lib and memory. No Tend import; nothing here reaches node.
 
 import { back, doubledEpoch, isAfkOn, turnAfkOn } from "./afk"
 import { isNameDone, titleOf, type Block, type BlockName } from "./block"
@@ -115,8 +115,8 @@ export type Eligibility = { items: Items; repositories: DayRepositories }
 /** Who puts a thing forward for tonight: Brian's press — his own, or taking a proposal — or the assistant's proposal. */
 export type Presser = "brian" | "assistant"
 type Asked = { state: State; ref: TonightRef; note: string; ports: Eligibility; by: Presser; isAnyway: boolean }
-/** The refusal audit (2026-09-30): `refused` is a gate — the press is refused, saying why; `repository` and `blocked` hold the thing on the list waiting on Brian's decision, a Needs you row with Day's assistant a hop away. Only `blocked` is his to run anyway; a worker never starts without a repository. `runs` is nothing holding it back. */
-export type Hold = "runs" | "refused" | "repository" | "blocked"
+/** The refusal audit (2026-09-30): `refused` is a gate — the press is refused, saying why; `repository` and `blocked` hold the thing on the list waiting on Brian's decision, a Needs you row with Day's assistant a hop away; `backlog` holds it on the list while Backlog is still filing or speccing it — nobody's decision, it starts once Backlog answers. Only `blocked` is his to run anyway; a worker never starts without a repository. `runs` is nothing holding it back. */
+export type Hold = "runs" | "refused" | "repository" | "blocked" | "backlog"
 type Check = { readonly fails: (subject: Subject, asked: Asked) => boolean; readonly reason: (subject: Subject) => string; readonly hold: Exclude<Hold, "runs"> }
 
 const isAssistants = (asked: Asked): boolean => asked.by === "assistant"
@@ -146,8 +146,8 @@ const CHECKS: readonly Check[] = [
   { fails: (subject) => isNameDone(subject.name), reason: () => "It is done.", hold: "refused" },
   { fails: (subject, asked) => isAssistants(asked) && subject.name.kind === "text" && asked.note === "", reason: () => "A line of text is no brief: propose it with one.", hold: "refused" },
   { fails: (subject, asked) => !isResolved(workspaceOf(asBlock(subject, "", { start: 0, end: 0 }), asked.ports.items, asked.ports.repositories)), reason: () => NEEDS_REPOSITORY, hold: "repository" },
-  { fails: (subject) => subject.isFiling, reason: () => "Backlog is still filing it.", hold: "refused" },
-  { fails: (subject) => subject.hasSpecAsked, reason: () => "Backlog has not answered the spec asked of it.", hold: "refused" },
+  { fails: (subject) => subject.isFiling, reason: () => "Backlog is still filing it.", hold: "backlog" },
+  { fails: (subject) => subject.hasSpecAsked, reason: () => "Backlog has not answered the spec asked of it.", hold: "backlog" },
   { fails: unlessAnyway(isBlocked), reason: (subject) => `Blocked by ${readinessOf(subject.item).blockedBy.join(", ")}.`, hold: "blocked" },
   { fails: unlessAnyway((subject, asked) => isAssistants(asked) && saysNothingOfBlockers(subject)), reason: () => "Backlog has not said whether it is blocked.", hold: "blocked" },
   { fails: unlessAnyway((subject, asked) => isAssistants(asked) && isNotSpecced(subject)), reason: (subject) => SPEC_WORDS[readinessOf(subject.item).spec], hold: "blocked" },
@@ -178,7 +178,12 @@ export const heldOf = (state: State, ref: TonightRef, note: string, ports: Eligi
 /** Why a thing may not run tonight, or "" when it may — by Brian's press unless the assistant is proposing it. */
 export const tonightRefusalOf = (state: State, ref: TonightRef, note: string, ports: Eligibility, by: Presser = "brian"): string => heldOf(state, ref, note, ports, by).reason
 
-const isWaitingOnBrian = (held: Held): boolean => held.hold === "repository" || held.hold === "blocked"
+const HELD_ON_THE_LIST: readonly Hold[] = ["repository", "blocked", "backlog"]
+
+/** Listed, and not to start yet: waiting on Brian's decision or on Backlog's answer. */
+const isHeldOnTheList = (held: Held): boolean => HELD_ON_THE_LIST.includes(held.hold)
+
+export const BACKLOG_ANSWERS = "It starts once Backlog answers."
 
 /** The ref a press on a row names: the block in the day, else the row of Later. */
 export const pressedRefOf = (state: State, id: string): TonightRef => {
@@ -217,6 +222,7 @@ export const runTonightAnyway = (state: State, id: string, ports: Eligibility, a
   const held = heldOf(state, item.ref, item.note, ports, "brian", false)
   if (held.hold === "repository") return refuse("A worker needs a repository even tonight: attach one first.")
   if (held.hold === "refused") return refuse(held.reason)
+  if (held.hold === "backlog") return refuse(`${held.reason} ${BACKLOG_ANSWERS}`)
   if (held.hold === "runs") return refuse("Nothing holds it back: it runs tonight as it is.")
   const key = keyOf(item.ref)
   const anyway: TonightItem = { ...item, anyway: { at, reason, over: held.reason } }
@@ -224,8 +230,16 @@ export const runTonightAnyway = (state: State, id: string, ports: Eligibility, a
   return { ...state, night: { ...state.night, list: state.night.list.map((each) => (keyOf(each.ref) === key ? anyway : each)) }, log: [...state.log, lineOf(at, words, refersOf(item.ref))] }
 }
 
-/** A thing on tonight's list waiting on Brian's decision: what holds it — Backlog's blockers, or no repository — and why, since it was listed. */
-export type TonightDecision = { key: string; ref: TonightRef; title: string; hold: "repository" | "blocked"; reason: string; at: Instant }
+/** A thing on tonight's list waiting on Brian's decision: what holds it — Backlog's blockers, or no repository — and why, since it was listed; `blocking`, the ticket by its key and the keys Backlog publishes blocking it, when it is those. */
+export type TonightDecision = { key: string; ref: TonightRef; title: string; hold: "repository" | "blocked"; reason: string; at: Instant; blocking?: { key: string; blockedBy: readonly string[] } }
+
+/** The ticket a thing is and what Backlog publishes blocking it, when anything does. */
+const blockingOf = (state: State, ref: TonightRef, items: Items): TonightDecision["blocking"] => {
+  const item = subjectOf(state, ref, items)?.item ?? null
+  const blockedBy = readinessOf(item).blockedBy
+  if (item === null || blockedBy.length === 0) return undefined
+  return { key: item.key, blockedBy: [...blockedBy] }
+}
 
 /** Every thing on tonight's list that has not started tonight and waits on Brian's decision — each a Needs you row. */
 export const tonightDecisionsOf = (state: State, ports: Eligibility): TonightDecision[] => state.night.list.flatMap((item) => {
@@ -233,7 +247,8 @@ export const tonightDecisionsOf = (state: State, ports: Eligibility): TonightDec
   if (hasStartedWorker(startedTonight(state.night, key))) return []
   const held = heldOf(state, item.ref, item.note, ports)
   if (held.hold !== "repository" && held.hold !== "blocked") return []
-  return [{ key, ref: { ...item.ref }, title: titleOfRef(state, item.ref, ports.items), hold: held.hold, reason: held.reason, at: item.at }]
+  const blocking = held.hold === "blocked" ? blockingOf(state, item.ref, ports.items) : undefined
+  return [{ key, ref: { ...item.ref }, title: titleOfRef(state, item.ref, ports.items), hold: held.hold, reason: held.reason, at: item.at, ...(blocking === undefined ? {} : { blocking }) }]
 })
 
 const refersOf = (ref: TonightRef) => (ref.kind === "block" || ref.kind === "later" ? refersTo(ref.id) : undefined)
@@ -316,7 +331,7 @@ const askedStamp = (started: NightStart, block: Block): WorkerStart =>
 export const nightStartsOf = (state: State, ports: Briefing, at: Instant): NightStarts => {
   const window = windowOf(state.night)
   if (window === null || !isNightOn(state.night) || at >= window.until) return { state, requests: [], cut: [] }
-  const waiting = state.night.list.filter((item) => startedTonight(state.night, keyOf(item.ref)) === undefined && !isWaitingOnBrian(heldOf(state, item.ref, item.note, ports)))
+  const waiting = state.night.list.filter((item) => startedTonight(state.night, keyOf(item.ref)) === undefined && !isHeldOnTheList(heldOf(state, item.ref, item.note, ports)))
   if (waiting.length === 0) return { state, requests: [], cut: [] }
   const done = waiting.map((item) => startOne(state, window, item, ports, at))
   const placed = done.flatMap((each) => (each.placed && each.block !== null ? [each.block] : []))

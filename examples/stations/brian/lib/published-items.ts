@@ -1,4 +1,4 @@
-// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, a ticket's spec state, whether its spec conversation waits on Brian, and its blockers when the publisher says, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, `file-ticket` asks it to file some words as a ticket, `file-and-spec` asks it to file one and open a spec conversation with Brian about it, and `withdraw-ticket` asks it to take back a ticket it filed for the asker. Imports decode, durable-file, private-state, text.
+// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, a ticket's spec state, whether its spec conversation waits on Brian, and its blockers when the publisher says, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, `file-ticket` asks it to file some words as a ticket, `file-and-spec` asks it to file one and open a spec conversation with Brian about it, and `withdraw-ticket` asks it to take back a ticket it filed for the asker, and `unblock` and `reblock` ask it to take away or put back what makes one of its tickets block another. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -48,6 +48,12 @@ export type FiledAndSpeccing = Resolved & { sessionId: string };
 export const WITHDRAW_TICKET = "withdraw-ticket";
 export type WithdrawTicket = { key: string };
 export type Withdrawn = { withdrawn: string };
+/** The requests a reader opens with the publisher (tend.requests) on Brian's word there: `unblock` takes away what makes `blockedBy` block `key`, `reblock` puts it back — the undo. The publisher alone says who may ask; each answer names the ticket. */
+export const UNBLOCK = "unblock";
+export const REBLOCK = "reblock";
+export type Blocking = { key: string; blockedBy: string };
+export type Unblocked = { unblocked: string };
+export type Reblocked = { reblocked: string };
 /** A request's input is at most 16 KiB of JSON (tend.requests). */
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
@@ -171,3 +177,17 @@ export const decodeWithdrawTicket = (value: unknown): WithdrawTicket | null =>
 /** A publisher's answer to `withdraw-ticket`; one that is not one is none. */
 export const decodeWithdrawn = (value: unknown): Withdrawn | null =>
 	isRecord(value) && boundedLine(value.withdrawn, KEY_AT_MOST) ? { withdrawn: value.withdrawn } : null;
+
+/** An `unblock` or `reblock` input as the publisher reads it: exactly two keys, a ticket and another that blocks it; anything else is none. */
+export const decodeBlocking = (value: unknown): Blocking | null =>
+	isRecord(value) && Object.keys(value).length === 2 && boundedLine(value.key, KEY_AT_MOST) && boundedLine(value.blockedBy, KEY_AT_MOST) && value.key !== value.blockedBy
+		? { key: value.key, blockedBy: value.blockedBy }
+		: null;
+
+/** A publisher's answer to `unblock`; one that is not one is none. */
+export const decodeUnblocked = (value: unknown): Unblocked | null =>
+	isRecord(value) && boundedLine(value.unblocked, KEY_AT_MOST) ? { unblocked: value.unblocked } : null;
+
+/** A publisher's answer to `reblock`; one that is not one is none. */
+export const decodeReblocked = (value: unknown): Reblocked | null =>
+	isRecord(value) && boundedLine(value.reblocked, KEY_AT_MOST) ? { reblocked: value.reblocked } : null;

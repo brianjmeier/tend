@@ -98,6 +98,8 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         happened.push({ kind: "updated", ticket: id, patch })
       },
       remove: async (id) => { listed = listed.filter((candidate) => candidate.id !== id) },
+      unblock: async () => {},
+      block: async () => {},
     },
     workers: {
       findOrCreate: async (remembered, input) => {

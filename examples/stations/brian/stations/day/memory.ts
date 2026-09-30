@@ -1,4 +1,4 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, the norths workers proposed that Brian has not yet agreed or dismissed, Day's assistant: its session, its grants, and what it proposed that Brian has not taken or dropped; and what Day asked other stations on Brian's or the assistant's behalf: the specs asked of Backlog and the lands asked of PRs; and Night: tonight's list, the night's window and what it started; and what Brian saw, dismissed and snoozed of Needs you. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, the norths workers proposed that Brian has not yet agreed or dismissed, Day's assistant: its session, its grants, and what it proposed that Brian has not taken or dropped; and what Day asked other stations on Brian's or the assistant's behalf: the specs asked of Backlog, the blockers asked of it to remove, and the lands asked of PRs; and Night: tonight's list, the night's window and what it started; and what Brian saw, dismissed and snoozed of Needs you. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
 
 import { decodeWindow, encodeWindow, type AfkWindow } from "./afk"
 import { decodeAssistant, encodeAssistant, NO_ASSISTANT, type AssistantRecord } from "./assistant"
@@ -19,14 +19,15 @@ import { decodeNight, decodeTonightItem, encodeNight, encodeTonightItem, NO_NIGH
 import { decodeProposal, encodeProposal, type NorthProposal } from "./proposal"
 import { decodeSpec, encodeSpec, type SpecAsk } from "./spec"
 import { decodeStart, encodeStart, type WorkerStart } from "./start"
+import { decodeUnblock, encodeUnblock, type UnblockAsk } from "./unblock"
 import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
 import { EMPTY_UNDO, FOCUS_UNTOUCHED, LATER_UNTOUCHED, type Entry, type Last, type Sides, type UndoStack } from "./undo"
 
 export type { Block } from "./block"
 export type { LogLine } from "./log"
-export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; calendar: CalendarMemory; calendarOutbox: CalendarOutbox; goals: Goal[]; goalProposals: GoalProposal[]; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[]; assistant: AssistantRecord; assistantProposals: DayProposal[]; specs: SpecAsk[]; lands: LandAsk[]; night: Night; needs: NeedMemory }
+export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; calendar: CalendarMemory; calendarOutbox: CalendarOutbox; goals: Goal[]; goalProposals: GoalProposal[]; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[]; assistant: AssistantRecord; assistantProposals: DayProposal[]; specs: SpecAsk[]; unblocks: UnblockAsk[]; lands: LandAsk[]; night: Night; needs: NeedMemory }
 
-export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, calendar: EMPTY_CALENDAR, calendarOutbox: EMPTY_CALENDAR_OUTBOX, goals: [], goalProposals: [], norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [], assistant: NO_ASSISTANT, assistantProposals: [], specs: [], lands: [], night: NO_NIGHT, needs: NO_NEED_MEMORY }
+export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, calendar: EMPTY_CALENDAR, calendarOutbox: EMPTY_CALENDAR_OUTBOX, goals: [], goalProposals: [], norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [], assistant: NO_ASSISTANT, assistantProposals: [], specs: [], unblocks: [], lands: [], night: NO_NIGHT, needs: NO_NEED_MEMORY }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -51,6 +52,7 @@ const encodeEntry = (entry: Entry) => ({
   ...(entry.goals === undefined ? {} : { goals: { before: entry.goals.before.map(encodeGoal), after: entry.goals.after.map(encodeGoal) } }),
   ...(entry.tonight === undefined ? {} : { tonight: { before: entry.tonight.before.map(encodeTonightItem), after: entry.tonight.after.map(encodeTonightItem) } }),
   ...(entry.specs === undefined ? {} : { specs: { before: entry.specs.before.map(encodeSpec), after: entry.specs.after.map(encodeSpec) } }),
+  ...(entry.unblocks === undefined ? {} : { unblocks: { before: entry.unblocks.before.map(encodeUnblock), after: entry.unblocks.after.map(encodeUnblock) } }),
 })
 
 const encodeUndo = (undo: UndoStack) => ({ entries: undo.entries.map(encodeEntry), position: undo.position, last: { ...undo.last, ids: [...undo.last.ids], at: writtenOf(undo.last.at) } })
@@ -75,6 +77,7 @@ export const encodeState = (state: State) => ({
   assistant: encodeAssistant(state.assistant),
   assistantProposals: state.assistantProposals.map(encodeDayProposal),
   specs: state.specs.map(encodeSpec),
+  unblocks: state.unblocks.map(encodeUnblock),
   lands: state.lands.map(encodeLand),
   night: encodeNight(state.night),
   needs: encodeNeedMemory(state.needs),
@@ -125,7 +128,8 @@ const entryOf = (value: unknown): Entry => {
   return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: sidesOf(value.later, LATER_UNTOUCHED, decodeLaterRow, "rows of Later"), focus: sidesOf(value.focus, FOCUS_UNTOUCHED, decodeFocus, "back-burner stamps"), ...(value.rules === undefined ? {} : { rules: sidesOf(value.rules, { before: [], after: [] }, ruleOf, "once-a-day marks") }), ...(value.afk === undefined ? {} : { afk: sidesOf(value.afk, { before: [], after: [] }, decodeWindow, "AFK windows") }), ...(value.proposals === undefined ? {} : { proposals: sidesOf(value.proposals, { before: [], after: [] }, decodeDayProposal, "proposals of Day's assistant") }),
     ...(value.goals === undefined ? {} : { goals: sidesOf(value.goals, { before: [], after: [] }, decodeGoal, "Goals") }),
     ...(value.tonight === undefined ? {} : { tonight: sidesOf(value.tonight, { before: [], after: [] }, decodeTonightItem, "things on tonight's list") }),
-    ...(value.specs === undefined ? {} : { specs: sidesOf(value.specs, { before: [], after: [] }, decodeSpec, "specs asked of Backlog") }) }
+    ...(value.specs === undefined ? {} : { specs: sidesOf(value.specs, { before: [], after: [] }, decodeSpec, "specs asked of Backlog") }),
+    ...(value.unblocks === undefined ? {} : { unblocks: sidesOf(value.unblocks, { before: [], after: [] }, decodeUnblock, "blockers Backlog was asked to remove") }) }
 }
 
 const isLast = (value: unknown): value is Written<Last> =>
@@ -174,6 +178,7 @@ export const decodeState = (value: unknown): State => {
     assistant: decodeAssistant(value.assistant),
     assistantProposals: listOf(value.assistantProposals).map(decodeDayProposal),
     specs: listOf(value.specs).map(decodeSpec),
+    unblocks: listOf(value.unblocks).map(decodeUnblock),
     lands: listOf(value.lands).map(decodeLand),
     night: decodeNight(value.night),
     needs: decodeNeedMemory(value.needs),

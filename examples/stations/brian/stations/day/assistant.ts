@@ -12,6 +12,7 @@ import type { Items } from "./lib/published-items"
 import { clip, countWord } from "./lib/text"
 import type { State } from "./memory"
 import { specLinesOf } from "./spec"
+import { unblockLinesOf } from "./unblock"
 import { writtenOf, type Instant, type PlanningClock, type PlanningDay } from "./time"
 
 export const ASSISTANT_REF_KIND = "day-assistant"
@@ -208,6 +209,7 @@ export const dayProseOf = (state: State, clock: PlanningClock, now: Instant, ite
     ...section(`Backlog (${items.source || "no source"})`, items.items.slice(0, 80).map((item) => `${item.kind} ${item.id} · ${item.key === "" ? "" : `${item.key} `}${clipped(item.title, 120)}`)),
     ...section("Pull requests (PRs' words)", prLinesOf(prs)),
     ...section("Specs asked of Backlog", specLinesOf(state.specs, items)),
+    ...section("Blockers asked of Backlog to remove", unblockLinesOf(state.unblocks)),
     ...section("Tonight (keys name what proposeTonight takes)", night.tonight),
     ...section("Repositories Workers manages (proposeRepository takes these)", repositories),
     ...section("Last night", night.lastNight),

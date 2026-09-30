@@ -35,6 +35,7 @@ const STATE: State = {
   assistant: { sessionId: "s-day", spawnedAt: utc("2026-09-23T11:00:00Z"), epochs: 2, grants: [{ sessionId: "s-day", epoch: "assistant-2", resources: ["w-1"], isMinted: true }] },
   assistantProposals: [{ id: "dp-1", kind: "block", title: "Review the intake", start: utc("2026-09-23T19:00:00Z"), end: utc("2026-09-23T20:00:00Z"), later: "", goalId: "", reason: "It fits before Wrap up.", at: utc("2026-09-23T11:05:00Z"), cut: "cut-1" }],
   specs: [{ id: "spec-l1", title: "Intake notes", later: "l1", state: "speccing", key: "ONE-9", sessionId: "s-spec", reason: "", at: utc("2026-09-23T13:00:00Z") }],
+  unblocks: [{ id: "unblock-1", key: "ONE-13", blockedBy: "ONE-11", state: "unblocked", reason: "", at: utc("2026-09-23T13:10:00Z") }],
   lands: [{ block: "b1", id: "land-b1", state: "accepted", reason: "", prs: [11, 12], at: utc("2026-09-23T13:10:00Z"), end: { state: "Held", reason: "#12 CI · failing", at: utc("2026-09-23T14:00:00Z") } }],
   night: {
     list: [{ ref: { kind: "ticket", id: "t-9" }, note: "", at: utc("2026-09-23T21:00:00Z") }],
@@ -78,6 +79,7 @@ describe("nothing in the store is a wall-clock string", () => {
       assistant: { sessionId: "s-day", spawnedAt: "2026-09-23T11:00:00.000Z", epochs: 2, grants: [{ sessionId: "s-day", epoch: "assistant-2", resources: ["w-1"], isMinted: true }] },
       assistantProposals: [{ id: "dp-1", kind: "block", title: "Review the intake", start: "2026-09-23T19:00:00.000Z", end: "2026-09-23T20:00:00.000Z", later: "", goalId: "", reason: "It fits before Wrap up.", at: "2026-09-23T11:05:00.000Z", cut: "cut-1" }],
       specs: [{ id: "spec-l1", title: "Intake notes", later: "l1", state: "speccing", key: "ONE-9", sessionId: "s-spec", reason: "", at: "2026-09-23T13:00:00.000Z" }],
+      unblocks: [{ id: "unblock-1", key: "ONE-13", blockedBy: "ONE-11", state: "unblocked", reason: "", at: "2026-09-23T13:10:00.000Z" }],
       lands: [{ block: "b1", id: "land-b1", state: "accepted", reason: "", prs: [11, 12], at: "2026-09-23T13:10:00.000Z", end: { state: "Held", reason: "#12 CI · failing", at: "2026-09-23T14:00:00.000Z" } }],
       night: {
         list: [{ ref: { kind: "ticket", id: "t-9" }, note: "", at: "2026-09-23T21:00:00.000Z" }],

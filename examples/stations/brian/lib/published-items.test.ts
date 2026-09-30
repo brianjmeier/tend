@@ -17,6 +17,9 @@ import {
 	BLOCKERS_AT_MOST,
 	boundedItems,
 	decodeFiledAndSpeccing,
+	decodeBlocking,
+	decodeReblocked,
+	decodeUnblocked,
 	decodeWithdrawn,
 	decodeWithdrawTicket,
 	decodeFileAndSpec,
@@ -29,9 +32,11 @@ import {
 	NO_ITEMS,
 	publishItems,
 	readItems,
+	REBLOCK,
 	REQUEST_AT_MOST_BYTES,
 	TICKETS_AT_MOST,
 	TITLE_AT_MOST,
+	UNBLOCK,
 	WITHDRAW_TICKET,
 	type Item,
 	type Items,
@@ -235,6 +240,24 @@ describe("withdraw-ticket", () => {
 		expect(decodeWithdrawn({ withdrawn: "ONE-8" })).toEqual({ withdrawn: "ONE-8" });
 		expect(decodeWithdrawn({ withdrawn: "" })).toBeNull();
 		expect(decodeWithdrawn({ key: "ONE-8" })).toBeNull();
+	});
+});
+
+describe("unblock and reblock", () => {
+	test("ask the publisher to take away, or put back, what makes one ticket block another, by both keys; anything else is none", () => {
+		expect([UNBLOCK, REBLOCK]).toEqual(["unblock", "reblock"]);
+		expect(decodeBlocking({ key: "ONE-13", blockedBy: "ONE-11" })).toEqual({ key: "ONE-13", blockedBy: "ONE-11" });
+		expect(decodeBlocking({ key: "ONE-13", blockedBy: "ONE-13" })).toBeNull();
+		expect(decodeBlocking({ key: "ONE-13" })).toBeNull();
+		expect(decodeBlocking({ key: "ONE-13", blockedBy: "ONE\n11" })).toBeNull();
+		expect(decodeBlocking({ key: "ONE-13", blockedBy: "ONE-11", also: "x" })).toBeNull();
+	});
+
+	test("their answers name the ticket; an answer that is not one reads as none", () => {
+		expect(decodeUnblocked({ unblocked: "ONE-13" })).toEqual({ unblocked: "ONE-13" });
+		expect(decodeUnblocked({ reblocked: "ONE-13" })).toBeNull();
+		expect(decodeReblocked({ reblocked: "ONE-13" })).toEqual({ reblocked: "ONE-13" });
+		expect(decodeReblocked({ reblocked: "" })).toBeNull();
 	});
 });
 

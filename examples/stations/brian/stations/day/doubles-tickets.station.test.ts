@@ -159,15 +159,21 @@ test("a worker's ticket suggestion while AFK: its double files it, Catch up says
   expect((await readDoubleClaimBook(day.root)).tickets).toMatchObject([{ claimId: claim.id, key: "THE-123", withdraw: "withdrawn" }])
 })
 
-test("a suggestion made before AFK stays Brian's: no double claims it", async () => {
+test("a suggestion made before AFK and still unfiled is the double's once the window opens, under the same grant, once per window", async () => {
   const day = await dayWithAWorker()
   day.clock.at = utc("2026-09-21T13:30:00Z")
   await day.run("proposeNorth", { scope: TEND, line: "Tidy notes into the intake flow.", ticket: SUGGESTED }, day.agent("s-notes"))
+  const proposalId = (await createDayStore(day.path).load()).proposals[0]!.id
+  await day.tick([])
+  expect((await readDoubleClaimBook(day.root)).claims).toEqual([])
   day.clock.at = utc("2026-09-21T13:35:00Z")
   await day.run("afk", {})
   await day.tick([])
-  expect((await readDoubleClaimBook(day.root)).claims).toEqual([])
-  expect(day.minted).toEqual([])
+  await day.tick([])
+  const claims = (await readDoubleClaimBook(day.root)).claims
+  expect(claims).toMatchObject([{ sessionId: "s-notes", lifecycle: "ticket-suggested", ticket: { kind: "north", proposalId, title: SUGGESTED } }])
+  expect(day.minted[0]).toMatchObject({ sessionId: "double-notes", resources: ["s-notes", proposalId], epoch: grantEpochOf(claims[0]!), operations: expect.arrayContaining(["actions.day.fileProposalTicket"]) })
+  expect(day.mail.filter((each) => each.body.includes(`proposal ${proposalId}`))).toHaveLength(1)
 })
 
 test("after Back, Talk to the double re-grants it for that one claim; it withdraws its own filing and its record ends the grant", async () => {

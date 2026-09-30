@@ -1,14 +1,14 @@
-// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway or a repository for him to take; merges, reviews and Night's never-land stay `if`s.
+// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, reads and mails every worker in Workers' feed under grants that follow it, a chunk of at most 128 each, and changes the day only through proposals Brian takes; folders and tidies go to Workers as one `tidy` request — filing and folders applied there at once, a fresh start, an archive and a clone's deletion confirmed by Brian — and a ticket goes to Backlog to file and spec once Brian takes the proposal, and a land goes to PRs only on Brian's press. Night (slice 8) runs, all at once, only what Brian put on tonight's list — started by Day's code through Workers' delegate request under AFK, told to leave each pull request open — and ends itself at its hour, or on Day or Back. Every draw carries Needs you (needs-you.ts): what needs Brian, read from what Day and the stations it reads already hold, with Day's own presses over it — seen, Dismiss, Snooze —, the hop to the agent on each row, and Talk to Day pre-filled; every Take undoes, a spec's by asking Backlog to withdraw it. A ticket a worker suggests while Brian is away is its double's to file through Day's own press, under a grant for that one proposal; Catch up says what Backlog filed and Change withdraws it; after Back, Talk to the double re-grants it for one claim so it can undo its own decision; a double retires once its worker did and every answer it gave was marked. The refusal audit: a hard-coded refusal that is no safety gate is no dead end — what holds a thing on tonight's list back is a Needs you row Brian decides with Day's assistant, which reads Backlog's tickets and proposes running it anyway, a repository, or Backlog removing a blocker for him to take — Remove the blocker is his own press too, and undo asks Backlog to put it back; merges, reviews and Night's never-land stay `if`s.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
-import { afkInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
+import { afkInput, agreeNorthInput, agreeProposalInput, approveGoalInput, arrangeInput, assistantGoalInput, attachGoalInput, attachInput, changeInput, completeCalendarAuthorizationInput, createGoalInput, cutInput, doubleBriefInput, doubleDecisionInput, fileAndSpecInput, listCalendarsInput, logDayInput, needInput, proposalInput, proposeCutInput, proposedBlockFields, proposeLandInput, proposeLaterInput, proposeNorthInput, proposeRepositoryInput, proposeTidyInput, proposeTonightInput, proposeUnblockInput, removeBlockerInput, readReportInput, rememberInput, reportApplyInput, reportDraftInput, reportEditInput, reportRunInput, reviseGoalInput, rowInput, seeNeedsInput, selectCalendarsInput, skipMeetingInput, snoozeInput, standDoubleInput, takeOverMeetingInput, talkInput, talkToDoubleInput, tonightInput, undoInput } from "./action-inputs"
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
 import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantScopesOf, dayProseOf, grantedChunksOf, grantPlanOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, readOperationsOf, RECUT_PROMPT, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
-import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, proposeRepository, proposeSpec, proposeTonight, proposeUnblock, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import { dismissNeed, isSnoozeFor, seeNeeds, snoozedUntil, snoozeNeed, wakeSnoozes } from "./need-memory"
 import { knowsOf, needIn, needsYouOf, withCatchUpHops, type AssistantAsking, type NeedStations, type ReportShelf } from "./needs-you"
 import type { Asked, Opening } from "./asked"
@@ -45,13 +45,14 @@ import { messageOf, quietly } from "./lib/errors"
 import { countWord } from "./lib/text"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
-import { FILE_AND_SPEC, FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, WITHDRAW_TICKET, type Items } from "./lib/published-items"
+import { FILE_AND_SPEC, FILE_TICKET, itemsPath, readItems, REBLOCK, RESOLVE_NAME, UNBLOCK, WITHDRAW_TICKET, type Items } from "./lib/published-items"
 import { CLEAR_LAND, LAND } from "./lib/land-requests"
 import { NO_PR_ITEMS, prItemsPath, readPrItems, type PrFeed } from "./lib/pr-items"
 import { TIDY } from "./lib/tidy-requests"
 import { askClearLand, askLand, endedLands, heardLands, landDrawnOf } from "./land"
 import { addTonight, againDelegationOf, endNight, isNightEndDue, isNightOn, isStartedTonight, keyOf, landRefusalOf, lastNightLinesOf, lastNightOf, nightDoublesOf, nightDrawnOf, nightStartsOf, pressedRefOf, removeTonight, runTonightAnyway, STARTED_TONIGHT, tonightDecisionsOf, tonightLinesOf, turnNightOn, withTonight, workBySlotOf, type Eligibility, type NightEnd } from "./night"
 import { askRowSpec, heardSpecs, heardWithdraws, withdrawOpeningsOf } from "./spec"
+import { askUnblock, heardUnblocks, unblockOpeningsOf } from "./unblock"
 import { tidyAskOf, tidyHeardOf } from "./tidy"
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -784,13 +785,14 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const outcomes = (to: string, kind: string) => new Map(askedOfKind(pass, to, kind).map((request) => [request.id, request.outcome]))
     const asked = heardSpecs(await store.load(), outcomes(backlogId, FILE_AND_SPEC), at)
     const specs = heardWithdraws(asked.state, outcomes(backlogId, WITHDRAW_TICKET), at)
-    const lands = heardLands(specs.state, new Map([...outcomes(prsId, LAND), ...outcomes(prsId, CLEAR_LAND)]), at)
+    const unblocks = heardUnblocks(specs.state, new Map([...outcomes(backlogId, UNBLOCK), ...outcomes(backlogId, REBLOCK)]), at)
+    const lands = heardLands(unblocks.state, new Map([...outcomes(prsId, LAND), ...outcomes(prsId, CLEAR_LAND)]), at)
     const answered = askedOfKind(pass, workersId, TIDY).flatMap((request) => (request.outcome.state === "pending" ? [] : [{ id: request.id, input: request.input, outcome: request.outcome }]))
     const feed = answered.length === 0 ? NO_WORKERS : await currentWorkers()
     const tidied = answered.flatMap((request) => tidyHeardOf(request, feed).map((words) => lineOf(at, words)))
     const doubleWithdraws = hearTicketWithdraws(await readDoubleClaimBook(doubleRoot), outcomes(backlogId, WITHDRAW_TICKET))
     if (doubleWithdraws.heard.length > 0) await changeDoubleBook(doubleRoot, (book) => hearTicketWithdraws(book, outcomes(backlogId, WITHDRAW_TICKET)).book)
-    const heard = [...asked.heard, ...specs.heard, ...lands.heard, ...answered.map((request) => request.id), ...doubleWithdraws.heard]
+    const heard = [...asked.heard, ...specs.heard, ...unblocks.heard, ...lands.heard, ...answered.map((request) => request.id), ...doubleWithdraws.heard]
     if (heard.length === 0) return
     await store.save({ ...lands.state, log: [...lands.state.log, ...tidied, ...doubleWithdraws.lines.map((words) => lineOf(at, words))] })
     for (const id of heard) await pass.tend.requests.forget({ id })
@@ -896,16 +898,22 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await drawn(tend)
     return {}
   })
-  /** Needs-you rulings: a step over a Take outside the blocks may not land — a spec is not filed again by redo; a thing on tonight's list whose worker started stays. */
+  /** Needs-you rulings: a step over a Take outside the blocks may not land — a spec is not filed again by redo, nor a blocker removed again; a thing on tonight's list whose worker started stays. */
   const outsideRefusalOf = (state: State, walked: Step): string => {
     const { specs, tonight } = walked.entry
     if (walked.direction === "redo" && specs !== undefined && specs.after.length > 0) return "A spec is not filed again by redo: take it again from Needs you."
+    if (walked.direction === "redo" && (walked.entry.unblocks?.after.length ?? 0) > 0) return "A blocker is not removed again by redo: ask again from its row."
     if (walked.direction === "undo" && tonight !== undefined && tonight.after.some((item) => isStartedTonight(state.night, keyOf(item.ref)))) return STARTED_TONIGHT
     return ""
   }
   /** What Day asks Backlog to withdraw, each once: the specs a step took back that name a ticket and are not asked yet. */
   const openWithdraws = async (tend: Tend<DayDraw>, asked: readonly ContextRequest[]): Promise<void> => {
     const openings = withdrawOpeningsOf(await store.load()).filter((opening) => !asked.some((request) => request.id === opening.id))
+    for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
+  }
+  /** What Day asks Backlog of the blockers it holds, each once: an unblock not answered yet, a reblock a step asked (unblock.ts). */
+  const openUnblocks = async (tend: Tend<DayDraw>, asked: readonly ContextRequest[]): Promise<void> => {
+    const openings = unblockOpeningsOf(await store.load()).filter((opening) => !asked.some((request) => request.id === opening.id))
     for (const opening of openings) await quietly(tend.requests.open({ to: backlogId, ...opening }))
   }
   const step = (tend: Tend<DayDraw>, direction: Direction): Promise<Record<string, never>> => inTurn(async () => {
@@ -928,6 +936,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       }
     }
     if (walked.entry.specs !== undefined) await openWithdraws(tend, [])
+    if (walked.entry.unblocks !== undefined) await openUnblocks(tend, [])
     await drawn(tend)
     return {}
   })
@@ -1055,6 +1064,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         await quietly(hearOtherAsks(pass))
         await quietly(openWithdraws(tend, pass.ctx.asked))
         await quietly(reopenTicketWithdraws(tend, pass.ctx.asked))
+        await quietly(openUnblocks(tend, pass.ctx.asked))
         await quietly(wakeNeeds())
         await quietly(observeLands())
         const workers = await observeWorkers()
@@ -1639,6 +1649,19 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "Day's assistant only: propose the repository a block or a Later row starts its worker in — one Workers manages — with a one-line reason. Brian takes it (the same act as his Attach, undoable) or drops it.",
         input: proposeRepositoryInput, title: "Propose a repository", access: "all",
         run: (tend, input: InferActionInput<typeof proposeRepositoryInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeRepository(state, input, ports)),
+      },
+      proposeUnblock: {
+        description: "Day's assistant only: propose that Backlog take away what makes one ticket block another — a ticket Backlog publishes blocked, both by their keys — with a one-line reason. Brian takes it (the same act as his Remove the blocker, undoable: undo asks Backlog to put the blocker back) or drops it.",
+        input: proposeUnblockInput, title: "Propose removing a blocker", access: "all",
+        run: (tend, input: InferActionInput<typeof proposeUnblockInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeUnblock(state, input, ports)),
+      },
+      removeBlocker: {
+        description: "Ask Backlog to take away what makes one ticket block another, both by their keys. An act: Undo asks Backlog to put it back.",
+        input: removeBlockerInput, title: "Remove the blocker", access: "user",
+        run: (tend, input: InferActionInput<typeof removeBlockerInput>) => taking(tend, (state, at) => {
+          const asked = askUnblock(state, { key: input.id, blockedBy: input.blockedBy }, at)
+          return { state: asked.state, cut: [], asks: [asked.request] }
+        }),
       },
       undo: {
         description: calendarWritable ? "Walk the edit history back one act: every block it touched as it stood before, told to the calendar first and landing here only once the calendar has it." : "Walk the local Day edit history back one act; calendars are read-only.",

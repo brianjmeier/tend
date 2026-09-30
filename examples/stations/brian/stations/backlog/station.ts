@@ -1,7 +1,7 @@
 // station.ts — the one that declares the station to Tend: Brian's presses, the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another station only at `all` — but `writeSpec`, a spec conversation's own), `report`, and `ask`/`answer` from lib/asks, over one store built once from the Io (`io.ts`) and drawn by `draw.ts`; the spec conversations (`conversation.ts`) read the repository through one shared checkout (lib/shared-checkout).
 //
 //   sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← station
-//   builders · filters · report · asks · io · draw · action-inputs · filed · withdraw beside (each imports only to its left)
+//   builders · filters · report · asks · io · draw · action-inputs · filed · withdraw · unblock beside (each imports only to its left)
 
 import { dirname, join } from "node:path"
 
@@ -27,7 +27,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { createManagedCommandRunner } from "./lib/managed-command"
 import { isManagedRepository } from "./lib/managed-repositories"
-import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, RESOLVE_NAME, WITHDRAW_TICKET, type FiledAndSpeccing } from "./lib/published-items"
+import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, REBLOCK, RESOLVE_NAME, UNBLOCK, WITHDRAW_TICKET, type FiledAndSpeccing } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
@@ -44,6 +44,7 @@ import { settingsOf, type Settings } from "./settings"
 import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
+import { answerBlocking } from "./unblock"
 import { answerWithdraw } from "./withdraw"
 
 export type { Row } from "./view"
@@ -273,6 +274,22 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
+  /** Day's unblock, on Brian's word there, and its undo, reblock — unblocks first, so a reblock asked in the same pass lands after (unblock.ts). */
+  const settleBlocking = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+    for (const request of [...waiting(pass, UNBLOCK, carried), ...waiting(pass, REBLOCK, carried)]) {
+      if (await isStillPending(pass.tend.requests, request.id)) {
+        let answer: Answer<unknown>
+        try {
+          answer = await answerBlocking(request, { asker: dayId, unblock: (key, blockedBy) => standing.io.tickets.unblock(key, blockedBy), block: (key, blockedBy) => standing.io.tickets.block(key, blockedBy) })
+        } catch (error) {
+          answer = { refusal: messageOf(error) }
+        }
+        if ("result" in answer) standing.quicken()
+        await settle(pass, request.id, answer)
+      }
+    }
+  }
+
   /** A spec conversation that wrote a new ticket wears it from now on: nested under its row, found again by Spec with me. */
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
     quietly(tend.sessions.rename(sessionId, { displayName: displayNameOf(ticket), subtitle: ticket.title, refs: conversationRefs(ticket, contextId, String(now())) }))
@@ -340,8 +357,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         await settleFileAndSpecs(standing, pass, ctx, carried)
         await settleReportApplies(standing, pass, ctx, carried)
         await settleWithdraws(standing, pass, ctx, carried)
+        await settleBlocking(standing, pass, carried)
         /* Backlog reads no other request: one of any other kind is refused, saying so. */
-        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, WITHDRAW_TICKET], "Backlog"))
+        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, WITHDRAW_TICKET, UNBLOCK, REBLOCK], "Backlog"))
         await quietly(checkouts.warm(settings.workspaceRepo))
         await tend.draw(drawOf(standing))
       },
