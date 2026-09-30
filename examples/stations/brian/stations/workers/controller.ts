@@ -10,7 +10,6 @@ import type { RosterEntry } from "./lib/worker-roster";
 import type { WorkflowRecord } from "./workflows/workflow-record";
 
 export type {
-	CloneInventoryRow,
 	WorkerCard,
 	WorkerGroup,
 	WorkerState,

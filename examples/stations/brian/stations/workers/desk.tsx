@@ -120,10 +120,9 @@ function WorkerChatAsk({ sessionId, epoch, name, question, ask, dispatch }: {
 
 /**
  * The ask a done Worker makes of the person (docs/pairing-on-workers.md): its
- * summary, then his choices. Clean up ends the session and deletes its clone
- * and its children's, local work included; with a PR, Babysit keeps this very
- * session on the PR — compacted, moved into Pull Requests, watching. A fresh
- * session on the PR is the PRs page's own press: clean up here, Fix there.
+ * summary, then his choice. With a PR, Babysit keeps this very session on the
+ * PR — compacted, moved into Pull Requests, watching. Archive is the session's
+ * own verb, where it always is.
  */
 function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; readonly done: WorkerDone; readonly dispatch: DeskProps<WorkerRegion, WorkerCard>["dispatch"] }) {
 	const [busy, setBusy] = useState<string | null>(null);
@@ -142,13 +141,12 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 				<span className="text-row-title font-semibold text-ink">done{done.pr === null ? "" : ` · PR #${done.pr}`} · your call</span>
 			</div>
 			<p className="m-0 text-meta text-ink">{done.summary}</p>
-			<div className="flex flex-wrap items-center gap-2">
-				{done.pr === null ? null : (
+			{done.pr === null ? null : (
+				<div className="flex flex-wrap items-center gap-2">
 					<Press kind="primary" size="comfortable" icon="eye" busy={busy === "babysit"} disabled={busy !== null} onClick={() => void press("babysit", "babysit", { pr: done.pr, sessionId })}>Babysit #{done.pr} here</Press>
-				)}
-				<Press kind="ghost" size="comfortable" icon="archive" busy={busy === "cleanUp"} disabled={busy !== null} onClick={() => void press("cleanUp", "cleanUp", { sessionId })}>Clean up</Press>
-				<span className="text-note text-muted">{done.pr === null ? "Clean up ends the session and deletes its clone, its subworkers' too." : `Babysit keeps this session on #${done.pr}, compacted and moved into Pull Requests. Clean up ends it and deletes its clone; for a fresh session on the PR, clean up here and press Fix there.`}</span>
-			</div>
+					<span className="text-note text-muted">Babysit keeps this session on #{done.pr}, compacted and moved into Pull Requests.</span>
+				</div>
+			)}
 			{refusal === null ? null : <span role="alert" className="text-note text-red">{refusal}</span>}
 		</div>
 	);

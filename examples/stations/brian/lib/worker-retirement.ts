@@ -1,23 +1,14 @@
 /**
  * A Worker's end. The one archive verb every path runs through — a
- * supervisor's clearSettled, the user's stopTree, the person's clean-up press —
- * the Worker's own `done` word, the sweep of clones a retired Worker left,
- * and the clone inventory the page asks about.
+ * supervisor's clearSettled, the user's stopTree — and the Worker's own
+ * `done` word.
  */
-import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
 import { messageOf } from "./errors";
-import type { ManagedWorkspaces } from "./managed-workspaces";
-import { cloneInUseOf, createWorkerLifecycle, isRetired, supervisedDescendants } from "./worker-lifecycle";
+import { createWorkerLifecycle } from "./worker-lifecycle";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
-import { ISOLATED_NAMESPACE } from "./worker-launch";
 import type { WorkerRecovery } from "./worker-recovery";
 import type { WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
-
-/** One managed clone on disk, as the page asks about it: `clean` is the
- *  one word Reclaim acts on; `held` says a session still works in it, so no
- *  verb reaches it; `preserved` keeps it under Delete with its reason. */
-export type CloneInventoryRow = { workerId: string; status: "clean" | "preserved" | "missing" | "held"; reason: string; fragment: string; checkout?: string };
 
 export type WorkerLifecycle = ReturnType<typeof createWorkerLifecycle<WorkerTend>>;
 
@@ -25,16 +16,12 @@ export const createWorkerRetirement = ({
 	roster,
 	now,
 	lifecycle,
-	workspacesFor,
-	reconcile,
 	projectionFor,
 	recovery: { ownedWorker },
 }: {
 	roster: WorkerRoster;
 	now: () => string;
 	lifecycle: WorkerLifecycle;
-	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
-	reconcile(tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection>;
 	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
 	recovery: Pick<WorkerRecovery, "ownedWorker">;
 }) => {
@@ -111,8 +98,8 @@ export const createWorkerRetirement = ({
 	/**
 	 * The Worker's own word that its work is finished. Only the session itself
 	 * may say so; the word stands — replaced by a later one — until the person
-	 * cleans the Worker up, hands its PR to the PRs station, or the record
-	 * leaves. Nothing here ends the session: that is their call, made on the page.
+	 * hands its PR to the PRs station or the record leaves. Nothing here ends
+	 * the session: that is their call, made on the page.
 	 */
 	const done = async (
 		ctx: WorkerStation,
@@ -133,8 +120,8 @@ export const createWorkerRetirement = ({
 			recorded: true,
 			pr,
 			message: pr === null
-				? "Recorded. End your turn and wait: the person decides whether this session is cleaned up or kept."
-				: `Recorded. End your turn and wait: the person decides whether this session is cleaned up, kept to babysit PR #${pr}, or replaced by a fresh one on the PR.`,
+				? "Recorded. End your turn and wait: the person decides what comes next."
+				: `Recorded. End your turn and wait: the person decides whether this session babysits PR #${pr}, carries on, or is archived.`,
 		};
 	};
 
@@ -222,66 +209,5 @@ export const createWorkerRetirement = ({
 			failures,
 		};
 	};
-
-	const clones = async (tend: WorkerTend, ctx: WorkerStation): Promise<{ clones: CloneInventoryRow[] }> => {
-		const entries = await roster.entries();
-		const isInUse = cloneInUseOf(entries, await lifecycle.heldCheckouts(), new Set(ctx.sessions.map((session) => session.id)));
-		const workspaces = workspacesFor(tend, ISOLATED_NAMESPACE);
-		const inventoried = async (slot: string): Promise<CloneInventoryRow> => {
-			const entry = entries.find((candidate) => candidate.slot === slot);
-			const checkout = entry?.workspace !== undefined && "cwd" in entry.workspace ? { checkout: entry.workspace.cwd } : {};
-			const said = (status: CloneInventoryRow["status"], why: CloneRetention): CloneInventoryRow => ({ workerId: slot, status, reason: why.sentence, fragment: why.fragment, ...checkout });
-			if (entry === undefined || !isRetired(entry) || entry.workspace?.mode !== "isolated") return said("preserved", CLONE_RETENTION.notOwned);
-			if (isInUse(entry)) return said("held", CLONE_RETENTION.heldElsewhere);
-			try {
-				if (!workspaces.inspectCleanup) throw new Error("Clone inspection is unavailable.");
-				return { workerId: slot, ...(await workspaces.inspectCleanup(slot)) };
-			} catch (error) {
-				return said("preserved", couldNotVerify(messageOf(error)));
-			}
-		};
-		const inventory: CloneInventoryRow[] = [];
-		for (const slot of await workspaces.list()) inventory.push(await inventoried(slot));
-		return { clones: inventory };
-	};
-
-	/**
-	 * the person's press on a Worker's done word — and the PRs lane's retire: the
-	 * Worker and the background subworkers its archive takes along are marked
-	 * `discardClone`, and the archive runs through the one lifecycle path,
-	 * whose hook then takes each clone with its record, local work included —
-	 * the work is on GitHub or nowhere it needs to be, as the Worker said. A
-	 * clone another session still works in stays with that session, and the
-	 * answer says so.
-	 */
-	const cleanUp = async (
-		tend: WorkerTend,
-		ctx: WorkerStation,
-		input: { sessionId: string },
-	): Promise<{ slot: string; removed: string[]; retained: Array<{ workerId: string; reason: string }> }> => {
-		const projection = await reconcile(tend, ctx);
-		const entries = await roster.entries();
-		const worker = entries.find((entry) => entry.sessionId === input.sessionId && entry.archived !== true);
-		if (worker === undefined) throw new Error("That session is not a Worker this station can clean up.");
-		const tree = new Set([worker, ...supervisedDescendants(entries, input.sessionId, ctx.sessions)].map((entry) => entry.slot));
-		await roster.mutate((current) => ({
-			entries: current.map((entry) => (tree.has(entry.slot) ? { ...entry, discardClone: true as const } : entry)),
-			result: undefined,
-		}));
-		await archive(tend, ctx, { sessionId: input.sessionId }, { kind: "user" }, projection);
-		const after = (await roster.entries()).filter((entry) => tree.has(entry.slot));
-		return {
-			slot: worker.slot,
-			removed: after.filter((entry) => entry.cloneRetention === undefined).map((entry) => entry.slot),
-			retained: after.flatMap((entry) => (entry.cloneRetention === undefined ? [] : [{ workerId: entry.slot, reason: entry.cloneRetention.reason }])),
-		};
-	};
-
-	/** Every clone an archived Worker of this roster still holds goes, local
-	 *  work and all: the sweep a station whose work is all on its source (the
-	 *  PRs lanes) runs, so a clone a Stop or a kill kept never waits for a fold. */
-	const discardRetired = (tend: WorkerTend, ctx: WorkerStation) =>
-		lifecycle.cleanupClones(tend, ctx.sessions, undefined, { discardLocalWork: true });
-
-	return { archive, done, clearSettled, stopTree, clones, cleanUp, discardRetired };
+	return { archive, done, clearSettled, stopTree };
 };

@@ -1,9 +1,8 @@
 /**
- * The clone a Worker leaves behind. A Worker whose session left the canvas
- * without our hook — departed — used to keep its clone forever: no verb could
- * reach it, and four of them held 3 GB on the devbox. The user's explicit
- * cleanup may now reclaim a departed Worker's clone as it reclaims an
- * archived one; a Worker still on the board is never touched.
+ * The clone a Worker leaves behind. An archive frees it unless it holds work
+ * nothing else does; then it stays with the archived record — the record's
+ * subtitle says why, on the Archive page where Restore and Delete are — and
+ * goes when the record is deleted. There is no clone without a session.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -41,6 +40,7 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 	const onDisk = new Set(entries.map((each) => each.slot));
 	const removed: string[] = [];
 	const discarded: string[] = [];
+	const renamed: Array<{ id: string; subtitle?: string | null }> = [];
 	const workspaces = {
 		remove: async (slot: string, options?: { discardLocalWork: true }) => {
 			const discard = options?.discardLocalWork === true;
@@ -52,60 +52,55 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 		list: async () => [...onDisk],
 	} as unknown as ManagedWorkspaces;
 	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, heldElsewhere: async () => new Set(heldElsewhere), catalog });
-	return { roster, lifecycle, removed, discarded, tend: { sessions: { archive: async () => {} } } };
+	const tend = {
+		sessions: {
+			archive: async () => {},
+			rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => { renamed.push({ id, subtitle: identity.subtitle }); },
+		},
+	};
+	return { roster, lifecycle, removed, discarded, renamed, tend };
 };
 
 const gone = (id: string) => ({ id, displayName: id, alive: false });
-const dirtyFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" });
+const here = (id: string, subtitle?: string) => ({ id, displayName: id, alive: false, ...(subtitle === undefined ? {} : { subtitle }) });
+const dirtyFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" });
 
-describe("cleaning up clones", () => {
-	test("a clone the controller keeps is recorded with its sentence and its fragment (R7); a removal that fails for any other reason reads as could not verify", async () => {
-		const dirty = new WorkspacePreservedError({ slot: "kept", checkout: "/clones/kept/checkout", status: "preserved", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" });
-		const { lifecycle, roster, tend } = await standing(
-			[entry("kept", { sessionId: "sess-kept", archived: true }), entry("odd", { sessionId: "sess-odd", archived: true })],
-			[],
-			(slot) => ({ kept: dirty, odd: new Error("disk went away") })[slot] ?? null,
-		);
-		await lifecycle.cleanupClones(tend, [], ["kept", "odd"]);
-		const entries = await roster.entries();
-		expect(entries.find((each) => each.slot === "kept")!.cloneRetention).toMatchObject({ reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" });
-		expect(entries.find((each) => each.slot === "odd")!.cloneRetention).toMatchObject({ reason: "Could not verify the checkout: disk went away", fragment: "could not verify" });
+describe("archiving a Worker", () => {
+	test("frees a clone that holds nothing of its own, and leaves the record's subtitle alone", async () => {
+		const { lifecycle, removed, renamed, roster, tend } = await standing([entry("done", { sessionId: "sess-done" })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-done") }, { sessions: [here("sess-done")] });
+		expect(removed).toEqual(["done"]);
+		expect(renamed).toEqual([]);
+		expect((await roster.entries())[0]).toMatchObject({ archived: true });
+		expect((await roster.entries())[0]!.cloneRetention).toBeUndefined();
 	});
 
-	test("a departed Worker's clone is reclaimed when the user names it; one still on the board is retained", async () => {
-		const { lifecycle, removed, roster, tend } = await standing([
-			entry("gone", { sessionId: "sess-gone", departed: true }),
-			entry("here", { sessionId: "sess-here" }),
-			entry("old", { sessionId: "sess-old", archived: true }),
-		]);
-		const outcome = await lifecycle.cleanupClones(tend, [{ id: "sess-here", displayName: "here", alive: true }], ["gone", "here", "old"]);
-		expect(outcome.removed).toEqual(["gone", "old"]);
-		expect(outcome.retained).toEqual([{ workerId: "here", reason: "Only removed Workers with an isolated managed clone can be cleaned up." }]);
-		expect(removed).toEqual(["gone", "old"]);
-		const gone = (await roster.entries()).find((each) => each.slot === "gone")!;
-		expect(gone.archived).toBe(true);
+	test("keeps a clone with work of its own on the archived record, and the record's subtitle says why", async () => {
+		const { lifecycle, removed, renamed, roster, tend } = await standing([entry("kept", { sessionId: "sess-kept" })], [], (slot) => dirtyFor(slot));
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-kept") }, { sessions: [here("sess-kept")] });
+		expect(removed).toEqual([]);
+		expect(renamed).toEqual([{ id: "sess-kept", subtitle: "Clone kept: changed or untracked files" }]);
+		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" });
 	});
 
-	test("a departed Worker whose checkout another station holds — the PRs babysitter after a handoff — is retained, named or not", async () => {
-		const { lifecycle, removed, tend } = await standing(
-			[entry("handed", { sessionId: "sess-handed", departed: true }), entry("gone", { sessionId: "sess-gone", departed: true })],
-			["/clones/handed/checkout"],
-		);
-		const outcome = await lifecycle.cleanupClones(tend, [], ["handed", "gone"]);
-		expect(outcome.removed).toEqual(["gone"]);
-		expect(outcome.retained).toEqual([{ workerId: "handed", reason: "A session in another station still works in this clone." }]);
-		expect(removed).toEqual(["gone"]);
-		await expect(lifecycle.deleteClone(tend, [], "handed")).rejects.toThrow("another station");
+	test("a removal that fails for any other reason reads as could not verify", async () => {
+		const { lifecycle, renamed, roster, tend } = await standing([entry("odd", { sessionId: "sess-odd" })], [], () => new Error("disk went away"));
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-odd") }, { sessions: [here("sess-odd")] });
+		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ reason: "Could not verify the checkout: disk went away", fragment: "could not verify" });
+		expect(renamed).toEqual([{ id: "sess-odd", subtitle: "Clone kept: could not verify" }]);
 	});
 
-	test("the unnamed sweep still takes only archived clones: a departed session may live in another station", async () => {
-		const { lifecycle, removed, tend } = await standing([
-			entry("gone", { sessionId: "sess-gone", departed: true }),
-			entry("old", { sessionId: "sess-old", archived: true }),
-		]);
-		const outcome = await lifecycle.cleanupClones(tend, []);
-		expect(outcome.removed).toEqual(["old"]);
-		expect(removed).toEqual(["old"]);
+	test("a Worker that moved to another context keeps its clone the same way, but only its owner may rename it", async () => {
+		const { lifecycle, renamed, roster, tend } = await standing([entry("handed", { sessionId: "sess-handed", departed: true })], [], (slot) => dirtyFor(slot));
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-handed") }, { sessions: [] });
+		expect(renamed).toEqual([]);
+		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ fragment: "changed or untracked files" });
+	});
+
+	test("restored, the Worker is back with its clone and its goal is its subtitle again", async () => {
+		const { lifecycle, renamed, roster, tend } = await standing([entry("kept", { sessionId: "sess-kept", goal: "Fix the wheel" })]);
+		await lifecycle.reconcileCleanup(tend, [here("sess-kept", "Clone kept: changed or untracked files"), here("sess-other", "Reading the changelog")], await roster.entries());
+		expect(renamed).toEqual([{ id: "sess-kept", subtitle: "Fix the wheel" }]);
 	});
 });
 
@@ -184,36 +179,6 @@ describe("whether a clone is in use", () => {
 		const visible = new Set(["sess-back", "sess-twin"]);
 		const inUse = entries.filter(cloneInUseOf(entries, held, visible)).map((each) => each.slot);
 		expect(inUse).toEqual(["handed", "old", "twin", "back"]);
-	});
-});
-
-describe("cleaning up with local work discarded", () => {
-	test("the sweep takes every retained clone of an archived Worker, local work and all, and leaves one a session still works in — the roster read once", async () => {
-		const retained = { at: "2026-09-16T00:00:00.000Z", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" };
-		const { lifecycle, discarded, roster, tend } = await standing([
-			entry("old", { sessionId: "sess-old", archived: true, cloneRetention: retained }),
-			entry("held", { sessionId: "sess-held", archived: true, cloneRetention: retained }),
-			entry("gone", { sessionId: "sess-gone", archived: true }),
-			entry("live", { sessionId: "sess-live" }),
-		], ["/clones/held/checkout"]);
-		const outcome = await lifecycle.cleanupClones(tend, [{ id: "sess-live", displayName: "live", alive: true }], undefined, { discardLocalWork: true });
-		expect(outcome).toEqual({ removed: ["old"], retained: [{ workerId: "held", reason: "A session in another station still works in this clone." }] });
-		expect(discarded).toEqual(["old"]);
-		expect((await roster.entries()).find((each) => each.slot === "old")!.cloneRetention).toBeUndefined();
-	});
-
-	test("an archive of a Worker marked to discard takes its clone with the record, through the same hook", async () => {
-		const { lifecycle, discarded, roster, tend } = await standing(
-			[entry("a", { sessionId: "sess-a", discardClone: true })],
-			[],
-			(slot, discard) => (discard ? null : dirtyFor(slot)),
-		);
-		await lifecycle.remove(tend, { reason: "archive", session: { id: "sess-a", displayName: "a", alive: false } }, { sessions: [] });
-		expect(discarded).toEqual(["a"]);
-		const a = (await roster.entries()).find((each) => each.slot === "a")!;
-		expect(a).toMatchObject({ archived: true });
-		expect(a.cloneRetention).toBeUndefined();
-		expect(a.discardClone).toBeUndefined();
 	});
 });
 

@@ -1,10 +1,8 @@
-import { CLONE_RETENTION } from "./clone-retention";
 import { createCloneDisposal } from "./clone-disposal";
-import { cloneInUseOf } from "./clone-in-use";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
-import { isRetired, type RosterEntry } from "./roster-entry";
+import type { RosterEntry } from "./roster-entry";
 import { supervisedDescendants } from "./supervised-descendants";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
@@ -17,7 +15,7 @@ export { slotFromDisplayName } from "./worker-roster";
  * The Workers half of Tend's one session-lifecycle path.
  *
  * Core stops terminal custody and then calls `remove` before it commits an
- * archive or kill. This module owns what core deliberately cannot know: which
+ * archive or delete. This module owns what core deliberately cannot know: which
  * sessions are supervised background descendants, and which directory on disk
  * is a Tend-managed isolated clone that may be deleted. Every failure throws,
  * so the verb refuses and the Worker stays visible and retryable.
@@ -39,30 +37,29 @@ export type LifecycleConversationGlance = {
 export type LifecycleSession = {
 	id: string;
 	displayName: string;
+	subtitle?: string;
 	alive: boolean;
 	conversation?: LifecycleConversationGlance;
 };
 
-type RemovalReason = "archive" | "kill" | "delete";
+type RemovalReason = "archive" | "delete";
 
 interface LifecycleTend {
 	sessions: {
 		archive(id: string): Promise<void>;
+		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
 	};
 }
 
 export type CleanupFailure = { slot: string; message: string };
 
+/** What an archived record's subtitle says while its clone stays with it:
+ *  the Archive page's row, where Restore and Delete are. */
+const CLONE_KEPT = "Clone kept: ";
+
 /** An isolated clone nothing has yet said must stay. */
 const hasUnretainedClone = (entry: RosterEntry): boolean =>
 	entry.workspace?.mode === "isolated" && entry.cloneRetention === undefined;
-
-/** Off the board with an isolated clone to its name: what the user's Clean
- *  up and Delete may touch. */
-const isRemovedWithClone = (entry: RosterEntry, visible: ReadonlySet<string>): boolean =>
-	isRetired(entry) &&
-	entry.workspace?.mode === "isolated" &&
-	(entry.sessionId === undefined || !visible.has(entry.sessionId));
 
 /** The entry a session stands for: by the join key its name still wears, else by id. */
 const entryFor = (
@@ -102,8 +99,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 		return value;
 	};
-	const HELD_ELSEWHERE = CLONE_RETENTION.heldElsewhere.sentence;
-	const { heldCheckouts, discard, queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep } = createCloneDisposal<Handle>({
+	const { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep } = createCloneDisposal<Handle>({
 		roster,
 		cleanup,
 		isolatedWorkspaces,
@@ -114,7 +110,9 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	/**
 	 * The `remove` hook. Intent first, then the deepest-first cascade through
 	 * the same public archive verb, then this Worker's own clone, and only
-	 * then the intent goes away.
+	 * then the intent goes away. A clone that holds work nothing else does
+	 * stays with the archived record, and the record's subtitle says so; a
+	 * delete takes it, local work included.
 	 */
 	const remove = async (
 		tend: Handle,
@@ -147,9 +145,13 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			await tend.sessions.archive(child.sessionId);
 		}
 
-		if (entry.discardClone === true) await discardOrKeep(tend, ctx.sessions, entries, entry);
-		else if (entry.workspace?.mode === "isolated") await reclaimOrRetain(tend, entry.slot);
-		else await settle(entry.slot);
+		if (entry.workspace?.mode !== "isolated") {
+			await settle(entry.slot);
+			return;
+		}
+		const kept = await reclaimOrRetain(tend, entry.slot);
+		if (kept === undefined || !ctx.sessions.some((session) => session.id === event.session.id)) return;
+		await tend.sessions.rename(event.session.id, { displayName: event.session.displayName, subtitle: `${CLONE_KEPT}${kept.fragment}` });
 	};
 
 	/**
@@ -267,62 +269,15 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 				else provenGone.add(entry.slot);
 			}
 		}
+
+		/* A restored Worker is back with its clone: the subtitle its archive
+		   wrote goes back to the goal. */
+		for (const session of sessions.filter((each) => each.subtitle?.startsWith(CLONE_KEPT) === true)) {
+			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
+			if (entry !== undefined) await tend.sessions.rename(session.id, { displayName: session.displayName, subtitle: entry.goal });
+		}
 		return failures;
 	};
 
-	/** User-only retry; the caller never supplies a filesystem path. A
-	 *  departed Worker — its session left the canvas without our hook — keeps
-	 *  its clone through the unnamed sweep, since the session may live on in
-	 *  another station; named by the user, it is reclaimed like an archived one.
-	 *  With `discardLocalWork`, the sweep is the one a station whose work is
-	 *  all on its source runs: every retained clone of an archived Worker goes,
-	 *  local work and all. The roster and the sibling rosters are read once. */
-	const cleanupClones = async (
-		tend: Handle,
-		sessions: readonly LifecycleSession[],
-		workerIds?: readonly string[],
-		how: { discardLocalWork?: boolean } = {},
-	): Promise<{ removed: string[]; retained: Array<{ workerId: string; reason: string }> }> => {
-		const entries = await roster.entries();
-		const visible = new Set(sessions.map((session) => session.id));
-		const discarding = how.discardLocalWork === true;
-		const isSwept = (entry: RosterEntry): boolean =>
-			entry.archived === true && entry.workspace?.mode === "isolated" && (!discarding || entry.cloneRetention !== undefined);
-		const selected = workerIds === undefined ? entries.filter(isSwept).map((entry) => entry.slot) : [...new Set(workerIds)];
-		const removed: string[] = [];
-		const retained: Array<{ workerId: string; reason: string }> = [];
-		if (selected.length === 0) return { removed, retained };
-		const isInUse = cloneInUseOf(entries, await heldCheckouts(), visible);
-		const outcomeOf = async (slot: string): Promise<{ workerId: string; reason: string } | null> => {
-			const entry = entries.find((candidate) => candidate.slot === slot);
-			if (entry === undefined || !isRemovedWithClone(entry, visible)) {
-				return { workerId: slot, reason: "Only removed Workers with an isolated managed clone can be cleaned up." };
-			}
-			if (isInUse(entry)) return { workerId: slot, reason: HELD_ELSEWHERE };
-			const retained = discarding ? await discardOrKeep(tend, sessions, entries, entry) : await reclaimOrRetain(tend, slot);
-			return retained === undefined ? null : { workerId: slot, reason: retained.sentence };
-		};
-		for (const slot of selected) {
-			const outcome = await outcomeOf(slot);
-			if (outcome === null) removed.push(slot);
-			else retained.push(outcome);
-		}
-		return { removed, retained };
-	};
-
-	/** Explicit user deletion; also used by permanent archive deletion; never by an archive or a sweep. */
-	const deleteClone = async (tend: Handle, sessions: readonly LifecycleSession[], slot: string) => {
-		const entries = await roster.entries();
-		const entry = entries.find(candidate => candidate.slot === slot);
-		const visible = new Set(sessions.map((session) => session.id));
-		if (entry === undefined || !isRemovedWithClone(entry, visible)) {
-			throw new Error("Only removed Workers with an isolated managed clone can be deleted.");
-		}
-		if (cloneInUseOf(entries, await heldCheckouts(), visible)(entry)) throw new Error(HELD_ELSEWHERE);
-		await discard(tend, slot);
-		await settle(slot);
-		return { deleted: slot };
-	};
-
-	return { remove, restore, reconcileCleanup, discardPending, cleanupClones, deleteClone, heldCheckouts };
+	return { remove, restore, reconcileCleanup, discardPending };
 };

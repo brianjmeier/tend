@@ -103,13 +103,12 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   return { station, kit, draws, mail, transcriptReads, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
 }
 
-test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a station's agent", async () => {
-  const { station } = await fixture()
-  const actions = station.actions ?? {}
-  for (const name of ["delegate", "inspect", "models", "logs", "cancel", "wait", "retry", "archive", "cleanUp", "clearSettled", "clones", "deleteClone", "cleanupClones", "stopTree"]) {
+test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a context's agent", async () => {
+  const { context } = await fixture()
+  const actions = context.actions ?? {}
+  for (const name of ["delegate", "inspect", "models", "logs", "cancel", "wait", "retry", "archive", "clearSettled", "stopTree"]) {
     expect(actions[name]).toBeDefined()
   }
-  expect(actions.cleanUp?.access).toBe("user")
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("station")
   // DK-28: generic parentId does not hold a managed clone or bind cwd at
@@ -638,7 +637,7 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
 
-test("cleanUp of a Worker whose sub-worker stands in one of its nodes: both come home before the archive — the daemon refuses archive on a session another station holds — so the hook's cascade takes the sub-worker too and the record goes", async () => {
+test("archiving a Worker whose sub-worker stands in one of its nodes: both come home before the archive — the daemon refuses archive on a session another context holds — so the hook's cascade takes the sub-worker too and the record goes", async () => {
   const f = await fixture()
   const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
   const subClone = temp("tend-clone-")
@@ -664,7 +663,7 @@ test("cleanUp of a Worker whose sub-worker stands in one of its nodes: both come
     await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
     archived.push(id)
   }
-  const outcome = await f.invoke("cleanUp", { sessionId: f.isolated.id }) as { slot: string }
+  const outcome = await f.invoke("archive", { sessionId: f.isolated.id }) as { slot: string }
   expect(outcome.slot).toBe("iso")
   expect(held.get(sub.id)).toBe("workers")
   expect(archived).toEqual([sub.id, f.isolated.id])

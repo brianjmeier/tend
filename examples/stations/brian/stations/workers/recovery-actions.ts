@@ -63,11 +63,6 @@ export const recoveryActions = (workerController: WorkerDelegation): Record<stri
 		},
 		run: (tend, input, ctx) => workerController.clearSettled(tend, ctx, input, originOf(ctx.caller)),
 	},
-	clones: {
-		description: "Inspect managed clones and why they can be reclaimed or must be retained. Never deletes files.",
-		input: {}, access: "user",
-		run: (tend, _input, ctx) => workerController.clones(tend, ctx),
-	},
 	stopTree: {
 		description:
 			"Stop the visible background work in one Worker tree, deepest first. Frontline Workers in the tree are peers and are left running.",

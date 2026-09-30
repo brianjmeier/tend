@@ -48,7 +48,6 @@ export type {
 	WorkerSummary,
 } from "./worker-projection";
 export { laneAtRest, laneWorking, projectWorkers, workerCard } from "./worker-projection";
-export type { CloneInventoryRow } from "./worker-retirement";
 
 /** One pass's refusals, as the sentence the loop throws. */
 const report = (label: string, failures: readonly MailFailure[]): string[] =>
@@ -153,7 +152,6 @@ export const createWorkerDelegation = ({
 		ctx: WorkerStation,
 	): Promise<WorkersProjection> => {
 		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
-		const held = lifecycle.heldCheckouts();
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const repairedAtStart = await roster.mutate((current) => {
@@ -168,7 +166,7 @@ export const createWorkerDelegation = ({
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
 		const namingFailure = await nameOneLane(tend, sessions, entries);
-		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures, await held);
+		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
 		const failures = [
 			...(namingFailure === undefined ? [] : [namingFailure]),
 			...report("Worker launch failure notifications failed", launchFailures),
@@ -201,7 +199,7 @@ export const createWorkerDelegation = ({
 		standing === undefined ? reconcile(tend, ctx) : Promise.resolve(standing);
 
 	const recovery = createWorkerRecovery({ roster, now, projectionFor, launches });
-	const retirement = createWorkerRetirement({ roster, now, lifecycle, workspacesFor, reconcile, projectionFor, recovery });
+	const retirement = createWorkerRetirement({ roster, now, lifecycle, projectionFor, recovery });
 
 	return {
 		delegate: launches.delegate,
@@ -220,11 +218,6 @@ export const createWorkerDelegation = ({
 		archive: retirement.archive,
 		done: retirement.done,
 		clearSettled: retirement.clearSettled,
-		cleanUp: retirement.cleanUp,
-		discardRetired: retirement.discardRetired,
-		clones: retirement.clones,
-		deleteClone: (tend: WorkerTend, ctx: WorkerStation, workerId: string) => lifecycle.deleteClone(tend, ctx.sessions, workerId),
-		cleanupClones: (tend: WorkerTend, ctx: WorkerStation, workerIds?: readonly string[]) => lifecycle.cleanupClones(tend, ctx.sessions, workerIds),
 		stopTree: retirement.stopTree,
 		remove: lifecycle.remove,
 		restore: lifecycle.restore,

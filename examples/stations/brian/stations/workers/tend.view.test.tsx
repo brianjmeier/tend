@@ -13,7 +13,7 @@
 import { openMenu, setScreenWidth } from "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 
 import { askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type RegionStart, type TendViewRuntime } from "tend/kit"
@@ -22,14 +22,13 @@ import { standKit } from "../../../../../packages/kit/test-support/render-on-clo
 import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./station"
 import type { WorkerCard, WorkerSummary } from "./controller"
-import { cloneDeletion } from "./clone-deletion"
 import { NO_FILES } from "./desk/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
 import type { WorkflowRecord } from "./workflows/workflow-record"
 import { planKey, workflowKey } from "./workflows/workflow-panel"
 import { IDLE_DAYS } from "./view-model-rows"
 
-afterEach(() => { cleanup(); cloneDeletion.dismiss(); window.sessionStorage.removeItem("tend.workers.new-draft.v1:workers"); })
+afterEach(() => { cleanup(); window.sessionStorage.removeItem("tend.workers.new-draft.v1:workers"); })
 
 const machine = "brian@dev.internal"
 
@@ -500,8 +499,8 @@ describe("the Workers page", () => {
   })
 
   /* WK-03: a set of rows, built from the focused row by shift-click or
-     ⇧↓, archived or killed once from the strip over the plates. */
-  test("shift-click selects a range from the focused row, the strip's Archive archives each slot, ⇧↓ extends, Kill confirms then kills each session, Esc clears", async () => {
+     ⇧↓, archived once from the strip over the plates. */
+  test("shift-click selects a range from the focused row, the strip's Archive archives each slot, ⇧↓ extends, Esc clears", async () => {
     const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
     const names = ["Alpha", "Bravo", "Charlie", "Delta"]
     const all = names.map((name) => ({ ...session(`w-${name.toLowerCase()}`, name), lastActiveAt: hours(24 * 6) }))
@@ -513,11 +512,9 @@ describe("the Workers page", () => {
       reveal: {},
     })
     const d = daemon()
-    const killed: string[] = []
     const focusedRows: Array<string | null> = []
-    const affordances = { kill: (which: { id: string }) => killed.push(which.id) } as unknown as NonNullable<TendViewRuntime["affordances"]>
     const view = render(
-      <TendViewProvider runtime={{ ...runtime, affordances }}>
+      <TendViewProvider runtime={runtime}>
         <WorkersView draw={region} sessions={all} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={{ ...stageOf([], []), focusRow: (id) => focusedRows.push(id) }} />
       </TendViewProvider>,
     )
@@ -549,17 +546,12 @@ describe("the Workers page", () => {
     fireEvent.mouseDown(rowOf("Bravo"), { shiftKey: true })
     fireEvent.click(rowOf("Bravo"), { shiftKey: true })
     expect(within(view.getByRole("toolbar", { name: "Selection" })).getByText("3 selected")).toBeDefined()
-    /* Kill asks once for the set, then kills each session through the shell's verb. */
-    fireEvent.click(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Kill" }))
-    const dialog = view.getByText("Kill 3 workers?").closest("[role=alertdialog]") as HTMLElement
-    expect(killed).toEqual([])
-    fireEvent.click(within(dialog).getByRole("button", { name: "Kill" }))
-    expect(killed).toEqual([all[1]!.id, all[2]!.id, all[3]!.id])
-    expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
-    /* The dialog gave the ring back to Bravo; a shift-click up to Alpha
+    /* Esc lets the set go with the ring on Bravo; a shift-click up to Alpha
        selects the two, and Archive from the strip archives each slot in
        order. */
     expect(document.activeElement).toBe(rowOf("Bravo"))
+    fireEvent.keyDown(rowOf("Bravo"), { key: "Escape" })
+    expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
     fireEvent.mouseDown(rowOf("Alpha"), { shiftKey: true })
     fireEvent.click(rowOf("Alpha"), { shiftKey: true })
     expect(within(view.getByRole("toolbar", { name: "Selection" })).getByText("2 selected")).toBeDefined()
@@ -581,105 +573,6 @@ describe("the Workers page", () => {
     window.removeEventListener("keydown", count)
   })
 
-  /* WK-03: a retained clone the controller finds clean is reclaimed on one
-     press with no dialog; one with local edits keeps the confirmation. */
-  test("Reclaim deletes only the clones the controller marks clean, without a dialog; a clone with local edits still asks first", async () => {
-    const retained = (slot: string, goal: string): WorkerSummary => ({
-      ...worker(slot, `w-${slot}`, goal, { mode: "isolated", cwd: `/clones/${slot}`, repository: "tend", branch: "main" }),
-      state: "archived",
-      cloneRetention: { at: new Date(Date.now() - 3_600_000).toISOString(), reason: "Clone retained: Could not verify the checkout: git failed." },
-    })
-    const clean = retained("s-clean", "Rename the loader")
-    const dirty = retained("s-dirty", "Rewrite the parser. Keep the grammar file as it is, and do not touch the tests.")
-    const d = daemon()
-    const dispatch = async (action: string, input: object): Promise<object> => {
-      d.calls.push({ action, input: input as Record<string, unknown> })
-      if (action === "clones") return { clones: [
-        { workerId: "s-clean", status: "clean", reason: "No local file changes or commits outside the recorded origin refs.", fragment: "clean" },
-        { workerId: "s-dirty", status: "preserved", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" },
-      ] }
-      if (action === "deleteClone") return { deleted: (input as { workerId: string }).workerId }
-      throw new Error(`No such action: ${action}`)
-    }
-    const view = render(
-      <TendViewProvider runtime={runtime}>
-        <WorkersView draw={draw({ workers: [clean, dirty], groups: [] })} sessions={[]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
-      </TendViewProvider>,
-    )
-    /* The plate asked the controller once, and says how many are free to
-       reclaim — every verb a glyph with its words on hover, the bulk
-       delete red beside the reclaim (R4). */
-    await waitFor(() => expect(d.of("clones")).toHaveLength(1))
-    const reclaimAll = await view.findByRole("button", { name: "Reclaim 1" })
-    expect(reclaimAll.textContent).toBe("")
-    const deleteAll = view.getByRole("button", { name: "Delete all with edits" })
-    expect(deleteAll.textContent).toBe("")
-    expect(deleteAll.className.split(" ")).toContain("text-red")
-    expect(view.queryByRole("button", { name: "Delete all clones" })).toBeNull()
-    fireEvent.click(view.getByRole("button", { name: /Retained clones/ }))
-    /* Each side under its own word, the controller's reason as a fragment
-       on the hand line, its sentence on hover (R7). */
-    expect(view.getByText("Reclaimable · no local work")).toBeDefined()
-    expect(view.getByText("With local edits")).toBeDefined()
-    expect(view.getByText("changed or untracked files")).toBeDefined()
-    expect(view.queryByText("The checkout contains changed, untracked, or ignored files.")).toBeNull()
-    /* A clone's name is its goal's first sentence; the whole goal is the
-       row's title, the reason's sentence the reason line's own, and the
-       repo chip's title says where the clone lives (R6, R7). */
-    const dirtyRow = view.getByText("Rewrite the parser").closest("div[title]") as HTMLElement
-    expect(dirtyRow.getAttribute("title")).toBe(dirty.goal)
-    expect(within(dirtyRow).getByText("changed or untracked files").getAttribute("title")).toBe("The checkout contains changed, untracked, or ignored files.")
-    expect(within(dirtyRow).getByText("tend").getAttribute("title")).toBe("/clones/s-dirty")
-    /* Reclaim: deleteClone, confirmed on the controller's word, for the clean one alone — no dialog. */
-    fireEvent.click(reclaimAll)
-    await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "s-clean", confirmDelete: true }]))
-    expect(view.queryByRole("alertdialog")).toBeNull()
-    expect(view.queryByText(/permanently deletes/)).toBeNull()
-    /* Delete on the one with edits asks first; nothing is dispatched until the verb. */
-    const deleteOne = view.getByRole("button", { name: "Delete clone" })
-    expect(deleteOne.textContent).toBe("")
-    fireEvent.click(deleteOne)
-    expect(view.getByText("Delete retained clone?")).toBeDefined()
-    expect(d.of("deleteClone")).toHaveLength(1)
-    fireEvent.click(view.getByRole("button", { name: "Delete permanently" }))
-    await waitFor(() => expect(d.of("deleteClone").map((call) => call.input.workerId)).toEqual(["s-clean", "s-dirty"]))
-  })
-
-  /* A departed Worker — its session left without the archive hook — kept
-     its clone with no verb to reach it; four of them held 3 GB. It stands
-     in the fold like a retained one, the one word every kept clone wears
-     (R5) — the reason line says it left — and the controller's inventory
-     decides Reclaim or Delete the same way. A goal-less lane is named by
-     its slot, so four `interactive` clones tell apart (R5). */
-  test("a departed Worker's clone stands in the fold as `clone kept`, named by its slot when it had no goal, and Reclaim or Delete reach it like a retained one", async () => {
-    const departed: WorkerSummary = {
-      ...worker("3f9a2c1e-0b1d-4c2e-9f00-000000000000", "w-left", "interactive", { mode: "isolated", cwd: "/clones/s-left", repository: "tend", branch: "main" }),
-      state: "departed",
-    }
-    const d = daemon()
-    const dispatch = async (action: string, input: object): Promise<object> => {
-      d.calls.push({ action, input: input as Record<string, unknown> })
-      if (action === "clones") return { clones: [{ workerId: "3f9a2c1e-0b1d-4c2e-9f00-000000000000", status: "clean", reason: "No local file changes or commits outside the recorded origin refs.", fragment: "clean" }] }
-      if (action === "deleteClone") return { deleted: (input as { workerId: string }).workerId }
-      throw new Error(`No such action: ${action}`)
-    }
-    const view = render(
-      <TendViewProvider runtime={runtime}>
-        <WorkersView draw={draw({ workers: [departed], groups: [] })} sessions={[]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
-      </TendViewProvider>,
-    )
-    expect(await view.findByRole("button", { name: "Reclaim 1" })).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: /Retained clones/ }))
-    expect(view.getByText("interactive · 3f9a2c1e")).toBeDefined()
-    expect(view.getByText("clone kept")).toBeDefined()
-    expect(view.queryByText(/departed/)).toBeNull()
-    expect(view.getByText("clean")).toBeDefined()
-    /* One group alone draws no sub-header: the plate's count already says (R4). */
-    expect(view.queryByText("Reclaimable · no local work")).toBeNull()
-    expect(view.queryByRole("button", { name: "Delete all with edits" })).toBeNull()
-    fireEvent.click(view.getByRole("button", { name: "Reclaim 1" }))
-    await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "3f9a2c1e-0b1d-4c2e-9f00-000000000000", confirmDelete: true }]))
-  })
 })
 
 /* ————— what the shell may print about this station ————— */
@@ -861,74 +754,43 @@ describe("a Worker that said it is done", () => {
     expect(row.closest("[data-plate]")?.getAttribute("data-plate") ?? view.getByText("Needs you")).toBeTruthy()
   })
 
-  test("its desk leads the conversation with the ask: the summary, Clean up, and — with a PR — Babysit here; each press is the station's own verb", async () => {
+  /* Done is not the end (2026-09-30): pushed or merged, the person may still
+     follow up in the same session, so nothing offers to end it. */
+  test("its desk leads the conversation with the ask: the summary and — with a PR — Babysit here, the station's own verb; nothing offers to end the session", async () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(42)} Conversation={HeadConversation} />)
     const card = view.container.querySelector("[data-done-ask]") as HTMLElement
     expect(card).not.toBeNull()
     expect(card.textContent).toContain("Pushed the fix; PR is up.")
     expect(card.textContent).toContain("#42")
+    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Babysit #42 here"])
     fireEvent.click(within(card).getByRole("button", { name: "Babysit #42 here" }))
     await waitFor(() => expect(d.calls).toEqual([{ action: "babysit", input: { pr: 42, sessionId: fix.id } }]))
-    /* One press at a time: the second waits for the first to settle. */
-    await waitFor(() => expect((within(card).getByRole("button", { name: "Clean up" }) as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(within(card).getByRole("button", { name: "Clean up" }))
-    await waitFor(() => expect(d.calls.filter((call) => call.action !== "cleanUp" || call.input.sessionId === fix.id).map((call) => call.action)).toContain("cleanUp"))
-    expect(d.calls.find((call) => call.action === "cleanUp")?.input).toEqual({ sessionId: fix.id })
   })
 
-  test("with no PR the ask offers Clean up alone; a Worker that has not said so gets no ask", () => {
+  test("with no PR the ask is the summary alone; a Worker that has not said so gets no ask", () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(null)} Conversation={HeadConversation} />)
     const card = view.container.querySelector("[data-done-ask]") as HTMLElement
-    expect(within(card).getByRole("button", { name: "Clean up" })).toBeDefined()
-    expect(within(card).queryByRole("button", { name: /Babysit/ })).toBeNull()
+    expect(card.textContent).toContain("Pushed the fix; PR is up.")
+    expect(within(card).queryAllByRole("button")).toEqual([])
     const quiet = render(<Desk {...deskProps(fix.id, d)} Conversation={HeadConversation} />)
     expect(quiet.container.querySelector("[data-done-ask]")).toBeNull()
   })
 
-  /* The word raises the offer bottom-right (storage cleanup, 2026-09-17):
-     the Worker by the name its row wears, its PR, and the one press that is
-     the same verb as the desk's. Offered once per word: gone by itself or by
-     the x, it does not come back on the next draw. */
-  test("the page raises the offer to clean the done Worker up, once; Clean up is the station's verb and the fold never lists a clone a session still works in", async () => {
+  test("the page raises no offer to end a done Worker and lists no kept clones: a kept clone lives on its archived record", async () => {
     const d = daemon()
-    const dispatch = async (action: string, input: object): Promise<object> => {
-      d.calls.push({ action, input: input as Record<string, unknown> })
-      if (action === "cleanUp") return { slot: "s-fix", removed: ["s-fix"], retained: [] }
-      if (action === "clones") return { clones: [] }
-      return {}
-    }
-    const heldElsewhere: WorkerSummary = {
-      ...worker("s-held", "w-held", "Babysit PR #7", { mode: "isolated", cwd: "/clones/s-held", repository: "tend", branch: "main" }),
-      state: "departed", cloneInUse: true,
-    }
-    const drawn = doneDraw(42)
     const view = render(
       <TendViewProvider runtime={runtime}>
-        <WorkersView draw={{ ...drawn, workers: [...drawn.workers, heldElsewhere] }} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
+        <WorkersView draw={doneDraw(42)} sessions={[fix, bare]} frame={null} dispatch={async (action, input) => { d.calls.push({ action, input: input as Record<string, unknown> }); return {} }} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
-    const offer = await view.findByRole("status")
-    expect(offer.textContent).toContain("Fix the wheel focus ring is done · PR #42. Clean up its session and clone?")
+    expect(view.getByRole("button", { name: /Fix the wheel focus ring/ }).textContent).toContain("done · PR #42 · your call")
+    expect(view.queryByRole("status")).toBeNull()
     expect(view.queryByRole("button", { name: /Retained clones/ })).toBeNull()
-    fireEvent.click(within(offer).getByRole("button", { name: "Clean up" }))
-    await waitFor(() => expect(d.of("cleanUp").map((call) => call.input)).toEqual([{ sessionId: fix.id }]))
-    /* The card leaves behind the press, after the kit's slide-out. Waited on
-       by the element's removal, not on `expect(queryByRole).toBeNull()`
-       polls: bun spends about a second formatting a happy-dom element for
-       each failed expectation, which starved waitFor's 50 ms polls past its
-       timeout. The same word, drawn again, raises nothing: Brian already
-       had it. */
-    await waitForElementToBeRemoved(offer)
-    expect(view.queryByRole("status")).toBeNull()
-    view.rerender(
-      <TendViewProvider runtime={runtime}>
-        <WorkersView draw={doneDraw(42)} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
-      </TendViewProvider>,
-    )
-    expect(view.queryByRole("status")).toBeNull()
+    expect(d.calls).toEqual([])
   })
+
 })
 
 /* ————— a Worker's workflow: the plan region, the node panel ————— */

@@ -3,10 +3,7 @@ import { type ActionProps, type ActionSection, type StationProps, type InferActi
 import {
 	addMonitorInput,
 	archiveInput,
-	cleanUpInput,
-	cleanupClonesInput,
 	delegateInput,
-	deleteCloneInput,
 	doneInput,
 	listMonitorsInput,
 	monitorIdInput,
@@ -430,7 +427,7 @@ export const createWorkersStation = (
 			claudeCode: claudeCode.action,
 			done: reconciling({
 				description:
-					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait. The person is offered to clean this session up — archive it and delete its clone, local work included — or keeps it to babysit the PR, or replaces it with a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub and nothing in the clone is still needed.",
+					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
 				input: doneInput,
 				run: (_tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)),
 			}),
@@ -505,45 +502,21 @@ export const createWorkersStation = (
 			...recoveryActions(workerController),
 			archive: reconciling({
 				description:
-					"Archive a Worker that has reported and returned, preserving its record and mail while reclaiming its Tend-managed clone. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board and reclaim its clone.",
+					"Archive a Worker that has reported and returned, preserving its record and mail. Its Tend-managed clone is removed unless it holds work nothing else does (edits, unpushed commits, stashes, ignored files that are not build output); then the clone stays with the archived record until it is restored or deleted. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board.",
 				input: archiveInput,
 				run: async (tend, input: InferActionInput<typeof archiveInput>, ctx) => {
 					/* A Worker standing in a node comes home first: the daemon
 					   refuses archive on a session another station holds, and
 					   only move has the owner door. It is not among this tick's
 					   sessions yet, so its archive is direct — the same one
-					   path, this station's lifecycle hook and all. */
+					   path, this context's lifecycle hook and all. The
+					   sub-workers standing in its nodes come home too, so the
+					   hook's cascade finds every one of them here. */
 					const named = await workerNamed(input);
+					if (named !== null) for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, ctx, sessionId);
 					const cameHome = named !== null && (await workflows.comeHome(tend, ctx, named.sessionId));
 					return cameHome ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
 				},
-			}),
-			cleanUp: reconciling({
-				description:
-					"End a Worker that said it is done: archive it through the one lifecycle path and delete its clone, local work included, with the clones of the background subworkers the archive takes along. A clone another session still works in stays with that session. User only.",
-				input: cleanUpInput, access: "user",
-				run: async (tend, input: InferActionInput<typeof cleanUpInput>, ctx) => {
-					/* The Worker and the sub-workers standing in its nodes come
-					   home first, so the hook's cascade finds every one of them
-					   here when it archives. */
-					for (const sessionId of await workflows.standingUnder(input.sessionId)) await workflows.comeHome(tend, ctx, sessionId);
-					return workerController.cleanUp(tend, ctx, input);
-				},
-			}),
-			deleteClone: reconciling({
-				description: "Permanently delete an archived Worker's isolated clone, including local edits and unpushed commits. User only; requires explicit confirmation.",
-				access: "user",
-				input: deleteCloneInput,
-				run: (tend, input: InferActionInput<typeof deleteCloneInput>, ctx) => {
-					if (input.confirmDelete !== true) throw new Error("Confirm permanent deletion of the clone and its local work.");
-					return workerController.deleteClone(tend, ctx, input.workerId);
-				},
-			}),
-			cleanupClones: reconciling({
-				description: "Retry cleanup for removed Workers' managed clones. Only clean checkouts with no local-only commits are removed; retained work and unknown owners are reported. No force deletion.",
-				input: cleanupClonesInput,
-				access: "user",
-				run: (tend, input: InferActionInput<typeof cleanupClonesInput>, ctx) => workerController.cleanupClones(tend, ctx, input.workerIds),
 			}),
 
 			/* An agent's question with an answer slot (lib/asks): recorded,

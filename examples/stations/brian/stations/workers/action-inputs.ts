@@ -196,14 +196,6 @@ export const archiveInput = {
 	},
 } as const;
 
-export const deleteCloneInput = { workerId: { type: "string" }, confirmDelete: { type: "boolean" } } as const;
-
-export const cleanUpInput = { sessionId: { type: "string", description: "The Tend session id of the Worker to clean up." } } as const;
-
-export const cleanupClonesInput = {
-	workerIds: { type: "array", items: { type: "string" }, optional: true, description: "Worker ids to retry. Omit to check all removed Workers." },
-} as const;
-
 export const folderInput = { folder: { type: "string", description: "The folder's id, as the folders read answers it." } } as const;
 
 export const fileWorkerInput = {

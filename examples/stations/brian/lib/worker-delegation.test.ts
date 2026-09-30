@@ -197,7 +197,7 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Too many", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/many" }, refs: Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `THE-${index}` })) })).rejects.toThrow("at most 8 refs")
 })
 
-/* ————— cleaning a Worker up (storage cleanup, 2026-09-17) ————— */
+/* ————— archiving a Worker ————— */
 
 import { WorkspacePreservedError } from "./managed-workspaces"
 
@@ -213,7 +213,7 @@ const rosterOf = (initial: any[]) => {
 		},
 	}
 }
-/** Clones that the ordinary reclaim keeps (dirty) and a discard removes. */
+/** Clones that each hold work of their own: the ordinary reclaim keeps them, a discard removes them. */
 const clonesOf = (slots: string[]) => {
 	const onDisk = new Set(slots)
 	const discarded: string[] = []
@@ -257,57 +257,18 @@ const standing = (entries: any[], held: string[] = []) => {
 	return { delegation, tend, ctx, read, discarded: clones.discarded }
 }
 
-test("cleaning a Worker up archives it and its background subworker through the lifecycle path, then deletes the clones the reclaim kept, local work and all", async () => {
+test("archiving a Worker takes its background subworker along through the lifecycle path; a clone with work of its own stays with each archived record, and nothing is discarded", async () => {
 	const { delegation, tend, ctx, read, discarded } = standing([
 		worker("a", "sess-a"),
 		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
 		worker("c", "sess-c"),
 	])
-	const outcome = await delegation.cleanUp(tend, ctx, { sessionId: "sess-a" })
-	expect(outcome).toMatchObject({ slot: "a", removed: ["a", "b"], retained: [] })
-	expect(discarded.sort()).toEqual(["a", "b"])
+	await delegation.archive(tend, ctx, { sessionId: "sess-a" })
+	expect(discarded).toEqual([])
 	const after = read()
 	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
-	expect(after.every((entry) => entry.cloneRetention === undefined)).toBe(true)
+	expect(after.filter((entry) => entry.archived === true).every((entry) => entry.cloneRetention?.fragment === "changed or untracked files")).toBe(true)
 	expect(after.find((entry) => entry.slot === "c").archived).toBeUndefined()
-})
-
-test("a clone another station still works in is archived but kept, with the reason", async () => {
-	const { delegation, tend, ctx, read, discarded } = standing([worker("a", "sess-a")], ["/clones/a"])
-	const outcome = await delegation.cleanUp(tend, ctx, { sessionId: "sess-a" })
-	expect(outcome).toMatchObject({ slot: "a", removed: [], retained: [{ workerId: "a", reason: "A session in another station still works in this clone." }] })
-	expect(discarded).toEqual([])
-	expect(read()[0]).toMatchObject({ archived: true, cloneRetention: { fragment: "in use elsewhere" } })
-	expect(read()[0].discardClone).toBeUndefined()
-})
-
-test("the retired sweep deletes every clone an archived Worker left behind, and leaves one a session still works in", async () => {
-	const retained = { at: "2026-09-16T00:00:00.000Z", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" }
-	const { delegation, tend, ctx, read, discarded } = standing([
-		worker("old", "sess-old", { archived: true, cloneRetention: retained }),
-		worker("held", "sess-held", { archived: true, cloneRetention: retained }),
-		worker("live", "sess-live"),
-	], ["/clones/held"])
-	const outcome = await delegation.discardRetired(tend, ctx)
-	expect(outcome).toMatchObject({ removed: ["old"], retained: [{ workerId: "held" }] })
-	expect(discarded).toEqual(["old"])
-	expect(read().find((entry) => entry.slot === "old").cloneRetention).toBeUndefined()
-})
-
-test("the projection marks a retired Worker's clone as in use while another station holds it or a live Worker here shares it, and the inventory says `held` for it", async () => {
-	const { delegation, tend, ctx } = standing([
-		worker("handed", "sess-handed", { departed: true }),
-		worker("old", "sess-old", { archived: true, cloneRetention: { at: "2026-09-16T00:00:00.000Z", reason: "kept" } }),
-		worker("twin", "sess-twin", { workspace: isolated("old") }),
-		worker("alone", "sess-alone", { archived: true, cloneRetention: { at: "2026-09-16T00:00:00.000Z", reason: "kept" } }),
-	], ["/clones/handed"])
-	const visible = { sessions: ctx.sessions.filter((session: { id: string }) => session.id === "sess-twin") }
-	const projection = await delegation.reconcile(tend, visible)
-	const inUse = projection.workers.filter((each) => each.cloneInUse === true).map((each) => each.slot)
-	expect(inUse).toEqual(["handed", "old"])
-	const { clones } = await delegation.clones(tend, visible)
-	expect(clones.map((clone) => [clone.workerId, clone.status])).toEqual([["handed", "held"], ["old", "held"], ["twin", "preserved"], ["alone", "clean"]])
-	expect(clones[2]).toMatchObject({ fragment: "workspace not owned" })
 })
 
 test("onLanded is told once per fresh spawn, with the session and slot, once the roster holds the recipe and before delegate answers; a handler's failure is not the launch's; unsubscribing stops the telling", async () => {

@@ -254,9 +254,10 @@ const RETIRED_FIELDS = [
 	"launchFailureWakeFailedAt",
 	"launchFailureWakeCompletedAt",
 	"wakeFailedAt",
+	"discardClone",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
-const FLAG_FIELDS = ["completionReported", "departed", "archived", "discardClone"] as const;
+const FLAG_FIELDS = ["completionReported", "departed", "archived"] as const;
 const NESTED_FIELDS = [
 	"workspace",
 	"launch",
@@ -301,14 +302,16 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 	};
 };
 
-const isCleanupReason = (value: unknown): value is CleanupIntent["reason"] => value === "archive" || value === "kill";
+/* `kill` was a removal until the verb went (2026-09-30); its intents still
+   on disk resume as the archive they now are. */
+const isCleanupReason = (value: unknown): boolean => value === "archive" || value === "kill";
 
 export const exactIntent = (value: unknown): CleanupIntent => {
 	const record = exactly(value, ["slot", "reason", "cwd", "at"], ["sessionId"]);
 	if (!isCleanupReason(record.reason)) return shape();
 	return {
 		slot: text(record.slot),
-		reason: record.reason,
+		reason: "archive",
 		cwd: text(record.cwd),
 		at: text(record.at),
 		...optional(record, "sessionId", text),

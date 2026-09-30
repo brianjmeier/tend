@@ -4,7 +4,6 @@ import {
 	CarryGhost,
 	DropLine,
 	Grip,
-	Confirm,
 	ContextMenu,
 	EmptyState,
 	IconButton,
@@ -27,7 +26,6 @@ import {
 	type IntakePrefill,
 } from "tend/kit";
 
-import { CleanupOffers } from "./cleanup-offers";
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { NewWorker, StartingRow } from "./intake";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
@@ -38,7 +36,6 @@ import { FOLDER_SORTS, SORT_LABEL, type FolderSort } from "./folders/worker-fold
 import { planKey, workflowKey } from "./workflows/workflow-panel";
 import { presentProfileWorkers } from "./profile-visibility";
 import { bannerOf, refusalsOf } from "./refusals";
-import { RetainedClones } from "./retained-clones";
 import { workersScreen } from "./view-model";
 import {
 	ageOf,
@@ -64,13 +61,11 @@ export { Desk, conversation } from "./desk";
  * grammar — dot · name · state word · hand line · repo · branch chips · age
  * · hover verbs (rename · open beside · ⋯; Archive on a Done or Idle row).
  * Right-click is the ⋯ menu; shift-click / ⇧↓ / ⇧↑ build a selection from the
- * focused row and a strip over the plates archives or kills it (WK-03).
+ * focused row and a strip over the plates archives it (WK-03).
  * A parent folds its background Workers as indented child rows ('N inside').
  * 'New worker' opens a draft chat and nothing spawns before its first send.
  * Everything decided lives in `view-model-rows.ts`; this file is kit pieces
- * over it. The draft (`intake.tsx`), the offer a done word
- * raises (`cleanup-offers.tsx`), the Retained clones fold
- * (`retained-clones.tsx`) and the desk (`desk.tsx`) stand beside it.
+ * over it. The draft (`intake.tsx`) and the desk (`desk.tsx`) stand beside it.
  */
 
 const GROUPINGS: readonly GroupBy[] = ["state", "folder", "branch", "machine", "none"];
@@ -279,7 +274,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	})();
 	const selectedSlots = new Set(selectedRows.map((row) => row.slot));
 	/* The anchor is trusted only while the ring is still in the list: a row
-	   that left the DOM under focus (archived, killed) or a dialog that took
+	   that left the DOM under focus (archived) or a dialog that took
 	   the focus fires no blur the page can count on (the same rule as the
 	   shell's focused row, A7a). */
 	const anchorRow = (): string | null => (listRef.current?.contains(document.activeElement) === true ? focused.current : null);
@@ -288,17 +283,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		setRange((held) => ({ anchor: held?.anchor ?? anchor, cursor: slot }));
 	};
 	const clearSelection = () => setRange(null);
-	const [killing, setKilling] = useState<readonly WorkerRow[] | null>(null);
-	/* Kill is the shell's own verb on each session (the ⋯ menu's Kill,
-	   confirmed there too); the clones are kept, as that dialog says. */
-	const killRows = (which: readonly WorkerRow[]) => {
-		for (const row of which) {
-			const session = row.sessionId === null ? undefined : byId.get(row.sessionId);
-			if (session !== undefined) affordances?.kill(session);
-		}
-		setKilling(null);
-		clearSelection();
-	};
 	/* The keys over the list: ⇧↓ / ⇧↑ extend by moving focus to the next
 	   row as drawn (the rows are the list's `role=button` divs — the plates
 	   and verbs are real buttons); ⌫ / ⌦ archive the selection instead of
@@ -523,7 +507,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 
 	return (
 		<>
-			<CleanupOffers draw={draw} sessions={byId} dispatch={dispatch} onRefusal={setClearError} />
 			<RegionActions>
 				<Press kind="primary" size="comfortable" icon="plus" onClick={() => setDraftOpen(true)}>New worker</Press>
 				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
@@ -657,13 +640,12 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 						<StartingRow key={goal} goal={goal} />
 					))}
 					{/* The selection strip (WK-03): over the plates, above their
-					    sticky headers, while a range stands — its count and the two
+					    sticky headers, while a range stands — its count and the
 					    verbs on the set; Esc or a plain click lets it go. */}
 					{selectedRows.length > 0 ? (
 						<div role="toolbar" aria-label="Selection" className="sticky top-0 z-[2] flex min-h-11 flex-wrap items-center gap-2 bg-surface px-[10px] py-[6px] text-meta text-muted">
 							<span className="min-w-0 flex-1 truncate">{selectedRows.length} selected</span>
 							<Press kind="ghost" size="comfortable" icon="archive" disabled={clearing} onClick={() => { const rows = selectedRows; clearSelection(); void archiveRows(rows); }}>Archive</Press>
-							<Press kind="ghost" size="comfortable" icon="square" onClick={() => setKilling(selectedRows)}>Kill</Press>
 							<IconButton name="x" label="Clear selection" size={13} box={24} onClick={clearSelection} />
 						</div>
 					) : null}
@@ -729,12 +711,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					})}
 				</div>
 			)}
-			<RetainedClones workers={draw?.workers ?? []} login={login} now={now} dispatch={dispatch} onRefusals={setClearError} />
-			{killing !== null ? (
-				<Confirm title={killing.length === 1 ? `Kill ${killing[0]!.name}?` : `Kill ${killing.length} workers?`} verb="Kill" danger onCancel={() => setKilling(null)} onConfirm={() => killRows(killing)}>
-					<p>{killing.length === 1 ? "The clone is kept." : "The clones are kept."}</p>
-				</Confirm>
-			) : null}
 			</div>
 		</>
 	);

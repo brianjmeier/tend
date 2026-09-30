@@ -4,7 +4,7 @@
  * lifecycle state, a depth and a tree — the same order `inspect` answers in.
  */
 import { identityFromDisplayName } from "./display-name";
-import { cloneInUseOf, isRetired, type CleanupFailure } from "./worker-lifecycle";
+import type { CleanupFailure } from "./worker-lifecycle";
 import { slotFromDisplayName, type RosterEntry, type WorkerOrigin, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
 import type { Card } from "./card";
 import type { MailSummary } from "./worker-mailbox";
@@ -50,9 +50,6 @@ export type WorkerSummary = {
 	cancelRequestedAt?: string;
 	mail?: MailSummary;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
-	/** A retired Worker whose clone is still somebody's workspace (lifecycle
-	 *  `cloneInUseOf`): not retained, not reclaimable, not listed as kept. */
-	cloneInUse?: true;
 	done?: { at: string; summary: string; pr: number | null };
 };
 
@@ -319,12 +316,9 @@ export const projectWorkers = (
 	entries: readonly RosterEntry[],
 	sessions: readonly WorkerSession[],
 	cleanupFailures: readonly CleanupFailure[] = [],
-	/** The checkouts other stations' live sessions work in. */
-	held: ReadonlySet<string> = new Set(),
 ): WorkersProjection => {
 	const live = new Map(sessions.map((session) => [session.id, session]));
 	const bySession = bySessionId(entries);
-	const isInUse = cloneInUseOf(entries, held, new Set(live.keys()));
 	const workers = entries.map((entry): WorkerSummary => {
 		const session = entry.sessionId === undefined ? undefined : live.get(entry.sessionId);
 		return {
@@ -353,7 +347,6 @@ export const projectWorkers = (
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
 			...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
 			...(entry.cloneRetention === undefined ? {} : { cloneRetention: entry.cloneRetention }),
-			...(isRetired(entry) && isInUse(entry) ? { cloneInUse: true as const } : {}),
 			...(entry.done === undefined ? {} : { done: entry.done }),
 		};
 	});

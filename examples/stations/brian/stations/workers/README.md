@@ -65,12 +65,12 @@ through Tend's one `sessions.archive` path, so the Workers
 2. it archives supervised background descendants deepest-first through that same
    public verb — a Worker that moved away detaches from the cascade, and
    frontline Workers are peers that are never swept by ancestry;
-3. it checks this Worker's clone in the validated managed root, removes it only
-   when clean, and drops the intent after recording removal or retention.
+3. it checks this Worker's clone in the validated managed root, removes it unless
+   it holds work nothing else does, and drops the intent after recording removal or retention.
 
 A Worker's processes end with it. The daemon starts each conversation's
 agent in a process group of its own, so a shell, test runner or browser the
-Worker backgrounds belongs to that group; archiving or killing the Worker
+Worker backgrounds belongs to that group; archiving the Worker
 signals the whole group (TERM, a grace window, KILL) and the hook above runs
 only after the group is gone — nothing is still running in the clone it
 removes. A group that outlives SIGKILL is reported in the daemon log, and
@@ -83,62 +83,33 @@ the explicit act that attempts safe cleanup of the clone the launch prepared. Le
 entries that predate durable launch recipes remain pending rather than being
 guessed at.
 
-Cleanup preserves changed, untracked, and ignored files, local-only commits,
-stashes, and commits still reachable through reflogs. It also preserves a clone
-when its origin differs, extra files exist outside the checkout, or Git cannot
-prove it clean. Commit coverage uses locally recorded origin refs. No network
-fetch or force-delete is part of cleanup.
+**A clone lives as long as its session** (2026-09-30). Archive and Delete are
+the only verbs; there is no clone without a session and no separate list of
+kept clones.
 
-A retained clone does not prevent archiving the Worker. Its path and reason
-remain visible in Workers, with a user-only retry button; the row prints the
-reason as a fragment (`changed or untracked files`, `workspace not owned`,
-`left without archiving` — `lib/clone-retention.ts`) with the controller's
-sentence on hover, and `clones({})` answers both as `fragment` and `reason`.
-`clones({})` inventories
-managed clones; `cleanupClones({ workerIds: [...] })` rechecks selected removed
-Workers, or all removed Workers when ids are omitted. Both actions are user-only.
-The retry still preserves local work: push or move it out before retrying.
-Ignored files are deliberately conservative, so generated caches may need manual
-removal. Agents can archive settled children but cannot bypass these checks.
+- **Archive** removes the clone unless it holds work nothing else does:
+  changed or untracked files, commits or stashes origin lacks, or ignored files
+  that are not dependencies, caches or build output (a local `.env` counts;
+  `node_modules`, `dist`, `.cache`, `target` and the like do not — the list is
+  `REBUILDABLE` in `lib/managed-workspaces.ts`). A commit only the reflog
+  reaches is one the checkout already let go of. It also keeps a clone whose
+  origin changed, that has files outside the checkout, or that Git cannot
+  prove clean. A kept clone stays with the archived record: the record's
+  subtitle reads `Clone kept: <reason>` on the Archive page (the fragments are
+  `lib/clone-retention.ts`), and the roster records the controller's sentence.
+  No network fetch or force-delete is part of an archive.
+- **Restore** brings the Worker back onto the clone it kept, contents as they
+  were, or reprovisions a missing one; the subtitle goes back to its goal.
+- **Delete** from the Archive dispatches the `remove` hook with reason
+  `delete`: the clone goes with the record, local work included. The record is
+  what is being deleted, so the clone's fate never blocks it. A clone another
+  session still works in — the PRs babysitter after a handoff, or a live
+  Worker of this roster sharing the checkout — stays with that session, and a
+  removal that fails is recorded and the record still goes.
 
-**Clean up** is the press that takes the clone too (storage cleanup,
-2026-09-17). A Worker that says `done` — its work pushed, merged, or nowhere it
-needs to be — raises an offer bottom-right on the Workers page and its desk:
-the Worker by name, its PR, one press. The offer stands twelve seconds, with a
-hairline draining along its foot, holds under the pointer, and is made once per
-word. `cleanUp({ sessionId })` (user-only) is the same verb the desk's ask
-carries: the Worker is archived through the one lifecycle path above, and then
-its clone goes, local work included, with the clones of the background
-subworkers the archive took along. A clone another session still works in stays
-with that session and is reported as kept.
-
-**A clone in use is not retained.** `isCloneInUse` (`lib/worker-lifecycle.ts`)
-says whether a retired Worker's clone is still somebody's workspace — another
-station's live session holds it (the PRs babysitter after a handoff), a live
-entry of this roster shares the checkout, or its own session is back on the
-board. The projection marks such a Worker `cloneInUse`, the *Retained clones*
-fold does not list it, and `clones({})` answers `held` for it. Nothing offers to
-delete what a session is working in.
-
-**Deleting the archived record never refuses.** Permanent deletion from the
-Archive dispatches the `remove` hook with reason `delete`; the record is what is
-being deleted, so the clone's fate cannot block it. The clone goes with the
-record, local work included — the same discard as Clean up — unless a session
-still works in it, in which case the clone stays with that session and the
-record settles as held. A removal that fails leaves the clone recorded as
-retained, for Reclaim or Delete on the page, and the record still goes.
-
-A **departed** Worker — its session left the canvas without the hook running,
-so the roster has an entry but no session to archive — keeps its clone through
-every sweep, because the session may live on in another station. The user's
-`cleanupClones({ workerIds: [...] })` and `deleteClone` reclaim such a clone
-when he names it; `clones({})` lists it as removed, and the page's *Retained
-clones* fold shows it as `clone kept` — the reason line saying it left without
-archiving — with the same Reclaim (when
-the inventory finds it clean) or Delete (confirmed) as a retained one. A
-clone another station's session works in — the PRs babysitter after a
-handoff — is preserved by name and never reclaimed. Four departed Workers
-held 3 GB on the devbox before this reached them.
+A Worker whose session moved to another station keeps this station as its
+lifecycle owner, so its archive and delete reach the same hook wherever it
+stands.
 
 Shared checkouts, active Workers, and unrostered directories are never swept.
 Activation resumes interrupted cleanup and checks archived clones left behind,
@@ -222,7 +193,7 @@ subscription route.
 
 The station (`tend.station.ts` → `station.ts`) is the loop, the arrival,
 the lifecycle hook and the delegation verbs (`delegate`, `done`, `message`,
-`babysit`, `archive`, `cleanUp`, `deleteClone`, `cleanupClones`, the asks,
+`babysit`, `archive`, the asks,
 the tunnels, the replacement and workflow verbs, the monitors), over these
 siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 `worker-tend.ts`, `delegation-admission.ts`, `worker-projection.ts`,
@@ -254,9 +225,8 @@ pairing desk and its standing), `monitors/` (a Worker's monitors), `folders/`
 session).
 
 The view (`tend.view.tsx`) is the page — plates, rows, the selection, the
-folders' carry — beside `intake.tsx` (New worker and the starting row),
-`cleanup-offers.tsx` (the offer a done word raises), `retained-clones.tsx`
-(the Retained clones fold) and `desk.tsx` (`Desk`, the done ask and the Pi
+folders' carry — beside `intake.tsx` (New worker and the starting row) and
+`desk.tsx` (`Desk`, the done ask and the Pi
 tool body, re-exported from `tend.view.tsx`). `view-model.ts` decides the
 forest, `view-model-rows.ts` the rows and plates, `profile-visibility.ts`
 the sidebar and ⌘K rows, `presentation.ts` the shell's related sessions.
@@ -317,9 +287,9 @@ next so the agent ends its turn and waits.
 
 The page files a done Worker under Needs you with the word `done · PR #42 ·
 your call`, and the desk leads the conversation with it: the summary and the
-choices. **Clean up** archives the session and deletes its clone and its background subworkers' clones, local work included
-(the cascade above, then the discard).
-With a PR, **Babysit #42 here** hands this very session to the PRs station —
+choice. Done is not the end: pushed or merged, the person may still follow up
+in the same session, so nothing is offered to end it — Archive stays where it
+always is. With a PR, **Babysit #42 here** hands this very session to the PRs station —
 compacted, moved, watching the PR from the same checkout — through the same
 `babysit` handoff a Worker may request itself, which the user may now call by
 naming the session. The PR a Worker opens is a **draft**, and it hands it over
@@ -328,8 +298,8 @@ PRs' self-review lane reviews it and flips it ready; the Worker never runs
 `gh pr ready` or marks its own PR ready. The `babysit` and `done` descriptions
 and the Backlog's build brief all say so. Once the request is accepted the session wears the PR as
 a ref (`#42`, its GitHub page, PRs' desk) beside whatever it already wore —
-set here, through this station's own handle, never by the agent. For a fresh session on the PR there is no third press:
-clean up here, press Fix on the PR in Pull Requests, and the PRs station
+set here, through this station's own handle, never by the agent. For a fresh session on the PR there is no second press:
+archive here, press Fix on the PR in Pull Requests, and the PRs station
 delegates one.
 
 ## The desk
@@ -590,18 +560,8 @@ Failed launches have a **Clear** button on their row and **Clear failed** in the
 Workers toolbar. These archive the roster entry even when no session was created;
 clone cleanup still preserves local work. Any clear error is shown on the page.
 
-Retained clones are collapsed below the Workers list. Expand **Retained clones**
-and choose **Delete clone**, then **Delete permanently** to discard an archived
-clone including local work. **Delete all clones** in the section header opens
-a confirmation listing that section’s retained clones, most recently retained
-first. Confirm deletes only the listed clones; Cancel does nothing. Failed
-deletions remain in the popup with their errors and can be retried without
-repeating successful deletions. The `deleteClone` action is user-only and requires
-`confirmDelete: true`. The Archive page’s permanent Delete and Clear all also
-delete the associated managed clones, including retained local work, through
-the user-only archive deletion verb. Ordinary archive and agent cleanup
-continue to preserve local work. A failed permanent cleanup keeps the archive
-entry available for retry.
+A clone an archive kept is reached from its archived record: the Archive
+page's Delete and Clear all delete it with the record, local work included.
 
 Workers keep at most one spare clone total in the isolated workspace root,
 shared across all repository and branch requests. It is replenished after a

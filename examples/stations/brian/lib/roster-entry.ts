@@ -111,13 +111,10 @@ export type RosterEntry = {
 	/** The record left the canvas; cloneRetention records any preserved files. The recipe stays so
 	 *  `restore` can reprovision the same managed path before a revive. */
 	archived?: boolean;
-	/** Session removed, but its clone is retained until safe cleanup succeeds:
-	 *  the controller's sentence, and since R7 the fragment a row prints. */
+	/** Archived with work only its clone holds: the clone stays with the
+	 *  archived record until the record is restored or deleted. The
+	 *  controller's sentence, and since R7 the fragment a row prints. */
 	cloneRetention?: { at: string; reason: string; fragment?: string };
-	/** Clean up said so: when this record is removed, its clone goes with it,
-	 *  local work included — unless a session still works in it. Written
-	 *  before the archive, so the hook that removes the record reads it. */
-	discardClone?: boolean;
 	/** The Worker's own word that its work is finished — on GitHub as `pr`
 	 *  when there is one — and that what becomes of it is the person's call. */
 	done?: { at: string; summary: string; pr: number | null };
@@ -132,7 +129,7 @@ export type RosterEntry = {
  */
 export type CleanupIntent = {
 	slot: string;
-	reason: "archive" | "kill";
+	reason: "archive";
 	cwd: string;
 	at: string;
 	/** Absent when the Worker never became a session: a delegation whose

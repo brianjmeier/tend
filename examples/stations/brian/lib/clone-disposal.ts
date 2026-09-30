@@ -55,7 +55,7 @@ export const createCloneDisposal = <Handle>({
 	   row never has to look the sentence back up. */
 	const settle = async (slot: string, retained?: CloneRetention): Promise<CloneRetention | undefined> => {
 		await roster.patch(slot, (entry) => ({
-			...omit(entry, "cloneRetention", "discardClone"), archived: true,
+			...omit(entry, "cloneRetention"), archived: true,
 			...(retained === undefined ? {} : { cloneRetention: { at: now(), reason: retained.sentence, fragment: retained.fragment } }),
 		}));
 		await forgetIntent(slot);
@@ -83,12 +83,10 @@ export const createCloneDisposal = <Handle>({
 
 	/**
 	 * The clone goes with the record, local work included: permanent
-	 * deletion of the archived record, and an archive Clean up asked for
-	 * (`discardClone`). A clone another session still works in is that
-	 * session's: the record settles and the clone stays, recorded as held.
-	 * Nothing here refuses: a removal that fails leaves the clone recorded
-	 * as retained, for Reclaim or Delete on the page, and the record still
-	 * goes.
+	 * deletion of the archived record. A clone another session still works
+	 * in is that session's: the record settles and the clone stays, recorded
+	 * as held. Nothing here refuses: a removal that fails is recorded as
+	 * could-not-verify, and the record still goes.
 	 */
 	const discardOrKeep = async (
 		tend: Handle,
@@ -108,5 +106,5 @@ export const createCloneDisposal = <Handle>({
 		}
 	};
 
-	return { heldCheckouts, discard, queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep };
+	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep };
 };

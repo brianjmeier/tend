@@ -129,11 +129,8 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			send: (session, body) => continueSession(current().tend.sessions, session, body),
 			stop: (session) => current().tend.sessions.archive(session.id),
-			/* A merged PR's worker leaves with its clone: the work is on GitHub, and a clone nobody can reach is only weight. */
-			retire: async (session) => {
-				const { tend, ctx } = current();
-				await delegation.cleanUp(tend, ctx, { sessionId: session.id });
-			},
+			/* A merged PR's worker is archived; its clone goes with the archive unless it holds work nothing else does. */
+			retire: (session) => current().tend.sessions.archive(session.id),
 		},
 		reports: { take: (session) => mailbox.take(session.id), acknowledge: (lane) => lane === "self-review", peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
 		ledger: { append: (record) => appendLedger(ledgerPath(process.env, "prs"), record) },

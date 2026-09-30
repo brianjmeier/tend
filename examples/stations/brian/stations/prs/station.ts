@@ -119,8 +119,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				await standing.tick();
 				await tend.draw(drawOf(standing));
-				/* Retire takes a worker's clone with its record; this is the backstop for the clones a Stop, a kill, or an older retire kept — there is no fold here for a person to reach them. */
-				await quietly(delegation.discardRetired(tend as PrsTend, ctx));
 			},
 		},
 		sessionLifecycle: {
