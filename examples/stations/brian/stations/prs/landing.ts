@@ -1,12 +1,16 @@
-// landing.ts — a land Brian asked for: the PRs it lands, bottom first, kept on disk; and where each stands now, read off GitHub's facts and what the land already did. Only a land request opens one: nothing here merges on its own. Imports memory, rules, lanes, view.
+// landing.ts — a land Brian asked for: the PRs it lands, bottom first, kept on disk; where each stands now, read off GitHub's facts and what the land already did; and how the land ends by itself — Landed, or Held with the reason — kept with its merged PRs until Brian clears it. Only a land request opens one: nothing here merges on its own. Imports memory, rules, lanes, view, lib/pr-items.
 
+import type { PrLand } from "./lib/pr-items"
 import { stackOrder } from "./lanes"
 import type { PullRequest } from "./memory"
-import { hasGivenUp, isBusy } from "./rules"
-import { landRefusalOf } from "./view"
+import { hasGivenUp, isBusy, isCaughtUp } from "./rules"
+import { landRefusalOf, type Row } from "./view"
 
-export type LandMember = { pr: number; parent: number | null }
-/** `id` is the request that asked it; `armed` when the land turned each PR's auto merge on; `rebasing` the promoted drafts whose rebase it pressed; `refused` a press GitHub or the lane refused, and why. */
+/** `title` and `url` as the PR stood when last read open: a merged PR stays listed in them. */
+export type LandMember = { pr: number; parent: number | null; title: string; url: string }
+/** How a land ended: every PR merged; one it cannot move past, `pr` and its own `reason`; or Brian withdrew it after a PR of it merged. */
+export type LandEnd = { state: "Landed" } | { state: "Held"; pr: number; reason: string } | { state: "Cancelled" }
+/** `id` is the request that asked it; `armed` when the land turned each PR's auto merge on; `rebasing` the promoted children whose rebase it pressed; `refused` a press GitHub or the lane refused, and why; `end` how and when it ended, null while it stands. */
 export type LandIntent = {
   id: string
   root: number
@@ -17,6 +21,7 @@ export type LandIntent = {
   merged: number[]
   closed: number[]
   at: number
+  end: (LandEnd & { at: number }) | null
 }
 
 export type MemberState = "Merged" | "Merging" | "Rebasing" | "Waiting" | "Held"
@@ -36,11 +41,8 @@ const isParentOpen = (seen: Seen) => seen.member.parent !== null && !seen.intent
 const isPromoting = (seen: Seen) => openOf(seen).gh.promoteFrom !== null
 const isRebasePressed = (seen: Seen) => seen.intent.rebasing.includes(seen.member.pr)
 const isFixing = (seen: Seen) => isPromoting(seen) || isBusy(openOf(seen).memory)
-/* A read that began before the land turned auto merge on cannot show it yet. */
-const isArmedAfterRead = (seen: Seen) => {
-  const at = armedAt(seen)
-  return at !== null && at >= (openOf(seen).readAt ?? 0)
-}
+/* A read that has not caught up with Tend's last act on the PR — turning its auto merge on among them — cannot show it yet. */
+const isArmedAfterRead = (seen: Seen) => armedAt(seen) !== null && !isCaughtUp.holds(openOf(seen), seen.me)
 
 // Read top-down; the first that holds is the PR's standing. The land moves a PR only past a merged parent and a finished rebase, and never past a gate its row calls bad.
 const SITUATIONS: Situation[] = [
@@ -71,16 +73,58 @@ export const standingsOf = (intent: LandIntent, open: (pr: number) => PullReques
 
 const said = (standing: Standing): string => [standing.state, standing.reason].filter((part) => part !== "").join(" · ")
 
-/** The land's words on each PR it has yet to merge: the lowest says the stack's — `Landing · #12 next`, or its own when it is held — the others their own. */
+/** The land's words on each PR it holds while it stands: the lowest yet to merge says the stack's — `Landing · #12 next`, or its own when it is held — the others their own, a merged one `Merged`. */
 export const wordsOf = (standings: Standing[]): Map<number, string> => {
   const left = standings.filter((standing) => standing.state !== "Merged")
   const [lead, next] = left
-  const words = new Map(left.map((standing) => [standing.pr, said(standing)]))
+  const words = new Map(standings.map((standing) => [standing.pr, said(standing)]))
   if (lead !== undefined && lead.state !== "Held") words.set(lead.pr, ["Landing", ...(lead.state === "Merging" ? [] : [said(lead)]), ...(next === undefined ? [] : [`#${next.pr} next`])].join(" · "))
   return words
 }
 
+type EndedWords = (intent: LandIntent, end: LandEnd) => Map<number, string>
+const mergedWords = (intent: LandIntent) => new Map(intent.merged.map((pr) => [pr, "Merged"]))
+const ENDED_WORDS: Record<LandEnd["state"], EndedWords> = {
+  Landed: (intent) => new Map([...mergedWords(intent), [intent.root, "Landed"]]),
+  Held: (intent, end) => new Map([...mergedWords(intent), ...(end.state === "Held" ? [[end.pr, `Held · ${end.reason}`] as const] : [])]),
+  Cancelled: mergedWords,
+}
+
+/** The words an ended land leaves: `Merged` on each PR it merged — `Landed` on a landed stack's root — and `Held · why` on the PR it could not move past. */
+export const endedWordsOf = (intent: LandIntent): Map<number, string> => (intent.end === null ? new Map() : ENDED_WORDS[intent.end.state](intent, intent.end))
+
 export const isLanded = (intent: LandIntent): boolean => intent.members.every((member) => intent.merged.includes(member.pr))
+
+/** How a land that stands ends now, if it does: every PR merged, or the lowest it cannot move past — a closed PR, a refusal, auto merge someone turned off, a gate gone bad. */
+export const endOf = (intent: LandIntent, standings: Standing[]): LandEnd | null => {
+  if (isLanded(intent)) return { state: "Landed" }
+  const held = standings.find((standing) => standing.state === "Held")
+  return held === undefined ? null : { state: "Held", pr: held.pr, reason: held.reason }
+}
+
+const PUBLISHED_REASON: Record<LandEnd["state"], (end: LandEnd) => string> = {
+  Landed: () => "",
+  Held: (end) => (end.state === "Held" ? `#${end.pr} ${end.reason}` : ""),
+  Cancelled: () => "",
+}
+
+/** A land as PRs publishes it: `Landing` with the lowest PR's words while it stands, else how it ended. */
+export const publishedOf = (intent: LandIntent, standings: Standing[]): PrLand => {
+  const prs = intent.members.map((member) => member.pr)
+  if (intent.end !== null) return { root: intent.root, prs, state: intent.end.state, reason: PUBLISHED_REASON[intent.end.state](intent.end), endedAt: intent.end.at }
+  const lead = standings.find((standing) => standing.state !== "Merged")
+  return { root: intent.root, prs, state: "Landing", reason: lead === undefined ? "" : `#${lead.pr} ${said(lead)}`, endedAt: null }
+}
+
+/** A PR a land merged, as its row stands until Brian clears the land: on the Landed plate, saying Merged, offering nothing but the land's own verbs. */
+export const mergedRowOf = (member: LandMember, me: string, land: NonNullable<Row["land"]>): Row => ({
+  number: member.pr, title: member.title, url: member.url, author: me, head: "", branch: "", base: "main",
+  isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 0,
+  parent: member.parent, stackedOn: member.parent, alsoAsked: [], plate: "landed", laterGroup: null,
+  headline: "Merged", headlineTone: "ok", headlineGate: null, press: null, next: null, then: [], gates: [],
+  question: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null,
+  whyNot: { fix: ["merged"], review: ["merged"] }, land,
+})
 
 const descendsFrom = (root: number) => (pr: PullRequest): boolean => pr.parent !== null && (pr.parent.gh.number === root || descendsFrom(root)(pr.parent))
 
@@ -97,17 +141,27 @@ export const intakeOf = (id: string, root: number, isStack: boolean, listed: Pul
   const above = isStack ? stackOrder(listed.filter(descendsFrom(root))) : []
   const theirs = above.find((candidate) => candidate.gh.author !== me)
   if (theirs !== undefined) return { refusal: `#${theirs.gh.number} in the stack is not yours.` }
-  const members = [pr, ...above].map((member) => ({ pr: member.gh.number, parent: member.parent?.gh.number ?? null }))
-  return { intent: { id, root, members, armed: [], rebasing: [], refused: [], merged: [], closed: [], at: now } }
+  const members = [pr, ...above].map((member) => ({ pr: member.gh.number, parent: member.parent?.gh.number ?? null, title: member.gh.title, url: member.gh.url }))
+  return { intent: { id, root, members, armed: [], rebasing: [], refused: [], merged: [], closed: [], at: now, end: null } }
 }
 
-const FILE_VERSION = 1
+const FILE_VERSION = 2
 export const landsText = (lands: Map<number, LandIntent>): string => JSON.stringify({ version: FILE_VERSION, lands: [...lands.values()] })
 
 const INVALID = "Invalid PR land file."
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 const isPrs = (value: unknown): value is number[] => Array.isArray(value) && value.every(isPr)
-const isMember = (value: unknown): boolean => typeof value === "object" && value !== null && isPr((value as LandMember).pr) && ((value as LandMember).parent === null || isPr((value as LandMember).parent))
+const isMember = (value: unknown): boolean => {
+  const member = value as LandMember
+  return typeof value === "object" && value !== null && isPr(member.pr) && (member.parent === null || isPr(member.parent)) && typeof member.title === "string" && typeof member.url === "string"
+}
+const END_STATES: readonly LandEnd["state"][] = ["Landed", "Held", "Cancelled"]
+const isEnd = (value: unknown): boolean => {
+  const end = value as LandEnd & { at: number; pr?: unknown; reason?: unknown }
+  if (value === null) return true
+  if (typeof value !== "object" || !END_STATES.includes(end.state) || !Number.isFinite(end.at)) return false
+  return end.state !== "Held" || (isPr(end.pr) && typeof end.reason === "string")
+}
 const isArmed = (value: unknown): boolean => typeof value === "object" && value !== null && isPr((value as { pr: unknown }).pr) && Number.isFinite((value as { at: unknown }).at)
 const isRefused = (value: unknown): boolean => typeof value === "object" && value !== null && isPr((value as { pr: unknown }).pr) && typeof (value as { why: unknown }).why === "string"
 const isIntent = (value: unknown): value is LandIntent => {
@@ -115,7 +169,7 @@ const isIntent = (value: unknown): value is LandIntent => {
   return typeof value === "object" && value !== null && typeof intent.id === "string" && intent.id !== "" && isPr(intent.root) && Number.isFinite(intent.at) &&
     Array.isArray(intent.members) && intent.members.length > 0 && intent.members.every(isMember) && intent.members[0]!.pr === intent.root &&
     Array.isArray(intent.armed) && intent.armed.every(isArmed) && Array.isArray(intent.refused) && intent.refused.every(isRefused) &&
-    isPrs(intent.rebasing) && isPrs(intent.merged) && isPrs(intent.closed)
+    isPrs(intent.rebasing) && isPrs(intent.merged) && isPrs(intent.closed) && isEnd(intent.end)
 }
 
 export const readLands = (text: string | null): Map<number, LandIntent> => {

@@ -75,7 +75,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	const publish = async (standing: Store) => {
 		const { refreshedAt } = standing.read();
 		if (refreshedAt === 0) return;
-		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt));
+		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt, standing.lands()));
 	};
 	/* Only Day's press asks for a land: no other station, and no agent, merges through PRs. */
 	const landPolicy = { asker: dayId, repository };
@@ -225,10 +225,15 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				input: autoMergeInput, access: "user",
 				run: pressing((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
 			},
-			"stop-landing": {
-				description: "Stop landing the stack this pull request is in: the land is withdrawn, and auto merge goes off on every PR of it not yet merged.",
+			"cancel-land": {
+				description: "Cancel the land this pull request is in: auto merge goes off on every PR of it not yet merged; a PR it already merged stays listed as Merged until cleared.",
 				input: prInput, access: "user",
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.stopLanding(input.pr)),
+				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.cancelLand(input.pr)),
+			},
+			"clear-land": {
+				description: "Clear the ended land this pull request is in: its merged PRs and its end leave the page and what PRs publishes.",
+				input: prInput, access: "user",
+				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.clearLand(input.pr)),
 			},
 			fixing: {
 				description: "Whether fixing starts on its own for pull requests of mine: off, or on (every one that owes a fix gets a worker, which pushes or holds the fix for my eyes and says why).",

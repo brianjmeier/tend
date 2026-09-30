@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { decodePrItems, encodePrItems, PR_ITEMS_AT_MOST, PR_ITEMS_STALE_MS, prItemsPath, publishPrItems, readPrItems, type PrItem, type PrItems } from "./pr-items";
+import { decodePrItems, encodePrItems, PR_ITEMS_AT_MOST, PR_ITEMS_STALE_MS, prItemsPath, publishPrItems, readPrItems, type PrItem, type PrItems, type PrLand } from "./pr-items";
 
 const garbage: string[] = [];
 afterEach(() => {
@@ -26,9 +26,10 @@ const AT = Date.parse("2026-09-30T12:00:00Z");
 const item = (over: Partial<PrItem> = {}): PrItem => ({
 	number: 12, repository: "acme/repo", title: "Split the ledger", url: "https://github.com/acme/repo/pull/12",
 	reason: "Merge · auto merge on", stack: { root: 11, position: 1, parent: 11 },
-	isDraft: false, isAutoMergeOn: true, isMine: true, landing: "Waiting · after #11", updatedAt: AT - 60_000, ...over,
+	isDraft: false, isMerged: false, isAutoMergeOn: true, isMine: true, landing: "Waiting · after #11", updatedAt: AT - 60_000, ...over,
 });
-const items = (over: Partial<PrItems> = {}): PrItems => ({ repository: "acme/repo", publishedAt: AT, items: [item()], ...over });
+const landing = (over: Partial<PrLand> = {}): PrLand => ({ root: 11, prs: [11, 12], state: "Landing", reason: "#12 Waiting · after #11", endedAt: null, ...over });
+const items = (over: Partial<PrItems> = {}): PrItems => ({ repository: "acme/repo", publishedAt: AT, items: [item()], lands: [landing()], ...over });
 
 describe("published pull requests", () => {
 	test("read back as written, and fresh while GitHub's read is recent", async () => {
@@ -47,7 +48,7 @@ describe("published pull requests", () => {
 
 	test("nothing written, or a file that does not read as published pull requests, is missing", async () => {
 		const path = fileIn();
-		expect(await readPrItems(path, AT)).toEqual({ repository: "", publishedAt: 0, items: [], status: "missing" });
+		expect(await readPrItems(path, AT)).toEqual({ repository: "", publishedAt: 0, items: [], lands: [], status: "missing" });
 		writeFileSync(path, JSON.stringify({ ...encodePrItems(items()), items: [{ number: "twelve" }] }));
 		expect((await readPrItems(path, AT)).status).toBe("missing");
 		writeFileSync(path, "not json");
@@ -68,6 +69,18 @@ describe("published pull requests", () => {
 	test("a PR no land stands on, and the stack's root, carry no landing and no parent", () => {
 		const root = item({ number: 11, stack: { root: 11, position: 0, parent: null }, landing: null });
 		expect(decodePrItems(encodePrItems(items({ items: [root] }))).items).toEqual([root]);
+	});
+
+	test("carry each land PRs keeps, and the merged PRs a land keeps listed, until Brian clears them", () => {
+		const landed = landing({ state: "Landed", reason: "", endedAt: AT - 5_000 });
+		const held = landing({ root: 20, prs: [20], state: "Held", reason: "#20 auto merge was turned off", endedAt: AT });
+		const merged = item({ number: 11, isMerged: true, isAutoMergeOn: false, reason: "Merged", landing: "Landed", stack: { root: 11, position: 0, parent: null } });
+		expect(decodePrItems(encodePrItems(items({ items: [merged], lands: [landed, held] })))).toEqual(items({ items: [merged], lands: [landed, held] }));
+	});
+
+	test("a land in a state PRs does not publish, or a file of the first shape, is not read as published", () => {
+		expect(() => decodePrItems({ ...encodePrItems(items()), lands: [{ ...landing(), state: "Stopped" }] })).toThrow();
+		expect(() => decodePrItems({ ...encodePrItems(items()), version: 1 })).toThrow();
 	});
 
 	test("live under the publisher's state root", () => {

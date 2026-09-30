@@ -155,6 +155,7 @@ export const tendOf = async (world: World) => {
   let headRefusal: string | null = null
   let restoreRefusal: string | null = null
   let archiveRefusal: string | null = null
+  let autoMergeRefusal: string | null = null
   let undraftRefusalAfterEffect: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
@@ -244,6 +245,11 @@ export const tendOf = async (world: World) => {
         return { head: pull(number).head ?? headOf(number), isDraft: pull(number).isDraft ?? false, baseRef: pull(number).base ?? "main" }
       },
       autoMerge: async (number, on) => {
+        if (autoMergeRefusal !== null) {
+          const reason = autoMergeRefusal
+          autoMergeRefusal = null
+          throw new Error(reason)
+        }
         happened.push({ kind: "autoMerge", pr: number, on })
         pulls.set(number, { ...pull(number), isAutoMergeOn: on })
       },
@@ -388,6 +394,7 @@ export const tendOf = async (world: World) => {
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
+    githubRefusesAutoMergeOnce: (reason: string) => { autoMergeRefusal = reason },
     githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
     /** The ledger refuses every line until told otherwise: a full disk, a state root nobody may write. */
@@ -425,7 +432,8 @@ export const tendOf = async (world: World) => {
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       /** Day's land request, as PRs takes it: one PR, or the stack from it up. */
       land: (pr: number, how: { stack?: boolean; id?: string } = {}) => store.actions.land(how.id ?? `land-${pr}`, pr, how.stack === true),
-      stopLanding: (pr: number) => store.actions.stopLanding(pr),
+      cancelLand: (pr: number) => store.actions.cancelLand(pr),
+      clearLand: (pr: number) => store.actions.clearLand(pr),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reports: {
@@ -447,6 +455,8 @@ export const tendOf = async (world: World) => {
     },
     /** What Brian sees now. */
     seen: (): Seen[] => seenRows(store.rows()),
+    /** Each land PRs keeps, as it publishes them for Day. */
+    lands: () => store.lands(),
     /** What Tend remembers about a PR. */
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)

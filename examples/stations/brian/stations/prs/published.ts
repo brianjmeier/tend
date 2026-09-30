@@ -1,6 +1,6 @@
-// published.ts — what PRs publishes of its pull requests, in lib/pr-items' shape: each open PR's row words, its place in its stack, and the land's words where one stands on it. Every mapping from a row into that shape lives here. Imports lib/pr-items, memory, presentation, view.
+// published.ts — what PRs publishes of its pull requests, in lib/pr-items' shape: each open PR's row words, its place in its stack, and the land's words where one holds it; each PR a kept land merged, until Brian clears it; and every land it keeps. Every mapping from a row into that shape lives here. Imports lib/pr-items, memory, presentation, view.
 
-import type { PrItem, PrItems, PrStack } from "./lib/pr-items"
+import type { PrItem, PrItems, PrLand, PrStack } from "./lib/pr-items"
 import type { PullRequest } from "./memory"
 import { PLATE_LABEL } from "./presentation"
 import { GATE_LABEL, type Row } from "./view"
@@ -21,18 +21,27 @@ const stackOf = (row: Row, byNumber: Map<number, Row>): PrStack => {
   return { root: root.number, position, parent: row.stackedOn }
 }
 
-/** `publishedAt` is when GitHub was last read; a PR's `updatedAt` when its head was pushed, as that read saw it. */
-export const prItemsOf = (listed: readonly PullRequest[], rows: readonly Row[], repository: string, publishedAt: number): PrItems => {
+/* A PR a land holds stands in the land's stack, bottom first, each on the one before it, while the land is kept: GitHub moves a child onto main once the PR below merged, and the stack would otherwise fall apart under its reader. */
+const landStacksOf = (lands: readonly PrLand[]): Map<number, PrStack> =>
+  new Map(lands.flatMap((land) => land.prs.map((pr, position) => [pr, { root: land.root, position, parent: position === 0 ? null : land.prs[position - 1]! }] as const)))
+
+const isMergedByLand = (row: Row): boolean => row.land !== null && row.land.isMerged
+
+/** `publishedAt` is when GitHub was last read; an open PR's `updatedAt` when its head was pushed, as that read saw it, a merged one's that read. */
+export const prItemsOf = (listed: readonly PullRequest[], rows: readonly Row[], repository: string, publishedAt: number, lands: readonly PrLand[]): PrItems => {
   const byNumber = new Map(rows.map((row) => [row.number, row]))
-  const items = listed.flatMap((pr): PrItem[] => {
-    const row = byNumber.get(pr.gh.number)
-    if (row === undefined) return []
-    return [{
-      number: row.number, repository, title: row.title, url: row.url, reason: reasonOf(row), stack: stackOf(row, byNumber),
-      isDraft: pr.gh.isDraft, isAutoMergeOn: pr.gh.isAutoMergeOn, isMine: row.isMine,
-      landing: row.land === null ? null : row.land.reason,
-      updatedAt: (pr.readAt ?? publishedAt) - pr.gh.headAgeMs,
-    }]
+  const open = new Map(listed.map((pr) => [pr.gh.number, pr]))
+  const landStacks = landStacksOf(lands)
+  const itemOf = (row: Row, pr: PullRequest | undefined): PrItem => ({
+    number: row.number, repository, title: row.title, url: row.url, reason: reasonOf(row), stack: landStacks.get(row.number) ?? stackOf(row, byNumber),
+    isDraft: row.isDraft, isMerged: pr === undefined, isAutoMergeOn: pr !== undefined && pr.gh.isAutoMergeOn, isMine: row.isMine,
+    landing: row.land === null ? null : row.land.reason,
+    updatedAt: pr === undefined ? publishedAt : (pr.readAt ?? publishedAt) - pr.gh.headAgeMs,
   })
-  return { repository, publishedAt, items }
+  const items = rows.flatMap((row): PrItem[] => {
+    const pr = open.get(row.number)
+    if (pr === undefined && !isMergedByLand(row)) return []
+    return [itemOf(row, pr)]
+  })
+  return { repository, publishedAt, items, lands: [...lands] }
 }

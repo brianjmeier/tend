@@ -9,7 +9,8 @@ import { makeLaneStore, Resting, type Acting, type Source, type StoreState as La
 import { EMPTY_MEMORY, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
-import { intakeOf, isLanded, landsText, readLands, standingsOf, wordsOf, type LandIntent, type Standing } from "./landing"
+import { endedWordsOf, endOf, intakeOf, landsText, mergedRowOf, publishedOf, readLands, standingsOf, wordsOf, type LandEnd, type LandIntent, type Standing } from "./landing"
+import type { PrLand } from "./lib/pr-items"
 
 /** A review's word settled: held as a draft, or landed and kept for the desk. */
 const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
@@ -80,7 +81,8 @@ const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) { merged baseRefName headRefName isCrossRepository }
   }
 }`
-type StackWatch = { parent: number; branch: string; merged: boolean }
+/** A child stacked on a PR into main, watched so it is rebased onto main once that parent merged — draft or not (round-2 ruling 2); `head` is the child's head when the merge was seen, and a head that moved since, off draft, is the rebase done. */
+type StackWatch = { parent: number; branch: string; merged: boolean; head?: string }
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
 const landPath = (statePath: string) => `${statePath}.lands.json`
@@ -106,7 +108,7 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
   const watches = new Map<number, StackWatch>()
   for (const [key, watch] of Object.entries(value.watches)) {
     const child = Number(key)
-    if (!Number.isSafeInteger(child) || child <= 0 || !Number.isSafeInteger(watch?.parent) || watch.parent <= 0 || typeof watch.branch !== "string" || watch.branch === "" || typeof watch.merged !== "boolean") throw new Error("Invalid PR stack watch file.")
+    if (!Number.isSafeInteger(child) || child <= 0 || !Number.isSafeInteger(watch?.parent) || watch.parent <= 0 || typeof watch.branch !== "string" || watch.branch === "" || typeof watch.merged !== "boolean" || !(watch.head === undefined || typeof watch.head === "string")) throw new Error("Invalid PR stack watch file.")
     watches.set(child, watch)
   }
   return watches
@@ -172,22 +174,22 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     }
     const byNumber = new Map(facts.map((gh) => [gh.number, gh]))
     const nextWatches = new Map(stackWatches)
+    const isRebased = (child: GitHubFacts, watch: StackWatch) => watch.merged && !child.isDraft && watch.head !== undefined && child.head !== watch.head
     for (const [childNumber, watch] of nextWatches) {
       const child = byNumber.get(childNumber)
-      if (child === undefined || !child.isDraft) { nextWatches.delete(childNumber); continue }
+      if (child === undefined || isRebased(child, watch)) { nextWatches.delete(childNumber); continue }
       const parent = byNumber.get(watch.parent)
       if (parent !== undefined) {
         if (parent.headRef !== watch.branch || parent.baseRef !== "main" || child.baseRef !== watch.branch) nextWatches.delete(childNumber)
       } else if (child.baseRef === "main") {
         if (watch.merged || await parentMerged(watch)) {
           child.promoteFrom = watch.parent
-          nextWatches.set(childNumber, { ...watch, merged: true })
+          nextWatches.set(childNumber, { ...watch, merged: true, head: watch.head ?? child.head })
         }
         else nextWatches.delete(childNumber)
       } else if (child.baseRef !== watch.branch) nextWatches.delete(childNumber)
     }
     for (const gh of facts) {
-      if (!gh.isDraft) continue
       const parent = parentOf(gh, facts)
       if (parent?.baseRef === "main") nextWatches.set(gh.number, { parent: parent.number, branch: parent.headRef, merged: false })
     }
@@ -297,7 +299,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
   const io = core.io
 
-  // One land change at a time: a Stop landing never races the tick that would arm the next PR.
+  // One land change at a time: a Cancel land never races the tick that would arm the next PR.
   const landing = <T,>(change: () => Promise<T>): Promise<T> => {
     const task = landTail.then(change)
     landTail = task.catch(() => {})
@@ -309,7 +311,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
   const openPr = (n: number) => core.listed().find((pr) => pr.gh.number === n)
   const prsOf = (intent: LandIntent) => intent.members.map((member) => member.pr)
-  const intentWith = (n: number) => [...lands.values()].find((intent) => prsOf(intent).includes(n))
+  const holds = (n: number) => (intent: LandIntent) => prsOf(intent).includes(n)
+  const standingWith = (n: number) => [...lands.values()].find((intent) => intent.end === null && holds(n)(intent))
+  const endedWith = (n: number) => [...lands.values()].find((intent) => intent.end !== null && holds(n)(intent))
   const isMergedOnGitHub = async (n: number): Promise<boolean> => {
     const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: n })) as ParentPage
     return page.repository.pullRequest?.merged === true
@@ -335,27 +339,39 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       } catch (error) { return { ...intent, refused: [...intent.refused, { pr: n, why: `GitHub refused auto merge: ${messageOf(error)}` }] } }
     },
   }
-  // Bottom first, each PR read again after the one below moved: a root found merged lets its child's rebase be pressed on the same pass.
+  /* A PR's title as last read open: the one a merged PR keeps. */
+  const freshened = (intent: LandIntent): LandIntent => ({
+    ...intent,
+    members: intent.members.map((member) => {
+      const pr = openPr(member.pr)
+      return pr === undefined ? member : { ...member, title: pr.gh.title, url: pr.gh.url }
+    }),
+  })
+  const ended = (intent: LandIntent, end: LandEnd): LandIntent => ({ ...intent, end: { ...end, at: io.now() } })
+  // Bottom first, each PR read again after the one below moved: a root found merged lets its child's rebase be pressed on the same pass. The land ends by itself on the pass that finds it landed or held.
   const advance = async (intent: LandIntent): Promise<LandIntent> => {
-    let moved = intent
+    let moved = freshened(intent)
     for (const [index] of intent.members.entries()) {
       const standing = standingsOf(moved, openPr, io.settings.me)[index]!
       if (standing.step !== null) moved = await STEPS[standing.step](moved, standing.pr)
     }
-    return moved
+    const end = endOf(moved, standingsOf(moved, openPr, io.settings.me))
+    return end === null ? moved : ended(moved, end)
   }
-  /** Every land one step on: a PR whose parent merged and whose rebase is done has its auto merge turned on; a land whose PRs all merged is done. */
+  /** Every land that stands one step on: a PR whose parent merged and whose rebase is done has its auto merge turned on; a land whose PRs all merged ends Landed, one that cannot go on ends Held. An ended land stays as it ended until Brian clears it. */
   const advanceLands = () => landing(async () => {
     const next = new Map<number, LandIntent>()
-    for (const [root, intent] of lands) {
-      const moved = await advance(intent)
-      if (!isLanded(moved)) next.set(root, moved)
-    }
+    for (const [root, intent] of lands) next.set(root, intent.end === null ? await advance(intent) : intent)
     await saveLands(next)
   })
-  /** The land's words on each PR it has yet to merge. */
-  const landWords = (): Map<number, { root: number; reason: string }> =>
-    new Map([...lands.values()].flatMap((intent) => [...wordsOf(standingsOf(intent, openPr, io.settings.me))].map(([n, reason]) => [n, { root: intent.root, reason }] as const)))
+  const wordsOfLand = (intent: LandIntent): Map<number, string> => (intent.end === null ? wordsOf(standingsOf(intent, openPr, io.settings.me)) : endedWordsOf(intent))
+  /** The land's words on each PR it holds, with the land they come from. */
+  const landWords = (): Map<number, { intent: LandIntent; reason: string }> =>
+    new Map([...lands.values()].flatMap((intent) => [...wordsOfLand(intent)].map(([n, reason]) => [n, { intent, reason }] as const)))
+  const landOfRow = (n: number, word: { intent: LandIntent; reason: string } | undefined): Row["land"] =>
+    word === undefined ? null : { root: word.intent.root, reason: word.reason, isMerged: word.intent.merged.includes(n), hasEnded: word.intent.end !== null }
+  /** Each land PRs keeps, as it publishes it. */
+  const landsPublished = (): PrLand[] => [...lands.values()].map((intent) => publishedOf(intent, standingsOf(intent, openPr, io.settings.me)))
 
   const read = (): StoreState => {
     const state = core.read()
@@ -365,7 +381,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const { switches } = core.read()
     const now = io.now()
     const words = landWords()
-    return core.listed().map((pr) => ({ ...rowOf(pr, io.settings.me, switches, now), land: words.get(pr.gh.number) ?? null }))
+    const open = core.listed().map((pr) => ({ ...rowOf(pr, io.settings.me, switches, now), land: landOfRow(pr.gh.number, words.get(pr.gh.number)) }))
+    const listed = new Set(open.map((row) => row.number))
+    const merged = [...lands.values()].flatMap((intent) => intent.members
+      .filter((member) => intent.merged.includes(member.pr) && !listed.has(member.pr))
+      .map((member) => mergedRowOf(member, io.settings.me, landOfRow(member.pr, words.get(member.pr))!)))
+    return [...open, ...merged]
   }
   /** The pull request whose memory holds this session, and the lane it is filed under; null when none remembers it. */
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
@@ -447,21 +468,22 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
     },
     autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
-    /** A land asked by request `id`: one PR, or the stack from it up. Asked again — by the same id, or for a PR a land already holds — it answers the land that stands. */
+    /** A land asked by request `id`: one PR, or the stack from it up. Asked again — by the same id, or for a PR a land that stands already holds — it answers that land. */
     land: (id: string, root: number, isStack: boolean) => landing(async (): Promise<number[]> => {
-      const standing = [...lands.values()].find((intent) => intent.id === id) ?? intentWith(root)
+      const standing = [...lands.values()].find((intent) => intent.id === id) ?? standingWith(root)
       if (standing !== undefined) return prsOf(standing)
       const intake = intakeOf(id, root, isStack, core.listed(), io.settings.me, io.now())
       if ("refusal" in intake) throw new Error(intake.refusal)
       await saveLands(new Map([...lands, [root, intake.intent]]))
       return prsOf(intake.intent)
     }),
-    /** Stop landing: the land is withdrawn, and auto merge goes off on every PR of it not yet merged. */
-    stopLanding: (n: number) => landing(async () => {
-      const intent = intentWith(n)
-      if (intent === undefined) throw new Error(`No land stands on #${n}.`)
+    /** Cancel land: Brian withdraws a land that stands. Auto merge goes off on every PR of it not yet merged; a land that merged nothing is gone, one that merged a PR ends Cancelled and keeps it listed until cleared. */
+    cancelLand: (n: number) => landing(async () => {
+      const intent = standingWith(n)
+      if (intent === undefined) throw new Error(endedWith(n) === undefined ? `No land stands on #${n}.` : `The land on #${n} already ended; Clear it instead.`)
       const next = new Map(lands)
-      next.delete(intent.root)
+      if (intent.merged.length === 0) next.delete(intent.root)
+      else next.set(intent.root, ended(intent, { state: "Cancelled" }))
       await saveLands(next)
       const isArmed = (pr: number) => intent.armed.some((armed) => armed.pr === pr) || openPr(pr)?.gh.isAutoMergeOn === true
       const unmerged = prsOf(intent).filter((pr) => !intent.merged.includes(pr) && openPr(pr) !== undefined && isArmed(pr))
@@ -471,7 +493,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         catch (error) { failures.push(`#${pr}: ${messageOf(error)}`) }
       }
       core.quicken()
-      if (failures.length > 0) throw new Error(`The land is stopped, but auto merge is still on for ${failures.join("; ")}.`)
+      if (failures.length > 0) throw new Error(`The land is cancelled, but auto merge is still on for ${failures.join("; ")}.`)
+    }),
+    /** Clear: an ended land and the merged PRs it kept listed leave the page. */
+    clearLand: (n: number) => landing(async () => {
+      const intent = endedWith(n)
+      if (intent === undefined) throw new Error(standingWith(n) === undefined ? `No land holds #${n}.` : `The land on #${n} still stands; Cancel land first.`)
+      const next = new Map(lands)
+      next.delete(intent.root)
+      await saveLands(next)
     }),
     // A Worker that opened the PR hands its session over: the PR is watched from that session on.
     adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
@@ -489,5 +519,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await core.tick()
     await advanceLands()
   }
-  return { read, rows, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, lands: landsPublished, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

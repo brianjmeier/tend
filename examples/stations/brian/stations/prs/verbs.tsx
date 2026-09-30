@@ -21,7 +21,8 @@ export const VERB = {
 	post: (pr: number): Verb => ({ id: "post", label: "Post", icon: "send", action: "post", input: { pr } }),
 	sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
 	discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
-	stopLanding: (pr: number): Verb => ({ id: "stop-landing", label: "Stop landing", title: "Withdraw the land: auto merge goes off on every PR of it not yet merged.", icon: "square", action: "stop-landing", input: { pr }, danger: true }),
+	cancelLand: (pr: number): Verb => ({ id: "cancel-land", label: "Cancel land", title: "Withdraw the land: auto merge goes off on every PR of it not yet merged.", icon: "square", action: "cancel-land", input: { pr }, danger: true }),
+	clearLand: (pr: number): Verb => ({ id: "clear-land", label: "Clear", title: "The land ended: its merged PRs and its end leave the page.", icon: "x", action: "clear-land", input: { pr } }),
 };
 
 /* Push and Post let held work go, so they wear the one glyph: the work is sent. */
@@ -51,7 +52,12 @@ export const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onO
 };
 
 /** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse for good (nothing owed, not yours); a wait (CI not green, a parent owing a fix) takes the press and queues it — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
-export const hoverVerbsOf = (row: Row): Verb[] => [
+export const hoverVerbsOf = (row: Row): Verb[] => (isMergedRow(row) ? [] : openVerbsOf(row));
+
+/** A PR a land merged is gone from GitHub's open list: nothing but the land's own verbs reaches it. */
+export const isMergedRow = (row: Row): boolean => row.land !== null && row.land.isMerged;
+
+const openVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine ? [VERB.setDraft(row)] : []),
 	...(!row.pending && row.press !== "fix" && row.whyNot.fix.length === 0 ? [VERB.fix(row.number)] : []),
 	...(!row.pending && row.press !== "review" && row.whyNot.review.length === 0 ? [VERB.review(row.number)] : []),
@@ -94,8 +100,14 @@ export function VerbPress({ verb, pr, controls, kind, instruction, onRun, lead =
 	);
 }
 
-/** The ⋯ offers what the pointer does, and Stop landing while a land stands on the PR. */
-const menuVerbsOf = (row: Row): Verb[] => [...hoverVerbsOf(row), ...(row.land === null ? [] : [VERB.stopLanding(row.number)])];
+/** The land's own verb on a PR it holds: Cancel land while it stands, Clear once it ended. */
+const landVerbsOf = (row: Row): Verb[] => {
+	if (row.land === null) return [];
+	return [row.land.hasEnded ? VERB.clearLand(row.number) : VERB.cancelLand(row.number)];
+};
+
+/** The ⋯ offers what the pointer does, and the land's verb where a land holds the PR. */
+const menuVerbsOf = (row: Row): Verb[] => [...hoverVerbsOf(row), ...landVerbsOf(row)];
 
 export const verbItemsOf = (row: Row, controls: Controls): MenuItem[] =>
 	menuVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));

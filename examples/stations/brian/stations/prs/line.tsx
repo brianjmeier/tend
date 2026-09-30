@@ -9,7 +9,7 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { prAge, stateOf } from "./presentation";
 import { GATE_LABEL, type Gate, type GateId, type Row, type Tone } from "./view";
-import { failureOf, HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf } from "./verbs";
+import { failureOf, HIT_32, hoverVerbsOf, isMergedRow, leadOf, leadPressOf, rowMenuOf } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -142,7 +142,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 				<span className={cx("text-right font-mono text-fact tabular-nums", AGE_TONE[ageToneOf(row)], NARROW.age)}>{ageOf(row)}</span>
 				<span data-acts="" className={cx("flex items-center justify-between self-center", ACTS_W, NARROW.acts)} onClick={(event) => event.stopPropagation()}>
 					<span className="@max-[640px]/prs:hidden">
-						{row.isMine ? (
+						{row.isMine && !isMergedRow(row) ? (
 							<Switch
 								label="Draft"
 								labelClassName="font-mono text-fact text-faint"

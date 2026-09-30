@@ -1,11 +1,14 @@
 /**
  * What PRs publishes for Day: every open PR in the words its row prints, its
  * place in its stack, whether it is Brian's, draft or armed, and the land's
- * words where one stands on it.
+ * words where one holds it; each PR a kept land merged, in the land's stack;
+ * and the lands themselves.
  */
 
 import { describe, expect, test } from "bun:test";
 
+import { mergedRowOf } from "./landing";
+import type { PrLand } from "./lib/pr-items";
 import { prItemsOf } from "./published";
 import { pullsOf, rowsOf } from "./testing/board";
 import { ME, NOW, type World } from "./testing/world";
@@ -17,10 +20,10 @@ const world: World = { now: NOW, prs: [
 	{ number: 3, author: "alice", requestedReviewers: [ME] },
 ] };
 
-const published = (landing: Record<number, string> = {}) => {
-	const rows = rowsOf(world).map((row) => ({ ...row, land: landing[row.number] === undefined ? null : { root: 1, reason: landing[row.number]! } }));
+const published = (landing: Record<number, string> = {}, lands: PrLand[] = []) => {
+	const rows = rowsOf(world).map((row) => ({ ...row, land: landing[row.number] === undefined ? null : { root: 1, reason: landing[row.number]!, isMerged: false, hasEnded: false } }));
 	const listed = pullsOf(world).map((pr) => ({ ...pr, readAt: READ }));
-	return prItemsOf(listed, rows, "acme/repo", READ);
+	return prItemsOf(listed, rows, "acme/repo", READ, lands);
 };
 const itemOf = (number: number, landing: Record<number, string> = {}) => published(landing).items.find((item) => item.number === number)!;
 
@@ -45,5 +48,14 @@ describe("published pull requests", () => {
 	test("carry the land's words where one stands, none elsewhere", () => {
 		expect(itemOf(1, { 1: "Landing · #2 next" }).landing).toBe("Landing · #2 next");
 		expect(itemOf(3, { 1: "Landing · #2 next" }).landing).toBeNull();
+	});
+
+	test("list a PR a kept land merged as Merged, in the land's stack, beside the land itself", () => {
+		const land: PrLand = { root: 9, prs: [9, 1], state: "Landing", reason: "#1 Merging · auto merge on", endedAt: null };
+		const rows = [...rowsOf(world), mergedRowOf({ pr: 9, parent: null, title: "Base the ledger", url: "https://github.com/acme/repo/pull/9" }, ME, { root: 9, reason: "Merged", isMerged: true, hasEnded: false })];
+		const items = prItemsOf(pullsOf(world).map((pr) => ({ ...pr, readAt: READ })), rows, "acme/repo", READ, [land]);
+		expect(items.items.find((item) => item.number === 9)).toMatchObject({ reason: "Merged", landing: "Merged", isMerged: true, isAutoMergeOn: false, stack: { root: 9, position: 0, parent: null }, updatedAt: READ });
+		expect(items.items.find((item) => item.number === 1)).toMatchObject({ isMerged: false, stack: { root: 9, position: 1, parent: 9 } });
+		expect(items.lands).toEqual([land]);
 	});
 });

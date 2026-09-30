@@ -1,4 +1,4 @@
-// land-requests.ts — the `land` request another station opens with PRs (tend.requests) once Brian pressed for it there: land this pull request, or this stack from its root up, in order. PRs owns how — auto merge on the root, each PR above it once the one below merged and its rebase is done — and answers as soon as the land is recorded: the PRs it will land in order, or a refusal saying why not. Progress is read off PRs' published pull requests, never off this answer. Imports decode, errors, request-pass.
+// land-requests.ts — the `land` request another station opens with PRs (tend.requests) once Brian pressed for it there: land this pull request, or this stack from its root up, in order. PRs owns how — auto merge on the root, each PR above it once the one below merged and its rebase is done — and answers as soon as the land is recorded: the PRs it will land in order, or a refusal saying why not. Progress — and the land's end, Landed or Held, which it reaches by itself — is read off PRs' published pull requests and lands (lib/pr-items), never off this answer. Imports decode, errors, request-pass.
 
 import type { ContextRequest } from "tend";
 

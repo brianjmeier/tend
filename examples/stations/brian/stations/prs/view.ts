@@ -49,8 +49,8 @@ export type Row = {
   isReviewPublic: boolean; session: Session | null; instruction: string | null
   /** What would still refuse the lane after a press — a wait is not counted, a press stands pending behind it: empty where Fix or Review starts or queues something. */
   whyNot: { fix: string[]; review: string[] }
-  /** A land Brian asked for stands on this PR: the stack's bottom PR it was asked from, and what it waits on here — `Landing · #12 next` on the lowest open PR, `Waiting · after #11` above it. */
-  land: { root: number; reason: string } | null
+  /** A land Brian asked for holds this PR: the stack's bottom PR it was asked from, and its words here — `Landing · #12 next` on the lowest open PR, `Waiting · after #11` above it, `Merged` on one it merged, `Landed` on a landed stack's root; whether this PR merged, and whether the land has ended and waits for Brian to clear it. */
+  land: { root: number; reason: string; isMerged: boolean; hasEnded: boolean } | null
 }
 
 const wasDequeued = (gh: GitHubFacts) => gh.dequeuedReason !== null

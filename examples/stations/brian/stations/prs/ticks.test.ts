@@ -570,6 +570,42 @@ describe("Fixing on", () => {
 		expect(started(tend).map((event) => event.pr)).toEqual([2]);
 	});
 
+	test("a direct stacked child that is not a draft is rebased onto main too once its parent merged, left ready, and rebased once", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base" }),
+		] });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+		expect(started(tend)[0]!.goal).toContain("PR #1 merged and this PR now points to main.");
+		expect(started(tend)[0]!.goal).not.toContain("marks this PR ready for review");
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+		expect(row(tend, 2).plate).not.toBe("needsYou");
+	});
+
+	test("a watched non-draft child stays watched across a daemon restart before its parent merges", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			mine(1, { branch: "feature/base", base: "main" }),
+			mine(2, { branch: "feature/child", base: "feature/base" }),
+		] });
+		await tend.reboot();
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+	});
+
 	test("a promoted draft stays draft when the pushed report is for an older head or an old base", async () => {
 		for (const change of [{ head: "f".repeat(40) }, { base: "feature/other" }]) {
 			const tend = await standing({ switches: { fixing: "on" }, prs: [

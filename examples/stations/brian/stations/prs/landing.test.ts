@@ -2,7 +2,9 @@
  * Land: Brian asks, from Day, for one PR of his — or a stack from its bottom
  * PR up — to be merged in order. PRs turns auto merge on for the bottom PR;
  * each PR above lands once the one below merged and its rebase onto main is
- * done. Nothing lands that Brian did not ask for. Phrased over the world
+ * done. A land ends by itself — Landed, or Held with the reason — and keeps
+ * the PRs it merged listed as Merged until Brian clears it. Nothing lands
+ * that Brian did not ask for. Phrased over the world
  * (`testing/world.ts`) and the running context (`testing/tend.ts`).
  */
 
@@ -28,6 +30,11 @@ const stack = (): WorldPull[] => [
 	mine(1, { branch: "feature/base", base: "main" }),
 	mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
 ];
+const row = (tend: Tend, number: number) => {
+	const found = tend.seen().find((candidate) => candidate.number === number);
+	if (found === undefined) throw new Error(`#${number} is not on the page.`);
+	return found;
+};
 const armed = (tend: Tend) => tend.happened.filter((event) => event.kind === "autoMerge");
 const land = (tend: Tend, number: number) => {
 	const row = tend.seen().find((candidate) => candidate.number === number);
@@ -85,13 +92,46 @@ describe("Land one pull request", () => {
 		expect(armed(tend)).toHaveLength(1);
 	});
 
-	test("once it merged, the land is done and its row gone", async () => {
+	test("once it merged, the land ends Landed by itself and keeps the PR listed as Merged until Brian clears it", async () => {
 		const tend = await standing({ prs: [mine(7), mine(8)] });
 		await tend.press.land(7);
 		await tend.tick();
 		tend.github(7, { isMerged: true });
 		await tend.tick();
-		await expect(tend.press.stopLanding(7)).rejects.toThrow("No land stands on #7.");
+		await tend.tick();
+		expect(tend.lands()).toEqual([expect.objectContaining({ root: 7, prs: [7], state: "Landed", reason: "", endedAt: expect.any(Number) })]);
+		expect(row(tend, 7)).toMatchObject({ plate: "landed", headline: "Merged", land: "Landed" });
+		await expect(tend.press.cancelLand(7)).rejects.toThrow("The land on #7 already ended; Clear it instead.");
+		await tend.press.clearLand(7);
+		expect(tend.seen().map((each) => each.number)).toEqual([8]);
+		expect(tend.lands()).toEqual([]);
+	});
+
+	test("GitHub refusing auto merge ends the land Held, saying why", async () => {
+		const tend = await standing({ prs: [mine(7)] });
+		await tend.press.land(7);
+		tend.githubRefusesAutoMergeOnce("auto merge is not allowed for this repository");
+		await tend.tick();
+		expect(land(tend, 7)).toBe("Held · GitHub refused auto merge: auto merge is not allowed for this repository");
+		expect(tend.lands()).toEqual([expect.objectContaining({ state: "Held", reason: "#7 GitHub refused auto merge: auto merge is not allowed for this repository" })]);
+		await tend.tick();
+		expect(armed(tend)).toEqual([]);
+	});
+
+	test("a PR closed without merging ends the land Held", async () => {
+		const tend = await standing({ prs: [mine(7)] });
+		await tend.press.land(7);
+		await tend.tick();
+		tend.github(7, { isClosed: true });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.lands()).toEqual([expect.objectContaining({ state: "Held", reason: "#7 closed without merging" })]);
+	});
+
+	test("Clear is refused while the land stands: it is cancelled first", async () => {
+		const tend = await standing({ prs: [mine(7)] });
+		await tend.press.land(7);
+		await expect(tend.press.clearLand(7)).rejects.toThrow("The land on #7 still stands; Cancel land first.");
 	});
 });
 
@@ -122,7 +162,37 @@ describe("Land a stack", () => {
 
 		tend.github(2, { isMerged: true });
 		await tend.tick();
-		await expect(tend.press.stopLanding(2)).rejects.toThrow("No land stands on #2.");
+		expect(tend.lands()).toEqual([expect.objectContaining({ root: 1, prs: [1, 2], state: "Landed" })]);
+		expect(tend.seen().map((each) => [each.number, each.plate, each.land])).toEqual([[1, "landed", "Landed"], [2, "landed", "Merged"]]);
+	});
+
+	test("while it stands, a merged PR stays listed as Merged in the land's stack, and the land says the next one's words", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.land(1, { stack: true });
+		await tend.tick();
+		mergeBase(tend);
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 1)).toMatchObject({ plate: "landed", headline: "Merged", land: "Merged" });
+		expect(tend.lands()).toEqual([{ root: 1, prs: [1, 2], state: "Landing", reason: "#2 Rebasing · onto main", endedAt: null }]);
+	});
+
+	test("a child that is not a draft is rebased onto main as well before its auto merge goes on", async () => {
+		const tend = await standing({ prs: [mine(1, { branch: "feature/base", base: "main" }), mine(2, { branch: "feature/child", base: "feature/base" })] });
+		await tend.press.land(1, { stack: true });
+		await tend.tick();
+		mergeBase(tend);
+		await tend.tick();
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "started").map((event) => event.pr)).toEqual([2]);
+		expect(land(tend, 2)).toBe("Landing · Rebasing · onto main");
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
+		tend.github(2, { head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+		expect(armed(tend)).toEqual([{ kind: "autoMerge", pr: 1, on: true }, { kind: "autoMerge", pr: 2, on: true }]);
 	});
 
 	test("a child that is not his is refused before anything lands", async () => {
@@ -156,6 +226,12 @@ describe("Land a stack", () => {
 		await tend.tick();
 		expect(armed(tend)).toHaveLength(1);
 		expect(land(tend, 2)).toBe("Held · CI · failing");
+		expect(tend.lands()).toEqual([expect.objectContaining({ state: "Held", reason: "#2 CI · failing" })]);
+		tend.github(2, { ci: "green" });
+		await tend.tick();
+		await tend.tick();
+		expect(armed(tend)).toHaveLength(1);
+		expect(land(tend, 2)).toBe("Held · CI · failing");
 	});
 
 	test("auto merge someone turned off is not turned on again: the land holds and says so", async () => {
@@ -166,22 +242,45 @@ describe("Land a stack", () => {
 		await tend.tick();
 		expect(armed(tend)).toHaveLength(1);
 		expect(land(tend, 1)).toBe("Held · auto merge was turned off");
+		expect(tend.lands()).toEqual([expect.objectContaining({ state: "Held", reason: "#1 auto merge was turned off" })]);
+		await tend.press.clearLand(1);
+		expect(land(tend, 1)).toBeNull();
 	});
 });
 
-describe("Stop landing", () => {
-	test("withdraws the land: auto merge goes off where it was on, and nothing above is armed when the root merges", async () => {
+describe("Cancel land", () => {
+	test("withdraws a land that merged nothing: auto merge goes off where it was on, the land is gone, and nothing above is armed when the root merges", async () => {
 		const tend = await standing({ prs: stack() });
 		await tend.press.land(1, { stack: true });
 		await tend.tick();
-		await tend.press.stopLanding(2);
+		await tend.press.cancelLand(2);
 		expect(armed(tend)).toEqual([{ kind: "autoMerge", pr: 1, on: true }, { kind: "autoMerge", pr: 1, on: false }]);
 		expect(land(tend, 1)).toBeNull();
+		expect(tend.lands()).toEqual([]);
 		tend.github(1, { isMerged: true });
 		tend.github(2, { base: "main" });
 		await tend.tick();
 		await tend.tick();
 		expect(armed(tend)).toHaveLength(2);
+	});
+
+	test("after a PR of it merged, ends the land Cancelled and keeps the merged PR listed until cleared", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.land(1, { stack: true });
+		await tend.tick();
+		mergeBase(tend);
+		await tend.tick();
+		await tend.press.cancelLand(2);
+		expect(tend.lands()).toEqual([expect.objectContaining({ root: 1, state: "Cancelled" })]);
+		expect(row(tend, 1)).toMatchObject({ plate: "landed", land: "Merged" });
+		expect(land(tend, 2)).toBeNull();
+		await tend.press.clearLand(1);
+		expect(tend.seen().map((each) => each.number)).toEqual([2]);
+	});
+
+	test("no land on the PR: nothing to cancel", async () => {
+		const tend = await standing({ prs: [mine(7)] });
+		await expect(tend.press.cancelLand(7)).rejects.toThrow("No land stands on #7.");
 	});
 });
 
