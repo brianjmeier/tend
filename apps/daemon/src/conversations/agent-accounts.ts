@@ -398,7 +398,7 @@ export const openAgentAccounts = async (options: {
       answer: async (code) => {
         if (answered !== "") refuse("That sign-in already has its code.")
         answered = code
-        await child.stdin.write(`${code}\n`)
+        child.stdin.write(`${code}\n`)
         await child.stdin.end()
         return settled
       },
