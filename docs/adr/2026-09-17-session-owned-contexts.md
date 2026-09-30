@@ -101,3 +101,28 @@ and the tools that move or spawn sessions. This record keeps it.
   for code running in the daemon's process; the trust `speaksFor` places in
   a remote snapshot's owner claim; `dismiss` in a node being two commits; an
   owner killed while standing in a node leaves it `context-unavailable`.
+
+## Amendment 2026-09-30: nodes run their owner's programs; the verbs are the owner's
+
+Brian's rebuild of Workers' workflows
+(`backlog/workflow-visualization/building-blocks.md`) keeps decisions 1–3 and
+changes 4 and 5.
+
+- **An owned station runs its owner's machine and programs.** The hosting
+  station's id, already in `owned-contexts-v1.json`, is kept beside the owner
+  session. The declared facts, the agent program, the program catalogue and
+  its read scope answer from that station (`runsOn` in
+  `context-hosting.ts`). A node tree declares a machine but no program, and a
+  Claude Code, Codex or OpenCode session in a node revives as the owner
+  taught it.
+- **Decision 4 is superseded.** No kit is copied into a node. A node's tree
+  grants its sessions the owner's `next`, `leave` and `delegate`, which are
+  `access: "all"`, so a moved session's catalogue still reaches them. The
+  orchestrator stays in its own station and never stands in a node, so the
+  owner door on `move` covers every hop.
+- **Decision 5, amended.** A node's box links the first Worker standing in
+  it, else the last who stood there; every other Worker who stood there is a
+  chip — a small box the owner adds and links — under it. A linked card
+  prints the program face (mark, model, effort) on its state row. There is
+  still no link to a station.
+- **Decision 6 (promotion) is not rebuilt yet.**
