@@ -1,4 +1,4 @@
-// night.ts — Night (slice 8, Q5–Q7 and Q10, 2026-09-30): Day turned into a full-AFK mode that works, all at once and with no limit (Q7), only the items Brian pressed Tonight on (Q6) — a block, a row of Later or a Backlog item, each first passing an `if`: named by a ticket or carrying a brief, its repository known, not done, nothing still asked of Backlog about it, not already running. Good night opens a window from now to the set hour and turns AFK on so doubles answer; Day's code then starts every item once per night through the ordinary delegate request, keyed by the night's epoch and the item, its brief saying to leave the pull request open (Q5, Night never merges). The window ends itself at the set hour — read again on every tick, so a restart past it still ends it — or on Day or Back; nothing starts after the end, and running workers keep running. Workers never learn it is night (v9). Imports afk, block, lib/decode, log, names, repository, spec, stable-id, start and time; types from lib and memory. No Tend import; nothing here reaches node.
+// night.ts — Night (slice 8, Q5–Q7 and Q10, 2026-09-30): Day turned into a full-AFK mode that works, all at once and with no limit (Q7), only the items Brian pressed Tonight on (Q6) — a block, a row of Later or a Backlog item, each first passing an `if`: its repository known, not done, not blocked by Backlog's word, nothing still asked of Backlog about it, not already running; Brian's own press takes a line of text as its brief and his word that it is specced (ruling 16), while the assistant proposes only what Backlog publishes specced and unblocked, or a line of text it briefs (ruling 17). Good night opens a window from now to the set hour and turns AFK on so doubles answer; Day's code then starts every item once per night through the ordinary delegate request, keyed by the night's epoch and the item, its brief saying to leave the pull request open (Q5, Night never merges). The window ends itself at the set hour — read again on every tick, so a restart past it still ends it — or on Day or Back; nothing starts after the end, and running workers keep running. Workers never learn it is night (v9). Imports afk, block, lib/decode, log, names, repository, spec, stable-id, start and time; types from lib and memory. No Tend import; nothing here reaches node.
 
 import { back, doubledEpoch, isAfkOn, turnAfkOn } from "./afk"
 import { isNameDone, titleOf, type Block, type BlockName } from "./block"
@@ -6,7 +6,7 @@ import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import type { Delegation } from "./lib/delegate-requests"
 import type { PrFeed } from "./lib/pr-items"
-import type { Items } from "./lib/published-items"
+import type { Item, Items, SpecState } from "./lib/published-items"
 import { lineOf, refersTo } from "./log"
 import type { State } from "./memory"
 import type { DrawnBlock, DrawnCatchUp, DrawnLater, DrawnMenuItem, DrawnNight, DrawnPress, DrawnTonight } from "./presentation"
@@ -56,12 +56,15 @@ export const untilOf = (clock: PlanningClock, at: Instant, time: LocalTime): Ins
   return clock.timerAt(clock.dayOf(clock.boundsOf(today).end), time)
 }
 
-/** The thing a ref names as Night reads it, or none once it is gone. */
-type Subject = { title: string; name: BlockName; repository: string; isAfk: boolean; isLand: boolean; isFiling: boolean; hasSpecAsked: boolean; block: Block | null; goalId?: string }
+/** The thing a ref names as Night reads it, or none once it is gone; `item` is the Backlog item it is named by, none for a line of text. */
+type Subject = { title: string; name: BlockName; repository: string; isAfk: boolean; isLand: boolean; isFiling: boolean; hasSpecAsked: boolean; block: Block | null; item: Item | null; goalId?: string }
+
+const itemNaming = (name: BlockName, items: Items): Item | null =>
+  name.kind === "text" ? null : items.items.find((item) => item.kind === name.kind && item.id === name.id) ?? null
 
 const blockSubject = (block: Block, items: Items): Subject => {
   const name = latestName(block.name, items)
-  return { title: titleOf(name), name, repository: block.repository, isAfk: block.purpose === "afk", isLand: block.pr !== undefined, isFiling: false, hasSpecAsked: false, block, ...(block.goalId === undefined ? {} : { goalId: block.goalId }) }
+  return { title: titleOf(name), name, repository: block.repository, isAfk: block.purpose === "afk", isLand: block.pr !== undefined, isFiling: false, hasSpecAsked: false, block, item: itemNaming(name, items), ...(block.goalId === undefined ? {} : { goalId: block.goalId }) }
 }
 
 const SUBJECTS: { readonly [K in TonightRef["kind"]]: (state: State, id: string, items: Items) => Subject | null } = {
@@ -73,7 +76,7 @@ const SUBJECTS: { readonly [K in TonightRef["kind"]]: (state: State, id: string,
     const row = state.later.find((each) => each.id === id)
     if (row === undefined) return null
     const name = latestName(row.name, items)
-    return { title: titleOf(name), name, repository: row.repository ?? "", isAfk: row.purpose === "afk", isLand: false, isFiling: row.isFiling, hasSpecAsked: specOfRow(state.specs, row.id)?.state === "asked", block: null, ...(row.goalId === undefined ? {} : { goalId: row.goalId }) }
+    return { title: titleOf(name), name, repository: row.repository ?? "", isAfk: row.purpose === "afk", isLand: false, isFiling: row.isFiling, hasSpecAsked: specOfRow(state.specs, row.id)?.state === "asked", block: null, item: itemNaming(name, items), ...(row.goalId === undefined ? {} : { goalId: row.goalId }) }
   },
   ticket: (_state, id, items) => itemSubject("ticket", id, items),
   project: (_state, id, items) => itemSubject("project", id, items),
@@ -83,7 +86,7 @@ const itemSubject = (kind: "ticket" | "project", id: string, items: Items): Subj
   const item = items.items.find((each) => each.kind === kind && each.id === id)
   if (item === undefined) return null
   const name = nameOfItem(item, items.source)
-  return { title: titleOf(name), name, repository: "", isAfk: false, isLand: false, isFiling: false, hasSpecAsked: false, block: null }
+  return { title: titleOf(name), name, repository: "", isAfk: false, isLand: false, isFiling: false, hasSpecAsked: false, block: null, item }
 }
 
 const subjectOf = (state: State, ref: TonightRef, items: Items): Subject | null => SUBJECTS[ref.kind](state, ref.id, items)
@@ -107,27 +110,51 @@ const isRunning = (state: State, ref: TonightRef, subject: Subject): boolean => 
 }
 
 export type Eligibility = { items: Items; repositories: DayRepositories }
-type Asked = { state: State; ref: TonightRef; note: string; ports: Eligibility }
-type Check = { readonly fails: (subject: Subject, asked: Asked) => boolean; readonly reason: string }
+/** Who puts a thing forward for tonight: Brian's press — his own, or taking a proposal — or the assistant's proposal. */
+export type Presser = "brian" | "assistant"
+type Asked = { state: State; ref: TonightRef; note: string; ports: Eligibility; by: Presser }
+type Check = { readonly fails: (subject: Subject, asked: Asked) => boolean; readonly reason: (subject: Subject) => string }
 
-/** Q6: the deterministic `if` every Tonight item passes, in order; the first that fails is the reason. */
+const isAssistants = (asked: Asked): boolean => asked.by === "assistant"
+
+/** Backlog's word on a ticket's readiness, as its item publishes it: a project, or a ticket published before tickets said so, says nothing — `unsaid`. */
+type Readiness = { spec: SpecState | "unsaid"; blockedBy: readonly string[]; isBlockingSaid: boolean }
+const UNSAID: Readiness = { spec: "unsaid", blockedBy: [], isBlockingSaid: false }
+
+const readinessOf = (item: Item | null): Readiness => {
+  if (item === null || item.kind === "project") return UNSAID
+  return { spec: item.spec ?? "unsaid", blockedBy: item.blockedBy ?? [], isBlockingSaid: item.blockedBy !== undefined }
+}
+
+const isBlocked = (subject: Subject): boolean => readinessOf(subject.item).blockedBy.length > 0
+const isNamedByItem = (subject: Subject): boolean => subject.item !== null
+const saysNothingOfBlockers = (subject: Subject): boolean => isNamedByItem(subject) && !readinessOf(subject.item).isBlockingSaid
+const isNotSpecced = (subject: Subject): boolean => isNamedByItem(subject) && readinessOf(subject.item).spec !== "specced"
+
+const SPEC_WORDS: Readonly<Record<Readiness["spec"], string>> = { unsaid: "Backlog has not said it is specced.", none: "Backlog has no spec for it yet.", speccing: "Backlog is still speccing it.", specced: "" }
+
+/** Q6, rulings 16 and 17: the deterministic `if` every Tonight item passes, in order; the first that fails is the reason. Brian's press stands for a line of text's brief and for its spec; the assistant's proposal needs Backlog's word, and what Backlog says nothing of is not eligible. */
 const CHECKS: readonly Check[] = [
-  { fails: (subject) => subject.isAfk, reason: "An AFK break runs no worker." },
-  { fails: (subject) => subject.isLand, reason: "A Land block is PRs' to land, and Night never merges." },
-  { fails: (subject) => isNameDone(subject.name), reason: "It is done." },
-  { fails: (subject, asked) => subject.name.kind === "text" && asked.note === "", reason: "A line of text is no brief: spec it with Backlog, or let Day's assistant propose it with one." },
-  { fails: (subject, asked) => !isResolved(workspaceOf(asBlock(subject, "", { start: 0, end: 0 }), asked.ports.items, asked.ports.repositories)), reason: "Night needs a repository: attach one from its ⋯." },
-  { fails: (subject) => subject.isFiling, reason: "Backlog is still filing it." },
-  { fails: (subject) => subject.hasSpecAsked, reason: "Backlog has not answered the spec asked of it." },
-  { fails: (subject, asked) => isRunning(asked.state, asked.ref, subject), reason: "Its worker is already running." },
+  { fails: (subject) => subject.isAfk, reason: () => "An AFK break runs no worker." },
+  { fails: (subject) => subject.isLand, reason: () => "A Land block is PRs' to land, and Night never merges." },
+  { fails: (subject) => isNameDone(subject.name), reason: () => "It is done." },
+  { fails: (subject, asked) => isAssistants(asked) && subject.name.kind === "text" && asked.note === "", reason: () => "A line of text is no brief: propose it with one." },
+  { fails: (subject, asked) => !isResolved(workspaceOf(asBlock(subject, "", { start: 0, end: 0 }), asked.ports.items, asked.ports.repositories)), reason: () => "Night needs a repository: attach one from its ⋯." },
+  { fails: (subject) => subject.isFiling, reason: () => "Backlog is still filing it." },
+  { fails: (subject) => subject.hasSpecAsked, reason: () => "Backlog has not answered the spec asked of it." },
+  { fails: isBlocked, reason: (subject) => `Blocked by ${readinessOf(subject.item).blockedBy.join(", ")}.` },
+  { fails: (subject, asked) => isAssistants(asked) && saysNothingOfBlockers(subject), reason: () => "Backlog has not said whether it is blocked." },
+  { fails: (subject, asked) => isAssistants(asked) && isNotSpecced(subject), reason: (subject) => SPEC_WORDS[readinessOf(subject.item).spec] },
+  { fails: (subject, asked) => isRunning(asked.state, asked.ref, subject), reason: () => "Its worker is already running." },
 ]
 
-/** Why a thing may not run tonight, or "" when it may. */
-export const tonightRefusalOf = (state: State, ref: TonightRef, note: string, ports: Eligibility): string => {
+/** Why a thing may not run tonight, or "" when it may — by Brian's press unless the assistant is proposing it. */
+export const tonightRefusalOf = (state: State, ref: TonightRef, note: string, ports: Eligibility, by: Presser = "brian"): string => {
   const subject = subjectOf(state, ref, ports.items)
   if (subject === null) return GONE[ref.kind]
-  const asked: Asked = { state, ref, note, ports }
-  return CHECKS.find((check) => check.fails(subject, asked))?.reason ?? ""
+  const asked: Asked = { state, ref, note, ports, by }
+  const failed = CHECKS.find((check) => check.fails(subject, asked))
+  return failed === undefined ? "" : failed.reason(subject)
 }
 
 export const isOnTonight = (night: Night, ref: TonightRef): boolean => night.list.some((item) => keyOf(item.ref) === keyOf(ref))
@@ -178,10 +205,14 @@ export const removeTonight = (state: State, id: string, items: Items, at: Instan
   return { ...state, night: { ...state.night, list: state.night.list.filter((each) => keyOf(each.ref) !== key) }, log: [...state.log, lineOf(at, `off Tonight · ${titleOfRef(state, item.ref, items)}`, refersOf(item.ref))] }
 }
 
-/** Good night: the window from now to the set hour, AFK turned on so doubles answer (or kept, when it was on already). The starts follow in `nightStartsOf`. */
+/** Ruling 19: Good night waits while an AFK window is open. */
+export const AFK_IS_ON = "AFK is on."
+
+/** Good night: the window from now to the set hour, AFK turned on so doubles answer; refused while AFK is already on (ruling 19). The starts follow in `nightStartsOf`. */
 export const turnNightOn = (state: State, clock: PlanningClock, at: Instant, ends: LocalTime, newId: () => string): State => {
   if (isNightOn(state.night)) return refuse(`Night is on until ${clock.timeOf(state.night.window!.until)}; Day or Back ends it.`)
-  const afk = isAfkOn(state.afk) ? state : turnAfkOn(state, clock, at, "Night")
+  if (isAfkOn(state.afk)) return refuse(AFK_IS_ON)
+  const afk = turnAfkOn(state, clock, at, "Night")
   const id = newId()
   const window: NightWindow = { id, epoch: id, from: at, until: untilOf(clock, at, ends), afkEpoch: doubledEpoch(afk.afk) }
   const count = state.night.list.length
@@ -279,9 +310,10 @@ export const NIGHT_NEVER_MERGES = "Night never merges: only Brian's own press la
 
 export const landRefusalOf = (night: Night, callerKind: string): string => (isNightOn(night) && callerKind !== "user" ? NIGHT_NEVER_MERGES : "")
 
-export type TonightWord = "Waiting" | "Running" | "Held" | "Done" | "Not started"
+export type TonightWord = "Waiting" | "Running" | "Held" | "Idle" | "Done" | "Not started"
 
-const BY_WORK: Record<DayWorkerFact["work"], TonightWord> = { needs: "Held", working: "Running", idle: "Held", done: "Done" }
+/** Ruling 18: an idle worker is Idle, not Held. */
+const BY_WORK: Record<DayWorkerFact["work"], TonightWord> = { needs: "Held", working: "Running", idle: "Idle", done: "Done" }
 
 const flatten = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] => facts.flatMap((fact) => [fact, ...flatten(fact.children)])
 
@@ -372,7 +404,7 @@ export const tonightLinesOf = (state: State, clock: PlanningClock, ports: Eligib
   }),
 ]
 
-const WORD_LIFE: Record<TonightWord, DrawnTonight["state"]> = { Waiting: "resting", Running: "working", Held: "needs", Done: "settled", "Not started": "resting" }
+const WORD_LIFE: Record<TonightWord, DrawnTonight["state"]> = { Waiting: "resting", Running: "working", Held: "needs", Idle: "resting", Done: "settled", "Not started": "resting" }
 const REMOVE: DrawnMenuItem = { label: "Remove from Tonight", action: "untonight" }
 const GOOD_NIGHT: DrawnPress = { action: "night", label: "Good night", icon: "moon" }
 
@@ -393,7 +425,14 @@ const tonightDrawn = (state: State, ports: Eligibility, work: ReadonlyMap<string
   }
 }
 
-/** Night as the page draws it: which side the rail stands on, tonight's list with each item's state word, and Good night — waiting with the reason while Night is on. */
+/** Good night as drawn: waiting with the reason while Night is on, or while AFK is (ruling 19). */
+const goodNightOf = (state: State, untilLabel: string): DrawnPress => {
+  if (isNightOn(state.night)) return { ...GOOD_NIGHT, reason: `Night is on until ${untilLabel}; Day or Back ends it.` }
+  if (isAfkOn(state.afk)) return { ...GOOD_NIGHT, reason: AFK_IS_ON }
+  return GOOD_NIGHT
+}
+
+/** Night as the page draws it: which side the rail stands on, tonight's list with each item's state word, and Good night — waiting with the reason while Night or AFK is on. */
 export const nightDrawnOf = (state: State, clock: PlanningClock, ports: Eligibility, work: ReadonlyMap<string, DayWorkerFact["work"]>): DrawnNight => {
   const isOn = isNightOn(state.night)
   const untilLabel = isOn ? clock.timeOf(state.night.window!.until) : ""
@@ -402,7 +441,7 @@ export const nightDrawnOf = (state: State, clock: PlanningClock, ports: Eligibil
     untilLabel,
     subtitle: nightSubtitleOf(state, clock, ports, work),
     rows: state.night.list.map(tonightDrawn(state, ports, work)),
-    goodNight: isOn ? { ...GOOD_NIGHT, reason: `Night is on until ${untilLabel}; Day or Back ends it.` } : GOOD_NIGHT,
+    goodNight: goodNightOf(state, untilLabel),
   }
 }
 

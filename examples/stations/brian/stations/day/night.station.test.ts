@@ -46,13 +46,14 @@ afterEach(async () => {
 
 const ITEMS: Items = { source: "Tracker · ONE", publishedAt: at("20:00"), items: [
   { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false, url: "", repository: "tend" },
-  { kind: "ticket", id: "t-11", key: "ONE-11", title: "Fold the notes", isDone: false, url: "", repository: "tend" },
+  { kind: "ticket", id: "t-11", key: "ONE-11", title: "Fold the notes", isDone: false, url: "", repository: "tend", spec: "specced", blockedBy: [] },
+  { kind: "ticket", id: "t-13", key: "ONE-13", title: "Split the log", isDone: false, url: "", repository: "tend", spec: "specced", blockedBy: ["ONE-11"] },
 ] }
 const WIRE: Block = { id: "b-wire", name: { kind: "ticket", id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false }, start: at("15:00"), end: at("16:00"), reason: "", repository: "" }
 const LAND_BLOCK: Block = { id: "b-land", name: { kind: "text", line: "Land #12 · PR 12", isResolving: false }, start: at("16:00"), end: at("17:00"), reason: "", repository: "", pr: { repository: "brian/tend", number: 12 } }
 const PRS: PrFeed = { status: "fresh", repository: "brian/tend", publishedAt: at("20:00"), items: [
-  { number: 12, repository: "brian/tend", title: "PR 12", url: "https://github.com/brian/tend/pull/12", reason: "Merge · approved", stack: { root: 12, position: 0, parent: null }, isDraft: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: at("12:00") },
-] }
+  { number: 12, repository: "brian/tend", title: "PR 12", url: "https://github.com/brian/tend/pull/12", reason: "Merge · approved", stack: { root: 12, position: 0, parent: null }, isDraft: false, isMerged: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: at("12:00") },
+], lands: [] }
 
 const harness = (contexts: string[] = ["day", "backlog", "workers", "prs"]) => {
   const draws: DayDraw[] = []
@@ -201,6 +202,32 @@ describe("Tonight and its proposal", () => {
     await station.actions!.tonight!.run(tend, { id: "b-wire" } as never, asBrian)
     expect(delegates(kit)).toHaveLength(1)
     expect(station.actions!.tonight!.access).toBe("user")
+  })
+
+  test("the assistant proposes only what Backlog publishes specced and unblocked (ruling 17); Brian's press on a line of Later needs no brief (ruling 16)", async () => {
+    now = at("21:00")
+    await seed()
+    const store = createDayStore(join(root, "day.json"))
+    await store.save({ ...(await store.load()), later: [{ id: "l-idea", name: { kind: "text", line: "Tidy the notes", isResolving: false }, at: at("09:00"), isParked: false, isFiling: false, reason: "", repository: "tend" }] })
+    const station = dayWith()
+    const { tend, kit } = harness()
+    await expect(station.actions!.proposeTonight!.run(tend, { ref: { kind: "ticket", id: "t-10" }, reason: "x" } as never, asAssistant)).rejects.toThrow("Not for tonight: Backlog has not said whether it is blocked.")
+    await expect(station.actions!.proposeTonight!.run(tend, { ref: { kind: "ticket", id: "t-13" }, reason: "x" } as never, asAssistant)).rejects.toThrow("Not for tonight: Blocked by ONE-11.")
+    await expect(station.actions!.proposeTonight!.run(tend, { ref: { kind: "later", id: "l-idea" }, reason: "x" } as never, asAssistant)).rejects.toThrow("A line of text is no brief")
+    await station.actions!.tonight!.run(tend, { id: "l-idea" } as never, asBrian)
+    await station.actions!.night!.run(tend, {} as never, asBrian)
+    expect(delegates(kit).map((request) => (request.input as { goal: string }).goal)).toEqual([expect.stringContaining("Tidy the notes")])
+  })
+
+  test("Good night waits, saying AFK is on, while an AFK window is open (ruling 19)", async () => {
+    now = at("21:00")
+    await seed()
+    const station = dayWith()
+    const { tend, draws } = harness()
+    await station.actions!.afk!.run(tend, {} as never, asBrian)
+    expect(draws.at(-1)!.night!.goodNight).toMatchObject({ action: "night", reason: "AFK is on." })
+    await expect(station.actions!.night!.run(tend, {} as never, asBrian)).rejects.toThrow("AFK is on.")
+    expect((await load()).night.window).toBeUndefined()
   })
 
   test("only the assistant proposes for tonight; the Tonight item stands in a block's ⋯", async () => {

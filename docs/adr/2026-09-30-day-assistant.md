@@ -45,7 +45,9 @@ Brian ruled on 2026-09-30:
    all on the plate's header. Taking a proposal runs the same act as Brian's
    own press: `cutBlock`, planning a row from Later at the proposed span,
    putting a row in Later, or creating or revising a Goal. It is therefore
-   undoable like any press. Take all lands as one edit-history entry.
+   undoable like any press, and undoing a Take puts the proposal back on the
+   plate; redo takes it off again (ruling 13: the entry carries the taken
+   proposal as a `proposals` side). Take all lands as one edit-history entry.
    Checks at filing and again at taking are deterministic `if`s: the span is
    inside today, and the Later row, published item and Goal still stand. The
    model writes the words and the reasons. Proposal kinds are a table, so a
@@ -54,18 +56,22 @@ Brian ruled on 2026-09-30:
    workers' transcripts. Mail uses the ordinary `sessions.send` verb, granted
    to the assistant as a session capability. Day's `sessionCapabilities`
    declares it, and its resources are exactly the worker sessions in Workers'
-   current feed. The daemon stamps the assistant as the author and recomputes
-   the declaration at every call admission. Filing workers into folders
-   under a grant (Q9) and the proposals that stay proposals are in point 8.
-5. **The grant it holds.** For transcript reads, Day mints the assistant a
-   `for: "user"` grant with the operation
-   `actions.<workers>.readWorkerTranscript`. Its resources are every worker
-   session in the feed, capped at the daemon's 128. The `workers` verb names
-   how many were left out. When the set of workers or the assistant session
-   changes, Day saves the next epoch (`assistant-<n>`) before minting, then
-   revokes the old epoch. A crash between the save and the mint retries the
-   same epoch with the same inputs, which the daemon answers with the same
-   id. A revoked epoch is never reused.
+   current feed, one `sessions.send` scope per chunk of at most 128. The
+   daemon stamps the assistant as the author and recomputes the declaration
+   at every call admission. Folders and the proposals that stay proposals are
+   in point 8.
+5. **The grants it holds (ruling 15).** For transcript reads, Day mints the
+   assistant `for: "user"` grants with the operation
+   `actions.<workers>.readWorkerTranscript`. Together they cover every worker
+   session in the feed, sorted and split into chunks of at most 128 (the
+   daemon's bound on one grant's resources), one grant per chunk; no worker
+   is left out. When a chunk's set or the assistant session changes, Day
+   saves that chunk's next epoch (`assistant-<n>`, one count across chunks)
+   before minting, then revokes the epoch it replaces; a chunk no longer
+   needed is revoked, and an unchanged one stands. A crash between the save
+   and the mint retries the same epoch with the same inputs, which the daemon
+   answers with the same id. A revoked epoch is never reused. A `day.json`
+   written with the single `grant` reads as that one grant.
 6. **The report sweep stays a job.** Its session is never opened for chat.
    The assistant reads reports through `readReport`. With `fresh: true`,
    `readReport` first runs an on-demand sweep through Day's existing
@@ -78,26 +84,39 @@ Brian ruled on 2026-09-30:
    station's ⋯ opens the assistant and asks it to re-cut the rest of today.
 
 8. **Slices 5–7: what the assistant does directly, and what waits on
-   Brian (Q3, Q9, 2026-09-30).** The line is where the cost lands: a change
-   inside Tend's own shelf is direct and journalled; anything that ends a
-   worker, deletes work, files in the tracker on Day's own initiative, or
-   merges waits on Brian's press. Day never reaches Linear or GitHub: it asks
-   Backlog or PRs through `tend.requests`.
+   Brian (Q3, Q9, rulings 9–12, 2026-09-30).** The line is where the cost
+   lands: a folder change is Workers' collaboration with Day and applies at
+   once; anything that ends a worker, deletes work, files in the tracker, or
+   merges waits on Brian's press. Folders are Workers' feature, so the
+   assistant holds no grant over Workers' verbs (ruling 10 reverted the
+   `assistant-shelf` grant and Workers' `granted*` twins). Day never reaches
+   Linear or GitHub: it asks Backlog, PRs or Workers through `tend.requests`.
 
    | Act | Who acts | How |
    |---|---|---|
    | Mail a worker, read its transcript | Assistant, directly | `sessions.send` capability; `readWorkerTranscript` grant (epoch `assistant-<n>`) |
-   | File a worker into a folder, make, rename, order or sort folders, group the page | Assistant, directly | Second `for: "user"` grant, epoch `assistant-shelf-<n>`, resource `@action`, over Workers' `grantedFolders`, `grantedFileWorker`, `grantedNewFolder`, `renameFolder`, `groupWorkers`, `orderFolders`, `sortFolder`; each call in the daemon's journal |
-   | Remove a folder | Brian | Workers' page only |
-   | Stop a worker, archive it, delete its clone | Proposal; Brian confirms each row on Workers' page | `proposeTidy` → one `tidy` request to Workers; proposal id `<kind>:<worker>`, request id from the input's stable hash, so a retry reopens the same request and a dismissed id is not raised again. Day logs the ask and Workers' answer; it draws no tidy rows of its own |
-   | File a ticket and open its spec conversation | Assistant asks Backlog (Brian's conversation asks for it); Brian on a Later row's ⋯ **Spec with Backlog** | `fileAndSpec` / `specWithBacklog` → Backlog's `file-and-spec`; Day keeps the key and the conversation's session, logs `Backlog specs · KEY · title`, and that Log line opens the conversation beside the page |
+   | File a worker into a folder, make a folder, rename one | Assistant, through Workers at once | `proposeTidy` kinds `file {workerId, folder}`, `newFolder {name}`, `renameFolder {folder, name}` in the one `tidy` request; a folder is named by the name Brian sees (Workers also takes its id). Workers applies each as it reads it and answers per proposal: applied, or refused saying why |
+   | Order or sort folders, group the page, remove a folder | Brian | Workers' page only |
+   | Start a worker fresh, archive it, delete its clone | Proposal; Brian confirms each row on Workers' page | `proposeTidy` kinds `fresh`, `archive`, `deleteClone` (ruling 9: `fresh` replaces `stop`; there is no stop). Proposal id `<kind>:<subject>`, request id from the input's stable hash, so a retry reopens the same request and a dismissed id is not raised again; Workers answers these `pending` |
+   | Log every tidy act the assistant causes (ruling 12) | Day | The ask as one Log line naming each proposal, then one line per result from Workers' answer: `Workers did it · …`, `Waits on Brian on Workers' page · …`, `Workers refused · … · <reason>`, or the refusal of the whole. Day draws no tidy rows of its own |
+   | File a ticket and open its spec conversation | Assistant proposes (kind `spec` in the TAKES table, ruling 11), Brian takes it; or Brian on a Later row's ⋯ **Spec with Backlog** | `fileAndSpec {title, notes?, repository?, reason}` files the proposal; Take (or `specWithBacklog`) opens Backlog's `file-and-spec`; Day keeps the key and the conversation's session, logs `Backlog specs · KEY · title`, and that Log line opens the conversation beside the page. The Later row, and the assistant's read, show Backlog's `spec` word for the ticket — **Speccing** or **Specced** — and open `specSessionId` (ruling 6) |
    | Put a Land block in the day | Proposal (kind `land` in the TAKES table); Brian takes it | `proposeLand {pr, start, end, reason}` checks the PR stands in PRs' `pr-items`; the block keeps `pr: {repository, number}` |
    | Land a PR or a stack | Brian's **Land** press only | `land` request to PRs: `{stackRoot}` when the block's PR roots a stack with PRs above it, else `{pr}`. PRs' refusal stands on the block in its words; after it takes the land, the member rows wear PRs' landing words from the projection |
+   | Clear an ended land | Brian's **Clear** in the Land block's ⋯ | `clear-land {root: {repository, number}}` request to PRs, which runs its own Clear; on its answer Day forgets its record of the land. A land PRs lists no more is forgotten at once. Only Day may ask it |
 
-   Day reads `pr-items` each tick and draws a Land block's members from it,
-   the stack bottom first, `#n · title · <PRs' words>`, each with **Open in
-   PRs**. A missing list disables Land and says so; a stale one is named in
-   the headline. Day interprets none of PRs' words. At Wrap up (once per
+   Day reads `pr-items` each tick and draws a Land block's members from it —
+   the land's own PRs while PRs holds a land there, else the stack bottom
+   first — `#n · title · <PRs' words>`, each with **Open in PRs**; a merged
+   member stays as a `Merged` row until the land is cleared (ruling 4). A
+   land ends by itself (ruling 3): the block's state is the land's —
+   **Landing**, **Landed**, **Held · <PRs' reason>**, **Cancelled** — and
+   Land waits until it is cleared. When a land Day asked for ends, Day keeps
+   how it ended and writes a Log line; Landed and Held are also the one
+   corner line (the corner Suggestion that names Day's last act), standing
+   until Brian's next act or the Clear. A Held land counts in the crumb's
+   needs you, for now (ruling 14 keeps how needs you is organized pending).
+   A missing list disables Land and says so; a stale one is named in the
+   headline. Day interprets none of PRs' words. At Wrap up (once per
    planning day, mark `assistant-tidy`) and in the morning plan, the
    assistant is asked to go through **To close** — back-burner blocks past a
    day and Later rows older than yesterday — and propose what fits.
@@ -153,22 +172,33 @@ that works, without him, only the items he agreed for the night:
    - it is not a Land block, because PRs lands those and Night never
      merges;
    - it is not done;
-   - it is named by a ticket or project, or it carries a brief;
+   - for the assistant's proposal, a line of text carries a brief;
    - its repository resolves the way Start resolves it;
    - Backlog is not still filing it;
    - no spec asked of Backlog about it is still unanswered;
+   - Backlog does not publish it blocked (`blockedBy` names open tickets);
+   - for the assistant's proposal, Backlog says whether it is blocked and
+     publishes it `specced` (rulings 16, 17). What Backlog says nothing of —
+     a ticket published before tickets said so, or a project — is not
+     eligible for a proposal;
    - its worker is not already running.
 
-   The same check runs on Brian's **Tonight** press (a block's or Later
-   row's ⋯), when the assistant files `proposeTonight` (a new kind in the
-   TAKES table), when Brian takes that proposal, and again when Night starts
-   the item.
+   Brian's own press — **Tonight** on a block's or Later row's ⋯, or taking
+   the assistant's proposal — stands for the spec and the brief (ruling 16):
+   a plain line of Later goes on the list, its words the brief its worker
+   gets, and a ticket Backlog has not specced goes on too. A published
+   blocker still refuses it. The assistant's `proposeTonight` (a kind in the
+   TAKES table) runs the stricter check; Brian's Take, and Night when it
+   starts the item, run his.
 3. **Good night opens a window.** Brian presses **Good night** on the Wrap
    up band, or **Night** on the header rail `Day · Night`. Day saves
    `night.window` as `{id, epoch, from, until, afkEpoch}`. `until` is the
    next occurrence of the `nightEnds` setting (default 07:00 in Day's
    zone). Day turns AFK on through `turnAfkOn`, so doubles answer every
-   worker as they do on any AFK. If AFK is already on, that window is kept.
+   worker as they do on any AFK. While an AFK window is already open, Good
+   night waits: the band's pill is shut and the rail's Night asks nothing,
+   each saying `AFK is on.`, and the action refuses with the same words
+   (ruling 19).
 4. **Day's code starts the items, never a double.** In one pass,
    `nightStartsOf` stamps every item not yet started this night:
    - a block keeps its place;
@@ -210,8 +240,9 @@ that works, without him, only the items he agreed for the night:
    It lists, in this order:
    - the window;
    - what waits on Brian;
-   - each item started, in the state words Waiting · Running · Held · Done
-     · Not started, taken from Workers' feed;
+   - each item started, in the state words Waiting · Running · Held · Idle
+     · Done · Not started, taken from Workers' feed (an idle worker is
+     Idle, not Held: ruling 18);
    - the PRs whose head moved inside the window, from `pr-items`;
    - the doubles' answered, held and declined counts, which Catch up
      verifies against the grant ledger for the night's AFK epoch.

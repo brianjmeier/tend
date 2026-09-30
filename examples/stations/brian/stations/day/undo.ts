@@ -2,6 +2,7 @@
 
 import type { Block, BlockName } from "./block"
 import type { AfkWindow } from "./afk"
+import type { DayProposal } from "./assistant-proposal"
 import type { FocusStamp } from "./focus"
 import type { LaterRow } from "./later"
 import { lineOf, NO_REFERENCE, refersTo, type Refers } from "./log"
@@ -10,9 +11,9 @@ import type { Instant, PlanningDay } from "./time"
 
 /** What an act did to one collection: each thing it touched as it stood before and as it stood after — absent from one side, it was added or taken away. */
 export type Sides<T> = { before: T[]; after: T[] }
-/** One act: the words the corner names it by, every block it touched before and after, every row of Later, and every back-burner stamp. */
+/** One act: the words the corner names it by, every block it touched before and after, every row of Later, every back-burner stamp, and — for a Take — the assistant's proposal it took (ruling 13). */
 export type RuleStamp = { rule: string; day: PlanningDay }
-export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow> }
+export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; proposals?: Sides<DayProposal> }
 /** An act as its author hands it over: the collections it left alone may go unsaid. */
 export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow> }
 
@@ -97,6 +98,12 @@ const afkPutBack = (standing: readonly AfkWindow[], sides: Sides<AfkWindow>, to:
   return [...standing.filter((window) => !touched.has(window.id)), ...putBack]
 }
 
+/** Ruling 13: undoing a Take puts the proposal back on the plate; redoing it takes it off again. */
+const proposalsPutBack = (standing: readonly DayProposal[], sides: Sides<DayProposal>, to: readonly DayProposal[]): DayProposal[] => {
+  const touched = new Set(idsIn(sides))
+  return [...standing.filter((proposal) => !touched.has(proposal.id)), ...to]
+}
+
 const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(blocks, step.entry, step.to)
 
 export const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
@@ -116,6 +123,7 @@ export const steppedState = (state: State, step: Step, at: Instant): State => {
     focus: stampsPutBack(state.focus, step.entry.focus, step.focusTo),
     ...(step.entry.rules === undefined ? {} : { ran: rulesPutBack(state.ran, step.entry.rules, step.direction === "undo" ? step.entry.rules.before : step.entry.rules.after) }),
     ...(step.entry.afk === undefined ? {} : { afk: afkPutBack(state.afk, step.entry.afk, step.direction === "undo" ? step.entry.afk.before : step.entry.afk.after) }),
+    ...(step.entry.proposals === undefined ? {} : { assistantProposals: proposalsPutBack(state.assistantProposals, step.entry.proposals, step.direction === "undo" ? step.entry.proposals.before : step.entry.proposals.after) }),
     log: [...state.log, lineOf(at, `${PAST[step.direction]} · ${step.entry.what}`, refersOfEntry(step.entry))],
     undo: { ...state.undo, position: step.position, last: { kind: step.direction, isRefused: false, what: step.entry.what, reason: "", ids: idsOf(step.entry), at } },
   }
@@ -171,7 +179,17 @@ export const squashedLast = (state: State, count: number, what: string): State =
     focus: mergedSides(taken.map((each) => each.focus), (stamp) => stamp.block),
     ...(taken.some((each) => each.rules !== undefined) ? { rules: mergedSides(taken.map((each) => each.rules ?? { before: [], after: [] }), (stamp) => stamp.rule) } : {}),
     ...(taken.some((each) => each.afk !== undefined) ? { afk: mergedSides(taken.map((each) => each.afk ?? { before: [], after: [] }), byId) } : {}),
+    ...(taken.some((each) => each.proposals !== undefined) ? { proposals: mergedSides(taken.map((each) => each.proposals ?? { before: [], after: [] }), byId) } : {}),
   }
   const entries = [...state.undo.entries.slice(0, end - taken.length), entry]
   return { ...state, undo: { entries, position: entries.length, last: { ...state.undo.last, what, ids: idsOf(entry) } } }
+}
+
+/** The last act's entry holding the assistant's proposal it took, so undo puts it back on the plate (ruling 13). */
+export const withTakenProposal = (state: State, proposal: DayProposal): State => {
+  const last = state.undo.position - 1
+  const entry = state.undo.entries[last]
+  if (entry === undefined) return state
+  const taken: Entry = { ...entry, proposals: { before: [proposal], after: [] } }
+  return { ...state, undo: { ...state.undo, entries: state.undo.entries.map((each, index) => (index === last ? taken : each)) } }
 }

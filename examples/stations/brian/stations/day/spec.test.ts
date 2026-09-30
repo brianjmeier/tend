@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { textName } from "./block"
 import { EMPTY_STATE, type State } from "./memory"
-import { askRowSpec, askSpec, decodeSpec, encodeSpec, heardSpecs, specRequestOfTitle } from "./spec"
+import { askRowSpec, askSpec, decodeSpec, encodeSpec, heardSpecs, specLinesOf, specRequestOfTitle } from "./spec"
 
 const NOW = Date.parse("2026-09-30T10:00:00Z")
 const ROW = { id: "l-1", name: textName("Fold the intake notes", false), at: NOW, isParked: false, isFiling: false, reason: "" }
@@ -39,6 +39,13 @@ describe("a spec Day asks of Backlog", () => {
     const heard = heardSpecs(asked.state, new Map([["spec-l-1", { state: "settled" as const, result: { item: null, source: "" }, at: "" }]]), NOW)
     expect(heard.state.specs[0]).toMatchObject({ state: "refused", reason: "Backlog answered with no ticket and no conversation." })
     expect(heard.state.later[0]!.name.kind).toBe("text")
+  })
+
+  test("the assistant reads a spec as open with Brian until Backlog publishes its ticket Specced (ruling 6)", () => {
+    const spec = { id: "spec-l-1", title: "Fold the intake notes", later: "l-1", state: "speccing" as const, key: "ONE-9", sessionId: "s-spec", reason: "", at: NOW }
+    expect(specLinesOf([spec])).toEqual(["ONE-9 · Fold the intake notes · Backlog's spec conversation s-spec is open with Brian"])
+    const items = { source: "Tracker · ONE", publishedAt: NOW, items: [{ kind: "ticket" as const, id: "t-9", key: "ONE-9", title: "Fold the intake notes", isDone: false, url: "", repository: "", spec: "specced" as const }] }
+    expect(specLinesOf([spec], items)).toEqual(["ONE-9 · Fold the intake notes · Specced"])
   })
 
   test("reads back as written", () => {

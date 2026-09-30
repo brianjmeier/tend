@@ -10,8 +10,9 @@ import type { Goal } from "./goal"
 import type { GoalProposal, GoalTicket } from "./goal-proposal"
 import { legacyGoalId } from "./goal-migration"
 import { cutByPlus, hasLength } from "./cutting"
+import { landCornerOf } from "./land"
 import { staleLaterOf, type LaterRow } from "./later"
-import type { Item, Items } from "./lib/published-items"
+import type { Item, Items, SpecState } from "./lib/published-items"
 import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { logPageOf, northKeyOf, NO_REFERENCE, type LogLine } from "./log"
 import type { State } from "./memory"
@@ -259,20 +260,35 @@ const isPlaced = (row: LaterRow, name: BlockName, items: Items, repositories: Da
 
 const isIdea = (row: LaterRow): boolean => row.purpose !== "afk" && row.name.kind === "text"
 
-/** Spec with Backlog while the row is an idea not being filed; waiting while Backlog answers; once Backlog specs it, its conversation opens beside the page. */
-const specItemsOf = (row: LaterRow, spec: SpecAsk | undefined): DrawnMenuItem[] => {
-  if (spec?.state === "speccing") return [{ ...OPEN_SPEC_ITEM, opens: { kind: "worker", id: spec.sessionId } }]
+/** Ruling 6: how far Backlog has the row's ticket specced — its item's word, else Speccing while the conversation Day asked for stands — and the session the spec is written in, "" when there is none to open. */
+type SpecStanding = { word: "Speccing" | "Specced" | ""; sessionId: string }
+const NOT_SPECCING: SpecStanding = { word: "", sessionId: "" }
+const SPEC_WORD: Readonly<Record<SpecState, SpecStanding["word"]>> = { none: "", speccing: "Speccing", specced: "Specced" }
+
+const specStandingOf = (name: BlockName, items: Items, spec: SpecAsk | undefined): SpecStanding => {
+  const item = name.kind === "ticket" ? items.items.find((each) => each.kind === "ticket" && each.id === name.id) : undefined
+  const published = item?.kind === "ticket" ? item : undefined
+  const asked = spec?.state === "speccing" ? spec.sessionId : ""
+  if (published?.spec === undefined) return asked === "" ? NOT_SPECCING : { word: "Speccing", sessionId: asked }
+  return { word: SPEC_WORD[published.spec], sessionId: published.specSessionId ?? asked }
+}
+
+const OPEN_THE_SPEC: Record<Exclude<SpecStanding["word"], "">, DrawnMenuItem> = { Speccing: OPEN_SPEC_ITEM, Specced: { label: "Open the spec", action: "openSession" } }
+
+/** Spec with Backlog while the row is an idea not being filed; waiting while Backlog answers; once Backlog specs it, the spec — its conversation while Speccing, what it wrote once Specced — opens beside the page. */
+const specItemsOf = (row: LaterRow, spec: SpecAsk | undefined, standing: SpecStanding): DrawnMenuItem[] => {
+  if (standing.word !== "") return standing.sessionId === "" ? [] : [{ ...OPEN_THE_SPEC[standing.word], opens: { kind: "worker", id: standing.sessionId } }]
   if (!isIdea(row) || row.isFiling) return []
   if (spec?.state === "asked") return [{ ...SPEC_ITEM, reason: "Backlog is filing it and opening the conversation." }]
   return [SPEC_ITEM]
 }
 
 /** Park, then Plan with a worker, then filing an idea while it is not already asked, then speccing it with Backlog, then Open where the source gave a link, then Drop. */
-const laterMenuOf = (row: LaterRow, link: string, planWithWorker: DrawnMenuItem, spec: SpecAsk | undefined): DrawnMenuItem[] => [
+const laterMenuOf = (row: LaterRow, link: string, planWithWorker: DrawnMenuItem, spec: SpecAsk | undefined, standing: SpecStanding): DrawnMenuItem[] => [
   PARK_ITEM,
   ...(row.purpose === "afk" ? [] : [planWithWorker]),
   ...(isIdea(row) && !row.isFiling ? [FILE_ITEM] : []),
-  ...specItemsOf(row, spec),
+  ...specItemsOf(row, spec, standing),
   ...openTicketOf(link),
   DROP_ITEM,
 ]
@@ -284,7 +300,9 @@ const laterDrawn = (clock: PlanningClock, now: Instant, items: Items, repositori
   const name = latestName(row.name, items)
   const workspace = workspaceOf({ id: row.id, name, start: row.at, end: row.at, reason: "", repository: row.repository ?? "" }, items, repositories)
   const spec = specOfRow(specs, row.id)
-  const headline = [row.reason, ...specRefusalOf(spec)].filter(isWritten).join(" · ")
+  const standing = specStandingOf(name, items, spec)
+  const warnings = [row.reason, ...specRefusalOf(spec)].filter(isWritten)
+  const headline = [standing.word, ...warnings].filter(isWritten).join(" · ")
   return {
     id: row.id,
     title: titleOf(name),
@@ -293,11 +311,11 @@ const laterDrawn = (clock: PlanningClock, now: Instant, items: Items, repositori
     state: isNameDone(name) ? "settled" : "resting",
     word: [...countOf(name), ...parkedWordOf(clock, row, now), ...(row.isFiling ? ["filing"] : []), ...specWordOf(spec)].join(" · "),
     headline,
-    headlineTone: headline === "" ? "none" : "warn",
+    headlineTone: warnings.length === 0 ? "none" : "warn",
     chips: [...chipsOf(name), ...repositoryChipOf(workspace.mode === "isolated" ? workspace.repository : "", repositories)],
     age: "",
     press: PLAN,
-    menu: laterMenuOf(row, linkOf(name, items), PLAN_WITH_WORKER_BY[isPlaced(row, name, items, repositories) ? "placed" : "unplaced"], spec),
+    menu: laterMenuOf(row, linkOf(name, items), PLAN_WITH_WORKER_BY[isPlaced(row, name, items, repositories) ? "placed" : "unplaced"], spec, standing),
   }
 }
 
@@ -728,7 +746,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
       return fact === undefined ? row : { ...row, children: [workerRowOf(fact, clock, now)] }
     }))],
     wrapUp: wrapUpDrawn(state, clock, now, { start, end }, evening),
-    corner: escalationCorner(catchUp, cornerOf(state.undo.last, now)),
+    corner: escalationCorner(catchUp, landCornerOf(state, cornerOf(state.undo.last, now))),
     log: logDrawn(state, clock, now, logDay, page, doubleLog, doubleDays),
   }
 }

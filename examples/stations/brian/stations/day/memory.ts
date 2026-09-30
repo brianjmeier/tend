@@ -46,6 +46,7 @@ const encodeEntry = (entry: Entry) => ({
   focus: { before: entry.focus.before.map(encodeFocus), after: entry.focus.after.map(encodeFocus) },
   ...(entry.rules === undefined ? {} : { rules: { before: entry.rules.before, after: entry.rules.after } }),
   ...(entry.afk === undefined ? {} : { afk: { before: entry.afk.before.map(encodeWindow), after: entry.afk.after.map(encodeWindow) } }),
+  ...(entry.proposals === undefined ? {} : { proposals: { before: entry.proposals.before.map(encodeDayProposal), after: entry.proposals.after.map(encodeDayProposal) } }),
 })
 
 const encodeUndo = (undo: UndoStack) => ({ entries: undo.entries.map(encodeEntry), position: undo.position, last: { ...undo.last, ids: [...undo.last.ids], at: writtenOf(undo.last.at) } })
@@ -116,7 +117,7 @@ const entryOf = (value: unknown): Entry => {
     if (!isRecord(each) || !isString(each.rule) || !isPlanningDay(each.day)) throw new Error(`An entry in ${STATE.name}'s edit history holds a once-a-day mark that is not one.`)
     return { rule: each.rule, day: each.day }
   }
-  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: sidesOf(value.later, LATER_UNTOUCHED, decodeLaterRow, "rows of Later"), focus: sidesOf(value.focus, FOCUS_UNTOUCHED, decodeFocus, "back-burner stamps"), ...(value.rules === undefined ? {} : { rules: sidesOf(value.rules, { before: [], after: [] }, ruleOf, "once-a-day marks") }), ...(value.afk === undefined ? {} : { afk: sidesOf(value.afk, { before: [], after: [] }, decodeWindow, "AFK windows") }) }
+  return { what: value.what, before: value.before.map(blockOf), after: value.after.map(blockOf), later: sidesOf(value.later, LATER_UNTOUCHED, decodeLaterRow, "rows of Later"), focus: sidesOf(value.focus, FOCUS_UNTOUCHED, decodeFocus, "back-burner stamps"), ...(value.rules === undefined ? {} : { rules: sidesOf(value.rules, { before: [], after: [] }, ruleOf, "once-a-day marks") }), ...(value.afk === undefined ? {} : { afk: sidesOf(value.afk, { before: [], after: [] }, decodeWindow, "AFK windows") }), ...(value.proposals === undefined ? {} : { proposals: sidesOf(value.proposals, { before: [], after: [] }, decodeDayProposal, "proposals of Day's assistant") }) }
 }
 
 const isLast = (value: unknown): value is Written<Last> =>

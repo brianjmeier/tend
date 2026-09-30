@@ -1,5 +1,6 @@
-// assistant-proposal.ts — what Day's assistant proposes and Brian takes (Q1, Q4, 2026-09-30). A proposal is a row in day.json, checked by `if`s when it is filed (its span inside today, its Later row, item and Goal standing) and again when taken. Taking one runs the same act as Brian's own press — cut, plan from Later, put in Later, create or revise a Goal, cut a Land block, put a thing on tonight's list — so it lands in the edit history like any press; Take all is one entry. The kinds are a table, so a later slice adds a kind by adding a row. Imports block, goal, later, log, names, night, undo; types from memory, time and lib. No Tend import; nothing here reaches node.
+// assistant-proposal.ts — what Day's assistant proposes and Brian takes (Q1, Q4, 2026-09-30). A proposal is a row in day.json, checked by `if`s when it is filed (its span inside today, its Later row, item and Goal standing) and again when taken. Taking one runs the same act as Brian's own press — cut, plan from Later, put in Later, create or revise a Goal, cut a Land block, put a thing on tonight's list, ask Backlog to file and spec a ticket (ruling 11) — so it lands in the edit history like any press, and undoing it puts the proposal back on the plate (ruling 13); Take all is one entry. The kinds are a table, so a later slice adds a kind by adding a row. Imports block, goal, later, log, names, night, spec, undo; types from asked, memory, time and lib. No Tend import; nothing here reaches node.
 
+import type { Opening } from "./asked"
 import { cutBlock, readName, textName, titleOf, type Block, type BlockName } from "./block"
 import { createGoal, goalOf, reviseGoal } from "./goal"
 import { encodePr, isPrRef } from "./land"
@@ -16,7 +17,8 @@ import { addTonight, isTonightRef, keyOf, titleOfRef, tonightRefusalOf, type Eli
 import type { DayRepositories } from "./repository"
 import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal } from "./presentation"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
-import { squashedLast } from "./undo"
+import { askSpec, specRequestOfTitle } from "./spec"
+import { squashedLast, withTakenProposal } from "./undo"
 
 export type ItemRef = { kind: "ticket" | "project"; id: string }
 type Filed = { id: string; reason: string; at: Instant; cut: string }
@@ -29,7 +31,9 @@ export type GoalLineProposal = Filed & { kind: "goal"; line: string; goalId: str
 export type LandProposal = Filed & { kind: "land"; title: string; start: Instant; end: Instant; pr: PrRef }
 /** Slice 8 (Q6): a thing for tonight's list — a block, a row of Later or a Backlog item — with the brief its worker gets when its name is none. Filed only once it passes Night's `if`; taking it puts it on the list. */
 export type TonightProposal = Filed & { kind: "tonight"; title: string; ref: TonightRef; note: string }
-export type DayProposal = BlockProposal | LaterProposal | GoalLineProposal | LandProposal | TonightProposal
+/** Ruling 11: a ticket for Backlog to file and open a spec conversation about, with the assistant's notes and the repository the spec reads ("" for Backlog's own). Taking it opens Backlog's `file-and-spec` request. */
+export type SpecProposal = Filed & { kind: "spec"; title: string; notes: string; repository: string }
+export type DayProposal = BlockProposal | LaterProposal | GoalLineProposal | LandProposal | TonightProposal | SpecProposal
 
 export const PROPOSALS_AT_MOST = 40
 export const CUT_AT_MOST = 24
@@ -127,11 +131,26 @@ export const proposeTonight = (state: State, input: { ref: TonightRef; note?: st
   const note = (input.note ?? "").replace(/\s+/g, " ").trim()
   if (state.night.list.some((item) => keyOf(item.ref) === keyOf(ref))) return refuse("It is already on tonight's list.")
   if (state.assistantProposals.some((proposal) => proposal.kind === "tonight" && keyOf(proposal.ref) === keyOf(ref))) return refuse("You already proposed it for tonight.")
-  const refusal = tonightRefusalOf(state, ref, note, ports)
+  const refusal = tonightRefusalOf(state, ref, note, ports, "assistant")
   if (refusal !== "") return refuse(`Not for tonight: ${refusal}`)
   const title = clip(titleOfRef(state, ref, ports.items), ID_AT_MOST)
   const proposal: TonightProposal = { id: ports.newId(), kind: "tonight", title, ref, note, reason: readReason(input.reason), at: ports.now, cut: "" }
   return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed for tonight · ${title}`), id: proposal.id }
+}
+
+const NOTES_AT_MOST = 4_000
+
+/** Ruling 11: a ticket to file and spec with Backlog, filed as a proposal: one line of title, notes and a repository as Backlog takes them, not one already asked or already proposed. */
+export const proposeSpec = (state: State, input: { title: string; notes?: string; repository?: string; reason: string }, ports: FilingPorts): { state: State; id: string } => {
+  const title = readName(input.title.replace(/\s+/g, " "))
+  const notes = (input.notes ?? "").trim()
+  if (notes.length > NOTES_AT_MOST) return refuse(`A spec's notes are at most ${NOTES_AT_MOST} characters.`)
+  const repository = (input.repository ?? "").trim()
+  if (repository !== "" && !boundedLine(repository, ID_AT_MOST)) return refuse("A spec's repository is one line of at most 200 characters.")
+  if (state.specs.some((spec) => spec.id === specRequestOfTitle(title) && spec.state !== "refused")) return refuse(`Backlog was already asked to spec ${title}.`)
+  if (state.assistantProposals.some((proposal) => proposal.kind === "spec" && proposal.title === title)) return refuse("You already proposed that spec.")
+  const proposal: SpecProposal = { id: ports.newId(), kind: "spec", title, notes, repository, reason: readReason(input.reason), at: ports.now, cut: "" }
+  return { state: withProposals(state, [...state.assistantProposals, proposal], ports.now, `Day proposed a spec · ${title}`), id: proposal.id }
 }
 
 /** The morning cut (B8): a whole plan for today. A new cut replaces the rows of an earlier one Brian has not taken. */
@@ -144,8 +163,8 @@ export const proposeCut = (state: State, blocks: readonly ProposalInput[], ports
 }
 
 export type TakingPorts = { clock: PlanningClock; items: Items; newId: () => string; newGoalId: () => string; at: Instant; repositories: DayRepositories }
-/** What taking one proposal did: the day after it, the blocks the calendar is told were cut, and whether it was an act in the edit history. */
-type Taken = { state: State; cut: Block[]; isAct: boolean }
+/** What taking one proposal did: the day after it, the blocks the calendar is told were cut, the requests to open with Backlog, and whether it was an act in the edit history. */
+type Taken = { state: State; cut: Block[]; isAct: boolean; asks: Opening[] }
 
 const nameOf = (title: string, item: ItemRef | undefined, items: Items): BlockName => (item === undefined ? textNameOf(title, items.items) : pickedName(items, item))
 
@@ -154,16 +173,16 @@ const takeBlock = (state: State, proposal: BlockProposal, ports: TakingPorts): T
   const span = { start: proposal.start, end: proposal.end }
   if (proposal.later !== "") {
     const planned = planRowAt(state, standingRow(state, proposal.later), span, ports.clock, ports.at, goalId)
-    return { ...planned, isAct: true }
+    return { ...planned, isAct: true, asks: [] }
   }
   const block: Block = { id: ports.newId(), name: nameOf(proposal.title, proposal.item, ports.items), ...span, reason: "", repository: "", ...(goalId === "" ? {} : { goalId }) }
-  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], isAct: true }
+  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], isAct: true, asks: [] }
 }
 
 const takeLater = (state: State, proposal: LaterProposal, ports: TakingPorts): Taken => {
   const goalId = standingGoal(state, proposal.goalId)
   const row = { id: ports.newId(), name: nameOf(proposal.title, proposal.item, ports.items), at: ports.at, isParked: false, isFiling: false, reason: "", ...(goalId === "" ? {} : { goalId }) }
-  return { state: addLaterRow(state, row, ports.at), cut: [], isAct: true }
+  return { state: addLaterRow(state, row, ports.at), cut: [], isAct: true, asks: [] }
 }
 
 /** A Goal's history is its own, outside the edit history, as when Brian creates or revises one by hand. */
@@ -171,21 +190,27 @@ const takeGoal = (state: State, proposal: GoalLineProposal, ports: TakingPorts):
   if (proposal.goalId === "") {
     const id = ports.newGoalId()
     const goals = createGoal(state.goals, { id, line: proposal.line, ...(proposal.repository === "" ? {} : { repository: proposal.repository }), at: ports.at })
-    return { state: { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal agreed · ${proposal.line}`, refersToGoal(id))] }, cut: [], isAct: false }
+    return { state: { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal agreed · ${proposal.line}`, refersToGoal(id))] }, cut: [], isAct: false, asks: [] }
   }
   const goals = reviseGoal(state.goals, standingGoal(state, proposal.goalId), proposal.line, ports.at)
-  return { state: { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal revised · ${proposal.line}`, refersToGoal(proposal.goalId))] }, cut: [], isAct: false }
+  return { state: { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal revised · ${proposal.line}`, refersToGoal(proposal.goalId))] }, cut: [], isAct: false, asks: [] }
 }
 
 const takeLand = (state: State, proposal: LandProposal, ports: TakingPorts): Taken => {
   const block: Block = { id: ports.newId(), name: textName(proposal.title, false), start: proposal.start, end: proposal.end, reason: "", repository: "", pr: { ...proposal.pr } }
-  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], isAct: true }
+  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], isAct: true, asks: [] }
 }
 
 /** Tonight's list stands outside the edit history, as a Goal does. */
 const takeTonight = (state: State, proposal: TonightProposal, ports: TakingPorts): Taken => {
   const eligibility: Eligibility = { items: ports.items, repositories: ports.repositories }
-  return { state: addTonight(state, proposal.ref, proposal.note, eligibility, ports.at), cut: [], isAct: false }
+  return { state: addTonight(state, proposal.ref, proposal.note, eligibility, ports.at), cut: [], isAct: false, asks: [] }
+}
+
+/** Ruling 11: a request to Backlog stands outside the edit history — no undo files a ticket back. */
+const takeSpec = (state: State, proposal: SpecProposal, ports: TakingPorts): Taken => {
+  const asked = askSpec(state, { id: specRequestOfTitle(proposal.title), title: proposal.title, later: "", ...(proposal.notes === "" ? {} : { notes: proposal.notes }), ...(proposal.repository === "" ? {} : { repository: proposal.repository }) }, ports.at)
+  return { state: asked.state, cut: [], isAct: false, asks: [asked.request] }
 }
 
 const TAKES: { readonly [K in DayProposal["kind"]]: (state: State, proposal: Extract<DayProposal, { kind: K }>, ports: TakingPorts) => Taken } = {
@@ -194,31 +219,33 @@ const TAKES: { readonly [K in DayProposal["kind"]]: (state: State, proposal: Ext
   goal: takeGoal,
   land: takeLand,
   tonight: takeTonight,
+  spec: takeSpec,
 }
 
 const takeOne = (state: State, proposal: DayProposal, ports: TakingPorts): Taken => {
   const take = TAKES[proposal.kind] as (state: State, proposal: DayProposal, ports: TakingPorts) => Taken
   const taken = take(state, proposal, ports)
-  return { ...taken, state: { ...taken.state, assistantProposals: taken.state.assistantProposals.filter((each) => each.id !== proposal.id) } }
+  const off = { ...taken.state, assistantProposals: taken.state.assistantProposals.filter((each) => each.id !== proposal.id) }
+  return { ...taken, state: taken.isAct ? withTakenProposal(off, proposal) : off }
 }
 
 const proposalIn = (state: State, id: string): DayProposal =>
   state.assistantProposals.find((proposal) => proposal.id === id) ?? refuse("That proposal is no longer waiting.")
 
-export const takeProposal = (state: State, id: string, ports: TakingPorts): { state: State; cut: Block[] } => {
+export const takeProposal = (state: State, id: string, ports: TakingPorts): { state: State; cut: Block[]; asks: Opening[] } => {
   const taken = takeOne(state, proposalIn(state, id), ports)
-  return { state: taken.state, cut: taken.cut }
+  return { state: taken.state, cut: taken.cut, asks: taken.asks }
 }
 
 /** Every waiting proposal in the order it came, as one press: all land or none, and ⌘Z takes the day back whole. */
-export const takeAllProposals = (state: State, ports: TakingPorts): { state: State; cut: Block[] } => {
+export const takeAllProposals = (state: State, ports: TakingPorts): { state: State; cut: Block[]; asks: Opening[] } => {
   if (state.assistantProposals.length === 0) return refuse("Day has no proposals waiting.")
   const done = state.assistantProposals.reduce((sofar: Taken & { acts: number }, proposal) => {
     const taken = takeOne(sofar.state, proposal, ports)
-    return { state: taken.state, cut: [...sofar.cut, ...taken.cut], isAct: true, acts: sofar.acts + Number(taken.isAct) }
-  }, { state, cut: [], isAct: true, acts: 0 })
+    return { state: taken.state, cut: [...sofar.cut, ...taken.cut], isAct: true, asks: [...sofar.asks, ...taken.asks], acts: sofar.acts + Number(taken.isAct) }
+  }, { state, cut: [], isAct: true, asks: [], acts: 0 })
   const what = `took ${countOf(state.assistantProposals.length)} from Day`
-  return { state: squashedLast(done.state, done.acts, what), cut: done.cut }
+  return { state: squashedLast(done.state, done.acts, what), cut: done.cut, asks: done.asks }
 }
 
 const countOf = (count: number): string => `${count} ${count === 1 ? "proposal" : "proposals"}`
@@ -244,14 +271,15 @@ export const staleReasonOf = (state: State, proposal: DayProposal): string => {
   if ((proposal.kind === "block" || proposal.kind === "later") && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "Its Goal is gone."
   if (proposal.kind === "goal" && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "That Goal is gone."
   if (proposal.kind === "tonight" && state.night.list.some((item) => keyOf(item.ref) === keyOf(proposal.ref))) return "It is already on tonight's list."
+  if (proposal.kind === "spec" && state.specs.some((spec) => spec.id === specRequestOfTitle(proposal.title) && spec.state !== "refused")) return "Backlog was already asked to spec it."
   return ""
 }
 
-const WORDS: { readonly [K in DayProposal["kind"]]: string } = { block: "block", later: "Later", goal: "Goal", land: "Land", tonight: "Tonight" }
+const WORDS: { readonly [K in DayProposal["kind"]]: string } = { block: "block", later: "Later", goal: "Goal", land: "Land", tonight: "Tonight", spec: "Spec" }
 
 const factOf = (state: State, proposal: DayProposal): string => {
   if (proposal.kind === "block") return proposal.later === "" ? "" : "from Later"
-  if (proposal.kind === "later" || proposal.kind === "land" || proposal.kind === "tonight") return ""
+  if (proposal.kind === "later" || proposal.kind === "land" || proposal.kind === "tonight" || proposal.kind === "spec") return ""
   const goal = goalOf(state.goals, proposal.goalId)
   return goal === null ? "new Goal" : `revises ${goal.line}`
 }
@@ -302,12 +330,15 @@ const DECODERS: { readonly [K in DayProposal["kind"]]: (value: Record<string, un
   tonight: (value) => (boundedLine(value.title, ID_AT_MOST) && isTonightRef(value.ref) && isString(value.note)
     ? { id: value.id as string, kind: "tonight", title: value.title, ref: { kind: value.ref.kind, id: value.ref.id }, note: value.note, reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
     : null),
+  spec: (value) => (boundedLine(value.title, ID_AT_MOST) && isString(value.notes) && value.notes.length <= NOTES_AT_MOST && isLineOrNone(value.repository)
+    ? { id: value.id as string, kind: "spec", title: value.title, notes: value.notes, repository: value.repository as string, reason: value.reason as string, at: Date.parse(value.at as string), cut: value.cut as string }
+    : null),
 }
 
 const isKind = (value: unknown): value is DayProposal["kind"] => typeof value === "string" && Object.hasOwn(DECODERS, value)
 
 export const decodeProposal = (value: unknown): DayProposal => {
   const decoded = isRecord(value) && isKind(value.kind) && isFiled(value) ? DECODERS[value.kind](value) : null
-  if (decoded === null) throw new Error(`A proposal of Day's assistant in ${STORE} is not one: a block, a Later row, a Goal, a Land block or a Tonight item, with its id, reason and instant.`)
+  if (decoded === null) throw new Error(`A proposal of Day's assistant in ${STORE} is not one: a block, a Later row, a Goal, a Land block, a Tonight item or a spec, with its id, reason and instant.`)
   return decoded
 }

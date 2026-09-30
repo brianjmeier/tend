@@ -18,7 +18,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
 import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
-import { answerLand, LAND } from "./lib/land-requests";
+import { answerClearLand, answerLand, CLEAR_LAND, LAND } from "./lib/land-requests";
 import { PR_ITEMS_FILE, publishPrItems } from "./lib/pr-items";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { settingsOf } from "./lib/prs-settings";
@@ -79,10 +79,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 	};
 	/* Only Day's press asks for a land: no other station, and no agent, merges through PRs. */
 	const landPolicy = { asker: dayId, repository };
-	/** Each land asked of PRs is recorded, or refused saying why; the land itself goes on over the ticks that follow. */
+	/** Each land asked of PRs is recorded, or refused saying why; the land itself goes on over the ticks that follow. A clear Day asks of an ended land is Brian's Clear. */
 	const settleLands = async (standing: Store, pass: RequestPass) => {
 		for (const request of pass.ctx.requests.filter((candidate) => candidate.kind === LAND)) {
 			if (await isStillPending(pass.tend.requests, request.id)) await settleOnce(pass.tend.requests, request.id, await answerLand(request, landPolicy, standing.actions.land));
+		}
+		for (const request of pass.ctx.requests.filter((candidate) => candidate.kind === CLEAR_LAND)) {
+			if (await isStillPending(pass.tend.requests, request.id)) await settleOnce(pass.tend.requests, request.id, await answerClearLand(request, landPolicy, standing.actions.clearLand));
 		}
 	};
 
@@ -139,7 +142,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				});
 				await quietly(settleLands(standing, { tend, ctx }));
 				/* What no protocol here reads is refused, not left to hold PRs' room. */
-				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND], "Pull Requests"));
+				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND, CLEAR_LAND], "Pull Requests"));
 				await standing.tick();
 				await quietly(publish(standing));
 				await tend.draw(drawOf(standing));

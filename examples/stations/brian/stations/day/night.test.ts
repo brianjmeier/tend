@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { isAfkOn } from "./afk"
+import { isAfkOn, turnAfkOn } from "./afk"
 import type { Block } from "./block"
 import type { LaterRow } from "./later"
 import type { DayWorkerFeed } from "./lib/day-worker-feed"
@@ -51,7 +51,7 @@ describe("Q6: what may run tonight is decided by an if", () => {
     ["a Backlog ticket", day, REF("ticket", "t-11"), "", ""],
     ["a Later row named by a ticket", day, REF("later", "l-fold"), "", ""],
     ["a line of text with a brief and a repository", day, REF("later", "l-idea"), "Split the notes by day.", ""],
-    ["a line of text without a brief", day, REF("later", "l-idea"), "", "A line of text is no brief: spec it with Backlog, or let Day's assistant propose it with one."],
+    ["a line of text without a brief, its words the brief by Brian's press (ruling 16)", day, REF("later", "l-idea"), "", ""],
     ["a line of text with no repository", { ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), "Do it.", "Night needs a repository: attach one from its ⋯."],
     ["a planned AFK break", { ...day, blocks: [block({ id: "b-walk", name: { kind: "text", line: "Walk", isResolving: false }, purpose: "afk" })] }, REF("block", "b-walk"), "", "An AFK break runs no worker."],
     ["a Land block", { ...day, blocks: [block({ id: "b-land", pr: { repository: "tend", number: 12 } })] }, REF("block", "b-land"), "", "A Land block is PRs' to land, and Night never merges."],
@@ -69,6 +69,51 @@ describe("Q6: what may run tonight is decided by an if", () => {
   })
 })
 
+describe("rulings 16 and 17: Backlog's spec and blockers decide Tonight", () => {
+  const ticket = (id: string, over: Record<string, unknown>) => ({ kind: "ticket" as const, id, key: `ONE-${id}`, title: `Ticket ${id}`, isDone: false, url: "", repository: "tend", ...over })
+  const READY: Items = { ...ITEMS, items: [
+    ...ITEMS.items,
+    ticket("t-ready", { spec: "specced", blockedBy: [] }),
+    ticket("t-speccing", { spec: "speccing", specSessionId: "s-spec", blockedBy: [] }),
+    ticket("t-none", { spec: "none", blockedBy: [] }),
+    ticket("t-blocked", { spec: "specced", blockedBy: ["ONE-3", "ONE-4"] }),
+    ticket("t-unsaid-blockers", { spec: "specced" }),
+  ] }
+  const ports: Eligibility = { ...PORTS, items: READY }
+  const ready = { ...day, later: [...day.later, row({ id: "l-ready", name: { kind: "ticket", id: "t-ready", key: "ONE-t-ready", title: "Ticket t-ready", isDone: false } })] }
+
+  const cases: [string, TonightRef, string, string, string][] = [
+    ["a specced, unblocked ticket", REF("ticket", "t-ready"), "", "", ""],
+    ["a Later row named by a specced, unblocked ticket", REF("later", "l-ready"), "", "", ""],
+    ["a ticket Backlog is still speccing", REF("ticket", "t-speccing"), "", "Backlog is still speccing it.", ""],
+    ["a ticket with no spec", REF("ticket", "t-none"), "", "Backlog has no spec for it yet.", ""],
+    ["a ticket published before tickets said spec or blockers", REF("ticket", "t-10"), "", "Backlog has not said whether it is blocked.", ""],
+    ["a ticket that says nothing of its blockers", REF("ticket", "t-unsaid-blockers"), "", "Backlog has not said whether it is blocked.", ""],
+    ["a blocked ticket", REF("ticket", "t-blocked"), "", "Blocked by ONE-3, ONE-4.", "Blocked by ONE-3, ONE-4."],
+    ["a line of text with no brief", REF("later", "l-idea"), "", "A line of text is no brief: propose it with one.", ""],
+    ["a line of text the assistant briefs", REF("later", "l-idea"), "Split the notes by day.", "", ""],
+  ]
+  test.each(cases)("%s: the assistant's proposal, then Brian's press", (_name, ref, note, forAssistant, forBrian) => {
+    expect(tonightRefusalOf(ready, ref, note, ports, "assistant")).toBe(forAssistant)
+    expect(tonightRefusalOf(ready, ref, note, ports)).toBe(forBrian)
+  })
+
+  test("a project says nothing of spec or blockers: Brian's press may put it on, the assistant may not propose it", () => {
+    const projects: Items = { ...READY, items: [...READY.items, { kind: "project", id: "p-1", key: "", title: "Intake", isDone: false, url: "", repository: "tend", tickets: [] }] }
+    expect(tonightRefusalOf(day, REF("project", "p-1"), "", { ...ports, items: projects })).toBe("")
+    expect(tonightRefusalOf(day, REF("project", "p-1"), "", { ...ports, items: projects }, "assistant")).toBe("Backlog has not said whether it is blocked.")
+  })
+
+  test("Brian's press puts a plain line of Later on the list, its words the brief its worker gets", () => {
+    const listed = addTonight(day, REF("later", "l-idea"), "", PORTS, at("18:40"))
+    expect(listed.night.list).toEqual([{ ref: { kind: "later", id: "l-idea" }, note: "", at: at("18:40") }])
+    const on = nightOn(listed)
+    const started = nightStartsOf(on, briefing(on), at("21:00"))
+    expect(started.requests).toHaveLength(1)
+    expect(started.requests[0]!.delegation.goal).toContain("Tidy the notes")
+  })
+})
+
 describe("tonight's list", () => {
   test("Tonight puts an eligible thing on the list and logs it; outside the edit history", () => {
     const listed = addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40"))
@@ -78,7 +123,7 @@ describe("tonight's list", () => {
   })
 
   test("a thing that may not run is refused with the reason, and one already listed is refused again", () => {
-    expect(() => addTonight(day, REF("later", "l-idea"), "", PORTS, at("18:40"))).toThrow("A line of text is no brief")
+    expect(() => addTonight({ ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), "", PORTS, at("18:40"))).toThrow("Night needs a repository")
     const listed = addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40"))
     expect(() => addTonight(listed, REF("block", "b-wire"), "", PORTS, at("18:41"))).toThrow("It is already on tonight's list.")
   })
@@ -92,7 +137,8 @@ describe("tonight's list", () => {
 
   test("a row's ⋯ offers Tonight, disabled with the reason when it may not run, and Remove once listed; an AFK break none", () => {
     expect(tonightItemOf(day, REF("block", "b-wire"), PORTS)).toEqual([{ label: "Tonight", action: "tonight" }])
-    expect(tonightItemOf(day, REF("later", "l-idea"), PORTS)).toEqual([{ label: "Tonight", action: "tonight", reason: "A line of text is no brief: spec it with Backlog, or let Day's assistant propose it with one." }])
+    expect(tonightItemOf(day, REF("later", "l-idea"), PORTS)).toEqual([{ label: "Tonight", action: "tonight" }])
+    expect(tonightItemOf({ ...day, later: [row({ id: "l-bare" })] }, REF("later", "l-bare"), PORTS)).toEqual([{ label: "Tonight", action: "tonight", reason: "Night needs a repository: attach one from its ⋯." }])
     const listed = addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40"))
     expect(tonightItemOf(listed, REF("block", "b-wire"), PORTS)).toEqual([{ label: "Remove from Tonight", action: "untonight" }])
     const walk = { ...day, blocks: [block({ id: "b-walk", purpose: "afk" })] }
@@ -124,12 +170,11 @@ describe("Good night", () => {
     expect(() => nightOn(on, "22:00")).toThrow("Night is on until 07:00; Day or Back ends it.")
   })
 
-  test("AFK already on stays the window the doubles answer under", () => {
-    const afk = nightOn(listedAll(), "20:00")
-    const ended = endNight(afk, at("20:30"), "Day")
-    const reopened = turnNightOn({ ...ended, afk: afk.afk }, clock, at("21:00"), "07:00", () => "n-2")
-    expect(reopened.afk).toEqual(afk.afk)
-    expect(reopened.night.window?.afkEpoch).toBe(afk.afk[0]!.epoch)
+  test("waits, saying AFK is on, while an AFK window is open (ruling 19)", () => {
+    const afk = turnAfkOn(listedAll(), clock, at("20:00"), "Dinner")
+    expect(() => turnNightOn(afk, clock, at("21:00"), "07:00", () => "n-2")).toThrow("AFK is on.")
+    expect(nightDrawnOf(afk, clock, PORTS, new Map()).goodNight).toEqual({ action: "night", label: "Good night", icon: "moon", reason: "AFK is on." })
+    expect(nightDrawnOf(listedAll(), clock, PORTS, new Map()).goodNight.reason).toBeUndefined()
   })
 })
 
@@ -243,7 +288,7 @@ describe("the Tonight plate and the subtitle", () => {
   test.each([
     ["working", "Running", "working"],
     ["needs", "Held", "needs"],
-    ["idle", "Held", "needs"],
+    ["idle", "Idle", "resting"],
     ["done", "Done", "settled"],
   ] as const)("a started worker Workers calls %s stands %s", (work, word, life) => {
     const on = nightOn(addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40")))
@@ -268,9 +313,9 @@ describe("the Tonight plate and the subtitle", () => {
 
 describe("the morning's last night", () => {
   const PRS: PrFeed = { status: "fresh", repository: "tend", publishedAt: tomorrow("07:30"), items: [
-    { number: 41, repository: "tend", title: "Wire the day cut", url: "", reason: "Merge · held: review", stack: { root: 41, position: 0, parent: null }, isDraft: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: tomorrow("03:00") },
-    { number: 7, repository: "tend", title: "Older", url: "", reason: "reviewing", stack: { root: 7, position: 0, parent: null }, isDraft: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: at("12:00") },
-  ] }
+    { number: 41, repository: "tend", title: "Wire the day cut", url: "", reason: "Merge · held: review", stack: { root: 41, position: 0, parent: null }, isDraft: false, isMerged: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: tomorrow("03:00") },
+    { number: 7, repository: "tend", title: "Older", url: "", reason: "reviewing", stack: { root: 7, position: 0, parent: null }, isDraft: false, isMerged: false, isAutoMergeOn: false, isMine: true, landing: null, updatedAt: at("12:00") },
+  ], lands: [] }
 
   test("is listed from the night's record — what waits first, each item's state, the PRs that moved in it, and the doubles' counts", () => {
     const on = nightOn(addTonight(day, REF("block", "b-wire"), "", PORTS, at("18:40")))

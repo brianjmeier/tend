@@ -493,6 +493,20 @@ describe("Later, under the timeline", () => {
     expect(drawn({ state: "refused", reason: "The tracker is down." })).toMatchObject({ headline: "Backlog did not spec it: The tracker is down.", headlineTone: "warn" })
   })
 
+  test("a row named by a ticket wears Backlog's spec state — Speccing, then Specced — and opens the spec where Backlog writes it (ruling 6)", () => {
+    const row = { ...idea, name: { kind: "ticket" as const, id: "t-10", key: "ONE-10", title: "Wire the day cut", isDone: false } }
+    const published = (over: Record<string, unknown>) => ({ ...items, items: [{ ...items.items[0]!, ...over }] }) as Items
+    const drawn = (over: Record<string, unknown>) => dayDrawOf({ ...EMPTY_STATE, later: [row] }, clock, HOURS, NOW, published(over), REPOS).later[0]!
+    const speccing = drawn({ spec: "speccing", specSessionId: "s-spec" })
+    expect(speccing).toMatchObject({ headline: "Speccing", headlineTone: "none" })
+    expect(speccing.menu).toContainEqual({ label: "Open the spec conversation", action: "openSession", opens: { kind: "worker", id: "s-spec" } })
+    const specced = drawn({ spec: "specced", specSessionId: "s-spec" })
+    expect(specced.headline).toBe("Specced")
+    expect(specced.menu).toContainEqual({ label: "Open the spec", action: "openSession", opens: { kind: "worker", id: "s-spec" } })
+    expect(drawn({ spec: "none" }).headline).toBe("")
+    expect(drawn({}).menu.map((item) => item.label)).not.toContain("Open the spec")
+  })
+
   test("a row whose item the publisher now says is done rests settled; any other rests", () => {
     expect(later([ticket])[0]!.state).toBe("resting")
     expect(dayDrawOf({ ...EMPTY_STATE, later: [ticket] }, clock, HOURS, NOW, { ...items, items: [{ ...items.items[0]!, isDone: true }] }, REPOS).later[0]!.state).toBe("settled")

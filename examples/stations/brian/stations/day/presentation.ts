@@ -38,9 +38,10 @@ type DrawnRow = {
   readonly menu: readonly DrawnMenuItem[]
 }
 
-/** A block in Brian's lane, positioned on the clock; its tickets, or a Land block's pull requests, are its children. */
+/** A block in Brian's lane, positioned on the clock; its tickets, or a Land block's pull requests, are its children. `needsYou` counts it in the crumb's needs you — a Held land, for now (ruling 3; how needs you is organized is pending, ruling 14). */
 export type DrawnBlock = DrawnRow & {
   readonly purpose?: "afk"
+  readonly needsYou?: boolean
   readonly span: { readonly start: number; readonly end: number }
   readonly children: readonly DrawnChild[]
 }
@@ -245,11 +246,13 @@ const workersHeaderOf = (workers: readonly DrawnWorker[]): string[] => {
   return [String(counts.total), ...needYouWord(counts.needYou), ...unlessNone(counts.working, `${counts.working} working`), ...unlessNone(counts.backBurner, `${counts.backBurner} back-burner`), ...unlessNone(counts.outside, `${counts.outside} outside`)]
 }
 
+const isNeeding = (block: DrawnBlock): boolean => block.needsYou === true
+
 /** `Mon 21 Sep · 10:12 · <each source's label> · 2 workers · 1 needs you`, and each lane header's counts. */
 export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly lanes: { readonly you: string[]; readonly workers: string[] } } => {
   const counts = laneCountsOf(draw.workers)
   return {
-    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(counts.needYou + draw.proposals.length + draw.goalProposals.length)].join(" · "),
+    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(counts.needYou + draw.proposals.length + draw.goalProposals.length + draw.blocks.filter(isNeeding).length)].join(" · "),
     lanes: { you: [String(draw.blocks.length)], workers: workersHeaderOf(draw.workers) },
   }
 }
@@ -259,13 +262,13 @@ export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", a
 /** What Day's entries in the station's one ⋯ ask the view to open (q41, q42); the assistant opens beside the page. */
 export const DAY_OPENS = { calendars: "calendars", settings: "settings", assistant: "assistant", planWithDay: "planWithDay" } as const
 
-/** Day's entries in the station's one ⋯ (q41): talking to the assistant first where this Day has one — Talk to Day, and Plan with Day in Re-cut's old place —, then what Day does — Wrap up now, while the band's press would run —, then what it reads, opened in place. Last night's report stands nowhere until built (q43). */
+/** Day's entries in the station's one ⋯ (q41): talking to the assistant first where this Day has one — Talk to Day, and Plan with Day in Re-cut's old place —, then what Day does — Wrap up now, shut with the band press's reason once it would not run (ruling 8) —, then what it reads, opened in place. Last night's report stands nowhere until built (q43). */
 export const dayMenuOf = (wrapUp: DrawnPress, hasAssistant = false): ContextMenuEntry[] => [
   ...(hasAssistant ? [
     { id: "assistant", label: "Talk to Day", opens: DAY_OPENS.assistant, group: "assistant" },
     { id: "planWithDay", label: "Plan with Day", opens: DAY_OPENS.planWithDay, group: "assistant" },
   ] : []),
-  ...(wrapUp.reason === undefined ? [{ id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts" }] : []),
+  { id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts", ...(wrapUp.reason === undefined ? {} : { disabled: { reason: wrapUp.reason } }) },
   { id: "calendars", label: "Calendars", opens: DAY_OPENS.calendars, group: "reads" },
   { id: "settings", label: "Settings", opens: DAY_OPENS.settings, group: "reads" },
 ]

@@ -118,7 +118,7 @@ describe("the one standing assistant", () => {
     expect(spawned).toHaveLength(0)
     await createDayStore(join(root, "day.json")).load()
     const later = dayWith({ now: () => NOW + 2 * 60_000 })
-    await createDayStore(join(root, "day.json")).save({ ...(await createDayStore(join(root, "day.json")).load()), assistant: { sessionId: "s-gone", spawnedAt: NOW, epochs: 0, grant: null, shelf: null } })
+    await createDayStore(join(root, "day.json")).save({ ...(await createDayStore(join(root, "day.json")).load()), assistant: { sessionId: "s-gone", spawnedAt: NOW, epochs: 0, grants: [] } })
     expect(await later.actions!.openAssistant!.run(tend, {} as never, propsWith([]))).toEqual({ id: "s-1" })
     expect(spawned).toHaveLength(1)
   })
@@ -202,42 +202,40 @@ describe("verbs only the assistant calls", () => {
   })
 })
 
-describe("the grant over every worker", () => {
+describe("the grants over every worker (ruling 15)", () => {
   test("the tick mints a user grant to read each worker's transcript, and a changed set takes a fresh epoch, revoking the old", async () => {
     let feed: DayWorkerFeed = { status: "fresh", at: NOW, workers: [fact("w-1")] }
     const station = dayWith({ workerFeed: async () => feed })
     const { tend, minted, revoked } = harness()
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(minted[0]).toEqual({ sessionId: "s-1", for: "user", resources: ["w-1"], operations: ["actions.workers.readWorkerTranscript"], epoch: "assistant-1" })
+    expect(minted).toEqual([{ sessionId: "s-1", for: "user", resources: ["w-1"], operations: ["actions.workers.readWorkerTranscript"], epoch: "assistant-1" }])
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(minted).toHaveLength(2)
+    expect(minted).toHaveLength(1)
     feed = { ...feed, workers: [fact("w-1"), fact("w-2")] }
     await station.loop!.run(tend, loopProps([assistantSession]))
     expect(revoked).toEqual([{ sessionId: "s-1", epoch: "assistant-1" }])
-    expect(minted.at(-1)).toMatchObject({ resources: ["w-1", "w-2"], epoch: "assistant-3" })
+    expect(minted.at(-1)).toMatchObject({ resources: ["w-1", "w-2"], epoch: "assistant-2" })
   })
 
-  test("beside it, the tick mints the shelf grant once (Q9): Workers' folder verbs, the action itself its one resource; a changed worker set leaves it standing", async () => {
-    let feed: DayWorkerFeed = { status: "fresh", at: NOW, workers: [fact("w-1")] }
-    const station = dayWith({ workerFeed: async () => feed })
-    const { tend, minted, revoked } = harness()
+  test("past 128 workers every one is read, across a grant per chunk; nothing is said to be left out", async () => {
+    const many = Array.from({ length: 130 }, (_, index) => fact(`w-${String(index).padStart(3, "0")}`))
+    const station = dayWith({ workerFeed: async () => ({ status: "fresh", at: NOW, workers: many }) })
+    const { tend, minted } = harness()
     await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(minted[1]).toEqual({ sessionId: "s-1", for: "user", resources: ["@action"], epoch: "assistant-shelf-2", operations: [
-      "actions.workers.grantedFolders", "actions.workers.grantedFileWorker", "actions.workers.grantedNewFolder", "actions.workers.renameFolder",
-      "actions.workers.groupWorkers", "actions.workers.orderFolders", "actions.workers.sortFolder",
-    ] })
-    feed = { ...feed, workers: [fact("w-2")] }
-    await station.loop!.run(tend, loopProps([assistantSession]))
-    expect(revoked.map((each) => each.epoch)).toEqual(["assistant-1"])
-    expect(minted.filter((each) => each.epoch.startsWith("assistant-shelf"))).toHaveLength(1)
+    expect(minted.map((each) => [each.epoch, each.resources.length])).toEqual([["assistant-1", 128], ["assistant-2", 2]])
+    const read = await station.actions!.workers!.run(tend, {} as never, propsWith([assistantSession], { kind: "agent", sessionId: "s-1" })) as { workers: string }
+    expect(read.workers.split("\n")).toHaveLength(131)
+    expect(read.workers).not.toContain("not in your grant")
+    const scopes = await station.sessionCapabilities!.forSession(assistantSession, {} as never)
+    expect(scopes.filter((scope) => scope.operations.includes("sessions.send")).map((scope) => scope.resources.length)).toEqual([128, 2])
   })
 
-  test("with no assistant standing, both grants are revoked", async () => {
+  test("with no assistant standing, every grant is revoked", async () => {
     const station = dayWith({ workerFeed: async () => ({ status: "fresh", at: NOW, workers: [fact("w-1")] }), now: () => NOW })
     const { tend, revoked } = harness()
     await station.loop!.run(tend, loopProps([assistantSession]))
     await station.loop!.run(tend, loopProps([]))
-    expect(revoked.map((each) => each.epoch).sort()).toEqual(["assistant-1", "assistant-shelf-2"])
+    expect(revoked.map((each) => each.epoch)).toEqual(["assistant-1"])
   })
 
   test("as a session it may mail exactly the workers in the feed; Day's other sessions declare nothing", async () => {

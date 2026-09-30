@@ -18,12 +18,13 @@ import { ASSISTANT_REF_KIND } from "./assistant"
 import { createDayContext, type DayDraw, type DaySeams } from "./context"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import type { DayWorkerLifecycleFact } from "./lib/day-worker-feed"
-import type { PrFeed, PrItem } from "./lib/pr-items"
+import type { PrFeed, PrItem, PrLand } from "./lib/pr-items"
 import { NO_ITEMS } from "./lib/published-items"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { createDayStore } from "./store"
 import { daySettingsOf } from "./settings"
 import { textName } from "./block"
+import { presentDay } from "./presentation"
 
 const SETTINGS = daySettingsOf({ zone: "Europe/Madrid" }, {})
 /** Wednesday 30 September 2026, 08:30 in Madrid. */
@@ -47,10 +48,10 @@ const fact = (sessionId: string): DayWorkerLifecycleFact => ({ slot: `slot-${ses
 
 const pr = (number: number, over: Partial<PrItem> = {}): PrItem => ({
   number, repository: "brian/tend", title: `PR ${number}`, url: `https://github.com/brian/tend/pull/${number}`, reason: "Merge · auto merge on",
-  stack: { root: number, position: 0, parent: null }, isDraft: false, isAutoMergeOn: true, isMine: true, landing: null, updatedAt: NOW, ...over,
+  stack: { root: number, position: 0, parent: null }, isDraft: false, isMerged: false, isAutoMergeOn: true, isMine: true, landing: null, updatedAt: NOW, ...over,
 })
 const STACK: PrItem[] = [pr(12), pr(13, { reason: "reviewing", stack: { root: 12, position: 1, parent: 12 } }), pr(20, { reason: "Fix ready · held: CI" })]
-const feedOf = (items: PrItem[], status: PrFeed["status"] = "fresh"): PrFeed => ({ repository: "brian/tend", publishedAt: NOW, items, status })
+const feedOf = (items: PrItem[], status: PrFeed["status"] = "fresh", lands: PrLand[] = []): PrFeed => ({ repository: "brian/tend", publishedAt: NOW, items, lands, status })
 
 const harness = () => {
   const draws: DayDraw[] = []
@@ -107,13 +108,20 @@ describe("a tidy (slice 6)", () => {
     await expect(dayWith().actions!.proposeTidy!.run(tend, { proposals: [{ kind: "kill", workerId: "w-1", reason: "No." }] } as never, asAssistant)).rejects.toThrow("not a tidy Workers takes")
   })
 
-  test("Workers' answer is logged on the next tick and the request forgotten", async () => {
+  test("Workers' answer is logged on the next tick, a line per proposal, and the request forgotten (ruling 12)", async () => {
     const station = dayWith()
     const { tend, kit } = harness()
-    await station.actions!.proposeTidy!.run(tend, archive as never, asAssistant)
-    await kit.handle("workers").settle({ id: kit.standing[0]!.id, result: { accepted: 1 } })
+    const tidy = { proposals: [...archive.proposals, { kind: "newFolder", name: "Reviews", reason: "Review workers." }, { kind: "file", workerId: "w-1", folder: "Old", reason: "It reviews." }] }
+    await station.actions!.proposeTidy!.run(tend, tidy as never, asAssistant)
+    expect(kit.standing[0]!.input).toMatchObject({ proposals: [{ kind: "archive" }, { id: "newFolder:Reviews", kind: "newFolder", name: "Reviews" }, { id: "file:w-1", kind: "file", workerId: "w-1", folder: "Old" }] })
+    await kit.handle("workers").settle({ id: kit.standing[0]!.id, result: { results: [{ id: "archive:w-1", state: "pending" }, { id: "newFolder:Reviews", state: "applied" }, { id: "file:w-1", state: "refused", reason: "No folder is called “Old”." }], accepted: 1 } })
     await station.loop!.run(tend, tickProps(kit))
-    expect((await load()).log.map((line) => line.what)).toContain("Workers shows 1 of Day's tidy proposal for Brian to confirm")
+    expect((await load()).log.map((line) => line.what)).toEqual(expect.arrayContaining([
+      "Day proposed a tidy · archive Worker w-1 · make the folder Reviews · file Worker w-1 in Old",
+      "Waits on Brian on Workers' page · archive Worker w-1",
+      "Workers did it · make the folder Reviews",
+      "Workers refused · file Worker w-1 in Old · No folder is called “Old”.",
+    ]))
     expect(kit.standing).toEqual([])
   })
 })
@@ -121,11 +129,14 @@ describe("a tidy (slice 6)", () => {
 const filed = (sessionId: string) => ({ item: { kind: "ticket", id: "t-9", key: "ONE-9", title: "Intake notes", isDone: false, url: "", repository: "" }, source: "Tracker · ONE", sessionId })
 
 describe("a ticket specced with Backlog (slice 5)", () => {
-  test("the assistant asks Backlog to file and spec; its answer is kept, logged, and its conversation opens from the Log", async () => {
+  test("the assistant proposes it; Brian's Take asks Backlog to file and spec; its answer is kept, logged, and its conversation opens from the Log (ruling 11)", async () => {
     const station = dayWith()
     const { tend, kit, draws } = harness()
-    await expect(station.actions!.fileAndSpec!.run(tend, { title: "Intake notes" } as never, asBrian)).rejects.toThrow("Only Day's assistant")
-    await station.actions!.fileAndSpec!.run(tend, { title: "Intake notes", notes: "Brian wants the notes folded in." } as never, asAssistant)
+    await expect(station.actions!.fileAndSpec!.run(tend, { title: "Intake notes", reason: "x" } as never, asBrian)).rejects.toThrow("Only Day's assistant")
+    const proposed = await station.actions!.fileAndSpec!.run(tend, { title: "Intake notes", notes: "Brian wants the notes folded in.", reason: "He asked for a ticket." } as never, asAssistant) as { id: string }
+    expect(kit.standing).toEqual([])
+    expect(draws.at(-1)!.assistant!.proposals).toMatchObject([{ title: "Intake notes", word: "Spec" }])
+    await station.actions!.takeDayProposal!.run(tend, { id: proposed.id } as never, asBrian)
     expect(kit.standing[0]).toMatchObject({ to: "backlog", kind: "file-and-spec", input: { title: "Intake notes", notes: "Brian wants the notes folded in." } })
     await kit.handle("backlog").settle({ id: kit.standing[0]!.id, result: filed("s-spec") })
     await station.loop!.run(tend, tickProps(kit))
@@ -201,6 +212,45 @@ describe("a Land block (slice 7)", () => {
     expect(drawn.children.map((child) => [child.id, child.word, child.state])).toEqual([["#12", "Landing · #13 next", "working"], ["#13", "Waiting · after #12", "working"]])
     expect((await load()).log.map((line) => line.what)).toContain("PRs lands #12, #13")
     expect(kit.standing).toEqual([])
+  })
+
+  test("a land that ends by itself is the block's state and one corner line; merged PRs stay as Merged; Clear asks PRs to clear it (rulings 3, 4)", async () => {
+    let feed = feedOf(STACK)
+    const station = dayWith({ prItems: async () => feed })
+    const { tend, kit, draws } = harness()
+    const block = await takeLand(station, tend, 12)
+    await station.actions!.land!.run(tend, { id: block.id } as never, asBrian)
+    await kit.handle("prs").settle({ id: `land-${block.id}`, result: { accepted: true, prs: [12, 13] } })
+    feed = feedOf([pr(12, { isMerged: true, reason: "Merged", landing: "Merged" }), pr(13, { isMerged: true, reason: "Merged", landing: "Merged", stack: { root: 12, position: 1, parent: 12 } })], "fresh", [{ root: 12, prs: [12, 13], state: "Landed", reason: "", endedAt: NOW }])
+    await station.loop!.run(tend, tickProps(kit))
+    const drawn = draws.at(-1)!
+    expect(drawn.blocks[0]).toMatchObject({ headline: "Landed", state: "settled" })
+    expect(drawn.blocks[0]!.children.map((child) => [child.id, child.word])).toEqual([["#12", "Merged"], ["#13", "Merged"]])
+    expect(drawn.corner).toMatchObject({ words: "Landed · Land #12 · PR 12", press: { action: "showRecord" } })
+    expect((await load()).log.map((line) => line.what)).toContain("Landed · Land #12 · PR 12")
+    expect(drawn.blocks[0]!.menu).toContainEqual({ label: "Clear", action: "clearLand" })
+    await station.actions!.clearLand!.run(tend, { id: block.id } as never, asBrian)
+    expect(kit.standing[0]).toMatchObject({ id: `clear-land-${block.id}`, to: "prs", kind: "clear-land", input: { root: { repository: "brian/tend", number: 12 } } })
+    await kit.handle("prs").settle({ id: `clear-land-${block.id}`, result: { cleared: true } })
+    feed = feedOf(STACK)
+    await station.loop!.run(tend, tickProps(kit))
+    expect((await load()).lands).toEqual([])
+    expect(kit.standing).toEqual([])
+    expect(draws.at(-1)!.blocks[0]!.press).toEqual({ action: "land", label: "Land", icon: "merge" })
+  })
+
+  test("a Held land counts in needs you and says PRs' reason", async () => {
+    let feed = feedOf(STACK)
+    const station = dayWith({ prItems: async () => feed })
+    const { tend, kit, draws } = harness()
+    const block = await takeLand(station, tend, 20)
+    await station.actions!.land!.run(tend, { id: block.id } as never, asBrian)
+    await kit.handle("prs").settle({ id: `land-${block.id}`, result: { accepted: true, prs: [20] } })
+    feed = feedOf(STACK, "fresh", [{ root: 20, prs: [20], state: "Held", reason: "#20 CI · failing", endedAt: NOW }])
+    await station.loop!.run(tend, tickProps(kit))
+    expect(draws.at(-1)!.blocks[0]).toMatchObject({ headline: "Held · #20 CI · failing", needsYou: true })
+    expect(draws.at(-1)!.corner.words).toBe("Land held · #20 CI · failing · Land #20 · PR 20")
+    expect(presentDay({ draw: draws.at(-1)! } as never).subtitle).toContain("1 needs you")
   })
 
   test("a PR that roots no stack lands alone", async () => {

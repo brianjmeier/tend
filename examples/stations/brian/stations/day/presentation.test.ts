@@ -94,6 +94,11 @@ describe("the header's crumb line", () => {
     expect(crumbOf({ ...draw, sources: ["Google Calendar", "Tracker · ONE"] }).crumb).toBe("Mon 21 Sep · 10:12 · Google Calendar · Tracker · ONE · 5 workers · 1 needs you")
   })
 
+  test("a Held land in my lane counts in needs you (ruling 3)", () => {
+    const held = { ...(draw.workers[0] as unknown as DrawnBlock), id: "b-land", needsYou: true }
+    expect(crumbOf({ ...draw, blocks: [held] }).crumb).toBe("Mon 21 Sep · 10:12 · 5 workers · 2 need you")
+  })
+
   test("with nothing to say about workers the crumb stops at the sources", () => {
     expect(crumbOf({ ...draw, workers: [] }).crumb).toBe("Mon 21 Sep · 10:12")
     expect(crumbOf({ ...draw, workers: [intake] }).crumb).toBe("Mon 21 Sep · 10:12 · 1 worker")
@@ -132,9 +137,10 @@ describe("what the shell reads", () => {
     ])
   })
 
-  test("Wrap up now leaves the menu while the band's press waits; the band says why", () => {
+  test("Wrap up now stays in the menu while the band's press waits, shut with the band's reason (ruling 8)", () => {
     const menu = dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset", reason: "The day is already wrapped up: it ran at 17:00." })
-    expect(menu.map((item) => item.label)).toEqual(["Calendars", "Settings"])
+    expect(menu.map((item) => item.label)).toEqual(["Wrap up now", "Calendars", "Settings"])
+    expect(menu[0]).toEqual({ id: "wrapUp", label: "Wrap up now", action: "wrapUp", group: "acts", disabled: { reason: "The day is already wrapped up: it ran at 17:00." } })
   })
 
   test("the keyboard legend names every key the page answers to", () => {

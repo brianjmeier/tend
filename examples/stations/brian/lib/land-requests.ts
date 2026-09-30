@@ -1,4 +1,4 @@
-// land-requests.ts — the `land` request another station opens with PRs (tend.requests) once Brian pressed for it there: land this pull request, or this stack from its root up, in order. PRs owns how — auto merge on the root, each PR above it once the one below merged and its rebase is done — and answers as soon as the land is recorded: the PRs it will land in order, or a refusal saying why not. Progress — and the land's end, Landed or Held, which it reaches by itself — is read off PRs' published pull requests and lands (lib/pr-items), never off this answer. Imports decode, errors, request-pass.
+// land-requests.ts — the `land` request another station opens with PRs (tend.requests) once Brian pressed for it there: land this pull request, or this stack from its root up, in order. PRs owns how — auto merge on the root, each PR above it once the one below merged and its rebase is done — and answers as soon as the land is recorded: the PRs it will land in order, or a refusal saying why not. Progress — and the land's end, Landed or Held, which it reaches by itself — is read off PRs' published pull requests and lands (lib/pr-items), never off this answer. Once it ended, the same asker may send `clear-land` naming the land's root: PRs clears it as Brian's Clear does there, and answers that it did or why not. Imports decode, errors, request-pass.
 
 import type { ContextRequest } from "tend";
 
@@ -59,6 +59,39 @@ export const answerLand = async (request: Pick<ContextRequest, "id" | "from" | "
 	const { ref, isStack } = targetOf(asked.land);
 	try {
 		return { result: { accepted: true, prs: await lander(request.id, ref.number, isStack) } };
+	} catch (error) {
+		return { refusal: messageOf(error) };
+	}
+};
+
+export const CLEAR_LAND = "clear-land";
+
+/** `root` is the land's bottom PR, as PRs' lands name it. */
+export type ClearLand = { root: PrRef };
+export type ClearedLand = { cleared: true };
+
+/** A clear-land request's input, or null when it names no one root. */
+export const decodeClearLand = (value: unknown): ClearLand | null => {
+	if (!isRecord(value) || Object.keys(value).length !== 1) return null;
+	const root = refOf(value.root);
+	return root === null ? null : { root };
+};
+
+/** PRs' answer to a clear-land, as the asker reads it; one that is not one is null. */
+export const decodeClearedLand = (value: unknown): ClearedLand | null => (isRecord(value) && value.cleared === true ? { cleared: true } : null);
+
+/** Clears the ended land holding a PR; it throws the words of a refusal — a land that still stands, or none. */
+export type Clearer = (number: number) => Promise<void>;
+
+/** The answer to one clear-land request: cleared, or a refusal saying why — a stranger's ask, a shape that is not one, another repository, or PRs' own refusal. */
+export const answerClearLand = async (request: Pick<ContextRequest, "from" | "input">, policy: LandPolicy, clearer: Clearer): Promise<Answer<ClearedLand>> => {
+	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} asks to clear a land, on Brian's press there.` };
+	const clear = decodeClearLand(request.input);
+	if (clear === null) return { refusal: "A clear-land request names the land's root, { root }, as { repository, number }." };
+	if (clear.root.repository !== policy.repository) return { refusal: `Only lands of ${policy.repository} clear here.` };
+	try {
+		await clearer(clear.root.number);
+		return { result: { cleared: true } };
 	} catch (error) {
 		return { refusal: messageOf(error) };
 	}

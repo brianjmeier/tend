@@ -3,7 +3,7 @@
 import type { Asked, Opening } from "./asked"
 import { titleOf, type BlockName } from "./block"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
-import { decodeFiledAndSpeccing, FILE_AND_SPEC, fileAndSpecOf, type FileAndSpec } from "./lib/published-items"
+import { decodeFiledAndSpeccing, FILE_AND_SPEC, fileAndSpecOf, NO_ITEMS, type FileAndSpec, type Items } from "./lib/published-items"
 import type { Outcome } from "./lib/request-pass"
 import { lineOf, refersTo, refersToSession, type LogLine } from "./log"
 import type { State } from "./memory"
@@ -86,8 +86,11 @@ export const heardSpecs = (state: State, asked: Asked, at: Instant): { state: St
 /** The spec asked from a row of Later, or none. */
 export const specOfRow = (specs: readonly SpecAsk[], rowId: string): SpecAsk | undefined => specs.find((spec) => spec.id === specRequestOfRow(rowId))
 
-/** The specs as the assistant reads them, one a line. */
-export const specLinesOf = (specs: readonly SpecAsk[]): string[] => specs.map((spec) => {
+const isSpecced = (spec: SpecAsk, items: Items): boolean => items.items.some((item) => item.kind === "ticket" && item.key === spec.key && item.spec === "specced")
+
+/** The specs as the assistant reads them, one a line; once Backlog publishes the ticket specced (ruling 6), it says so. */
+export const specLinesOf = (specs: readonly SpecAsk[], items: Items = NO_ITEMS): string[] => specs.map((spec) => {
+  if (spec.state === "speccing" && isSpecced(spec, items)) return `${spec.key} · ${spec.title} · Specced`
   if (spec.state === "speccing") return `${spec.key} · ${spec.title} · Backlog's spec conversation ${spec.sessionId} is open with Brian`
   if (spec.state === "refused") return `${spec.title} · Backlog refused: ${spec.reason}`
   return `${spec.title} · asked, Backlog has not answered`

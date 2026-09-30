@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { answerLand, decodeLand, decodeLanded, type Lander } from "./land-requests";
+import { answerClearLand, answerLand, decodeClearedLand, decodeClearLand, decodeLand, decodeLanded, type Lander } from "./land-requests";
 
 const POLICY = { asker: "day", repository: "acme/repo" };
 const fromDay = { kind: "context", contextId: "day" } as const;
@@ -58,5 +58,42 @@ describe("the shapes", () => {
 		expect(decodeLand({ pr: { repository: "acme/repo", number: 0 } })).toBeNull();
 		expect(decodeLanded({ accepted: true, prs: [3, 4] })).toEqual({ accepted: true, prs: [3, 4] });
 		expect(decodeLanded({ accepted: false, prs: [] })).toBeNull();
+	});
+});
+
+describe("a clear-land request", () => {
+	const clearing = () => {
+		const cleared: number[] = [];
+		return { cleared, clearer: async (number: number) => { cleared.push(number); } };
+	};
+
+	test("from Day clears the ended land on its root, as Brian's Clear does in PRs", async () => {
+		const { cleared, clearer } = clearing();
+		expect(await answerClearLand({ from: fromDay, input: { root: { repository: "acme/repo", number: 12 } } }, POLICY, clearer)).toEqual({ result: { cleared: true } });
+		expect(cleared).toEqual([12]);
+	});
+
+	test.each([
+		["another context", { from: { kind: "context", contextId: "backlog" }, input: { root: { repository: "acme/repo", number: 12 } } }, "Only day asks to clear a land"],
+		["an agent", { from: { kind: "agent", sessionId: "s" }, input: { root: { repository: "acme/repo", number: 12 } } }, "Only day asks to clear a land"],
+		["no root", { from: fromDay, input: { pr: { repository: "acme/repo", number: 12 } } }, "names the land's root"],
+		["another repository", { from: fromDay, input: { root: { repository: "acme/other", number: 12 } } }, "Only lands of acme/repo clear here."],
+	] as const)("from %s is refused, and nothing is cleared", async (_name, request, why) => {
+		const { cleared, clearer } = clearing();
+		const answer = await answerClearLand(request, POLICY, clearer);
+		expect("refusal" in answer ? answer.refusal : "").toContain(why);
+		expect(cleared).toEqual([]);
+	});
+
+	test("PRs' refusal is the answer, in its words", async () => {
+		const answer = await answerClearLand({ from: fromDay, input: { root: { repository: "acme/repo", number: 12 } } }, POLICY, async () => { throw new Error("The land on #12 still stands; Cancel land first."); });
+		expect(answer).toEqual({ refusal: "The land on #12 still stands; Cancel land first." });
+	});
+
+	test("its shapes decode as Day and PRs read them", () => {
+		expect(decodeClearLand({ root: { repository: "acme/repo", number: 3 } })).toEqual({ root: { repository: "acme/repo", number: 3 } });
+		expect(decodeClearLand({ root: { repository: "acme/repo", number: 3 }, extra: 1 })).toBeNull();
+		expect(decodeClearedLand({ cleared: true })).toEqual({ cleared: true });
+		expect(decodeClearedLand({ cleared: false })).toBeNull();
 	});
 });
