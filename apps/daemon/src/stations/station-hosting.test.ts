@@ -6651,6 +6651,49 @@ export default defineStation({
     return { ...world, session, activate, release, stationOf, records, declaredMachines: () => declaredMachines }
   }
 
+  test("an owned tree runs its owner's machine and programs, not its own declaration", async () => {
+    const world = await openOwnerWorld()
+    await writeStationDirectory(world.stationsRoot, "teacher", `
+import { defineStation, local, type Terminal } from "tend"
+import { pi } from "tend/agents"
+${fakeTerminalSource}
+export default defineStation({
+  id: "teacher",
+  title: "Teacher",
+  machine: local({ terminal, agent: { ...pi(), id: "taught", label: "Taught" } }),
+  actions: {
+    activate: {
+      description: "Host a tree for one of my sessions.",
+      input: { directory: "string", session: "string", stationId: "string" },
+      run(tend, input) {
+        return tend.stations.host({ directory: input.directory, owner: { session: input.session, stationId: "teacher" }, expectedStationId: input.stationId })
+      },
+    },
+  },
+})
+`)
+    await world.host.tick()
+    const { id: session } = await world.sessions.verbsFor("teacher").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+    const directory = await mkdtemp(join(tmpdir(), "tend-owned-"))
+    await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "node-terminal",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineStation({ id: "wf-taught", title: "Taught node", machine: local({ terminal }) })
+`)
+    await world.host.invokeAction("teacher", "activate", { directory, session, stationId: "wf-taught" })
+
+    expect(world.host.declaredFacts("wf-taught")).toEqual({ machine: "local", terminal: "fake", agent: "taught" })
+    expect(world.host.agentProgram("wf-taught")?.label).toBe("Taught")
+    expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toEqual(world.host.agentPrograms("teacher").map(program => program.id))
+    expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toContain("taught")
+  })
+
   test("an owner activates a tree outside the root; it survives passes, serves its own agent, and exports nothing across stations", async () => {
     const world = await openOwnerWorld()
     const directory = await writeTree("wf-review", "one")

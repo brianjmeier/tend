@@ -264,6 +264,9 @@ type Activation =StationActivationLifetime & {
   globalAgentActionTools: readonly ActionTool[]
   /** The session this activation was made for, when it is session-owned. */
   ownerSessionId?: string
+  /** The station that hosted it, when it is session-owned: the machine and
+   *  programs its sessions run are that station's. */
+  ownerStationId?: string
 }
 
 type ReadyVersion = {
@@ -420,8 +423,9 @@ type DirectoryState = {
   remote?: boolean
   delegatedStationId?: string
   /** A session-owned state: activated from a directory outside the root for
-   *  this session, kept while the session stands on the document. */
-  owner?: { session: string }
+   *  this session, kept while the session stands on the document, and the
+   *  station that hosted it for that session. */
+  owner?: { session: string; stationId: string }
   /** The owner's reading of the tree a hosting daemon is told about, read once per fingerprint. */
   shippedSource?: { fingerprint: string; source: ShippedSource }
 }
@@ -968,7 +972,7 @@ export const startStationHosting = (options: {
       actionTools,
       agentActionTools,
       globalAgentActionTools,
-      ...(state.owner === undefined ? {} : { ownerSessionId: state.owner.session }),
+      ...(state.owner === undefined ? {} : { ownerSessionId: state.owner.session, ownerStationId: state.owner.stationId }),
       ...lifetime,
     }
     return {
@@ -1062,10 +1066,19 @@ export const startStationHosting = (options: {
       () => activationOf(activation.config.id) === activation,
     )
 
+  /** The activation whose machine and programs a station's sessions run: its
+   *  own, or — session-owned — the station that hosted it, so a session moved
+   *  into it keeps the program it was taught there. An owner not running
+   *  offers nothing. */
+  const runsOn = (stationId: string): Activation | undefined => {
+    const activation = activationOf(stationId)
+    return activation?.ownerStationId === undefined ? activation : activationOf(activation.ownerStationId)
+  }
+
   const declaredFacts = (
     stationId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined => {
-    const activation = activationOf(stationId)
+    const activation = runsOn(stationId)
     if (activation === undefined) return undefined
     const agent = activation.config.machine.agent
     return {
@@ -1086,7 +1099,7 @@ export const startStationHosting = (options: {
    *  gravestone answers the repair program: Tend is agent first, and a
    *  station that cannot run still gets one. */
   const agentProgram = (stationId: string): AgentProgram | undefined => {
-    const activation = activationOf(stationId)
+    const activation = runsOn(stationId)
     if (activation !== undefined) return activation.programs.find(program => program.id === activation.config.machine.agent?.id)
     const name = directoryNameOfGravestone(stationId)
     return name !== undefined && directories.get(name) !== undefined
@@ -1097,7 +1110,7 @@ export const startStationHosting = (options: {
   /** Every peer a running station's machine offers, in catalog order. An
    *  unavailable station declares nothing, so it offers nothing. */
   const agentPrograms = (stationId: string): readonly AgentProgram[] => {
-    return activationOf(stationId)?.programs ?? []
+    return runsOn(stationId)?.programs ?? []
   }
 
   const handoffStrategies = (): readonly HandoffStrategy[] =>
@@ -1106,9 +1119,9 @@ export const startStationHosting = (options: {
       return activation === undefined || activation.ownerSessionId !== undefined ? [] : activation.config.handoffs ?? []
     })
 
-  const catalogGeneration = (stationId: string): object | undefined => activationOf(stationId)
+  const catalogGeneration = (stationId: string): object | undefined => runsOn(stationId)
   const catalogReadScope = (stationId: string, generation: object): DaemonScope | undefined => {
-    const activation = activationOf(stationId)
+    const activation = runsOn(stationId)
     return activation === generation && activation.catalogScope.accepting ? activation.catalogScope : undefined
   }
 
@@ -3371,7 +3384,7 @@ export const startStationHosting = (options: {
         directory: canonical,
         entryPath: join(canonical, STATION_ENTRY_FILENAME),
         pinInspected: true,
-        owner: { session: owner.session },
+        owner: { session: owner.session, stationId: callerStationId },
       }
       const previous = { directory: state.directory, entryPath: state.entryPath, fingerprint: state.fingerprint,
         evaluated: state.evaluated, ready: state.ready, views: state.views, failed: state.failed, discoveryFailed: state.discoveryFailed }
@@ -3412,7 +3425,7 @@ export const startStationHosting = (options: {
         directory: record.directory,
         entryPath: join(record.directory, STATION_ENTRY_FILENAME),
         pinInspected: true,
-        owner: { session: record.owner.session },
+        owner: { session: record.owner.session, stationId: record.owner.stationId },
       }
       directories.set(name, state)
       try {
