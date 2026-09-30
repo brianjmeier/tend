@@ -77,7 +77,6 @@ import { createMachineFileStore } from "../machines/machine-files"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
-import { openAgentAccounts } from "../conversations/agent-accounts"
 import { startRemoteHostingController } from "../machines/remote-hosting"
 import {
   createRemoteStationCoordinator,
@@ -563,7 +562,7 @@ const boot = bootDaemonWithRollback({
       machine: machineId,
       writer,
       stations: sessions.userVerbs(),
-      accounts: await openAgentAccounts({ stateDirectory, scope: runtime.scope("services") }),
+      accounts: agentAccounts,
     })
     const localProcedures = buildProcedures({
       sessions,
