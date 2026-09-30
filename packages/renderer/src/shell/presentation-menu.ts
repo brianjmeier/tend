@@ -4,7 +4,7 @@ import type { MenuItem } from "../../../kit/src/index"
 import { isMenuOpening, type ContextMenuAction, type ContextMenuEntry } from "../../../protocol/src/presentation"
 
 /** Runs of entries sharing one author's group key, in the author's order. */
-export const groupsOf = <T>(entries: readonly ContextMenuEntry[], itemOf: (entry: ContextMenuEntry) => T): T[][] => {
+const groupsOf = <T>(entries: readonly ContextMenuEntry[], itemOf: (entry: ContextMenuEntry) => T): T[][] => {
   const groups: T[][] = []
   entries.forEach((entry, index) => {
     if (index === 0 || entry.group !== entries[index - 1]!.group) groups.push([])

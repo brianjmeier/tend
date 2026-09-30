@@ -242,7 +242,17 @@ const isPath = (a: readonly number[] | null, b: readonly number[] | null): boole
 const speakable = (error: unknown): string =>
   error instanceof Error && error.message.length > 0 ? error.message : "Tend refused, and did not say why."
 
-const nonce = (): string => Math.random().toString(36).slice(2, 8)
+const withoutRequest = <R extends { readonly id: number }>(
+  current: Readonly<Record<string, R>>,
+  contextId: string,
+  id: number,
+): Readonly<Record<string, R>> => {
+  if (current[contextId]?.id !== id) return current
+  const { [contextId]: _consumed, ...rest } = current
+  return rest
+}
+
+const nonce = (): string =>Math.random().toString(36).slice(2, 8)
 
 /** A link that leaves Tend: the shell's door out when one is installed,
  *  the browser's own window otherwise (the harness). */
@@ -688,18 +698,10 @@ export function Shell({
     setOpenRequests((current) => ({ ...current, [stationId]: { id: (current[stationId]?.id ?? 0) + 1, key } }))
   }, [])
   const consumeOpenRequest = useCallback((stationId: string, id: number) => {
-    setOpenRequests((current) => {
-      if (current[stationId]?.id !== id) return current
-      const { [stationId]: _consumed, ...rest } = current
-      return rest
-    })
+    setOpenRequests((current) => withoutRequest(current, stationId, id))
   }, [])
   const consumeIntake = useCallback((stationId: string, id: number) => {
-    setIntakeRequests((current) => {
-      if (current[stationId]?.id !== id) return current
-      const { [stationId]: _consumed, ...rest } = current
-      return rest
-    })
+    setIntakeRequests((current) => withoutRequest(current, stationId, id))
   }, [])
   const [startingBoardFor, setStartingBoardFor] = useState<string>()
   const floating = useRef<HTMLDivElement | null>(null)

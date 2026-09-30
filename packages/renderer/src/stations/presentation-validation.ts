@@ -27,8 +27,6 @@ const press = (verb: unknown): verb is Record<string, unknown> => record(verb) &
 const isOneLine = (text: unknown, max: number): boolean => typeof text === "string" && text.length > 0 &&
   text.length <= max && !/[\r\n]/.test(text)
 
-const isOneLineReason = (reason: unknown): boolean => isOneLine(reason, MENU_REASON_MAX)
-
 const isCount = (value: unknown): boolean => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
 const isNotice = (notice: unknown): boolean => record(notice) && isOneLine(notice.id, NOTICE_ID_MAX) &&
@@ -39,7 +37,7 @@ const hasValidNotices = (notices: unknown): boolean => Array.isArray(notices) &&
   notices.every(isNotice) && new Set(notices.map((notice: Record<string, unknown>) => notice.id)).size === notices.length
 
 const hasValidDisabled = (entry: Record<string, unknown>): boolean =>
-  entry.disabled === undefined || (record(entry.disabled) && isOneLineReason(entry.disabled.reason))
+  entry.disabled === undefined || (record(entry.disabled) && isOneLine(entry.disabled.reason, MENU_REASON_MAX))
 
 /** A ⋯ entry the station's own view answers: an opaque key, no action. */
 const isOpening = (entry: unknown): boolean => record(entry) && typeof entry.id === "string" &&

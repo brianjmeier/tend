@@ -47,12 +47,13 @@ export const settleNotices = (
   const fresh: RaisedNotice[] = []
   for (const context of contexts) {
     const notices = noticesOf(context)
-    if (notices === null) continue
-    const seen = state.memory.get(context.id) ?? NO_IDS
-    if (!isInView(context.id)) {
-      fresh.push(...notices.filter((notice) => !seen.has(notice.id)).map((notice) => ({ contextId: context.id, notice })))
+    if (notices !== null) {
+      const seen = state.memory.get(context.id) ?? NO_IDS
+      if (!isInView(context.id)) {
+        fresh.push(...notices.filter((notice) => !seen.has(notice.id)).map((notice) => ({ contextId: context.id, notice })))
+      }
+      memory.set(context.id, new Set(notices.map((notice) => notice.id)))
     }
-    memory.set(context.id, new Set(notices.map((notice) => notice.id)))
   }
   const kept = state.raised.flatMap((raised): readonly RaisedNotice[] => {
     const context = byId.get(raised.contextId)
