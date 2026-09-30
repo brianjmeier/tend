@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+	BLOCKERS_AT_MOST,
 	boundedItems,
 	decodeFiledAndSpeccing,
 	decodeFileAndSpec,
@@ -44,7 +45,7 @@ const directory = (): string => {
 };
 
 const AT = Date.parse("2026-09-21T13:10:00Z");
-const ticket = (id: string, isDone = false): Item => ({ kind: "ticket", id, key: id, title: `Ticket ${id}`, isDone, url: `https://tracker.example/${id}`, repository: "tend" });
+const ticket = (id: string, isDone = false): Extract<Item, { kind: "ticket" }> => ({ kind: "ticket", id, key: id, title: `Ticket ${id}`, isDone, url: `https://tracker.example/${id}`, repository: "tend" });
 const PROJECT: Item = {
 	kind: "project",
 	id: "p-day",
@@ -119,6 +120,47 @@ describe("the published items", () => {
 		const path = join(directory(), "items.json");
 		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [{ ...ticket("ONE-3"), url: "javascript:alert(1)" }] }));
 		expect(await readItems(path)).toEqual(NO_ITEMS);
+	});
+
+	test("a ticket says, when its publisher says, how far its spec stands, the session it is being specced in and the open tickets that block it; read back as published", async () => {
+		const path = join(directory(), "items.json");
+		const said: Items = {
+			...ITEMS,
+			items: [
+				{ ...ticket("ONE-5"), spec: "speccing", specSessionId: "s-conversation", blockedBy: ["ONE-6"] },
+				{ ...ticket("ONE-6"), spec: "specced", blockedBy: [] },
+				{ ...ticket("ONE-7"), spec: "none", blockedBy: [] },
+			],
+		};
+		await publishItems(path, said);
+		expect(await readItems(path)).toEqual(said);
+	});
+
+	test("a file written before tickets said their spec or blockers reads without them: the reader cannot tell, and says nothing", async () => {
+		const path = join(directory(), "items.json");
+		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [ticket("ONE-3")] }));
+		const [read] = (await readItems(path)).items;
+		expect(read).toEqual(ticket("ONE-3"));
+		expect(read).not.toHaveProperty("spec");
+		expect(read).not.toHaveProperty("blockedBy");
+	});
+
+	test("a spec state that is not none, speccing or specced, a spec session that is not one short line, or a blocker that is not a key is refused on the way in", async () => {
+		const path = join(directory(), "items.json");
+		const refused = async (over: Record<string, unknown>) => {
+			writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [{ ...ticket("ONE-3"), ...over }] }));
+			return readItems(path);
+		};
+		expect(await refused({ spec: "started" })).toEqual(NO_ITEMS);
+		expect(await refused({ spec: "speccing", specSessionId: "two\nlines" })).toEqual(NO_ITEMS);
+		expect(await refused({ blockedBy: "ONE-4" })).toEqual(NO_ITEMS);
+		expect(await refused({ blockedBy: ["k".repeat(65)] })).toEqual(NO_ITEMS);
+	});
+
+	test("a ticket's blockers are bounded on the way out", () => {
+		const blockedBy = Array.from({ length: BLOCKERS_AT_MOST + 4 }, (_, index) => `ONE-${index}`);
+		const [bounded] = boundedItems({ ...ITEMS, items: [{ ...ticket("ONE-3"), blockedBy }] }).items;
+		expect(bounded?.kind === "ticket" ? bounded.blockedBy : []).toHaveLength(BLOCKERS_AT_MOST);
 	});
 
 	test("a file holding more than the bound is refused on the way in", async () => {

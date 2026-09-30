@@ -35,7 +35,8 @@ export type Memory = LaneMemory<Proposal, LaneName>
 export type Outcome = LaneOutcome<Proposal, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 
-export type Subject = { ticket: Ticket; memory: Memory }
+/** `conversation` is the spec conversation standing on the ticket, by its session id, when there is one. */
+export type Subject = { ticket: Ticket; memory: Memory; conversation?: string }
 
 export type SwitchName = "speccing" | "starting"
 export const SWITCHES: readonly SwitchName[] = ["speccing", "starting"]

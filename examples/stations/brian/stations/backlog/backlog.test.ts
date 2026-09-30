@@ -78,6 +78,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     roster: async () => [...roster.values()],
     filter: () => DEFAULT_FILTER,
     asks: () => [],
+    conversations: () => new Map(),
     ledger: { append: async (record) => { ledger.push(record) } },
     tickets: {
       name: "Linear · THE",

@@ -5,7 +5,7 @@ import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
 import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, stampOf, stampWithComment } from "./rules"
+import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, stampOf, stampWithComment, hasNoSpecConversation } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 
@@ -20,6 +20,8 @@ export type Io = LaneIo<Report> & {
   filter: () => Filter
   /** The open asks of the shared record (lib/asks): the one to Brian about a ticket is its `question`. */
   asks: () => readonly Ask[]
+  /** The spec conversation standing on each ticket, by the ticket's id (conversation.ts). */
+  conversations: () => ReadonlyMap<string, string>
   builders: Builders
 }
 
@@ -53,7 +55,7 @@ export const startLane: Lane = {
   switch: "starting",
   needsWorker: false,
   ownsSessions: false,
-  rules: [isCaughtUp, ...startable, ...unclaimed, isSpecced, isNotStarted, isNotGivenUp, isAllowed],
+  rules: [isCaughtUp, ...startable, ...unclaimed, hasNoSpecConversation, isSpecced, isNotStarted, isNotGivenUp, isAllowed],
   work: delegateBuilder,
 }
 

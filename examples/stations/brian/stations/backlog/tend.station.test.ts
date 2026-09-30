@@ -333,8 +333,8 @@ test("each tick publishes what Backlog holds for another station to name things 
     publishedAt: NOW,
     items: [
       { kind: "project", id: "p1", key: "", title: "Deadlines", isDone: false, url: "", repository: "monorepo", tickets: [{ id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false }, { id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true }] },
-      { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "monorepo" },
-      { kind: "ticket", id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true, url: "https://linear.app/the/issue/THE-2", repository: "monorepo" },
+      { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "monorepo", spec: "none", blockedBy: [] },
+      { kind: "ticket", id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true, url: "https://linear.app/the/issue/THE-2", repository: "monorepo", spec: "none", blockedBy: [] },
     ],
   })
 })
@@ -529,6 +529,67 @@ test("the conversation's one write, once Brian agreed, files the ticket and post
   expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ isSpecced: true })
   expect(f.kit.conversations.filter((each) => each.displayName.includes("Spec ticket THE-1"))).toHaveLength(1)
   expect(f.kit.conversations.filter((each) => each.displayName.includes("Spec ticket THE-100"))).toEqual([])
+})
+
+test("the conversation never starts the ticket: its brief ends at the spec written and visible on the ticket, and the write's answer says to stop there", async () => {
+  const f = await fixture()
+  await f.loop()
+  const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  const prompt = conversationOf(f, sessionId).details.prompt as string
+  expect(prompt).not.toContain("Start")
+  expect(prompt).toContain("posted on the ticket")
+  const written = await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId }) as { words: string }
+  expect(written.words).not.toContain("Start")
+  expect(written.words).toContain("posted on THE-1")
+})
+
+test("a spec written in a conversation asks Workers for no builder while the conversation stands, Starting on or not; Brian's Start does, and once the conversation is gone the switch decides again, from the next read", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Close the old ones" }])
+  await f.loop()
+  await f.invoke("setSwitch", { name: "starting", mode: "on" })
+  const one = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  const two = await f.invoke("specWithMe", { id: "THE-2" }) as { sessionId: string }
+  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec one" }, { kind: "agent", sessionId: one.sessionId })
+  await f.invoke("writeSpec", { id: "THE-2", spec: "## Spec two" }, { kind: "agent", sessionId: two.sessionId })
+  f.pass(1)
+  await f.loop()
+  f.pass(1)
+  await f.loop()
+  const delegated = () => f.requests.props("backlog").asked.filter((request) => request.kind === "delegate").map((request) => (request.input as { refs: { id: string }[] }).refs[0]!.id)
+  expect(delegated()).toEqual([])
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-1")).toMatchObject({ isSpecced: true })
+  await f.invoke("start", { id: "THE-1" })
+  await f.loop()
+  expect(delegated()).toEqual(["THE-1"])
+  await f.kit.sessions.kill(two.sessionId)
+  f.pass(5)
+  await f.loop()
+  expect(delegated()).toEqual(["THE-1", "THE-2"])
+})
+
+test("each ticket Backlog publishes says how far its spec stands — none, Speccing while a conversation or a spec worker is on it, Specced once the spec is written — with the session it is being specced in, and the open tickets that block it", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Close the old ones", blockedBy: ["THE-1"] }, { id: "THE-3", title: "Quiet the header" }])
+  const path = join(f.state, "tend", "backlog", "items.json")
+  const ticketOf = async (id: string) => (await readItems(path)).items.find((item) => item.kind === "ticket" && item.id === id)
+  await f.loop()
+  expect(await ticketOf("THE-1")).toMatchObject({ spec: "none", blockedBy: [] })
+  expect(await ticketOf("THE-2")).toMatchObject({ spec: "none", blockedBy: ["THE-1"] })
+  const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  await f.invoke("spec", { id: "THE-3" })
+  await f.loop()
+  const worker = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-3"))!
+  expect(await ticketOf("THE-1")).toMatchObject({ spec: "speccing", specSessionId: sessionId })
+  expect(await ticketOf("THE-3")).toMatchObject({ spec: "speccing", specSessionId: worker.id })
+  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId })
+  f.pass(1)
+  await f.loop()
+  expect(await ticketOf("THE-1")).toMatchObject({ spec: "specced", specSessionId: sessionId })
+  await f.kit.sessions.kill(sessionId)
+  f.pass(1)
+  await f.loop()
+  const specced = await ticketOf("THE-1")
+  expect(specced).toMatchObject({ spec: "specced" })
+  expect(specced).not.toHaveProperty("specSessionId")
 })
 
 test("on a filed ticket the write posts the spec on it and specs it; naming both a ticket and a new title is refused", async () => {

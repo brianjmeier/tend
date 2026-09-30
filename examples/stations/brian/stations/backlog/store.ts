@@ -1,6 +1,7 @@
-// store.ts — the lane store over one ticket source: its read (with the open asks folded in), its ghosts, the presses only a ticket has, and what Post does with each kind of proposal; every landing and hold goes to the ledger. Imports memory, rules, lanes, view, asks, sources/contract, lib/lanes.
+// store.ts — the lane store over one ticket source: its read (with the open asks folded in), its ghosts, the presses only a ticket has, and what Post does with each kind of proposal; every landing and hold goes to the ledger. Imports memory, rules, lanes, view, asks, conversation, sources/contract, lib/lanes.
 
 import { withAsks } from "./asks"
+import { withConversations } from "./conversation"
 import { lanes, proposalWaitsText, settle, startLane, type Io } from "./lanes"
 import { fresh, pressed } from "./lib/lanes/lane"
 import { reasonsOf, stops } from "./lib/lanes/rules"
@@ -31,7 +32,7 @@ export const makeStore = (outer: Io) => {
 
   const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
     read: () => io.tickets.list(io.filter()),
-    build: (tickets, memories) => withAsks(withMemories(tickets, memories), io.asks()),
+    build: (tickets, memories) => withConversations(withAsks(withMemories(tickets, memories), io.asks()), io.conversations()),
     keyOf: (s) => s.ticket.id,
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),

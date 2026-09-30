@@ -9,6 +9,7 @@
 
 import { describe, expect, test } from "bun:test"
 
+import { EMPTY_MEMORY, type Memory, type Subject } from "./memory"
 import { fileTicket, itemsOf, resolveName } from "./published"
 import type { Ticket, TicketSource } from "./sources/contract"
 
@@ -22,26 +23,49 @@ const LISTED = [
   ticket("THE-2", { title: "Prototype the view", project: "Day" }),
   ticket("THE-3", { title: "Untangle intake" }),
 ]
+const subject = (ticket: Ticket, memory: Partial<Memory> = {}, conversation?: string): Subject => ({ ticket, memory: { ...EMPTY_MEMORY, ...memory }, ...(conversation === undefined ? {} : { conversation }) })
 const PROJECTS = [{ id: "p-day", name: "Day" }, { id: "p-quiet", name: "Quiet" }]
 const AT = Date.parse("2026-09-21T13:10:00Z")
 
 describe("the items Backlog publishes", () => {
   test("every listed ticket, its id as its key, done when the source says done, the link the source opens it at, the repository Backlog's builders work in; every project with its listed tickets inside it; the source's name as the label", () => {
-    expect(itemsOf(LISTED, PROJECTS, "Linear · THE", AT, "monorepo")).toEqual({
+    expect(itemsOf(LISTED.map((each) => subject(each)), PROJECTS, "Linear · THE", AT, "monorepo")).toEqual({
       source: "Linear · THE",
       publishedAt: AT,
       items: [
         { kind: "project", id: "p-day", key: "", title: "Day", isDone: false, url: "", repository: "monorepo", tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }, { id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false }] },
         { kind: "project", id: "p-quiet", key: "", title: "Quiet", isDone: false, url: "", repository: "monorepo", tickets: [] },
-        { kind: "ticket", id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true, url: "https://tracker.example/THE-1", repository: "monorepo" },
-        { kind: "ticket", id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false, url: "", repository: "monorepo" },
-        { kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false, url: "", repository: "monorepo" },
+        { kind: "ticket", id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true, url: "https://tracker.example/THE-1", repository: "monorepo", spec: "none", blockedBy: [] },
+        { kind: "ticket", id: "THE-2", key: "THE-2", title: "Prototype the view", isDone: false, url: "", repository: "monorepo", spec: "none", blockedBy: [] },
+        { kind: "ticket", id: "THE-3", key: "THE-3", title: "Untangle intake", isDone: false, url: "", repository: "monorepo", spec: "none", blockedBy: [] },
       ],
     })
   })
 
+  test("each ticket says how far its spec stands, the session it is being specced in, and the open tickets that block it", () => {
+    const worker = { id: "s-worker", running: true, checkout: "", startedAt: 0, lastActiveAt: 0 }
+    const resting = { ...worker, id: "s-held", running: false }
+    const held = { kind: "spec" as const, body: "## Spec", land: false, why: "touches billing" }
+    const published = itemsOf([
+      subject(ticket("THE-1", { blockedBy: ["THE-9"] })),
+      subject(ticket("THE-2"), {}, "s-conversation"),
+      subject(ticket("THE-3"), { sessions: { spec: worker } }),
+      subject(ticket("THE-4"), { sessions: { spec: resting }, draft: held }),
+      subject(ticket("THE-5"), { handled: { spec: "abc" } }, "s-conversation-5"),
+      subject(ticket("THE-6"), { handled: { spec: "abc" }, sessions: { spec: resting } }),
+    ], [], "Linear · THE", AT, "monorepo").items
+    expect(published.map((item) => ({ id: item.id, spec: item.kind === "ticket" ? item.spec : null, specSessionId: item.kind === "ticket" ? item.specSessionId : null, blockedBy: item.kind === "ticket" ? item.blockedBy : null }))).toEqual([
+      { id: "THE-1", spec: "none", specSessionId: undefined, blockedBy: ["THE-9"] },
+      { id: "THE-2", spec: "speccing", specSessionId: "s-conversation", blockedBy: [] },
+      { id: "THE-3", spec: "speccing", specSessionId: "s-worker", blockedBy: [] },
+      { id: "THE-4", spec: "speccing", specSessionId: "s-held", blockedBy: [] },
+      { id: "THE-5", spec: "specced", specSessionId: "s-conversation-5", blockedBy: [] },
+      { id: "THE-6", spec: "specced", specSessionId: undefined, blockedBy: [] },
+    ])
+  })
+
   test("a ticket the source no longer lists is not published", () => {
-    expect(itemsOf([ticket("THE-9", { isGone: true })], [], "Linear · THE", AT, "monorepo").items).toEqual([])
+    expect(itemsOf([subject(ticket("THE-9", { isGone: true }))], [], "Linear · THE", AT, "monorepo").items).toEqual([])
   })
 })
 

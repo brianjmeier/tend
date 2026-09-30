@@ -83,3 +83,5 @@ export const isNotSpecced = isNotHandled("spec", { durable: true, reason: "specc
 export const isNotStarted = isNotHandled("start", { durable: true, reason: "started" })
 /** A builder on the ticket, running or resting, is Workers' — not one to double. No press gets past it. */
 export const hasNoBuilder = rule("hasNoBuilder", "a builder is on it",   (s) => !hasBuilder(s))
+/** A spec written with Brian is his to start: while its conversation stands, only his press starts the ticket (ruling 6, 2026-09-30). */
+export const hasNoSpecConversation = rule("hasNoSpecConversation", "a spec conversation is on it", (s) => s.memory.pressed || s.conversation === undefined)

@@ -1,6 +1,6 @@
-// conversation.ts — a spec conversation: a session of Backlog's own that specs one ticket WITH Brian — New ticket, Spec with me, or another station's `file-and-spec` — beside the background spec lane, never instead of it. What it is told, what it wears (the ref that names it one of these, and its ticket's once there is one), what it may call, and which one already stands on a ticket. Pure: no Tend import, nothing that reaches node.
+// conversation.ts — a spec conversation: a session of Backlog's own that specs one ticket WITH Brian — New ticket, Spec with me, or another station's `file-and-spec` — beside the background spec lane, never instead of it. Its end is the spec written and visible on the ticket: it never starts the ticket (ruling 6, 2026-09-30). What it is told, what it wears (the ref that names it one of these, and its ticket's once there is one), what it may call, and which one already stands on a ticket. Pure: no Tend import, nothing that reaches node.
 
-import type { Ref } from "./memory"
+import type { Ref, Subject } from "./memory"
 
 /** The ref every spec conversation wears: its id is the ticket's, or `new:<stamp>` before one is filed. */
 export const SPEC_CONVERSATION = "spec-conversation"
@@ -46,8 +46,8 @@ export const conversationBrief = (seed: Seed, reading: Reading) => lines([
   "3. Draft the title and the spec here in the conversation for them to read: what it is, where in the code it lives, the approach, the risks, what it depends on or duplicates, and done-when.",
   "4. When they agree — and not before — write it:",
   writeLine(seed.ticket),
-  "5. Then offer Start: tell them it is specced and that Start on its row asks Workers for a builder.",
-  "Never write code, and never change the ticket through Linear yourself: the Backlog writes.",
+  "5. Then tell them it is specced and the spec is posted on the ticket as a comment, where they can read it. That is the end of the conversation.",
+  "Never write code, never ask for a builder or offer to build it, and never change the ticket through Linear yourself: the Backlog writes.",
 ])
 
 /** The conversation's ref, and — once it has a ticket — the ticket's, targeting this desk so the sidebar nests the session under the row. */
@@ -66,6 +66,21 @@ export const isSpecConversation = (session: Glance): boolean => conversationRefO
 /** The spec conversation already on a ticket, if one stands. */
 export const conversationOn = (sessions: readonly Glance[], ticket: string): Glance | undefined =>
   sessions.find((session) => conversationRefOf(session)?.id === ticket)
+
+/** The spec conversation standing on each ticket, by the ticket's id: one not yet on a ticket stands on none. */
+export const conversationsOf = (sessions: readonly Glance[]): ReadonlyMap<string, string> =>
+  new Map(sessions.flatMap((session) => {
+    const ref = conversationRefOf(session)
+    return ref === undefined || ref.id.startsWith(NEW) ? [] : [[ref.id, session.id] as const]
+  }))
+
+/** The subjects with the conversation standing on each. */
+export const withConversations = (subjects: readonly Subject[], conversations: ReadonlyMap<string, string>): Subject[] =>
+  subjects.map((subject) => {
+    const { conversation: _, ...rest } = subject
+    const standing = conversations.get(subject.ticket.id)
+    return standing === undefined ? rest : { ...rest, conversation: standing }
+  })
 
 /** What a spec conversation may reach: Backlog's reads and its one write, and its own session. Everything else is refused by the daemon. */
 export const conversationGrants = (sessionId: string, context: string) => [

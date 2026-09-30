@@ -11,7 +11,7 @@ import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
-import { conversationBrief, conversationGrants, conversationOn, conversationRefs, displayNameOf, isSpecConversation, type ConversationTicket, type Seed } from "./conversation"
+import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, withConversations, type ConversationTicket, type Seed } from "./conversation"
 import { backlogDrawOf } from "./draw"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
@@ -114,11 +114,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const projects = () => facets?.projects ?? []
   const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
+  /** What Backlog holds as another station reads it, each ticket with the conversation standing on it as of this pass. */
+  const itemsHeld = (standing: Store, ctx: StationProps) =>
+    itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo)
   /** What Backlog holds, published for another station to name things by — once the source has been read, stamped with when. */
-  const publish = async (standing: Store) => {
-    const { refreshedAt } = standing.read()
-    if (refreshedAt === 0) return
-    await publishItems(itemsFile, itemsOf(listedTicketsOf(standing), projects(), standing.io.tickets.name, refreshedAt, settings.workspaceRepo))
+  const publish = async (standing: Store, ctx: StationProps) => {
+    if (standing.read().refreshedAt === 0) return
+    await publishItems(itemsFile, itemsHeld(standing, ctx))
   }
   /** The requests of `kind` waiting for Backlog on this pass, at most a tick's worth, less the ones the old queue's carry-over answered. */
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
@@ -153,7 +155,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
 
   /** A Day report's explicit Apply press, checked against Backlog's current published tickets and source. */
-  const settleReportApplies = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+  const settleReportApplies = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, APPLY_REPORT, carried)) {
       if (!(await isStillPending(pass.tend.requests, request.id))) continue
       const input = decodeApplyReport(request.input)
@@ -162,7 +164,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         continue
       }
       try {
-        const items = itemsOf(listedTicketsOf(standing), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo)
+        const items = itemsHeld(standing, ctx)
         const applied = await applyReport({
           path: join(dirname(settings.statePath), REPORT_APPLIES_FILE),
           readTicket: (id) => standing.io.tickets.read(id),
@@ -282,7 +284,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()
-        await publish(standing)
+        await publish(standing, ctx)
         /* What another station asked on the old on-disk queue and the old
            queue already answered is answered through the verb as the file
            says, never filed again (SDK-08 carry-over). */
@@ -291,7 +293,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         await settleResolves(standing, pass, carried)
         await settleFiles(standing, pass, carried)
         await settleFileAndSpecs(standing, pass, ctx, carried)
-        await settleReportApplies(standing, pass, carried)
+        await settleReportApplies(standing, pass, ctx, carried)
         /* Backlog reads no other request: one of any other kind is refused, saying so. */
         await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT], "Backlog"))
         await quietly(checkouts.warm(settings.workspaceRepo))

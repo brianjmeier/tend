@@ -6,6 +6,7 @@ import { dirname } from "node:path"
 import type { StationProps, Tend } from "tend"
 
 import { ticketAnswers } from "./asks"
+import { conversationsOf } from "./conversation"
 import { buildersOf, withTarget } from "./builders"
 import type { Filters } from "./filters"
 import type { Io } from "./lanes"
@@ -85,6 +86,7 @@ export const backlogIo = (world: IoWorld): Io => {
     },
     filter: () => filters.selected(),
     asks: () => openAsksOf(asks),
+    conversations: () => conversationsOf(current().ctx.sessions),
     tickets: {
       get name() { return tickets().name },
       list: async (filter) => {

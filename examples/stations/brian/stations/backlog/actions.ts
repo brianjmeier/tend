@@ -149,5 +149,5 @@ export const writeSpec = async (world: World, input: WriteSpecInput) => {
   if (input.id !== undefined && input.title !== undefined) throw new Error("Give the ticket's id to spec one that is filed, or a title to file a new one — not both.")
   const id = input.id ?? (await world.store.actions.create(draftOf({ title: input.title ?? "", ...(input.body === undefined ? {} : { body: input.body }), ...(input.priority === undefined ? {} : { priority: input.priority }) })))
   await world.store.actions.specced(id, spec)
-  return { id, specced: true, words: `${id} is specced on ${world.io.tickets.name}. Offer Start: Start on its row asks Workers for a builder.` }
+  return { id, specced: true, words: `${id} is specced on ${world.io.tickets.name}: the spec is posted on ${id} as a comment. Tell the person where to read it, and end there.` }
 }
