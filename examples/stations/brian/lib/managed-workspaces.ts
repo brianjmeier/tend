@@ -61,6 +61,8 @@ export interface ManagedWorkspaces {
 	/** Removes only a checkout proved disposable; unique local work is retained. */
 	remove(slot: string, options?: { discardLocalWork: true }): Promise<void>;
 	inspectCleanup?(slot: string): Promise<WorkspaceCleanupAssessment>;
+	/** Bytes the slot holds on disk, build output included. */
+	size?(slot: string): Promise<number>;
 	/**
 	 * The slots this managed root currently holds. It reads only the validated
 	 * private root — never an arbitrary path — so reclamation can prove a clone
@@ -214,9 +216,17 @@ export const createManagedWorkspaces = ({
 		}
 	};
 
+	const size = async (slotInput: string): Promise<number> => {
+		const owned = await ownedRoot();
+		const destination = inside(owned.path, join(owned.path, validSlot(slotInput)));
+		const usage = await runChecked(runner, ["du", "-sk", destination], { cwd: owned.path, source: "workers.clone-size" });
+		return Number.parseInt(usage, 10) * 1024;
+	};
+
 	return {
 		prepare,
 		inspectCleanup,
+		size,
 		pruneSpares: async (keep) => {
 			await trimSpares(await ownedRoot(), keep);
 		},

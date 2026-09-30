@@ -1,4 +1,5 @@
 import { createCloneDisposal } from "./clone-disposal";
+import { diskSize } from "./clone-retention";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
@@ -55,7 +56,7 @@ export type CleanupFailure = { slot: string; message: string };
 
 /** What an archived record's subtitle says while its clone stays with it:
  *  the Archive page's row, where Restore and Delete are. */
-const CLONE_KEPT = "Clone kept: ";
+const CLONE_KEPT = "Clone kept";
 
 /** An isolated clone nothing has yet said must stay. */
 const hasUnretainedClone = (entry: RosterEntry): boolean =>
@@ -151,7 +152,9 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 		const kept = await reclaimOrRetain(tend, entry.slot);
 		if (kept === undefined || !ctx.sessions.some((session) => session.id === event.session.id)) return;
-		await tend.sessions.rename(event.session.id, { displayName: event.session.displayName, subtitle: `${CLONE_KEPT}${kept.fragment}` });
+		const bytes = await isolatedWorkspaces(tend).size?.(entry.slot).catch(() => undefined);
+		const subtitle = [CLONE_KEPT, ...(bytes === undefined ? [] : [diskSize(bytes)]), kept.fragment].join(" · ");
+		await tend.sessions.rename(event.session.id, { displayName: event.session.displayName, subtitle });
 	};
 
 	/**
@@ -272,7 +275,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 		/* A restored Worker is back with its clone: the subtitle its archive
 		   wrote goes back to the goal. */
-		for (const session of sessions.filter((each) => each.subtitle?.startsWith(CLONE_KEPT) === true)) {
+		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
 			if (entry !== undefined) await tend.sessions.rename(session.id, { displayName: session.displayName, subtitle: entry.goal });
 		}

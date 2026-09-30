@@ -6,9 +6,16 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { CLONE_RETENTION, couldNotVerify, retentionOf } from "./clone-retention";
+import { CLONE_RETENTION, couldNotVerify, diskSize, retentionOf } from "./clone-retention";
 
 describe("clone retention", () => {
+	test("a clone's size reads in the unit a person would say it in", () => {
+		expect(diskSize(1_503_238_553)).toBe("1.4 GB");
+		expect(diskSize(431_964_160)).toBe("412 MB");
+		expect(diskSize(8_192)).toBe("8 KB");
+		expect(diskSize(0)).toBe("0 KB");
+	});
+
 	test("every verdict carries a fragment and a sentence, and the fragment is never the sentence", () => {
 		for (const each of Object.values(CLONE_RETENTION)) {
 			expect(each.fragment.length).toBeGreaterThan(0);

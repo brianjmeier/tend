@@ -50,6 +50,7 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 			if (discard) discarded.push(slot);
 		},
 		list: async () => [...onDisk],
+		size: async () => 1_503_238_553,
 	} as unknown as ManagedWorkspaces;
 	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, heldElsewhere: async () => new Set(heldElsewhere), catalog });
 	const tend = {
@@ -79,7 +80,7 @@ describe("archiving a Worker", () => {
 		const { lifecycle, removed, renamed, roster, tend } = await standing([entry("kept", { sessionId: "sess-kept" })], [], (slot) => dirtyFor(slot));
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-kept") }, { sessions: [here("sess-kept")] });
 		expect(removed).toEqual([]);
-		expect(renamed).toEqual([{ id: "sess-kept", subtitle: "Clone kept: changed or untracked files" }]);
+		expect(renamed).toEqual([{ id: "sess-kept", subtitle: "Clone kept · 1.4 GB · changed or untracked files" }]);
 		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" });
 	});
 
@@ -87,7 +88,7 @@ describe("archiving a Worker", () => {
 		const { lifecycle, renamed, roster, tend } = await standing([entry("odd", { sessionId: "sess-odd" })], [], () => new Error("disk went away"));
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-odd") }, { sessions: [here("sess-odd")] });
 		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ reason: "Could not verify the checkout: disk went away", fragment: "could not verify" });
-		expect(renamed).toEqual([{ id: "sess-odd", subtitle: "Clone kept: could not verify" }]);
+		expect(renamed).toEqual([{ id: "sess-odd", subtitle: "Clone kept · 1.4 GB · could not verify" }]);
 	});
 
 	test("a Worker that moved to another context keeps its clone the same way, but only its owner may rename it", async () => {
@@ -99,7 +100,7 @@ describe("archiving a Worker", () => {
 
 	test("restored, the Worker is back with its clone and its goal is its subtitle again", async () => {
 		const { lifecycle, renamed, roster, tend } = await standing([entry("kept", { sessionId: "sess-kept", goal: "Fix the wheel" })]);
-		await lifecycle.reconcileCleanup(tend, [here("sess-kept", "Clone kept: changed or untracked files"), here("sess-other", "Reading the changelog")], await roster.entries());
+		await lifecycle.reconcileCleanup(tend, [here("sess-kept", "Clone kept · 1.4 GB · changed or untracked files"), here("sess-other", "Reading the changelog")], await roster.entries());
 		expect(renamed).toEqual([{ id: "sess-kept", subtitle: "Fix the wheel" }]);
 	});
 });

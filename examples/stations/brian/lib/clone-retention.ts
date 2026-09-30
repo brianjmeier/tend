@@ -29,6 +29,15 @@ export const CLONE_RETENTION = {
 	leftWithoutArchiving: said("left without archiving", "The session left without archiving; the clone stayed."),
 } as const;
 
+/** A clone's size on disk as a row says it: whole KB and MB, GB to one place. */
+export const diskSize = (bytes: number): string => {
+	const kb = bytes / 1024;
+	if (kb < 1024) return `${Math.round(kb)} KB`;
+	const mb = kb / 1024;
+	if (mb < 1024) return `${Math.round(mb)} MB`;
+	return `${(mb / 1024).toFixed(1)} GB`;
+};
+
 /** The checkout could not be read; the error's own words follow the colon. */
 export const couldNotVerify = (detail: string): CloneRetention => said("could not verify", `Could not verify the checkout: ${detail}`);
 

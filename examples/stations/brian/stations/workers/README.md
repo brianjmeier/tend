@@ -95,7 +95,7 @@ kept clones.
   reaches is one the checkout already let go of. It also keeps a clone whose
   origin changed, that has files outside the checkout, or that Git cannot
   prove clean. A kept clone stays with the archived record: the record's
-  subtitle reads `Clone kept: <reason>` on the Archive page (the fragments are
+  subtitle reads `Clone kept · 1.4 GB · <reason>` on the Archive page, the size measured at archive time (the fragments are
   `lib/clone-retention.ts`), and the roster records the controller's sentence.
   No network fetch or force-delete is part of an archive.
 - **Restore** brings the Worker back onto the clone it kept, contents as they

@@ -100,6 +100,14 @@ describe("inspectCleanup", () => {
 		expect(await verdict(slot)).toEqual({ status: "clean", fragment: "clean" });
 	});
 
+	test("a clone's size is what it holds on disk, build output included", async () => {
+		const { slot, checkout } = await fresh();
+		const before = await workspaces.size!(slot);
+		await mkdir(join(checkout, "node_modules"));
+		await writeFile(join(checkout, "node_modules", "big.bin"), new Uint8Array(512 * 1024));
+		expect(await workspaces.size!(slot)).toBeGreaterThanOrEqual(before + 512 * 1024);
+	});
+
 	test("a stash keeps the clone", async () => {
 		const { slot, checkout } = await fresh();
 		await writeFile(join(checkout, "README.md"), "stashed\n");
