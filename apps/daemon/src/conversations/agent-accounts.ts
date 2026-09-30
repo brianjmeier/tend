@@ -362,8 +362,9 @@ export const openAgentAccounts = async (options: {
     const offer = Promise.withResolvers<Offer>()
     const read = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
       const decoder = new TextDecoder()
-      for await (const chunk of stream) {
-        if (output.length < OUTPUT_LIMIT) output += decoder.decode(chunk, { stream: true })
+      const reader = stream.getReader()
+      for (let read = await reader.read(); !read.done; read = await reader.read()) {
+        if (output.length < OUTPUT_LIMIT) output += decoder.decode(read.value, { stream: true })
         const offered = offerIn(output, kind)
         if (offered !== undefined) offer.resolve(offered)
       }
