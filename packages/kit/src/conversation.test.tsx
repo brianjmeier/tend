@@ -47,6 +47,30 @@ describe("public conversation presentation", () => {
     expect(view.getByText("12k · $0.03")).toBeDefined()
   })
 
+  test("an exhausted limit names its window and the wait until it resets, on either line", () => {
+    const now = Date.parse("2026-09-30T12:00:00Z")
+    const limit = { window: "five_hour", resetsAt: "2026-09-30T14:00:00Z", utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
+    for (const phone of [false, true]) {
+      const view = render(<DefaultConversationFooter {...footer} phone={phone} limit={limit} now={now} />)
+      const mark = view.getByText("five-hour limit reached · resets in 2h")
+      expect(mark.getAttribute("title")).toBe("Claude Code's five_hour limit is reached.")
+      cleanup()
+    }
+  })
+
+  test("a warning reads quietly as the share used, and one with no share reads nothing", () => {
+    const limit = { window: "seven_day", utilization: 0.82, exhausted: false, detail: "Claude Code's seven_day limit is 82% used." }
+    const view = render(<DefaultConversationFooter {...footer} limit={limit} now={0} />)
+    expect(view.getByText("seven-day limit 82% used")).toBeDefined()
+    view.rerender(<DefaultConversationFooter {...footer} limit={{ window: "seven_day", exhausted: false, detail: "reported" }} now={0} />)
+    expect(view.container.querySelector("[data-usage-limit]")).toBeNull()
+  })
+
+  test("no limit draws no mark", () => {
+    const view = render(<DefaultConversationFooter {...footer} />)
+    expect(view.container.querySelector("[data-usage-limit]")).toBeNull()
+  })
+
   test("the default initial loading component keeps one accessible status", () => {
     const view = render(<DefaultConversationInitialLoading sessionId="s" epoch={null} />)
     expect(view.getAllByRole("status").length).toBe(1)

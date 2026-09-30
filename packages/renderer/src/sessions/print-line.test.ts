@@ -26,6 +26,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   queued: [],
   pendingRequests: [],
   exit: null,
+  limit: null,
   notices: [],
   ...overrides,
 })

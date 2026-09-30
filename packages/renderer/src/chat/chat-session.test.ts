@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
-import type { ConversationAskRequest, ConversationItem, ConversationPart, ProgramDescription } from "../../../tend/src/index"
+import type { ConversationAskRequest, ConversationItem, ConversationPart, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 
 /** Flip to make the next prompt on the wire refuse. */
@@ -138,6 +138,7 @@ type SnapshotFacts = {
   chips?: { label: string; value: string }[]
   page?: unknown
   progressInterrupted?: boolean
+  limit?: UsageLimit
 }
 
 /** A snapshot in Tend's shape: items without cursors unless given. */
@@ -165,6 +166,7 @@ const snapshotOf = (
     exit: null,
     ...(facts.page === undefined ? {} : { page: facts.page }),
     ...(facts.progressInterrupted === undefined ? {} : { progressInterrupted: facts.progressInterrupted }),
+    ...(facts.limit === undefined ? {} : { limit: facts.limit }),
   },
 })
 
@@ -820,6 +822,21 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().outputRate).toBeNull()
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 4, status: "idle", messages: [], lastReply: "48 tok/s" } })
     expect(w.controller.getModel().outputRate).toBeNull()
+  })
+
+  test("the snapshot's usage limit is the model's until a snapshot drops it or the epoch turns", () => {
+    const limit = { window: "five_hour", resetsAt: "2026-09-30T14:10:00Z", utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    expect(w.controller.getModel().limit).toBeNull()
+    w.emit(snapshotOf(2, [], 1, { limit }))
+    expect(w.controller.getModel().limit).toEqual(limit)
+    w.emit(snapshotOf(3, [], 1))
+    expect(w.controller.getModel().limit).toBeNull()
+
+    w.emit(snapshotOf(4, [], 1, { limit }))
+    w.emit({ kind: "hello", epoch: 2 })
+    expect(w.controller.getModel().limit).toBeNull()
   })
 
   test("snapshot widgets replace wholesale, omission clears them, and stale snapshots cannot restore them", () => {

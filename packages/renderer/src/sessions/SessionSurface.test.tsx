@@ -2355,6 +2355,24 @@ describe("a program's settings wear its own labels (A21)", () => {
     expect(configured).toEqual([])
   })
 
+  test("the print line shows an exhausted limit's window and reset wait, a warning's share quietly, and nothing without one", async () => {
+    const exhausted = { window: "five_hour", resetsAt: "2026-09-03T14:10:00Z", utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
+    const { view } = mount({ status: "idle", items: [], limit: exhausted })
+    await ready(view)
+    const line = () => view.container.querySelector("[data-print-line]")!
+    await waitFor(() => expect(line().textContent).toContain("five-hour limit reached · resets in 2h"))
+    cleanup()
+
+    const warned = mount({ status: "idle", items: [], limit: { window: "7_day", utilization: 0.82, exhausted: false, detail: "Codex's 7_day limit is 82% used." } }).view
+    await ready(warned)
+    await waitFor(() => expect(warned.container.querySelector("[data-print-line]")!.textContent).toContain("7-day limit 82% used"))
+    cleanup()
+
+    const quiet = mount({ status: "idle", items: [] }).view
+    await ready(quiet)
+    expect(quiet.container.querySelector("[data-usage-limit]")).toBeNull()
+  })
+
   test("a program with no settings has no print-line menu", async () => {
     const { view } = mount({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } })
     await waitFor(() => expect(view.getByRole("button", { name: /Provider and model:/ })).toBeDefined())

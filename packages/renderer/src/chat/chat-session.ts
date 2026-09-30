@@ -34,7 +34,7 @@ import type {
 import { deliveredMail } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
 import { settingOf, textOfItem, type ConversationChip, type ConversationMode, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
-import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ProgramDescription, ProgramSetting } from "../../../tend/src/index"
+import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
@@ -186,6 +186,7 @@ export type ChatModel = {
   pendingRequests: ConversationAskRequest[]
   widgets?: readonly ConversationWidget[]
   exit: { code: number | null; reason?: string } | null
+  limit: UsageLimit | null
   notices: { key: string; tone: string; message: string }[]
 }
 
@@ -585,6 +586,7 @@ export const createChatController = (
     pendingRequests: [],
     widgets: [],
     exit: null,
+    limit: null,
     notices: [],
   }
   /* Entries appended from `item` folds since the last snapshot; the next
@@ -933,6 +935,7 @@ export const createChatController = (
         : [],
       widgets: Array.isArray(state.widgets) ? state.widgets : [],
       exit: state.exit ?? null,
+      limit: state.limit ?? null,
     }
     updateHistoryModel()
     if (model.interrupted || status !== "running") { liveParts = null; liveBytes = 0; liveTools.clear() }
@@ -956,7 +959,7 @@ export const createChatController = (
     lastRevision = -1
     /* The previous child's facts are history too: a revived program says
        its own description and chips before it wears any. */
-    model = { ...model, epoch, synced: false, modelName: null, modelValue: null, effort: null, chips: [], program: EMPTY_PROGRAM, outputRate: null, widgets: [], exit: null, forkMessages: [], pendingRequests: [] }
+    model = { ...model, epoch, synced: false, modelName: null, modelValue: null, effort: null, chips: [], program: EMPTY_PROGRAM, outputRate: null, widgets: [], exit: null, limit: null, forkMessages: [], pendingRequests: [] }
     publish()
   }
 
