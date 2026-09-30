@@ -36,27 +36,67 @@ the state document, per hosting daemon.
    effort?, account? }`, `AgentOverride = Partial<AgentChoice>` and
    `UsageLimit { window, resetsAt?, utilization?, exhausted, detail }`. The
    state document holds `agents: AgentPolicyRecord { default?, fallback?,
-   handoff? }`, `ContextDefaults.agent: AgentOverride` beside the model the ★
-   draws, and `ConversationConfigured.account`, replayed at every revive
-   (schema rung 8 → 9, which rewrites nothing). The station override stays in
-   the document; the board snapshot's shape is unchanged. A program that takes
-   the model or effort only on its command line receives them as
-   `AgentLaunchInput.wear`; Claude Code puts them on its argv over its own
-   options.
+   handoff? }`, `ContextDefaults.agent: AgentOverride`, and
+   `ConversationConfigured.account`, replayed at every revive (schema rung
+   8 → 9). The station override stays in the document; the board snapshot's
+   shape is unchanged. A program that takes the model or effort only on its
+   command line receives them as `AgentLaunchInput.wear`; Claude Code puts
+   them on its argv over its own options. A model is `{ provider, modelId }`;
+   a program that names its models by a bare id (Claude Code, Codex) gives an
+   empty provider, never an empty id. One decoder in
+   `packages/protocol/src/decode.ts` (`decodeAgentModel`,
+   `decodeAgentOverride`, `decodeAgentChoice`) reads a choice wherever one
+   crosses a boundary: procedures, the agents answer, the state document, the
+   ★.
+
+   **`launchOnly`.** A `ChildTransport` names the settings it takes only at
+   launch (`launchOnly: ["effort"]` for Claude Code, which refuses a
+   mid-conversation effort change). Such a setting is worn on the command
+   line through `wear` and recorded in `configured`, but never asked of the
+   standing child as a configure; every other worn setting is.
+
+   **`defaults.model` is retired as a stored value.** Rung 9 rewrites a
+   station's stored default model into `defaults.agent { program: <declared>,
+   model }`; the document stores only the override. The wire keeps
+   `ContextDefaults.model` as a projection — the override's model while the
+   override stands on the declared agent — so the ★ reads what it drew. The ★
+   writes into that override: setting it on the declared agent keeps the
+   override's effort and account; an override on another program gives way
+   to the declared one; clearing the ★ clears only the model.
 
 3. **Precedence at spawn.** explicit per-spawn choice > station override >
    Tend global default > the station's authored `machine.agent`. A layer that
    names another program discards the model, effort and account the lower
    layers gave — a model belongs to a program. A layer on the same program, or
    naming none, refines what stands. A resolved program the station's machine
-   does not offer is refused with the station's name.
+   does not offer is refused with the station's name — except the global
+   default, which is a preference, not a demand: a station whose machine does
+   not offer the default's program skips that layer and stands on its own
+   (`resolveStationChoice`).
 
 4. **Fallback.** The ladder is ordered `AgentChoice`s. Exhaustion is keyed by
    `(program, account)`: `nextFallback` answers the first rung on another key
-   that is not exhausted at the ledger's instant; a mark with `resetsAt` lifts
-   at that instant, one without holds until cleared. **No switch back
-   mid-conversation**: a conversation that moved stays moved; new spawns
-   re-resolve, and an exhausted key is skipped until it resets.
+   that is not exhausted at the ledger's instant. A spent limit marks its key
+   until the `resetsAt` the program named; a limit that names none holds for
+   its window's length when the window's name measures one (Claude's
+   `five_hour`, `seven_day`; Codex's `7_day` from `window_minutes`), else
+   five hours (`exhaustedUntilOf`). **No switch back mid-conversation**: a
+   conversation that moved stays moved; new spawns re-resolve, and an
+   exhausted key is skipped until it resets.
+
+   **Relaunch.** The move itself is `relaunch(id, program, { targetModel,
+   effort, account, reason })` — the program switch's own gate and path, so a
+   same-program move on another account, model or effort relaunches too; the
+   same choice again is a no-op. It needs a settled conversation. An absent
+   account keeps the standing one on the same program and means the
+   program's own sign-in on another. The target launches through the path
+   spawn and revive use (`wearOf` for `wear`, `accountBaseOf` for the account
+   home, laid beneath the author's environment), stands hidden, is checked
+   for the model before the record moves, and only then is swapped in with
+   the carried history and a pending handoff. `configured` records the
+   model, the account, and the effort only when the target has an effort
+   setting; the switch note, which leads with the reason, likewise omits an
+   effort the target cannot wear.
 
 5. **The handoff is a strategy the user can supply.** How the target starts
    is not daemon logic. `packages/tend` exports `HandoffStrategy { id,
@@ -78,8 +118,12 @@ the state document, per hosting daemon.
    other section: `defineStation({ handoffs: [strategy] })`. When a limit
    arrives the daemon reads the strategies of its running stations (never a
    session-owned one) and runs the one the document names; an id no running
-   station supplies leaves the conversation where it is, with a note on the
-   lane. The id `compact-on-target` is Tend's own.
+   station supplies falls back to `compactOnTarget`, and the lane and the
+   switch note name the missing id. The id `compact-on-target` is Tend's own.
+   A warning runs the strategy once per conversation and window — keyed by
+   the program and account that heard it — until the window changes or the
+   limit clears; the warnings that follow in that window are shown, not
+   handed over again.
 
 6. **Exhaustion acts only on structured frames** (the determinism ruling: no
    prose matching of error notes).
