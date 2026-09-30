@@ -1,13 +1,13 @@
-// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, mails workers under a grant that follows Workers' feed, and changes the day only through proposals Brian takes.
+// station.ts — Day's Tend boundary. The loop carries publisher and Workers requests through tend.requests, reads their answers, and draws the day. A worker on Day's roster may propose a north; Brian approves or dismisses it and may file its suggested ticket. Store writes take turns so a waiting calendar or request cannot lose another act. Day's one assistant (2026-09-30) is spawned when first needed, reads through verbs only it may call, mails workers under a grant that follows Workers' feed, keeps Workers' shelf under a second grant, and changes the day only through proposals Brian takes; stop, archive and delete-clone go to Workers as proposals, a ticket goes to Backlog to file and spec, and a land goes to PRs only on Brian's press.
 
 import { randomUUID } from "node:crypto"
 
 import { defineStation, type ActionProps, type StationRequest, type InferActionInput, type ManagedWork, type SessionSummary, type SettingsSchema, type Tend } from "tend"
 
 import { back, isAfkOn, turnAfkOn, turnAfkOnFromMeeting } from "./afk"
-import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantScopesOf, dayProseOf, grantedWorkersOf, grantStepOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, readOperationsOf, RECUT_PROMPT, standingAssistant, workersProseOf } from "./assistant"
+import { ASSISTANT_NAME, ASSISTANT_REF_KIND, assistantBriefOf, assistantScopesOf, dayProseOf, grantedWorkersOf, grantStepOf, isAssistantCaller, isAssistantSession, MORNING_PLAN_RULE, morningPlanOf, ONLY_THE_ASSISTANT, readOperationsOf, RECUT_PROMPT, SHELF_RESOURCES, shelfOperationsOf, standingAssistant, workersProseOf, WRAP_UP_TIDY_RULE, wrapUpTidyOf, type GrantSlot } from "./assistant"
 import { assistantMemoryAt } from "./assistant-memory"
-import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLater, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { drawnProposalOf, dropProposal, proposalLineOf, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
 import type { Asked, Opening } from "./asked"
 import { arrangeBlock, cutBlock, readName, titleOf, type Block } from "./block"
 import { beginCalendarStep, calendarStepReady, clearCalendarStep, enqueueCalendarWrites, failedCalendarWrite, retireCalendarWrites, sentCalendarWrite, type CalendarWrite } from "./calendar/outbox"
@@ -37,7 +37,13 @@ import { assignDoubleAndSave, claimAndSave, closeDoubleEpoch, dayDoubleRoot, rea
 import { messageOf, quietly } from "./lib/errors"
 import { carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 import { managedRepositoryOf } from "./lib/managed-repositories"
-import { FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, type Item, type Items } from "./lib/published-items"
+import { FILE_AND_SPEC, FILE_TICKET, itemsPath, readItems, RESOLVE_NAME, type Item, type Items } from "./lib/published-items"
+import { LAND } from "./lib/land-requests"
+import { NO_PR_ITEMS, prItemsPath, readPrItems, type PrFeed } from "./lib/pr-items"
+import { TIDY, TIDY_KINDS } from "./lib/tidy-requests"
+import { askLand, heardLands, landDrawnOf } from "./land"
+import { askRowSpec, askSpec, heardSpecs, specRequestOfTitle } from "./spec"
+import { tidyAskOf, tidyHeardOf } from "./tidy"
 import { refuseUnread, type RequestPass } from "./lib/request-pass"
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
@@ -283,6 +289,29 @@ const proposeCutInput = {
   } },
 } as const
 
+const proposeTidyInput = {
+  proposals: { type: "array", description: "The workers you propose to stop, archive or delete the clone of; Brian confirms each on Workers' page.", items: {
+    type: "object", properties: {
+      kind: { type: "string", enum: TIDY_KINDS },
+      workerId: { type: "string", description: "The worker's session id, as workers gives it." },
+      reason: { type: "string", description: "Why, in one line Brian reads beside it." },
+    },
+  } },
+} as const
+
+const fileAndSpecInput = {
+  title: { type: "string", description: "The ticket's title, one line." },
+  notes: { type: "string", optional: true, description: "What you and Brian already know, to seed Backlog's spec conversation." },
+  repository: { type: "string", optional: true, description: "The repository the spec reads, by the name Workers manages it under; Backlog's own when absent." },
+} as const
+
+const proposeLandInput = {
+  pr: { type: "number", description: "The pull request's number, as read lists it under Pull requests." },
+  start: { type: "number", description: "Where the block starts: an instant inside today, milliseconds since the epoch." },
+  end: { type: "number", description: "Where it ends: an instant after the start, inside today." },
+  reason: { type: "string", description: "Why, in one line Brian reads beside the proposal." },
+} as const
+
 const assistantGoalInput = {
   ...proposeGoalInput,
   reason: { type: "string", optional: true, description: "Day's assistant only: why, in one line Brian reads beside the proposal." },
@@ -324,6 +353,8 @@ export type DaySeams = {
   sleep?: (ms: number) => ManagedWork<void>
   /** Day's standing assistant (Q1). Off unless the station asks for it: it needs an agent on Day's machine. */
   assistant?: boolean
+  /** What PRs published of its pull requests (slice 7). */
+  prItems?: () => Promise<PrFeed>
 }
 
 /** The kinds Day asks the publisher; it reads no request of its own. */
@@ -358,6 +389,10 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     seat.sessionId === undefined ? [] : [{ slot: seat.slot, sessionId: seat.sessionId, ...(seat.requestId === undefined ? {} : { requestId: seat.requestId }) }])
   const workerFeed = seams.workerFeed ?? (() => readDayWorkerFeed(dayWorkerFeedRoot(process.env, profile.state.namespace("workers")), now()))
   const currentWorkers = async (): Promise<DayWorkerFeed> => (await quietly(workerFeed())) ?? { status: "missing", at: null, workers: [] }
+  const prsId = profile.state.contextId("prs")
+  const prFeed = seams.prItems ?? (() => readPrItems(prItemsPath(process.env, profile.state.namespace("prs")), now()))
+  /** PRs' list as Day reads it each tick: one that will not read is missing, said so where it is drawn. */
+  const currentPrs = async (): Promise<PrFeed> => (await quietly(prFeed())) ?? { ...NO_PR_ITEMS, status: "missing" }
   const openDoubleWindow = async () => (await store.load()).afk.find((window) => window.to === undefined)
   const isDoubleEpochOpen = async (epoch: string): Promise<boolean> => (await openDoubleWindow())?.epoch === epoch
   const runningDoubleChecks = new Set<string>()
@@ -601,7 +636,9 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const state = await store.load()
     const feed = workers ?? await currentWorkers()
     const record = await doubleRecordFor(tend, state, feed)
-    await tend.draw({ ...dayDrawOf(state, clock, settings.hours, now(), await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode),
+    const at = now()
+    const base = dayDrawOf(state, clock, settings.hours, at, await names.read(), repositories, evening, "", feed, record.catchUp, record.log, record.logDays, record.hasHandover, calendarMode)
+    await tend.draw({ ...base, blocks: base.blocks.map(landDrawnOf(state, await currentPrs(), at)),
       calendarConnection: calendarEnabled ? calendarFor(tend).authorization?.label ?? null : null,
       assistant: { isWired: assistantOn, proposals: state.assistantProposals.map(drawnProposalOf(state, clock)) } })
   }
@@ -638,6 +675,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     if (wrapped && sweep !== undefined) {
       startManagedReport(tend, sessions, { kind: "wrap-up" })
     }
+    if (wrapped) await quietly(tidyAfterWrapUp(tend, sessions))
   }
   const withMeetingStep = (state: State, step: ReturnType<typeof stepCalendar>, at: Instant): State => {
     const calendared = { ...state, calendar: step.calendar }
@@ -833,6 +871,19 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
       }
     }
   })
+  const askedOfKind = (pass: RequestPass, to: string, kind: string): ContextRequest[] => pass.ctx.asked.filter((request) => request.to === to && request.kind === kind)
+  /** One tick's reading of what Day asked other stations beside names and workers: Backlog's specs, PRs' lands and Workers' tidies — each answer saved in Day, then its request forgotten. */
+  const hearOtherAsks = (pass: RequestPass): Promise<void> => inTurn(async () => {
+    const at = now()
+    const outcomes = (to: string, kind: string) => new Map(askedOfKind(pass, to, kind).map((request) => [request.id, request.outcome]))
+    const specs = heardSpecs(await store.load(), outcomes(backlogId, FILE_AND_SPEC), at)
+    const lands = heardLands(specs.state, outcomes(prsId, LAND), at)
+    const tidies = askedOfKind(pass, workersId, TIDY).flatMap((request) => (request.outcome.state === "pending" ? [] : [{ id: request.id, line: lineOf(at, tidyHeardOf(request.outcome)) }]))
+    const heard = [...specs.heard, ...lands.heard, ...tidies.map((tidy) => tidy.id)]
+    if (heard.length === 0) return
+    await store.save({ ...lands.state, log: [...lands.state.log, ...tidies.map((tidy) => tidy.line)] })
+    for (const id of heard) await pass.tend.requests.forget({ id })
+  })
   /** One tick's closure list: the back-burner blocks past a day, saved when the list changed. */
   const listClosures = () => inTurn(async () => {
     const state = await store.load()
@@ -924,14 +975,12 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     })
     return spawned.id
   }
-  /** Q3/slice 4: the assistant reads every worker in the feed. Its grant follows the set — a fresh epoch minted, the old one revoked — and is saved before it is minted, so a retry after a crash mints the same one. */
-  const observeAssistant = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
-    if (!assistantOn) return
-    const granted = grantedWorkersOf(workers).workers
+  /** One of the assistant's grants brought in line with what it should cover — a fresh epoch minted, the old one revoked — saved before it is minted, so a retry after a crash mints the same one. */
+  const observeGrant = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], slot: GrantSlot, resources: readonly string[], operations: readonly string[]): Promise<void> => {
     const step = await inTurn(async () => {
       const state = await store.load()
       const standing = standingAssistant(sessions, state.assistant, now())
-      const next = grantStepOf(state.assistant, standing === null ? null : standing.id, granted)
+      const next = grantStepOf(state.assistant, standing === null ? null : standing.id, resources, slot)
       if (next.kind !== "none") await store.save({ ...state, assistant: next.record })
       return next
     })
@@ -939,12 +988,19 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     const revoked = step.revoke
     if (revoked !== null) await quietly(tend.grants.revoke({ sessionId: revoked.sessionId, epoch: revoked.epoch }))
     if (step.kind === "revoke") return
-    await tend.grants.mint({ sessionId: step.grant.sessionId, for: "user", resources: [...step.grant.resources], operations: readOperationsOf(workersId), epoch: step.grant.epoch })
+    await tend.grants.mint({ sessionId: step.grant.sessionId, for: "user", resources: [...step.grant.resources], operations: [...operations], epoch: step.grant.epoch })
     await inTurn(async () => {
       const state = await store.load()
-      if (state.assistant.grant === null || state.assistant.grant.epoch !== step.grant.epoch) return
-      await store.save({ ...state, assistant: { ...state.assistant, grant: { ...state.assistant.grant, isMinted: true } } })
+      const grant = state.assistant[slot]
+      if (grant === null || grant.epoch !== step.grant.epoch) return
+      await store.save({ ...state, assistant: { ...state.assistant, [slot]: { ...grant, isMinted: true } } })
     })
+  }
+  /** Q3/slice 4: the assistant reads every worker in the feed, its grant following the set; Q9/slice 6: it keeps Workers' shelf under a second grant that stands while it does. */
+  const observeAssistant = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], workers: DayWorkerFeed): Promise<void> => {
+    if (!assistantOn) return
+    await observeGrant(tend, sessions, "grant", grantedWorkersOf(workers).workers, readOperationsOf(workersId))
+    await observeGrant(tend, sessions, "shelf", SHELF_RESOURCES, shelfOperationsOf(workersId))
   }
   /** Q4, plan B8: once the 08:00 report stands, the assistant is asked — once per planning day, the mark and the send's request id both keyed by it — to plan today and file a cut. */
   const planTheMorning = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], draft: ReportDraft | null): Promise<void> => {
@@ -956,6 +1012,18 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
     await inTurn(async () => {
       const state = await store.load()
       await store.save({ ...ranOn(state, MORNING_PLAN_RULE, day), log: [...state.log, lineOf(now(), "Day's assistant asked to plan today")] })
+    })
+  }
+  /** Slice 6: once Wrap up ran, the assistant is asked — once per planning day — to go through what the day leaves open and propose closing it. */
+  const tidyAfterWrapUp = async (tend: Tend<DayDraw>, sessions: readonly SessionSummary[]): Promise<void> => {
+    if (!assistantOn) return
+    const day = clock.dayOf(now())
+    if (hasRunOn(await store.load(), WRAP_UP_TIDY_RULE, day)) return
+    const id = await ensureAssistant(tend, sessions)
+    await tend.sessions.send({ id, body: wrapUpTidyOf(day), requestId: `day-assistant-tidy-${day}` })
+    await inTurn(async () => {
+      const state = await store.load()
+      await store.save({ ...ranOn(state, WRAP_UP_TIDY_RULE, day), log: [...state.log, lineOf(now(), "Day's assistant asked to close the day")] })
     })
   }
   const startMorning = (tend: Tend<DayDraw>, sessions: readonly SessionSummary[], opening: boolean): void => {
@@ -999,6 +1067,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         const open = await heard(pass)
         await quietly(hearReportApplies(pass))
         await quietly(hearStarts(pass))
+        await quietly(hearOtherAsks(pass))
         const workers = await observeWorkers()
         await observeMeetings(tend)
         await observeDoubles(tend, ctx.sessions, workers)
@@ -1128,7 +1197,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
           const caller = callerOf(ctx.caller)
           if (caller.kind === "user") return { now: at }
           const state = await store.load()
-          if (isAssistantCaller(ctx.caller, ctx.sessions)) return { now: at, day: dayProseOf(state, clock, at, await names.read(), state.assistantProposals.map((proposal) => proposalLineOf(proposal, clock))) }
+          if (isAssistantCaller(ctx.caller, ctx.sessions)) return { now: at, day: dayProseOf(state, clock, at, await names.read(), state.assistantProposals.map((proposal) => proposalLineOf(proposal, clock)), await currentPrs()) }
           const seat = (await seats()).find((entry) => entry.sessionId === caller.sessionId)
           const start = seat === undefined ? undefined : state.starts.filter((entry) => (entry.state === "accepted" || entry.state === "started") && (entry.requestId === seat.requestId || entry.slot === seat.slot)).at(-1)
           const block = start === undefined ? undefined : state.blocks.find((entry) => entry.id === start.block)
@@ -1401,6 +1470,28 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         input: rowInput, title: "Drop", access: "user",
         run: (tend, input: InferActionInput<typeof rowInput>) => acting(tend, onEither(input.id, (state, at) => dropBlock(state, input.id, at), (state, at) => dropRow(state, input.id, at))),
       },
+      specWithBacklog: {
+        description: "Spec an idea in Later with Backlog: a request that files it as a ticket and opens a spec conversation with Brian about it; Day opens that conversation beside the page once Backlog answers.",
+        input: rowInput, title: "Spec with Backlog", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
+          const asked = askRowSpec(await store.load(), input.id, now())
+          await tend.requests.open({ to: backlogId, ...asked.request })
+          await store.save(asked.state)
+          await drawn(tend)
+          return {}
+        }),
+      },
+      land: {
+        description: "Land a Land block's pull request — or the stack from it when it is a stack's root — on Brian's press: a request to PRs, which lands it in order or refuses saying why.",
+        input: rowInput, title: "Land", access: "user",
+        run: (tend, input: InferActionInput<typeof rowInput>) => inTurn(async () => {
+          const asked = askLand(await store.load(), input.id, await currentPrs(), now())
+          await tend.requests.open({ to: prsId, ...asked.request })
+          await store.save(asked.state)
+          await drawn(tend)
+          return {}
+        }),
+      },
       file: {
         description: "File an idea in Later as a ticket: a request to the station that publishes Day's items, which files it with its own source.",
         input: rowInput, title: "File as a ticket", access: "user",
@@ -1460,6 +1551,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
             await quietly(runReport(tend, ctx.sessions, { kind: "wrap-up" }))
             await drawn(tend)
           }
+          await quietly(tidyAfterWrapUp(tend, ctx.sessions))
           return {}
         },
       },
@@ -1570,6 +1662,43 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
         description: "Day's assistant only: propose a whole plan for today (the morning cut), 1 to 24 blocks each with its reason. It replaces your earlier cut Brian has not taken; he takes blocks one by one or all at once.",
         input: proposeCutInput, title: "Propose a cut", access: "all",
         run: (tend, input: InferActionInput<typeof proposeCutInput>, ctx) => proposing(tend, ctx, (state, ports) => proposeCut(state, input.blocks, ports)),
+      },
+      proposeLand: {
+        description: "Day's assistant only: propose a Land block for today — one of PRs' pull requests by its number, a span inside today and a one-line reason. Brian takes it, then presses Land on it; you never ask for a land.",
+        input: proposeLandInput, title: "Propose a Land block", access: "all",
+        run: async (tend, input: InferActionInput<typeof proposeLandInput>, ctx) => {
+          const prs = await currentPrs()
+          return proposing(tend, ctx, (state, ports) => proposeLand(state, input, ports, prs))
+        },
+      },
+      proposeTidy: {
+        description: "Day's assistant only: propose stopping, archiving or deleting the clone of workers, each with a one-line reason. Day asks Workers once; Brian confirms or dismisses each on Workers' page. A proposal made again is the same one.",
+        input: proposeTidyInput, title: "Propose a tidy", access: "all",
+        run: async (tend, input: InferActionInput<typeof proposeTidyInput>, ctx) => {
+          onlyTheAssistant(ctx)
+          const ask = tidyAskOf(await currentWorkers(), input.proposals)
+          await tend.requests.open({ to: workersId, id: ask.requestId, kind: TIDY, input: ask.input })
+          await inTurn(async () => {
+            const state = await store.load()
+            await store.save({ ...state, log: [...state.log, lineOf(now(), ask.words)] })
+          })
+          await drawn(tend)
+          return { asked: ask.input.proposals.length, proposed: "Asked Workers. Brian confirms or dismisses each on Workers' page; read the workers again to see what he did." }
+        },
+      },
+      fileAndSpec: {
+        description: "Day's assistant only: ask Backlog to file a ticket and open a spec conversation with Brian about it, seeded with your notes. Day keeps its key and opens the conversation from its Log.",
+        input: fileAndSpecInput, title: "File and spec with Backlog", access: "all",
+        run: async (tend, input: InferActionInput<typeof fileAndSpecInput>, ctx) => {
+          onlyTheAssistant(ctx)
+          return inTurn(async () => {
+            const asked = askSpec(await store.load(), { id: specRequestOfTitle(input.title.replace(/\s+/g, " ").trim()), title: input.title, later: "", ...(input.notes === undefined ? {} : { notes: input.notes }), ...(input.repository === undefined ? {} : { repository: input.repository }) }, now())
+            await tend.requests.open({ to: backlogId, ...asked.request })
+            await store.save(asked.state)
+            await drawn(tend)
+            return { asked: "Asked Backlog to file it and open a spec conversation with Brian. Read the day again for its key." }
+          })
+        },
       },
       takeDayProposal: {
         description: "Take one of the assistant's proposals: the same act as Brian's own cut, plan, Later or Goal press, undoable like it.",

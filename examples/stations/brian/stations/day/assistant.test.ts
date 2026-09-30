@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { assistantBriefOf, assistantScopesOf, decodeAssistant, encodeAssistant, GRANTED_WORKERS_AT_MOST, grantedWorkersOf, grantStepOf, isAssistantCaller, NO_ASSISTANT, standingAssistant, workersProseOf, type AssistantRecord } from "./assistant"
+import { assistantBriefOf, assistantScopesOf, dayProseOf, decodeAssistant, encodeAssistant, GRANTED_WORKERS_AT_MOST, grantedWorkersOf, grantStepOf, isAssistantCaller, NO_ASSISTANT, SHELF_RESOURCES, standingAssistant, workersProseOf, type AssistantRecord } from "./assistant"
+import { textName } from "./block"
+import { NO_ITEMS } from "./lib/published-items"
+import { planningClockOf } from "./time"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { EMPTY_STATE } from "./memory"
 
@@ -34,6 +37,16 @@ describe("the one assistant", () => {
     expect(brief).toContain("Goals live on disk")
     expect(brief).toContain("Never tell a worker where Brian is")
     expect(brief).toContain("Never paste JSON")
+  })
+
+  test("its brief hands it the shelf to keep and names what it only proposes: tidies, Land blocks, tickets through Backlog", () => {
+    const brief = assistantBriefOf("day", "workers")
+    expect(brief).toContain("actions.workers.grantedFileWorker")
+    expect(brief).toContain("actions.day.proposeTidy")
+    expect(brief).toContain("actions.day.fileAndSpec")
+    expect(brief).toContain("actions.day.proposeLand")
+    expect(brief).toContain("never ask for a land")
+    expect(brief).toContain("To close")
   })
 })
 
@@ -74,6 +87,17 @@ describe("the grant over every worker", () => {
     expect(grantStepOf(NO_ASSISTANT, null, [])).toEqual({ kind: "none" })
   })
 
+  test("the shelf grant takes its own epoch label from the one count, stands while the assistant does, and leaves the read grant alone", () => {
+    const read = grantStepOf(NO_ASSISTANT, "s-day", ["w-1"])
+    if (read.kind !== "mint") throw new Error("expected a mint")
+    const shelf = grantStepOf({ ...read.record, grant: { ...read.grant, isMinted: true } }, "s-day", SHELF_RESOURCES, "shelf")
+    expect(shelf).toMatchObject({ kind: "mint", grant: { epoch: "assistant-shelf-2", resources: ["@action"] }, revoke: null, record: { grant: { epoch: "assistant-1" } } })
+    if (shelf.kind !== "mint") throw new Error("expected a mint")
+    const both = { ...shelf.record, shelf: { ...shelf.grant, isMinted: true } }
+    expect(grantStepOf(both, "s-day", SHELF_RESOURCES, "shelf")).toEqual({ kind: "none" })
+    expect(grantStepOf(both, null, SHELF_RESOURCES, "shelf")).toMatchObject({ kind: "revoke", record: { shelf: null, grant: { epoch: "assistant-1" } }, revoke: { epoch: "assistant-shelf-2" } })
+  })
+
   test("as a session it reaches Day's verbs and mail to exactly the workers in the feed", () => {
     const scopes = assistantScopesOf("day", ["w-1", "w-2"])
     expect(scopes[0]).toEqual({ resources: ["@action"], operations: expect.arrayContaining(["actions.day.read", "actions.day.recall", "actions.day.proposeCut", "actions.day.proposeGoal"]) })
@@ -94,10 +118,25 @@ test("the workers read as one line each: id · title · state · Day block · ne
     "2 more are not in your grant.",
   ])
   expect(workersProseOf(feedOf([], "missing"), state, 0)).toContain("no workers are known")
+  expect(workersProseOf(feedOf([fact("w-3", { tidy: [{ id: "archive:w-3", kind: "archive", state: "pending" }, { id: "stop:w-3", kind: "stop", state: "dismissed" }] })]), state, 0).split("\n")[1])
+    .toBe("w-3 · Worker w-3 · running · no block · your archive waits on Brian · your stop Brian dismissed")
+})
+
+test("the day reads what is left to close: back-burner blocks past a day and Later rows older than yesterday", () => {
+  const clock = planningClockOf({ zone: "Europe/Madrid" })
+  const now = Date.parse("2026-09-30T10:00:00Z")
+  const state = { ...EMPTY_STATE,
+    blocks: [{ id: "b-old", name: textName("Old review", false), start: now - 3 * 86_400_000, end: now - 3 * 86_400_000 + 3_600_000, reason: "", repository: "" }],
+    closure: [{ block: "b-old", leftFocusAt: now - 2 * 86_400_000 - 1, listedAt: now }],
+    later: [{ id: "l-old", name: textName("Stale idea", false), at: Date.parse("2026-09-25T10:00:00Z"), isParked: false, isFiling: false, reason: "" }, { id: "l-new", name: textName("Fresh idea", false), at: now, isParked: false, isFiling: false, reason: "" }] }
+  const prose = dayProseOf(state, clock, now, NO_ITEMS, [], { repository: "", publishedAt: 0, items: [], status: "missing" })
+  const toClose = prose.split("\n").slice(prose.split("\n").indexOf("To close:") + 1, prose.split("\n").indexOf("To close:") + 3)
+  expect(toClose).toEqual(["  b-old · Old review · back-burner 2d", `  l-old · Stale idea · in Later since ${clock.dateOf(Date.parse("2026-09-25T10:00:00Z"))}`])
+  expect(prose).toContain("PRs has published nothing yet.")
 })
 
 test("the assistant record reads back as written, and an older store has none", () => {
-  const record: AssistantRecord = { sessionId: "s-day", spawnedAt: Date.parse("2026-09-30T08:00:00Z"), epochs: 3, grant: { sessionId: "s-day", epoch: "assistant-3", resources: ["w-1"], isMinted: true } }
+  const record: AssistantRecord = { sessionId: "s-day", spawnedAt: Date.parse("2026-09-30T08:00:00Z"), epochs: 3, grant: { sessionId: "s-day", epoch: "assistant-3", resources: ["w-1"], isMinted: true }, shelf: { sessionId: "s-day", epoch: "assistant-shelf-2", resources: ["@action"], isMinted: false } }
   expect(decodeAssistant(JSON.parse(JSON.stringify(encodeAssistant(record))))).toEqual(record)
   expect(decodeAssistant(undefined)).toEqual(NO_ASSISTANT)
   expect(() => decodeAssistant({ sessionId: 3 })).toThrow("assistant record")

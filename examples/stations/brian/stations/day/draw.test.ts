@@ -476,11 +476,21 @@ describe("Later, under the timeline", () => {
 
   test("an idea's ⋯ offers to file it as a ticket; while the publisher has not answered the row says filing, and a refusal stands on the row", () => {
     const [drawnIdea] = later([idea])
-    expect(drawnIdea!.menu).toEqual([{ label: "Park", action: "park" }, NO_WORKER_HERE, { label: "File as a ticket", action: "file" }, { label: "Drop", action: "drop", danger: true }])
+    expect(drawnIdea!.menu).toEqual([{ label: "Park", action: "park" }, NO_WORKER_HERE, { label: "File as a ticket", action: "file" }, { label: "Spec with Backlog", action: "specWithBacklog" }, { label: "Drop", action: "drop", danger: true }])
     const [filing] = later([{ ...idea, isFiling: true }])
     expect(filing).toMatchObject({ word: "parked 10:18 · filing" })
     expect(filing!.menu.map((item) => item.label)).toEqual(["Park", "Plan with a worker", "Drop"])
     expect(later([{ ...idea, reason: "The source is down." }])[0]).toMatchObject({ headline: "The source is down.", headlineTone: "warn" })
+  })
+
+  test("an idea specced with Backlog says speccing while Backlog files it, opens its conversation once it did, and wears Backlog's refusal", () => {
+    const spec = { id: `spec-${idea.id}`, title: "x", later: idea.id, key: "", sessionId: "", reason: "", at: NOW }
+    const drawn = (over: Partial<typeof spec> & { state: "asked" | "speccing" | "refused" }) => dayDrawOf({ ...EMPTY_STATE, later: [idea], specs: [{ ...spec, ...over }] }, clock, HOURS, NOW, NO_ITEMS, REPOS).later[0]!
+    const asked = drawn({ state: "asked" })
+    expect(asked.word).toBe("parked 10:18 · speccing")
+    expect(asked.menu.find((item) => item.action === "specWithBacklog")).toMatchObject({ reason: "Backlog is filing it and opening the conversation." })
+    expect(drawn({ state: "speccing", key: "ONE-9", sessionId: "s-spec" }).menu).toContainEqual({ label: "Open the spec conversation", action: "openSession", opens: { kind: "worker", id: "s-spec" } })
+    expect(drawn({ state: "refused", reason: "The tracker is down." })).toMatchObject({ headline: "Backlog did not spec it: The tracker is down.", headlineTone: "warn" })
   })
 
   test("a row whose item the publisher now says is done rests settled; any other rests", () => {

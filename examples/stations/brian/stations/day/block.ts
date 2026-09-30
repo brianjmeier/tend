@@ -3,6 +3,7 @@
 import type { LifeState } from "tend/kit"
 
 import { isOnRail } from "./cutting"
+import type { PrRef } from "./lib/land-requests"
 import { boundedLine, isRecord, isString } from "./lib/decode"
 import { lineOf, refersTo } from "./log"
 import type { State } from "./memory"
@@ -15,8 +16,8 @@ export type BlockName =
   | { kind: "text"; line: string; isResolving: boolean }
   | ({ kind: "ticket" } & Ticket)
   | { kind: "project"; id: string; name: string; source: string; tickets: Ticket[] }
-/** `repository` is the one attached by hand, by the name Workers manages it under; empty when none was. */
-export type Block = { id: string; name: BlockName; start: Instant; end: Instant; reason: string; repository: string; purpose?: "afk"; goalId?: string }
+/** `repository` is the one attached by hand, by the name Workers manages it under; empty when none was. `pr` points a Land block at one of PRs' pull requests. */
+export type Block = { id: string; name: BlockName; start: Instant; end: Instant; reason: string; repository: string; purpose?: "afk"; goalId?: string; pr?: PrRef }
 
 export type BlockChild = { id: string; title: string; state: LifeState; word: string; age: string }
 export type BlockWords = { title: string; chips: string[]; state: LifeState; headline: string; children: BlockChild[] }

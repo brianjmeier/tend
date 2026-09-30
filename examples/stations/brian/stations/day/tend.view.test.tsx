@@ -1854,3 +1854,27 @@ describe("Day's assistant (Q1, Q4)", () => {
     expect(view.container.querySelector("[data-day-proposals]")).toBeNull()
   })
 })
+
+describe("a Land block (slice 7)", () => {
+  const landing = block("b-land", "Land #12 · Wire the land", "2026-09-21T16:00:00Z", "2026-09-21T18:00:00Z", "13:00 – 15:00", {
+    headline: "Not started", press: { action: "land", label: "Land", icon: "merge" }, menu: [{ label: "Drop", action: "drop", danger: true }],
+    children: [
+      { id: "#12", title: "Wire the land", state: "resting", word: "Merge · auto merge on", age: "", menu: [{ label: "Open in PRs", action: "openPr", href: "https://github.com/brian/tend/pull/12" }] },
+      { id: "#13", title: "Draw the stack", state: "resting", word: "reviewing", age: "", menu: [{ label: "Open in PRs", action: "openPr", href: "https://github.com/brian/tend/pull/13" }] },
+    ],
+  })
+
+  test("Land leads as a bare glyph asking the daemon to land the block; each pull request under it opens in PRs from its ⋯, asking the daemon nothing", () => {
+    const { view, dispatched } = mount({ ...draw, blocks: [landing] })
+    const band = q(view, '[data-block="b-land"]')
+    fireEvent.click(band.querySelector('[data-lead] button[aria-label="Land"]') as HTMLElement)
+    expect(dispatched).toEqual([{ action: "land", input: { id: "b-land" } }])
+    const mores = band.querySelectorAll('button[aria-label="More"]')
+    expect(mores).toHaveLength(3)
+    fireEvent.click(mores[2] as HTMLElement)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open in PRs"])
+    fireEvent.click(view.getByRole("menuitem", { name: "Open in PRs" }))
+    expect(opened).toEqual(["https://github.com/brian/tend/pull/13"])
+    expect(dispatched).toHaveLength(1)
+  })
+})

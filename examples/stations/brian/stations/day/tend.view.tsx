@@ -655,7 +655,7 @@ const spanCell = (label: string): ReactNode => (label === "" ? undefined : <span
 
 type More = (id: string, menu: readonly DrawnMenuItem[]) => RowProps["onMore"];
 
-const childOf = (child: DrawnChild): RowProps => ({ name: child.title, state: child.state, word: child.word, age: child.age, chips: [child.id] });
+const childOf = (child: DrawnChild, more: More): RowProps => ({ name: child.title, state: child.state, word: child.word, age: child.age, chips: [child.id], ...(child.menu === undefined ? {} : { atRest: "more", onMore: more(child.id, child.menu) }) });
 
 const isWritten = (word: string): boolean => word !== "";
 
@@ -685,7 +685,7 @@ function Block({ block, workers = [], controls, more, openWorker, depth = 0, isO
 	return (
 		<>
 			<Row {...row} depth={depth} />
-			{block.children.map((child) => <Row key={child.id} {...childOf(child)} depth={depth + 1} />)}
+			{block.children.map((child) => <Row key={child.id} {...childOf(child, more)} depth={depth + 1} />)}
 			{workers.map((worker) => <Worker key={worker.id} worker={worker} controls={controls} more={more} openWorker={openWorker} depth={depth + 1} />)}
 		</>
 	);

@@ -38,13 +38,14 @@ type DrawnRow = {
   readonly menu: readonly DrawnMenuItem[]
 }
 
-/** A block in Brian's lane, positioned on the clock; its tickets are its children. */
+/** A block in Brian's lane, positioned on the clock; its tickets, or a Land block's pull requests, are its children. */
 export type DrawnBlock = DrawnRow & {
   readonly purpose?: "afk"
   readonly span: { readonly start: number; readonly end: number }
   readonly children: readonly DrawnChild[]
 }
-export type DrawnChild = { readonly id: string; readonly title: string; readonly state: LifeState; readonly word: string; readonly age: string }
+/** A block's child: a ticket of its project, or a member of a Land block's pull requests with its own ⋯. */
+export type DrawnChild = { readonly id: string; readonly title: string; readonly state: LifeState; readonly word: string; readonly age: string; readonly menu?: readonly DrawnMenuItem[] }
 
 /** A row of Later: on the radar, not today, never placed on the clock. */
 export type DrawnLater = DrawnRow & { readonly span: null }

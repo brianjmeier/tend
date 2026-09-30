@@ -6,7 +6,8 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { decodeProposal, drawnProposalOf, dropProposal, encodeProposal, proposeBlock, proposeCut, proposeGoalLine, proposeLater, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import { decodeProposal, drawnProposalOf, dropProposal, encodeProposal, proposeBlock, proposeCut, proposeGoalLine, proposeLand, proposeLater, takeAllProposals, takeProposal, type FilingPorts, type TakingPorts } from "./assistant-proposal"
+import type { PrFeed } from "./lib/pr-items"
 import { textName } from "./block"
 import type { LaterRow } from "./later"
 import type { Items } from "./lib/published-items"
@@ -136,4 +137,27 @@ test("every kind reads back as written", () => {
   const filed = proposeGoalLine(proposeLater(proposeBlock(day, { ...BLOCK, item: { kind: "ticket", id: "t-10" } }, filing()).state, { title: "Idea", reason: "Why." }, { ...filing(), newId: () => "dp-l" }).state, { line: "Goal", goalId: "g-1", reason: "Why." }, { ...filing(), newId: () => "dp-g" }).state
   for (const proposal of filed.assistantProposals) expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(proposal))))).toEqual(proposal)
   expect(() => decodeProposal({ kind: "night" })).toThrow("not one")
+})
+
+const PRS: PrFeed = { repository: "brian/tend", publishedAt: at("08:00"), status: "fresh", items: [{
+  number: 12, repository: "brian/tend", title: "Wire the   land", url: "https://github.com/brian/tend/pull/12", reason: "Merge · auto merge on",
+  stack: { root: 12, position: 0, parent: null }, isDraft: false, isAutoMergeOn: true, isMine: true, landing: null, updatedAt: at("07:00"),
+}] }
+
+describe("a Land block proposal (slice 7)", () => {
+  test("names a pull request PRs lists, titled in its words, inside today; taking it cuts a block pointing at that PR, undoable", () => {
+    const filed = proposeLand(day, { pr: 12, start: at("14:00"), end: at("15:00"), reason: "Approved and green." }, filing(), PRS)
+    expect(filed.state.assistantProposals).toEqual([{ id: "dp-1", kind: "land", title: "Land #12 · Wire the land", start: at("14:00"), end: at("15:00"), pr: { repository: "brian/tend", number: 12 }, reason: "Approved and green.", at: at("08:05"), cut: "" }])
+    expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!)).toMatchObject({ word: "Land", spanLabel: "14:00 – 15:00", headline: "Approved and green." })
+    const taken = takeProposal(filed.state, "dp-1", taking())
+    expect(taken.state.blocks).toEqual([{ id: "b-1", name: { kind: "text", line: "Land #12 · Wire the land", isResolving: false }, start: at("14:00"), end: at("15:00"), reason: "", repository: "", pr: { repository: "brian/tend", number: 12 } }])
+    expect(undo(taken.state).blocks).toEqual([])
+    expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
+  })
+
+  test("is refused for a PR PRs does not list, with nothing published, and outside today", () => {
+    expect(() => proposeLand(day, { pr: 99, start: at("14:00"), end: at("15:00"), reason: "x" }, filing(), PRS)).toThrow("#99 is not among PRs' pull requests")
+    expect(() => proposeLand(day, { pr: 12, start: at("14:00"), end: at("15:00"), reason: "x" }, filing(), { ...PRS, status: "missing", items: [] })).toThrow("published no pull requests")
+    expect(() => proposeLand(day, { pr: 12, start: at("14:00") + 86_400_000, end: at("15:00") + 86_400_000, reason: "x" }, filing(), PRS)).toThrow("inside today")
+  })
 })

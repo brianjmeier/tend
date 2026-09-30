@@ -1,4 +1,4 @@
-// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, the norths workers proposed that Brian has not yet agreed or dismissed, and Day's assistant: its session, its read grant, and what it proposed that Brian has not taken or dropped. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
+// memory.ts — what Day keeps: the blocks Brian cut, each with its name, where each block's worker stands with Workers, what is on his radar but not today (Later), the day's log, the planning day each once-a-day rule last ran for, the calendar snapshot and consumed meeting starts, the norths one per scope and every approval of one, which running blocks left today's focus and the closure list of those past a day, the edit history ⌘Z walks with its position, every AFK window, the norths workers proposed that Brian has not yet agreed or dismissed, Day's assistant: its session, its grants, and what it proposed that Brian has not taken or dropped; and what Day asked other stations on Brian's or the assistant's behalf: the specs asked of Backlog and the lands asked of PRs. Every time in it is an instant; a planning day is a key, never a time. No Tend import; nothing here reaches node.
 
 import { decodeWindow, encodeWindow, type AfkWindow } from "./afk"
 import { decodeAssistant, encodeAssistant, NO_ASSISTANT, type AssistantRecord } from "./assistant"
@@ -9,20 +9,22 @@ import { decodeCalendarOutbox, encodeCalendarOutbox, EMPTY_CALENDAR_OUTBOX, type
 import { decodeClosing, decodeFocus, encodeClosing, encodeFocus, type Closing, type FocusStamp } from "./focus"
 import { decodeGoal, encodeGoal, type Goal } from "./goal"
 import { decodeGoalProposal, encodeGoalProposal, type GoalProposal } from "./goal-proposal"
+import { decodeLand, encodeLand, encodePr, isPrRef, type LandAsk } from "./land"
 import { decodeLaterRow, encodeLaterRow, type LaterRow } from "./later"
 import { decodeLogLine, encodeLogLine, type LogLine } from "./log"
 import { boundedLine, isRecord, isString, isStringArray, isTimestamp } from "./lib/decode"
 import { decodeApproval, decodeNorth, encodeApproval, encodeNorth, type North, type NorthApproval } from "./north"
 import { decodeProposal, encodeProposal, type NorthProposal } from "./proposal"
+import { decodeSpec, encodeSpec, type SpecAsk } from "./spec"
 import { decodeStart, encodeStart, type WorkerStart } from "./start"
 import { isPlanningDay, writtenOf, type Instant, type PlanningDay } from "./time"
 import { EMPTY_UNDO, FOCUS_UNTOUCHED, LATER_UNTOUCHED, type Entry, type Last, type Sides, type UndoStack } from "./undo"
 
 export type { Block } from "./block"
 export type { LogLine } from "./log"
-export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; calendar: CalendarMemory; calendarOutbox: CalendarOutbox; goals: Goal[]; goalProposals: GoalProposal[]; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[]; assistant: AssistantRecord; assistantProposals: DayProposal[] }
+export type State = { blocks: Block[]; later: LaterRow[]; log: LogLine[]; ran: Record<string, PlanningDay>; calendar: CalendarMemory; calendarOutbox: CalendarOutbox; goals: Goal[]; goalProposals: GoalProposal[]; norths: North[]; approvals: NorthApproval[]; undo: UndoStack; starts: WorkerStart[]; focus: FocusStamp[]; closure: Closing[]; afk: AfkWindow[]; proposals: NorthProposal[]; assistant: AssistantRecord; assistantProposals: DayProposal[]; specs: SpecAsk[]; lands: LandAsk[] }
 
-export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, calendar: EMPTY_CALENDAR, calendarOutbox: EMPTY_CALENDAR_OUTBOX, goals: [], goalProposals: [], norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [], assistant: NO_ASSISTANT, assistantProposals: [] }
+export const EMPTY_STATE: State = { blocks: [], later: [], log: [], ran: {}, calendar: EMPTY_CALENDAR, calendarOutbox: EMPTY_CALENDAR_OUTBOX, goals: [], goalProposals: [], norths: [], approvals: [], undo: EMPTY_UNDO, starts: [], focus: [], closure: [], afk: [], proposals: [], assistant: NO_ASSISTANT, assistantProposals: [], specs: [], lands: [] }
 export const STATE = { name: "day.json" }
 
 type Written<T> = { [K in keyof T]: T[K] extends Instant ? string : T[K] }
@@ -66,6 +68,8 @@ export const encodeState = (state: State) => ({
   proposals: state.proposals.map(encodeProposal),
   assistant: encodeAssistant(state.assistant),
   assistantProposals: state.assistantProposals.map(encodeDayProposal),
+  specs: state.specs.map(encodeSpec),
+  lands: state.lands.map(encodeLand),
 })
 
 const REPOSITORY_AT_MOST = 200
@@ -74,11 +78,11 @@ const REPOSITORY_AT_MOST = 200
 const isRepositoryOrAbsent = (value: unknown): boolean => value === undefined || value === "" || boundedLine(value, REPOSITORY_AT_MOST)
 
 const isBlock = (value: unknown): value is Written<Block> =>
-  isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isRepositoryOrAbsent(value.repository) && (value.purpose === undefined || value.purpose === "afk") && (value.goalId === undefined || boundedLine(value.goalId, ID_AT_MOST)) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
+  isRecord(value) && (value.pr === undefined || isPrRef(value.pr)) && boundedLine(value.id, ID_AT_MOST) && isString(value.reason) && isRepositoryOrAbsent(value.repository) && (value.purpose === undefined || value.purpose === "afk") && (value.goalId === undefined || boundedLine(value.goalId, ID_AT_MOST)) && isTimestamp(value.start) && isTimestamp(value.end) && Date.parse(value.end) > Date.parse(value.start)
 
 const blockOf = (value: unknown): Block => {
   if (!isBlock(value)) throw new Error(`A block in ${STATE.name} is not one: its edges must be UTC instants and its end after its start.`)
-  return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason, repository: value.repository ?? "", ...(value.purpose === undefined ? {} : { purpose: value.purpose }), ...(value.goalId === undefined ? {} : { goalId: value.goalId }) }
+  return { id: value.id, name: decodeName(value.name), start: Date.parse(value.start), end: Date.parse(value.end), reason: value.reason, repository: value.repository ?? "", ...(value.purpose === undefined ? {} : { purpose: value.purpose }), ...(value.goalId === undefined ? {} : { goalId: value.goalId }), ...(value.pr === undefined ? {} : { pr: encodePr(value.pr) }) }
 }
 
 const ranOf = (value: unknown): Record<string, PlanningDay> => {
@@ -158,5 +162,7 @@ export const decodeState = (value: unknown): State => {
     proposals: listOf(value.proposals).map(decodeProposal),
     assistant: decodeAssistant(value.assistant),
     assistantProposals: listOf(value.assistantProposals).map(decodeDayProposal),
+    specs: listOf(value.specs).map(decodeSpec),
+    lands: listOf(value.lands).map(decodeLand),
   }
 }

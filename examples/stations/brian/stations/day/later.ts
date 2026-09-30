@@ -77,6 +77,12 @@ export const addLaterRow = (state: State, row: LaterRow, at: Instant): State => 
   return acted(state, added, { what: `put ${title} in Later`, before: [], after: [], later: { before: [], after: [row] } }, at)
 }
 
+/** The rows of Later older than yesterday, on the closure list beside the back-burner blocks past a day. */
+export const staleLaterOf = (state: State, clock: PlanningClock, now: Instant): LaterRow[] => {
+  const yesterday = clock.dayOf(clock.boundsOf(clock.dayOf(now)).start - 1)
+  return state.later.filter((row) => clock.dayOf(row.at) < yesterday)
+}
+
 const withRow = (state: State, row: LaterRow): LaterRow[] => state.later.map((each) => (each.id === row.id ? row : each))
 
 export const parkRow = (state: State, id: string, at: Instant): State => {

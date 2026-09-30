@@ -4,7 +4,7 @@
 import { isRecord, isString, isTimestamp } from "./lib/decode"
 import { writtenOf, type Instant, type PlanningClock, type PlanningDay } from "./time"
 
-const REFERS_KINDS = ["none", "block", "north", "goal", "report"] as const
+const REFERS_KINDS = ["none", "block", "north", "goal", "report", "session"] as const
 export type Refers = { kind: (typeof REFERS_KINDS)[number]; id: string }
 export type LogLine = { at: Instant; what: string; refers: Refers }
 
@@ -13,6 +13,8 @@ export const NO_REFERENCE: Refers = { kind: "none", id: "" }
 export const refersTo = (id: string): Refers => ({ kind: "block", id })
 export const refersToGoal = (id: string): Refers => ({ kind: "goal", id })
 export const refersToReport = (id: string): Refers => ({ kind: "report", id })
+/** A conversation another station opened with Brian — Backlog's spec of a ticket — by its session. */
+export const refersToSession = (id: string): Refers => ({ kind: "session", id })
 
 export const northKeyOf = (scope: { kind: string; id: string }): string => `${scope.kind}:${scope.id}`
 

@@ -10,7 +10,7 @@ import type { Goal } from "./goal"
 import type { GoalProposal, GoalTicket } from "./goal-proposal"
 import { legacyGoalId } from "./goal-migration"
 import { cutByPlus, hasLength } from "./cutting"
-import type { LaterRow } from "./later"
+import { staleLaterOf, type LaterRow } from "./later"
 import type { Item, Items } from "./lib/published-items"
 import type { DayWorkerFact, DayWorkerFeed, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
 import { logPageOf, northKeyOf, NO_REFERENCE, type LogLine } from "./log"
@@ -19,6 +19,7 @@ import { latestName, linkOf } from "./names"
 import type { North } from "./north"
 import { blockTitleOf, hasTicket, type NorthProposal, type SuggestedTicket } from "./proposal"
 import { isResolved, workspaceOf, type DayRepositories } from "./repository"
+import { specOfRow, type SpecAsk } from "./spec"
 import { isStarting, startOf, type WorkerStart } from "./start"
 import { BACK_PRESS, EMPTY_CATCH_UP, LOG_FILTERS, NO_CORNER, NOT_DOUBLED, OPEN_REPORT, type DayDrawLike, type DrawnBlock, type DrawnCatchUp, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnGoalTarget, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTicket, NO_DRAWN_TICKET, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation"
 import type { WorkingHours } from "./settings"
@@ -41,6 +42,8 @@ const edgeOf = (clock: PlanningClock, day: PlanningDay, time: LocalTime): Instan
 /** The rail over a planning day's working hours, two instants; working hours the clocks skip that day are refused with the reason. */
 export const railOf = (clock: PlanningClock, day: PlanningDay, hours: WorkingHours): { start: Instant; end: Instant } => ({ start: edgeOf(clock, day, hours.from), end: edgeOf(clock, day, hours.to) })
 
+
+const isWritten = (words: string): boolean => words !== ""
 
 const refusedOn = (last: Last, id: string): boolean => last.isRefused && last.ids.includes(id)
 
@@ -71,6 +74,8 @@ const PLAN_WITH_WORKER_ITEM: DrawnMenuItem = { label: "Plan with a worker", acti
 const CALENDAR_ITEM: DrawnMenuItem = { label: "Open in Calendar", action: "openCalendar", reason: "The calendar is not built yet (slice 3)." }
 const PARK_ITEM: DrawnMenuItem = { label: "Park", action: "park" }
 const FILE_ITEM: DrawnMenuItem = { label: "File as a ticket", action: "file" }
+const SPEC_ITEM: DrawnMenuItem = { label: "Spec with Backlog", action: "specWithBacklog" }
+const OPEN_SPEC_ITEM: DrawnMenuItem = { label: "Open the spec conversation", action: "openSession" }
 const DROP_ITEM: DrawnMenuItem = { label: "Drop", action: "drop", danger: true }
 
 /** The lead is what the block is for now: Park while Brian is in it, Start before he is; nothing once it ended or is done. */
@@ -252,31 +257,47 @@ const PLAN_WITH_WORKER_BY: Record<"placed" | "unplaced", DrawnMenuItem> = {
 const isPlaced = (row: LaterRow, name: BlockName, items: Items, repositories: DayRepositories): boolean =>
   isResolved(workspaceOf({ id: row.id, name, start: row.at, end: row.at, reason: "", repository: row.repository ?? "" }, items, repositories))
 
-/** Park, then Plan with a worker, then filing an idea while it is not already asked, then Open where the source gave a link, then Drop. */
-const laterMenuOf = (row: LaterRow, link: string, planWithWorker: DrawnMenuItem): DrawnMenuItem[] => [
+const isIdea = (row: LaterRow): boolean => row.purpose !== "afk" && row.name.kind === "text"
+
+/** Spec with Backlog while the row is an idea not being filed; waiting while Backlog answers; once Backlog specs it, its conversation opens beside the page. */
+const specItemsOf = (row: LaterRow, spec: SpecAsk | undefined): DrawnMenuItem[] => {
+  if (spec?.state === "speccing") return [{ ...OPEN_SPEC_ITEM, opens: { kind: "worker", id: spec.sessionId } }]
+  if (!isIdea(row) || row.isFiling) return []
+  if (spec?.state === "asked") return [{ ...SPEC_ITEM, reason: "Backlog is filing it and opening the conversation." }]
+  return [SPEC_ITEM]
+}
+
+/** Park, then Plan with a worker, then filing an idea while it is not already asked, then speccing it with Backlog, then Open where the source gave a link, then Drop. */
+const laterMenuOf = (row: LaterRow, link: string, planWithWorker: DrawnMenuItem, spec: SpecAsk | undefined): DrawnMenuItem[] => [
   PARK_ITEM,
   ...(row.purpose === "afk" ? [] : [planWithWorker]),
-  ...(row.purpose !== "afk" && row.name.kind === "text" && !row.isFiling ? [FILE_ITEM] : []),
+  ...(isIdea(row) && !row.isFiling ? [FILE_ITEM] : []),
+  ...specItemsOf(row, spec),
   ...openTicketOf(link),
   DROP_ITEM,
 ]
 
-const laterDrawn = (clock: PlanningClock, now: Instant, items: Items, repositories: DayRepositories) => (row: LaterRow): DrawnLater => {
+const specWordOf = (spec: SpecAsk | undefined): string[] => (spec?.state === "asked" ? ["speccing"] : [])
+const specRefusalOf = (spec: SpecAsk | undefined): string[] => (spec?.state === "refused" ? [`Backlog did not spec it: ${spec.reason}`] : [])
+
+const laterDrawn = (clock: PlanningClock, now: Instant, items: Items, repositories: DayRepositories, specs: readonly SpecAsk[]) => (row: LaterRow): DrawnLater => {
   const name = latestName(row.name, items)
   const workspace = workspaceOf({ id: row.id, name, start: row.at, end: row.at, reason: "", repository: row.repository ?? "" }, items, repositories)
+  const spec = specOfRow(specs, row.id)
+  const headline = [row.reason, ...specRefusalOf(spec)].filter(isWritten).join(" · ")
   return {
     id: row.id,
     title: titleOf(name),
     span: null,
     spanLabel: "",
     state: isNameDone(name) ? "settled" : "resting",
-    word: [...countOf(name), ...parkedWordOf(clock, row, now), ...(row.isFiling ? ["filing"] : [])].join(" · "),
-    headline: row.reason,
-    headlineTone: row.reason === "" ? "none" : "warn",
+    word: [...countOf(name), ...parkedWordOf(clock, row, now), ...(row.isFiling ? ["filing"] : []), ...specWordOf(spec)].join(" · "),
+    headline,
+    headlineTone: headline === "" ? "none" : "warn",
     chips: [...chipsOf(name), ...repositoryChipOf(workspace.mode === "isolated" ? workspace.repository : "", repositories)],
     age: "",
     press: PLAN,
-    menu: laterMenuOf(row, linkOf(name, items), PLAN_WITH_WORKER_BY[isPlaced(row, name, items, repositories) ? "placed" : "unplaced"]),
+    menu: laterMenuOf(row, linkOf(name, items), PLAN_WITH_WORKER_BY[isPlaced(row, name, items, repositories) ? "placed" : "unplaced"], spec),
   }
 }
 
@@ -443,8 +464,7 @@ const daysWord = (days: number): string => `${days} ${days === 1 ? "day" : "days
 
 /** How many are on the closure list, then each back-burner age on it — the oldest first — with how many share it. */
 const closureWordsOf = (state: State, clock: PlanningClock, now: Instant): string[] => {
-  const yesterday = clock.dayOf(clock.boundsOf(clock.dayOf(now)).start - 1)
-  const oldLater = state.later.filter((row) => clock.dayOf(row.at) < yesterday)
+  const oldLater = staleLaterOf(state, clock, now)
   const total = state.closure.length + oldLater.length
   if (total === 0) return []
   const ages = state.closure.map((entry) => Math.floor((now - entry.leftFocusAt) / DAY))
@@ -502,6 +522,7 @@ const openRefersOf = (line: LogLine, state: State, page: OnThePage, clock: Plann
   }
   if (kind === "goal") return page.goals.has(id) ? { ...OPEN_REFERS, opens: { kind: "goal", id } } : GOAL_GONE
   if (kind === "report") return { label: "Open report", action: "showReport", opens: { kind: "report", id } }
+  if (kind === "session") return { label: "Open the conversation", action: "openSession", opens: { kind: "worker", id } }
   if (page.blocks.has(id)) return { ...OPEN_REFERS, opens: { kind: "block", id } }
   if (page.later.has(id)) return { ...OPEN_REFERS, opens: { kind: "later", id } }
   const block = state.blocks.find((each) => each.id === id)
@@ -700,7 +721,7 @@ export const dayDrawOf = (state: State, clock: PlanningClock, hours: WorkingHour
     doubled: doubledDrawn(state, clock, now, hasHandover || catchUp.waiting.length + catchUp.answered.length + catchUp.nothingNeeded > 0 || doubleLog.some((entry) => entry.settlement !== ""), doubleLog.length > 0 || doubleDays.some((entry) => entry.count > 0)),
     catchUp,
     blocks: today.map(blockDrawn(clock, now, items, state, repositories, knownWorkers)),
-    later: state.later.map(laterDrawn(clock, now, items, repositories)),
+    later: state.later.map(laterDrawn(clock, now, items, repositories, state.specs)),
     workers: [...liveWorkerRowsOf(workerFeed, state, clock, now), ...burning.flatMap((stamp) => backBurnerDrawn(now, items, state, { start, end }, knownWorkers)(stamp).map((row) => {
       const start = startOf(state.starts, stamp.block)
       const fact = isLinkedStart(start) ? workerFacts.find((worker) => worker.slot === start.slot && worker.lifecycle !== "retired" && worker.lifecycle !== "failed") : undefined

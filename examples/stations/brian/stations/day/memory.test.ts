@@ -32,8 +32,10 @@ const STATE: State = {
   closure: [],
   afk: [],
   proposals: [{ id: "p-1", scope: { kind: "repo", id: "tend", name: "tend" }, line: "Notes into the intake flow.", proposedBy: "s-notes", block: "b1", at: utc("2026-09-23T13:40:00Z"), ticket: { title: "Fold the notes", filing: "asked", note: "" } }],
-  assistant: { sessionId: "s-day", spawnedAt: utc("2026-09-23T11:00:00Z"), epochs: 2, grant: { sessionId: "s-day", epoch: "assistant-2", resources: ["w-1"], isMinted: true } },
+  assistant: { sessionId: "s-day", spawnedAt: utc("2026-09-23T11:00:00Z"), epochs: 2, grant: { sessionId: "s-day", epoch: "assistant-2", resources: ["w-1"], isMinted: true }, shelf: null },
   assistantProposals: [{ id: "dp-1", kind: "block", title: "Review the intake", start: utc("2026-09-23T19:00:00Z"), end: utc("2026-09-23T20:00:00Z"), later: "", goalId: "", reason: "It fits before Wrap up.", at: utc("2026-09-23T11:05:00Z"), cut: "cut-1" }],
+  specs: [{ id: "spec-l1", title: "Intake notes", later: "l1", state: "speccing", key: "ONE-9", sessionId: "s-spec", reason: "", at: utc("2026-09-23T13:00:00Z") }],
+  lands: [{ block: "b1", id: "land-b1", state: "accepted", reason: "", prs: [11, 12], at: utc("2026-09-23T13:10:00Z") }],
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -63,8 +65,10 @@ describe("nothing in the store is a wall-clock string", () => {
       closure: [],
       afk: [],
       proposals: [{ id: "p-1", scope: { kind: "repo", id: "tend", name: "tend" }, line: "Notes into the intake flow.", proposedBy: "s-notes", block: "b1", at: "2026-09-23T13:40:00.000Z", ticket: { title: "Fold the notes", filing: "asked", note: "" } }],
-      assistant: { sessionId: "s-day", spawnedAt: "2026-09-23T11:00:00.000Z", epochs: 2, grant: { sessionId: "s-day", epoch: "assistant-2", resources: ["w-1"], isMinted: true } },
+      assistant: { sessionId: "s-day", spawnedAt: "2026-09-23T11:00:00.000Z", epochs: 2, grant: { sessionId: "s-day", epoch: "assistant-2", resources: ["w-1"], isMinted: true }, shelf: null },
       assistantProposals: [{ id: "dp-1", kind: "block", title: "Review the intake", start: "2026-09-23T19:00:00.000Z", end: "2026-09-23T20:00:00.000Z", later: "", goalId: "", reason: "It fits before Wrap up.", at: "2026-09-23T11:05:00.000Z", cut: "cut-1" }],
+      specs: [{ id: "spec-l1", title: "Intake notes", later: "l1", state: "speccing", key: "ONE-9", sessionId: "s-spec", reason: "", at: "2026-09-23T13:00:00.000Z" }],
+      lands: [{ block: "b1", id: "land-b1", state: "accepted", reason: "", prs: [11, 12], at: "2026-09-23T13:10:00.000Z" }],
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
   })

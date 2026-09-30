@@ -55,9 +55,8 @@ Brian ruled on 2026-09-30:
    to the assistant as a session capability. Day's `sessionCapabilities`
    declares it, and its resources are exactly the worker sessions in Workers'
    current feed. The daemon stamps the assistant as the author and recomputes
-   the declaration at every call admission. Later slices may add filing
-   workers into folders under a grant (Q9). Stopping, archiving and deleting
-   clones stay proposals.
+   the declaration at every call admission. Filing workers into folders
+   under a grant (Q9) and the proposals that stay proposals are in point 8.
 5. **The grant it holds.** For transcript reads, Day mints the assistant a
    `for: "user"` grant with the operation
    `actions.<workers>.readWorkerTranscript`. Its resources are every worker
@@ -77,6 +76,31 @@ Brian ruled on 2026-09-30:
    once by the `assistant-plan` mark in `day.json`, and once by the send's
    request id. A restart therefore never asks twice. Plan with Day in the
    station's ⋯ opens the assistant and asks it to re-cut the rest of today.
+
+8. **Slices 5–7: what the assistant does directly, and what waits on
+   Brian (Q3, Q9, 2026-09-30).** The line is where the cost lands: a change
+   inside Tend's own shelf is direct and journalled; anything that ends a
+   worker, deletes work, files in the tracker on Day's own initiative, or
+   merges waits on Brian's press. Day never reaches Linear or GitHub: it asks
+   Backlog or PRs through `tend.requests`.
+
+   | Act | Who acts | How |
+   |---|---|---|
+   | Mail a worker, read its transcript | Assistant, directly | `sessions.send` capability; `readWorkerTranscript` grant (epoch `assistant-<n>`) |
+   | File a worker into a folder, make, rename, order or sort folders, group the page | Assistant, directly | Second `for: "user"` grant, epoch `assistant-shelf-<n>`, resource `@action`, over Workers' `grantedFolders`, `grantedFileWorker`, `grantedNewFolder`, `renameFolder`, `groupWorkers`, `orderFolders`, `sortFolder`; each call in the daemon's journal |
+   | Remove a folder | Brian | Workers' page only |
+   | Stop a worker, archive it, delete its clone | Proposal; Brian confirms each row on Workers' page | `proposeTidy` → one `tidy` request to Workers; proposal id `<kind>:<worker>`, request id from the input's stable hash, so a retry reopens the same request and a dismissed id is not raised again. Day logs the ask and Workers' answer; it draws no tidy rows of its own |
+   | File a ticket and open its spec conversation | Assistant asks Backlog (Brian's conversation asks for it); Brian on a Later row's ⋯ **Spec with Backlog** | `fileAndSpec` / `specWithBacklog` → Backlog's `file-and-spec`; Day keeps the key and the conversation's session, logs `Backlog specs · KEY · title`, and that Log line opens the conversation beside the page |
+   | Put a Land block in the day | Proposal (kind `land` in the TAKES table); Brian takes it | `proposeLand {pr, start, end, reason}` checks the PR stands in PRs' `pr-items`; the block keeps `pr: {repository, number}` |
+   | Land a PR or a stack | Brian's **Land** press only | `land` request to PRs: `{stackRoot}` when the block's PR roots a stack with PRs above it, else `{pr}`. PRs' refusal stands on the block in its words; after it takes the land, the member rows wear PRs' landing words from the projection |
+
+   Day reads `pr-items` each tick and draws a Land block's members from it,
+   the stack bottom first, `#n · title · <PRs' words>`, each with **Open in
+   PRs**. A missing list disables Land and says so; a stale one is named in
+   the headline. Day interprets none of PRs' words. At Wrap up (once per
+   planning day, mark `assistant-tidy`) and in the morning plan, the
+   assistant is asked to go through **To close** — back-burner blocks past a
+   day and Later rows older than yesterday — and propose what fits.
 
 ## Still true
 

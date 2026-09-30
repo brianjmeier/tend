@@ -716,4 +716,11 @@ Brian reversed the 09-22 ruling of "no Day agent" (§1, handoff non-negotiable 1
 - **B6 is widened by Q3.** The assistant may mail any worker in Workers' feed directly, stamped as itself, and it reads every worker's transcript under a `for: "user"` grant that follows the feed. It still never tells a worker where Brian is (v9).
 - **Its memory is one markdown file** in Day's private state, read by `recall` and replaced by `remember`, which only the assistant may call (Q2).
 
-Record: `docs/adr/2026-09-30-day-assistant.md`. Code: `contexts/day/assistant.ts`, `assistant-proposal.ts`, `assistant-memory.ts`. Later slices will add Day's side of tidy, file-and-spec, Land blocks and Night as new proposal kinds and verbs.
+Record: `docs/adr/2026-09-30-day-assistant.md`. Code: `contexts/day/assistant.ts`, `assistant-proposal.ts`, `assistant-memory.ts`.
+
+**Slices 5–7, Day's side (2026-09-30).** The ADR's point 8 carries the direct-versus-proposal table.
+
+- **Tidy (Q9).** A second grant (`assistant-shelf-<n>`) lets the assistant file and shape Workers' folders directly. Stop, archive and delete-clone go to Workers as one `tidy` request from `proposeTidy`; Brian confirms each row there. Day logs the ask and the answer and draws no rows. The closure list (back-burner past a day, Later older than yesterday) is **To close** in the assistant's read, worked through at Wrap up and in the morning plan. Code: `tidy.ts`.
+- **Ticket → spec.** `fileAndSpec` (assistant) and **Spec with Backlog** on a Later idea open Backlog's `file-and-spec`. The answer's key and conversation are kept; the Log line opens it beside the page, and a Later row becomes the ticket. Code: `spec.ts`.
+- **Land blocks.** A block may point at a PR (`pr`). Its members stand under it in PRs' words from `pr-items`; **Land** is Brian's press and opens PRs' `land` for the stack or the PR. The assistant proposes Land blocks (`proposeLand`, kind `land`) and never lands. Code: `land.ts`. Not built: "Land it" on a Worker row whose feed says `done.pr`.
+- Night is still to come.
