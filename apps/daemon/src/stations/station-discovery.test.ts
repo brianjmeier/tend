@@ -7,7 +7,6 @@ import { describe, expect, test } from "bun:test"
 import {
   chmod,
   mkdir,
-  mkdtemp,
   open,
   rename,
   rm,
@@ -17,7 +16,6 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import {
@@ -29,8 +27,12 @@ import {
 } from "./station-discovery"
 import { buildStationViewModule } from "./station-view"
 import { collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
+import { temporaryDirectories } from "../test-support/temporary-directories"
 
-const temporaryRoot = () => mkdtemp(join(tmpdir(), "tend-stations-"))
+const temporaryRoot = () => temporary.create("tend-stations-")
+
+const temporary = temporaryDirectories()
+
 
 /** Node's open, handed to one collection: the file `matches` picks runs
  *  `onClose` just after the collection closes it — the moment between a

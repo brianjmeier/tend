@@ -14,7 +14,6 @@ import {
   chmod,
   cp,
   mkdir,
-  mkdtemp,
   readFile,
   readdir,
   rename,
@@ -25,7 +24,6 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { realpathSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -79,6 +77,9 @@ type HostingOptions = TestHostingOptions
  *  on the test's runtime; everything else is the case's own. */
 const startHosting = (options: Omit<TestHostingOptions, "runtime">) => startTestHosting({ runtime, ...options })
 import { writeStationSourceBundle } from "../../../../tooling/build/station-source-bundle"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const running: Array<{ host: StationHost; writer: StateWriter }> = []
 const restores: Array<() => void> = []
@@ -112,7 +113,7 @@ const openWorld = async (
   } = {},
 ) => {
   const { native, grants, ...hostingOptions } = extra
-  const root = await mkdtemp(join(tmpdir(), "tend-hosting-"))
+  const root = await temporary.create("tend-hosting-")
   const stationsRoot = join(root, "stations")
   const nativeStationsRoot = join(root, "native")
   const stateDirectory = join(root, "state")
@@ -162,7 +163,7 @@ const openWorld = async (
 }
 
 const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"], changes?: StationChangeLog, openSourceFilesystem?: () => StationSourceFilesystem) => {
-  const root = await mkdtemp(join(tmpdir(), "tend-hosting-queued-"))
+  const root = await temporary.create("tend-hosting-queued-")
   const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
   await mkdir(stationsRoot, { recursive: true })
@@ -224,7 +225,7 @@ const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"],
 }
 
 const openFaultWorld = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-hosting-fault-"))
+  const root = await temporary.create("tend-hosting-fault-")
   const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
   await mkdir(stationsRoot, { recursive: true })
@@ -559,7 +560,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
 
 test("the sync carries the station's change log bounded to what a hosting daemon accepts: a log past the wire cap ships its newest entries and its first, decodable on the other side", async () => {
   const shipped: Array<{ directoryName: string; history?: readonly StationChange[] }> = []
-  const stateDirectory = join(await mkdtemp(join(tmpdir(), "tend-hosting-changes-")), "state")
+  const stateDirectory = join(await temporary.create("tend-hosting-changes-"), "state")
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory })
   const paths = (prefix: string) => Array.from({ length: stationChangeLimits.listedPaths }, (_, index) => `${prefix}/shared-module-with-a-long-descriptive-name-${String(index).padStart(3, "0")}.ts`)
   const manifestOf = (prefix: string, sha: string) => ({ version: 1 as const, files: [...paths(prefix), "tend.station.ts"].map(path => ({ path, byteLength: 1, sha256: sha.repeat(64) })) })
@@ -1379,7 +1380,7 @@ describe("the walking skeleton", () => {
   })
 
   test("stop joins every activation drain before reporting one loop failure", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-hosting-stop-failure-"))
+    const root = await temporary.create("tend-hosting-stop-failure-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -1608,7 +1609,7 @@ describe("the walking skeleton", () => {
   })
 
   test("shutdown owns a replaced loop stop and reports its failure after it settles", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-hosting-retired-loop-"))
+    const root = await temporary.create("tend-hosting-retired-loop-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -2247,7 +2248,7 @@ describe("the walking skeleton", () => {
   )
 
   test("the accepted reload publishes before its first loop turn can enter user code", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-hosting-loop-order-"))
+    const root = await temporary.create("tend-hosting-loop-order-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -2330,7 +2331,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a post-publication loop scheduler throw cannot reject an accepted reload", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-hosting-loop-schedule-"))
+    const root = await temporary.create("tend-hosting-loop-schedule-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3185,7 +3186,7 @@ describe("the walking skeleton", () => {
   })
 
   test("the reading daemon delegates ssh discovery without activating the station locally", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-delegate-"))
+    const root = await temporary.create("tend-remote-delegate-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3320,7 +3321,7 @@ describe("the walking skeleton", () => {
   })
 
   test("pre-wire reconciliation publishes local truth without awaiting remote convergence", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-local-"))
+    const root = await temporary.create("tend-pre-wire-local-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3382,7 +3383,7 @@ describe("the walking skeleton", () => {
   })
 
   test("pre-wire reconciliation fences a new remote duplicate before either owner activates", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-collision-"))
+    const root = await temporary.create("tend-pre-wire-collision-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3438,7 +3439,7 @@ describe("the walking skeleton", () => {
   })
 
   test("pre-wire reconciliation activates a local replacement while remote ownership is suspended", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-transition-"))
+    const root = await temporary.create("tend-pre-wire-transition-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3485,7 +3486,7 @@ describe("the walking skeleton", () => {
   })
 
   test("an SSH-to-local edit with a simultaneous duplicate freezes its durable remote owner before suspension", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-suspend-duplicate-"))
+    const root = await temporary.create("tend-suspend-duplicate-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3541,7 +3542,7 @@ describe("the walking skeleton", () => {
   }
 
   test("stop joins first background convergence without arming a later poll", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-stop-"))
+    const root = await temporary.create("tend-pre-wire-stop-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3605,7 +3606,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a post-wire first-convergence defect is owned, reported, and retried by polling", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-failure-"))
+    const root = await temporary.create("tend-pre-wire-failure-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3667,7 +3668,7 @@ describe("the walking skeleton", () => {
   const openPolledWorld = async (
     remote: Partial<NonNullable<HostingOptions["remoteStations"]>> = {},
   ) => {
-    const root = await mkdtemp(join(tmpdir(), "tend-hosting-polled-"))
+    const root = await temporary.create("tend-hosting-polled-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3820,7 +3821,7 @@ describe("the walking skeleton", () => {
   })
 
   test("an unchanged ssh station recovers on the next hosting poll after its first daemon admission fails", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-recovery-"))
+    const root = await temporary.create("tend-remote-recovery-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -3952,7 +3953,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a local-to-ssh edit durably retires its activation and adapter before remote ownership", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-local-remote-handoff-"))
+    const root = await temporary.create("tend-local-remote-handoff-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -4195,7 +4196,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a local and remote declaration collide before either activation and recover when one leaves", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-global-duplicate-"))
+    const root = await temporary.create("tend-global-duplicate-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -4260,7 +4261,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a restarted unreachable durable owner blocks a differently named local claimant before activation", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-durable-duplicate-"))
+    const root = await temporary.create("tend-durable-duplicate-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -4321,7 +4322,7 @@ describe("the walking skeleton", () => {
   })
 
   test("two remote declarations collide before either machine is contacted", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-duplicate-"))
+    const root = await temporary.create("tend-remote-duplicate-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -4375,7 +4376,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a running remote claimant freezes when a duplicate appears and resumes when it leaves", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-freeze-"))
+    const root = await temporary.create("tend-remote-freeze-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -4430,7 +4431,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a running local claimant freezes ahead of a late remote duplicate", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-local-remote-freeze-"))
+    const root = await temporary.create("tend-local-remote-freeze-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -4496,7 +4497,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a running remote claimant freezes ahead of a late local duplicate", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-local-freeze-"))
+    const root = await temporary.create("tend-remote-local-freeze-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -4557,7 +4558,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a remotely assigned daemon hosts the synced ssh station under its canonical machine id", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-hosting-"))
+    const root = await temporary.create("tend-remote-hosting-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -5440,7 +5441,7 @@ describe("the walking skeleton", () => {
   })
 
   test("the board hears what each definition declares, and a released pin hands the station back", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-machine-pin-"))
+    const root = await temporary.create("tend-machine-pin-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -5521,7 +5522,7 @@ describe("the walking skeleton", () => {
   })
 
   test("a station no pin holds is refused a release rather than quietly reconciled", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-machine-pin-absent-"))
+    const root = await temporary.create("tend-machine-pin-absent-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
     await mkdir(stationsRoot, { recursive: true })
@@ -6467,7 +6468,7 @@ export default defineStation({
 
   test("the hook that runs is the owner's current activation, not the code that spawned the session", async () => {
     const { stationsRoot, writer, host, sessions } = await openWorld()
-    const log = join(await mkdtemp(join(tmpdir(), "tend-keepers-")), "hooks")
+    const log = join(await temporary.create("tend-keepers-"), "hooks")
     const directory = await writeStationDirectory(
       stationsRoot,
       "keepers",
@@ -6498,7 +6499,7 @@ export default defineStation({
 
   test("an owner that declares no restore hook simply has nothing to run", async () => {
     const { stationsRoot, host, sessions } = await openWorld()
-    const log = join(await mkdtemp(join(tmpdir(), "tend-keepers-")), "hooks")
+    const log = join(await temporary.create("tend-keepers-"), "hooks")
     await writeStationDirectory(stationsRoot, "keepers", keeperSource(log, "v1"))
     await host.tick()
     const { id } = await sessions.verbsFor("keepers").spawn({
@@ -6515,7 +6516,7 @@ export default defineStation({
 
   test("a session that moved away is still released by the station that made it", async () => {
     const { stationsRoot, host, sessions } = await openWorld()
-    const log = join(await mkdtemp(join(tmpdir(), "tend-keepers-")), "hooks")
+    const log = join(await temporary.create("tend-keepers-"), "hooks")
     await writeStationDirectory(stationsRoot, "keepers", keeperSource(log, "v1"))
     await writeStationDirectory(
       stationsRoot,
@@ -6632,7 +6633,7 @@ export default defineStation({
   const loopSource = `loop: { every: "30s", async run(tend) { await tend.draw({ looped: true }) } },`
 
   const writeTree = async (id: string, mark: string, extra = "") => {
-    const directory = await mkdtemp(join(tmpdir(), "tend-owned-"))
+    const directory = await temporary.create("tend-owned-")
     await writeFile(join(directory, "tend.station.ts"), nodeSource(id, mark, extra))
     return directory
   }
@@ -6956,7 +6957,7 @@ test("station code never holds the person's draft: not in its props' glance, not
 describe("the first-run check on a station's programs (LD-02)", () => {
   /** A PATH holding only what a test installs, standing in for the daemon's. */
   const fakePath = async () => {
-    const directory = await mkdtemp(join(tmpdir(), "tend-hosting-path-"))
+    const directory = await temporary.create("tend-hosting-path-")
     return {
       directory,
       install: async (name: string, script = "exit 0") => {
