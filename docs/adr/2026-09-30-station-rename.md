@@ -44,12 +44,13 @@ Old data is migrated once, where it is opened:
 
 Two formats keep the pre-rename spelling on purpose:
 
-- **Source publication grants and load journals** hash their JSON. Grant
-  ids, provision digests and input digests are hashes of that text, and
-  grants are shared with a remote daemon. Every hash, stored record and
-  sent body goes through `toPreRenameSpelling`, which keeps key order, so
-  the bytes are the ones a pre-rename build wrote. The code reads them
-  through `fromPreRenameSpelling`. Changing the spelling would mean
+- **Source publication grants, custody and load journals** hash their
+  JSON. Grant ids, provision digests and input digests are hashes of that
+  text, and grants are shared with a remote daemon. They hash with
+  `preRenameDigest` and store with `encodePreRename`/`decodePreRename`
+  (`state/pre-rename-spelling.ts`), which keep key order, so the bytes are
+  the ones a pre-rename build wrote. Bodies sent between daemons are in the
+  station spelling: both ends run one build. Changing the spelling would mean
   reissuing every grant and invalidating every journal. That is a format
   bump for another day, not a rename.
 - **The transfer digest's domain string** stays

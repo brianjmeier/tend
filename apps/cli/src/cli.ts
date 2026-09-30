@@ -163,9 +163,6 @@ const FLAGS_WITH_VALUES = new Set([
   "export",
 ])
 
-/** Options spelled before the station rename, read as the option they became. */
-const PRE_RENAME_FLAGS: Readonly<Record<string, string>> = { context: "station" }
-
 const jsonOrString = (raw: string): unknown => {
   try {
     return JSON.parse(raw) as unknown
@@ -195,7 +192,8 @@ export const parseArguments = (argv: readonly string[]): Parsed => {
       const body = argument.slice(2)
       const equals = body.indexOf("=")
       const spelled = equals === -1 ? body : body.slice(0, equals)
-      const name = PRE_RENAME_FLAGS[spelled] ?? spelled
+      /* `--context` is `--station` as it was spelled before the rename. */
+      const name = spelled === "context" ? "station" : spelled
       if (!FLAGS_WITH_VALUES.has(name)) {
         throw new UsageError(`Unknown option --${spelled}.`)
       }

@@ -9,7 +9,6 @@
  */
 
 import { expect, test } from "bun:test"
-import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
 const ROOT = join(import.meta.dir, "..")
@@ -69,11 +68,10 @@ const LINES = new RegExp([
   "tend-context-transfer-v1", "contexts-unavailable", "ContextsUnavailable", "The contexts directory is unavailable",
   "contexts\\.\\*", "\\^contexts\\\\\\.", "access: \"context\"", "\"context\" \\| \"user\"", "\"context\", or \"user\"", "context: true,",
   "contextsDirectory", "--contexts-directory", "--context\\b", "config/tend/contexts", "tend\\.context\\.ts", "context-builder",
-  "context\\.mjs", "context-pins", "context-changes", "context-builds", "context-loads", "owned-contexts-v1", "remote-context-ownership-v1",
-  "\\[\"contexts\", \"hosted-stations\"\\]", "contexts: stations", "TendNonToolKey",
+  "contexts: stations", "TendNonToolKey", "spelled === \"context\"",
   "traceCorrelation", "Compact the context", "label \"context\" is printed", "Context [\\d,]+ tokens", "`Context \\$\\{choice",
   "\"contexts/\\*\\*", "`id` \\(`context`\\)", "rewriting context", "tend\\.new-context", "TEND_CONTEXT_(TEMPLATES|DRAFTS)", "\"context-drafts\"", "context-replacements",
-  "verified in this context", "in their own context", "contexts: Tend<", "contexts_unavailable", "renamedKey\\(value, \"context\"", "check\\.context",
+  "verified in this context", "in their own context", "contexts: Tend<", "contexts_unavailable", "check\\.context",
 ].join("|"))
 
 /** Readers that accept old data's spelling, scoped to their files. */
@@ -85,26 +83,24 @@ const READERS: readonly (readonly [RegExp, string])[] = [
   [/^apps\/daemon\/src\/sessions\/session-mail\.test\.ts$/, "a send's id hashed as before the rename"],
   [/^apps\/daemon\/src\/stations\/station-source-publications\.test\.ts$/, "custody kept in the pre-rename spelling"],
 ]
-const OLD_DATA = /contextId|kind: "context"|kind === "context"|window kind "context"|\{ context, desk \}|contexts-root-children/
+const OLD_DATA = /contextId|kind: "context"|kind === "context"|window kind "context"|\{ context, desk \}|contexts-root-children|"context", "station"/
 
 const TOKEN = /[A-Za-z0-9_$]*[Cc][Oo][Nn][Tt][Ee][Xx][Tt][A-Za-z0-9_$]*/g
 
-const trackedFiles = async (): Promise<string[]> => {
-  const listing = Bun.spawnSync(["git", "ls-files", "--", ...ROOTS], { cwd: ROOT }).stdout.toString()
-  return listing.split("\n").filter((path) => EXTENSIONS.test(path) && !path.includes("/fixtures/"))
+/** Every current source line that says `context`, as `path:line:text`, from one `git grep`. */
+const contextLines = (): string[] => {
+  const listing = Bun.spawnSync(["git", "grep", "-n", "-i", "-I", "context", "--", ...ROOTS], { cwd: ROOT }).stdout.toString()
+  return listing.split("\n").filter((row) => row !== "")
 }
 
-test("every `context` left in current source is another sense, old data, or an alias", async () => {
-  const unplaced: string[] = []
-  for (const path of await trackedFiles()) {
-    if (FILES.some(([pattern]) => pattern.test(path))) continue
-    const reader = READERS.some(([pattern]) => pattern.test(path))
-    const text = await readFile(join(ROOT, path), "utf8").catch(() => "")
-    text.split("\n").forEach((line, index) => {
-      const tokens = line.match(TOKEN) ?? []
-      const stray = tokens.filter((token) => !IDENTIFIERS.has(token))
-      if (stray.length > 0 && !LINES.test(line) && !(reader && OLD_DATA.test(line))) unplaced.push(`${path}:${index + 1}: ${line.trim().slice(0, 160)}`)
-    })
-  }
+test("every `context` left in current source is another sense, old data, or an alias", () => {
+  const unplaced = contextLines().filter((row) => {
+    const [path = "", number = "", ...rest] = row.split(":")
+    const line = rest.join(":")
+    const isOurs = EXTENSIONS.test(path) && !path.includes("/fixtures/") && !FILES.some(([pattern]) => pattern.test(path))
+    const isReader = READERS.some(([pattern]) => pattern.test(path)) && OLD_DATA.test(line)
+    const stray = (line.match(TOKEN) ?? []).filter((token) => !IDENTIFIERS.has(token))
+    return isOurs && number !== "" && stray.length > 0 && !LINES.test(line) && !isReader
+  })
   expect(unplaced).toEqual([])
 })

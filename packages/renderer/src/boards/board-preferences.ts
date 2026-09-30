@@ -281,7 +281,6 @@ const workspaceIsDefault = (workspace: WorkspacePreferences): boolean =>
 /* A browser that stored its board before the station rename wrote
    `contextId` and the window kind "context"; both still read as the station
    they name, and the next write stores the station spellings. */
-const LEGACY_STATION_KIND = "context"
 const stationIdIn = (value: object): string | undefined => {
   const { stationId, contextId } = value as { readonly stationId?: unknown; readonly contextId?: unknown }
   const id = stationId ?? contextId
@@ -345,7 +344,7 @@ const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
   if (typeof value !== "object" || value === null) return undefined
   const { kind, sessionId, boardId, id, boards } = value as Record<string, unknown>
   const stationId = stationIdIn(value)
-  if ((kind === "station" || kind === LEGACY_STATION_KIND) && stationId !== undefined) {
+  if ((kind === "station" || kind === "context") && stationId !== undefined) {
     return { kind: "station", stationId }
   }
   if (kind === "boards" && typeof id === "string" && id !== "") {

@@ -10,8 +10,8 @@ import type { ActionProps, ActionSection, StationChangeMessage, StationLoadManif
 import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "../lib/asks";
 import { callerOf } from "../lib/caller";
 import { draftDirectory, insideDrafts, readDraft, writeDraft } from "./station-draft";
-import { isRecord } from "../lib/decode";
-import { loadDurableFile, saveDurableFile } from "../lib/durable-file";
+import { isRecord, renamedKey } from "../lib/decode";
+import { loadDurableFile, loadDurableFileSync, saveDurableFile } from "../lib/durable-file";
 import { stateRoot } from "../lib/private-state";
 
 export { digestTree, draftDirectory, draftOf, draftsRoot, readDraft, writeDraft, type StationDraft, type StationDraftFile } from "./station-draft";
@@ -46,22 +46,21 @@ export const replacementsPath = (environment: Readonly<Record<string, string | u
 /* A record written before the station rename: its file name and its
    replacements' `contextId`; read as the same record, written anew. */
 const preRenamePath = (path: string): string => join(dirname(path), "context-replacements.json");
-const stationKeyed = (entry: unknown): unknown =>
-	isRecord(entry) && Object.hasOwn(entry, "contextId") && !Object.hasOwn(entry, "stationId")
-		? Object.fromEntries(Object.entries(entry).map(([key, value]) => [key === "contextId" ? "stationId" : key, value]))
-		: entry;
 
 const fileOf = (path: string, value: unknown): File => {
 	if (!isRecord(value) || value.version !== VERSION || !Array.isArray(value.replacements)) throw new Error(`${path} does not read as the station replacements record.`);
-	return { version: VERSION, replacements: value.replacements.map(stationKeyed) as StagedReplacement[] };
+	return { version: VERSION, replacements: value.replacements.map((entry) => renamedKey(entry, "contextId", "stationId")) as StagedReplacement[] };
 };
 
 export const replacementsRecord = (options: { path?: string; now?: () => string } = {}) => {
 	const path = options.path ?? replacementsPath();
 	const now = options.now ?? (() => new Date().toISOString());
 	const read = async (): Promise<File> => {
-		const preRename = await loadDurableFile<File>(preRenamePath(path), { decode: (value) => fileOf(path, value), missing: () => EMPTY });
-		const loaded = await loadDurableFile<File>(path, { decode: (value) => fileOf(path, value), missing: () => (preRename.ok ? preRename.value : EMPTY) });
+		const loaded = await loadDurableFile<File>(path, { decode: (value) => fileOf(path, value), missing: () => {
+			const preRename = loadDurableFileSync<File>(preRenamePath(path), { decode: (value) => fileOf(path, value), missing: () => EMPTY });
+			if (!preRename.ok) throw preRename.cause;
+			return preRename.value;
+		} });
 		if (!loaded.ok) throw loaded.cause;
 		return loaded.value;
 	};

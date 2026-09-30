@@ -19,7 +19,7 @@ import { join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
 import { fromPreRenameSpelling } from "./pre-rename-spelling"
 
-export const RENAMED_DIRECTORIES = Object.freeze([
+const RENAMED_DIRECTORIES = [
   ["context-pins", "station-pins"],
   ["context-changes", "station-changes"],
   ["context-builds", "station-builds"],
@@ -27,7 +27,7 @@ export const RENAMED_DIRECTORIES = Object.freeze([
   /* A remote daemon's hosted sources; `stations/` is the composed native
      tree, so the hosted ones take a name of their own. */
   ["contexts", "hosted-stations"],
-] as const)
+] as const
 
 const OWNED_RECORDS = ["owned-contexts-v1.json", "owned-stations-v1.json"] as const
 const REMOTE_OWNERSHIP = ["remote-context-ownership-v1.json", "remote-station-ownership-v1.json"] as const
@@ -52,23 +52,18 @@ const exists = async (path: string): Promise<boolean> =>
     },
   )
 
-/** Old name gone: done. New name also standing: refuse. Else the move runs. */
-const pending = async (legacy: string, current: string): Promise<boolean> => {
-  if (!(await exists(legacy))) return false
+/** Old name gone: done. New name also standing: refuse. Else it moves. */
+const renameOnce = async (legacy: string, current: string, moved: string[]): Promise<void> => {
+  if (!(await exists(legacy))) return
   if (await exists(current)) throw new StationLayoutConflictError(legacy, current)
-  return true
+  await rename(legacy, current)
+  moved.push(legacy)
 }
 
 const renamePinBundles = async (pins: string, moved: string[]): Promise<void> => {
   if (!(await exists(pins))) return
-  for (const entry of await readdir(pins, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
-    const legacy = join(pins, entry.name, PIN_BUNDLE[0])
-    const current = join(pins, entry.name, PIN_BUNDLE[1])
-    if (!(await pending(legacy, current))) continue
-    await rename(legacy, current)
-    moved.push(legacy)
-  }
+  const directories = (await readdir(pins, { withFileTypes: true })).filter((entry) => entry.isDirectory())
+  for (const { name } of directories) await renameOnce(join(pins, name, PIN_BUNDLE[0]), join(pins, name, PIN_BUNDLE[1]), moved)
 }
 
 const rewriteLedger = async (
@@ -101,10 +96,7 @@ const rewriteLedger = async (
 export const migratePreRenameLayout = async (stateDirectory: string): Promise<readonly string[]> => {
   const moved: string[] = []
   for (const [legacyName, currentName] of RENAMED_DIRECTORIES) {
-    const legacy = join(stateDirectory, legacyName)
-    if (!(await pending(legacy, join(stateDirectory, currentName)))) continue
-    await rename(legacy, join(stateDirectory, currentName))
-    moved.push(legacy)
+    await renameOnce(join(stateDirectory, legacyName), join(stateDirectory, currentName), moved)
   }
   await renamePinBundles(join(stateDirectory, "station-pins"), moved)
   await rewriteLedger(stateDirectory, OWNED_RECORDS, (value) => JSON.stringify(fromPreRenameSpelling(value), null, 2), moved)

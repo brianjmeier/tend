@@ -7,7 +7,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { openStationSourceFilesystem } from "../stations/station-source-filesystem"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
-import { fromPreRenameSpelling, toPreRenameSpelling } from "../state/pre-rename-spelling"
+import { decodePreRename, encodePreRename, fromPreRenameSpelling } from "../state/pre-rename-spelling"
 import {
   decodePublicationAuthorityProof, decodePublicationAuthorityReconciliation, decodePublicationGrant, decodePublicationProvision,
   decodePublicationRequest, decodePublicationOwnerRegistration, publicationDigest, publicationHash, type PublicationAuthorityProof, type PublicationAuthorityReconciliation,
@@ -386,8 +386,8 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
       await guard()
       if (!transition && normalized.transaction && record && encodeGrantV3(record) === text) {
         const { machineId, ...request } = normalized.transaction
-        const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId,
-          peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request }))
+        const pending = encodePreRename({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId,
+          peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request })
         if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the pending intent exceeds its size bound")
         await durableWrite(pendingPath, pending, 0o600)
         await guard(); record = normalized; return
@@ -402,10 +402,10 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         const beforePeerHash = beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null
         const beforeGrantHash = record ? grantHashOf(record) : grantHashOf(normalized)
         const transitionPayload = "provision" in transition ? { provision: transition.provision } : "request" in transition ? { request: transition.request } : { registration: transition.registration }
-        const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
+        const pending = encodePreRename({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
           beforeGrantHash, afterGrantHash: grantHashOf(normalized), peerKey: afterImage.key, machineId: transition.peer.machineId,
           ...transitionPayload,
-          nextPeer: JSON.parse(afterImage.text), beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null, beforePeerHash, afterPeerHash: afterImage.hash }))
+          nextPeer: JSON.parse(afterImage.text), beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null, beforePeerHash, afterPeerHash: afterImage.hash })
         if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the pending intent exceeds its size bound")
         await durableWrite(pendingPath, pending, 0o600)
       }
@@ -422,16 +422,16 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
         const afterImage = images.find(image => image.key === peerKeyFor(transition.peer))!
         const beforePeer = record?.peers?.find(peer => peerKeyFor(peer) === afterImage.key)
         const transitionPayload = "provision" in transition ? { provision: transition.provision } : "request" in transition ? { request: transition.request } : { registration: transition.registration }
-        const expectedPending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
+        const expectedPending = encodePreRename({ version: 1, kind: "applying", authorityOwnerId: normalized.ownerId, operation: transition.operation,
           beforeGrantHash: record ? grantHashOf(record) : grantHashOf(normalized), afterGrantHash: grantHashOf(normalized), peerKey: afterImage.key,
           machineId: transition.peer.machineId, ...transitionPayload, nextPeer: JSON.parse(afterImage.text),
           beforePeer: beforePeer ? JSON.parse(encodePeer(normalized.ownerId, beforePeer)) : null,
-          beforePeerHash: beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null, afterPeerHash: afterImage.hash }))
+          beforePeerHash: beforePeer ? bytesHash(encodePeer(normalized.ownerId, beforePeer)) : null, afterPeerHash: afterImage.hash })
         await clearPending(expectedPending)
       }
       else if (normalized.transaction) {
         const { machineId, ...request } = normalized.transaction
-        const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId, peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request }))
+        const pending = encodePreRename({ version: 1, kind: "prepared", authorityOwnerId: normalized.ownerId, peerKey: peerKeyFor({ ownerId: normalized.ownerId, machineId, credential: normalized.credential }), machineId, request })
         if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the pending intent exceeds its size bound")
         await durableWrite(pendingPath, pending, 0o600)
       }
@@ -444,8 +444,8 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
   const serialize = <T>(run: () => Promise<T>): Promise<T> => { try { assertOpen() } catch (error) { return Promise.reject(error) }; if (active) return Promise.reject(new Error("Publication authority is busy; retry.")); const result = (async () => { await guard(); assertOpen(); return run() })(); active = result; void result.then(() => { active = undefined }, () => { active = undefined }); return result }
   const migrateLegacy = async (legacyText: string, next: RecordV2) => {
     const images = peerImages(next), afterText = encodeGrantV3(next)
-    const pending = JSON.stringify(toPreRenameSpelling({ version: 1, kind: "applying", authorityOwnerId: next.ownerId, operation: "migrate",
-      beforeGrantHash: bytesHash(legacyText), afterGrantHash: bytesHash(afterText) }))
+    const pending = encodePreRename({ version: 1, kind: "applying", authorityOwnerId: next.ownerId, operation: "migrate",
+      beforeGrantHash: bytesHash(legacyText), afterGrantHash: bytesHash(afterText) })
     if (Buffer.byteLength(pending) > maximumPendingBytes) return refused("the migration intent exceeds its size bound")
     await mkdir(peerDirectory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error })
     await guardPeer()
@@ -492,7 +492,7 @@ export const openSourcePublicationAuthority = async (options: { runtime: DaemonR
     let legacy = false, legacyText: string | undefined
     if (exists) {
       const bytes = await readStableRegularFile({ path, maximumSize: maximumBytes, accepts: stat => stat.uid === process.getuid!() && (stat.mode & 0o777) === 0o600 && stat.nlink === 1, refused: () => new Error("The source publication authority file is invalid.") })
-      const rawText = new TextDecoder("utf-8", { fatal: true }).decode(bytes), raw = fromPreRenameSpelling(JSON.parse(rawText)) as Record<string, any>
+      const rawText = new TextDecoder("utf-8", { fatal: true }).decode(bytes), raw = decodePreRename(rawText) as Record<string, any>
       legacy = raw?.version === 1
       if (legacy) legacyText = rawText
       if (raw?.version === 2) return refused("a version 2 authority file cannot be opened")

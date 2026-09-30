@@ -32,6 +32,7 @@ import {
   isRecord,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeStateDocument, type StateDocument } from "./state-document"
+import { renameKey } from "./pre-rename-spelling"
 
 /** The shape this build writes and reads without migration. */
 export const STATE_DOCUMENT_SCHEMA_VERSION = 9
@@ -322,74 +323,52 @@ const migrateV7ToV8: StateDocumentMigration = {
   apply: (raw) => raw,
 }
 
-/** One key renamed where it stands, every other key kept in its place. */
-const renameKey = (record: Record<string, unknown>, from: string, to: string): Record<string, unknown> =>
-  !Object.hasOwn(record, from) || Object.hasOwn(record, to)
-    ? record
-    : Object.fromEntries(Object.entries(record).map(([key, value]) => [key === from ? to : key, value]))
+/** A record's field mapped, and absent when the record has none — so a
+ *  shape the rung does not know reaches the strict decoder as it was. */
+const mapped = (record: Record<string, unknown>, key: string, map: (value: unknown) => unknown): Record<string, unknown> =>
+  record[key] === undefined ? {} : { [key]: map(record[key]) }
+
+/** A record mapped; anything else left for the decoder to refuse. */
+const ifRecord = (map: (record: Record<string, unknown>) => unknown) => (value: unknown): unknown =>
+  isRecord(value) ? map(value) : value
 
 /** `{ kind: "context", contextId }` — a message's, a request's or an
  *  answer's author — becomes `{ kind: "station", stationId }`. */
-const stationAuthor = (author: unknown): unknown =>
-  isRecord(author) && author.kind === "context"
-    ? renameKey({ ...author, kind: "station" }, "contextId", "stationId")
-    : author
+const stationAuthor = ifRecord((author) =>
+  author.kind === "context" ? renameKey({ ...author, kind: "station" }, "contextId", "stationId") : author)
 
-/** `{ context: id }` — a board's selector or a comment's hand — becomes
- *  `{ station: id }`; "user" and `{ session }` stay as they are. */
-const stationHand = (hand: unknown): unknown => (isRecord(hand) ? renameKey(hand, "context", "station") : hand)
+/** `{ context: id }` — a board's selector, a comment's hand, a card's slot,
+ *  a ref's desk target — becomes `{ station: id }`. */
+const stationHand = ifRecord((hand) => renameKey(hand, "context", "station"))
 
-const stationBoards = (boards: unknown): unknown => {
-  if (!isRecord(boards)) return boards
-  return Object.fromEntries(Object.entries(boards).map(([id, board]) => {
-    if (!isRecord(board)) return [id, board]
-    const comments = mapArray(board.comments, (comment) => {
-      if (!isRecord(comment)) return comment
-      return {
-        ...comment,
-        author: stationHand(comment.author),
-        ...(comment.resolvedBy === undefined ? {} : { resolvedBy: stationHand(comment.resolvedBy) }),
-        ...(comment.replies === undefined
-          ? {}
-          : { replies: mapArray(comment.replies, (reply) => (isRecord(reply) ? { ...reply, author: stationHand(reply.author) } : reply)) }),
-      }
-    })
-    return [id, {
-      ...board,
-      ...(board.selectedBy === undefined ? {} : { selectedBy: stationHand(board.selectedBy) }),
-      ...(board.comments === undefined ? {} : { comments }),
-    }]
-  }))
-}
+const stationComment = ifRecord((comment) => ({
+  ...comment,
+  author: stationHand(comment.author),
+  ...mapped(comment, "resolvedBy", stationHand),
+  ...mapped(comment, "replies", (replies) => mapArray(replies, ifRecord((reply) => ({ ...reply, author: stationHand(reply.author) })))),
+}))
 
-const stationSession = (session: unknown): unknown => {
-  if (!isRecord(session)) return session
-  const card = isRecord(session.card) ? renameKey(session.card, "context", "station") : session.card
-  const refs = mapArray(session.refs, (ref) =>
-    isRecord(ref) && isRecord(ref.target) ? { ...ref, target: renameKey(ref.target, "context", "station") } : ref)
-  const mail = isRecord(session.mail)
-    ? { ...session.mail, messages: mapArray(session.mail.messages, (message) =>
-        isRecord(message) ? { ...message, from: stationAuthor(message.from) } : message) }
-    : session.mail
-  const lifecycleOwner = isRecord(session.lifecycleOwner)
-    ? renameKey(session.lifecycleOwner, "contextId", "stationId")
-    : session.lifecycleOwner
-  const run = isRecord(session.run)
-    ? {
-        ...session.run,
-        ...(session.run.boards === undefined ? {} : { boards: stationBoards(session.run.boards) }),
-        ...(session.run.archivedBoards === undefined ? {} : { archivedBoards: stationBoards(session.run.archivedBoards) }),
-      }
-    : session.run
-  return {
-    ...session,
-    ...(session.card === undefined ? {} : { card }),
-    ...(session.refs === undefined ? {} : { refs }),
-    ...(session.mail === undefined ? {} : { mail }),
-    ...(session.lifecycleOwner === undefined ? {} : { lifecycleOwner }),
-    ...(session.run === undefined ? {} : { run }),
-  }
-}
+const stationBoards = ifRecord((boards) => Object.fromEntries(Object.entries(boards).map(([id, board]) => [id, ifRecord((held) => ({
+  ...held,
+  ...mapped(held, "selectedBy", stationHand),
+  ...mapped(held, "comments", (comments) => mapArray(comments, stationComment)),
+}))(board)])))
+
+const stationSession = ifRecord((session) => ({
+  ...session,
+  ...mapped(session, "card", stationHand),
+  ...mapped(session, "refs", (refs) => mapArray(refs, ifRecord((ref) => ({ ...ref, ...mapped(ref, "target", stationHand) })))),
+  ...mapped(session, "mail", ifRecord((mail) => ({
+    ...mail,
+    messages: mapArray(mail.messages, ifRecord((message) => ({ ...message, from: stationAuthor(message.from) }))),
+  }))),
+  ...mapped(session, "lifecycleOwner", ifRecord((owner) => renameKey(owner, "contextId", "stationId"))),
+  ...mapped(session, "run", ifRecord((run) => ({
+    ...run,
+    ...mapped(run, "boards", stationBoards),
+    ...mapped(run, "archivedBoards", stationBoards),
+  }))),
+}))
 
 /** The procedure names an agent's retained answer is keyed by. */
 const STATION_PROCEDURE_NAMES: Readonly<Record<string, string>> = {
@@ -429,38 +408,27 @@ const migrateV8ToV9: StateDocumentMigration = {
   from: 8,
   summary: "the station rename: every field naming the Tend unit takes the station spelling",
   apply: (raw) => {
-    const stations = mapArray(raw.contexts, (station) => {
-      if (!isRecord(station)) return station
-      return {
-        ...station,
-        ...(station.boards === undefined ? {} : { boards: stationBoards(station.boards) }),
-        conditions: mapArray(station.conditions, (condition) =>
-          isRecord(condition) && condition.kind === "context-unavailable" ? { ...condition, kind: "station-unavailable" } : condition),
-        sessions: mapArray(station.sessions, stationSession),
-      }
-    })
-    const archived = mapArray(raw.archived, (entry) =>
-      isRecord(entry) ? { ...renameKey(entry, "contextId", "stationId"), session: stationSession(entry.session) } : entry)
-    const requests = mapArray(raw.requests, (request) => {
-      if (!isRecord(request)) return request
-      const outcome = isRecord(request.outcome) && request.outcome.by !== undefined
-        ? { ...request.outcome, by: stationAuthor(request.outcome.by) }
-        : request.outcome
-      return { ...request, from: stationAuthor(request.from), outcome }
-    })
-    const invocations = isRecord(raw.invocations)
-      ? Object.fromEntries(Object.entries(raw.invocations).map(([key, answer]) => [stationInvocationKey(key), answer]))
-      : raw.invocations
-    const retainedInvocations = mapArray(raw.retainedInvocations, (key) =>
-      typeof key === "string" ? stationInvocationKey(key) : key)
-    const document = raw.contexts === undefined || Object.hasOwn(raw, "stations") ? raw : renameKey(raw, "contexts", "stations")
+    const stations = mapArray(raw.contexts, ifRecord((station) => ({
+      ...station,
+      ...mapped(station, "boards", stationBoards),
+      conditions: mapArray(station.conditions, ifRecord((condition) =>
+        condition.kind === "context-unavailable" ? { ...condition, kind: "station-unavailable" } : condition)),
+      sessions: mapArray(station.sessions, stationSession),
+    })))
+    const document = renameKey(raw, "contexts", "stations")
     return {
       ...document,
-      ...(raw.contexts === undefined || Object.hasOwn(raw, "stations") ? {} : { stations }),
-      ...(raw.archived === undefined ? {} : { archived }),
-      ...(raw.requests === undefined ? {} : { requests }),
-      ...(raw.invocations === undefined ? {} : { invocations }),
-      ...(raw.retainedInvocations === undefined ? {} : { retainedInvocations }),
+      ...(document === raw ? {} : { stations }),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) =>
+        ({ ...renameKey(entry, "contextId", "stationId"), session: stationSession(entry.session) })))),
+      ...mapped(raw, "requests", (requests) => mapArray(requests, ifRecord((request) => ({
+        ...request,
+        from: stationAuthor(request.from),
+        outcome: ifRecord((outcome) => ({ ...outcome, ...mapped(outcome, "by", stationAuthor) }))(request.outcome),
+      })))),
+      ...mapped(raw, "invocations", ifRecord((invocations) =>
+        Object.fromEntries(Object.entries(invocations).map(([key, answer]) => [stationInvocationKey(key), answer])))),
+      ...mapped(raw, "retainedInvocations", (keys) => mapArray(keys, (key) => (typeof key === "string" ? stationInvocationKey(key) : key))),
     }
   },
 }

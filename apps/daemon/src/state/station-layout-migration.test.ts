@@ -16,6 +16,8 @@ const stateDirectory = async (): Promise<string> => {
   return root
 }
 
+const PRE_RENAME_OWNED_RECORDS = JSON.stringify([{ contextId: "wf-1", directory: "/d", owner: { session: "s", contextId: "workers" }, fingerprint: "f" }], null, 2)
+
 /** The directory as a build before the rename left it. */
 const preRenameState = async (root: string) => {
   await mkdir(join(root, "context-pins", "workers"), { recursive: true })
@@ -28,7 +30,7 @@ const preRenameState = async (root: string) => {
   await mkdir(join(root, "stations", "workers"), { recursive: true })
   await writeFile(
     join(root, "owned-contexts-v1.json"),
-    JSON.stringify([{ contextId: "wf-1", directory: "/d", owner: { session: "s", contextId: "workers" }, fingerprint: "f" }], null, 2),
+    PRE_RENAME_OWNED_RECORDS,
     { mode: 0o600 },
   )
   await writeFile(
@@ -80,7 +82,7 @@ describe("the state a build before the station rename left", () => {
     const migrated = await readFile(join(root, "owned-stations-v1.json"), "utf8")
     await writeFile(
       join(root, "owned-contexts-v1.json"),
-      JSON.stringify([{ contextId: "wf-1", directory: "/d", owner: { session: "s", contextId: "workers" }, fingerprint: "f" }], null, 2),
+      PRE_RENAME_OWNED_RECORDS,
       { mode: 0o600 },
     )
     expect(await migratePreRenameLayout(root)).toEqual([join(root, "owned-contexts-v1.json")])

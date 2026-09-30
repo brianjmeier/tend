@@ -1,5 +1,4 @@
-import { toPreRenameSpelling } from "../state/pre-rename-spelling"
-import { createHash } from "node:crypto"
+import { preRenameDigest } from "../state/pre-rename-spelling"
 import { isAbsolute, normalize, relative } from "node:path"
 import type { StationConfig } from "../../../../packages/tend/src/index"
 import { decodeStampedStationChange, type StampedStationChange } from "./station-change-log"
@@ -75,7 +74,7 @@ export const canonicalPath = (v: unknown): string => { const s = string(v); if (
 export const filename = (v: unknown): string => { const s = string(v, 255); if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(s) || s.toLowerCase().endsWith(".bak")) return invalid(); return s }
 const identity = (v: unknown): SourceDirectoryIdentity => { const o = object(v); return Object.freeze({ device: decimal(o.device), inode: decimal(o.inode) }) }
 const sameIdentity = (a: SourceDirectoryIdentity, b: SourceDirectoryIdentity) => a.device === b.device && a.inode === b.inode
-export const hash = (v: unknown): string => createHash("sha256").update(JSON.stringify(toPreRenameSpelling(v))).digest("hex")
+export const hash = preRenameDigest
 /** The durable key binding a request to its scope authority, and the stage names derived from it. The
  * journal writes these; `progress` verifies them, so both sides must share one derivation. */
 export const requestKey = (authority: ScopeAuthority, requestId: string): string => hash({ authority, requestId })

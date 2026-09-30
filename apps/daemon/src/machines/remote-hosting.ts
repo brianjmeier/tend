@@ -7,6 +7,7 @@
  * smaller than the filesystem work hidden here.
  */
 
+import { renameKey } from "../state/pre-rename-spelling"
 import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/station-view-surface"
 import {
   lstat,
@@ -367,19 +368,14 @@ const decodeIdentity = (
   }
 }
 
-/* A manifest a build before the station rename wrote names its station
-   `contextId`; it reads as the same station, and the next write says
-   `stationId`. Both keys at once is no manifest either build wrote. */
-const withStationKey = (record: Record<string, unknown>): Record<string, unknown> =>
-  !Object.hasOwn(record, "contextId") || Object.hasOwn(record, "stationId")
-    ? record
-    : Object.fromEntries(Object.entries(record).map(([key, entry]) => [key === "contextId" ? "stationId" : key, entry]))
-
 const decodeManifest = (value: unknown): HostManifest => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw refused()
   }
-  const record = withStationKey(value as Record<string, unknown>)
+  /* A manifest a build before the station rename wrote names its station
+     `contextId`; it reads as the same station, and the next write says
+     `stationId`. */
+  const record = renameKey(value as Record<string, unknown>, "contextId", "stationId")
   const keys = Object.keys(record)
   if (
     keys.some(

@@ -5,7 +5,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
-import { fromPreRenameSpelling, toPreRenameSpelling } from "../state/pre-rename-spelling"
+import { decodePreRename, encodePreRename } from "../state/pre-rename-spelling"
 import { openStationSourceFilesystem } from "./station-source-filesystem"
 import {
   createPublicationRequest, decodePublicationGrant, decodePublicationInput, decodePublicationRequest, decodePublicationSettlement,
@@ -73,7 +73,7 @@ export const openStationSourcePublications = async (options: {
       refused: () => new Error("The publication custody file is invalid or changed."),
     })
     await guard()
-    return { value: fromPreRenameSpelling(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))), bytes: bytes.byteLength }
+    return { value: decodePreRename(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), bytes: bytes.byteLength }
   }
   const decodeStored = (value: unknown) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid stored publication.")
@@ -171,7 +171,7 @@ export const openStationSourcePublications = async (options: {
       const supplied = source === undefined && options.capture ? await options.capture(grant, input) : source
       assertOpen(); origin.lease.assertLive()
       const request = createPublicationRequest(grant, input, supplied), capture = validatePublicationCapture(request, supplied)
-      const text = JSON.stringify(toPreRenameSpelling({ request, capture }))
+      const text = encodePreRename({ request, capture })
       const entry: Entry = { request, capture: true, encodedBytes: Buffer.byteLength(text), decodedBytes: capture.manifest.files.reduce((n, file) => n + file.byteLength, 0) }
       capacity(new Map(entries).set(key, entry))
       origin.lease.assertLive(); assertOpen()
@@ -197,14 +197,14 @@ export const openStationSourcePublications = async (options: {
     settle: (credential: unknown, key: string, raw: unknown): Promise<PublicationSettlement> => serialize(async () => {
       const entry = owned(await ownerFor(credential), key), settlement = decodePublicationSettlement(raw, entry.request)
       if (entry.settlement && publicationHash(entry.settlement) !== publicationHash(settlement)) throw new Error("The publication already has a different settlement.")
-      const text = JSON.stringify(toPreRenameSpelling(settlement))
+      const text = encodePreRename(settlement)
       if (!entry.settlement) {
         capacity(new Map(entries).set(key, { ...entry, settlement, encodedBytes: entry.encodedBytes + Buffer.byteLength(text) }))
         await persist(`result-${key}.json`, text, publicationLimits.settlementBytes)
         entry.settlement = settlement; entry.encodedBytes += Buffer.byteLength(text)
       }
       if (entry.capture) {
-        const compact = JSON.stringify(toPreRenameSpelling({ request: entry.request }))
+        const compact = encodePreRename({ request: entry.request })
         await persist(`request-${key}.json`, compact, publicationLimits.requestBytes)
         entry.capture = false; entry.decodedBytes = 0; entry.encodedBytes = Buffer.byteLength(compact) + Buffer.byteLength(text)
       }

@@ -3,7 +3,7 @@
 // source filesystem will read it, and the digest the daemon will compute for
 // it (station-transfer.ts), so a replacement names the bytes the person saw.
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 import type { StationLoadManifest } from "tend";
 
@@ -37,12 +37,8 @@ export const insideDrafts = (directory: string, sessionId: string, environment?:
 	const root = draftsOfSession(sessionId, environment);
 	/* A draft written before the station rename lives under the old root. */
 	const preRename = draftsOfSession(sessionId, environment, stateRoot(environment ?? process.env, "context-drafts"));
-	const refusal = `${directory} is not one of this Worker's drafts (under ${root}).`;
-	try {
-		return inside(root, directory, refusal);
-	} catch {
-		return inside(preRename, directory, refusal);
-	}
+	const isPreRename = resolve(directory).startsWith(`${preRename}${sep}`);
+	return inside(isPreRename ? preRename : root, directory, `${directory} is not one of this Worker's drafts (under ${root}).`);
 };
 
 /** The order the daemon's digest walks paths in: UTF-16 code units, no locale (station-transfer.ts `comparePaths`). */

@@ -1,4 +1,4 @@
-import { exactKeys, isRecord, opt } from "./decode";
+import { exactKeys, isRecord, opt, renamedKey } from "./decode";
 import type { ManagedRepositories } from "./managed-workspaces";
 import type {
 	CleanupIntent,
@@ -58,10 +58,6 @@ const fields = <K extends string, V>(
 /* A roster written before the station rename spells a station origin
    `{ kind: "context", contextId }` and a desk target `{ context, desk }`;
    it reads as the same station, and the next write says station. */
-const renamedKey = (value: unknown, from: string, to: string): unknown =>
-	isRecord(value) && Object.hasOwn(value, from) && !Object.hasOwn(value, to)
-		? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key === from ? to : key, entry]))
-		: value;
 const stationOrigin = (value: unknown): unknown =>
 	isRecord(value) && value.kind === "context" ? renamedKey({ ...value, kind: "station" }, "contextId", "stationId") : value;
 

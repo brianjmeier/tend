@@ -14,6 +14,13 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export const isString = (value: unknown): value is string => typeof value === "string";
 
+/** One key renamed where it stands; a record already carrying the new key is
+ *  left for its decoder to refuse. For records written before a rename. */
+export const renamedKey = (value: unknown, from: string, to: string): unknown =>
+	isRecord(value) && Object.hasOwn(value, from) && !Object.hasOwn(value, to)
+		? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key === from ? to : key, entry]))
+		: value;
+
 export const isStringArray = (value: unknown): value is string[] =>
 	Array.isArray(value) && value.every(isString);
 

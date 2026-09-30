@@ -20,7 +20,6 @@
  * rotate, so reading never frees space.
  */
 
-import { createHash } from "node:crypto"
 import type { Caller } from "../transport/caller"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type {
@@ -29,7 +28,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { toPreRenameSpelling } from "../state/pre-rename-spelling"
+import { preRenameDigest } from "../state/pre-rename-spelling"
 import { realTimers, type Timers } from "../runtime/timers"
 import type {
   MessageAuthor,
@@ -142,9 +141,7 @@ const stableMessageId = (
   author: MessageAuthor,
   requestId: string,
 ): string =>
-  `msg-req-${createHash("sha256")
-    .update(JSON.stringify([recipientId, toPreRenameSpelling(author), requestId]))
-    .digest("hex")}`
+  `msg-req-${preRenameDigest([recipientId, author, requestId])}`
 
 const isSameSend = (
   previous: SessionMessage,

@@ -1,9 +1,8 @@
-import { createHash } from "node:crypto"
 import { posix } from "node:path"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StationLoadReceipt } from "../../../../packages/tend/src/index"
 import { decodeStationSourceManifest, decodeCapturedStationSource, type StationSourceManifest, type CapturedStationSource } from "../stations/station-source-snapshot"
-import { toPreRenameSpelling } from "../state/pre-rename-spelling"
+import { preRenameDigest } from "../state/pre-rename-spelling"
 import { decodeStationChange, decodeStampedStationChange, type StampedStationChange } from "../stations/station-change-log"
 
 export type PublicationBinding = {
@@ -38,7 +37,7 @@ export type PublicationOutcome = { readonly status: "completed"; readonly receip
   | { readonly status: "rejected"; readonly code: "conflict" | "unsupported" | "invalid-source"; readonly message: string }
 export type PublicationSettlement = { readonly version: 1; readonly key: string; readonly inputDigest: string; readonly outcome: PublicationOutcome }
 export const publicationLimits = { records: 64, decodedBytes: 256 * 1024 * 1024, encodedBytes: 384 * 1024 * 1024, requestBytes: 96 * 1024 * 1024, settlementBytes: 16 * 1024 } as const
-export const publicationHash = (value: unknown): string => createHash("sha256").update(JSON.stringify(toPreRenameSpelling(value))).digest("hex")
+export const publicationHash = preRenameDigest
 const invalid = (): never => { throw new Error("The source publication protocol value is invalid.") }
 const exact = (value: unknown, keys: readonly string[]) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return invalid()

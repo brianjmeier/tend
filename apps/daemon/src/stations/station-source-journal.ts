@@ -1,5 +1,5 @@
 /** Durable captured-source staging and local canonical publication. */
-import { fromPreRenameSpelling, toPreRenameSpelling } from "../state/pre-rename-spelling"
+import { decodePreRename, encodePreRename } from "../state/pre-rename-spelling"
 import { constants } from "node:fs"
 import { lstat, mkdir, open, opendir } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -43,7 +43,7 @@ const readJournalRecord = async (journalPath: string, name: string, limit: numbe
         let offset = 0
         while (offset < bytes.length) { const result = await file.read(bytes, offset, bytes.length - offset, offset); if (!result.bytesRead) throw new Error("The source journal file changed."); offset += result.bytesRead }
         if ((await file.stat()).size !== bytes.length) throw new Error("The source journal file changed.")
-        return { value: fromPreRenameSpelling(JSON.parse(bytes.toString("utf8"))), bytes: bytes.length }
+        return { value: decodePreRename(bytes.toString("utf8")), bytes: bytes.length }
       } finally { await file.close() }
     }
 
@@ -183,7 +183,7 @@ export const openStationSourceJournal = async (options: {
     }
     const save = async (key: string, entry: Entry, next: format.Progress): Promise<format.Progress> => {
       const checked = format.progress(next, entry.metadata.admission)
-      await persist(`progress-${key}.json`, JSON.stringify(toPreRenameSpelling(checked)), format.journalLimits.progressBytes)
+      await persist(`progress-${key}.json`, encodePreRename(checked), format.journalLimits.progressBytes)
       return entry.progress = checked
     }
     const presence = (name: string, expected?: RecordedSourceTree, parent: StationSourceDirectory = stageRoot): "absent" | "matching" | "other" => {
@@ -553,7 +553,7 @@ export const openStationSourceJournal = async (options: {
       if (fenced) return undefined
       if (!entry) {
         const admitted = format.admission({ version: 1, authority, requestId: id, input: normalized, inputDigest: format.hash(normalized), capture: source })
-        const text = JSON.stringify(toPreRenameSpelling(admitted)), record = metadata(admitted, Buffer.byteLength(text))
+        const text = encodePreRename(admitted), record = metadata(admitted, Buffer.byteLength(text))
         let encoded = record.bytes, decoded = record.decodedBytes
         for (const held of entries.values()) { encoded += held.metadata.bytes; decoded += held.metadata.decodedBytes }
         if (!withinCapacity(entries.size, encoded, decoded)) throw new Error("The source journal capacity is exhausted; no receipts were evicted.")
