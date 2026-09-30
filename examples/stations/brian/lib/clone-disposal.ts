@@ -88,6 +88,22 @@ export const createCloneDisposal = <Handle>({
 	 * as held. Nothing here refuses: a removal that fails is recorded as
 	 * could-not-verify, and the record still goes.
 	 */
+	/* The record's own session is the one leaving; only the others count. */
+	const isHeldByOthers = async (sessions: readonly LifecycleSession[], entries: readonly RosterEntry[], entry: RosterEntry): Promise<boolean> =>
+		cloneInUseOf(entries, await heldCheckouts(), new Set(sessions.filter((session) => session.id !== entry.sessionId).map((session) => session.id)))(entry);
+
+	/** What the Worker started in its clone and left running goes before the
+	 *  clone does — unless another session still works in it. */
+	const releaseUnlessHeld = async (
+		tend: Handle,
+		sessions: readonly LifecycleSession[],
+		entries: readonly RosterEntry[],
+		entry: RosterEntry,
+	): Promise<void> => {
+		if (entry.workspace?.mode !== "isolated" || (await isHeldByOthers(sessions, entries, entry))) return;
+		await isolatedWorkspaces(tend).release?.(entry.slot);
+	};
+
 	const discardOrKeep = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
@@ -95,9 +111,8 @@ export const createCloneDisposal = <Handle>({
 		entry: RosterEntry,
 	): Promise<CloneRetention | undefined> => {
 		if (entry.workspace?.mode !== "isolated") return settle(entry.slot);
-		/* The record's own session is the one leaving; only the others count. */
-		const others = new Set(sessions.filter((session) => session.id !== entry.sessionId).map((session) => session.id));
-		if (cloneInUseOf(entries, await heldCheckouts(), others)(entry)) return settle(entry.slot, CLONE_RETENTION.heldElsewhere);
+		if (await isHeldByOthers(sessions, entries, entry)) return settle(entry.slot, CLONE_RETENTION.heldElsewhere);
+		await isolatedWorkspaces(tend).release?.(entry.slot).catch(() => undefined);
 		try {
 			await discard(tend, entry.slot);
 			return settle(entry.slot);
@@ -106,5 +121,5 @@ export const createCloneDisposal = <Handle>({
 		}
 	};
 
-	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep };
+	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, releaseUnlessHeld };
 };

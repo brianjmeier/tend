@@ -32,7 +32,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 	...over,
 });
 
-const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], refuses: (slot: string, discard: boolean) => Error | null = () => null) => {
+const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false) => {
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
 	const roster = createWorkerRoster({ root, catalog });
@@ -41,8 +41,11 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 	const removed: string[] = [];
 	const discarded: string[] = [];
 	const renamed: Array<{ id: string; subtitle?: string | null }> = [];
+	const order: string[] = [];
 	const workspaces = {
+		release: async (slot: string) => { order.push(`release ${slot}`); if (releaseRefuses) throw new Error("docker rm failed"); return []; },
 		remove: async (slot: string, options?: { discardLocalWork: true }) => {
+			order.push(`remove ${slot}`);
 			const discard = options?.discardLocalWork === true;
 			const refusal = refuses(slot, discard);
 			if (refusal !== null) throw refusal;
@@ -59,12 +62,38 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], re
 			rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => { renamed.push({ id, subtitle: identity.subtitle }); },
 		},
 	};
-	return { roster, lifecycle, removed, discarded, renamed, tend };
+	return { roster, lifecycle, removed, discarded, renamed, order, tend };
 };
 
 const gone = (id: string) => ({ id, displayName: id, alive: false });
 const here = (id: string, subtitle?: string) => ({ id, displayName: id, alive: false, ...(subtitle === undefined ? {} : { subtitle }) });
 const dirtyFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" });
+
+describe("what a Worker started in its clone", () => {
+	test("goes before the clone does, on archive and on delete", async () => {
+		const archived = await standing([entry("done", { sessionId: "sess-done" })]);
+		await archived.lifecycle.remove(archived.tend, { reason: "archive", session: here("sess-done") }, { sessions: [here("sess-done")] });
+		expect(archived.order).toEqual(["release done", "remove done"]);
+		const deleted = await standing([entry("old", { sessionId: "sess-old", archived: true })]);
+		await deleted.lifecycle.remove(deleted.tend, { reason: "delete", session: gone("sess-old") }, { sessions: [] });
+		expect(deleted.order).toEqual(["release old", "remove old"]);
+	});
+
+	test("a teardown that fails refuses the archive, so the Worker stays and the archive can be retried; a delete still goes", async () => {
+		const archived = await standing([entry("done", { sessionId: "sess-done" })], [], () => null, true);
+		await expect(archived.lifecycle.remove(archived.tend, { reason: "archive", session: here("sess-done") }, { sessions: [here("sess-done")] })).rejects.toThrow("docker rm failed");
+		expect(archived.removed).toEqual([]);
+		const deleted = await standing([entry("old", { sessionId: "sess-old", archived: true })], [], () => null, true);
+		await deleted.lifecycle.remove(deleted.tend, { reason: "delete", session: gone("sess-old") }, { sessions: [] });
+		expect(deleted.discarded).toEqual(["old"]);
+	});
+
+	test("a shared checkout is never torn down: other Workers stand in it", async () => {
+		const { lifecycle, order, tend } = await standing([entry("joined", { sessionId: "sess-joined", workspace: { mode: "shared", cwd: "/shared/tend" } })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-joined") }, { sessions: [here("sess-joined")] });
+		expect(order).toEqual([]);
+	});
+});
 
 describe("archiving a Worker", () => {
 	test("frees a clone that holds nothing of its own, and leaves the record's subtitle alone", async () => {

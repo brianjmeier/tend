@@ -107,6 +107,16 @@ kept clones.
   Worker of this roster sharing the checkout — stays with that session, and a
   removal that fails is recorded and the record still goes.
 
+What a Worker started in its clone ends with it. Before either verb touches
+the clone, the hook takes down every Docker project with a container that
+bind-mounts something inside the slot (a `supabase start`, a `docker compose
+up`): its containers, volumes and network, by the Compose or Supabase CLI
+project label (`lib/clone-services.ts`). Docker runs outside the Worker's
+process group, so archiving never reached these; left running, they re-created
+their mount points as root once the clone was gone. A clone another session
+still works in keeps its services. A teardown that fails refuses the archive,
+which can then be retried; a delete goes ahead regardless.
+
 A Worker whose session moved to another station keeps this station as its
 lifecycle owner, so its archive and delete reach the same hook wherever it
 stands.

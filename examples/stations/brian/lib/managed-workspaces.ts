@@ -9,6 +9,7 @@ import { readdir, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
+import { releaseServicesIn } from "./clone-services";
 import { runChecked, type ManagedCommandOptions, type ManagedCommandRunner } from "./managed-command";
 import type { ManagedRepositories, ManagedRepository } from "./managed-repositories";
 import { ensurePrivateDirectory, stateRoot, UUID_SLOT, validNamespace, validSlot } from "./private-state";
@@ -63,6 +64,9 @@ export interface ManagedWorkspaces {
 	inspectCleanup?(slot: string): Promise<WorkspaceCleanupAssessment>;
 	/** Bytes the slot holds on disk, build output included. */
 	size?(slot: string): Promise<number>;
+	/** Take down the Docker projects that mount something inside the slot;
+	 *  answers what it removed (`lib/clone-services.ts`). */
+	release?(slot: string): Promise<string[]>;
 	/**
 	 * The slots this managed root currently holds. It reads only the validated
 	 * private root — never an arbitrary path — so reclamation can prove a clone
@@ -223,10 +227,17 @@ export const createManagedWorkspaces = ({
 		return Number.parseInt(usage, 10) * 1024;
 	};
 
+	const release = async (slotInput: string): Promise<string[]> => {
+		if (!UUID_SLOT.test(slotInput)) return [];
+		const owned = await ownedRoot();
+		return releaseServicesIn(runner, inside(owned.path, join(owned.path, validSlot(slotInput))));
+	};
+
 	return {
 		prepare,
 		inspectCleanup,
 		size,
+		release,
 		pruneSpares: async (keep) => {
 			await trimSpares(await ownedRoot(), keep);
 		},

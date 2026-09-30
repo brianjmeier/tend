@@ -100,7 +100,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 		return value;
 	};
-	const { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep } = createCloneDisposal<Handle>({
+	const { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, releaseUnlessHeld } = createCloneDisposal<Handle>({
 		roster,
 		cleanup,
 		isolatedWorkspaces,
@@ -110,8 +110,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	/**
 	 * The `remove` hook. Intent first, then the deepest-first cascade through
-	 * the same public archive verb, then this Worker's own clone, and only
-	 * then the intent goes away. A clone that holds work nothing else does
+	 * the same public archive verb, then what this Worker left running in its
+	 * clone, then the clone itself, and only then the intent goes away. A clone that holds work nothing else does
 	 * stays with the archived record, and the record's subtitle says so; a
 	 * delete takes it, local work included.
 	 */
@@ -150,6 +150,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			await settle(entry.slot);
 			return;
 		}
+		await releaseUnlessHeld(tend, ctx.sessions, entries, entry);
 		const kept = await reclaimOrRetain(tend, entry.slot);
 		if (kept === undefined || !ctx.sessions.some((session) => session.id === event.session.id)) return;
 		const bytes = await isolatedWorkspaces(tend).size?.(entry.slot).catch(() => undefined);
