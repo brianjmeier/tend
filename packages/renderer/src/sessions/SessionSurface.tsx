@@ -344,7 +344,10 @@ function Connected({
   }, [controller])
   const palette = useAgentPalette(model)
   const running = model.status === "running" && alive
-  const busy = (model.status === "running" || model.busy !== null) && alive
+  /* Words on their way to a program still starting wear the same leaf a
+     running turn does: the wait is the program's, not a separate state. */
+  const hasWordsOnTheWay = model.entries.some((entry) => entry.kind === "user" && entry.delivery === "sending")
+  const busy = (model.status === "running" || model.busy !== null || hasWordsOnTheWay) && alive
   const { toasts, toast } = useToasts(model.notices)
   /* Esc / the stop square abort the live turn only: pi keeps its steer and
      follow-up queue and runs it at once (no wire verb drops it — ledger 75),
@@ -1132,7 +1135,7 @@ function Connected({
   if (drawer === undefined || drawer.open || seenEntries.current === 0) seenEntries.current = model.entries.length
   const unseen = Math.max(0, model.entries.length - seenEntries.current)
   const lost = model.exit !== null || model.connection === "lost" || model.connection === "over"
-  const loading = !model.synced && !lost && model.entries.length === 0 && model.live === null
+  const loading = !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
   /* The asks on the page: the pending ones, then the answered ones the
      daemon already dropped, still wearing their answer. Each renders ONCE,

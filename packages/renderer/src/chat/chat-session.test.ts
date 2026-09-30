@@ -203,6 +203,45 @@ test.each([
   w.controller.stop()
 })
 
+test("words sent before the conversation syncs wait as sent and go out on its first snapshot, never refused", async () => {
+  const w = world()
+  w.controller.draft("hello early")
+  const sent = w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
+  await sent
+  expect(w.prompts).toHaveLength(0)
+  expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
+  expect(w.controller.getModel().notices).toEqual([])
+  w.emit({ kind: "hello", epoch: 1 })
+  w.emit(snapshotAt(1, []))
+  w.flush()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(w.prompts.map(prompt => prompt.message)).toEqual(["hello early"])
+  w.controller.stop()
+})
+
+test("words sent while the program switches wait for the new program instead of failing with the old one", async () => {
+  const switched = Promise.withResolvers<void>()
+  const w = world({ configure: () => switched.promise })
+  w.emit({ kind: "hello", epoch: 1 })
+  w.emit(snapshotAt(1, []))
+  w.flush()
+  const switching = w.controller.configure({ setting: "program", value: "codex" })
+  w.controller.draft("on the new one")
+  await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: "on the new one" })
+  expect(w.prompts).toHaveLength(0)
+  w.emit({ kind: "hello", epoch: 2 })
+  expect(w.controller.getModel().hasSynced).toBe(true)
+  w.emit(snapshotAt(1, [], 2))
+  w.flush()
+  expect(w.prompts).toHaveLength(0)
+  switched.resolve()
+  await switching
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(w.prompts.map(prompt => prompt.message)).toEqual(["on the new one"])
+  expect(userRows(w).map(row => row.delivery)).not.toContain("failed")
+  w.controller.stop()
+})
+
 describe("the chat controller", () => {
   test("a later durable cursor does not remount the confirmed outgoing row", async () => {
     const w = world()

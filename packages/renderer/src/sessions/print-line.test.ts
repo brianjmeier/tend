@@ -8,6 +8,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   status: "idle",
   busy: null,
   synced: true,
+  hasSynced: true,
   epoch: 1,
   draft: "",
   draftVersion: 0,

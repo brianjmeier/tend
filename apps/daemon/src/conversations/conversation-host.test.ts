@@ -965,6 +965,22 @@ describe("the conversation host", () => {
     expect(summarizeConversation(host.transcript(id)!)).toMatchObject({ model: "Fake Pi", thinkingLevel: "high", contextPercent: 2 })
   })
 
+  test("a conversation still standing up reads as its empty self, and a prompt waits for it instead of being refused as resting", async () => {
+    const { host, writer, directory } = await world()
+    const release = join(directory, "start-release")
+    const spawning = host.spawnInto("workers", { displayName: "Early", program: piProgram("fake-pi-held-start", "--start-release", release) })
+    const id = await until(() => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.displayName === "Early")?.id, "the record")
+    const lines: ConversationStreamLine[] = []
+    const unsubscribe = host.subscribe(id, (line) => lines.push(line))
+    expect(lines.slice(0, 2)).toMatchObject([{ type: "hello", epoch: 1 }, { type: "snapshot", state: { epoch: 1, items: [] } }])
+    const early = host.prompt(id, { message: "hello early" })
+    writeFileSync(release, "")
+    await spawning
+    await early
+    await until(() => (said(host, id).includes("You said: hello early") ? true : undefined), "the early word answered")
+    unsubscribe()
+  })
+
   test("every settle re-reads the program's facts: the context percentage on the glance and the wire moves turn by turn", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {

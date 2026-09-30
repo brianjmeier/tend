@@ -951,6 +951,8 @@ export type ConversationSpawnInput = {
   link?: SpawnLink
   /** The delegating session (same station), recorded as `parentId`. */
   parent?: string
+  /** Kept out of every list the person reads until shown. */
+  unlisted?: true
 }
 
 /** What a stream consumer hears. S5 wraps these in the wire envelope.
@@ -1554,6 +1556,9 @@ export const createConversationHost = (options: {
   /** One verb at a time per session: spawn/rest/revive interleavings are
    *  unrepresentable rather than CAS-caught after the fact. */
   const gates = new Map<string, Promise<void>>()
+  /** A spawn with nothing carried, recorded and not yet standing: a watcher
+   *  reads it as the empty conversation it already is. */
+  const nascent = new Map<string, ConversationState>()
   const gateHeld = new Set<string>()
   const switching = new Set<string>()
   /** Sessions a usage limit is moving: the composer and mail wait until the
@@ -2464,6 +2469,7 @@ export const createConversationHost = (options: {
                       ...(input.parent !== undefined && candidate.sessions.some((session) => session.id === input.parent)
                         ? { parentId: input.parent }
                         : {}),
+                      ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
                       run: {
                         kind: "conversation",
                         program: input.program.id,
@@ -2486,6 +2492,7 @@ export const createConversationHost = (options: {
           ),
         }
       })
+      if (handoff === undefined) nascent.set(id, initialConversationState(1, input.draft ?? "", transport.modes ?? []))
       const removeRecord = async (): Promise<void> => {
         await writer
           .write((document: StateDocument) => {
@@ -2566,6 +2573,8 @@ export const createConversationHost = (options: {
           if (cleanupFailures.length > 0) throw new AggregateError([error, ...cleanupFailures], "Program launch cleanup failed.")
         }
         throw error
+      } finally {
+        nascent.delete(id)
       }
     })
   }
@@ -3123,15 +3132,17 @@ export const createConversationHost = (options: {
       recall?: string
     },
   ): Promise<void> => {
-    const entry = requireRunning(id)
-    if (entry.state.busy !== null) {
+    /* A conversation still standing up holds its gate: the prompt takes its
+       turn behind the spawn instead of being refused as resting. */
+    const entry = nascent.has(id) ? undefined : requireRunning(id)
+    if (entry !== undefined && entry.state.busy !== null) {
       speakably(`The conversation is ${entry.state.busy}; wait for it to finish before sending a message.`)
     }
     if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
       speakably("A prompt needs words or an attachment.")
     }
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
-    if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+    if (entry?.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     return withGate(id, async () => {
       const live = requireRunning(id)
       await promptLive(live, input, true)
@@ -4481,7 +4492,7 @@ export const createConversationHost = (options: {
     }) }
     listeners.add(subscription)
     const unsubscribe = () => { void subscription.scope.close().catch(reportClose(`a stream on the conversation "${id}"`)) }
-    const state = transcript(id)
+    const state = transcript(id) ?? nascent.get(id)
     try {
       if (state !== undefined) {
         listener({ type: "hello", epoch: state.epoch })

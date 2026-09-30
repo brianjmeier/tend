@@ -39,6 +39,8 @@ const oldPi = argv.includes("--old")
 const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
 /* A compaction that finishes when the test says so: once this file exists. */
 const compactRelease = readFlag("--compact-release")
+/* A start held until the test says so: stdin is not read before this file exists. */
+const startRelease = readFlag("--start-release")
 if (initialSessionFile === undefined) {
   process.stderr.write("fake-pi: --session <path> is required\n")
   process.exit(64)
@@ -542,6 +544,7 @@ const handle = (command: Json): void => {
 
 const decoder = new TextDecoder()
 let buffered = ""
+while (startRelease !== undefined && !existsSync(startRelease)) await Bun.sleep(10)
 process.stdin.on("data", (chunk: Buffer) => {
   buffered += decoder.decode(chunk, { stream: true })
   let newline = buffered.indexOf("\n")
