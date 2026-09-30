@@ -76,11 +76,12 @@ const unseenFactOf = (worker: WorkerSummary): DayWorkerLifecycleFact => {
   }
 }
 
-/** Each fact wearing the tidy proposals Workers holds for its slot, all the way down. */
-const withTidy = (facts: readonly DayWorkerLifecycleFact[], bySlot: ReadonlyMap<string, readonly DayWorkerTidy[]>): DayWorkerLifecycleFact[] =>
+/** Each fact wearing the tidy proposals Workers holds for its slot and the name of the folder it is filed in, all the way down. */
+const dressed = (facts: readonly DayWorkerLifecycleFact[], tidies: ReadonlyMap<string, readonly DayWorkerTidy[]>, folders: ReadonlyMap<string, string>): DayWorkerLifecycleFact[] =>
   facts.map((fact) => {
-    const tidy = bySlot.get(fact.slot)
-    return { ...fact, ...(tidy === undefined ? {} : { tidy }), children: withTidy(fact.children, bySlot) }
+    const tidy = tidies.get(fact.slot)
+    const folder = folders.get(fact.slot)
+    return { ...fact, ...(tidy === undefined ? {} : { tidy }), ...(folder === undefined ? {} : { folder }), children: dressed(fact.children, tidies, folders) }
   })
 
 const tidyBySlot = (proposals: readonly HeldProposal[]): Map<string, DayWorkerTidy[]> => {
@@ -89,13 +90,13 @@ const tidyBySlot = (proposals: readonly HeldProposal[]): Map<string, DayWorkerTi
   return bySlot
 }
 
-/** Each fact wearing the name of the folder it is filed in, all the way down. */
-const withFolder = (facts: readonly DayWorkerLifecycleFact[], record: FolderRecord): DayWorkerLifecycleFact[] =>
-  facts.map((fact) => {
-    const filing = record.filed[fact.slot]
-    const folder = filing === undefined ? undefined : record.folders.find((each) => each.id === filing.folder)
-    return { ...fact, ...(folder === undefined ? {} : { folder: folder.label }), children: withFolder(fact.children, record) }
-  })
+const folderBySlot = (record: FolderRecord): Map<string, string> => {
+  const labels = new Map(record.folders.map((folder) => [folder.id, folder.label]))
+  return new Map(Object.entries(record.filed).flatMap(([slot, filing]) => {
+    const label = labels.get(filing.folder)
+    return label === undefined ? [] : [[slot, label] as const]
+  }))
+}
 
 /** Brian's ruling (2026-09-30): Workers publishes its folders to Day — each by the name Brian sees, with the slots it holds in order. */
 export const dayFoldersOf = (record: FolderRecord): DayWorkerFolder[] =>
@@ -108,5 +109,5 @@ export const dayFactsOf = (projection: WorkersProjection, sessions: readonly Scr
   const seen = new Set<string>()
   const rows = topRowsOf(workersScreen(projection, sessions), projection.workers, sessions, {}, {}, now, null, asks)
     .flatMap((row) => factOf(row, workers, bySession, seen))
-  return withFolder(withTidy([...rows, ...projection.workers.filter((worker) => !seen.has(worker.slot)).map(unseenFactOf)], tidyBySlot(proposals)), folders)
+  return dressed([...rows, ...projection.workers.filter((worker) => !seen.has(worker.slot)).map(unseenFactOf)], tidyBySlot(proposals), folderBySlot(folders))
 }

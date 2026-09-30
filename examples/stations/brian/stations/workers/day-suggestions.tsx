@@ -10,10 +10,10 @@ import type { DaySuggestion } from "./tidy-proposals";
 type Dispatch = RegionProps<WorkerRegion, WorkerCard>["dispatch"];
 
 /** Each kind's press and what it costs, said plainly on the row. */
-const KIND: Record<ConfirmedKind, { headline: string; icon: IconName; isDestructive: boolean; consequence: string }> = {
-	fresh: { headline: "Fresh session", icon: "refresh", isDestructive: false, consequence: "A new session on its goal in the same checkout; this one is archived, its clone kept." },
-	archive: { headline: "Archive", icon: "archive", isDestructive: false, consequence: "Archives it; a clone with local work is kept." },
-	deleteClone: { headline: "Delete clone", icon: "trash", isDestructive: true, consequence: "Deletes its clone, local edits and unpushed commits included." },
+const KIND: Record<ConfirmedKind, { headline: string; icon: IconName; tone: "danger" | "muted"; consequence: string }> = {
+	fresh: { headline: "Fresh session", icon: "refresh", tone: "muted", consequence: "A new session on its goal in the same checkout; this one is archived, its clone kept." },
+	archive: { headline: "Archive", icon: "archive", tone: "muted", consequence: "Archives it; a clone with local work is kept." },
+	deleteClone: { headline: "Delete clone", icon: "trash", tone: "danger", consequence: "Deletes its clone, local edits and unpushed commits included." },
 };
 
 /**
@@ -60,7 +60,7 @@ export function DaySuggestions({ suggestions, workers, sessions, dispatch, onRef
 									handTitle={`Day: ${suggestion.reason}`}
 									lead={
 										<span className="flex items-center gap-1">
-											<IconButton name={kind.icon} label={kind.headline} tone={kind.isDestructive ? "danger" : "muted"} size={13} box={24} busy={isBusy} disabled={isBusy} onClick={() => press("confirmTidy", suggestion.id)} />
+											<IconButton name={kind.icon} label={kind.headline} tone={kind.tone} size={13} box={24} busy={isBusy} disabled={isBusy} onClick={() => press("confirmTidy", suggestion.id)} />
 											<IconButton name="x" label="Dismiss" size={13} box={24} disabled={isBusy} onClick={() => press("dismissTidy", suggestion.id)} />
 										</span>
 									}

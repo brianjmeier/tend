@@ -53,7 +53,9 @@ const KEYS_OF: Record<TidyKind, Readonly<Record<string, number>>> = {
 
 const isTidyKind = (value: unknown): value is TidyKind => TIDY_KINDS.some((kind) => kind === value);
 
-export const isConfirmed = (proposal: TidyProposal): proposal is ConfirmedProposal => CONFIRMED_KINDS.some((kind) => kind === proposal.kind);
+export const isConfirmedKind = (value: unknown): value is ConfirmedKind => CONFIRMED_KINDS.some((kind) => kind === value);
+
+export const isConfirmed = (proposal: TidyProposal): proposal is ConfirmedProposal => isConfirmedKind(proposal.kind);
 
 const isProposal = (value: unknown): value is TidyProposal => {
 	if (!isRecord(value) || !isTidyKind(value.kind)) return false;

@@ -333,8 +333,9 @@ export const createWorkersStation = (
 		standing = projection;
 		/* An unreadable folder record publishes no folders at all, so Day reads them as unknown rather than as none. */
 		const [held, filed] = await Promise.all([quietly(tidy.held()), quietly(folders.read())]);
-		const facts = dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now(), held ?? [], filed ?? NO_FOLDERS);
-		await publishDayWorkerFeed(dayFeedRoot, facts, Date.now(), filed === undefined ? undefined : dayFoldersOf(filed));
+		const at = Date.now();
+		const facts = dayFactsOf(projection, ctx.sessions, openAsksOrNone(), at, held ?? [], filed ?? NO_FOLDERS);
+		await publishDayWorkerFeed(dayFeedRoot, facts, at, filed === undefined ? undefined : dayFoldersOf(filed));
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
 	/** The page with the roster as it stands, its drafts included, without a reconcile pass: a draft is answered at once.
@@ -515,7 +516,8 @@ export const createWorkersStation = (
 				   already answered is answered through the verb as it said, and
 				   not launched again. */
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot()), [DELEGATE]))) ?? new Set<string>();
-				const unwanted = (await quietly(launchRequests(tend, { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) }))) ?? [];
+				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
+				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
 				/* Refused, or dropped, by the person while its Worker was
 				   admitted: the refusal stands for the asker, and the Worker the
 				   launch had already begun stands here — the log says where, for
@@ -535,9 +537,9 @@ export const createWorkersStation = (
 					await quietly(databases.tick(tend, ctx));
 				}
 				/* What no protocol here reads is refused, not left to hold Workers' room. */
-				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, workersReads(profile), "Workers"));
+				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
 				/* Day's proposals are recorded before the sweep, over the same projection. */
-				await quietly(settleTidies(tend, { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) }, projection));
+				await quietly(settleTidies(tend, uncarried, projection));
 				await quietly(tidy.sweep(projection.workers));
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */

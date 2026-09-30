@@ -2,8 +2,9 @@ import type { WorkerSummary } from "./lib/worker-projection";
 import { boundedLine, exactKeys, isRecord, isTimestamp } from "./lib/decode";
 import { listShapeOf, privateListOf } from "./lib/private-list";
 import { stateRoot } from "./lib/private-state";
-import { CONFIRMED_KINDS, REASON_AT_MOST, type ConfirmedKind, type ConfirmedProposal, type TidyResult } from "./lib/tidy-requests";
+import { isConfirmedKind, REASON_AT_MOST, type ConfirmedKind, type ConfirmedProposal, type TidyResult } from "./lib/tidy-requests";
 import { grouped } from "./lib/worker-projection";
+import { isRetainedClone } from "./view-model-rows";
 
 /**
  * Day's confirmed tidy proposals as Workers holds them (rulings 9, 10 —
@@ -23,9 +24,6 @@ const FILE = "tidy-proposals.json";
 const STATE_ERROR = "Day's tidy proposals are not Workers' private state.";
 const SHAPE_ERROR = "Day's tidy proposals are not readable.";
 const PROPOSAL_STATES: readonly ProposalState[] = ["pending", "dismissed"];
-
-const isRetainedClone = (worker: WorkerSummary): boolean =>
-	worker.cloneInUse !== true && ((worker.state === "archived" && worker.cloneRetention !== undefined) || (worker.state === "departed" && worker.workspace?.mode === "isolated"));
 
 const hasOwnCheckout = (worker: WorkerSummary): boolean => worker.workspace !== undefined && worker.workspace.mode !== "foreign";
 
@@ -51,9 +49,9 @@ const doesStand = (workers: readonly WorkerSummary[]) => (held: HeldProposal): b
 
 const heldOf = (value: unknown): HeldProposal => {
 	if (!isRecord(value) || !exactKeys(value, ["id", "kind", "slot", "reason", "state", "at"]) ||
-		!boundedLine(value.id, 128) || !CONFIRMED_KINDS.some((kind) => kind === value.kind) || !boundedLine(value.slot, 200) ||
+		!boundedLine(value.id, 128) || !isConfirmedKind(value.kind) || !boundedLine(value.slot, 200) ||
 		!boundedLine(value.reason, REASON_AT_MOST) || !PROPOSAL_STATES.some((state) => state === value.state) || !isTimestamp(value.at)) throw new Error(SHAPE_ERROR);
-	return { id: value.id, kind: value.kind as ConfirmedKind, slot: value.slot, reason: value.reason, state: value.state as ProposalState, at: value.at };
+	return { id: value.id, kind: value.kind, slot: value.slot, reason: value.reason, state: value.state as ProposalState, at: value.at };
 };
 
 export type TidyStore = ReturnType<typeof createTidyStore>;
