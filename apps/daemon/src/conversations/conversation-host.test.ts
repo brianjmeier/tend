@@ -345,7 +345,7 @@ const world = async (fileOptions: {
    *  interleaves the host's own commits without touching the real writer. */
   faults: WriterFaults
 }> => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-conversation-"))
+  const directory = fixtureDirectory("tend-conversation-")
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document: StateDocument) => ({
