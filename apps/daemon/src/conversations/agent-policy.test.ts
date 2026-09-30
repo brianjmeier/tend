@@ -89,6 +89,15 @@ describe("nextFallback", () => {
     expect(nextFallback(ladder, codex, { at: AT, marks })).toEqual(claude)
   })
 
+  test("\"own\" and no account are the one account the program signs in with", () => {
+    const own: AgentChoice = { program: "claude-code", account: "own" }
+    const unnamed: AgentChoice = { program: "claude-code" }
+    expect(nextFallback([own, codex], unnamed, { at: AT, marks: [] })).toEqual(codex)
+    expect(nextFallback([unnamed, codex], own, { at: AT, marks: [] })).toEqual(codex)
+    expect(nextFallback([own, codex], claudeWork, { at: AT, marks: [{ program: "claude-code" }] })).toEqual(codex)
+    expect(nextFallback([unnamed, codex], claudeWork, { at: AT, marks: [{ program: "claude-code", account: "own" }] })).toEqual(codex)
+  })
+
   test("no rung left answers nothing", () => {
     const marks = [{ program: "claude-code", account: "work" }, { program: "codex" }]
     expect(nextFallback(ladder, claude, { at: AT, marks })).toBeUndefined()

@@ -7,6 +7,7 @@
 
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { AgentChoice, AgentOverride } from "../../../../packages/tend/src/index"
+import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { StateDocument } from "../state/state-document"
 
 export type AgentLayers = {
@@ -38,8 +39,6 @@ export type ExhaustionLedger = {
 }
 
 export const NO_AGENT_OVERRIDE: AgentOverride = Object.freeze({})
-
-const OWN_ACCOUNT = ""
 
 const accountOf = (choice: { readonly account?: string }): string => choice.account ?? OWN_ACCOUNT
 
