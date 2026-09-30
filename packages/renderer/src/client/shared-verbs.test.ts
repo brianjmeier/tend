@@ -30,6 +30,7 @@ describe("the closed-board archive port", () => {
       },
     ])
     await ports.boardArchive.restore("sess-plan", "cycle-26-priorities")
+    await ports.boardArchive.delete("sess-plan", "cycle-25-priorities")
 
     expect(calls).toEqual([
       { name: "boards.archived", body: { session: "sess-plan" } },
@@ -41,6 +42,7 @@ describe("the closed-board archive port", () => {
           ops: [{ op: "restore" }],
         },
       },
+      { name: "boards.delete", body: { session: "sess-plan", board: "cycle-25-priorities" } },
     ])
   })
 

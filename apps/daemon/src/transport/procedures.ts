@@ -671,6 +671,8 @@ export const buildProcedures = (options: {
     },
     "boards.archived": async (input, execution) =>
       options.sessions.boards.archived(input, callerOf(execution)),
+    "boards.delete": async (input, execution) =>
+      options.sessions.boards.deleteClosed(input, callerOf(execution)),
     "host.reload": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "host.reload", [

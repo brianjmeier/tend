@@ -450,6 +450,9 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
           ops: [{ op: "restore" }],
         })
       },
+      delete: async (sessionId, boardId) => {
+        await call("boards.delete", { session: sessionId, board: boardId })
+      },
     },
     /* The person's comments: the board record is the answer (it rides the
        next snapshot), so only the new draft's id and the ids sent are read

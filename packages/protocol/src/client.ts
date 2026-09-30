@@ -477,6 +477,7 @@ export interface TendArchivedBoard {
 export interface TendBoardArchivePort {
   readonly archived: (sessionId: string) => Promise<readonly TendArchivedBoard[]>
   readonly restore: (sessionId: string, boardId: string) => Promise<void>
+  readonly delete: (sessionId: string, boardId: string) => Promise<void>
 }
 
 /** The person's hand on a board's comments (`board.comments.*`). What they
@@ -937,6 +938,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
 const boardArchiveUnavailable: TendBoardArchivePort = {
   archived: () => Promise.resolve([]),
   restore: noDaemon,
+  delete: noDaemon,
 }
 
 const boardCommentsUnavailable: TendBoardCommentsPort = {

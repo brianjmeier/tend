@@ -8,7 +8,7 @@ import { useState } from "react"
 
 import { Banner, Confirm, cx, EmptyState, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archive"
+import type { ArchiveRow, ArchiveSurface } from "./use-archive"
 
 export function ArchivePage({
   surface,
@@ -27,13 +27,13 @@ export function ArchivePage({
   readonly inset?: boolean
   readonly stations: readonly TendBoardStation[]
   readonly onRestore: (row: ArchiveRow) => void
-  readonly onRemove: (row: ArchiveSessionRow) => void
+  readonly onRemove: (row: ArchiveRow) => void
   readonly onClear: () => void
   readonly onRetry: () => void
 }) {
   const [query, setQuery] = useState("")
   const [confirm, setConfirm] = useState<
-    | { readonly kind: "delete"; readonly row: ArchiveSessionRow }
+    | { readonly kind: "delete"; readonly row: ArchiveRow }
     | { readonly kind: "clear"; readonly count: number }
     | null
   >(null)
@@ -43,10 +43,7 @@ export function ArchivePage({
   const deleting = surface.phase === "ready" ? surface.deleting : null
   const clearing = surface.phase === "ready" && surface.clearing
   const busy = restoring !== null || deleting !== null || clearing
-  const sessionCount =
-    surface.phase === "ready"
-      ? surface.rows.filter((row) => row.kind === "session").length
-      : 0
+  const rowCount = surface.phase === "ready" ? surface.rows.length : 0
   const groups =
     surface.phase !== "ready"
       ? new Map<string, ArchiveRow[]>()
@@ -79,8 +76,8 @@ export function ArchivePage({
   const headerActions = (
     <div className="flex min-w-0 items-center gap-2">
       {search}
-      {sessionCount > 0 ? (
-        <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "clear", count: sessionCount })}>
+      {rowCount > 0 ? (
+        <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "clear", count: rowCount })}>
           Clear all
         </Press>
       ) : null}
@@ -135,11 +132,9 @@ export function ArchivePage({
                   <Press kind="quiet" size="sm" disabled={busy} onClick={() => onRestore(row)}>
                     {restoring === row.key ? "Restoring…" : "Restore"}
                   </Press>
-                  {row.kind === "session" ? (
-                    <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "delete", row })}>
-                      {deleting === row.key ? "Deleting…" : "Delete"}
-                    </Press>
-                  ) : null}
+                  <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "delete", row })}>
+                    {deleting === row.key ? "Deleting…" : "Delete"}
+                  </Press>
                 </span>
               </div>
             ))}
@@ -148,7 +143,7 @@ export function ArchivePage({
       </div>
       {confirm === null ? null : (
         <Confirm
-          title={confirm.kind === "delete" ? confirm.row.title : "Delete every archived session"}
+          title={confirm.kind === "delete" ? confirm.row.title : "Delete everything in the archive"}
           verb={confirm.kind === "delete" ? "Delete forever" : `Delete ${confirm.count} forever`}
           onConfirm={() => {
             const choice = confirm
@@ -158,9 +153,10 @@ export function ArchivePage({
           }}
           onCancel={() => setConfirm(null)}
         >
-          This permanently deletes the archived sessions and their managed resources,
-          including local edits and unpushed commits in managed checkouts.
-          This cannot be undone.
+          {confirm.kind === "delete" && confirm.row.kind === "board"
+            ? "This permanently deletes the closed board and its comments."
+            : "This permanently deletes the archived sessions and their managed resources, including local edits and unpushed commits in managed checkouts, and the closed boards listed here."}
+          {" This cannot be undone."}
         </Confirm>
       )}
     </>

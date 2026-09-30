@@ -611,6 +611,7 @@ export const createRemoteProcedureRouter = (options: {
     "board.patch",
     "board.read",
     "boards.archived",
+    "boards.delete",
     /* A board's comments live on the board, so they follow it too. */
     "board.comments.list",
     "board.comments.draft",

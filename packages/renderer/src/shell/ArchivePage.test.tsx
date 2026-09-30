@@ -99,23 +99,25 @@ describe("the archive page", () => {
     expect(removed.map((row) => row.key)).toEqual(["session:s1"])
   })
 
-  test("confirms clear all with the archived-session count", () => {
+  test("confirms clear all with every archived row, closed boards included", () => {
     const { view, cleared } = renderPage(
       ready([session("s1", "Loop backoff"), board, session("s2", "Ship archive")]),
     )
 
     fireEvent.click(view.getByRole("button", { name: "Clear all" }))
-    const confirm = view.getByRole("alertdialog", { name: "Delete every archived session" })
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete 2 forever" }))
+    const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete 3 forever" }))
     expect(cleared()).toBe(1)
   })
 
-  test("offers no session delete or clear-all action for archived boards", () => {
-    const { view } = renderPage(ready([board]))
+  test("a closed board deletes on its own confirmation", () => {
+    const { view, removed } = renderPage(ready([board]))
 
-    expect(view.getByRole("button", { name: "Restore" })).toBeDefined()
-    expect(view.queryByRole("button", { name: "Delete" })).toBeNull()
-    expect(view.queryByRole("button", { name: "Clear all" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Delete" }))
+    const confirm = view.getByRole("alertdialog", { name: "Priorities" })
+    expect(confirm.textContent).toContain("closed board")
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete forever" }))
+    expect(removed).toEqual([board])
   })
 
   test("hides clear all when the archive is empty", () => {

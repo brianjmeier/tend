@@ -87,6 +87,8 @@ export type SessionBoards = {
   read(input: unknown, caller: BoardCaller): Promise<BoardReadAnswer>
   /** Read: summaries of one live conversation's closed boards. */
   archived(input: unknown, caller: BoardCaller): Promise<ArchivedBoardsAnswer>
+  /** The person's hand only: permanently delete one closed board. */
+  deleteClosed(input: unknown, caller: BoardCaller): Promise<void>
 }
 
 export const findLive = (
@@ -1058,7 +1060,36 @@ export const createSessionBoards = (options: {
     }
   }
 
-  return { patch, read, archived }
+  const deleteClosed: SessionBoards["deleteClosed"] = async (input, caller) => {
+    if (!isPerson(caller)) speakably("Only the person deletes a closed board.")
+    if (!isRecord(input)) speakably("boards.delete input must be an object.")
+    for (const key of Object.keys(input)) {
+      if (key !== "session" && key !== "board") speakably(`boards.delete does not know the key "${key}".`)
+    }
+    const { session: sessionId, board: boardId } = input
+    if (typeof sessionId !== "string" || sessionId.length === 0) speakably("boards.delete session must be a non-empty string.")
+    if (typeof boardId !== "string" || boardId.length === 0) speakably("boards.delete board must be a non-empty string.")
+    await writer.write((document: StateDocument) => {
+      const { run } = resolveBoardOwner(document, sessionId)
+      if (ownBoard(run.archivedBoards, boardId) === undefined) {
+        speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
+      }
+      const { [boardId]: _deleted, ...kept } = run.archivedBoards ?? {}
+      const { archivedBoards: _old, ...rest } = run
+      const nextRun: ConversationRunRecord = { ...rest, ...(Object.keys(kept).length === 0 ? {} : { archivedBoards: kept }) }
+      return {
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((candidate) =>
+            candidate.id === sessionId ? withConversationRun(candidate, nextRun) : candidate,
+          ),
+        })),
+      }
+    })
+  }
+
+  return { patch, read, archived, deleteClosed }
 }
 
 /** Whole, or — at or below `since` — the revision alone. The drawing only:

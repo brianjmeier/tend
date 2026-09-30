@@ -13,6 +13,7 @@ export type ArchiveRow =
   | { readonly kind: "board"; readonly key: string; readonly sessionId: string; readonly boardId: string; readonly title: string; readonly owner: string }
 
 export type ArchiveSessionRow = Extract<ArchiveRow, { readonly kind: "session" }>
+export type ArchiveBoardRow = Extract<ArchiveRow, { readonly kind: "board" }>
 
 export type ArchiveSurface =
   | { readonly phase: "loading" }
@@ -123,7 +124,8 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       setSurface(failedBy(error, "Tend could not restore this."))
     })
   }
-  const remove = (row: ArchiveSessionRow) => {
+  const deleteBoard = (row: ArchiveBoardRow) => client.boardArchive.delete(row.sessionId, row.boardId)
+  const remove = (row: ArchiveRow) => {
     if (
       surface.phase !== "ready" ||
       surface.restoring !== null ||
@@ -131,21 +133,30 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       surface.clearing
     ) return
     setSurface({ ...surface, deleting: row.key })
-    void client.sessions.delete(row.id).then(() => read(), (error: unknown) => {
+    const verb = row.kind === "session" ? client.sessions.delete(row.id) : deleteBoard(row)
+    void verb.then(() => read(), (error: unknown) => {
       request.current += 1
       setSurface(failedBy(error, "Tend could not delete this."))
     })
   }
+  /* Clear all is everything the page lists: the archived sessions in one
+     daemon sweep, then each closed board of a session still standing. */
   const clear = () => {
     if (
       surface.phase !== "ready" ||
       surface.restoring !== null ||
       surface.deleting !== null ||
       surface.clearing ||
-      !surface.rows.some((row) => row.kind === "session")
+      surface.rows.length === 0
     ) return
     setSurface({ ...surface, clearing: true })
-    void client.sessions.deleteArchived().then(
+    const boards = surface.rows.filter((row): row is ArchiveBoardRow => row.kind === "board")
+    const sweep = async () => {
+      const answer = await client.sessions.deleteArchived()
+      for (const board of boards) await deleteBoard(board)
+      return answer
+    }
+    void sweep().then(
       (answer) => read(answer.unreachable ?? []),
       (error: unknown) => {
         request.current += 1

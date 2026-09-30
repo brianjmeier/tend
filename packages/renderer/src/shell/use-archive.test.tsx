@@ -121,12 +121,51 @@ describe("the archive surface", () => {
 
     await waitFor(() => expect(view.getByRole("button", { name: "Clear all" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Clear all" }))
-    const confirm = view.getByRole("alertdialog", { name: "Delete every archived session" })
+    const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 2 forever" }))
 
     await waitFor(() => expect(view.getByRole("alert").textContent).toContain("brian@dev-brian"))
     expect(view.getByText("Nothing archived")).toBeDefined()
     expect(cleared).toBe(1)
+  })
+
+  test("clear all deletes the closed boards too, so nothing is left listed", async () => {
+    const shelf = [archived("s1", "Loop backoff")]
+    const boards = [{ sessionId: "live", boardId: "plan", name: "Plan" }]
+    const deletedBoards: string[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
+        snapshot: { revision: 1, stations: [{ id: "toolwrights", title: "Toolwrights", sessions: [{ id: "live", displayName: "Live", conversation: {} }] }] } as never,
+      },
+      {
+        sessions: sessions({
+          archiveListing: async () => ({ sessions: [...shelf], unreachable: [] }),
+          deleteArchived: async () => {
+            shelf.splice(0, shelf.length)
+            return { deleted: 1, skipped: 0 }
+          },
+        }),
+        boardArchive: {
+          archived: async (sessionId) => boards.filter((board) => board.sessionId === sessionId),
+          restore: async () => {},
+          delete: async (sessionId, boardId) => {
+            deletedBoards.push(`${sessionId}/${boardId}`)
+            boards.splice(0, boards.length)
+          },
+        },
+      },
+    )
+    const hook = renderHook(() => useArchive(client, client.getState().snapshot))
+    await waitFor(() => expect(hook.result.current.surface.phase === "ready" ? hook.result.current.surface.rows.length : 0).toBe(2))
+
+    await act(async () => {
+      hook.result.current.clear()
+    })
+
+    await waitFor(() => expect(hook.result.current.surface.phase === "ready" ? hook.result.current.surface.rows : undefined).toEqual([]))
+    expect(deletedBoards).toEqual(["live/plan"])
   })
 
   test("prints a delete refusal as the failed surface", async () => {

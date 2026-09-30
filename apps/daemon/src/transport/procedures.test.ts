@@ -1473,6 +1473,16 @@ describe("the board read", () => {
     ).toEqual({
       boards: [{ sessionId: "sess-plan", boardId: "plan" }],
     })
+    await expect(
+      procedures["boards.delete"]!({ session: "sess-plan", board: "plan" }, agent("sess-plan")),
+    ).rejects.toThrow(/Only the person deletes a closed board/)
+    await expect(
+      procedures["boards.delete"]!({ session: "sess-plan", board: "notes" }, { caller: { kind: "user" } }),
+    ).rejects.toThrow(/no closed board "notes"/)
+    await procedures["boards.delete"]!({ session: "sess-plan", board: "plan" }, { caller: { kind: "user" } })
+    expect(
+      await procedures["boards.archived"]!({ session: "sess-plan" }, { caller: { kind: "user" } }),
+    ).toEqual({ boards: [] })
     await runtime.dispose(); await writer.close()
   })
 })

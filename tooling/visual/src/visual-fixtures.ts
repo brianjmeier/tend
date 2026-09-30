@@ -3512,19 +3512,21 @@ const archivedBoardEntries = [
 
 const archivedBoardPort = (): TendBoardArchivePort => {
   const shelf = [...archivedBoardEntries]
+  const take = (sessionId: string, boardId: string) => {
+    const index = shelf.findIndex(
+      (board) =>
+        board.sessionId === sessionId && board.boardId === boardId,
+    )
+    if (index !== -1) shelf.splice(index, 1)
+    return Promise.resolve()
+  }
   return {
     archived: (sessionId) =>
       Promise.resolve(
         shelf.filter((board) => board.sessionId === sessionId),
       ),
-    restore: (sessionId, boardId) => {
-      const index = shelf.findIndex(
-        (board) =>
-          board.sessionId === sessionId && board.boardId === boardId,
-      )
-      if (index !== -1) shelf.splice(index, 1)
-      return Promise.resolve()
-    },
+    restore: take,
+    delete: take,
   }
 }
 

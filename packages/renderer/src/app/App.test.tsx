@@ -2972,6 +2972,7 @@ describe("the Archive page", () => {
             )
             if (index !== -1) shelf.splice(index, 1)
           },
+          delete: async () => {},
         },
       },
     )
