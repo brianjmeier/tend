@@ -115,7 +115,7 @@ test("defineWorkflow hosts one station per box for its orchestrator, titles from
 	expect(f.shapes[0]!.id).toBe(frameShapeId(record));
 	expect(f.shape(captionShapeId(record))).toMatchObject({ text: "wheel fix" });
 	expect(f.shape(ownerShapeId(record))?.link).toEqual({ session: OWNER });
-	expect(record.frame).toEqual({ shape: frameShapeId(record) });
+	expect(record.frame).toBe("drawn");
 });
 
 test("delegate { node } starts on the node's program, model and effort unless named, lands in the node, is told its brief, and the box opens it", async () => {

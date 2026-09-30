@@ -234,7 +234,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 
 	/** Move a session into a node, then record the stay — with whatever else the hop changes — in one write, tell it the brief, and draw. */
 	const moveIn = async (tend: Handle, owner: string, node: WorkflowNode, session: string, change: (record: WorkflowRecord) => WorkflowRecord = (record) => record): Promise<WorkflowRecord> => {
-		await tend.sessions.move(session, node.stationId);
+		await tend.sessions.move(session, nodeStationId(owner, node.id));
 		const moved = await io.records.update(owner, (held) => withNode(change(held), node.id, (current) => entered(current, session, now())));
 		await tend.sessions.send({ id: session, body: briefOf(moved, node) });
 		return draw(tend, moved);
@@ -268,7 +268,6 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 			}
 			const nodes = input.nodes.map((node): WorkflowNode => ({
 				id: node.id,
-				stationId: nodeStationId(owner, node.id),
 				title: titleOf(board, node),
 				shape: node.shape,
 				prompt: node.prompt.trim(),
@@ -288,11 +287,12 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 				}),
 			);
 			const home = ctx.id;
-			for (const node of dropped) await quietly(tend.stations.release({ stationId: node.stationId }));
+			for (const node of dropped) await quietly(tend.stations.release({ stationId: nodeStationId(owner, node.id) }));
 			for (const node of nodes) {
 				const directory = io.records.nodeDirectory(owner, node.id);
-				writeNodeTree(directory, { stationId: node.stationId, title: node.title, home }, io.machine);
-				await tend.stations.host({ directory, owner: { session: owner, stationId: home }, expectedStationId: node.stationId });
+				const stationId = nodeStationId(owner, node.id);
+				writeNodeTree(directory, { stationId, title: node.title, home }, io.machine);
+				await tend.stations.host({ directory, owner: { session: owner, stationId: home }, expectedStationId: stationId });
 			}
 			const record = await io.records.write({
 				owner,
@@ -432,7 +432,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 	const removed = async (tend: Handle, session: string): Promise<void> => {
 		const own = await io.records.read(session);
 		if (own !== null) {
-			for (const node of own.nodes) await quietly(tend.stations.release({ stationId: node.stationId }));
+			for (const node of own.nodes) await quietly(tend.stations.release({ stationId: nodeStationId(session, node.id) }));
 			await io.records.remove(session);
 		}
 		const standing = await standingAnywhere(session);

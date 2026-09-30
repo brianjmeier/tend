@@ -40,6 +40,18 @@ const isBox = (shape: BoardShape): shape is BoardShape & Box => "w" in shape && 
 
 const prefix = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionHash(record.owner)}`;
 
+/** Rules 1 and 5 in one place: the ops that bring a shape to what Workers
+ *  wants of it — the fields that differ in one set, the link when it differs
+ *  (null: no link) — and nothing more. */
+const bringTo = (shape: BoardShape, want: { readonly fields?: Readonly<Record<string, unknown>>; readonly link?: string | null }): BoardOp[] => {
+	const held = shape as unknown as Readonly<Record<string, unknown>>;
+	const differing = Object.entries(want.fields ?? {}).filter(([key, value]) => (key === "color" ? colourOf(shape) : held[key]) !== value);
+	const ops: BoardOp[] = differing.length === 0 ? [] : [{ op: "set", id: shape.id, fields: Object.fromEntries(differing) }];
+	if (want.link === undefined || (shape.link?.session ?? null) === want.link) return ops;
+	if (want.link === null) return [...ops, { op: "unlink", id: shape.id }];
+	return [...ops, { op: "link", id: shape.id, session: want.link }];
+};
+
 /* ————— nodes and their chips (rules 1–3) ————— */
 
 /** The session a node's box opens: the first standing, else the last who stood. */
@@ -63,13 +75,7 @@ const chipBox = (box: Box, index: number): Box => ({ x: box.x + index * (box.w +
 const isChipOf = (record: WorkflowRecord, node: WorkflowNode) => (shape: BoardShape): boolean => shape.id.startsWith(`${prefix(record)}-${node.id}-`);
 
 const nodeOps = (record: WorkflowRecord, node: WorkflowNode, shape: BoardShape, board: Board): BoardOp[] => {
-	const colour = nodeColour(node);
-	const session = boxSession(node);
-	const own: BoardOp[] = [
-		...(colourOf(shape) === colour ? [] : [{ op: "set" as const, id: node.shape, fields: { color: colour } }]),
-		...(session === null && shape.link !== undefined ? [{ op: "unlink" as const, id: node.shape }] : []),
-		...(session !== null && shape.link?.session !== session ? [{ op: "link" as const, id: node.shape, session }] : []),
-	];
+	const own = bringTo(shape, { fields: { color: nodeColour(node) }, link: boxSession(node) });
 	if (!isBox(shape)) return own;
 	const stays = chippedStays(node);
 	const wanted = new Set(stays.map((stay) => chipShapeId(record, node, stay.session)));
@@ -80,12 +86,7 @@ const nodeOps = (record: WorkflowRecord, node: WorkflowNode, shape: BoardShape, 
 		const at = chipBox(shape, index);
 		const chip = standing.find((candidate) => candidate.id === id);
 		if (chip === undefined) return [{ op: "add", shape: { id, kind: "rect", ...at, color: stayColour(stay) } }, { op: "link", id, session: stay.session }];
-		const moved = isBox(chip) && (chip.x !== at.x || chip.y !== at.y);
-		return [
-			...(moved ? [{ op: "set" as const, id, fields: { x: at.x, y: at.y } }] : []),
-			...(colourOf(chip) === stayColour(stay) ? [] : [{ op: "set" as const, id, fields: { color: stayColour(stay) } }]),
-			...(chip.link?.session === stay.session ? [] : [{ op: "link" as const, id, session: stay.session }]),
-		];
+		return bringTo(chip, { fields: { x: at.x, y: at.y, color: stayColour(stay) }, link: stay.session });
 	});
 	return [...own, ...removed, ...chips];
 };
@@ -105,7 +106,7 @@ const edgeOps = (edge: WorkflowEdge, from: WorkflowNode, to: WorkflowNode, shape
 		if (edge.drawn !== "workers") return [];
 		return [{ op: "add", shape: { id: edge.shape, kind: "arrow", from: from.shape, to: to.shape, route: "auto", color: colour ?? "amber" } }];
 	}
-	return colour === null || colourOf(shape) === colour ? [] : [{ op: "set", id: edge.shape, fields: { color: colour } }];
+	return colour === null ? [] : bringTo(shape, { fields: { color: colour } });
 };
 
 /* ————— the frame, its caption and the owner card (rule 5) ————— */
@@ -132,8 +133,6 @@ const frameBounds = (record: WorkflowRecord, board: Board): Box | null => {
 	return { x: left, y: top, w: right - left, h: bottom - top };
 };
 
-const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-
 const captionAt = (frame: Box) => ({ x: frame.x + CAPTION_INSET.x, y: frame.y + CAPTION_INSET.y });
 
 /** The frame and its caption: added behind everything at first, re-fitted to the boxes on every draw, never added back once removed. */
@@ -149,12 +148,7 @@ const frameOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] 
 		];
 	}
 	const caption = board.shapes.find((shape) => shape.id === captionShapeId(record));
-	const at = captionAt(bounds);
-	const captionStands = caption !== undefined && "x" in caption && caption.x === at.x && caption.y === at.y && "text" in caption && caption.text === name;
-	return [
-		...(isBox(existing) && sameBox(existing, bounds) ? [] : [{ op: "set" as const, id: existing.id, fields: { ...bounds } }]),
-		...(caption === undefined || captionStands ? [] : [{ op: "set" as const, id: caption.id, fields: { ...at, text: name } }]),
-	];
+	return [...bringTo(existing, { fields: bounds }), ...(caption === undefined ? [] : bringTo(caption, { fields: { ...captionAt(bounds), text: name } }))];
 };
 
 /** The owner card under the frame's left edge, linked to the orchestrator: the one who runs the workflow is a tap away too. */
@@ -167,10 +161,7 @@ const ownerOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] 
 		if (record.ownerCard !== undefined) return [];
 		return [{ op: "add", shape: { id, kind: "rect", ...at, text: "orchestrator", color: "muted" } }, { op: "link", id, session: record.owner }];
 	}
-	return [
-		...(isBox(existing) && (existing.x !== at.x || existing.y !== at.y) ? [{ op: "set" as const, id, fields: { x: at.x, y: at.y } }] : []),
-		...(existing.link?.session === record.owner ? [] : [{ op: "link" as const, id, session: record.owner }]),
-	];
+	return bringTo(existing, { fields: { x: at.x, y: at.y }, link: record.owner });
 };
 
 /** The ops that bring the board to what the record says, and nothing more. */
@@ -192,12 +183,12 @@ const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
 	return bounds === null ? own : [...frameOps(record, board, bounds), ...own, ...ownerOps(record, board, bounds)];
 };
 
-/** What the record should say of its own shapes once `ops` landed: one the draw added is named; one the record names that the board no longer holds was the person's removal. */
+/** What the record should say of its own shapes once `ops` landed: one the draw added is `drawn`; one that was drawn and the board no longer holds was the person's removal. */
 export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readonly BoardOp[]): Pick<WorkflowRecord, "frame" | "ownerCard"> => {
 	const after = (held: OwnShape | undefined, id: string): OwnShape | undefined => {
 		if (held === "removed") return held;
-		if (ops.some((op) => op.op === "add" && op.shape.id === id)) return { shape: id };
-		if (held !== undefined && !board.shapes.some((shape) => shape.id === id)) return "removed";
+		if (ops.some((op) => op.op === "add" && op.shape.id === id)) return "drawn";
+		if (held === "drawn" && !board.shapes.some((shape) => shape.id === id)) return "removed";
 		return held;
 	};
 	return { ...opt("frame", after(record.frame, frameShapeId(record))), ...opt("ownerCard", after(record.ownerCard, ownerShapeId(record))) };
@@ -208,12 +199,7 @@ const releaseOps = (record: WorkflowRecord, nodes: readonly WorkflowNode[], boar
 	nodes.flatMap((node): BoardOp[] => {
 		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
 		const chips = board.shapes.filter(isChipOf(record, node)).map((chip): BoardOp => ({ op: "remove", id: chip.id }));
-		if (shape === undefined) return chips;
-		return [
-			...(shape.link === undefined ? [] : [{ op: "unlink" as const, id: node.shape }]),
-			...(shape.color === undefined || shape.color === "ink" ? [] : [{ op: "set" as const, id: node.shape, fields: { color: "ink" } }]),
-			...chips,
-		];
+		return shape === undefined ? chips : [...bringTo(shape, { fields: { color: "ink" }, link: null }), ...chips];
 	});
 
 export const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>

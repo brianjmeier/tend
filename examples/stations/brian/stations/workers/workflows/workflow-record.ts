@@ -28,12 +28,11 @@ export type Stay = {
 	readonly outcome?: string;
 };
 
-/** A shape Workers added for the workflow, or the person's word that it stays gone. */
-export type OwnShape = { readonly shape: string } | "removed";
+/** A shape Workers adds for the workflow: drawn, or the person's word that it stays gone. */
+export type OwnShape = "drawn" | "removed";
 
 export type WorkflowNode = {
 	readonly id: string;
-	readonly stationId: string;
 	readonly title: string;
 	readonly shape: string;
 	/** The node's standing brief: what any sub-Worker does here. */
