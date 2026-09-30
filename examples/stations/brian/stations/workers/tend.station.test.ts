@@ -13,7 +13,7 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
@@ -25,7 +25,6 @@ import type { WorkerCard } from "./controller"
 import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
-import { nodeStationId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
@@ -289,49 +288,35 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   const before = await roster.entries()
   const checkouts = join(defaultRosterRoot(process.env, "workers"), "workspaces")
   const beforeCheckouts = readdirSync(checkouts).filter((name) => !name.startsWith("."))
-  const workflows = workflowRecords()
-  const node = (id: string) => ({ id, stationId: nodeStationId(parentId, id), title: id, directory: "/nowhere", shape: `shape-${id}`, prompt: id,
-    actions: [], ...(id === "research" ? { produces: [{ name: "findings", kind: "text" as const, description: "Two seams." }] } : {}),
-    digest: `digest-${id}`, activated: { digest: `digest-${id}`, fingerprint: "fp", revision: 1 }, occupants: [], passed: [] })
-  await workflows.write({ owner: parentId, board: "plan", nodes: [node("research"), node("review")], edges: [
-    { from: "research", to: "review", shape: "edge-1", drawn: "board", via: "spawn", handoff: { name: "findings", inject: "prompt" }, taken: [] },
-  ] })
-  const beforeWorkflow = await workflows.read(parentId)
-  const handoffs = workflows.handoffs(parentId)
-  expect(existsSync(handoffs)).toBe(false)
   await expect(invoke("unknown", "openai/gpt-6-sol")).rejects.toThrow('Workers does not offer the program "unknown"')
   await expect(station.actions!.delegate!.run(tend, {
-    role: "background", goal: "Review findings", program: "unknown", node: "review", handoff: { name: "findings", text: "two seams" },
+    role: "background", goal: "Review findings", program: "unknown",
   } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "unknown"')
   const claudeCatalog = { id: "sess-claude-catalog", displayName: "Claude catalog", alive: true,
     conversation: { program: "claude-code", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
   await expect(station.actions!.delegate!.run(tend, {
-    role: "background", goal: "Review findings", program: "claude-code", model: "opus", node: "review", handoff: { name: "findings", text: "two seams" },
+    role: "background", goal: "Review findings", program: "claude-code", model: "opus",
   } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unknown or disallowed configured model")
   await expect(station.actions!.delegate!.run(tend, {
-    role: "background", goal: "Review findings", program: "claude-code", model: "sonnet", thinkingLevel: "", node: "review",
-    handoff: { name: "findings", text: "two seams" },
+    role: "background", goal: "Review findings", program: "claude-code", model: "sonnet", thinkingLevel: "",
   } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unsupported thinking level")
   const noAgent: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => profile.execution.machine(false) } }
   const unavailable = createWorkersStation(noAgent)
   await expect(unavailable.actions!.delegate!.run(tend, {
-    role: "background", goal: "Unavailable program", program: "claude-code", node: "review", handoff: { name: "findings", text: "two seams" },
+    role: "background", goal: "Unavailable program", program: "claude-code",
   } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "claude-code"')
   expect(await roster.entries()).toEqual(before)
   expect(readdirSync(checkouts).filter((name) => !name.startsWith("."))).toEqual(beforeCheckouts)
-  expect(await workflows.read(parentId)).toEqual(beforeWorkflow)
-  expect(existsSync(handoffs)).toBe(false)
   expect(spawned).toHaveLength(3)
 
   catalogReads = 0
   flipCatalogAfterFirstRead = true
   const handed = await station.actions!.delegate!.run(tend, {
-    role: "background", goal: "Review findings", program: "claude-code", model: "sonnet", node: "review",
-    handoff: { name: "findings", text: "two seams" },
+    role: "background", goal: "Review findings", program: "claude-code", model: "sonnet",
   } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }) as { slot: string }
-  expect((await waitForLaunch(handed.slot)).recipe).toMatchObject({ program: "claude-code", model: "sonnet", node: "review" })
+  expect((await waitForLaunch(handed.slot)).recipe).toMatchObject({ program: "claude-code", model: "sonnet" })
   expect(catalogReads).toBe(1)
   flipCatalogAfterFirstRead = false
 
@@ -637,65 +622,23 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
 
-test("archiving a Worker whose sub-worker stands in one of its nodes: both come home before the archive — the daemon refuses archive on a session another station holds — so the hook's cascade takes the sub-worker too and the record goes", async () => {
-  const f = await fixture()
-  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
-  const subClone = temp("tend-clone-")
-  await f.roster.mutate((entries) => ({
-    entries: [...entries, { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: subClone, repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
-    result: undefined,
-  }))
-  const review = nodeStationId(f.isolated.id, "review")
-  await workflowRecords().write({
-    owner: f.isolated.id, board: "plan",
-    nodes: [{ id: "review", stationId: review, title: "Review", directory: "/nowhere", shape: "b1", prompt: "Review it.", actions: [], digest: "d1", activated: { digest: "d1", fingerprint: "fp", revision: 1 }, occupants: [sub.id], passed: [{ session: sub.id, enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 0 } }] }],
-    edges: [],
-  })
-  /* The daemon as it stands: move has the owner door; archive refuses a session another station holds, and runs the hook before it commits. */
-  const held = new Map<string, string>([[sub.id, review]])
-  const archived: string[] = []
-  const sessions = f.tend.sessions as unknown as Record<string, unknown>
-  sessions.move = async (id: string, stationId: string) => { held.set(id, stationId) }
-  sessions.archive = async (id: string) => {
-    if ((held.get(id) ?? "workers") !== "workers") throw new Error(`Session "${id}" is held by station "${held.get(id)}".`)
-    const lane = f.kit.get(id)
-    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [] }
-    await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
-    archived.push(id)
-  }
-  const outcome = await f.invoke("archive", { sessionId: f.isolated.id }) as { slot: string }
-  expect(outcome.slot).toBe("iso")
-  expect(held.get(sub.id)).toBe("workers")
-  expect(archived).toEqual([sub.id, f.isolated.id])
-  const entries = await f.roster.entries()
-  expect(entries.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["iso", "sub"])
-  expect(await workflowRecords().read(f.isolated.id)).toBeNull()
-})
-
 /* ————— message: one verb to another session, the delivery the sender's every time ————— */
 
 const DELIVERY_REFUSAL = 'Choose the delivery: "queue" (mail, read at the recipient\'s next turn boundary or on waking — reports, answers, findings) or "steer" (interrupts the running turn after its current tool call — only to stop or redirect work in flight). There is no default.'
 
-test("message: a Worker reaches its sub-Workers, its supervisor and the sessions standing in the workflow it owns, by session id or roster slot, and names the delivery every time — queue is mail (a resting recipient revived first), steer the daemon's interrupting prompt, mode steer and never followUp (a resting recipient revived first); no delivery, an unknown one, a stranger, itself and an empty body are refused by reason; the user reaches any session on the board", async () => {
+test("message: a Worker reaches its sub-Workers and its supervisor, by session id or roster slot, and names the delivery every time — queue is mail (a resting recipient revived first), steer the daemon's interrupting prompt, mode steer and never followUp (a resting recipient revived first); no delivery, an unknown one, a stranger, itself and an empty body are refused by reason; the user reaches any session on the board", async () => {
   const f = await fixture()
   expect(f.station.actions?.message?.access).toBe("station")
   expect((f.station.actions!.message!.input as Record<string, { enum?: string[]; description: string }>).delivery).toMatchObject({ enum: ["queue", "steer"] })
   expect((f.station.actions!.message!.input as Record<string, { description: string }>).delivery!.description).toContain("no default")
   const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
-  const inNode = await f.kit.sessions.spawn({ displayName: "worker:node · Build it", conversation: {} })
   await f.roster.mutate((entries) => ({
     entries: [
       ...entries,
       { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: "/nowhere/sub", repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" },
-      { slot: "node", role: "background", origin: { kind: "session", sessionId: f.shared.id }, supervisor: f.shared.id, root: "shr", goal: "build it", sessionId: inNode.id, workspace: { mode: "isolated", cwd: "/nowhere/node", repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" },
     ],
     result: undefined,
   }))
-  await workflowRecords().write({
-    owner: f.isolated.id, board: "plan",
-    nodes: [{ id: "build", stationId: nodeStationId(f.isolated.id, "build"), title: "Build", directory: "/nowhere", shape: "b1", prompt: "Build it.", actions: [], digest: "d1", activated: { digest: "d1", fingerprint: "fp", revision: 1 }, occupants: [inNode.id], passed: [{ session: inNode.id, enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 0 } }] }],
-    edges: [],
-  })
   const asIso = { kind: "agent", sessionId: f.isolated.id } as const
   /* The choice is mandatory: nothing goes without it, and the refusal repeats both. */
   for (const delivery of [undefined, "mail", "prompt", "followUp"]) {
@@ -714,9 +657,6 @@ test("message: a Worker reaches its sub-Workers, its supervisor and the sessions
   expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Stop: the parser moved under you.", mode: "steer" }])
   expect(f.kit.get(f.isolated.id).revives).toBe(0)
   expect(f.mail).toHaveLength(1)
-  /* A session standing in the Worker's workflow is addressable though another Worker delegated it. */
-  await f.invoke("message", { to: inNode.id, body: "The diff is on the branch.", delivery: "queue" }, asIso)
-  expect(f.mail.at(-1)).toEqual({ id: inNode.id, body: "The diff is on the branch." })
   /* A resting recipient is revived before its mail, and before a steer — which is then its next turn. */
   f.kit.rest(sub.id)
   await f.invoke("message", { to: sub.id, body: "One more thing.", delivery: "queue" }, asIso)
@@ -727,7 +667,7 @@ test("message: a Worker reaches its sub-Workers, its supervisor and the sessions
   expect(f.kit.get(sub.id).revives).toBe(2)
   expect(f.kit.get(sub.id).prompts).toEqual([{ message: "Stop.", mode: "steer" }])
   /* A peer is a stranger; the refusal names who may be addressed and why. Itself is nobody's recipient. */
-  await expect(f.invoke("message", { to: f.shared.id, body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow(`"${f.shared.id}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in the workflow you own: ${sub.id} (your sub-Worker), ${inNode.id} (standing in your workflow).`)
+  await expect(f.invoke("message", { to: f.shared.id, body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow(`"${f.shared.id}" is not one of the sessions you may address — your sub-Workers and your supervisor: ${sub.id} (your sub-Worker).`)
   await expect(f.invoke("message", { to: "iso", body: "Hi.", delivery: "queue" }, asIso)).rejects.toThrow("you are its sender")
   await expect(f.invoke("message", { to: sub.id, body: "Hi.", delivery: "queue" }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("none stand right now")
   /* The user reaches any session on the board, and nobody off it. */
@@ -736,31 +676,21 @@ test("message: a Worker reaches its sub-Workers, its supervisor and the sessions
   await expect(f.invoke("message", { to: "sess-nowhere", body: "Hi.", delivery: "queue" })).rejects.toThrow('No session "sess-nowhere" is on this board.')
 })
 
-test("message: a background Worker's queue mail to its own supervisor stamps the rest cycle's report; a session standing in its workflow, or a steer, stamps nothing", async () => {
+test("message: a background Worker's queue mail to its own supervisor stamps the rest cycle's report; a steer stamps nothing", async () => {
   const f = await fixture()
   const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: {} })
   const reporter = await f.kit.sessions.spawn({ displayName: "worker:sub · Fix it", conversation: {} })
-  const sibling = await f.kit.sessions.spawn({ displayName: "worker:sib · Review it", conversation: {} })
   const isolated = (cwd: string): RosterEntry["workspace"] => ({ mode: "isolated", cwd, repository: "tend", branch: "main" })
   await f.roster.mutate((entries) => ({
     entries: [
       ...entries,
       { slot: "boss", role: "frontline", origin: { kind: "user" }, supervisor: null, root: "boss", goal: "Build it.", sessionId: boss.id, workspace: isolated("/nowhere/boss"), createdAt: "2026-09-09T00:00:00.000Z" },
       { slot: "rep", role: "background", origin: { kind: "session", sessionId: boss.id }, supervisor: boss.id, root: "boss", goal: "Fix it.", sessionId: reporter.id, workspace: isolated("/nowhere/rep"), createdAt: "2026-09-09T00:00:00.000Z" },
-      { slot: "sib", role: "background", origin: { kind: "session", sessionId: boss.id }, supervisor: boss.id, root: "boss", goal: "Review it.", sessionId: sibling.id, workspace: isolated("/nowhere/sib"), createdAt: "2026-09-09T00:00:00.000Z" },
     ],
     result: undefined,
   }))
-  await workflowRecords().write({
-    owner: reporter.id, board: "plan",
-    nodes: [{ id: "review", stationId: nodeStationId(reporter.id, "review"), title: "Review", directory: "/nowhere", shape: "b1", prompt: "Review it.", actions: [], digest: "d1", activated: { digest: "d1", fingerprint: "fp", revision: 1 }, occupants: [sibling.id], passed: [{ session: sibling.id, enteredAt: "2026-09-17T10:00:00.000Z", messageRevisionAt: { entered: 0 } }] }],
-    edges: [],
-  })
   const asReporter = { kind: "agent", sessionId: reporter.id } as const
   const reporterEntry = async () => (await f.roster.entries()).find((entry) => entry.slot === "rep")!
-  /* A session standing in the reporter's workflow is a sibling, not its supervisor: nothing is stamped. */
-  await f.invoke("message", { to: sibling.id, body: "The diff is on the branch.", delivery: "queue" }, asReporter)
-  expect((await reporterEntry()).reportedToSupervisorAt).toBeUndefined()
   /* A steer reaches the supervisor but is no report: nothing is stamped. */
   await f.invoke("message", { to: boss.id, body: "Stop: the plan moved.", delivery: "steer" }, asReporter)
   expect(f.kit.get(boss.id).prompts).toEqual([{ message: "Stop: the plan moved.", mode: "steer" }])
@@ -771,18 +701,7 @@ test("message: a background Worker's queue mail to its own supervisor stamps the
   expect((await reporterEntry()).reportedToSupervisorAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
 })
 
-test("a workflow verb redraws the region the moment it answers, so the record is on the page before the next tick; the source verbs answer bare", async () => {
+test("the source verbs are served to this station's agents", async () => {
   const f = await fixture()
-  const shapes = [{ id: "b1", kind: "rect", x: 0, y: 0, w: 120, h: 48, text: "Research" }]
-  const handle = f.tend as unknown as Record<string, unknown>
-  handle.board = {
-    read: async (input: { board: string }) => ({ boards: { [input.board]: { revision: 1, shapes } }, owner: { session: f.isolated.id } }),
-    patch: async () => ({}),
-  }
-  const before = f.draws.length
-  const defined = await f.invoke("define", { board: "plan", nodes: [{ id: "research", shape: "b1", prompt: "Read the code." }] }, { kind: "agent", sessionId: f.isolated.id }) as { nodes: { id: string }[] }
-  expect(defined.nodes.map((node) => node.id)).toEqual(["research"])
-  expect(f.draws.length).toBe(before + 1)
-  expect(f.draws.at(-1)!.workflows).toMatchObject([{ owner: f.isolated.id, board: "plan", nodes: [{ id: "research", title: "Research" }] }])
   expect(f.station.actions?.stationSource?.access).toBe("station")
 })

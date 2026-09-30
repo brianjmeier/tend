@@ -31,7 +31,6 @@ export function useDeskStanding({
   remembered,
   revision,
   capacity,
-  openOn,
   given: givenArrangement,
   onArrangement,
   rememberDesk,
@@ -42,17 +41,12 @@ export function useDeskStanding({
   /** The conversation's revision, for the rail's unread dot. */
   readonly revision: number
   readonly capacity: DeskCapacity
-  readonly openOn: string | undefined
   readonly given: DeskArrangement | undefined
   readonly onArrangement: ((arrangement: DeskArrangement) => void) | undefined
   readonly rememberDesk: ((bytes: string) => void) | undefined
   readonly tablet: boolean
 }) {
-  const [restored] = useState(() => {
-    const restoration = restoreArrangement(remembered, capacity)
-    if (openOn === undefined || capacity[openOn] !== true) return restoration
-    return { ...restoration, arrangement: openInArrangement(restoration.arrangement, openOn) }
-  })
+  const [restored] = useState(() => restoreArrangement(remembered, capacity))
   const [heldArrangement, setHeldArrangement] = useState<DeskArrangement>(restored.arrangement)
   const desk = givenArrangement ?? heldArrangement
   const opened = desk.opened

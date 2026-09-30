@@ -157,6 +157,7 @@ const exactLaunchRef = (value: unknown): WorkerLaunchRef => {
 const exactLaunchRefs = (value: unknown): WorkerLaunchRef[] => (Array.isArray(value) ? value.map(exactLaunchRef) : shape());
 
 const exactLaunch = (value: unknown): WorkerLaunch => {
+	/* `node` and `handoff` are read and dropped: launches written while Workers had node workflows. */
 	const record = exactly(value, ["workspace"], ["program", "model", "thinkingLevel", "interactive", "link", "refs", "node", "handoff"]);
 	return {
 		workspace: exactLaunchWorkspace(record.workspace),
@@ -166,8 +167,6 @@ const exactLaunch = (value: unknown): WorkerLaunch => {
 		...optional(record, "interactive", flag),
 		...optional(record, "link", exactLaunchLink),
 		...optional(record, "refs", exactLaunchRefs),
-		...optional(record, "node", text),
-		...optional(record, "handoff", text),
 	};
 };
 

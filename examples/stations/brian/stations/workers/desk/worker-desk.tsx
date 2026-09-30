@@ -131,13 +131,6 @@ export type WorkerDeskProps = Props & {
    *  desk hands it to the conversation's `head` place and reads none of
    *  it; nothing when the owner has nothing to say there. */
   readonly head?: (session: DeskSession) => ReactNode
-  /** What the owner draws in the desk's `plan` region — a Worker's workflow
-   *  as one unit, read before it runs; nothing when the Worker has none,
-   *  and then the region is not a region this desk has. */
-  readonly plan?: (session: DeskSession) => ReactNode
-  /** A region to open on arrival, once — the row that asked for the plan
-   *  lands on the plan, over whatever the desk remembered. */
-  readonly openOn?: string
   /** Where unsaved buffers are kept — web storage by default. A harness
    *  may hand its own (one that refuses, to prove the refused switch). */
   readonly drafts?: DraftStore
@@ -217,10 +210,10 @@ const BUFFER_NOT_AS_CUED = "The open buffer does not match this historical cue. 
  *  so a 1440 window still stands them across. Between 920 and 1400 a
  *  three-region desk now runs DOWN where it used to run across; at 1100 it
  *  was giving each region 367px, under every floor here. */
-const REGION_MIN = { files: 560, board: 560, plan: 360, chat: 280 } as const
+const REGION_MIN = { files: 560, board: 560, chat: 280 } as const
 /** The same floors down the column: heights, and smaller than the widths —
  *  a file region reads at 260px tall where it needs a code column across. */
-const REGION_MIN_BLOCK = { files: 260, board: 240, plan: 200, chat: 220 } as const
+const REGION_MIN_BLOCK = { files: 260, board: 240, chat: 220 } as const
 
 /** The find's count: nothing until a search, then `3 of 12` or `No matches`. */
 const foundWords = (found: { readonly matches: number; readonly index: number } | null): string => {
@@ -258,8 +251,6 @@ function SessionDesk({
   treeMoved: allTreeMoved,
   crumb,
   head,
-  plan,
-  openOn,
   arrangement: givenArrangement,
   onArrangement,
   rememberDesk,
@@ -347,10 +338,8 @@ function SessionDesk({
      workspace, no whiteboard lent, a key this build has never heard of —
      is dropped with the sentence it was dropped for, and the desk opens on
      what is left. */
-  const planNode = plan?.(session)
   const capacity: DeskCapacity = {
     chat: true,
-    plan: planNode === undefined ? "this Worker has no workflow to plan." : true,
     /* The file region comes back even on a Worker with no workspace: it is
        a region that explains itself (DK-02's `NO_FILES`), and a person
        whose clone was deleted is better served by the region saying so
@@ -363,7 +352,6 @@ function SessionDesk({
     remembered: session.desk,
     revision: session.conversation?.revision ?? 0,
     capacity,
-    openOn,
     given: givenArrangement,
     onArrangement,
     rememberDesk,
@@ -835,9 +823,6 @@ function SessionDesk({
     boardDoor.state === "unavailable"
       ? { label: "Board", kbd: "B", disabled: true, title: "The shell lent this desk no whiteboard." }
       : { label: boardDoor.row, kbd: "B", title: boardDoor.label, onSelect: () => toggleRegion("board") },
-    planNode === undefined
-      ? { label: "Plan", disabled: true, title: "This Worker has no workflow to plan." }
-      : { label: standingOf("plan") === "standing" ? "Plan (standing)" : "Plan", title: "The workflow as one unit: its nodes, its edges, what flows", onSelect: () => toggleRegion("plan") },
     { label: "Web…", kbd: "⌘L", disabled: true, title: "No web region yet — SS-03 owns the browser surface." },
     { label: "Terminal", kbd: "⌘T", disabled: true, title: "No terminal region yet: the desk is lent no terminal surface." },
   ]
@@ -1166,18 +1151,6 @@ function SessionDesk({
               }}
             />
           )}
-        </div>
-      ),
-    }),
-    plan: () => ({
-      key: "plan",
-      name: "Plan",
-      icon: "map",
-      min: REGION_MIN.plan,
-      minBlock: REGION_MIN_BLOCK.plan,
-      node: (
-        <div data-desk-plan-region="" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-          {planNode}
         </div>
       ),
     }),

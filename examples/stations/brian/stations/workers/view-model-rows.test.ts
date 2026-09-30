@@ -22,7 +22,6 @@ import {
 	lineOf,
 	platesOf,
 	topRowsOf,
-	workflowRowOf,
 	workOf,
 	type RowLife,
 	type RowWork,
@@ -30,7 +29,6 @@ import {
 	type WorkFacts,
 } from "./view-model-rows";
 import { workersScreen } from "./view-model";
-import type { WorkflowNode, WorkflowRecord } from "./workflows/workflow-record";
 
 const NOW = Date.parse("2026-09-11T12:00:00Z");
 const ago = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();
@@ -381,73 +379,6 @@ describe("topRowsOf", () => {
 			["w-quiet", "done", "settled"],
 		]);
 		expect(platesOf(rows, "state").map((plate) => plate.label)).toEqual(["Needs you"]);
-	});
-	test("a Worker with a workflow draws it as ONE row under itself (v4 §3): `word · name`, node rows with their own words, the children standing in a node under that node and off the Worker's direct children — counted once, through the workflow row", () => {
-		const parent = session("parent", { lastActiveAt: ago(2), conversation: { status: "running", pendingRequests: 0 } });
-		const rank = session("rank", { lastActiveAt: ago(1), conversation: { status: "running", pendingRequests: 0 } });
-		const review = session("review", { lastActiveAt: ago(1), conversation: { status: "running", pendingRequests: 0 } });
-		const deadline = session("deadline", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, question: "which?" } });
-		const head = worker("w-parent", "parent");
-		const children = [
-			worker("w-rank", "rank", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 }),
-			worker("w-review", "review", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 }),
-			worker("w-deadline", "deadline", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 }),
-		];
-		const projection = {
-			summary: { live: 0, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
-			groups: [
-				{
-					head: { kind: "frontline" as const, sessionId: "parent", slot: "w-parent", goal: head.goal },
-					members: [head, ...children].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })),
-				},
-			],
-			workers: [head, ...children],
-			ungrouped: [],
-			cleanupFailures: [],
-		};
-		const node = (id: string, over: Partial<WorkflowNode> = {}): WorkflowNode => ({ id, stationId: `wf-x-${id}`, title: id[0]!.toUpperCase() + id.slice(1), directory: `/w/${id}`, shape: `b-${id}`, prompt: "…", actions: [], digest: "d", activated: { fingerprint: "f", digest: "d", revision: 1 }, occupants: [], passed: [], ...over });
-		const record: WorkflowRecord = {
-			owner: "parent",
-			board: "proof",
-			name: "grooming",
-			nodes: [
-				node("research", { passed: [{ session: "parent", enteredAt: ago(2), leftAt: ago(1), messageRevisionAt: { entered: 1, left: 2 } }] }),
-				node("build", { occupants: ["parent", "rank"], passed: [{ session: "parent", enteredAt: ago(1), messageRevisionAt: { entered: 3 } }, { session: "rank", enteredAt: ago(1), messageRevisionAt: { entered: 1 } }] }),
-				node("review", { occupants: ["review"], passed: [{ session: "review", enteredAt: ago(1), messageRevisionAt: { entered: 1 } }] }),
-			],
-			edges: [],
-		};
-		const all = [parent, rank, review, deadline];
-		const rows = topRowsOf(workersScreen(projection, all), [head, ...children], all, {}, {}, NOW, null, [], [record]);
-		const top = rows[0]!;
-		/* The deadline worker asks, so the Worker needs Brian — counting its two children: the deadline worker and the workflow. */
-		expect([top.slot, top.work, top.word]).toEqual(["w-parent", "needs", "needs you · 1 of 2"]);
-		expect(top.children.map((each) => [each.slot, each.sessionId, each.word])).toEqual([
-			["w-deadline", "deadline", "needs you"],
-			["workflow:parent", null, "running"],
-		]);
-		const unit = top.children[1]!;
-		expect([unit.name, unit.life, unit.work, unit.chips]).toEqual(["grooming", "working", "working", []]);
-		expect(unit.children.map((each) => [each.slot, each.word, each.life, each.children.map((child) => child.sessionId)])).toEqual([
-			["node:wf-x-research", "done", "settled", []],
-			["node:wf-x-build", "working", "working", ["rank"]],
-			["node:wf-x-review", "working", "working", ["review"]],
-		]);
-		/* Members keep their own word (rule 3); the node's word is its own. */
-		expect(unit.children[1]!.children[0]!.word).toBe("working");
-		/* By state files the Worker once, under Needs you; the workflow row rides with it. */
-		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((each) => each.slot)])).toEqual([["Needs you", ["w-parent"]]]);
-		/* A workflow nobody locked is `planned`; a locked one nobody entered is `ready`. */
-		const planned = { ...record, nodes: record.nodes.map((each) => ({ ...each, activated: null, occupants: [], passed: [] })) };
-		expect(workflowRowOf(planned, []).row.word).toBe("planned");
-		const ready = { ...record, nodes: record.nodes.map((each) => ({ ...each, occupants: [], passed: [] })) };
-		expect(workflowRowOf(ready, []).row.word).toBe("ready");
-		/* A node whose stay failed while nobody stands anywhere: failed, over the rest. */
-		const failed = { ...ready, nodes: ready.nodes.map((each, at) => (at === 1 ? { ...each, passed: [{ session: "parent", enteredAt: ago(2), leftAt: ago(1), outcome: "failed: tests red", messageRevisionAt: { entered: 1, left: 2 } }] } : each)) };
-		expect([workflowRowOf(failed, []).row.word, workflowRowOf(failed, []).row.life, workflowRowOf(failed, []).row.work]).toEqual(["failed", "broken", "needs"]);
-		/* Every node passed, nobody standing, nothing failed: done. */
-		const done = { ...ready, nodes: ready.nodes.map((each) => ({ ...each, passed: [{ session: "parent", enteredAt: ago(2), leftAt: ago(1), messageRevisionAt: { entered: 1, left: 2 } }] })) };
-		expect(workflowRowOf(done, []).row.word).toBe("done");
 	});
 	test("the ask is the row's own (R10): the asking child carries it, the parent it bubbled to does not, and a needs row without a dialog has none", () => {
 		const parent = session("parent", { lastActiveAt: ago(2) });

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { EmptyState, Press, sessionKey, StateDot, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
+import { Press, StateDot, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { PiConversationToolBody } from "./conversation-pi";
@@ -8,7 +8,6 @@ import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { WorkerDesk, type DeskSession } from "./desk/worker-desk";
-import { planOfKey, recordOf, WorkflowDesk, workflowOfKey, WorkflowPlan } from "./workflows/workflow-panel";
 import type { WorkerDone } from "./view-model-rows";
 
 /* ————— the desk: one Worker's files, board and chat (docs/pairing-on-workers.md) ————— */
@@ -46,30 +45,6 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 		);
 	}, [props.Conversation]);
 	const files = draw?.files ?? {};
-	/* A session's name for the workflow's rows: the board's, else the roster's goal, else the id. */
-	const nameOf = (id: string): string => {
-		const onBoard = sessions.find((candidate) => candidate.id === id);
-		if (onBoard !== undefined && onBoard.displayName.length > 0) return onBoard.displayName;
-		return draw?.workers.find((candidate) => candidate.sessionId === id)?.goal ?? id;
-	};
-	/* A node of a Worker's workflow (workflows design v3 §4): the panel, not a session's desk. */
-	if (workflowOfKey(props.staged) !== null) {
-		return (
-			<WorkflowDesk
-				workflows={draw?.workflows}
-				sessions={sessions}
-				staged={props.staged}
-				names={nameOf}
-				dispatch={props.dispatch}
-				stage={props.stage}
-				fold={(message) => (
-					<EmptyState icon="shapes" verb={<Press kind="quiet" size="sm" icon="x" onClick={props.stage.close}>Back to the board</Press>}>
-						{message}
-					</EmptyState>
-				)}
-			/>
-		);
-	}
 	/* The desk hands the root's label as the tree wears it now — the branch
 	   git says, once it has answered — so the crumb never names the branch
 	   the clone was cut on after a checkout moved it. */
@@ -86,16 +61,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 			{worker?.done === undefined ? null : <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />}
 		</>;
 	};
-	/* The desk's plan region (workflows design v4 §2): the Worker's workflow
-	   as one unit, when it has one. */
-	const plan = (session: DeskSession) => {
-		const workflow = recordOf(draw?.workflows, session.id);
-		return workflow === null ? undefined : <WorkflowPlan record={workflow} stage={props.stage} names={nameOf} />;
-	};
-	/* A workflow's row lands on its owner's desk, opened on the plan. */
-	const planOwner = planOfKey(props.staged);
-	const landing = planOwner === null ? {} : { staged: sessionKey(planOwner), openOn: "plan" };
-	return <WorkerDesk {...props} Conversation={WorkerConversation} {...landing} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} plan={plan} />;
+	return <WorkerDesk {...props} Conversation={WorkerConversation} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
 }
 
 /** A Workers-authored ask belongs in the conversation it came from too.

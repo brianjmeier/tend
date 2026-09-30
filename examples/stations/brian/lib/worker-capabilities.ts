@@ -7,8 +7,7 @@ const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.
 const WORKERS_ACTIONS = [
 	"claudeCode", "done", "message", "babysit", "delegate", "models",
 	"inspect", "logs", "wait", "cancel", "retry", "archive", "clearSettled", "ask",
-	"stationSource", "replaceStation", "landReplacement", "define", "lock",
-	"enter", "promote", "landPromotion", "addMonitor", "listMonitors",
+	"stationSource", "replaceStation", "landReplacement", "addMonitor", "listMonitors",
 	"setMonitor", "removeMonitor", "requestTunnel", "releaseTunnel",
 	"folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder",
 	"removeFolder", "orderFolders", "sortFolder", "filesMoved", "filesReveal",

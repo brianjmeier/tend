@@ -295,11 +295,11 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	})
 	const told: { launched: unknown; adopted: boolean }[] = []
 	const stop = delegation.onLanded(async (_tend, _ctx, launched) => {
-		told.push({ launched, adopted: entries.some((entry) => entry.sessionId === launched.sessionId && entry.recipe?.node === "review") })
+		told.push({ launched, adopted: entries.some((entry) => entry.sessionId === launched.sessionId && entry.recipe !== undefined) })
 	})
-	delegation.onLanded(async () => { throw new Error("the workflow could not enter it") })
+	delegation.onLanded(async () => { throw new Error("the handler failed") })
 
-	const first = await delegation.delegate(tend, { sessions: [] }, { role: "background", goal: "Review it", origin: { kind: "session", sessionId: "sess-owner" }, workspace: { mode: "attached", cwd: "/work/review" }, node: "review" })
+	const first = await delegation.delegate(tend, { sessions: [] }, { role: "background", goal: "Review it", origin: { kind: "session", sessionId: "sess-owner" }, workspace: { mode: "attached", cwd: "/work/review" } })
 	expect(first).toEqual({ sessionId: "sess-1", slot: "slot-1" })
 	expect(told).toEqual([{ launched: { sessionId: "sess-1", slot: "slot-1" }, adopted: true }])
 

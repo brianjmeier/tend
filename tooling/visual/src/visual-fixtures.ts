@@ -40,7 +40,6 @@ import type {
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
 import { BACK_PRESS as DAY_BACK_PRESS, NO_CORNER as NO_DAY_CORNER, NOT_DOUBLED as DAY_NOT_DOUBLED, type DayDrawLike, type DrawnBlock as DayBlock, type DrawnChild as DayChild, type DrawnCorner as DayCorner, type DrawnLater as DayLater, type DrawnLog as DayLog, type DrawnLogLine as DayLogLine, type DrawnName as DayName, type DrawnNorth as DayNorth, type DrawnProposal as DayProposal, type DrawnWorker as DayWorker, type DrawnWrapUp as DayWrapUp } from "../../../examples/stations/brian/stations/day/presentation"
 import { NO_CALENDAR_SCREEN } from "../../../examples/stations/brian/stations/day/calendar/screen"
-import type { PassedEntry, WorkflowNode, WorkflowRecord } from "../../../examples/stations/brian/stations/workers/workflows/workflow-record"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import type { Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
 import type { StationRender } from "../../../packages/kit/src/station-view"
@@ -1326,243 +1325,6 @@ const ownedStations: readonly TendBoardStation[] = [
   },
   { ...station("build", "Build", []), ownerSessionId: "w-extract" },
 ]
-
-/* ————— workflows of session-owned stations (workflows design v3 §4) ————— */
-
-/* The Extract Worker's workflow: three nodes it defined off three boxes on
-   its board — Research → Build → Review — as the record Workers projects
-   onto `draw.workflows` and the board the record is drawn onto (rules 1–5 of
-   lib/workflow-board.ts). Four moments, each a state: `workflow-defined`
-   (drawn, nothing active), `workflow-locked` (active, the Worker itself in
-   Build, the Research → Build arrow taken and green), `workflow-traversed`
-   (a sub-worker spawned into Review along an amber `spawned` arrow Workers
-   drew; two occupants in Build), `workflow-promote` (the Build node's panel
-   open beside the desk, Promote as the lead press). The Workers station
-   wears Brian's view (fixture-views/brian-workers.js) so the desk carries
-   the strip and the panel; the node stations stand as owned stations under
-   the Worker's row. `layout=w1workflow` opens the desk with its board;
-   `layout=w2node` the node panel beside it.
-
-   One snapshot, one moment: the record says the Worker stands in Build, and
-   the harness keeps ITS session in Workers so its desk still draws — live,
-   the session would be in the node's station and the Workers desk would
-   fold, which is the gap the panel's builder reported. The sub-workers
-   stand where the record says. */
-const WF_OWNER = "w-extract"
-/* sessionHash("w-extract") — lib/workflow-record.ts; the harness has no node:crypto. */
-const WF_HASH = "7e99cda9"
-const wfStationId = (node: string): string => `wf-${WF_HASH}-${node}`
-const wfMinutes = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
-const wfStay = (session: string, entered: number, left: number | null, outcome?: string, model?: string): PassedEntry => ({
-  session,
-  ...(model === undefined ? {} : { model, thinkingLevel: "high" }),
-  enteredAt: wfMinutes(entered),
-  ...(left === null ? {} : { leftAt: wfMinutes(left) }),
-  ...(outcome === undefined ? {} : { outcome }),
-  messageRevisionAt: { entered: 4 + entered, ...(left === null ? {} : { left: 4 + left }) },
-})
-const wfNode = (id: string, title: string, shape: string, prompt: string, over: Partial<WorkflowNode> = {}): WorkflowNode => ({
-  id,
-  stationId: wfStationId(id),
-  title,
-  directory: `/home/brian/.local/state/tend/workflows/${WF_OWNER}/${id}`,
-  shape,
-  prompt,
-  actions: [],
-  digest: `sha256:${id}`,
-  activated: null,
-  occupants: [],
-  passed: [],
-  ...over,
-})
-const WF_ACTIVE = (id: string): WorkflowNode["activated"] => ({ fingerprint: `fp-${id}`, digest: `sha256:${id}`, revision: 1 })
-const WF_PROMPTS = {
-  research: "Read the brief and the ticket. Name every file the change touches and why, one line each; stop when the list is whole. Do not edit.",
-  build: "Build exactly what Research named. Tests first where a test can fail; run the suite before you leave. Leave with an outcome: what landed, or `failed: <why>`.",
-  review: "Review the diff against the brief as a staff engineer would: correctness first, then what a reader would trip on. Report to the owner; leave with one line.",
-} as const
-/* v4 (workflows design v4 §5): `planned` is the plan before lock — the
-   same three nodes with what each produces and consumes, the three edges
-   with how a session crosses and what flows (research —move→ build hands
-   `findings` into the prompt; build —spawn→ review hands the `diff` file
-   into the workspace; review —send→ build mails its `verdict` to whoever
-   still stands there — the loop "Before it runs" draws under the boxes,
-   an arrow Workers drew) — and the moments after it carry the same plan. */
-type WorkflowMoment = "defined" | "planned" | "locked" | "traversed"
-const WF_FINDINGS = { name: "findings", kind: "text" as const, description: "Every file the change touches and why, one line each." }
-const WF_DIFF = { name: "diff", kind: "file" as const, description: "The patch Build landed, as `git diff` prints it." }
-const WF_DIFF_PATH = ".tend/handoff/diff.patch"
-const WF_VERDICT = { name: "verdict", kind: "text" as const, description: "One line: land it, or what stands in the way." }
-const wfRecord = (moment: WorkflowMoment): WorkflowRecord => {
-  const active = moment !== "defined" && moment !== "planned"
-  const traversed = moment === "traversed"
-  const research = wfNode("research", "Research", "b1", WF_PROMPTS.research, {
-    model: "moonshot/Kimi K3",
-    thinkingLevel: "high",
-    produces: [WF_FINDINGS],
-    ...(active ? { activated: WF_ACTIVE("research"), passed: [wfStay(WF_OWNER, 38, 21, "four files named; the race is in focus.ts", "moonshot/Kimi K3")] } : {}),
-  })
-  const build = wfNode("build", "Build", "b2", WF_PROMPTS.build, {
-    model: "anthropic/claude-opus-5",
-    thinkingLevel: "high",
-    actions: ["runTests"],
-    consumes: ["findings", "verdict"],
-    produces: [WF_DIFF],
-    ...(active ? { activated: WF_ACTIVE("build"), occupants: traversed ? [WF_OWNER, "c-rank"] : [WF_OWNER], passed: [wfStay(WF_OWNER, 21, null, undefined, "moonshot/Kimi K3"), ...(traversed ? [wfStay("c-rank", 9, null)] : [])] } : {}),
-  })
-  const review = wfNode("review", "Review", "b3", WF_PROMPTS.review, {
-    model: "moonshot/Kimi K3",
-    thinkingLevel: "xhigh",
-    actions: ["runTests", "comment"],
-    consumes: ["diff"],
-    produces: [WF_VERDICT],
-    ...(active ? { activated: WF_ACTIVE("review") } : {}),
-    ...(traversed ? { occupants: ["c-review"], passed: [wfStay("c-review", 6, null)] } : {}),
-  })
-  return {
-    owner: WF_OWNER,
-    board: "proof",
-    name: "workflow",
-    nodes: [research, build, review],
-    edges: [
-      { from: "research", to: "build", shape: "a1", drawn: "board", via: "move", handoff: { name: "findings", inject: "prompt" }, taken: active ? [{ session: WF_OWNER, at: wfMinutes(21) }] : [] },
-      { from: "build", to: "review", shape: "a2", drawn: "board", via: "spawn", handoff: { name: "diff", inject: "workspace", path: WF_DIFF_PATH }, taken: traversed ? [{ session: "c-review", at: wfMinutes(6) }] : [] },
-      { from: "review", to: "build", shape: `wf-${WF_HASH}-a3`, drawn: "workers", via: "send", handoff: { name: "verdict", inject: "mail" }, taken: [] },
-    ],
-    handoffs: active
-      ? [{ id: "h-findings-1", edge: { from: "research", to: "build" }, name: "findings", kind: "text", producedBy: WF_OWNER, at: wfMinutes(21), body: "focus.ts — the race; wheel.ts — the listener; ring.css — the outline; focus.test.ts — the red test", deliveredTo: { session: WF_OWNER, at: wfMinutes(21), how: "prompt" } }]
-      : [],
-    frame: { shape: `wf-${WF_HASH}-frame` },
-    ownerCard: { shape: `wf-${WF_HASH}-owner` },
-  }
-}
-/* The Worker's board as the record leaves it: the three boxes Brian drew
-   with the two arrows between them, coloured and linked by rule; the
-   `spawn` text on the second arrow is the via Workers wrote where Brian
-   left the arrow bare (rule 2 amended); the frame behind the boxes and the
-   owner card beside them are Workers' own shapes (v4 §3) — the card linked
-   to the owner while it is home, the Build box carrying the link once the
-   owner stands there. */
-const wfBoard = (moment: WorkflowMoment): NonNullable<TendBoardStation["sessions"][number]["conversation"]>["boards"] => {
-  const active = moment !== "defined" && moment !== "planned"
-  const traversed = moment === "traversed"
-  const shapes: BoardRecord["shapes"] = [
-    { id: `wf-${WF_HASH}-frame`, kind: "rect", x: 40, y: 172, w: 800, h: 152, color: "muted" },
-    { id: `wf-${WF_HASH}-caption`, kind: "text", x: 52, y: 178, text: "workflow", color: "muted", size: "s" },
-    { id: "b1", kind: "rect", x: 68, y: 200, w: 200, h: 96, text: "Research", color: active ? "green" : "muted" },
-    { id: "b2", kind: "rect", x: 340, y: 200, w: 200, h: 96, text: "Build", color: active ? "accent" : "muted", ...(active ? { link: { session: WF_OWNER } } : {}) },
-    { id: "b3", kind: "rect", x: 612, y: 200, w: 200, h: 96, text: "Review", color: traversed ? "accent" : "muted", ...(traversed ? { link: { session: "c-review" } } : {}) },
-    { id: "a1", kind: "arrow", from: "b1", to: "b2", route: "auto", ...(active ? { color: "green" } : {}) },
-    { id: "a2", kind: "arrow", from: "b2", to: "b3", route: "auto", text: "spawn", ...(traversed ? { color: "green" } : {}) },
-    { id: `wf-${WF_HASH}-owner`, kind: "rect", x: 40, y: 348, w: 168, h: 56, text: "owner", color: "muted", ...(active ? {} : { link: { session: WF_OWNER } }) },
-    { id: "t1", kind: "text", x: 232, y: 366, text: "research → build → review; review reports to the owner", color: "muted" },
-  ]
-  return { proof: { name: "workflow", revision: 3, selection: [], selectedBy: "user", shapes } }
-}
-/* The desk the Worker left: its board beside its conversation, so the
-   boxes stand in one frame with the words — or, for the plan, the plan
-   region beside the conversation (v4 §2). */
-const WF_DESK = '{"v":1,"opened":["board","chat"],"sizes":{"board":5,"chat":4},"tucked":[]}'
-const WF_PLAN_DESK = '{"v":1,"opened":["plan","chat"],"sizes":{"plan":5,"chat":4},"tucked":[]}'
-const workflowStations = (moment: WorkflowMoment, desk: string = WF_DESK): readonly TendBoardStation[] => {
-  const record = wfRecord(moment)
-  const traversed = moment === "traversed"
-  const workers = s2SubagentStations.find((entry) => entry.id === "workers")!
-  const draw = workers.draw as { readonly workers: readonly unknown[] }
-  const reviewer = { slot: "slot-review", sessionId: "c-review", role: "background", origin: "agent", supervisor: WF_OWNER, root: "slot-extract", depth: 1, goal: "review the diff", state: "running", createdAt: wfMinutes(6) }
-  const reviewerSession = s2Session("c-review", "review the diff", "running", {
-    ...since(6),
-    subtitle: "Kimi K3 · xhigh",
-    conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "reading the diff against the brief" },
-  })
-  /* Standing in Build wears Build's model; the sub-worker in Review wears Review's. */
-  const wearing = (session: TendBoardStation["sessions"][number]): TendBoardStation["sessions"][number] => {
-    if (session.id !== WF_OWNER || session.conversation === undefined) return session
-    return {
-      ...session,
-      desk,
-      conversation: {
-        ...session.conversation,
-        boards: wfBoard(moment),
-        ...(moment === "defined" || moment === "planned" ? {} : { model: "anthropic/claude-opus-5", thinkingLevel: "high", statusLine: traversed ? "building the notifier; two sub-workers out" : "building what research named" }),
-      },
-    }
-  }
-  /* Standing in a node is standing in its station: the rank worker, spawned
-     into Build, is Build's session now, not Workers'. */
-  const inBuild = (session: TendBoardStation["sessions"][number]): boolean => traversed && session.id === "c-rank"
-  const standingIn = (node: WorkflowNode): TendBoardStation["sessions"] => {
-    if (!traversed) return []
-    if (node.id === "review") return [reviewerSession]
-    if (node.id === "build") return workers.sessions.filter(inBuild)
-    return []
-  }
-  return [
-    {
-      ...workers,
-      sessions: workers.sessions.filter((session) => !inBuild(session)).map(wearing),
-      draw: {
-        ...(draw as object),
-        files: { [WF_OWNER]: { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
-        workers: traversed ? [...draw.workers, reviewer] : draw.workers,
-        /* The roster as one group under Extract, so the page and the
-           sidebar draw its children — and its workflow — under its row. */
-        groups: [
-          {
-            head: { kind: "frontline", sessionId: WF_OWNER, slot: "slot-extract", goal: "Extract Sprint Grooming Action Items" },
-            members: [...(traversed ? [...draw.workers, reviewer] : draw.workers)].map((worker) => {
-              const held = worker as { slot: string; sessionId: string; role: string; depth: number; state: string; goal: string }
-              return { slot: held.slot, sessionId: held.sessionId, role: held.role, depth: held.depth, status: held.state, goal: held.goal }
-            }),
-          },
-        ],
-        workflows: [record],
-      },
-      ...fixtureView("brian-workers"),
-    },
-    ...s2SubagentStations.filter((entry) => entry.id !== "workers"),
-    ...(moment === "defined" || moment === "planned"
-      ? []
-      : record.nodes.map((node) => ({
-          ...station(node.stationId, node.title, standingIn(node)),
-          ownerSessionId: WF_OWNER,
-        }))),
-  ]
-}
-/** The desk key of the Build node's panel (`layout=w2node`). */
-export const WORKFLOW_NODE_DESK = `workflow:${wfStationId("build")}`
-
-/* The Workers PAGE with the workflow as one unit (v4 §5 `workflow-unit-region`):
-   Brian's roster draw — the Extract Worker with its three sub-workers — the
-   rank worker and the reviewer standing in Build and Review, the deadline
-   worker the Worker's direct child, and the record on the draw so the page
-   draws the workflow row with the nodes and their occupants under it. */
-const workflowRegionStations = (): readonly TendBoardStation[] => {
-  const traversed = workflowStations("traversed")
-  const draw = brianWorkersStation.draw as { readonly workers: readonly { readonly slot: string }[] }
-  const reviewer = { slot: "s-review", sessionId: "c-review", role: "background", origin: "agent", supervisor: "w-extract", root: "s-extract", depth: 1, goal: "review the diff", state: "running", createdAt: wfMinutes(6) }
-  /* The owner stands in Build, working; the rank worker is Build's session now, not Workers'. */
-  const standing = (session: TendBoardStation["sessions"][number]): TendBoardStation["sessions"][number] =>
-    session.id !== "w-extract" || session.conversation === undefined
-      ? session
-      : { ...session, conversation: { ...session.conversation, status: "running", model: "anthropic/claude-opus-5", thinkingLevel: "high", statusLine: "building the notifier; two sub-workers out", boards: wfBoard("traversed") } }
-  return [
-    {
-      ...brianWorkersStation,
-      sessions: brianWorkersStation.sessions.filter((session) => session.id !== "c-rank").map(standing),
-      draw: {
-        ...(brianWorkersStation.draw as object),
-        groups: (brianWorkersStation.draw as { readonly groups: readonly { readonly head: { readonly slot: string }; readonly members: readonly unknown[] }[] }).groups.map((group) =>
-          group.head.slot === "s-extract" ? { ...group, members: [...group.members, { slot: "s-review", sessionId: "c-review", role: "background", depth: 1, status: "running", goal: "review the diff" }] } : group,
-        ),
-        workers: [...draw.workers, reviewer],
-        workflows: [wfRecord("traversed")],
-        folders: undefined,
-      },
-    },
-    ...traversed.filter((entry) => entry.id !== "workers"),
-  ]
-}
 
 /* WB-04 (X4 Board cards): the drawn sheet with a file range pinned beside
    the first box and an arrow from the box to the card — the card wears its
@@ -3280,28 +3042,6 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Session-owned stations under the Extract Worker (`layout=s2board`). */
   "owned-stations": ready(ownedStations, "light", s2Pins),
   "owned-stations-dark": ready(ownedStations, "dark", s2Pins),
-  /* Workflows of session-owned stations: the Extract Worker's three nodes
-     at four moments (`layout=w1workflow` the desk with its board; `w2node`
-     the Build node's panel beside it). */
-  "workflow-defined": ready(workflowStations("defined"), "light", s2Pins),
-  "workflow-locked": ready(workflowStations("locked"), "light", s2Pins),
-  "workflow-locked-dark": ready(workflowStations("locked"), "dark", s2Pins),
-  "workflow-traversed": ready(workflowStations("traversed"), "light", s2Pins),
-  "workflow-promote": ready(workflowStations("traversed"), "light", s2Pins),
-  /* v4 §5: the plan before lock (`layout=w1workflow`, the desk opened on
-     plan · chat, `ui=plan-open:Build` opens the Build brief); the unit in the
-     sidebar (`layout=s2board`); the unit on the Workers page (no layout);
-     the run against the plan (`layout=w1workflow`): frame, owner card,
-     the `spawn` arrow, no strip, dot · name on the deck cards. */
-  "workflow-plan": ready(workflowStations("planned", WF_PLAN_DESK), "light", s2Pins),
-  "workflow-plan-dark": ready(workflowStations("planned", WF_PLAN_DESK), "dark", s2Pins),
-  /* The same drawing while it runs: the move taken (green), the owner and
-     the rank worker standing in Build, the reviewer in Review, the send
-     Workers drew amber, not yet sent. */
-  "workflow-plan-running": ready(workflowStations("traversed", WF_PLAN_DESK), "light", s2Pins),
-  "workflow-unit-sidebar": ready(workflowStations("traversed"), "light", s2Pins),
-  "workflow-unit-region": ready(workflowRegionStations(), "light", s2Pins),
-  "workflow-traversed-v4": ready(workflowStations("traversed"), "light", s2Pins),
   /* WB-04: `layout=s2board` (the pinned file range beside the first box)
      and `layout=m5sheet` on the phone. */
   "evidence-cards": ready(evidenceCardStations, "light", s2Pins),
@@ -3596,14 +3336,6 @@ const workersSettingsClient = (repositories: readonly string[]): FakeTendClientO
   repairStation: async () => ({ sessionId: "w-repair" }),
 })
 
-/* The workflow states' daemon: the desk's files, and a `promote` that stages
-   an ask so the panel's press settles. */
-const workflowClientOptions: FakeTendClientOptions = {
-  ...workersDeskClientOptions,
-  dispatchAction: async (stationId, action, input) =>
-    action === "promote" ? { askId: "ask:1", node: "build", name: "build", files: 5, digest: "3f9a2c1" } : workersDeskClientOptions.dispatchAction!(stationId, action, input),
-}
-
 /* The Shipped plate's daemon (`layout=g3stations` / `g3configure`): the rows
    the plate lists — the shipped `workers` with a settings schema a person can
    fill in, and the written `notes` the daemon refused by its settings. */
@@ -3696,17 +3428,6 @@ const requestClientOptions: FakeTendClientOptions = {
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   requests: requestClientOptions,
   "requests-dark": requestClientOptions,
-  "workflow-defined": workflowClientOptions,
-  "workflow-locked": workflowClientOptions,
-  "workflow-locked-dark": workflowClientOptions,
-  "workflow-traversed": workflowClientOptions,
-  "workflow-promote": workflowClientOptions,
-  "workflow-plan": workflowClientOptions,
-  "workflow-plan-dark": workflowClientOptions,
-  "workflow-plan-running": workflowClientOptions,
-  "workflow-unit-sidebar": workflowClientOptions,
-  "workflow-unit-region": workflowClientOptions,
-  "workflow-traversed-v4": workflowClientOptions,
   "smart-search": { fetchViewBundle: fetchFixtureView },
   "smart-search-dark": { fetchViewBundle: fetchFixtureView },
   "prs-market": { fetchViewBundle: fetchFixtureView },

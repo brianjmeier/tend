@@ -49,7 +49,7 @@ test("queue is mail and steer the daemon's interrupting prompt — mode steer, n
 
 const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({ slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: slot, sessionId: `sess-${slot}`, ...over });
 
-test("who a Worker may address: its direct background children, its supervisor and the sessions standing in the workflow it owns — once each, never itself, never an archived or departed one, never a frontline peer it delegated", () => {
+test("who a Worker may address: its direct background children, and its supervisor — once each, never itself, never an archived or departed one, never a frontline peer it delegated", () => {
 	const entries: RosterEntry[] = [
 		entry("me", { supervisor: "sess-boss" }),
 		entry("boss", {}),
@@ -60,21 +60,19 @@ test("who a Worker may address: its direct background children, its supervisor a
 		entry("grandchild", { role: "background", supervisor: "sess-child" }),
 		entry("pending", { role: "background", supervisor: "sess-me", sessionId: undefined }),
 	];
-	expect(addressableOf("sess-me", entries, ["sess-me", "sess-child", "sess-node"])).toEqual([
+	expect(addressableOf("sess-me", entries)).toEqual([
 		{ sessionId: "sess-boss", relation: "your supervisor" },
 		{ sessionId: "sess-child", relation: "your sub-Worker" },
-		{ sessionId: "sess-node", relation: "standing in your workflow" },
 	]);
-	expect(addressableOf("sess-peer", entries, [])).toEqual([]);
+	expect(addressableOf("sess-peer", entries)).toEqual([]);
 	const board = [{ id: "sess-me", alive: true }, { id: "sess-child", alive: false }, { id: "sess-boss", alive: true }];
 	const me = { kind: "agent", sessionId: "sess-me" } as const;
-	/* By slot or by id; the board says whether it rests, and a session off the board — standing in a node — is taken as live. */
-	expect(recipientOf({ to: "child", caller: me, entries, standing: [], sessions: board })).toEqual({ sessionId: "sess-child", isAlive: false });
-	expect(recipientOf({ to: "sess-boss", caller: me, entries, standing: [], sessions: board })).toEqual({ sessionId: "sess-boss", isAlive: true });
-	expect(recipientOf({ to: "sess-node", caller: me, entries, standing: ["sess-node"], sessions: board })).toEqual({ sessionId: "sess-node", isAlive: true });
-	expect(() => recipientOf({ to: "me", caller: me, entries, standing: [], sessions: board })).toThrow("you are its sender");
-	expect(() => recipientOf({ to: "sess-peer", caller: me, entries, standing: [], sessions: board })).toThrow('"sess-peer" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in the workflow you own: sess-boss (your supervisor), sess-child (your sub-Worker).');
-	expect(() => recipientOf({ to: "sess-me", caller: { kind: "agent", sessionId: "sess-nobody" }, entries, standing: [], sessions: board })).toThrow("none stand right now");
-	expect(recipientOf({ to: "child", caller: { kind: "user" }, entries, standing: [], sessions: board })).toEqual({ sessionId: "sess-child", isAlive: false });
-	expect(() => recipientOf({ to: "sess-node", caller: { kind: "user" }, entries, standing: ["sess-node"], sessions: board })).toThrow('No session "sess-node" is on this board.');
+	/* By slot or by id; the board says whether it rests. */
+	expect(recipientOf({ to: "child", caller: me, entries, sessions: board })).toEqual({ sessionId: "sess-child", isAlive: false });
+	expect(recipientOf({ to: "sess-boss", caller: me, entries, sessions: board })).toEqual({ sessionId: "sess-boss", isAlive: true });
+	expect(() => recipientOf({ to: "me", caller: me, entries, sessions: board })).toThrow("you are its sender");
+	expect(() => recipientOf({ to: "sess-peer", caller: me, entries, sessions: board })).toThrow('"sess-peer" is not one of the sessions you may address — your sub-Workers and your supervisor: sess-boss (your supervisor), sess-child (your sub-Worker).');
+	expect(() => recipientOf({ to: "sess-me", caller: { kind: "agent", sessionId: "sess-nobody" }, entries, sessions: board })).toThrow("none stand right now");
+	expect(recipientOf({ to: "child", caller: { kind: "user" }, entries, sessions: board })).toEqual({ sessionId: "sess-child", isAlive: false });
+	expect(() => recipientOf({ to: "sess-elsewhere", caller: { kind: "user" }, entries, sessions: board })).toThrow('No session "sess-elsewhere" is on this board.');
 });

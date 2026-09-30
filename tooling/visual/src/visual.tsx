@@ -17,7 +17,7 @@ import {
 } from "../../../packages/renderer/src/boards/board-preferences"
 import { installDetachedWindowPort, type DetachedWindowPort } from "../../../packages/renderer/src/boards/own-window"
 import type { ShellProps } from "../../../packages/renderer/src/shell/Shell"
-import { DECIDED_AGES, DECIDED_RENDER, getVisualState, getVisualClientOptions, visualAgentHand, wireVisualWhiteboard, WORKFLOW_NODE_DESK } from "./visual-fixtures"
+import { DECIDED_AGES, DECIDED_RENDER, getVisualState, getVisualClientOptions, visualAgentHand, wireVisualWhiteboard } from "./visual-fixtures"
 import { StationView } from "../../../packages/kit/src/station-view"
 import { createVisualTendClient } from "./visual-client"
 import type { WorkspaceTree } from "../../../packages/renderer/src/boards/workspace-layout"
@@ -275,20 +275,9 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   setWorkspaceActiveStation("d:workers/w-extract")
 } else if (layoutParam === "w1workflow") {
   /* The Extract Worker's desk with its board beside the conversation
-     (state=workflow-*): the nodes' boxes and the workflow strip in one frame. */
+     (state=owned-stations or any Workers state). */
   setWorkspaceTree({ ...s2Tile(["d:workers/w-extract"]), history: { entries: ["workers", "d:workers/w-extract"], at: 1 } })
   setWorkspaceActiveStation("d:workers/w-extract")
-} else if (layoutParam === "w2node") {
-  /* The Build node's panel beside that desk (state=workflow-promote). */
-  setWorkspaceTree({
-    kind: "split",
-    direction: "row",
-    children: [
-      { node: s2Tile([`d:workers/${WORKFLOW_NODE_DESK}`]), ratio: 1 },
-      { node: s2Tile(["d:workers/w-extract"]), ratio: 1 },
-    ],
-  })
-  setWorkspaceActiveStation(`d:workers/${WORKFLOW_NODE_DESK}`)
 } else if (layoutParam === "b1backlog") {
   /* Brian's Backlog page (state=backlog). */
   setWorkspaceTree({ ...s2Tile(["backlog"]), history: { entries: ["backlog"], at: 0 } })

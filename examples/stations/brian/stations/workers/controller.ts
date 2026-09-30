@@ -7,7 +7,6 @@ import type { MonitorFacts } from "./monitors/monitor-facts";
 import type { WorkerSummary, WorkersProjection } from "./lib/worker-delegation";
 import type { FolderRecord } from "./folders/worker-folders";
 import type { RosterEntry } from "./lib/worker-roster";
-import type { WorkflowRecord } from "./workflows/workflow-record";
 
 export type {
 	WorkerCard,
@@ -36,8 +35,6 @@ export type WorkersDraw = WorkersProjection & {
 	monitors?: MonitorFacts;
 	/** When each Worker last said it moved its own tree (DK-12). */
 	treeMoved?: Readonly<Record<string, string>>;
-	/** Every Worker's workflow (workflows/workflow-record): its nodes, who stands in and passed through each, its edges — facts the view draws under the Worker. */
-	workflows?: readonly WorkflowRecord[];
 };
 
 /** The draw: the roster's projection with its pairing facts (files,

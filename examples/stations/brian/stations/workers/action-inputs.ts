@@ -93,21 +93,6 @@ export const delegateInput = (profile: WorkflowProfile) =>
 				shape: { type: "string" },
 			},
 		},
-		node: {
-			type: "string",
-			optional: true,
-			description: "A node of your workflow to spawn the Worker straight into (background only): it is entered the moment its session lands. See the worker-workflows skill.",
-		},
-		handoff: {
-			type: "object",
-			optional: true,
-			description: "With node: the artefact the edge into it declares — { name, text } for a text, { name, paths } for files (absolute paths); from Workers, { name } alone names the latest one you stored with leave. Refused when the edge declares none, or declares one and this is missing.",
-			properties: {
-				name: { type: "string" },
-				text: { type: "string", optional: true },
-				paths: { type: "array", optional: true, items: { type: "string" } },
-			},
-		},
 		refs: {
 			type: "array",
 			optional: true,

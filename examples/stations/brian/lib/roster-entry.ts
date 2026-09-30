@@ -49,10 +49,6 @@ export type WorkerLaunch = {
 	interactive?: boolean;
 	link?: WorkerLaunchLink;
 	refs?: WorkerLaunchRef[];
-	/** The workflow node the Worker is entered into once its session lands (lib/workflow-actions). */
-	node?: string;
-	/** The stored handoff it carries into that node, delivered before it enters. */
-	handoff?: string;
 };
 
 export type RosterEntry = {

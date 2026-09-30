@@ -51,7 +51,6 @@ export type DeskArrangement = {
 export const REGION_SHARE: Readonly<Record<string, number>> = {
   files: 6,
   board: 4,
-  plan: 4,
   chat: 3,
 }
 
@@ -122,7 +121,6 @@ const parsedDesk = (remembered: string): Record<string, unknown> | null => {
 const REGION_NAME: Readonly<Record<string, string>> = {
   files: "The file region",
   board: "The board",
-  plan: "The plan",
   chat: "The conversation",
 }
 const nameOf = (key: string): string => REGION_NAME[key] ?? `The "${key}" region`
@@ -134,7 +132,7 @@ const nameOf = (key: string): string => REGION_NAME[key] ?? `The "${key}" region
  *  "CodeMirror | Board | Chat"; backlog/desk/design.html draws the file
  *  region left of the board and the conversation a column on the right).
  *  A region no rank names stands between the board and the conversation. */
-const RANK: Readonly<Record<string, number>> = { files: 0, board: 1, plan: 2, chat: 3 }
+const RANK: Readonly<Record<string, number>> = { files: 0, board: 1, chat: 3 }
 const rankOf = (key: string): number => RANK[key] ?? 2
 
 /** The regions in the order the desk stands them. No build has let a person

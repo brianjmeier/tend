@@ -33,7 +33,6 @@ import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
 import { clip } from "./lib/text";
 import { FOLDER_SORTS, SORT_LABEL, type FolderSort } from "./folders/worker-folders";
-import { planKey, workflowKey } from "./workflows/workflow-panel";
 import { presentProfileWorkers } from "./profile-visibility";
 import { bannerOf, refusalsOf } from "./refusals";
 import { workersScreen } from "./view-model";
@@ -43,11 +42,9 @@ import {
 	GROUP_LABEL,
 	IDLE_DAYS,
 	isLooseSlot,
-	nodeOfSlot,
 	platesOf,
 	topRowsOf,
 	UNFILED,
-	workflowOfSlot,
 	type GroupBy,
 	type WorkerPlate,
 	type WorkerRow,
@@ -159,7 +156,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	   rows and plates it had (the memos below key on it). */
 	const now = Math.floor(Date.now() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.workflows ?? []), [screen, draw, sessions, now, login]);
+	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? []), [screen, draw, sessions, now, login]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
 	/* ————— folders (the page's fifth grouping) ————— */
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
@@ -370,20 +367,11 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	};
 	/* Keep the next task action visible; Archive and Rename remain in More. */
 	const pressesOf = (row: WorkerRow, id: string | null, openDesk: ((how: SessionOpening) => void) | undefined): Partial<RowProps> => {
-		if (id === null && placeOfRow(row) !== null) return {};
 		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> };
 		/* A record ask (lib/asks) answers on its line whatever the process
 		   says — a wait on a ticket or a thread takes Brian's paste too. */
 		if ((row.life === "needs" || row.ask !== null) && openDesk !== undefined) return needsProps(row, id, openDesk);
 		return {};
-	};
-	/* A workflow's row opens its owner's desk on the plan; a node's row its
-	   panel (v4 §3). Null for a row that stands for a session or a lost launch. */
-	const placeOfRow = (row: WorkerRow): string | null => {
-		const owner = workflowOfSlot(row.slot);
-		if (owner !== null) return planKey(owner);
-		const stationId = nodeOfSlot(row.slot);
-		return stationId === null ? null : workflowKey(stationId);
 	};
 	/* The row grammar, recursively: a child row is the same row, indented. */
 	const rowProps = (row: WorkerRow, child: boolean, zone?: string): RowProps => {
@@ -391,9 +379,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		/* The Worker's one destination, in whichever placement is asked for.
 		   The key is the session, spelled the way every entry point spells it
 		   (DK-09), so ⌘K and the sidebar land on this very tab. */
-		const place = placeOfRow(row);
-		const openPlace = place === null ? undefined : (how: SessionOpening) => stage.open(place, how);
-		const openDesk = id === null ? openPlace : (how: SessionOpening) => stage.open(sessionKey(id), how);
+		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(sessionKey(id), how);
 		const editing = id === null ? undefined : rename.editingOf(id);
 		return {
 			...(zone === undefined || !foldered

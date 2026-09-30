@@ -3,9 +3,7 @@ import type { WorkerRegion } from "./controller";
 import { clip, countWord } from "./lib/text";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
-import { ageOf, dotOf, nodeOfSlot, topRowsOf, workflowOfSlot, type WorkerRow } from "./view-model-rows";
-import { nodeLife, planKey, workflowKey } from "./workflows/workflow-life";
-import type { WorkflowRecord } from "./workflows/workflow-record";
+import { ageOf, dotOf, topRowsOf, type WorkerRow } from "./view-model-rows";
 
 /** How much of a row's hand line ⌘K's sub carries (CK-03). */
 const SEARCH_LINE_LIMIT = 72;
@@ -47,7 +45,7 @@ export function presentProfileWorkers(
 ): ReturnType<StationPresenter> {
 	const { draw, sessions } = props;
 	const now = Date.now();
-	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, [], draw?.workflows ?? []);
+	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, []);
 	const rows = flatten(tops);
 	const seen = new Set<string>();
 	const placed = rows.flatMap((row): (WorkerRow & { sessionId: string })[] => {
@@ -64,63 +62,15 @@ export function presentProfileWorkers(
 			   child's ask is amber in the tree too (review 2.4). */
 			rows: authoredRowsOf(tops),
 		},
-		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short.
-		   A workflow's nodes are rows too — the node's title over
-		   `ephemeral · Worker` — so a node panel's tab is titled and ⌘K
-		   reaches it; the sidebar leaves them
-		   to the shell, which nests the owned stations under their Worker. */
-		search: [
-			{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) },
-			...workflowSearchRows(draw?.workflows, placed),
-		],
+		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short. */
+		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }],
 	};
 }
 
-/**
- * The sidebar's rows as the page draws them (workflows design v4 §3): a
- * Worker's row, and under it ONE row per workflow — `word · name`, landing
- * on the desk's plan — with the nodes nested as `word · title`, each
- * naming the station it stands for, and a sub-worker standing in a node
- * under that node rather than under the Worker. A session row's own
- * lineage is the roster's (the shell nests it); only a row under a node
- * says its parent outright.
- */
-/** A row that stands for no session — a workflow, a node — in the sidebar: `word · name`, under its parent, landing where it says. */
-const quietNavigationRow = (row: WorkerRow, parent: string | undefined, desk: string): StationNavigationRow => ({
-	id: row.slot,
-	title: `${row.own.word} · ${row.name}`,
-	state: dotOf(row),
-	...(parent === undefined ? {} : { parent }),
-	target: { desk },
-});
-
-const authoredRowsOf = (rows: readonly WorkerRow[], parent?: string, seen: Set<string> = new Set()): StationNavigationRow[] =>
+/** The sidebar's rows as the page draws them: a Worker's row, its sub-Workers after it; the shell nests each by the roster's lineage. */
+const authoredRowsOf = (rows: readonly WorkerRow[], seen: Set<string> = new Set()): StationNavigationRow[] =>
 	rows.flatMap((row): StationNavigationRow[] => {
-		const owner = workflowOfSlot(row.slot);
-		if (owner !== null) return [quietNavigationRow(row, parent, planKey(owner)), ...authoredRowsOf(row.children, row.slot, seen)];
-		const stationId = nodeOfSlot(row.slot);
-		if (stationId !== null) return [{ ...quietNavigationRow(row, parent, workflowKey(stationId)), stationId }, ...authoredRowsOf(row.children, row.slot, seen)];
 		if (row.sessionId === null || seen.has(row.sessionId)) return [];
 		seen.add(row.sessionId);
-		const inNode = parent !== undefined && nodeOfSlot(parent) !== null;
-		return [{ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: dotOf(row), ...(inNode ? { parent } : {}), target: { desk: sessionKey(row.sessionId) } }, ...authoredRowsOf(row.children, row.sessionId, seen)];
+		return [{ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: dotOf(row), target: { desk: sessionKey(row.sessionId) } }, ...authoredRowsOf(row.children, seen)];
 	});
-
-const workflowSearchRows = (workflows: readonly WorkflowRecord[] | undefined, placed: readonly (WorkerRow & { sessionId: string })[]): { label: string; rows: StationSearchRow[] }[] => {
-	const rows = (workflows ?? []).flatMap((record) => {
-		const owner = placed.find((row) => row.sessionId === record.owner)?.name ?? record.owner;
-		return record.nodes.map((node): StationSearchRow => {
-			const life = nodeLife(node);
-			return {
-				id: workflowKey(node.stationId),
-				title: node.title,
-				state: life.dot,
-				word: life.headline,
-				subtitle: `ephemeral · ${owner}${node.occupants.length === 0 ? "" : ` · ${node.occupants.length} in`}`,
-				keywords: [node.id, node.stationId, ...(node.model === undefined ? [] : [node.model])],
-				target: { desk: workflowKey(node.stationId) },
-			};
-		});
-	});
-	return rows.length === 0 ? [] : [{ label: "Workflow nodes", rows }];
-};

@@ -1,8 +1,5 @@
 // worker-messaging.ts — who a Worker may address with Workers' `message`
-// verb, read off the two records that know its relations: the roster (its
-// direct sub-Workers and its supervisor) and the record of the workflow it
-// owns (whoever stands in its nodes — the relation runs one way: a session
-// standing in a node holds the kit's `hand` and `report`, not `message`).
+// verb, read off the roster: its direct sub-Workers and its supervisor.
 // The person addresses any session on the board.
 import type { Caller } from "../lib/caller";
 import { deliveryInput, type Delivery } from "./message-delivery";
@@ -10,7 +7,7 @@ import { isRetired, type RosterEntry } from "../lib/roster-entry";
 
 export type Addressee = {
 	readonly sessionId: string;
-	readonly relation: "your sub-Worker" | "your supervisor" | "standing in your workflow";
+	readonly relation: "your sub-Worker" | "your supervisor";
 };
 
 export type BoardSession = { readonly id: string; readonly alive: boolean };
@@ -60,11 +57,10 @@ const supervisorOf = (caller: string, entries: readonly Standing[]): Addressee[]
 const isFirstOfItsSession = (addressee: Addressee, index: number, all: readonly Addressee[]): boolean =>
 	all.findIndex((candidate) => candidate.sessionId === addressee.sessionId) === index;
 
-export const addressableOf = (caller: string, entries: readonly RosterEntry[], standing: readonly string[]): Addressee[] => {
+export const addressableOf = (caller: string, entries: readonly RosterEntry[]): Addressee[] => {
 	const rostered = entries.filter(isStanding);
 	const subWorkers: Addressee[] = rostered.filter((entry) => isSubWorkerOf(entry, caller)).map((entry) => ({ sessionId: entry.sessionId, relation: "your sub-Worker" }));
-	const siblings: Addressee[] = standing.filter((session) => session !== caller).map((session) => ({ sessionId: session, relation: "standing in your workflow" }));
-	return [...supervisorOf(caller, rostered), ...subWorkers, ...siblings].filter(isFirstOfItsSession);
+	return [...supervisorOf(caller, rostered), ...subWorkers].filter(isFirstOfItsSession);
 };
 
 const sessionNamed = (to: string, entries: readonly RosterEntry[]): string => {
@@ -76,7 +72,6 @@ export const recipientOf = (input: {
 	readonly to: string;
 	readonly caller: Caller;
 	readonly entries: readonly RosterEntry[];
-	readonly standing: readonly string[];
 	readonly sessions: readonly BoardSession[];
 }): Recipient => {
 	const sessionId = sessionNamed(input.to, input.entries);
@@ -86,12 +81,11 @@ export const recipientOf = (input: {
 		return { sessionId, isAlive: onBoard.alive };
 	}
 	if (sessionId === input.caller.sessionId) throw new Error("A message is for another session; you are its sender.");
-	const addressable = addressableOf(input.caller.sessionId, input.entries, input.standing);
+	const addressable = addressableOf(input.caller.sessionId, input.entries);
 	if (!addressable.some((addressee) => addressee.sessionId === sessionId)) {
 		const named = addressable.map((addressee) => `${addressee.sessionId} (${addressee.relation})`).join(", ");
 		const standing = named === "" ? "; none stand right now" : `: ${named}`;
-		throw new Error(`"${input.to}" is not one of the sessions you may address — your sub-Workers, your supervisor and the sessions standing in the workflow you own${standing}.`);
+		throw new Error(`"${input.to}" is not one of the sessions you may address — your sub-Workers and your supervisor${standing}.`);
 	}
-	/* A session the board does not show — one standing in a node — is taken as live: mail wakes it on its own, and a steer it cannot take is the daemon's refusal. */
 	return { sessionId, isAlive: onBoard === undefined ? true : onBoard.alive };
 };

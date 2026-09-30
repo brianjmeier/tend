@@ -6,10 +6,9 @@ import { withGcloudAuth } from "./gcloud-guidance";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { monitorGuidance, withMonitorGuidance } from "./monitor-guidance";
 import { tendGuidance, withTendGuidance } from "./tend-guidance";
-import { withWorkflowGuidance, workflowGuidance } from "./workflow-guidance";
 
 /** Workers' own skills, in the order pi is taught them. */
-const WORKER_SKILLS = [boardGuidance, monitorGuidance, workflowGuidance, tendGuidance] as const;
+const WORKER_SKILLS = [boardGuidance, monitorGuidance, tendGuidance] as const;
 
 const FRONTMATTER = /^---\nname: (.+)\ndescription: (.+)\n---\n/;
 
@@ -35,7 +34,7 @@ export const workerGuidanceSource = (): string =>
 /** pi's route: each skill a `--skill` launch file, and the gcloud
  *  extension when the station's sign-in switch is on. */
 const teachPi = (agent: AgentProgram, gcloudAuth: boolean): AgentProgram => {
-	const taught = withTendGuidance(withWorkflowGuidance(withMonitorGuidance(withBoardGuidance(agent))));
+	const taught = withTendGuidance(withMonitorGuidance(withBoardGuidance(agent)));
 	return gcloudAuth ? withGcloudAuth(taught) : taught;
 };
 

@@ -14,10 +14,7 @@ import { ageOf, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./desk/worker-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
-import { nodeLife, unitLife, type UnitLife } from "./workflows/workflow-life";
-import { workflowName } from "./workflows/workflow-plan";
-import type { WorkflowNode, WorkflowRecord } from "./workflows/workflow-record";
-import type { ConversationAsk, LifeState } from "tend/kit";
+import type { ConversationAsk } from "tend/kit";
 
 import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
 
@@ -58,14 +55,6 @@ const WORK_ORDER: readonly RowWork[] = ["needs", "working", "done", "idle"];
  *  doing before (WK-01 ruling; the plan's default). */
 export const IDLE_DAYS = 5;
 
-/** The slot of a Worker's workflow row and of one node's row under it
- *  (workflows design v4 §3): rows that stand for no session and take no
- *  archive or kill — the workflow's press opens the desk's plan, a node's
- *  its panel. */
-export const workflowSlot = (owner: string): string => `workflow:${owner}`;
-export const nodeSlot = (stationId: string): string => `node:${stationId}`;
-export const workflowOfSlot = (slot: string): string | null => (slot.startsWith("workflow:") ? slot.slice("workflow:".length) : null);
-export const nodeOfSlot = (slot: string): string | null => (slot.startsWith("node:") ? slot.slice("node:".length) : null);
 /** The slot of a session the roster does not place (`looseRowOf`): the roster cannot archive it, the shell's own Archive can. */
 export const looseSlot = (sessionId: string): string => `session:${sessionId}`;
 export const isLooseSlot = (slot: string): boolean => slot.startsWith("session:");
@@ -351,59 +340,6 @@ const wordOf = (life: RowLife, worker: WorkerSummary | undefined): string => {
 	return ROW_WORD[life];
 };
 
-/** A row that stands for no session: the workflow, or one of its nodes. */
-const quietRow = (slot: string, name: string, life: RowLife, work: RowWork, word: string, children: WorkerRow[]): WorkerRow => ({
-	slot,
-	sessionId: null,
-	name,
-	life,
-	work,
-	word,
-	own: { work, word },
-	hand: null,
-	ask: null,
-	chips: [],
-	branch: null,
-	cue: null,
-	monitors: null,
-	at: null,
-	lastActiveAt: null,
-	machine: null,
-	children,
-});
-
-const UNIT_WORK: Readonly<Record<UnitLife["headline"], RowWork>> = { planned: "done", ready: "done", running: "working", failed: "needs", done: "done" };
-
-/** A dot in the row's language: the kit's LifeState less `lost`, which no node or workflow wears. */
-const rowLifeOf = (dot: LifeState): RowLife => (dot === "lost" ? "broken" : dot);
-
-/** One node's row: its own word (v4 §4 rule 3), the roster's occupants as
- *  rows under it; a child's ask lifts the node's work, never its word. */
-const nodeRowOf = (node: WorkflowNode, occupants: readonly WorkerRow[]): WorkerRow => {
-	const life = nodeLife(node);
-	const needing = occupants.some((occupant) => occupant.work === "needs");
-	const own: RowWork = life.headline === "working" ? "working" : "done";
-	const work: RowWork = needing ? "needs" : own;
-	return quietRow(nodeSlot(node.stationId), node.title, rowLifeOf(life.dot), work, life.headline, [...occupants]);
-};
-
-/** The workflow as one row under its owner (v4 §3): the unit word, node
- *  rows with the children standing in them; the nodes' occupants leave the
- *  owner's direct children, so `bubbleOf` counts them once, through this
- *  row. */
-export const workflowRowOf = (record: WorkflowRecord, children: readonly WorkerRow[]): { readonly row: WorkerRow; readonly kept: WorkerRow[] } => {
-	const standing = new Set(record.nodes.flatMap((node) => node.occupants));
-	const inNode = (child: WorkerRow): boolean => child.sessionId !== null && standing.has(child.sessionId);
-	const nodes = record.nodes.map((node) => nodeRowOf(node, children.filter((child) => child.sessionId !== null && node.occupants.includes(child.sessionId))));
-	const unit = unitLife(record);
-	/* No `n nodes` chip: the row's fold already counts what is inside it. */
-	const quiet = quietRow(workflowSlot(record.owner), workflowName(record), rowLifeOf(unit.dot), UNIT_WORK[unit.headline], unit.headline, nodes);
-	/* A member's ask bubbles as anywhere; a member merely working does not
-	   annotate — `running` is already the one word for it (v4 §4 rule 2). */
-	const bubbled = bubbleOf(quiet);
-	return { row: bubbled.work === "needs" ? bubbled : quiet, kept: children.filter((child) => !inNode(child)) };
-};
-
 /** What every row is read from: the draw's per-slot and per-session facts, the clock, the person's login. */
 type RowFacts = {
 	readonly bySlot: ReadonlyMap<string, WorkerSummary>;
@@ -413,7 +349,6 @@ type RowFacts = {
 	readonly now: number;
 	readonly login: string | null;
 	readonly asks: readonly Ask[];
-	readonly workflows: readonly WorkflowRecord[];
 };
 
 const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
@@ -445,19 +380,10 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
 		machine: session?.machine ?? null,
-		children: childrenOf(node, facts),
+		children: node.children.map((child) => rowOf(child, facts)),
 	}, rowAskOf(asks, node.sessionId)));
 };
 
-/** The rows under a Worker: its children, less the ones standing in its
- *  workflow's nodes, then the workflow as one row. */
-const childrenOf = (node: WorkerNode, facts: RowFacts): WorkerRow[] => {
-	const children = node.children.map((child) => rowOf(child, facts));
-	const record = node.sessionId === null ? undefined : facts.workflows.find((candidate) => candidate.owner === node.sessionId);
-	if (record === undefined) return children;
-	const { row, kept } = workflowRowOf(record, children);
-	return [...kept, row];
-};
 
 /** A session the roster does not place (an arrival, a moved conversation):
  *  a plain row, its name the goal once named. */
@@ -496,8 +422,7 @@ const looseRowOf = (session: ScreenSession, { reveal, now, asks }: RowFacts): Wo
  *  cue map and `monitors` its per-session monitor facts; absent, no row
  *  wears a cue or a monitor. `now` is the idle rule's clock; `login` is
  *  the person's own, which the branch chip drops (R3). `asks` are the record's
- *  open asks (lib/asks); absent, no row has one out. `workflows` are the
- *  records the draw carries; a Worker with one draws it as a row (v4 §3). */
+ *  open asks (lib/asks); absent, no row has one out. */
 export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
@@ -507,7 +432,6 @@ export const topRowsOf = (
 	now: number = Date.now(),
 	login: string | null = null,
 	asks: readonly Ask[] = [],
-	workflows: readonly WorkflowRecord[] = [],
 ): WorkerRow[] => {
 	const facts: RowFacts = {
 		bySlot: new Map(workers.map((worker) => [worker.slot, worker])),
@@ -517,7 +441,6 @@ export const topRowsOf = (
 		now,
 		login,
 		asks,
-		workflows,
 	};
 	const rostered = screen.tops.map((node) => rowOf(node, facts));
 	const loose = screen.loose.flatMap((id) => {

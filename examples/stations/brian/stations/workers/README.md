@@ -214,7 +214,7 @@ subscription route.
 The station (`tend.station.ts` → `station.ts`) is the loop, the arrival,
 the lifecycle hook and the delegation verbs (`delegate`, `done`, `message`,
 `babysit`, `archive`, the asks,
-the tunnels, the replacement and workflow verbs, the monitors), over these
+the tunnels, the replacement verbs, the monitors), over these
 siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 `worker-tend.ts`, `delegation-admission.ts`, `worker-projection.ts`,
 `worker-mailbox.ts`, `supervisor-mail.ts`, `lane-naming.ts`, `model-catalog.ts`,
@@ -238,8 +238,7 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
   pairing facts (`workerRoot`, `withDeskFacts`).
 
-The six folders beneath these: `workflows/` (the session-owned workflow kit),
-`replacement/` (a Worker changing the station that runs it), `desk/` (the
+The five folders beneath these: `replacement/` (a Worker changing the station that runs it), `desk/` (the
 pairing desk and its standing), `monitors/` (a Worker's monitors), `folders/`
 (the folders and who may file), `messaging/` (a Worker's words to another
 session).
@@ -271,30 +270,10 @@ the sender must choose, and the tool explains the difference):
 
 A missing or unknown delivery is refused with a reason that repeats both
 choices. A Worker may address only its own direct background sub-Workers
-(roster: `role: background`, `supervisor` = the caller), its supervisor, and the
-sessions standing in the workflow it owns (its own workflow record's
-occupants — the relation runs one way: a session standing in a node holds the
-kit's `hand` and `report`, not `message`); anyone else — a frontline peer it
+(roster: `role: background`, `supervisor` = the caller) and its supervisor;
+anyone else — a frontline peer it
 delegated, a stranger, itself — is refused with the addressable sessions named.
-The user may address any session on the board. The workflow kit's `hand` takes
-the same `delivery` (the node tree imports nothing from this lib, so the kit
-carries the words again) and the `handed` line records the choice for the
-ledger (`delivered · mail`; a line carrying a word the ledger does not know
-reads as mail). `report` in a node stays mail: one sentence to the owner is
-never a redirect.
-
-Mail crosses stations; a prompt does not. The daemon's `sessions.prompt` and
-`sessions.revive` answer a station only for its own sessions
-(`session-host.ts`: "a station prompts only its own sessions"), and every node
-is its own station, so today `steer` lands on a sub-Worker or a supervisor
-standing in Workers and nowhere else. The kit's `hand` refuses it before
-anything is stored, with `NODE_STEER_REFUSAL` (workflows/workflow-node.ts) naming
-queue as the choice that lands; `hand` stores the handoff, mails every
-occupant, then marks it delivered. Workers' `message` to a session standing in
-a workflow node says the same in its description and, when steer is chosen
-anyway, meets the daemon's refusal. `queue` reaches every addressee. Opening
-steer across a workflow's stations needs a door on the daemon like `move`'s
-`governsThroughOwner`; it is not built.
+The user may address any session on the board.
 
 ## Done: the Worker's word, the person's call
 
@@ -511,8 +490,7 @@ Worker with `origin: {kind: "station", stationId: "backlog"}`, answering the
 request with the slot. The builder is this station's: its clone, its
 lifecycle, its archive; the Backlog only reads where it stands. A
 repository this profile does not manage is refused with the reason. The loop
-refuses any request of a kind it does not read (`delegate` and the workflow
-kit's `traversed` · `left` · `handed`), so a stray ask never holds this
+refuses any request of a kind it does not read (it reads `delegate`), so a stray ask never holds this
 station's room; and it carries the old on-disk queue over once
 (`lib/legacy-requests`).
 

@@ -46,10 +46,6 @@ export type DelegateWorkerInput = {
 	/** What the Worker is on — the ticket it builds — worn from spawn as the
 	 *  session's refs; rides the durable launch like the link. At most eight. */
 	refs?: WorkerLaunchRef[];
-	/** The workflow node the landed session is entered into; rides the durable launch like the link. */
-	node?: string;
-	/** The stored handoff (lib/workflow-handoff) the session carries into that node; rides the launch too. */
-	handoff?: string;
 	/** The durable request another station asked for this Worker by (lib/delegate-requests): admission is idempotent on it, so a replay answers with the slot it already started. */
 	requestId?: string;
 };

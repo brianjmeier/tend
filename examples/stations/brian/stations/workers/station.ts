@@ -22,7 +22,6 @@ import { isManagedRepository, type ManagedRepository } from "./lib/managed-works
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { refuseUnread } from "./lib/request-pass";
-import { HANDED, LEFT, TRAVERSED } from "./workflows/workflow-node";
 import { callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { boundedProse } from "./lib/durable-file";
@@ -42,11 +41,8 @@ import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
 import { replacementActions } from "./replacement/station-replacement";
-import { workflowActions } from "./workflows/workflow-actions";
-import { HANDOFF_TEXT_CHARS } from "./workflows/workflow-handoff";
-import type { WorkflowRecord } from "./workflows/workflow-record";
 import { messageInput, recipientOf, reportingEntryOf, type MessageInput } from "./messaging/worker-messaging";
-import type { RosterEntry, WorkerRole } from "./lib/worker-roster";
+import type { RosterEntry } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
@@ -62,8 +58,10 @@ import { workerInteractionFor } from "./worker-interaction";
 
 export type { WorkerRegion } from "./controller";
 
-/** The request kinds Workers' protocols read: a delegation, and the workflow kit's lines. */
-const WORKERS_READS = [DELEGATE, TRAVERSED, LEFT, HANDED] as const;
+/** The request kinds Workers' protocols read: a delegation. */
+const WORKERS_READS = [DELEGATE] as const;
+/** The longest message one Worker sends another. */
+const MESSAGE_CHARS = 8000;
 
 const now = () => new Date().toISOString();
 
@@ -162,21 +160,6 @@ export const createWorkersStation = (
 
 	/* ————— a Worker changing the station that runs it (ADR 2026-09-16) ————— */
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks });
-	/* ————— a Worker's workflow: nodes it owns, on its board (workflows design v3) ————— */
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({
-		home: id,
-		machine,
-		resolveModel: (route) => profile.models.resolve(route) ?? route,
-		roster,
-		asks,
-		/* Node trees written before SDK-08 still file their lines on disk. */
-		legacy: legacyQueue(id, legacyRequestsRoot()),
-	});
-	/* A delegate { node } is entered the moment its session lands; the loop's
-	   land is the fallback. The controller sees this station's handle narrowly. */
-	workerController.onLanded((tend, ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, ctx, launched));
-	/** The records as the page draws them: an unreadable one costs the workflows this draw, never the page. */
-	const workflowsOrNone = async (): Promise<readonly WorkflowRecord[]> => (await quietly(workflows.facts())) ?? [];
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
 	const monitorRunner = createMonitorRunner({
@@ -222,10 +205,6 @@ export const createWorkersStation = (
 			candidate.archived !== true && candidate.sessionId !== undefined && (candidate.sessionId === input.sessionId || candidate.slot === input.workerId || candidate.sessionId === input.workerId);
 		return (await roster.entries()).find(isNamedBy) ?? null;
 	};
-	const archiveDirectly = async (tend: Tend<WorkerRegion, WorkerCard>, entry: RosterEntry & { sessionId: string }): Promise<{ slot: string; sessionId: string; role: WorkerRole }> => {
-		await tend.sessions.archive(entry.sessionId);
-		return { slot: entry.slot, sessionId: entry.sessionId, role: entry.role };
-	};
 	/* The last projection this activation drew: a cue redraws from it, so
 	   the region never loses a cleanup failure between reconciles. */
 	let standing: WorkersProjection | undefined;
@@ -257,7 +236,7 @@ export const createWorkersStation = (
 	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
-		const [folders, workflowRecords] = await Promise.all([foldersOrNone(), workflowsOrNone()]);
+		const folders = await foldersOrNone();
 		/* An unset optional fact is left out, never carried as undefined: the
 		   daemon refuses a draw JSON cannot carry, and a fresh install ships no
 		   login and no repository (LD-09). */
@@ -268,7 +247,6 @@ export const createWorkersStation = (
 			monitors: standingMonitors,
 			folders,
 			asks: open,
-			workflows: workflowRecords,
 			repositories: profile.repositories.allowed,
 			...(defaultRepository === undefined ? {} : { defaultRepository }),
 			machine: machine.transport === "local" ? "local" : machine.host,
@@ -292,7 +270,7 @@ export const createWorkersStation = (
 			return answered;
 		},
 	});
-	/** A verb whose record the page draws — an ask on a row, a node's colour — redrawn the moment it answers, the same redraw `ask` earns, so the press is there when the person looks. */
+	/** A verb whose record the page draws — an ask on a row — redrawn the moment it answers, the same redraw `ask` earns, so the press is there when the person looks. */
 	const redrawing = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => republishing(section, redrawn);
 	/** A verb that changed the roster — an archive, a clean-up — reconciled and redrawn the moment it answers. */
 	const reconciling = (section: ActionSection<WorkerRegion, WorkerCard>): ActionSection<WorkerRegion, WorkerCard> => republishing(section, reconciled);
@@ -320,10 +298,6 @@ export const createWorkersStation = (
 			});
 			return { slot: accepted.slot };
 		});
-	/** The Workers that landed in a node since the roster was last read; never fails its caller. */
-	const landWorkflows = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => {
-		await quietly(roster.entries().then((entries) => workflows.land(tend, ctx, entries)));
-	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing });
@@ -364,12 +338,8 @@ export const createWorkersStation = (
 				   the person to archive it on this page. */
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
 				const projection = await workerController.reconcile(tend, ctx);
-				/* The kit's traversal lines and the Workers that landed in a
-				   node this tick: neither fails the loop. */
-				await quietly(workflows.settleInbox(tend, ctx));
 				/* What no protocol here reads is refused, not left to hold Workers' room. */
 				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, WORKERS_READS, "Workers"));
-				await landWorkflows(tend, ctx);
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
 				await quietly(shelf.sweep());
@@ -397,7 +367,6 @@ export const createWorkersStation = (
 				await tend.sessions.draw(session.id, workerCard(worker));
 				/* A plain card again: the next tick wears its monitors afresh. */
 				wornChips.delete(session.id);
-				await landWorkflows(tend, ctx);
 				await publish(tend, ctx, projection);
 			},
 		},
@@ -410,9 +379,8 @@ export const createWorkersStation = (
 			remove: async (tend, event, ctx) => {
 				await claudeCode.stop(event.session.id, ctx.sessions.find((session) => session.id === event.session.id));
 				/* An archived Worker's monitors go with it, best-effort, before
-				   the clone is reclaimed — and its workflow, nodes and all. */
+				   the clone is reclaimed. */
 				await quietly(monitorActions.dismissed(event.session.id));
-				await quietly(workflows.remove(event.session.id));
 				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				return workerController.remove(tend, event, ctx);
@@ -433,15 +401,15 @@ export const createWorkersStation = (
 			}),
 			message: {
 				description:
-					"Send words to another session — one of your sub-Workers, your supervisor, or a session standing in the workflow you own; the user may address any session here. Name the delivery every time, there is no default: queue lands as mail the recipient reads at its next turn boundary (a resting one is woken) — reports, answers, findings, anything that can wait for a natural pause; steer interrupts its running turn after the current tool call and redirects it now (a resting one is revived and takes it as its next turn) — only to stop or redirect work in flight. steer reaches your sub-Workers and supervisor here; a session standing in a workflow node is another station's today and takes only queue. Never call sessions.send or sessions.prompt for this.",
+					"Send words to another session — one of your sub-Workers or your supervisor; the user may address any session here. Name the delivery every time, there is no default: queue lands as mail the recipient reads at its next turn boundary (a resting one is woken) — reports, answers, findings, anything that can wait for a natural pause; steer interrupts its running turn after the current tool call and redirects it now (a resting one is revived and takes it as its next turn) — only to stop or redirect work in flight. Never call sessions.send or sessions.prompt for this.",
 				access: "station",
 				input: messageInput,
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: MessageInput, ctx: ActionProps) => {
 					const delivery = deliveryOf(input.delivery);
-					const body = boundedProse(input.body, "message", HANDOFF_TEXT_CHARS);
+					const body = boundedProse(input.body, "message", MESSAGE_CHARS);
 					const caller = callerOf(ctx.caller);
-					const [entries, standing] = await Promise.all([roster.entries(), caller.kind === "agent" ? workflows.standingUnder(caller.sessionId) : []]);
-					const recipient = recipientOf({ to: input.to, caller, entries, standing, sessions: ctx.sessions });
+					const entries = await roster.entries();
+					const recipient = recipientOf({ to: input.to, caller, entries, sessions: ctx.sessions });
 					await deliverMessage(tend.sessions, { to: recipient.sessionId, body, delivery, isAlive: recipient.isAlive });
 					const reporting = reportingEntryOf({ entries, caller, recipientSessionId: recipient.sessionId, delivery });
 					if (reporting !== undefined) {
@@ -481,10 +449,9 @@ export const createWorkersStation = (
 				) => {
 					const program = ctx.start?.program ?? input.program;
 					const selected = await workerController.validateSelection(tend, ctx, { program, model: input.model, thinkingLevel: input.thinkingLevel });
-					const sent = await workflows.delegating(tend, ctx, { role: input.role, goal: input.goal, ...opt("node", input.node), ...opt("workspace", workspaceChoice(input.workspace)), ...opt("handoff", input.handoff) });
 					return workerController.enqueue(tend, ctx, {
 						role: input.role,
-						goal: sent.goal ?? input.goal,
+						goal: input.goal,
 						origin: originOf(ctx.caller),
 						...opt("program", program),
 						...opt("workspace", workspaceChoice(input.workspace)),
@@ -493,8 +460,6 @@ export const createWorkersStation = (
 						...opt("interactive", input.interactive),
 						...opt("link", input.link),
 						...opt("refs", input.refs),
-						...opt("node", sent.node),
-						...opt("handoff", sent.handoff),
 					}, selected);
 				},
 			},
@@ -504,19 +469,7 @@ export const createWorkersStation = (
 				description:
 					"Archive a Worker that has reported and returned, preserving its record and mail. Its Tend-managed clone is removed unless it holds work nothing else does (edits, unpushed commits, stashes, ignored files that are not build output); then the clone stays with the archived record until it is restored or deleted. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board.",
 				input: archiveInput,
-				run: async (tend, input: InferActionInput<typeof archiveInput>, ctx) => {
-					/* A Worker standing in a node comes home first: the daemon
-					   refuses archive on a session another station holds, and
-					   only move has the owner door. It is not among this tick's
-					   sessions yet, so its archive is direct — the same one
-					   path, this station's lifecycle hook and all. The
-					   sub-workers standing in its nodes come home too, so the
-					   hook's cascade finds every one of them here. */
-					const named = await workerNamed(input);
-					if (named !== null) for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, ctx, sessionId);
-					const cameHome = named !== null && (await workflows.comeHome(tend, ctx, named.sessionId));
-					return cameHome ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
-				},
+				run: (tend, input: InferActionInput<typeof archiveInput>, ctx) => workerController.archive(tend, ctx, input, originOf(ctx.caller)),
 			}),
 
 			/* An agent's question with an answer slot (lib/asks): recorded,
@@ -552,13 +505,6 @@ export const createWorkersStation = (
 			stationSource: replacement.stationSource,
 			replaceStation: redrawing(replacement.replaceStation),
 			landReplacement: replacement.landReplacement,
-
-			/* ————— a Worker's workflow: nodes it owns, moved through on its board (worker-workflows) ————— */
-			define: redrawing(workflows.define),
-			lock: redrawing(workflows.lock),
-			enter: redrawing(workflows.enter),
-			promote: redrawing(workflows.promote),
-			landPromotion: redrawing(workflows.landPromotion),
 
 			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */
 			addMonitor: {

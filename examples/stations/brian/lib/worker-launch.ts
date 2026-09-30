@@ -133,8 +133,7 @@ export const createWorkerLaunches = ({
 	type SelectionInput = Pick<DelegateWorkerInput, "program" | "model" | "thinkingLevel">;
 	type ValidatedSelection = { readonly program: string; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
 	const validatedSelections = new WeakSet<ValidatedSelection>();
-	/** The same program, policy and live catalog judgment used at admission,
-	 *  run before an authored workflow may reserve a handoff. */
+	/** The same program, policy and live catalog judgment used at admission. */
 	const validateSelection = async (tend: WorkerTend, ctx: WorkerStation, input: SelectionInput): Promise<ValidatedSelection> => {
 		const program = programFor(input.program);
 		modelFor(program, input.model);
@@ -263,8 +262,6 @@ export const createWorkerLaunches = ({
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
 			...(input.refs === undefined || input.refs.length === 0 ? {} : { refs: validRefs(input.refs) }),
-			...(input.node === undefined ? {} : { node: boundedText(input.node, "worker node", 40) }),
-			...(input.handoff === undefined ? {} : { handoff: boundedText(input.handoff, "worker handoff", 80) }),
 		};
 		// This atomic write is the acknowledgement boundary. No clone, remote
 		// command, or session process is touched before the recipe is durable.
