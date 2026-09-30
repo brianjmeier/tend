@@ -22,7 +22,7 @@ import type {
 import type { AgentPolicyRecord, ContextRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
-import { NO_AGENT_OVERRIDE, resolveAgentChoice } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, resolveStationChoice } from "./agent-policy"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -86,21 +86,17 @@ export const createAgentSettings = (options: {
   })
 
   const resolutionOf = (
+    document: StateDocument,
     context: ContextRecord,
-    policy: AgentPolicyRecord,
     offered: ConversationProgramsAnswer,
-  ): { effective: AgentChoice } | { refusal: string } => {
+  ): { effective?: AgentChoice } | { refusal: string } => {
     try {
-      return {
-        effective: resolveAgentChoice({
-          explicit: NO_AGENT_OVERRIDE,
-          station: context.defaults?.agent ?? NO_AGENT_OVERRIDE,
-          global: policy.default ?? NO_AGENT_OVERRIDE,
-          declared: offered.currentProgram,
-          offered: offered.programs.map((program) => program.id),
-          stationTitle: context.title,
-        }),
-      }
+      const effective = resolveStationChoice(
+        document,
+        { contextId: context.id, declared: offered.currentProgram, offered: offered.programs.map((program) => program.id) },
+        NO_AGENT_OVERRIDE,
+      )
+      return effective === undefined ? {} : { effective }
     } catch (error) {
       return { refusal: messageOf(error) }
     }
@@ -108,7 +104,7 @@ export const createAgentSettings = (options: {
 
   /* A station that runs no agent — or is not running — offers no programs
      and has no row here. */
-  const stationRowsOf = async (context: ContextRecord, policy: AgentPolicyRecord): Promise<readonly AgentStationRow[]> => {
+  const stationRowsOf = async (document: StateDocument, context: ContextRecord): Promise<readonly AgentStationRow[]> => {
     const offered = await options.stations.contextPrograms({ contextId: context.id }).catch(() => undefined)
     if (offered === undefined) return NO_STATION
     const override = context.defaults?.agent
@@ -117,7 +113,7 @@ export const createAgentSettings = (options: {
       title: context.title,
       declared: offered.currentProgram,
       ...(override === undefined ? {} : { override }),
-      ...resolutionOf(context, policy, offered),
+      ...resolutionOf(document, context, offered),
       programs: await Promise.all(offered.programs.map((program) => programRowOf(context.id, program))),
     }]
   }
@@ -125,7 +121,7 @@ export const createAgentSettings = (options: {
   const policy = async (): Promise<AgentPolicyHost> => {
     const document = options.writer.current()
     const record = document.agents ?? {}
-    const stations = await Promise.all(document.contexts.map((context) => stationRowsOf(context, record)))
+    const stations = await Promise.all(document.contexts.map((context) => stationRowsOf(document, context)))
     return {
       machine: options.machine,
       local: true,

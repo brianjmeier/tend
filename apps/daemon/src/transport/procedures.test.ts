@@ -1675,9 +1675,17 @@ describe("Settings › Agents procedures", () => {
     })
 
     await procedures["agents.configure"]!({ default: { program: "opencode" } })
-    const [host] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ stations: unknown[] }> }).hosts
-    expect(host!.stations[0]).toMatchObject({ refusal: 'The station "workers" does not offer the agent "opencode".' })
-    expect(host!.stations[0]).not.toHaveProperty("effective")
+    const [preferring] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ stations: unknown[] }> }).hosts
+    expect(preferring!.stations[0]).toMatchObject({ effective: { program: "pi", effort: "low" } })
+    expect(preferring!.stations[0]).not.toHaveProperty("refusal")
+
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => (context.id === "workers" ? { ...context, defaults: { agent: { program: "opencode" } } } : context)),
+    }))
+    const [demanding] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ stations: unknown[] }> }).hosts
+    expect(demanding!.stations[0]).toMatchObject({ refusal: 'The station "workers" does not offer the agent "opencode".' })
+    expect(demanding!.stations[0]).not.toHaveProperty("effective")
 
     await procedures["agents.configure"]!({ default: null, fallback: [], handoff: null })
     expect("agents" in writer.current()).toBe(false)
