@@ -83,6 +83,22 @@ describe("published pull requests", () => {
 		expect(() => decodePrItems({ ...encodePrItems(items()), version: 1 })).toThrow();
 	});
 
+	test("carry the lane sessions PRs holds on each PR, so a reader can open the agent working on it", () => {
+		const sessions = [{ lane: "fix", sessionId: "s-fix", isAlive: true }, { lane: "self-review", sessionId: "s-review", isAlive: false }];
+		expect(decodePrItems(encodePrItems(items({ items: [item({ sessions })] }))).items[0]!.sessions).toEqual(sessions);
+	});
+
+	test("an item from a file written before sessions were published reads with its sessions unknown", () => {
+		const encoded = encodePrItems(items());
+		expect("sessions" in decodePrItems(encoded).items[0]!).toBe(false);
+	});
+
+	test("a session without an id, or a lane that is not one line, is not read as published", () => {
+		expect(() => decodePrItems(encodePrItems(items({ items: [item({ sessions: [{ lane: "fix", sessionId: "", isAlive: true }] })] })))).toThrow();
+		expect(() => decodePrItems(encodePrItems(items({ items: [item({ sessions: [{ lane: "fix\nreview", sessionId: "s", isAlive: true }] })] })))).toThrow();
+		expect(() => decodePrItems({ ...encodePrItems(items()), items: [{ ...encodePrItems(items()).items[0], sessions: "fix" }] })).toThrow();
+	});
+
 	test("live under the publisher's state root", () => {
 		expect(prItemsPath({ XDG_STATE_HOME: "/state" }, "prs")).toBe("/state/tend/prs/pr-items.json");
 	});

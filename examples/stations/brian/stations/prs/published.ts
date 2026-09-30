@@ -1,7 +1,7 @@
-// published.ts — what PRs publishes of its pull requests, in lib/pr-items' shape: each open PR's row words, its place in its stack, and the land's words where one holds it; each PR a kept land merged, until Brian clears it; and every land it keeps. Every mapping from a row into that shape lives here. Imports lib/pr-items, memory, presentation, view.
+// published.ts — what PRs publishes of its pull requests, in lib/pr-items' shape: each open PR's row words, its place in its stack, the lane sessions it holds on it, and the land's words where one holds it; each PR a kept land merged, until Brian clears it; and every land it keeps. Every mapping from a row into that shape lives here. Imports lib/pr-items, memory, presentation, view.
 
-import type { PrItem, PrItems, PrLand, PrStack } from "./lib/pr-items"
-import type { PullRequest } from "./memory"
+import type { PrItem, PrItems, PrLand, PrSession, PrStack } from "./lib/pr-items"
+import { sessionsOf, type Memory, type PullRequest } from "./memory"
 import { PLATE_LABEL } from "./presentation"
 import { GATE_LABEL, type Row } from "./view"
 
@@ -25,6 +25,15 @@ const stackOf = (row: Row, byNumber: Map<number, Row>): PrStack => {
 const landStacksOf = (lands: readonly PrLand[]): Map<number, PrStack> =>
   new Map(lands.flatMap((land) => land.prs.map((pr, position) => [pr, { root: land.root, position, parent: position === 0 ? null : land.prs[position - 1]! }] as const)))
 
+/* A session asked for through a handle has no id until the daemon names it: there is nothing yet to open. */
+const lanesOf = (memory: Memory): PrSession[] =>
+  sessionsOf(memory)
+    .filter(([, session]) => session.id !== "")
+    .sort(([, a], [, b]) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)
+    .map(([lane, session]) => ({ lane, sessionId: session.id, isAlive: session.running }))
+
+const sessionsFieldOf = (pr: PullRequest | undefined): Pick<PrItem, "sessions"> => pr === undefined ? {} : { sessions: lanesOf(pr.memory) }
+
 const isMergedByLand = (row: Row): boolean => row.land !== null && row.land.isMerged
 
 /** `publishedAt` is when GitHub was last read; an open PR's `updatedAt` when its head was pushed, as that read saw it, a merged one's that read. */
@@ -37,6 +46,7 @@ export const prItemsOf = (listed: readonly PullRequest[], rows: readonly Row[], 
     isDraft: row.isDraft, isMerged: pr === undefined, isAutoMergeOn: pr !== undefined && pr.gh.isAutoMergeOn, isMine: row.isMine,
     landing: row.land === null ? null : row.land.reason,
     updatedAt: pr === undefined ? publishedAt : (pr.readAt ?? publishedAt) - pr.gh.headAgeMs,
+    ...sessionsFieldOf(pr),
   })
   const items = rows.flatMap((row): PrItem[] => {
     const pr = open.get(row.number)

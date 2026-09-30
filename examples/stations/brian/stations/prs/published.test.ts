@@ -50,12 +50,31 @@ describe("published pull requests", () => {
 		expect(itemOf(3, { 1: "Landing · #2 next" }).landing).toBeNull();
 	});
 
+	test("carry the lane sessions PRs holds on each open PR, the running one first, then the most lately active", () => {
+		const session = (id: string, running: boolean, lastActiveAt: number) => ({ id, running, checkout: "/tmp/c", startedAt: 0, lastActiveAt });
+		const rows = rowsOf(world);
+		const listed = pullsOf(world).map((pr) => pr.gh.number !== 1 ? { ...pr, readAt: READ } : {
+			...pr, readAt: READ, memory: { ...pr.memory, sessions: { "self-review": session("s-review", false, 5), fix: session("s-fix", true, 1), nudge: session("s-nudge", false, 9) } },
+		});
+		const items = prItemsOf(listed, rows, "acme/repo", READ, []).items;
+		expect(items.find((item) => item.number === 1)!.sessions).toEqual([
+			{ lane: "fix", sessionId: "s-fix", isAlive: true }, { lane: "nudge", sessionId: "s-nudge", isAlive: false }, { lane: "self-review", sessionId: "s-review", isAlive: false },
+		]);
+		expect(items.find((item) => item.number === 3)!.sessions).toEqual([]);
+	});
+
+	test("leave out a session the daemon has not named yet", () => {
+		const listed = pullsOf(world).map((pr) => ({ ...pr, readAt: READ, memory: { ...pr.memory, sessions: { fix: { id: "", handle: "h-1", running: true, checkout: "/tmp/c", startedAt: 0, lastActiveAt: 0 } } } }));
+		expect(prItemsOf(listed, rowsOf(world), "acme/repo", READ, []).items[0]!.sessions).toEqual([]);
+	});
+
 	test("list a PR a kept land merged as Merged, in the land's stack, beside the land itself", () => {
 		const land: PrLand = { root: 9, prs: [9, 1], state: "Landing", reason: "#1 Merging · auto merge on", endedAt: null };
 		const rows = [...rowsOf(world), mergedRowOf({ pr: 9, parent: null, title: "Base the ledger", url: "https://github.com/acme/repo/pull/9" }, ME, { root: 9, reason: "Merged", isMerged: true, hasEnded: false })];
 		const items = prItemsOf(pullsOf(world).map((pr) => ({ ...pr, readAt: READ })), rows, "acme/repo", READ, [land]);
 		expect(items.items.find((item) => item.number === 9)).toMatchObject({ reason: "Merged", landing: "Merged", isMerged: true, isAutoMergeOn: false, stack: { root: 9, position: 0, parent: null }, updatedAt: READ });
 		expect(items.items.find((item) => item.number === 1)).toMatchObject({ isMerged: false, stack: { root: 9, position: 1, parent: 9 } });
+		expect("sessions" in items.items.find((item) => item.number === 9)!).toBe(false);
 		expect(items.lands).toEqual([land]);
 	});
 });

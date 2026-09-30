@@ -1,4 +1,4 @@
-// pr-items.ts — what PRs publishes of its pull requests for other stations to read: per PR its number, repository, title and link, the state it stands in as PRs' own rows say it, the stack it sits in, draft or not, merged or not, auto merge on or off, whether Brian wrote it, when its head last moved, and — while a land stands on it — what the land waits on; and each land PRs holds, how it stands or how it ended. PRs owns every word here; a reader interprets nothing and places the reason beside its own rows. One durable file under PRs' state root, written on its tick and bounded; a reader marks it missing, fresh or stale. Imports decode, durable-file, private-state, text.
+// pr-items.ts — what PRs publishes of its pull requests for other stations to read: per PR its number, repository, title and link, the state it stands in as PRs' own rows say it, the stack it sits in, the lane sessions PRs holds on it, draft or not, merged or not, auto merge on or off, whether Brian wrote it, when its head last moved, and — while a land stands on it — what the land waits on; and each land PRs holds, how it stands or how it ended. PRs owns every word here; a reader interprets nothing and places the reason beside its own rows. One durable file under PRs' state root, written on its tick and bounded; a reader marks it missing, fresh or stale. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -9,7 +9,9 @@ import { clip } from "./text";
 
 /** `root` is the stack's bottom PR, `position` 0 for the root and one more per PR above it, `parent` the PR it is stacked on. */
 export type PrStack = { root: number; position: number; parent: number | null };
-/** `reason` is the row's words — `Merge · auto merge on`, `Fix ready · held: …`, `reviewing`, `Merged`; `landing` the land's words on this PR — `Landing · #12 next`, `Waiting · after #11`, `Held · CI · failing`, `Merged`, `Landed` on a landed stack's root — none while no land holds it. A merged PR is listed only while a land that merged it is kept, until Brian clears it; its stack is the land's. `updatedAt` is when the head last moved, or for a merged PR when PRs last read GitHub. */
+/** A lane worker PRs holds on a PR — `fix`, `review`, `self-review`, `nudge`, `held-reply`, `cleanup` — by the session a reader opens; `isAlive` while PRs last saw it running. */
+export type PrSession = { lane: string; sessionId: string; isAlive: boolean };
+/** `reason` is the row's words — `Merge · auto merge on`, `Fix ready · held: …`, `reviewing`, `Merged`; `landing` the land's words on this PR — `Landing · #12 next`, `Waiting · after #11`, `Held · CI · failing`, `Merged`, `Landed` on a landed stack's root — none while no land holds it. A merged PR is listed only while a land that merged it is kept, until Brian clears it; its stack is the land's. `updatedAt` is when the head last moved, or for a merged PR when PRs last read GitHub. `sessions`, the running one first, then the most lately active; absent where PRs did not say — a merged PR, or a file written before it published them. */
 export type PrItem = {
 	number: number;
 	repository: string;
@@ -23,6 +25,7 @@ export type PrItem = {
 	isMine: boolean;
 	landing: string | null;
 	updatedAt: number;
+	sessions?: PrSession[];
 };
 export type PrLandState = "Landing" | "Landed" | "Held" | "Cancelled";
 /** A land PRs holds, bottom first: `Landing` while it stands; it ends by itself as `Landed` once every PR merged, or `Held` when it cannot go on, `reason` naming the PR and why — `#12 CI · failing`; `Cancelled` when Brian withdrew it after a PR of it merged. `endedAt` is when it ended. Kept until Brian clears it. */
@@ -41,6 +44,9 @@ const TITLE_AT_MOST = 200;
 const REASON_AT_MOST = 300;
 const REPOSITORY_AT_MOST = 200;
 const URL_AT_MOST = 2048;
+const SESSIONS_AT_MOST = 20;
+const LANE_AT_MOST = 40;
+const SESSION_ID_AT_MOST = 200;
 /* GitHub is read every one to four minutes, slower under the budget's floor; past this the read is not today's picture. */
 export const PR_ITEMS_STALE_MS = 15 * 60_000;
 const SKEW_MS = 5_000;
@@ -49,7 +55,9 @@ export const prItemsPath = (environment: Readonly<Record<string, string | undefi
 
 const lineOf = (text: string, most: number): string => clip(text.replace(/\s+/g, " ").trim(), most);
 
-const boundedItem = (item: PrItem): PrItem => ({ ...item, title: lineOf(item.title, TITLE_AT_MOST), reason: lineOf(item.reason, REASON_AT_MOST), landing: item.landing === null ? null : lineOf(item.landing, REASON_AT_MOST) });
+const boundedSessions = (item: PrItem): Pick<PrItem, "sessions"> => item.sessions === undefined ? {} : { sessions: item.sessions.slice(0, SESSIONS_AT_MOST) };
+
+const boundedItem = (item: PrItem): PrItem => ({ ...item, ...boundedSessions(item), title: lineOf(item.title, TITLE_AT_MOST), reason: lineOf(item.reason, REASON_AT_MOST), landing: item.landing === null ? null : lineOf(item.landing, REASON_AT_MOST) });
 
 const boundedLand = (land: PrLand): PrLand => ({ ...land, prs: land.prs.slice(0, PR_ITEMS_AT_MOST), reason: lineOf(land.reason, REASON_AT_MOST) });
 
@@ -74,10 +82,17 @@ const isUrl = (value: unknown): value is string => isText(value, URL_AT_MOST) &&
 const isStack = (value: unknown): value is PrStack =>
 	isRecord(value) && isNumber(value.root) && Number.isSafeInteger(value.position) && (value.position as number) >= 0 && (value.parent === null || isNumber(value.parent));
 
+const isSession = (value: unknown): value is PrSession =>
+	isRecord(value) && boundedLine(value.lane, LANE_AT_MOST) && boundedLine(value.sessionId, SESSION_ID_AT_MOST) && typeof value.isAlive === "boolean";
+const isSessions = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.length <= SESSIONS_AT_MOST && value.every(isSession));
+
 const isItem = (value: unknown): boolean =>
 	isRecord(value) && isNumber(value.number) && boundedLine(value.repository, REPOSITORY_AT_MOST) && isText(value.title, TITLE_AT_MOST) && isUrl(value.url) &&
 	isText(value.reason, REASON_AT_MOST) && isStack(value.stack) && typeof value.isDraft === "boolean" && typeof value.isMerged === "boolean" && typeof value.isAutoMergeOn === "boolean" &&
-	typeof value.isMine === "boolean" && (value.landing === null || isText(value.landing, REASON_AT_MOST)) && isTimestamp(value.updatedAt);
+	typeof value.isMine === "boolean" && (value.landing === null || isText(value.landing, REASON_AT_MOST)) && isTimestamp(value.updatedAt) && isSessions(value.sessions);
+
+const sessionsOf = (value: unknown): Pick<PrItem, "sessions"> =>
+	value === undefined ? {} : { sessions: (value as PrSession[]).map((session) => ({ lane: session.lane, sessionId: session.sessionId, isAlive: session.isAlive })) };
 
 const itemOf = (value: Record<string, unknown>): PrItem => {
 	const stack = value.stack as PrStack;
@@ -85,7 +100,7 @@ const itemOf = (value: Record<string, unknown>): PrItem => {
 		number: value.number as number, repository: value.repository as string, title: value.title as string, url: value.url as string,
 		reason: value.reason as string, stack: { root: stack.root, position: stack.position, parent: stack.parent },
 		isDraft: value.isDraft as boolean, isMerged: value.isMerged as boolean, isAutoMergeOn: value.isAutoMergeOn as boolean, isMine: value.isMine as boolean,
-		landing: value.landing as string | null, updatedAt: Date.parse(value.updatedAt as string),
+		landing: value.landing as string | null, updatedAt: Date.parse(value.updatedAt as string), ...sessionsOf(value.sessions),
 	};
 };
 
