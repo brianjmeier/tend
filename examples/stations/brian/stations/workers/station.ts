@@ -41,6 +41,8 @@ import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
 import { replacementActions } from "./replacement/station-replacement";
+import { workflowActions } from "./workflows/workflow-actions";
+import { workflowRecords } from "./workflows/workflow-record";
 import { messageInput, recipientOf, reportingEntryOf, type MessageInput } from "./messaging/worker-messaging";
 import type { RosterEntry } from "./lib/worker-roster";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
@@ -160,6 +162,9 @@ export const createWorkersStation = (
 
 	/* ————— a Worker changing the station that runs it (ADR 2026-09-16) ————— */
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks });
+	/* ————— a Worker's workflow: stage boxes on its board, each a station its sub-Workers work in ————— */
+	const workflows = workflowActions({ home: id, machine, records: workflowRecords(), roster });
+	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<unknown, unknown>, launched));
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
 	const monitorRunner = createMonitorRunner({
@@ -381,6 +386,7 @@ export const createWorkersStation = (
 				/* An archived Worker's monitors go with it, best-effort, before
 				   the clone is reclaimed. */
 				await quietly(monitorActions.dismissed(event.session.id));
+				await quietly(workflows.removed(tend as Tend<unknown, unknown>, event.session.id));
 				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				return workerController.remove(tend, event, ctx);
@@ -447,20 +453,26 @@ export const createWorkersStation = (
 					input: DelegateInput,
 					ctx: ActionProps,
 				) => {
-					const program = ctx.start?.program ?? input.program;
-					const selected = await workerController.validateSelection(tend, ctx, { program, model: input.model, thinkingLevel: input.thinkingLevel });
-					return workerController.enqueue(tend, ctx, {
+					const named = ctx.start?.program ?? input.program;
+					const toNode = input.node === undefined ? null : await workflows.delegating(ctx, { role: input.role, node: input.node, ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel), ...opt("handoff", input.handoff) });
+					const program = toNode?.program ?? named;
+					const model = toNode?.model ?? input.model;
+					const thinkingLevel = toNode?.thinkingLevel ?? input.thinkingLevel;
+					const selected = await workerController.validateSelection(tend, ctx, { program, model, thinkingLevel });
+					const accepted = await workerController.enqueue(tend, ctx, {
 						role: input.role,
 						goal: input.goal,
 						origin: originOf(ctx.caller),
 						...opt("program", program),
 						...opt("workspace", workspaceChoice(input.workspace)),
-						...opt("model", input.model),
-						...opt("thinkingLevel", input.thinkingLevel),
+						...opt("model", model),
+						...opt("thinkingLevel", thinkingLevel),
 						...opt("interactive", input.interactive),
 						...opt("link", input.link),
 						...opt("refs", input.refs),
 					}, selected);
+					if (toNode !== null) await workflows.pend(tend as Tend<unknown, unknown>, accepted.slot, toNode);
+					return accepted;
 				},
 			},
 			...shelf.actions,
@@ -505,6 +517,12 @@ export const createWorkersStation = (
 			stationSource: replacement.stationSource,
 			replaceStation: redrawing(replacement.replaceStation),
 			landReplacement: replacement.landReplacement,
+
+			/* ————— a Worker's workflow (worker-workflows) ————— */
+			defineWorkflow: workflows.defineWorkflow,
+			enter: workflows.enter,
+			next: workflows.next,
+			leave: workflows.leave,
 
 			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */
 			addMonitor: {

@@ -93,6 +93,21 @@ export const delegateInput = (profile: WorkflowProfile) =>
 				shape: { type: "string" },
 			},
 		},
+		node: {
+			type: "string",
+			optional: true,
+			description: "A node of your workflow to start the Worker in (background only): it starts on the node's program, model and effort unless you name others, and moves into the node the moment its session lands. See the worker-workflows skill.",
+		},
+		handoff: {
+			type: "object",
+			optional: true,
+			description: "With node, from inside another node: the artefact the arrow between them carries — { name, text } for a text, { name, paths } for files (absolute paths).",
+			properties: {
+				name: { type: "string" },
+				text: { type: "string", optional: true },
+				paths: { type: "array", optional: true, items: { type: "string" } },
+			},
+		},
 		refs: {
 			type: "array",
 			optional: true,

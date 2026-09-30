@@ -238,7 +238,10 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
   pairing facts (`workerRoot`, `withDeskFacts`).
 
-The five folders beneath these: `replacement/` (a Worker changing the station that runs it), `desk/` (the
+The six folders beneath these: `workflows/` (a Worker's workflow: stage
+boxes on its board, each a station it owns that its sub-Workers work in, on
+any program; the `worker-workflows` skill teaches it), `replacement/` (a
+Worker changing the station that runs it), `desk/` (the
 pairing desk and its standing), `monitors/` (a Worker's monitors), `folders/`
 (the folders and who may file), `messaging/` (a Worker's words to another
 session).
