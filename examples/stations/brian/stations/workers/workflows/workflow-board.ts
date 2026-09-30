@@ -22,14 +22,14 @@ import type { BoardOp, BoardReadBoard, Tend } from "tend";
 import { opt } from "../lib/decode";
 import { nodeState, occupantsOf, sessionHash, workflowName, type NodeState, type OwnShape, type Stay, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
-type Board = Extract<BoardReadBoard, { shapes: unknown }>;
+export type Board = Extract<BoardReadBoard, { shapes: unknown }>;
 export type BoardShape = Board["shapes"][number];
 export type BoardColor = NonNullable<BoardShape["color"]>;
 type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 
 const COLOUR_OF: Record<NodeState, BoardColor> = { working: "accent", failed: "brick", done: "green", pending: "muted" };
 
-export const nodeColour = (node: WorkflowNode): BoardColor => COLOUR_OF[nodeState(node)];
+const nodeColour = (node: WorkflowNode): BoardColor => COLOUR_OF[nodeState(node)];
 
 const stayColour = (stay: Stay): BoardColor => COLOUR_OF[nodeState({ stays: [stay] })];
 
@@ -42,7 +42,7 @@ const prefix = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionH
 /* ————— nodes and their chips (rules 1–3) ————— */
 
 /** The session a node's box opens: the first standing, else the last who stood. */
-export const boxSession = (node: WorkflowNode): string | null => occupantsOf(node)[0] ?? node.stays.at(-1)?.session ?? null;
+const boxSession = (node: WorkflowNode): string | null => occupantsOf(node)[0] ?? node.stays.at(-1)?.session ?? null;
 
 /** Everyone else who stood in the node, once each, by their latest stay. */
 const chippedStays = (node: WorkflowNode): Stay[] => {
@@ -173,7 +173,7 @@ const ownerOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] 
 };
 
 /** The ops that bring the board to what the record says, and nothing more. */
-export const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
+const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
 	const shapes = new Map(board.shapes.map((shape) => [shape.id, shape]));
 	const nodes = new Map(record.nodes.map((node) => [node.id, node]));
 	const own = [
@@ -203,7 +203,7 @@ export const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readon
 };
 
 /** Rule 5's other half: a box that stops being a node loses only what Workers gave it, and its chips go. */
-export const releaseOps = (record: WorkflowRecord, nodes: readonly WorkflowNode[], board: Board): BoardOp[] =>
+const releaseOps = (record: WorkflowRecord, nodes: readonly WorkflowNode[], board: Board): BoardOp[] =>
 	nodes.flatMap((node): BoardOp[] => {
 		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
 		const chips = board.shapes.filter(isChipOf(record, node)).map((chip): BoardOp => ({ op: "remove", id: chip.id }));

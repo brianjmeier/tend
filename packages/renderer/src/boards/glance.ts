@@ -58,22 +58,19 @@ export type Glance = {
   readonly eyebrow: string
   readonly gone: boolean
   /** What runs in it, as the program face shows a program anywhere: mark,
-   *  model, effort. Absent for a session that is no conversation. */
-  readonly program?: GlanceProgram
-}
-
-export type GlanceProgram = {
-  readonly program: string
-  readonly label?: string
-  readonly icon?: string
+   *  model, effort — flat, so an unchanged glance compares equal field by
+   *  field. Absent for a session that is no conversation. */
+  readonly program?: string
+  readonly programLabel?: string
+  readonly programIcon?: string
   readonly model?: string
   readonly effort?: string
 }
 
-const programOf = (conversation: NonNullable<TendBoardSession["conversation"]>): GlanceProgram => ({
+const programOf = (conversation: NonNullable<TendBoardSession["conversation"]>): Pick<Glance, "program" | "programLabel" | "programIcon" | "model" | "effort"> => ({
   program: conversation.program,
-  ...(conversation.programLabel === undefined ? {} : { label: conversation.programLabel }),
-  ...(conversation.programIcon === undefined ? {} : { icon: conversation.programIcon }),
+  ...(conversation.programLabel === undefined ? {} : { programLabel: conversation.programLabel }),
+  ...(conversation.programIcon === undefined ? {} : { programIcon: conversation.programIcon }),
   ...(conversation.model === undefined || conversation.model.length === 0 ? {} : { model: shortModel(conversation.model) }),
   ...(conversation.thinkingLevel === undefined || conversation.thinkingLevel.length === 0 ? {} : { effort: conversation.thinkingLevel }),
 })
@@ -110,7 +107,7 @@ export const glanceOf = (
     ...(hand === undefined || hand.length === 0 ? {} : { hand }),
     eyebrow: placeSaid(place, within) ? word : `${word} · ${place}`,
     gone: false,
-    ...(session.conversation === undefined ? {} : { program: programOf(session.conversation) }),
+    ...(session.conversation === undefined ? {} : programOf(session.conversation)),
   }
 }
 

@@ -8,9 +8,9 @@ import { basename, join } from "node:path";
 
 import { isRecord, opt } from "../lib/decode";
 import { loadDurableFileSync, saveDurableFileSync } from "../lib/durable-file";
-import type { Artefact, ArtefactKind, Handoff } from "./workflow-record";
+import type { Artefact, ArtefactKind } from "./workflow-record";
 
-export const HANDOFF_TEXT_CHARS = 8000;
+const HANDOFF_TEXT_CHARS = 8000;
 const HANDOFF_FILES = 32;
 const HANDOFF_BYTES = 1024 * 1024;
 const HANDOFFS_PER_EDGE = 8;
@@ -59,8 +59,9 @@ const checkedText = (given: GivenHandoff, artefact: Artefact): Checked => {
 
 const bytesOfFile = (path: string): number => {
 	if (!path.startsWith("/")) throw new Error(`handoff path "${path}" is not absolute.`);
-	if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`handoff path "${path}" is not a file.`);
-	return statSync(path).size;
+	const stat = existsSync(path) ? statSync(path) : null;
+	if (stat === null || !stat.isFile()) throw new Error(`handoff path "${path}" is not a file.`);
+	return stat.size;
 };
 
 const checkedFiles = (given: GivenHandoff, artefact: Artefact): Checked => {
@@ -80,7 +81,7 @@ const checkedFiles = (given: GivenHandoff, artefact: Artefact): Checked => {
 
 export const checkGiven = (given: GivenHandoff, artefact: Artefact): Checked => (artefact.kind === "text" ? checkedText(given, artefact) : checkedFiles(given, artefact));
 
-export type WriteHandoff = {
+type WriteHandoff = {
 	readonly id: string;
 	readonly edge: { readonly from: string; readonly to: string };
 	readonly artefact: Artefact;
@@ -89,8 +90,6 @@ export type WriteHandoff = {
 	readonly at: string;
 	readonly given: GivenHandoff;
 };
-
-export type HandoffStore = ReturnType<typeof handoffStore>;
 
 /** The handoffs directory of one orchestrator. */
 export const handoffStore = (root: string) => {
@@ -174,16 +173,3 @@ export const handoffMail = (stored: StoredHandoff, filesAt: string): string => {
 	if (stored.body !== undefined) return `${head}\n\n${stored.body}`;
 	return `${head}\n\nFiles: ${(stored.paths ?? []).join(", ")}, at ${filesAt}`;
 };
-
-/** The record's ledger entry for a stored handoff. */
-export const ledgerEntry = (stored: StoredHandoff): Handoff => ({
-	id: stored.id,
-	edge: stored.edge,
-	name: stored.name,
-	kind: stored.kind,
-	producedBy: stored.producedBy,
-	at: stored.at,
-	...opt("body", stored.body),
-	...opt("paths", stored.paths),
-	...opt("deliveredTo", stored.deliveredTo),
-});

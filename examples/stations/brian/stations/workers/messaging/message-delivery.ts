@@ -2,8 +2,7 @@
 // from userland. Two deliveries, chosen by the sender every time (Brian,
 // 2026-09-18: "the sender should need to choose which one it wants to do…
 // No default, mandatory parameter"): `queue` is mail, `steer` is the daemon's
-// interrupting prompt. Workers' `message` and the workflow kit's `hand` speak
-// the same words.
+// interrupting prompt.
 import { promptSessionContinuation, sendSessionContinuation } from "../lib/session-continuation";
 
 export const DELIVERIES = ["queue", "steer"] as const;

@@ -36,7 +36,7 @@ import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
-import { createProfileWorkers, defineWorkerStation, workspaceTypeScript } from "./lib/profile-workers";
+import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, workspaceTypeScript } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksRecord } from "./lib/asks-record";
@@ -163,8 +163,9 @@ export const createWorkersStation = (
 	/* ————— a Worker changing the station that runs it (ADR 2026-09-16) ————— */
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks });
 	/* ————— a Worker's workflow: stage boxes on its board, each a station its sub-Workers work in ————— */
-	const workflows = workflowActions({ home: id, machine, records: workflowRecords(), roster });
-	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<unknown, unknown>, launched));
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords(), roster });
+	/* The controller sees this station's handle narrowly. */
+	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, launched));
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
 	const monitorRunner = createMonitorRunner({
@@ -345,7 +346,7 @@ export const createWorkersStation = (
 				const projection = await workerController.reconcile(tend, ctx);
 				/* Workers delegated into a workflow node that landed while no
 				   landing hook heard them — a reload in between — go in now. */
-				await quietly(workflows.settle(tend as Tend<unknown, unknown>));
+				await quietly(workflows.settle(tend));
 				/* What no protocol here reads is refused, not left to hold Workers' room. */
 				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, WORKERS_READS, "Workers"));
 				/* The sweep never fails the loop either: a record that will not
@@ -389,7 +390,7 @@ export const createWorkersStation = (
 				/* An archived Worker's monitors go with it, best-effort, before
 				   the clone is reclaimed. */
 				await quietly(monitorActions.dismissed(event.session.id));
-				await quietly(workflows.removed(tend as Tend<unknown, unknown>, event.session.id));
+				await quietly(workflows.removed(tend, event.session.id));
 				/* A handoff to PRs it had not yet taken is withdrawn, so it holds no PR. */
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				return workerController.remove(tend, event, ctx);
@@ -474,7 +475,7 @@ export const createWorkersStation = (
 						...opt("link", input.link),
 						...opt("refs", input.refs),
 					}, selected);
-					if (toNode !== null) await workflows.pend(tend as Tend<unknown, unknown>, accepted.slot, toNode);
+					if (toNode !== null) await workflows.pend(tend, accepted.slot, toNode);
 					return accepted;
 				},
 			},

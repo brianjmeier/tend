@@ -31,6 +31,9 @@ export const stateRoot = (
 		...segments,
 	);
 
+/** A session id as one directory name under a state root. */
+export const sessionDirectoryName = (sessionId: string): string => sessionId.replace(/[^A-Za-z0-9_-]/g, "_");
+
 export const hasCode = (error: unknown, code: string): boolean =>
 	typeof error === "object" &&
 	error !== null &&

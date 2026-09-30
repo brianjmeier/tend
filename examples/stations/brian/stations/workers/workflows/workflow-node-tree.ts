@@ -10,7 +10,7 @@ import { join } from "node:path";
 import type { MachineDeclaration } from "tend";
 
 /** The Workers verbs a sub-Worker standing in a node is granted. */
-export const NODE_VERBS = ["next", "leave", "delegate"] as const;
+const NODE_VERBS = ["next", "leave", "delegate"] as const;
 
 const TERMINALS: Readonly<Record<string, string>> = { zellij: "zellij()", tmux: "tmux()" };
 
@@ -21,7 +21,7 @@ const machineSource = (machine: MachineDeclaration): string => {
 	return machine.transport === "local" ? `local({ terminal: ${terminal} })` : `ssh({ host: ${JSON.stringify(machine.host)}, terminal: ${terminal} })`;
 };
 
-export type NodeTree = { readonly stationId: string; readonly title: string; readonly home: string };
+type NodeTree = { readonly stationId: string; readonly title: string; readonly home: string };
 
 export const nodeTreeSource = (node: NodeTree, machine: MachineDeclaration): string => {
 	const operations = NODE_VERBS.map((verb) => `actions.${node.home}.${verb}`);

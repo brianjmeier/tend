@@ -1,8 +1,8 @@
 // workflow-record.ts — the durable record of one orchestrator's workflow: the
 // nodes it defined off boxes on its board (each an owned station), the
-// sub-Workers that stood in each, the arrows between them and what flowed
-// along them. One file per orchestrator; deleted with its node trees and
-// handoffs when the orchestrator leaves.
+// sub-Workers that stood in each, the arrows between them, and the launches
+// still on their way into a node. One file per orchestrator; deleted with its
+// node trees and handoffs when the orchestrator leaves.
 import { createHash } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { isRecord, opt } from "../lib/decode";
 import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "../lib/durable-file";
 import { quietly } from "../lib/errors";
-import { stateRoot } from "../lib/private-state";
+import { sessionDirectoryName, stateRoot } from "../lib/private-state";
 
 /** What a node hands on: a named text, one file, or a set of files. */
 export type ArtefactKind = "text" | "file" | "files";
@@ -18,7 +18,7 @@ export type Artefact = { readonly name: string; readonly kind: ArtefactKind; rea
 
 /** What an arrow carries: the artefact its source produces, and — for files —
  *  where in the receiver's own checkout they land. */
-export type EdgeHandoff = { readonly name: string; readonly path?: string };
+type EdgeHandoff = { readonly name: string; readonly path?: string };
 
 /** One sub-Worker's stay in a node; open while `leftAt` is absent. */
 export type Stay = {
@@ -26,19 +26,6 @@ export type Stay = {
 	readonly enteredAt: string;
 	readonly leftAt?: string;
 	readonly outcome?: string;
-};
-
-/** An artefact that actually flowed along an arrow, and whom it reached. */
-export type Handoff = {
-	readonly id: string;
-	readonly edge: { readonly from: string; readonly to: string };
-	readonly name: string;
-	readonly kind: ArtefactKind;
-	readonly producedBy: string;
-	readonly at: string;
-	readonly body?: string;
-	readonly paths?: readonly string[];
-	readonly deliveredTo?: { readonly session: string; readonly at: string };
 };
 
 /** A `delegate { node }` accepted and not yet landed: its roster slot, the
@@ -67,7 +54,6 @@ export type WorkflowNode = {
 	readonly model?: string;
 	readonly thinkingLevel?: string;
 	readonly produces?: readonly Artefact[];
-	readonly consumes?: readonly string[];
 	readonly stays: readonly Stay[];
 };
 
@@ -88,7 +74,6 @@ export type WorkflowRecord = {
 	readonly name?: string;
 	readonly nodes: readonly WorkflowNode[];
 	readonly edges: readonly WorkflowEdge[];
-	readonly handoffs?: readonly Handoff[];
 	readonly pending?: readonly PendingLaunch[];
 	readonly frame?: OwnShape;
 	readonly ownerCard?: OwnShape;
@@ -98,8 +83,6 @@ type File = { version: 2; workflow: WorkflowRecord };
 const VERSION = 2;
 
 export const NODE_ID = /^[a-z][a-z0-9-]{0,23}$/;
-
-const ownerKey = (owner: string): string => owner.replace(/[^A-Za-z0-9_-]/g, "_");
 
 export const sessionHash = (owner: string): string => createHash("sha256").update(owner).digest("hex").slice(0, 8);
 
@@ -114,6 +97,8 @@ const isOpen = (stay: Stay): boolean => stay.leftAt === undefined;
 export const occupantsOf = (node: WorkflowNode): string[] => node.stays.filter(isOpen).map((stay) => stay.session);
 
 export const nodeOf = (record: WorkflowRecord, id: string): WorkflowNode | null => record.nodes.find((node) => node.id === id) ?? null;
+
+export const edgeOf = (record: WorkflowRecord, from: string, to: string): WorkflowEdge | undefined => record.edges.find((edge) => edge.from === from && edge.to === to);
 
 /** The node a session stands in, or null when it is home. */
 export const standingIn = (record: WorkflowRecord, session: string): WorkflowNode | null =>
@@ -145,7 +130,7 @@ export const left = (node: WorkflowNode, session: string, at: string, outcome: s
 
 /** The arrow `from → to` marked taken by a session; an arrow nobody drew is Workers' own. */
 export const withTaken = (record: WorkflowRecord, from: string, to: string, session: string, at: string, drawnShape: string): WorkflowRecord => {
-	const standing = record.edges.find((edge) => edge.from === from && edge.to === to);
+	const standing = edgeOf(record, from, to);
 	const taken = { session, at };
 	if (standing !== undefined) return { ...record, edges: record.edges.map((edge) => (edge === standing ? { ...edge, taken: [...edge.taken, taken] } : edge)) };
 	return { ...record, edges: [...record.edges, { from, to, shape: drawnShape, drawn: "workers", taken: [taken] }] };
@@ -163,11 +148,6 @@ export const withoutPending = (record: WorkflowRecord, slot: string): WorkflowRe
 	return kept.length === 0 ? rest : { ...rest, pending: kept };
 };
 
-export const withHandoff = (record: WorkflowRecord, handoff: Handoff): WorkflowRecord => ({
-	...record,
-	handoffs: [...(record.handoffs ?? []).filter((held) => held.id !== handoff.id), handoff],
-});
-
 const decodeRecord = (path: string) => (value: unknown): File | null => {
 	if (!isRecord(value) || !isRecord(value.workflow)) throw new Error(`${path} does not read as a workflow record.`);
 	/* A record written by the node-station workflows (version 1) is not this
@@ -184,8 +164,8 @@ export type WorkflowRecords = ReturnType<typeof workflowRecords>;
  *  and `remove` takes its node trees and handoffs with it. */
 export const workflowRecords = (options: { root?: string } = {}) => {
 	const root = options.root ?? stateRoot(process.env, "workflows");
-	const path = (owner: string): string => join(root, `${ownerKey(owner)}.json`);
-	const trees = (owner: string): string => join(root, ownerKey(owner));
+	const path = (owner: string): string => join(root, `${sessionDirectoryName(owner)}.json`);
+	const trees = (owner: string): string => join(root, sessionDirectoryName(owner));
 	const read = async (owner: string): Promise<WorkflowRecord | null> => {
 		const loaded = await loadRecord(path(owner));
 		if (!loaded.ok) throw loaded.cause;

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { local, type ActionProps, type BoardOp, type Tend } from "tend";
@@ -7,6 +7,7 @@ import { zellij } from "tend/terminals";
 
 import type { RosterEntry } from "../lib/roster-entry";
 import { workflowActions } from "./workflow-actions";
+import { handoffStore } from "./workflow-handoff";
 import { arrowShapeId, captionShapeId, chipShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
 import { nodeStationId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
@@ -64,7 +65,7 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 	const records = workflowRecords({ root: join(temp(), "workflows") });
 	const faked = fakeTend(shapes);
 	/** Another instance over the same state: what Workers is after a reload. */
-	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z" });
+	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z" });
 	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
 	return { ...faked, entries, records, actions, restart, record };
@@ -75,7 +76,7 @@ const stages = {
 	name: "wheel fix",
 	nodes: [
 		{ id: "research", shape: "b1", prompt: "Name the files the change touches.", program: "claude-code", model: "opus", thinkingLevel: "high", produces: [{ name: "findings", kind: "text", description: "The files, one line each." }] },
-		{ id: "build", shape: "b2", prompt: "Build what research named.", program: "codex", consumes: ["findings"] },
+		{ id: "build", shape: "b2", prompt: "Build what research named.", program: "codex" },
 		{ id: "review", shape: "b3", prompt: "Review the diff." },
 	],
 	edges: [{ from: "research", to: "build", handoff: { name: "findings" } }],
@@ -152,7 +153,8 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 	const record = await f.record();
 	expect(record.nodes[0]!.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z", leftAt: "2026-09-30T12:00:00.000Z", outcome: "three files named" }]);
 	expect(record.nodes[1]!.stays.map((stay) => stay.session)).toEqual(["sess-r"]);
-	expect(record.handoffs?.map((each) => [each.name, each.body, each.deliveredTo?.session])).toEqual([["findings", "focus.ts\nwheel.ts", "sess-r"]]);
+	const handoffs = handoffStore(f.records.handoffs(OWNER));
+	expect(readdirSync(f.records.handoffs(OWNER)).map((id) => handoffs.read(id)).map((each) => [each?.name, each?.body, each?.producedBy, each?.deliveredTo?.session])).toEqual([["findings", "focus.ts\nwheel.ts", "sess-r", "sess-r"]]);
 	expect(f.mail.some((each) => each.id === "sess-r" && each.body.includes("focus.ts\nwheel.ts"))).toBe(true);
 	expect(f.shape("a1")?.color).toBe("green");
 	expect(f.shape("b1")).toMatchObject({ color: "green", link: { session: "sess-r" } });
@@ -206,14 +208,14 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	const launch = worker("slot-b", undefined, { supervisor: "sess-r", origin: { kind: "session", sessionId: "sess-r" } });
 	f.entries.push(launch);
 	await f.actions.pend(f.tend, "slot-b", delegation);
-	expect((await f.record()).pending).toEqual([{ slot: "slot-b", node: "build", from: "research", handoff: delegation.handoff!.id }]);
+	expect((await f.record()).pending).toEqual([{ slot: "slot-b", node: "build", from: "research", handoff: expect.stringMatching(/^hd-/) }]);
 	const moved = f.moves.length;
 
 	/* The reload: a new instance knows nothing but the record. The session lands with nobody told. */
 	const reloaded = f.restart();
 	f.entries.splice(f.entries.indexOf(launch), 1, { ...launch, sessionId: "sess-b" });
 	await reloaded.settle(f.tend);
-	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeContextId(OWNER, "build") }]);
+	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }]);
 	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts"))).toBe(true);
 	expect((await f.record()).pending).toBeUndefined();
 	expect(f.shape("a1")?.color).toBe("green");

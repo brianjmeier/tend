@@ -7,7 +7,7 @@ import { dirname, join, resolve, sep } from "node:path";
 
 import type { StationLoadManifest } from "tend";
 
-import { inside, stateRoot } from "../lib/private-state";
+import { inside, sessionDirectoryName, stateRoot } from "../lib/private-state";
 
 export type StationDraftFile = { readonly path: string; readonly contents: string };
 
@@ -28,7 +28,7 @@ const isPublishableName = (name: string): boolean =>
 export const draftsRoot = (environment: Readonly<Record<string, string | undefined>> = process.env): string =>
 	stateRoot(environment, "station-drafts");
 const draftsOfSession = (sessionId: string, environment?: Readonly<Record<string, string | undefined>>, root = draftsRoot(environment)): string =>
-	join(root, sessionId.replace(/[^A-Za-z0-9_-]/g, "_"));
+	join(root, sessionDirectoryName(sessionId));
 export const draftDirectory = (sessionId: string, stationId: string, environment?: Readonly<Record<string, string | undefined>>): string =>
 	join(draftsOfSession(sessionId, environment), stationId);
 

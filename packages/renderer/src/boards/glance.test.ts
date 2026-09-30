@@ -46,19 +46,12 @@ describe("the glance", () => {
       hand: "ranking the feed",
       eyebrow: "working",
       gone: false,
-      program: { program: "pi" },
+      program: "pi",
     })
     expect(glanceOf("sess-w1", session("waiting"), undefined).tone).toBe("needs-you")
     expect(glanceOf("sess-w1", session("idle"), undefined).line).toBe("settled")
     /* Nothing of ours: no mail count, no sentence. */
     expect(JSON.stringify(glanceOf("sess-w1", session("running"), undefined))).not.toMatch(/mail/)
-  })
-
-  test("carries what runs in it as the program face shows it: mark, short model, effort; a terminal session has none", () => {
-    const claude = { ...session("running"), conversation: { ...session("running").conversation!, program: "claude-code", programLabel: "Claude Code", model: "anthropic/claude-opus-5", thinkingLevel: "high" } } as TendBoardSession
-    expect(glanceOf("sess-w1", claude, undefined).program).toEqual({ program: "claude-code", label: "Claude Code", model: "claude-opus-5", effort: "high" })
-    const { conversation: _, ...terminal } = session("idle")
-    expect(glanceOf("sess-w1", terminal as TendBoardSession, undefined).program).toBeUndefined()
   })
 
   test("the eyebrow says where the session is — `working · Review` — unless the linked shape's own text already says so", () => {
@@ -88,7 +81,7 @@ describe("the glance", () => {
 
   test("carries what runs in it as the program face shows it: mark, short model, effort; a terminal session has none", () => {
     const claude = { ...session("running"), conversation: { ...session("running").conversation!, program: "claude-code", programLabel: "Claude Code", model: "anthropic/claude-opus-5", thinkingLevel: "high" } } as TendBoardSession
-    expect(glanceOf("sess-w1", claude, undefined).program).toEqual({ program: "claude-code", label: "Claude Code", model: "claude-opus-5", effort: "high" })
+    expect(glanceOf("sess-w1", claude, undefined)).toMatchObject({ program: "claude-code", programLabel: "Claude Code", model: "claude-opus-5", effort: "high" })
     const { conversation: _, ...terminal } = session("idle")
     expect(glanceOf("sess-w1", terminal as TendBoardSession, undefined).program).toBeUndefined()
   })
