@@ -150,8 +150,15 @@ since)`).
 `handoff(fromLane, toLane, subject)` answers which other lane's session a lane
 goes on with when it has none of its own. The lib ships `fresh` (never — every
 lane starts its own); prs keeps its rule as one function in its store — a PR's
-session is woken whichever lane wakes it. A handed-over session moves lanes
-(`started.from`). Continuity, compaction, prototype-first: one function swap.
+conversation is woken by any lane on its side, author or reviewer, never the
+other's. A handed-over session moves lanes (`started.from`).
+
+`keepsConversations` makes a subject's conversations last as long as it does:
+one the roster stops listing is remembered `offBoard` and restored on its next
+wake, a stall or Stop calls `workers.abort` rather than `stop`, and only
+retirement lets one go. A start's `compactAfterIdleMs` compacts a conversation
+woken after resting that long (`workers.compact`); a compaction the program
+refuses leaves it as it was.
 
 ## What a station keeps for itself
 

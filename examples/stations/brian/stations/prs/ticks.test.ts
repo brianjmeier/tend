@@ -31,6 +31,9 @@ const PUSHED = "e".repeat(40);
 const started = (tend: Tend) => tend.happened.filter((event) => event.kind === "started");
 const spoken = (tend: Tend) => tend.happened.filter((event) => event.kind === "spoken");
 const stopped = (tend: Tend) => tend.happened.filter((event) => event.kind === "stopped").map((event) => event.session);
+const aborted = (tend: Tend) => tend.happened.filter((event) => event.kind === "aborted").map((event) => event.session);
+const compacted = (tend: Tend) => tend.happened.filter((event) => event.kind === "compacted").map((event) => event.session);
+const restored = (tend: Tend) => tend.happened.filter((event) => event.kind === "restored").map((event) => event.session);
 const posted = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "posted" }> => event.kind === "posted");
 const commented = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "commented" }> => event.kind === "commented");
 const row = (tend: Tend, number: number) => {
@@ -51,16 +54,16 @@ test("reciprocal cross-author bases leave one root and let the review tick finis
 });
 
 describe("while GitHub refuses", () => {
-	test("a worker archived in the meantime is not woken: the lane delegates afresh, and the rest is on the page", async () => {
+	test("a worker archived in the meantime is restored and woken: the PR's conversation goes on, and the rest is on the page", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 3075, session: "sess-1" }]);
 		tend.githubRefusesFor(60);
 		tend.worker("sess-1", "archived");
 		await tend.tick();
-		expect(started(tend)).toHaveLength(2);
-		expect(started(tend)[1]).toMatchObject({ pr: 3075, session: "sess-2" });
-		expect(spoken(tend)).toEqual([]);
+		expect(started(tend)).toHaveLength(1);
+		expect(restored(tend)).toEqual(["sess-1"]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3075") }]);
 		expect(row(tend, 3075)).toMatchObject({ plate: "working", headline: "fixing" });
 	});
 });
@@ -214,25 +217,27 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · quit without reporting" });
 	});
 
-	test("a worker silent for twenty minutes, or two hours old, is stopped and a fresh one started; the fourth stall leaves the PR to him", async () => {
+	test("a worker silent for twenty minutes, or two hours old, has its turn aborted and the same conversation woken; the fourth stall leaves the PR to him", async () => {
 		const stalled = await standing({ prs: [red(3260)] });
 		await stalled.press.fix(3260);
 		await stalled.tick();
 		stalled.wait(21);
 		await stalled.tick();
-		expect(stopped(stalled)).toEqual(["sess-1"]);
-		expect(spoken(stalled)).toEqual([]);
-		expect(started(stalled).map((event) => event.session)).toEqual(["sess-1", "sess-2"]);
+		expect(aborted(stalled)).toEqual(["sess-1"]);
+		expect(stopped(stalled)).toEqual([]);
+		expect(started(stalled).map((event) => event.session)).toEqual(["sess-1"]);
+		expect(spoken(stalled)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }]);
 		expect(row(stalled, 3260)).toMatchObject({ plate: "working" });
 		stalled.wait(21);
 		await stalled.tick();
 		stalled.wait(21);
 		await stalled.tick();
-		expect(started(stalled).map((event) => event.session)).toEqual(["sess-1", "sess-2", "sess-3", "sess-4"]);
+		expect(spoken(stalled)).toHaveLength(3);
 		stalled.wait(21);
 		await stalled.tick();
-		expect(stopped(stalled)).toEqual(["sess-1", "sess-2", "sess-3", "sess-4"]);
-		expect((await stalled.remembered(3260)).session).toBeNull();
+		expect(aborted(stalled)).toEqual(["sess-1", "sess-1", "sess-1", "sess-1"]);
+		expect(started(stalled)).toHaveLength(1);
+		expect((await stalled.remembered(3260)).session).toBe("sess-1");
 		expect(row(stalled, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · stalled without a word" });
 
 		const old = await standing({ prs: [red(3394)] });
@@ -242,9 +247,9 @@ describe("a pressed Fix", () => {
 			old.worker("sess-1", "running");
 			await old.tick();
 		}
-		expect(stopped(old)).toEqual(["sess-1"]);
-		expect(spoken(old)).toEqual([]);
-		expect(started(old)).toHaveLength(2);
+		expect(aborted(old)).toEqual(["sess-1"]);
+		expect(spoken(old)).toMatchObject([{ session: "sess-1" }]);
+		expect(started(old)).toHaveLength(1);
 	});
 
 	test("Fix with words on a PR that owes nothing keeps the words; nothing starts until it owes something", async () => {
@@ -1089,19 +1094,20 @@ describe("Reviewing on", () => {
 			expect(commented(tend).some((event) => event.pr === 9 && event.body.startsWith(`<!-- tend:claim head=${headOf(9)} -->`))).toBe(true);
 		});
 
-		test("a reviewer archived outside without a word counts as a failure — retried like a quit, and the fourth disappearance closes the claim", async () => {
+		test("a reviewer archived outside without a word counts as a failure — restored and retried like a quit, and the fourth disappearance closes the claim", async () => {
 			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 			await tend.tick();
 			await tend.tick();
-			for (const session of ["sess-1", "sess-2", "sess-3"]) {
-				tend.worker(session, "archived");
+			for (let disappearance = 1; disappearance <= 3; disappearance += 1) {
+				tend.worker("sess-1", "archived");
 				await tend.tick();
 				await tend.tick();
 			}
-			expect(started(tend)).toHaveLength(4);
-			tend.worker("sess-4", "archived");
+			expect(started(tend)).toHaveLength(1);
+			expect(restored(tend)).toEqual(["sess-1", "sess-1", "sess-1"]);
+			tend.worker("sess-1", "archived");
 			await tend.tick();
-			expect(started(tend)).toHaveLength(4);
+			expect(started(tend)).toHaveLength(1);
 			expect(commented(tend).filter((event) => event.body.startsWith(`<!-- tend:close head=${headOf(7)} -->`))).toHaveLength(1);
 			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "failed 4 times at this head · quit without reporting" });
 		});
@@ -1595,5 +1601,63 @@ describe("after a merge", () => {
 		expect(stopped(tend)).toEqual(["sess-a"]);
 		expect((await tend.remembered(3129)).session).toBeNull();
 		expect(tend.seen()).toEqual([]);
+	});
+});
+
+describe("a PR keeps one conversation per side for as long as it is open", () => {
+	test("a conversation idle past the prompt cache's five minutes is compacted before it is woken; a warm one is woken as it is", async () => {
+		const cold = await standing({ prs: [red(3260)] });
+		await cold.press.fix(3260);
+		await cold.tick();
+		await cold.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed", summary: "the unit job is flaky" });
+		cold.worker("sess-1", "resting");
+		await cold.tick();
+		cold.wait(10);
+		await cold.press.fix(3260);
+		await cold.tick();
+		expect(compacted(cold)).toEqual(["sess-1"]);
+		const order = cold.happened.filter((event) => event.kind === "compacted" || event.kind === "spoken").map((event) => event.kind);
+		expect(order.at(-2)).toBe("compacted");
+		expect(order.at(-1)).toBe("spoken");
+
+		const warm = await standing({ prs: [red(3260)] });
+		await warm.press.fix(3260);
+		await warm.tick();
+		await warm.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed", summary: "the unit job is flaky" });
+		warm.worker("sess-1", "resting");
+		await warm.tickSoon();
+		await warm.press.fix(3260);
+		await warm.tickSoon();
+		expect(compacted(warm)).toEqual([]);
+		expect(spoken(warm).at(-1)).toMatchObject({ session: "sess-1" });
+	});
+
+	test("the author's conversation never hears a review, and the reviewer's never fixes: a fix after a self-review starts the author's side", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
+		await tend.tick();
+		await tend.press.review(9);
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		tend.github(9, { ci: "failing", failingChecks: ["unit"] });
+		await tend.refresh();
+		await tend.press.fix(9);
+		await tend.tick();
+		const fixer = started(tend).find((event) => event.goal.includes("Fix PR #9"));
+		expect(fixer?.session).toBe("sess-2");
+		expect(spoken(tend).filter((event) => event.session === "sess-1" && event.words.includes("Fix PR #9"))).toEqual([]);
+	});
+
+	test("a merged PR retires its conversations, even one that went to the archive; nothing is left remembered", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3075)] });
+		await tend.tick();
+		tend.worker("sess-1", "archived");
+		await tend.tick();
+		tend.worker("sess-1", "archived");
+		tend.github(3075, { isMerged: true });
+		await tend.tick();
+		await tend.tick();
+		expect((await tend.remembered(3075)).session).toBeNull();
 	});
 });

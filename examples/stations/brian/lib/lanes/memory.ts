@@ -7,8 +7,8 @@ export type Key = string | number
 /** Why a worker died, as the roster's diagnostics read it off its transcript: `retryable: false` is an error waking it cannot fix — a budget cap, broken credentials. */
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-/** A session on the subject. `handle` is the request it was asked through, while the daemon has not yet named its id: the roster answers by handle until then. `reported`: it filed its report and the roster still shows it running — it is saying its last words, and the stop that follows is a rest, not a quit. `seenLive`: the roster has listed it at least once — a session it never listed was still being stood up, not lost. `error`: the diagnostics' reading of its death, where it left one. */
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError }
+/** A session on the subject. `handle` is the request it was asked through, while the daemon has not yet named its id: the roster answers by handle until then. `reported`: it filed its report and the roster still shows it running — it is saying its last words, and the stop that follows is a rest, not a quit. `seenLive`: the roster has listed it at least once — a session it never listed was still being stood up, not lost. `error`: the diagnostics' reading of its death, where it left one. `offBoard`: a kept conversation the roster no longer lists — archived, to be restored when its lane next wakes it. */
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean }
 
 /** What a worker left on the subject that outlives its session — a builder's pull request — in the shape a session wears it. */
 export type Ref = { kind: string; id: string; url?: string }
@@ -180,9 +180,9 @@ export const presses = {
   unmute:   <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, mutedAt: null }),
   discard:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, draft: null, kept: null }),
   postDone: <D, L extends string>(m: Memory<D, L>, stamp: Stamp, by: L): Memory<D, L> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
-  /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. */
-  stopped:  <D, L extends string>(m: Memory<D, L>, lanes: readonly L[]): Memory<D, L> =>
-    ({ ...m, pressed: false, pending: null, actionError: null, refusal: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => without(sessions, lane), m.sessions) }),
+  /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. A store that keeps its conversations (`keeps`) remembers them at rest instead. */
+  stopped:  <D, L extends string>(m: Memory<D, L>, lanes: readonly L[], keeps = false): Memory<D, L> =>
+    ({ ...m, pressed: false, pending: null, actionError: null, refusal: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => (keeps ? { ...sessions, [lane]: { ...sessions[lane]!, running: false } } : without(sessions, lane)), m.sessions) }),
   adopt:    <D, L extends string>(m: Memory<D, L>, lane: L, session: Session): Memory<D, L> => ({ ...m, pressed: true, pressedFor: null, sessions: { ...m.sessions, [lane]: session } }),
 }
 

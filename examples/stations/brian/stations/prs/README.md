@@ -45,8 +45,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   undraft a promoted child. A version 3 file's `ask` and `auto` switches
   read as `on`, and its `watch` and `wants` are dropped with the features; a
   version 2 file's one session and head are folded in on load, its
-  `nudgedAt` under the nudge lane (the store's `wokenWhicheverLane` handoff
-  keeps a PR's one session woken by Fix or Review alike).
+  `nudgedAt` under the nudge lane.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
   owed", …). A row's headline under Later is its leading refusal. A rule
@@ -203,8 +202,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   does not reopen a head I already reviewed — Review does.
   A worker that fails, quits without a report, or leaves the board without
   a word — archived from outside — is a failure at the head it was on, the
-  reason kept with it. A failure waking can fix is retried three times: the
-  quit on its own session, the stall on a fresh worker. An error waking
+  reason kept with it. A failure waking can fix is retried three times, on
+  the same conversation: a stall has its turn aborted, and one archived from
+  outside is restored. An error waking
   cannot fix — the provider's budget cap or broken credentials, read off
   the dead worker's transcript (`lib/worker-diagnostics.ts`) — is never
   retried, and pauses new review claims for an hour rather than lock PR
@@ -222,6 +222,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 - **page.ts** — the rows filed onto the eight plates, stacks nested under their
   root and filed under the most urgent member, Needs you ordered pending reviews and questions first, then others-first
   and longest wait.
+- **One conversation per side, for the PR's life.** A PR keeps two
+  conversations: the author's (the fix lane; on a babysat draft, the Worker
+  that wrote it) and the reviewer's (review and self-review — never the
+  author's, WC-05). Each is started on the side's first work and woken,
+  never replaced, by every later fix or review on that side (the store's
+  `wokenOnItsSide` handoff, `keepsConversations`): one archived from outside
+  is remembered and restored, a stall or Stop aborts the turn and keeps the
+  conversation, and only the merge or close retires it. A conversation woken
+  after resting past the prompt cache's life (`PROMPT_CACHE_LIFE_MS`, five
+  minutes) is compacted first — nobody is at the keyboard to choose.
 - **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
   when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
   settle the workers' reports, count a session that stopped with no report as

@@ -169,7 +169,8 @@ export const tendOf = async (world: World) => {
       const isMine = loginOf(candidate.author ?? "reviewer-alpha", dev) === dev
       if (session !== undefined) {
         const live: Session = { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs }
-        if (session.state !== "archived") roster.set(session.id, live)
+        if (session.state === "archived") shelved.add(session.id)
+        else roster.set(session.id, live)
       }
       /* Written as the version 3 file the installed app left behind — one `session`, a `watch` — so every test reads it through the migration. */
       const memory = {
@@ -177,7 +178,7 @@ export const tendOf = async (world: World) => {
         draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes" },
         landing: remembered.landing === undefined ? null : { ...remembered.landing, stamp: head },
         handledAt: remembered.landing === undefined ? null : head,
-        handledBy: remembered.landing?.by ?? null,
+        handledBy: remembered.landing?.by ?? (session?.role === "review" ? "review" : null),
         instruction: remembered.instruction ?? null,
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
         watch: null,
@@ -277,8 +278,18 @@ export const tendOf = async (world: World) => {
       stop: async (session) => {
         happened.push({ kind: "stopped", session: session.id })
         roster.delete(session.id)
+        shelved.add(session.id)
+      },
+      abort: async (session) => {
+        happened.push({ kind: "aborted", session: session.id })
+        const live = roster.get(session.id)
+        if (live !== undefined) roster.set(session.id, { ...live, running: false })
+      },
+      compact: async (session) => {
+        happened.push({ kind: "compacted", session: session.id })
       },
       retire: async (session) => {
+        if (!roster.has(session.id)) throw new Error("That session is not a Worker this context can clean up.")
         happened.push({ kind: "stopped", session: session.id })
         roster.delete(session.id)
       },
@@ -352,8 +363,12 @@ export const tendOf = async (world: World) => {
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No worker ${session} on the roster.`)
-      if (state === "archived") roster.delete(session)
-      else roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...(error === undefined ? {} : { error }) })
+      if (state === "archived") {
+        roster.delete(session)
+        shelved.add(session)
+        return
+      }
+      roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...(error === undefined ? {} : { error }) })
     },
     press: {
       review: (pr: number, words?: string) => store.actions.review(pr, words ?? null),

@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane, roster.
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "./rules"
 
@@ -61,6 +61,8 @@ export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W exte
   onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L>, io: Io) => Promise<void>
   /** A report's outcome is written: what the station does next with it — the PRs station hands a self-review to the PR's author. */
   afterSettle?: (key: K, lane: L, outcome: Outcome<D, L>) => Promise<void>
+  /** A subject's conversations last as long as it does: one the roster stops listing is remembered and restored, a stall or a Stop aborts the turn rather than archiving it, and only retirement lets one go. Off by default. */
+  keepsConversations?: boolean
 }
 
 export type StoreState<S, D, L extends string, W extends string, K extends Key> = {
@@ -74,6 +76,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const { source, lanes } = spec
   const pace: Pace = { ...ON_CADENCE, ...spec.pace }
   const handoff = spec.handoff ?? fresh<S, L>()
+  const keeps = spec.keepsConversations === true
   const offSwitches = Object.fromEntries(spec.switches.map((name) => [name, "off"])) as Switches<W>
   let state: StoreState<S, D, L, W, K> = { subjects: [], memories: new Map(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
 
@@ -165,7 +168,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   // The roster is the daemon's, not the source's: it is read on every tick, so a worker that quit or was archived is seen even while the source is resting.
   const rosterMemories = async (): Promise<Map<K, Memory<D, L>>> => {
     const roster = await io.roster()
-    const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster)]))
+    const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster, keeps)]))
     for (const [key, memory] of memories) quitsSince(state.memories.get(key), memory, isOwned).forEach(([lane, session]) => noteStopped(key, lane, session))
     return memories
   }
@@ -258,13 +261,16 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     for (const [key, lanes] of quit) for (const [lane, session] of lanes) await settleQuit(key, lane, session)
   }
 
-  // A stopped session has left the board: the failure is at this stamp, and the retry starts afresh. Only our own are ours to stop.
+  /** Ends a worker's turn: a kept conversation has its turn aborted and stays; any other session leaves the board. */
+  const halt = (session: Session) => (keeps && io.workers.abort !== undefined ? io.workers.abort(session) : io.workers.stop(session))
+
+  // A stalled session's failure is at this stamp. A kept conversation is halted and remembered, so the retry wakes it; any other is stopped and forgotten, so the retry starts afresh. Only our own are ours to stop.
   const reapStalled = async () => {
     for (const subject of state.subjects) {
       const stalled = sessionsOf(subject.memory).filter(([lane, session]) => isOwned(lane) && isStalled(session, io.now()))
       for (const [lane, session] of stalled) {
-        await io.workers.stop(session)
-        await remembered(source.keyOf(subject), { kind: "failed", session: null, stamp: source.stampOf(subject), error: session.error ?? null }, lane)
+        await halt(session)
+        await remembered(source.keyOf(subject), { kind: "failed", session: keeps ? { ...session, running: false } : null, stamp: source.stampOf(subject), error: session.error ?? null, ...(session.error === undefined ? { why: STALLED_WITHOUT_A_WORD } : {}) }, lane)
       }
     }
   }
@@ -368,9 +374,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     discard: (key: K) => write(key, presses.discard(memoryOf(key))),
     // Stop is ours to say only over our own workers; another station's stay theirs.
     stop:    async (key: K) => {
-      for (const session of ownedSessions(memoryOf(key)).filter(isRunning)) await io.workers.stop(session)
+      for (const session of ownedSessions(memoryOf(key)).filter(isRunning)) await halt(session)
       beforePress.delete(key)
-      await write(key, presses.stopped(memoryOf(key), ownedLanes))
+      await write(key, presses.stopped(memoryOf(key), ownedLanes, keeps))
     },
     // A Worker that took the subject up on its own hands its session over: it is watched from that session on, as the lane's.
     adopt:   (key: K, lane: L, session: Session) => write(key, presses.adopt(memoryOf(key), lane, session)),

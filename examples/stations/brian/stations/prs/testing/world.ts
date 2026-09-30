@@ -176,6 +176,8 @@ export type Happened =
 	| { kind: "woken"; session: string }
 	| { kind: "restored"; session: string }
 	| { kind: "stopped"; session: string }
+	| { kind: "aborted"; session: string }
+	| { kind: "compacted"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
 	| { kind: "setDraft"; pr: number; draft: boolean }

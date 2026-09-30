@@ -110,8 +110,15 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
   return watches
 }
 
-// A PR's remembered session is woken, not replaced, whichever lane wakes it: the fixer that pushed is the one told to review again.
-const wokenWhicheverLane: Handoff<PullRequest, LaneName> = (from, _to, pr) => pr.memory.sessions[from] ?? null
+type Side = "author" | "reviewer"
+/** The two conversations a PR keeps for its life: the author's writes and fixes it; the reviewer's reviews it and never saw the author's reasoning (WC-05). The other lanes have no worker. */
+const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", nudge: null, "held-reply": null, cleanup: null }
+// A PR's remembered conversation is woken, not replaced, by any lane on its side — never by the other side's.
+const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
+  const side = SIDE_OF_LANE[from]
+  if (side === null || side !== SIDE_OF_LANE[to]) return null
+  return pr.memory.sessions[from] ?? null
+}
 
 export type Store = ReturnType<typeof makeStore>
 
@@ -235,7 +242,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       // Best-effort, as every claim withdraw is: a refused close is no reason to lose the tick — the marker decays in a day, the row already says why.
       if (lane === "review" && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
     },
-    handoff: wokenWhicheverLane,
+    handoff: wokenOnItsSide,
+    keepsConversations: true,
     // A self-review reaches its author. A direct-stack draft becomes ready
     // only while GitHub still shows exactly the pushed head on main.
     afterSettle: async (n, lane, outcome) => {
@@ -360,7 +368,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       const route = routeOf(pr, io.settings.me)
       if (!route.isPublic) throw new Error(`#${n}'s review is a self-review; it stays inside Tend and is never posted`)
-      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings.me), wokenWhicheverLane), route.lane))
+      if (draft.head !== pr.gh.head) return core.write(n, remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings.me), wokenOnItsSide), route.lane))
       await route.land(pr, draft, io)
       await core.write(n, presses.postDone(core.memoryOf(n), draft.head, route.lane))
       core.quicken()

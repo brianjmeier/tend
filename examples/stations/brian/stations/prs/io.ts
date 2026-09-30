@@ -129,6 +129,17 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			send: (session, body) => continueSession(current().tend.sessions, session, body),
 			stop: (session) => current().tend.sessions.archive(session.id),
+			abort: (session) => current().tend.sessions.abort(session.id),
+			/* A resting conversation has no process to compact in: revive it, then ask again. */
+			compact: async (session) => {
+				const { sessions } = current().tend;
+				const compact = () => sessions.configure({ id: session.id, setting: "compact", value: null });
+				try { await compact(); }
+				catch {
+					await sessions.revive(session.id);
+					await compact();
+				}
+			},
 			/* A merged PR's worker is archived; its clone goes with the archive unless it holds work nothing else does. */
 			retire: (session) => current().tend.sessions.archive(session.id),
 		},

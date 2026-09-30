@@ -29,7 +29,10 @@ export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName>
 /** The ref a worker wears from spawn: the PR it is on, so its report can find the PR even when no memory holds the session. */
 const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch })
+/** How long a model provider keeps a conversation's prompt cache: Anthropic's is five minutes. A PR's conversation woken later than this — no one is at the keyboard — is compacted first. */
+export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
+
+export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
 // A review of someone else's PR is announced before it starts — the claim other agents read — unless our own claim already stands at this head. The posted review closes it with the marker in its own body, never a second comment; a start that fails withdraws it by comment, best-effort, since a claim decays in a day by protocol.
 export const AGENT = "tend"
@@ -194,7 +197,7 @@ export const cleanupLane: Lane = {
   needsWorker: false,
   rules: [isMerged, hasSession],
   work: async (pr, io) => {
-    for (const session of Object.values(pr.memory.sessions)) await io.workers.retire(session)
+    for (const session of Object.values(pr.memory.sessions).filter((session) => session.offBoard !== true)) await io.workers.retire(session)
     return { kind: "retired", session: null }
   },
 }

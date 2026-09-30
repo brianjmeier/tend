@@ -98,13 +98,14 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		expect((await tend.remembered(3462)).session).toBe("sess-old");
 	});
 
-	test("an archived session is gone: a fresh reviewer starts and the old one hears nothing", async () => {
+	test("a session that went to the archive long ago is restored and sent the brief: the PR's reviewer goes on", async () => {
 		const tend = await standing({ prs: [reviewedBefore("archived")] });
 		await tend.press.review(3462);
 		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 3462, session: "sess-1" }]);
-		expect(spoken(tend)).toEqual([]);
-		expect((await tend.remembered(3462)).session).toBe("sess-1");
+		expect(started(tend)).toEqual([]);
+		expect(tend.happened.filter((event) => event.kind === "restored")).toEqual([{ kind: "restored", session: "sess-old" }]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-old", words: expect.stringContaining("Review PR #3462") }]);
+		expect((await tend.remembered(3462)).session).toBe("sess-old");
 	});
 
 	test("Brian's words on a fresh Review ride the brief", async () => {
@@ -343,12 +344,12 @@ describe("a failed session on the PR is woken, never replaced", () => {
 		expect((await tend.remembered(3462)).session).toBe("sess-fix");
 	});
 
-	test("an archived session is gone: a fresh worker starts", async () => {
+	test("an archived session is restored and woken: the PR's author conversation goes on", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "archived", role: "fix" } } })] });
 		await tend.press.fix(3462);
 		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 3462, session: "sess-1" }]);
-		expect(spoken(tend)).toEqual([]);
+		expect(started(tend)).toEqual([]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-fix", words: expect.stringContaining("Fix PR #3462") }]);
 	});
 });
 
@@ -392,19 +393,20 @@ describe("the presses that touch no worker", () => {
 		]);
 	});
 
-	test("Stop ends a working worker; the PR is his again, the session forgotten, and the next press starts afresh", async () => {
+	test("Stop aborts a working worker's turn; the PR is his again, the conversation kept, and the next press wakes it", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);
 		await tend.tick();
 		await tend.press.stop(3462);
-		expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([{ kind: "stopped", session: "sess-1" }]);
+		expect(tend.happened.filter((event) => event.kind === "aborted")).toEqual([{ kind: "aborted", session: "sess-1" }]);
+		expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([]);
 		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Fix" });
-		expect((await tend.remembered(3462)).session).toBeNull();
+		expect((await tend.remembered(3462)).session).toBe("sess-1");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
 		await tend.press.fix(3462);
 		await tend.tick();
-		expect(spoken(tend)).toEqual([]);
-		expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2"]);
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3462") }]);
 	});
 });

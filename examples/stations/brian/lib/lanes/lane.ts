@@ -10,6 +10,10 @@ export type Workers = {
   /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
   stop: (session: Session) => Promise<void>
   retire: (session: Session) => Promise<void>
+  /** Ends the turn in flight and leaves the conversation where it is: what a store that keeps its conversations does where another would stop one. */
+  abort?: (session: Session) => Promise<void>
+  /** Folds the conversation's history into a summary, so a cold wake does not re-read all of it. */
+  compact?: (session: Session) => Promise<void>
 }
 
 /** What every lane store needs of the world; a station's Io extends it with its source. */
@@ -82,13 +86,23 @@ export const sessionToWake = <S extends Remembered<D, L>, D, L extends string>(s
 export type DraftOf<S> = S extends Remembered<infer D, string> ? D : never
 export type LaneOf<S> = S extends Remembered<unknown, infer L> ? L : never
 
-/** What a start takes beside the subject, the lane and the Io: the brief the worker is told, the stamp the outcome is filed under, the branch it works on; a handoff from another lane's session (fresh by default), the refs its session wears and the route it launches with when the lane names one. */
-export type Start<S, L extends string> = { brief: string; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string } }
+/** What a start takes beside the subject, the lane and the Io: the brief the worker is told, the stamp the outcome is filed under, the branch it works on; a handoff from another lane's session (fresh by default), the refs its session wears and the route it launches with when the lane names one. `compactAfterIdleMs`: a conversation woken after resting this long is compacted first — nobody is there to choose, and its prompt cache is cold. */
+export type Start<S, L extends string> = { brief: string; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string }; compactAfterIdleMs?: number }
 
-export const startWorker = async <S extends Remembered<D, L>, D = DraftOf<S>, L extends string = LaneOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, stamp, branch, handoff = fresh(), refs = [], launch = {} }: Start<S, NoInfer<L>>): Promise<Outcome<D, L>> => {
+/** A compaction the program refuses leaves the conversation as it was; the wake goes on. */
+const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: number | undefined) => {
+  const isCold = afterIdleMs !== undefined && io.now() - session.lastActiveAt >= afterIdleMs
+  if (!isCold || io.workers.compact === undefined) return
+  try { await io.workers.compact(session) } catch { return }
+}
+
+export const startWorker = async <S extends Remembered<D, L>, D = DraftOf<S>, L extends string = LaneOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L>> => {
   const wake = sessionToWake(subject, lane, handoff)
   const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
-  if (!isNew) await io.workers.send(session, brief)
+  if (!isNew) {
+    await compactIfCold(io, session, compactAfterIdleMs)
+    await io.workers.send(session, brief)
+  }
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp, ...(wake.from === undefined ? {} : { from: wake.from }) }
 }
