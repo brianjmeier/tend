@@ -1823,3 +1823,41 @@ describe("a New worker draft on its desk", () => {
     expect(calls).toEqual([])
   })
 })
+
+describe("Day suggests (Q9, 2026-09-30)", () => {
+  const suggested = (d: ReturnType<typeof daemon>) => render(
+    <TendViewProvider runtime={runtime}>
+      <WorkersView draw={draw({ tidy: [
+        { id: "t-1", kind: "stop", slot: "s-fix", reason: "The ticket was closed on Monday." },
+        { id: "t-2", kind: "archive", slot: "s-bare", reason: "Nothing said for a week." },
+      ] })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
+    </TendViewProvider>,
+  )
+
+  test("each proposal is a row naming the Worker, what Day proposes and why, and what it deletes", () => {
+    const view = suggested(daemon())
+    const rows = [...view.container.querySelectorAll("[data-suggestion]")] as HTMLElement[]
+    expect(rows.map((row) => row.getAttribute("data-suggestion"))).toEqual(["t-1", "t-2"])
+    expect(within(rows[0]!).getByText("The ticket was closed on Monday.")).toBeDefined()
+    expect(within(rows[0]!).getByText("Ends its session and deletes its clone, local work included.")).toBeDefined()
+    expect(within(rows[1]!).getByText("Archives it; a clone with local work is kept.")).toBeDefined()
+  })
+
+  test("the row's glyph confirms that one proposal, and its x dismisses it; nothing is done before a press", async () => {
+    const d = daemon()
+    const view = suggested(d)
+    expect(d.of("confirmTidy")).toEqual([])
+    const rows = [...view.container.querySelectorAll("[data-suggestion]")] as HTMLElement[]
+    await act(async () => {
+      fireEvent.click(within(rows[0]!).getByRole("button", { name: "Clean up" }))
+      fireEvent.click(within(rows[1]!).getByRole("button", { name: "Dismiss" }))
+    })
+    expect(d.of("confirmTidy").map((call) => call.input)).toEqual([{ id: "t-1" }])
+    expect(d.of("dismissTidy").map((call) => call.input)).toEqual([{ id: "t-2" }])
+  })
+
+  test("no proposals, no plate", () => {
+    const view = render(<TendViewProvider runtime={runtime}><WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} /></TendViewProvider>)
+    expect(view.queryByText("Day suggests")).toBeNull()
+  })
+})

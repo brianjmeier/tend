@@ -27,6 +27,7 @@ import {
 	refusalOf,
 } from "tend/kit";
 
+import { DaySuggestions } from "./day-suggestions";
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
@@ -64,7 +65,7 @@ export { Desk, conversation } from "./desk";
  * A parent folds its background Workers as indented child rows ('N inside').
  * 'New worker' opens a draft chat and nothing spawns before its first send.
  * Everything decided lives in `view-model-rows.ts`; this file is kit pieces
- * over it. The draft (`intake.tsx`) and the desk (`desk.tsx`) stand beside it.
+ * over it. The draft (`intake.tsx`), Day's tidy proposals (`day-suggestions.tsx`) and the desk (`desk.tsx`) stand beside it.
  */
 
 const GROUPINGS: readonly GroupBy[] = ["state", "folder", "branch", "machine", "none"];
@@ -614,6 +615,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					{failure.label} · {failure.message}
 				</Banner>
 			))}
+			<DaySuggestions suggestions={draw?.tidy ?? []} workers={draw?.workers ?? []} sessions={byId} dispatch={dispatch} onRefusal={setClearError} />
 
 			{settings === undefined || !(needsSetup || configuring) ? null : (
 				<div className="px-4 pt-3">

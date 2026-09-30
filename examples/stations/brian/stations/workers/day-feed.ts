@@ -1,6 +1,7 @@
 import type { WorkerSummary, WorkersProjection } from "./controller"
 import type { Ask } from "./lib/asks"
-import type { DayWorkerLifecycle, DayWorkerLifecycleFact } from "./lib/day-worker-feed"
+import type { DayWorkerLifecycle, DayWorkerLifecycleFact, DayWorkerTidy } from "./lib/day-worker-feed"
+import type { HeldProposal } from "./tidy-proposals"
 import type { ScreenSession } from "./view-model"
 import { workersScreen } from "./view-model"
 import { topRowsOf, type WorkerRow } from "./view-model-rows"
@@ -74,12 +75,25 @@ const unseenFactOf = (worker: WorkerSummary): DayWorkerLifecycleFact => {
   }
 }
 
+/** Each fact wearing the tidy proposals Workers holds for its slot, all the way down. */
+const withTidy = (facts: readonly DayWorkerLifecycleFact[], bySlot: ReadonlyMap<string, readonly DayWorkerTidy[]>): DayWorkerLifecycleFact[] =>
+  facts.map((fact) => {
+    const tidy = bySlot.get(fact.slot)
+    return { ...fact, ...(tidy === undefined ? {} : { tidy }), children: withTidy(fact.children, bySlot) }
+  })
+
+const tidyBySlot = (proposals: readonly HeldProposal[]): Map<string, DayWorkerTidy[]> => {
+  const bySlot = new Map<string, DayWorkerTidy[]>()
+  for (const { id, kind, state, slot } of proposals) bySlot.set(slot, [...(bySlot.get(slot) ?? []), { id, kind, state }])
+  return bySlot
+}
+
 /** The same row rules Workers uses on its own page, before any Day placement. */
-export const dayFactsOf = (projection: WorkersProjection, sessions: readonly ScreenSession[], asks: readonly Ask[], now: number): DayWorkerLifecycleFact[] => {
+export const dayFactsOf = (projection: WorkersProjection, sessions: readonly ScreenSession[], asks: readonly Ask[], now: number, proposals: readonly HeldProposal[] = []): DayWorkerLifecycleFact[] => {
   const workers = new Map(projection.workers.map((worker) => [worker.slot, worker]))
   const bySession = new Map(sessions.map((session) => [session.id, session]))
   const seen = new Set<string>()
   const rows = topRowsOf(workersScreen(projection, sessions), projection.workers, sessions, {}, {}, now, null, asks)
     .flatMap((row) => factOf(row, workers, bySession, seen))
-  return [...rows, ...projection.workers.filter((worker) => !seen.has(worker.slot)).map(unseenFactOf)]
+  return withTidy([...rows, ...projection.workers.filter((worker) => !seen.has(worker.slot)).map(unseenFactOf)], tidyBySlot(proposals))
 }

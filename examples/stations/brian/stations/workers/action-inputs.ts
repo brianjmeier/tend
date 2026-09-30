@@ -264,6 +264,8 @@ export const sortFolderInput = {
 	by: { type: "string", enum: [...FOLDER_SORTS], description: "The order a folder keeps." },
 } as const;
 
+export const proposalInput = { id: { type: "string", description: "The proposal's id, as Day named it." } } as const;
+
 export const stopTreeInput = {
 	root: {
 		type: "string",

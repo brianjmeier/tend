@@ -7,6 +7,7 @@ import type { MonitorFacts } from "./monitors/monitor-facts";
 import type { WorkerSummary, WorkersProjection } from "./lib/worker-delegation";
 import type { FolderRecord } from "./folders/worker-folders";
 import type { RosterEntry } from "./lib/worker-roster";
+import type { DaySuggestion } from "./tidy-proposals";
 
 export type {
 	WorkerCard,
@@ -43,6 +44,8 @@ export type WorkersDraw = WorkersProjection & {
  *  of them (concepts.md). */
 export type WorkerRegion = WorkersDraw & {
 	folders?: FolderRecord;
+	/** Day's pending tidy proposals whose Worker still stands for their act (Q9): a row each, for the person to confirm or dismiss. */
+	tidy?: readonly DaySuggestion[];
 	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
 	asks?: readonly Ask[];
 	/** The catalog's names, for the intake's repository choice. */

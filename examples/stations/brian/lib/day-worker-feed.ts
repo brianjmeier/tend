@@ -37,7 +37,15 @@ export type DayWorkerLifecycleFact = Omit<DayWorkerFact, "children"> & {
   readonly done?: { readonly at: string; readonly summary: string; readonly pr: number | null }
   /** Present only for an explicit roster archive or departure. */
   readonly retirement?: { readonly kind: "archived" | "departed" }
+  /** Day's tidy proposals Workers holds for this Worker: pending on its page, or dismissed by Brian. A confirmed one shows as the act itself. */
+  readonly tidy?: readonly DayWorkerTidy[]
   readonly children: readonly DayWorkerLifecycleFact[]
+}
+
+export type DayWorkerTidy = {
+  readonly id: string
+  readonly kind: "stop" | "archive" | "deleteClone"
+  readonly state: "pending" | "dismissed"
 }
 
 export type DayWorkerFeed = {
@@ -116,6 +124,14 @@ const retirementOf = (value: unknown): DayWorkerLifecycleFact["retirement"] => {
   return { kind: value.kind }
 }
 
+const tidyOf = (value: unknown): readonly DayWorkerTidy[] | undefined => {
+  if (value === undefined) return undefined
+  const isTidy = (entry: unknown): entry is DayWorkerTidy => isRecord(entry) && typeof entry.id === "string" &&
+    ["stop", "archive", "deleteClone"].includes(String(entry.kind)) && ["pending", "dismissed"].includes(String(entry.state))
+  if (!Array.isArray(value) || !value.every(isTidy)) throw new Error(SHAPE)
+  return value.map((entry) => ({ id: entry.id, kind: entry.kind, state: entry.state }))
+}
+
 const lifecycleFactOf = (value: unknown, depth = 0): DayWorkerLifecycleFact => {
   const base = baseOf(value, depth)
   const row = value as Record<string, unknown> & { children: unknown[] }
@@ -129,6 +145,7 @@ const lifecycleFactOf = (value: unknown, depth = 0): DayWorkerLifecycleFact => {
       lifecycle === "failed" && failure === undefined) throw new Error(SHAPE)
   const outcome = optionalStamp(row.outcome)
   const done = doneOf(row.done)
+  const tidy = tidyOf(row.tidy)
   return {
     ...base, lifecycle, ...rosterIdentityOf(row),
     ...(row.signalAt === undefined ? {} : { signalAt: row.signalAt }),
@@ -137,6 +154,7 @@ const lifecycleFactOf = (value: unknown, depth = 0): DayWorkerLifecycleFact => {
     ...(outcome === undefined ? {} : { outcome }),
     ...(done === undefined ? {} : { done }),
     ...(retirement === undefined ? {} : { retirement }),
+    ...(tidy === undefined ? {} : { tidy }),
     children: row.children.map((child) => lifecycleFactOf(child, depth + 1)),
   }
 }

@@ -10,7 +10,7 @@ import {
 	sortFolderInput,
 } from "./action-inputs";
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./folders/folder-access";
+import { mayFile, mayShape, refuse, type FilingCaller, type FilingVerdict, type FilingWorker, type StewardRule } from "./folders/folder-access";
 import { createFolderId, type FolderStore } from "./folders/worker-folders-store";
 import {
 	addFolder,
@@ -29,6 +29,15 @@ import type { WorkerRoster } from "./lib/worker-roster";
 
 type Handle = Tend<WorkerRegion, WorkerCard>;
 type Section = ActionSection<WorkerRegion, WorkerCard>;
+
+/** The shelf verbs the person may hand to an agent (Q9, 2026-09-30): an
+ *  agent reaches one only under a grant its owning context minted, which the
+ *  daemon checks and journals on every call (ADR 2026-09-27), so a run it
+ *  reaches is in the person's hand. The grant names the operation alone —
+ *  the shelf is Workers' own, and the Workers filed come and go. */
+const personsToGrant = (section: Section): Section => ({ ...section, access: "user", delegable: true });
+
+const FILED_IN_PERSONS_HAND: FilingVerdict = { ok: true };
 
 /**
  * The folders — the page's fifth grouping: the filing rules read off the
@@ -89,16 +98,60 @@ export const folderActions = ({
 	};
 
 	/** A folder change, drawn the moment it lands so the page never waits for
-	 *  the loop. The shelf's own verbs are the person's and a steward's. */
+	 *  the loop. */
+	const shelve = async (
+		tend: Handle,
+		ctx: ActionProps,
+		change: (record: FolderRecord) => FolderRecord,
+	): Promise<FolderRecord> => {
+		const record = await folders.update(change);
+		await redrawn(tend, ctx);
+		return record;
+	};
+	/** Removing a folder stays the person's and a steward's alone. */
 	const reshelve = async (
 		tend: Handle,
 		ctx: ActionProps,
 		change: (record: FolderRecord) => FolderRecord,
 	): Promise<FolderRecord> => {
 		refuse(mayShape({ caller: ctx.caller, workers: await filingWorkers(), steward }));
-		const record = await folders.update(change);
-		await redrawn(tend, ctx);
-		return record;
+		return shelve(tend, ctx, change);
+	};
+
+	/** File a Worker under the verdict the verb carries. */
+	const filing = (verdict: (caller: FilingCaller, slot: string, workers: readonly FilingWorker[]) => FilingVerdict) =>
+		async (_tend: Handle, input: InferActionInput<typeof fileWorkerInput>, ctx: ActionProps) => {
+			const workers = await filingWorkers();
+			const slot = slotOf(workers, input.workerId);
+			refuse(verdict(ctx.caller, slot, workers));
+			const record = await folders.update((held) =>
+				fileWorker(held, slot, input.folder ?? null, ...(input.before === undefined ? [] : [slotOf(workers, input.before)])),
+			);
+			return { folder: record.filed[slot]?.folder ?? null, place: record.filed[slot]?.place ?? null };
+		};
+
+	const makeFolder = async (_tend: Handle, input: InferActionInput<typeof newFolderInput>) => {
+		let made: { id: string; label: string } | undefined;
+		await folders.update((held) => {
+			const next = addFolder(held, input.label, createFolderId);
+			made = next.folder;
+			return next.record;
+		});
+		return made!;
+	};
+
+	const readShelf = async () => {
+		const record = await folders.read();
+		return {
+			folders: record.folders.map((folder) => ({
+				...folder,
+				sort: record.sort[folder.id] ?? "newest",
+				workers: slotsIn(record, folder.id),
+			})),
+			unfiled: (await filingWorkers())
+				.filter((worker) => record.filed[worker.slot] === undefined)
+				.map((worker) => worker.slot),
+		};
 	};
 
 	const actions: Record<string, Section> = {
@@ -107,66 +160,52 @@ export const folderActions = ({
 				"The folders this station's Workers are filed in: each folder's id, name, the Workers in it in order, and the order it keeps — plus the unfiled. Read this before filing so you name a folder that exists.",
 			input: {},
 			title: "Folders",
-			run: async () => {
-				const record = await folders.read();
-				return {
-					folders: record.folders.map((folder) => ({
-						...folder,
-						sort: record.sort[folder.id] ?? "newest",
-						workers: slotsIn(record, folder.id),
-					})),
-					unfiled: (await filingWorkers())
-						.filter((worker) => record.filed[worker.slot] === undefined)
-						.map((worker) => worker.slot),
-				};
-			},
+			run: readShelf,
 		},
-		groupWorkers: {
+		grantedFolders: personsToGrant({
+			description: "The folders Workers are filed in — each folder's id, name, the Workers in it in order, and the order it keeps — plus the unfiled, read in the person's hand under a grant the person's context holds for you.",
+			input: {},
+			run: readShelf,
+		}),
+		groupWorkers: personsToGrant({
 			description:
 				"Choose how the Workers page groups its rows. The sidebar files its rows the same way, so this is one choice for both.",
 			input: groupWorkersInput,
-			access: "station",
 			run: (tend, input: InferActionInput<typeof groupWorkersInput>, ctx) =>
-				reshelve(tend, ctx, (held) => groupWorkersBy(held, input.by)).then(() => ({ by: input.by })),
-		},
+				shelve(tend, ctx, (held) => groupWorkersBy(held, input.by)).then(() => ({ by: input.by })),
+		}),
 		fileWorker: redrawing({
 			description:
 				"File a Worker in a folder — the page's grouping, and the sidebar's. Keep house: put each Worker you delegate in the folder for the work it belongs to, and put yourself where you belong. You may file yourself and any Worker you delegated; the folders themselves are the person's. Naming `before` places it above that Worker and puts the folder on Manual order.",
 			input: fileWorkerInput,
 			access: "station",
-			run: async (_tend, input: InferActionInput<typeof fileWorkerInput>, ctx) => {
-				const workers = await filingWorkers();
-				const slot = slotOf(workers, input.workerId);
-				refuse(mayFile({ caller: ctx.caller, slot, workers, steward }));
-				const record = await folders.update((held) =>
-					fileWorker(held, slot, input.folder ?? null, ...(input.before === undefined ? [] : [slotOf(workers, input.before)])),
-				);
-				return { folder: record.filed[slot]?.folder ?? null, place: record.filed[slot]?.place ?? null };
-			},
+			run: filing((caller, slot, workers) => mayFile({ caller, slot, workers, steward })),
 		}),
+		grantedFileWorker: redrawing(personsToGrant({
+			description:
+				"File any Worker in a folder, in the person's hand — the page's grouping, and the sidebar's. Reached only under a grant the person's context holds for you; naming `before` places it above that Worker and puts the folder on Manual order.",
+			input: fileWorkerInput,
+			run: filing(() => FILED_IN_PERSONS_HAND),
+		})),
 		newFolder: redrawing({
 			description:
 				"Make a folder to file Workers in, or answer the one that already wears that name. Anyone here may make a folder; renaming, removing and reordering them is the person's.",
 			input: newFolderInput,
 			title: "New folder…",
 			access: "station",
-			run: async (_tend, input: InferActionInput<typeof newFolderInput>) => {
-				let made: { id: string; label: string } | undefined;
-				await folders.update((held) => {
-					const next = addFolder(held, input.label, createFolderId);
-					made = next.folder;
-					return next.record;
-				});
-				return made!;
-			},
+			run: makeFolder,
 		}),
-		renameFolder: {
+		grantedNewFolder: redrawing(personsToGrant({
+			description: "Make a folder to file Workers in, or answer the one that already wears that name — in the person's hand, reached only under a grant the person's context holds for you.",
+			input: newFolderInput,
+			run: makeFolder,
+		})),
+		renameFolder: personsToGrant({
 			description: "Rename a folder.",
 			input: renameFolderInput,
-			access: "station",
 			run: (tend, input: InferActionInput<typeof renameFolderInput>, ctx) =>
-				reshelve(tend, ctx, (held) => renameFolder(held, input.folder, input.label)).then(() => ({ folder: input.folder })),
-		},
+				shelve(tend, ctx, (held) => renameFolder(held, input.folder, input.label)).then(() => ({ folder: input.folder })),
+		}),
 		removeFolder: {
 			description:
 				"Remove a folder. The Workers in it come back to Unfiled — removing a folder never archives, kills or touches a Worker.",
@@ -175,27 +214,25 @@ export const folderActions = ({
 			run: (tend, input: InferActionInput<typeof folderInput>, ctx) =>
 				reshelve(tend, ctx, (held) => removeFolder(held, input.folder)).then(() => ({ removed: input.folder })),
 		},
-		orderFolders: {
+		orderFolders: personsToGrant({
 			description: "Put the folders' plates in an order.",
 			input: orderFoldersInput,
-			access: "station",
 			run: (tend, input: InferActionInput<typeof orderFoldersInput>, ctx) =>
-				reshelve(tend, ctx, (held) => orderFolders(held, input.folders)).then((record) => ({
+				shelve(tend, ctx, (held) => orderFolders(held, input.folders)).then((record) => ({
 					folders: record.folders.map((folder) => folder.id),
 				})),
-		},
-		sortFolder: {
+		}),
+		sortFolder: personsToGrant({
 			description: "Choose the order a folder keeps: manual, name, newest, active or state.",
 			input: sortFolderInput,
-			access: "station",
 			run: (tend, input: InferActionInput<typeof sortFolderInput>, ctx) =>
-				reshelve(tend, ctx, (held) =>
+				shelve(tend, ctx, (held) =>
 					(input.folder === undefined ? held.folders.map((folder) => folder.id) : [input.folder]).reduce(
 						(record, id) => sortFolder(record, id, input.by as FolderSort),
 						held,
 					),
 				).then(() => ({ folder: input.folder ?? null, by: input.by })),
-		},
+		}),
 	};
 	return { sweep, actions };
 };

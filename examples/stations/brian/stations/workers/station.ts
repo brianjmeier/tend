@@ -14,6 +14,7 @@ import {
 	prestartInput,
 	draftInput,
 	draftWordsInput,
+	proposalInput,
 	type DelegateInput,
 } from "./action-inputs";
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
@@ -24,7 +25,8 @@ import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
-import { refuseUnread } from "./lib/request-pass";
+import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
+import { answerTidy, TIDY, type TidyKind } from "./lib/tidy-requests";
 import { agentSessionOf, callerOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
@@ -56,6 +58,7 @@ import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./recovery-actions";
+import { createTidyStore, type DaySuggestion } from "./tidy-proposals";
 import { WORKERS_SETTINGS } from "./settings";
 import { createDatabases, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
@@ -67,11 +70,13 @@ import { workerInteractionFor } from "./worker-interaction";
 
 export type { WorkerRegion } from "./controller";
 
-/** The request kinds Workers' protocols read: a delegation, and Pantry's configure when its switch is on. */
-const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, DATABASE_CONFIGURE] : [DELEGATE]);
+/** The request kinds Workers' protocols read: a delegation, Day's tidy proposals, and Pantry's configure when its switch is on. */
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, TIDY, DATABASE_CONFIGURE] : [DELEGATE, TIDY]);
 /** What a stale call of the retired `message` action hears, for one alpha. */
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery } — it reaches any session on this daemon, and a report to your supervisor is any mail you send it.";
+
+const now = () => new Date().toISOString();
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
@@ -136,6 +141,10 @@ export const createWorkersStation = (
 	const login = profile.identity.login;
 	/* The folders, beside the roster in this station's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
+	/* Day's tidy proposals (Q9): the destructive acts Day only proposes, beside the roster. */
+	const tidy = createTidyStore({ namespace: profile.state.namespace("workers") });
+	/* Only Day's assistant proposes a tidy; Brian confirms each row here. */
+	const tidyPolicy = { asker: profile.state.stationId("day") };
 	/* The asks: one record shared with every station that mounts them
 	   (lib/asks). Workers delivers to no ticket — a builder asks a ticket
 	   through the backlog station's own `ask`. */
@@ -294,12 +303,14 @@ export const createWorkersStation = (
 	/** The record as the page draws it: an unreadable record costs the
 	 *  folders this draw, never the page — a filing's own refusal says why. */
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
+	/** Day's proposals as the page draws them: an unreadable record costs the rows this draw, never the page. */
+	const suggestionsOrNone = async (projection: WorkersProjection): Promise<readonly DaySuggestion[]> => (await quietly(tidy.suggestions(projection.workers))) ?? [];
 	/** The region as every draw carries it: the pairing facts, the monitors,
 	 *  the folders, and the record's open asks. */
 	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
-		const folders = await foldersOrNone();
+		const [folders, suggestions] = await Promise.all([foldersOrNone(), suggestionsOrNone(projection)]);
 		/* An unset optional fact is left out, never carried as undefined: the
 		   daemon refuses a draw JSON cannot carry, and a fresh install ships no
 		   login and no repository (LD-09). */
@@ -309,6 +320,7 @@ export const createWorkersStation = (
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
 			folders,
+			tidy: suggestions,
 			asks: open,
 			repositories: profile.repositories.allowed,
 			...(defaultRepository === undefined ? {} : { defaultRepository }),
@@ -318,7 +330,7 @@ export const createWorkersStation = (
 	/** Every draw of the region carries the pairing facts and the monitors. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
 		standing = projection;
-		await publishDayWorkerFeed(dayFeedRoot, dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now()));
+		await publishDayWorkerFeed(dayFeedRoot, dayFactsOf(projection, ctx.sessions, openAsksOrNone(), Date.now(), (await quietly(tidy.held())) ?? []));
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
 	/** The page with the roster as it stands, its drafts included, without a reconcile pass: a draft is answered at once.
@@ -383,6 +395,46 @@ export const createWorkersStation = (
 			});
 			return { slot: accepted.slot };
 		});
+	/** Each tidy Day asked is recorded on the page over the Workers standing now, or refused saying why; the acts wait for Brian's press. */
+	const settleTidies = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
+		for (const request of ctx.requests.filter((candidate) => candidate.kind === TIDY)) {
+			if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerTidy(request, tidyPolicy, (asked) => tidy.record(asked, projection.workers, now())));
+		}
+	};
+
+	type Handle = Tend<WorkerRegion, WorkerCard>;
+	/* The sub-Workers standing in its workflow's nodes, and the Worker
+	   itself if it stands in one, come home first: the daemon archives only
+	   a session this station holds, and the hook's cascade finds them here.
+	   One that came home is not among this tick's sessions yet, so its
+	   archive is direct — the same one path, this station's hook and all. */
+	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
+		const named = await workerNamed(input);
+		if (named === null) return workerController.archive(tend, ctx, input, originOf(ctx.caller));
+		for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, sessionId);
+		return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
+	};
+	/* The Worker and the sub-workers standing in its nodes come home
+	   first, so the hook's cascade finds every one of them here when it
+	   archives. */
+	const cleanUpWorker = async (tend: Handle, input: InferActionInput<typeof cleanUpInput>, ctx: ActionProps) => {
+		for (const sessionId of await workflows.standingUnder(input.sessionId)) await workflows.comeHome(tend, ctx, sessionId);
+		return workerController.cleanUp(tend, ctx, input);
+	};
+	const deleteWorkerClone = (tend: Handle, input: InferActionInput<typeof deleteCloneInput>, ctx: ActionProps) => {
+		if (input.confirmDelete !== true) throw new Error("Confirm permanent deletion of the clone and its local work.");
+		return workerController.deleteClone(tend, ctx, input.workerId);
+	};
+	/** The act each kind of Day's proposal names, done as the person's own press does it. */
+	const TIDY_ACTS: Record<TidyKind, (tend: Handle, slot: string, ctx: ActionProps) => Promise<unknown>> = {
+		stop: async (tend, slot, ctx) => {
+			const named = await workerNamed({ workerId: slot });
+			if (named === null) throw new Error("That Worker has no session left to stop.");
+			return cleanUpWorker(tend, { sessionId: named.sessionId }, ctx);
+		},
+		archive: (tend, slot, ctx) => archiveWorker(tend, { workerId: slot }, ctx),
+		deleteClone: (tend, slot, ctx) => deleteWorkerClone(tend, { workerId: slot, confirmDelete: true }, ctx),
+	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing });
@@ -438,6 +490,9 @@ export const createWorkersStation = (
 				}
 				/* What no protocol here reads is refused, not left to hold Workers' room. */
 				await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, workersReads(profile), "Workers"));
+				/* Day's proposals are recorded before the sweep, over the same projection. */
+				await quietly(settleTidies(tend, { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) }, projection));
+				await quietly(tidy.sweep(projection.workers));
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
 				await quietly(shelf.sweep());
@@ -579,17 +634,27 @@ export const createWorkersStation = (
 				description:
 					"Archive a Worker that has reported and returned, preserving its record and mail. Its Tend-managed clone is removed unless it holds work nothing else does (edits, unpushed commits, stashes, ignored files that are not build output); then the clone stays with the archived record until it is restored or deleted. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board.",
 				input: archiveInput,
-				run: async (tend, input: InferActionInput<typeof archiveInput>, ctx) => {
-					/* The sub-Workers standing in its workflow's nodes, and the
-					   Worker itself if it stands in one, come home first: the
-					   daemon archives only a session this station holds, and the
-					   hook's cascade finds them here. One that came home is not
-					   among this tick's sessions yet, so its archive is direct —
-					   the same one path, this station's hook and all. */
-					const named = await workerNamed(input);
-					if (named === null) return workerController.archive(tend, ctx, input, originOf(ctx.caller));
-					for (const sessionId of await workflows.standingUnder(named.sessionId)) await workflows.comeHome(tend, sessionId);
-					return (await workflows.comeHome(tend, named.sessionId)) ? archiveDirectly(tend, named) : workerController.archive(tend, ctx, input, originOf(ctx.caller));
+				run: archiveWorker,
+			}),
+			/* Day's proposals (Q9): Brian's press on one row does its act; dismiss lets it go. */
+			confirmTidy: reconciling({
+				description: "Do what one of Day's tidy proposals on this page proposes — stop the Worker and delete its clone, archive it, or delete its retained clone — and take the row off. User only: Day proposes, the person confirms.",
+				input: proposalInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof proposalInput>, ctx) => {
+					const held = await tidy.pending(input.id);
+					const done = await TIDY_ACTS[held.kind](tend, held.slot, ctx);
+					await tidy.settle(held.id);
+					return done;
+				},
+			}),
+			dismissTidy: redrawing({
+				description: "Let one of Day's tidy proposals on this page go without doing it; the same proposal is not raised again. User only.",
+				input: proposalInput,
+				access: "user",
+				run: async (_tend, input: InferActionInput<typeof proposalInput>) => {
+					await tidy.dismiss(input.id);
+					return { dismissed: input.id };
 				},
 			}),
 
