@@ -339,8 +339,6 @@ const world = async (fileOptions: {
   report?: Report
   /** The daemon's working directory, as the host reads it at each launch. */
   cwd?: () => string
-  /** The daemon's agent accounts, as the host lays their homes. */
-  accounts?: Parameters<typeof createConversationHost>[0]["accounts"]
   /** The agent policy a usage limit is handed to. */
   policy?: ConversationPolicy
 } = {}): Promise<{
@@ -386,7 +384,6 @@ const world = async (fileOptions: {
     replayBudget: fileOptions.replayBudget,
     ...(fileOptions.report === undefined ? {} : { report: fileOptions.report }),
     ...(fileOptions.cwd === undefined ? {} : { cwd: fileOptions.cwd }),
-    ...(fileOptions.accounts === undefined ? {} : { accounts: fileOptions.accounts }),
     ...(fileOptions.policy === undefined ? {} : { policy: fileOptions.policy }),
     ...(fileOptions.hostTimers === undefined ? {} : { timers: fileOptions.hostTimers }),
     ...(fileOptions.hostNow === undefined ? {} : { now: fileOptions.hostNow }),
@@ -3383,7 +3380,12 @@ describe("configured agent launch storage", () => {
       overlayOf: (program: string, account?: string): Record<string, string> =>
         account === undefined ? {} : { ACCOUNT_HOME: `/accounts/${program}/${account}`, SHARED: "account" },
     }
-    const { host, writer } = await world({ accounts, spawnProcess: spawnCapturing((input) => launches.push(input)) })
+    const policy: ConversationPolicy = {
+      accounts: { ...accounts, markExhausted: async () => {}, exhaustedAt: () => [] },
+      programOf: () => undefined,
+      strategies: () => [],
+    }
+    const { host, writer } = await world({ policy, spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const program: AgentProgram = {
       ...fakeProgram,
       command: (input) => {

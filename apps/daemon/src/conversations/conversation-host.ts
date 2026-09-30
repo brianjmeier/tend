@@ -165,7 +165,7 @@ import {
 import { report as defaultReport, type Report } from "../runtime/report"
 import { realTimers, type Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import type { AgentWear, ConversationAgentInfoAnswer, MessageDelivery } from "../../../../packages/tend/src/index"
+import type { ConversationAgentInfoAnswer, MessageDelivery } from "../../../../packages/tend/src/index"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -1124,10 +1124,9 @@ export type ProgramAtHand = { program?: AgentProgram }
  *  lane and never acted on. */
 export type ConversationPolicy = {
   /** The registry's half the host reads (`agent-accounts.ts`). */
-  readonly accounts: {
+  readonly accounts: AccountHomes & {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string }): Promise<void>
     exhaustedAt(at?: Date): readonly { readonly program: string; readonly account: string; readonly until: string }[]
-    overlayOf(program: string, account?: string): Readonly<Record<string, string>>
   }
   programOf(contextId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
@@ -1375,10 +1374,8 @@ export const createConversationHost = (options: {
   /** The daemon's own working directory, read once per launch: the parent a
    *  relative authored cwd resolves against. Production reads the process's. */
   cwd?: () => string
-  /** The daemon's agent accounts: the home an account's launch runs under,
-   *  laid beneath the author's own environment. */
-  accounts?: AccountHomes
-  /** The agent policy a usage limit is handed to. */
+  /** The agent policy: the account homes every launch runs under, and
+   *  what a usage limit is handed to. */
   policy?: ConversationPolicy
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
@@ -1394,17 +1391,12 @@ export const createConversationHost = (options: {
    *  no name at all. */
   const accountNamed = (account: string | undefined): string | undefined =>
     account === undefined || account === OWN_ACCOUNT ? undefined : account
-  const accountOverlayOf = (program: string, account: string | undefined): Readonly<Record<string, string>> => {
-    if (account === undefined) return {}
-    if (policy === undefined) return speakably(`This daemon keeps no agent accounts; "${account}" cannot be worn.`)
-    return policy.accounts.overlayOf(program, account)
-  }
   const pathPolicy =
     options.programAdapterBinDirectory === undefined
       ? undefined
       : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
   const inheritedPath = options.inheritedPath
-  const accounts = options.accounts ?? NO_ACCOUNTS
+  const accounts: AccountHomes = policy === undefined ? NO_ACCOUNTS : policy.accounts
 
   /** The inherited environment with the worn account's home laid over it:
    *  beneath the program's derived values and the author's own. */
@@ -3573,14 +3565,17 @@ export const createConversationHost = (options: {
       const standingAccount = accountNamed(found.session.run.configured?.account)
       const isSameProgram = found.session.run.program === program.id
       const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(options?.account)
-      const wear: AgentWear = {
-        ...(options?.targetModel === undefined ? {} : { model: options.targetModel.value }),
-        ...(options?.effort === undefined ? {} : { effort: options.effort }),
+      const targetModel = options?.targetModel === undefined ? undefined : splitModelValue(options.targetModel.value)
+      const launchConfigured: ConversationConfigured = {
+        ...(targetModel === undefined ? {} : { model: { provider: targetModel.provider, modelId: targetModel.id } }),
+        ...(options?.effort === undefined ? {} : { thinkingLevel: options.effort }),
+        ...(account === undefined ? {} : { account }),
       }
+      const wear = wearOf(launchConfigured)
       const isSameAccount = account === standingAccount
       const isWearing = Object.keys(wear).length > 0
       if (isSameProgram && isSameAccount && !isWearing) return
-      const overlay = accountOverlayOf(program.id, account)
+      const base = accountBaseOf(inherited, program.id, launchConfigured)
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       remember(program)
       const source = options?.source !== undefined && options.source.id === found.session.run.program ? options.source : undefined
@@ -3605,13 +3600,13 @@ export const createConversationHost = (options: {
           return program.command({
             stateDir: found.session.run.stateDir ?? stateDirOf(id),
             ...(targetFiles === undefined ? {} : { files: targetFiles }),
-            environment: launchEnvironment(inherited, { ...found.session.launch.env, ...overlay }),
+            environment: launchEnvironment(base, found.session.launch.env),
             wear,
           })
         } catch { return undefined }
       })()
       if (targetLaunch !== undefined) {
-        await requireInstalled(program, targetLaunch.executable, lookupPathOf(found.session.launch.env, targetLaunch.env, inherited), actualCwd)
+        await requireInstalled(program, targetLaunch.executable, lookupPathOf(found.session.launch.env, targetLaunch.env, base), actualCwd)
       }
       /* The source's whole history: through the standing child; at rest,
          from the program's own file; and when it lives only inside the
@@ -3740,10 +3735,10 @@ export const createConversationHost = (options: {
         const prepared = await prepareSwitchLaunchFiles(id, program.files)
         await mkdir(targetDir, { mode: 0o700 })
         const prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
-        const authored = { ...configuredLaunch.env, ...overlay }
-        const environment = launchEnvironment(inherited, authored)
+        const authored = configuredLaunch.env
+        const environment = launchEnvironment(base, authored)
         const launch = program.command({ stateDir: targetDir, files: prepared.files, environment, wear })
-        const childEnv = effectiveEnv(inherited, launch.env, authored, token)
+        const childEnv = effectiveEnv(base, launch.env, authored, token)
         const access = await captureAccess(program, {
           stateDir: targetDir,
           cwd: actualCwd,
@@ -3830,7 +3825,6 @@ export const createConversationHost = (options: {
         const source = run.stateDir ?? run.sessionFile
         const allRetired = [...(run.retired ?? []), ...(source !== undefined && isDirectlyInside(source, conversationsDirectory) ? [source] : [])]
         const retired = allRetired.slice(-CONVERSATION_RETIRED_MAX)
-        const targetModel = options?.targetModel === undefined ? undefined : splitModelValue(options.targetModel.value)
         const configured: ConversationConfigured = {
           ...(targetModel === undefined ? {} : { model: { provider: targetModel.provider, modelId: targetModel.id } }),
           ...(wornEffort === undefined ? {} : { thinkingLevel: wornEffort }),

@@ -382,7 +382,11 @@ const boot = bootDaemonWithRollback({
       conversationsDirectory: join(stateDirectory, "conversations"),
       files: machineFiles,
       programAdapterBinDirectory: programAdapters.binDirectory,
-      accounts: agentAccounts,
+      policy: {
+        accounts: agentAccounts,
+        programOf: (stationId, programId) => hosting.agentPrograms(stationId).find((program) => program.id === programId),
+        strategies: () => hosting.handoffStrategies(),
+      },
     })
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
