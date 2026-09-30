@@ -1033,41 +1033,29 @@ describe("spawn", () => {
   })
 })
 
-describe("kill", () => {
-  test("kill removes the session from the board and stops it in the terminal", async () => {
-    const { writer, host, fake } = await openWorld()
-    const verbs = host.verbsFor("workers")
-    const { id } = await verbs.spawn({
-      displayName: "X",
-      launch: { executable: "sh" },
-    })
-    await verbs.kill(id)
-    expect(sessionsOf(writer, "workers")).toEqual([])
-    expect(fake.kills).toEqual(["fake-1"])
-    await runtime.dispose(); await writer.close()
-  })
-
-  test("a station cannot kill another station's session; the user can", async () => {
+describe("archive's walls", () => {
+  test("a station cannot archive another station's session; the user can", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "X",
       launch: { executable: "sh" },
     })
-    await expect(host.verbsFor("planner").kill(id)).rejects.toThrow(/workers/)
-    await host.userVerbs().kill(id)
+    await expect(host.verbsFor("planner").archive(id)).rejects.toThrow(/workers/)
+    await host.userVerbs().archive(id)
     expect(sessionsOf(writer, "workers")).toEqual([])
+    expect(writer.current().archived.map((entry) => entry.session.id)).toEqual([id])
     await runtime.dispose(); await writer.close()
   })
 
-  test("killing an unknown session is refused speakably", async () => {
+  test("archiving an unknown session is refused speakably", async () => {
     const { writer, host } = await openWorld()
-    await expect(host.userVerbs().kill("sess-nope")).rejects.toThrow(
+    await expect(host.userVerbs().archive("sess-nope")).rejects.toThrow(
       /sess-nope/,
     )
     await runtime.dispose(); await writer.close()
   })
 
-  test("a kill that answers after its timeout records the irreversible death", async () => {
+  test("an archive whose kill answers after its timeout records the irreversible death", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
@@ -1107,10 +1095,10 @@ describe("kill", () => {
     })
     blockKill = true
 
-    const killing = host.userVerbs().kill(id)
+    const archiving = host.userVerbs().archive(id)
     while (scheduled.size === 0) await Bun.sleep(0)
     ;[...scheduled.values()][0]!()
-    await expect(killing).rejects.toThrow(
+    await expect(archiving).rejects.toThrow(
       "The terminal adapter did not answer within 5 seconds.",
     )
     expect(sessionsOf(writer, "workers")[0]?.alive).toBe(true)
@@ -1657,7 +1645,6 @@ describe("move", () => {
     await host.verbsFor("workers").move(inside, "planner")
     expect(sessionsOf(writer, "planner").map(({ id }) => id)).toEqual([inside])
     await expect(host.verbsFor("workers").archive(inside)).rejects.toThrow(/planner/)
-    await expect(host.verbsFor("workers").kill(inside)).rejects.toThrow(/planner/)
     /* An unrelated station is refused as ever; the node itself may not
        reach into its owner. */
     await expect(host.verbsFor("planner").move(owner, "planner")).rejects.toThrow(/workers/)
@@ -2109,7 +2096,7 @@ describe("archive, restore, rename — amendment 01", () => {
       launch: { executable: "sh" },
     })
     await expect(host.userVerbs().delete(live.id)).rejects.toThrow(
-      `The session "${live.id}" is not archived; archive it first, or kill it.`,
+      `The session "${live.id}" is not archived; archive it first.`,
     )
     await expect(host.userVerbs().delete("sess-missing")).rejects.toThrow(
       'The session "sess-missing" is not in the archive.',
@@ -2321,7 +2308,7 @@ describe("the arc-B review pins", () => {
     expect(host.attachCommandFor(id).argv[0]).toBe("fake")
     await host.pollOnce()
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
-    await host.userVerbs().kill(id)
+    await host.userVerbs().archive(id)
     expect(fake.kills).toEqual(["fake-1"])
     expect(other.kills).toEqual([])
     await runtime.dispose(); await writer.close()
@@ -2347,13 +2334,13 @@ describe("the arc-B review pins", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("a kill winning the archive's adapter window makes the archive refuse (F3a)", async () => {
+  test("a second archive winning the first's adapter window makes the first refuse (F3a)", async () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Contested",
       launch: { executable: "sh" },
     })
-    /* Hold the archive's adapter kill open while a user kill commits. */
+    /* Hold the archive's adapter kill open while a user archive commits. */
     let release: (() => void) | undefined
     const gated = new Promise<void>((resolve) => {
       release = resolve
@@ -2371,10 +2358,10 @@ describe("the arc-B review pins", () => {
     }
     const archive = host.verbsFor("workers").archive(id)
     await Bun.sleep(10)
-    await host.userVerbs().kill(id)
+    await host.userVerbs().archive(id)
     release?.()
     await expect(archive).rejects.toThrow(/mid-archive/)
-    expect(writer.current().archived).toEqual([])
+    expect(writer.current().archived.map((entry) => entry.session.id)).toEqual([id])
     expect(sessionsOf(writer, "workers")).toEqual([])
     await runtime.dispose(); await writer.close()
   })
@@ -2501,53 +2488,50 @@ describe("the arc-B review pins", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test.each(["kill", "archive"] as const)(
-    "a delayed %s of an old terminal incarnation cannot remove a revived one",
-    async (verb) => {
-      const { writer, host, fake } = await openWorld()
-      const { id } = await host.verbsFor("workers").spawn({
-        displayName: "Incarnation race",
-        launch: { executable: "sh" },
-      })
-      fake.living.clear()
-      await host.pollOnce()
-      let release!: () => void
-      let entered!: () => void
-      const started = new Promise<void>((resolve) => {
-        entered = resolve
-      })
-      const gate = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      const originalKill = fake.terminal.kill.bind(fake.terminal)
-      let firstKill = true
-      ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
-        terminalId,
-      ) => {
-        if (firstKill) {
-          firstKill = false
-          entered()
-          await gate
-        }
-        await originalKill(terminalId)
+  test("a delayed archive of an old terminal incarnation cannot remove a revived one", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Incarnation race",
+      launch: { executable: "sh" },
+    })
+    fake.living.clear()
+    await host.pollOnce()
+    let release!: () => void
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const originalKill = fake.terminal.kill.bind(fake.terminal)
+    let firstKill = true
+    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+      terminalId,
+    ) => {
+      if (firstKill) {
+        firstKill = false
+        entered()
+        await gate
       }
+      await originalKill(terminalId)
+    }
 
-      const losing = host.verbsFor("workers")[verb](id)
-      await started
-      await host.verbsFor("workers").revive(id)
-      const revived = sessionsOf(writer, "workers")[0]
-      release()
+    const losing = host.verbsFor("workers").archive(id)
+    await started
+    await host.verbsFor("workers").revive(id)
+    const revived = sessionsOf(writer, "workers")[0]
+    release()
 
-      /* The genuine trigger of the mid-kill/mid-archive sentence: a revive
-         mid-verb changed the terminalSessionId, a world this commit never
-         judged — the sentence is honest here, and only here. */
-      await expect(losing).rejects.toThrow(`left the board mid-${verb}`)
-      expect(sessionsOf(writer, "workers")).toEqual([revived])
-      expect(revived.alive).toBe(true)
-      expect(fake.living.has(revived.terminalSessionId!)).toBe(true)
-      await runtime.dispose(); await writer.close()
-    },
-  )
+    /* The genuine trigger of the mid-archive sentence: a revive
+       mid-verb changed the terminalSessionId, a world this commit never
+       judged — the sentence is honest here, and only here. */
+    await expect(losing).rejects.toThrow(`left the board mid-archive`)
+    expect(sessionsOf(writer, "workers")).toEqual([revived])
+    expect(revived.alive).toBe(true)
+    expect(fake.living.has(revived.terminalSessionId!)).toBe(true)
+    await runtime.dispose(); await writer.close()
+  })
 
   test("a revoked activation cannot remove a session after its adapter kill returns", async () => {
     const { writer, host, fake } = await openWorld()
@@ -2579,19 +2563,19 @@ describe("the arc-B review pins", () => {
       revoked: () => revoked,
     })
 
-    const killing = tend.sessions.kill(id)
+    const archiving = tend.sessions.archive(id)
     await started
     revoked = true
     release()
 
-    await expect(killing).rejects.toThrow(/retired activation/)
+    await expect(archiving).rejects.toThrow(/retired activation/)
     expect(sessionsOf(writer, "workers")).toEqual([
       expect.objectContaining({ id, alive: false }),
     ])
     await runtime.dispose(); await writer.close()
   })
 
-  test("a revive whose session was killed mid-spawn cleans its orphan (F5)", async () => {
+  test("a revive whose session was archived mid-spawn cleans its orphan (F5)", async () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Fragile",
@@ -2599,7 +2583,7 @@ describe("the arc-B review pins", () => {
     })
     fake.living.clear()
     await host.pollOnce()
-    /* Hold the revive's spawn open while a kill commits. */
+    /* Hold the revive's spawn open while an archive commits. */
     let release: (() => void) | undefined
     const gated = new Promise<void>((resolve) => {
       release = resolve
@@ -2611,7 +2595,7 @@ describe("the arc-B review pins", () => {
       gatedTerminalSpawn(gated, () => original(launch))
     const revive = host.verbsFor("workers").revive(id)
     await Bun.sleep(10)
-    await host.userVerbs().kill(id)
+    await host.userVerbs().archive(id)
     release?.()
     await expect(revive).rejects.toThrow(/mid-revive/)
     /* The freshly spawned terminal session did not leak. */
@@ -2647,52 +2631,45 @@ describe("the arc-C review pins — CAS width", () => {
       })),
     }))
 
-  test.each(["kill", "archive"] as const)(
-    "a %s racing its own adapter kill against the alive-poll commits the converged death (F1)",
-    async (verb) => {
-      const { writer, host, fake } = await openWorld()
-      const { id } = await host.verbsFor("workers").spawn({
-        displayName: "Converged",
-        launch: { executable: "sh" },
-      })
-      /* The review's repro: the poll's alive() is in flight when the verb's
-         own adapter.kill lands, and the poll's death-write commits before
-         the verb's commit. The record then wears the SAME terminalSessionId,
-         freshly dead — the verb's own fact converged, never a refusal. */
-      let releaseAlive!: () => void
-      const aliveGate = new Promise<void>((resolve) => {
-        releaseAlive = resolve
-      })
-      const originalAlive = fake.terminal.alive.bind(fake.terminal)
-      ;(fake.terminal as {
-        alive: (id: string) => Promise<boolean>
-      }).alive = async (terminalId) => {
-        await aliveGate
-        return originalAlive(terminalId)
+  test("an archive racing its own adapter kill against the alive-poll commits the converged death (F1)", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Converged",
+      launch: { executable: "sh" },
+    })
+    /* The review's repro: the poll's alive() is in flight when the verb's
+       own adapter.kill lands, and the poll's death-write commits before
+       the verb's commit. The record then wears the SAME terminalSessionId,
+       freshly dead — the verb's own fact converged, never a refusal. */
+    let releaseAlive!: () => void
+    const aliveGate = new Promise<void>((resolve) => {
+      releaseAlive = resolve
+    })
+    const originalAlive = fake.terminal.alive.bind(fake.terminal)
+    ;(fake.terminal as {
+      alive: (id: string) => Promise<boolean>
+    }).alive = async (terminalId) => {
+      await aliveGate
+      return originalAlive(terminalId)
+    }
+    const poll = host.pollOnce()
+    const originalKill = fake.terminal.kill.bind(fake.terminal)
+    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill =
+      async (terminalId) => {
+        await originalKill(terminalId)
+        releaseAlive()
+        await poll
       }
-      const poll = host.pollOnce()
-      const originalKill = fake.terminal.kill.bind(fake.terminal)
-      ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill =
-        async (terminalId) => {
-          await originalKill(terminalId)
-          releaseAlive()
-          await poll
-        }
 
-      await host.verbsFor("workers")[verb](id)
+    await host.verbsFor("workers").archive(id)
 
-      expect(sessionsOf(writer, "workers")).toEqual([])
-      if (verb === "archive") {
-        const [entry] = writer.current().archived
-        expect(entry.stationId).toBe("workers")
-        expect(entry.session.id).toBe(id)
-        expect(entry.session.alive).toBe(false)
-      } else {
-        expect(writer.current().archived).toEqual([])
-      }
-      await runtime.dispose(); await writer.close()
-    },
-  )
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    const [entry] = writer.current().archived
+    expect(entry.stationId).toBe("workers")
+    expect(entry.session.id).toBe(id)
+    expect(entry.session.alive).toBe(false)
+    await runtime.dispose(); await writer.close()
+  })
 
   test("a death queued behind its precheck does not refuse a rename (F2)", async () => {
     const { writer, host } = await openWorld()
@@ -4065,7 +4042,7 @@ describe("the user's procedures", () => {
       ),
     }))
 
-    await host.userVerbs().kill("orphan")
+    await host.userVerbs().archive("orphan")
 
     expect(old.kills).toEqual([])
     await runtime.dispose(); await writer.close()
@@ -4426,7 +4403,7 @@ describe("the user's procedures", () => {
 describe("session lifecycle hooks (§6)", () => {
   type RemovalCall = {
     stationId: string
-    reason: "archive" | "kill" | "delete"
+    reason: "archive" | "delete"
     session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
     /** What the board still held while the hook was running. */
     onBoard: string[]
@@ -4561,7 +4538,7 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
-  test("a session with no owner archives and kills exactly as it always did", async () => {
+  test("a session with no owner archives and restores exactly as it always did", async () => {
     const world = await lifecycleWorld()
     const { id } = await world.host.verbsFor("planner").spawn({
       displayName: "Plain",
@@ -4570,7 +4547,6 @@ describe("session lifecycle hooks (§6)", () => {
 
     await world.host.userVerbs().archive(id)
     await world.host.userVerbs().restore(id)
-    await world.host.userVerbs().kill(id)
 
     expect(world.hooks.removals).toEqual([])
     expect(world.hooks.restores).toEqual([])
@@ -4600,19 +4576,6 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
     ])
-    await runtime.dispose(); await world.writer.close()
-  })
-
-  test("kill runs the same hook with its own reason and then removes the record", async () => {
-    const world = await lifecycleWorld()
-    const id = await spawnOwned(world)
-
-    await world.host.userVerbs().kill(id)
-
-    expect(world.hooks.removals.map((call) => call.reason)).toEqual(["kill"])
-    expect(world.hooks.removals[0].onBoard).toEqual([id])
-    expect(sessionsOf(world.writer, "workers")).toEqual([])
-    expect(world.writer.current().archived).toEqual([])
     await runtime.dispose(); await world.writer.close()
   })
 
@@ -4677,16 +4640,13 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
-  test("a session whose owner is not running cannot be archived or killed until it returns", async () => {
+  test("a session whose owner is not running cannot be archived until it returns", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Orphaned")
     world.hooks.running.delete("workers")
 
     await expect(world.host.userVerbs().archive(id)).rejects.toThrow(
       `The session "${id}" is owned by "workers", which is not running; it can be archived once that station returns.`,
-    )
-    await expect(world.host.userVerbs().kill(id)).rejects.toThrow(
-      `The session "${id}" is owned by "workers", which is not running; it can be killed once that station returns.`,
     )
     /* Nothing ran and nothing left: the refusal is the whole event. */
     expect(world.hooks.removals).toEqual([])
@@ -4747,7 +4707,7 @@ describe("session lifecycle hooks (§6)", () => {
     /* The hold lifts with the restore: the record is on the board now, and
        a delete refuses for the reason it should. */
     await expect(world.host.userVerbs().delete(id)).rejects.toThrow(
-      `The session "${id}" is not archived; archive it first, or kill it.`,
+      `The session "${id}" is not archived; archive it first.`,
     )
     await runtime.dispose(); await world.writer.close()
   })

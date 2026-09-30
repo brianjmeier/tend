@@ -338,10 +338,10 @@ describe("the phone's walking skeleton", () => {
     expect((retry as HTMLButtonElement).disabled).toBe(false)
 
     /* An inert stage takes no press: the row does not open a session pane. */
-    const writesBefore = postsTo(network.calls, "/v1/rpc/sessions.kill").length
+    const writesBefore = postsTo(network.calls, "/v1/rpc/sessions.archive").length
     fireEvent.click(row)
     expect(view.container.querySelector("[data-page-header] [aria-label='More']")).toBeNull()
-    expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore)
+    expect(postsTo(network.calls, "/v1/rpc/sessions.archive")).toHaveLength(writesBefore)
 
     /* A person's explicit Retry must be as safe as the quiet ladder: the
        remembered screen cannot blink away while that attempt is offline. */
@@ -370,17 +370,16 @@ describe("the phone's walking skeleton", () => {
     expect(main.textContent).toContain("worker one")
     expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeReconnect)
 
-    /* Back: the row opens, the header's ⋯ offers Kill, Kill asks first; the
-       verb posts and the snapshot answers it. */
+    /* Back: the row opens, the header's ⋯ offers Archive; the verb posts
+       and the snapshot answers it. */
     fireEvent.click(view.getByText("worker one"))
     const headerMore = () => view.container.querySelector("[data-page-header] [aria-label='More']") as HTMLElement | null
     await waitFor(() => expect(headerMore()).not.toBeNull())
     fireEvent.click(headerMore()!)
-    fireEvent.click(view.getByRole("menuitem", { name: "Kill…" }))
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Kill" }))
+      fireEvent.click(view.getByRole("menuitem", { name: "Archive" }))
     })
-    await waitFor(() => expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore + 1), { timeout: 10_000 })
+    await waitFor(() => expect(postsTo(network.calls, "/v1/rpc/sessions.archive")).toHaveLength(writesBefore + 1), { timeout: 10_000 })
     await waitFor(() => {
       const sessions = client.getState().snapshot?.stations.flatMap((station) => station.sessions) ?? []
       expect(sessions.some((candidate) => candidate.displayName === "worker one" && candidate.alive)).toBe(false)

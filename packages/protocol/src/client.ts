@@ -543,7 +543,6 @@ export interface TendStationChange {
 
 /** The user's hand on the session verbs (§5) — same routes as everyone. */
 export interface TendSessionVerbsPort {
-  readonly kill: (id: string) => Promise<void>
   readonly revive: (id: string) => Promise<void>
   readonly move: (id: string, stationId: string) => Promise<void>
   readonly archive: (id: string) => Promise<void>
@@ -917,7 +916,6 @@ const noDaemon = (): Promise<never> =>
    production would refuse without a socket — a test that needs them passes
    its own spies. */
 const sessionVerbsUnavailable: TendSessionVerbsPort = {
-  kill: noDaemon,
   revive: noDaemon,
   move: noDaemon,
   archive: noDaemon,

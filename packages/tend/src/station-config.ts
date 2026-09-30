@@ -128,8 +128,8 @@ export type ActionProps = StationProps & {
 }
 /** A session as a section hears of it: its identity and whether it lives. */
 export type SessionSummary = { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
-/** The dispositions the one archive/kill/delete implementation commits. */
-export type SessionRemovalReason = "archive" | "kill" | "delete"
+/** The dispositions the one archive/delete implementation commits. */
+export type SessionRemovalReason = "archive" | "delete"
 
 /** Admitted once, then frozen: configuration is declared, never mutated. */
 export const defineStation = <Region = unknown, Card = unknown>(

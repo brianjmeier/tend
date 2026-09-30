@@ -397,7 +397,7 @@ describe("patience (ledger 189)", () => {
         return new Promise<Response>(() => {})
       },
     }
-    const status = await runTendCli(["call", "sessions.kill", "id=sess-1", "--deadline", "30"], io)
+    const status = await runTendCli(["call", "sessions.archive", "id=sess-1", "--deadline", "30"], io)
     expect(status).toBe(EXIT_STILL_RUNNING)
     expect(err.join("")).toContain("still running")
     expect(err.join("")).toContain("inv-slow")

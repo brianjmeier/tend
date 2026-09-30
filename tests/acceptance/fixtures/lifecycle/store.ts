@@ -9,7 +9,7 @@ export type Worker = {
   archived?: boolean; launchFailure?: { message: string }; restNotifiedAt?: string
   reportRevision?: number
 }
-export type CleanupIntent = { slot: string; sessionId: string; reason: "archive" | "kill" | "delete" }
+export type CleanupIntent = { slot: string; sessionId: string; reason: "archive" | "delete" }
 export type LifecycleState = { entries: Worker[]; cleanup: CleanupIntent[]; observedAlive?: Record<string, boolean> }
 export interface LifecycleStore {
   read(): Promise<LifecycleState>

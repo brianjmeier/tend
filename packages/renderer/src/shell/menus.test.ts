@@ -18,7 +18,6 @@ const sessionVerbs = (): SessionMenuVerbs & { readonly ran: string[] } => {
     move: () => ran.push("move"),
     copyId: () => ran.push("copy"),
     archive: () => ran.push("archive"),
-    kill: () => ran.push("kill"),
     revive: () => ran.push("revive"),
     openInWindow: () => ran.push("window"),
   }
@@ -35,30 +34,29 @@ const stationVerbs = (): ContextMenuVerbs => ({
 })
 
 describe("the session's ⋯", () => {
-  test("four groups (R9): the session · where it opens · where it lives · its end; the splits say Open beside / below; Kill… in red with its ellipsis; the keys printed", () => {
+  test("four groups (R9): the session · where it opens · where it lives · its end; the splits say Open beside / below; the keys printed", () => {
     const items = sessionMenuItems({ resting: false, hasSheet: false, detached: false }, sessionVerbs())
     expect(printed(items)).toEqual([
-      "Rename", "Copy session id", "—", "Open beside", "Open below", "Open board", "—", "Move to…", "—", "Archive", "Kill…",
+      "Rename", "Copy session id", "—", "Open beside", "Open below", "Open board", "—", "Move to…", "—", "Archive",
     ])
     const verbs = verbsOf(items)
-    expect(verbs.map((item) => item.kbd)).toEqual(["R", undefined, "⌘\\", "⌘⇧\\", "B", undefined, "⌘E", undefined])
-    expect(verbs[7]?.danger).toBe(true)
+    expect(verbs.map((item) => item.kbd)).toEqual(["R", undefined, "⌘\\", "⌘⇧\\", "B", undefined, "⌘E"])
   })
 
   test("the phone (h7, ledger 253): no splits, no window — one screen at a time", () => {
     const verbs = sessionVerbs()
     const items = sessionMenuItems({ resting: false, hasSheet: true, detached: false, phone: true }, verbs)
-    expect(printed(items)).toEqual(["Rename", "Copy session id", "—", "Open board", "—", "Move to…", "—", "Archive", "Kill…"])
+    expect(printed(items)).toEqual(["Rename", "Copy session id", "—", "Open board", "—", "Move to…", "—", "Archive"])
   })
 
   test("Revive stands in the last group while resting; Open in a window in the opening group with a sheet, and not while detached", () => {
     const resting = sessionMenuItems({ resting: true, hasSheet: true, detached: false }, sessionVerbs())
     expect(printed(resting)).toEqual([
-      "Rename", "Copy session id", "—", "Open beside", "Open below", "Open in a window", "Open board", "—", "Move to…", "—", "Archive", "Revive", "Kill…",
+      "Rename", "Copy session id", "—", "Open beside", "Open below", "Open in a window", "Open board", "—", "Move to…", "—", "Archive", "Revive",
     ])
     const detached = sessionMenuItems({ resting: false, hasSheet: true, detached: true }, sessionVerbs())
     expect(printed(detached)).toEqual([
-      "Rename", "Copy session id", "—", "Open beside", "Open below", "Bring board back", "—", "Move to…", "—", "Archive", "Kill…",
+      "Rename", "Copy session id", "—", "Open beside", "Open below", "Bring board back", "—", "Move to…", "—", "Archive",
     ])
   })
 
@@ -66,7 +64,7 @@ describe("the session's ⋯", () => {
     const verbs = sessionVerbs()
     for (const item of verbsOf(sessionMenuItems({ resting: true, hasSheet: true, detached: false }, verbs))) item.onSelect?.()
     expect(verbs.ran).toEqual([
-      "rename", "copy", "split-right", "split-bottom", "window", "board", "move", "archive", "revive", "kill",
+      "rename", "copy", "split-right", "split-bottom", "window", "board", "move", "archive", "revive",
     ])
   })
 })

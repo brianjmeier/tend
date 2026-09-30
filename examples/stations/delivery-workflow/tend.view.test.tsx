@@ -177,7 +177,6 @@ const aStation = (props: RegionProps<DeliveryDraw>, actions?: readonly string[])
 
 const affordancesWith = (rename: SessionAffordances["rename"]): SessionAffordances => ({
   takeOver: () => {},
-  kill: () => {},
   revive: () => {},
   move: () => {},
   archive: () => {},

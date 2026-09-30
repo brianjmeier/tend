@@ -4137,8 +4137,8 @@ describe("the walking skeleton", () => {
         "sessions.spawn": localProcedure("sessions.spawn", {
           local: "sessions.spawn",
         }),
-        "sessions.kill": localProcedure("sessions.kill", {
-          local: "sessions.kill",
+        "sessions.archive": localProcedure("sessions.archive", {
+          local: "sessions.archive",
         }),
         "sessions.archived": localProcedure("sessions.archived", {
           sessions: [],
@@ -4174,8 +4174,8 @@ describe("the walking skeleton", () => {
       routed.resolveProcedure("actions.workers.version")!({}),
     ).resolves.toEqual({ remote: "actions.workers.version" })
     await expect(
-      routed.procedures["sessions.kill"]!({ id: retained.id }),
-    ).resolves.toEqual({ local: "sessions.kill" })
+      routed.procedures["sessions.archive"]!({ id: retained.id }),
+    ).resolves.toEqual({ local: "sessions.archive" })
     expect(
       remoteCalls.filter(({ name }) => name !== "sessions.archived"),
     ).toEqual([
@@ -4191,7 +4191,7 @@ describe("the walking skeleton", () => {
     ])
     expect(
       localCalls.filter(({ name }) => name !== "sessions.archived"),
-    ).toEqual([{ name: "sessions.kill", input: { id: retained.id } }])
+    ).toEqual([{ name: "sessions.archive", input: { id: retained.id } }])
     merger.stop()
   })
 

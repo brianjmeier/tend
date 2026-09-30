@@ -1373,12 +1373,6 @@ export function TendApp({
       clearFailure(session.id)
       shell.current?.openTab(sessionDeskTab(station.id, session.id))
     },
-    kill: (session) => {
-      clearFailure(session.id)
-      void client.sessions
-        .kill(session.id)
-        .catch((error) => noteFailure(session.id, error))
-    },
     revive: (session) => {
       clearFailure(session.id)
       void client.sessions

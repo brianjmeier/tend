@@ -968,23 +968,6 @@ function Connected({
         },
       },
       { label: "Archive", disabled: childId === null, onSelect: verb((id) => client.sessions.archive(id)) },
-      {
-        label: "Kill",
-        danger: true,
-        disabled: childId === null || child.session?.alive !== true,
-        /* h8: Kill confirms, naming the session. */
-        onSelect: () => {
-          closePopover()
-          setConfirm({
-            title: `Kill ${child.name}?`,
-            body: "The clone is kept.",
-            verb: "Kill",
-            run: () => {
-              if (childId !== null) void client.sessions.kill(childId).catch((error: unknown) => toast(reasonOf(error, "Tend refused")))
-            },
-          })
-        },
-      },
     ]
   }
   /* The subagent CARD (page 5 G22b + G22c b): everything at rest, the click

@@ -281,8 +281,8 @@ describe("the user's session procedures", () => {
       launch: { executable: "sh" },
     })) as { id: string }
     expect(writer.current().stations[0].sessions.find((session) => session.id === born.id)).toMatchObject({ refs: [onPr] })
-    await procedures["sessions.kill"]({ id: born.id })
-    await procedures["sessions.kill"]({ id: spawned.id })
+    await procedures["sessions.archive"]({ id: born.id })
+    await procedures["sessions.archive"]({ id: spawned.id })
     expect(writer.current().stations[0].sessions).toEqual([])
     await runtime.dispose(); await writer.close()
   })
@@ -376,7 +376,7 @@ describe("the user's session procedures", () => {
         surprise: 1,
       }),
     ).rejects.toThrow(/surprise/)
-    await expect(procedures["sessions.kill"]({})).rejects.toThrow(/id/)
+    await expect(procedures["sessions.archive"]({})).rejects.toThrow(/id/)
     await expect(
       procedures["sessions.revive"]({ id: "sess-nope" }),
     ).rejects.toThrow(/sess-nope/)

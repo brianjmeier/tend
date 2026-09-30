@@ -98,7 +98,6 @@ export type SessionVerbs = {
           launch?: never
         },
   ): Promise<{ id: string }>
-  kill(id: string): Promise<void>
   revive(id: string): Promise<void>
   move(id: string, stationId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
@@ -165,7 +164,6 @@ const credentialsRefusing = (reason: string): Tend["credentials"] => {
 
 const sessionVerbsNotBuilt: SessionVerbs = {
   spawn: () => notBuilt("spawn"),
-  kill: () => notBuilt("kill"),
   revive: () => notBuilt("revive"),
   move: () => notBuilt("move"),
   draw: () => notBuilt("draw"),
@@ -432,10 +430,6 @@ export const makeTendHandle = (options: {
       spawn: async (input) => {
         assertLive()
         return sessionVerbs.spawn(startOn(input, options.start))
-      },
-      kill: async (id) => {
-        assertLive()
-        return sessionVerbs.kill(id)
       },
       revive: async (id) => {
         assertLive()

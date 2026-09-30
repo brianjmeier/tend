@@ -148,7 +148,7 @@ export const startReview = async (
 }
 
 /**
- * The station owns the checkout it prepared, so Tend's one archive/kill path
+ * The station owns the checkout it prepared, so Tend's one archive/delete path
  * calls this before it commits (§6). A session with no pull request identity
  * never had a checkout; a removal that fails refuses the archive, and the
  * session stays visible and recoverable.

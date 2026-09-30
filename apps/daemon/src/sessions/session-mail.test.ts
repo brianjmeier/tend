@@ -765,7 +765,7 @@ describe("await", () => {
     expect(await alive).toEqual({ kind: "session", state: "alive" })
 
     const gone = world.host.mail.await({ session: { id, until: "gone" } }, asUser)
-    await world.host.userVerbs().kill(id)
+    await world.host.userVerbs().archive(id)
     expect(await gone).toEqual({ kind: "session", state: "gone" })
     expect(world.host.mail.parkedWaiters()).toBe(0)
   })
@@ -935,17 +935,6 @@ describe("the mailbox rides its session's life", () => {
     await world.host.userVerbs().revive(id)
     expect(sessionRecord(world, id)!.mail!.revision).toBe(1)
     expect(sessionRecord(world, id)!.mail!.messages[0]!.body).toBe("kept")
-  })
-
-  test("kill takes the mailbox with the record", async () => {
-    const world = await openWorld()
-    const id = await spawn(world)
-    await world.host.mail.send({ id, body: "gone with it" }, asUser)
-
-    await world.host.userVerbs().kill(id)
-
-    expect(sessionRecord(world, id)).toBeUndefined()
-    expect(world.writer.current().archived).toEqual([])
   })
 
   test("the mailbox survives a replacement daemon", async () => {

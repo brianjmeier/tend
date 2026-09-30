@@ -339,10 +339,6 @@ export const buildProcedures = (options: {
       )
       return user.spawnInto(stationId, spawn)
     },
-    "sessions.kill": async (input, execution) => {
-      requireUser(execution)
-      await user.kill((input as Record<string, unknown>).id as string)
-    },
     "sessions.revive": async (input, execution) => {
       requireUser(execution)
       await user.revive((input as Record<string, unknown>).id as string)

@@ -416,7 +416,6 @@ export function useSelection(order: readonly string[]): Selection {
  */
 export interface SessionAffordances {
   readonly takeOver: (session: TendBoardSession) => void
-  readonly kill: (session: TendBoardSession) => void
   readonly revive: (session: TendBoardSession) => void
   readonly move: (session: TendBoardSession, stationId: string) => void
   readonly archive: (session: TendBoardSession) => void

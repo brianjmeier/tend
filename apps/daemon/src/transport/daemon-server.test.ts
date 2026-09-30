@@ -170,7 +170,7 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
         ? { kind: caller.kind, sessionId: caller.sessionId }
         : { kind: "user" }
     },
-    "sessions.kill": async () => ({ killed: true }),
+    "sessions.archive": async () => ({ archived: true }),
   })
   const authorization = encodeForwardedAgent({
     sessionId: "sess-origin",
@@ -198,7 +198,7 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
     },
   ])
 
-  const verb = await forwarded("sessions.kill")
+  const verb = await forwarded("sessions.archive")
   expect(verb.status).toBe(400)
   expect(await verb.json()).toEqual({
     error: { message: "The Tend session credential is invalid." },

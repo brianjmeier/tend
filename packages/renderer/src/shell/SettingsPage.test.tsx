@@ -357,7 +357,7 @@ describe("Machines (TDA-17)", () => {
     const { view, calls } = mount("machines", { boardStations: live, pins: pins.slice(0, 2) })
     const release = view.getByRole("button", { name: "Release Pull requests" }) as HTMLButtonElement
     expect(release.disabled).toBe(true)
-    expect(view.getByText("2 live on dev-brian — kill or archive them first.")).toBeDefined()
+    expect(view.getByText("2 live on dev-brian — archive them first.")).toBeDefined()
     fireEvent.click(release)
     expect(calls.released).toEqual([])
     expect(releaseSentence({ title: "X", machine: "brian@devbox", declared: "local", liveSessions: 0 })).toBe("Releases X from devbox; its next load moves it to local.")

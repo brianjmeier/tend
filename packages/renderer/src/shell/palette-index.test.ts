@@ -283,12 +283,11 @@ describe("Verbs (CK-04)", () => {
     expect(sections[1]?.rows.map((row) => row.label)).toEqual(["Restore from archive"])
   })
 
-  test("the session's menu is there but Move to… (a submenu) and the rules between its groups (R9); a resting session offers Revive; Kill runs kill", () => {
+  test("the session's menu is there but Move to… (a submenu) and the rules between its groups (R9); a resting session offers Revive", () => {
     const verbs = (menu: typeof focused.menu) => paletteSections("e", world({ session: { id: "w2", menu } }))
       .find((section) => section.label === "Verbs")!.rows.filter((row) => row.run.kind === "session-verb").map((row) => row.label)
     expect(verbs(focused.menu)).toEqual(["Rename", "Copy session id", "Open beside", "Open below", "Open board", "Archive"])
     expect(verbs({ ...focused.menu, resting: true })).toEqual(["Rename", "Copy session id", "Open beside", "Open below", "Open board", "Archive", "Revive"])
-    expect(paletteSections("kill", world({ session: focused }))[0]?.rows[0]?.run).toEqual({ kind: "session-verb", sessionId: "w2", verb: "kill" })
     expect(paletteSections("move to", world({ session: focused }))[0]?.rows.map((row) => row.label)).toEqual(["Move to pane 2 →"])
   })
 

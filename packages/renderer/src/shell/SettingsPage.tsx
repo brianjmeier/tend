@@ -213,7 +213,7 @@ export const releaseSentence = (
   facts: { readonly title: string; readonly machine: string; readonly declared: string; readonly liveSessions: number },
 ): string =>
   facts.liveSessions > 0
-    ? `${facts.liveSessions} live on ${shortMachine(facts.machine)} — kill or archive them first.`
+    ? `${facts.liveSessions} live on ${shortMachine(facts.machine)} — archive them first.`
     : `Releases ${facts.title} from ${shortMachine(facts.machine)}; its next load moves it to ${shortMachine(facts.declared)}.`
 
 /** The Keyboard page (page 5 G10): plates Shell · Session · Sheet ·

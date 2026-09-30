@@ -237,7 +237,6 @@ export type UserSessionVerbs = {
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
-  kill(id: string): Promise<void>
   revive(id: string): Promise<void>
   move(id: string, stationId: string): Promise<void>
   archive(id: string): Promise<void>
@@ -1773,17 +1772,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const dispatchLifecycleHook = async (
     id: string,
     owner: string,
-    action: "archive" | "kill" | "restore" | "delete",
+    action: "archive" | "restore" | "delete",
     invoke: (port: HostingPort) => Promise<void>,
   ): Promise<void> => {
     const port = hostingPort
     if (port === undefined || port.declaredFacts(owner) === undefined) {
-      const done =
-        action === "archive"
-          ? "archived"
-          : action === "kill"
-            ? "killed"
-            : action === "delete" ? "deleted" : "restored"
+      const done = { archive: "archived", restore: "restored", delete: "deleted" }[action]
       speakably(
         `The session "${id}" is owned by "${owner}", which is not running; it can be ${done} once that station returns.`,
       )
@@ -1859,7 +1853,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const reason = heldForRemoval.get(id)
     if (reason === undefined) return
     speakably(
-      `The session "${id}" is being ${reason === "archive" ? "archived" : reason === "delete" ? "deleted" : "killed"}; ${clause} once that finishes.`,
+      `The session "${id}" is being ${reason === "archive" ? "archived" : "deleted"}; ${clause} once that finishes.`,
     )
   }
 
@@ -2078,140 +2072,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       throw error
     }
     return { id }
-  }
-
-  const killSession = async (
-    id: string,
-    withinStationId?: string,
-    lease?: MutationLease,
-    credentialToken?: string,
-  ) => {
-    const found = requireSession(id)
-    if (
-      credentialToken !== undefined &&
-      found.session.token !== credentialToken
-    ) {
-      speakably("The Tend session credential is invalid.")
-    }
-    requireOwnership(
-      id,
-      found.stationId,
-      withinStationId,
-      "a station kills only its own sessions",
-    )
-    const lifecycleOwner = found.session.lifecycleOwner?.stationId
-    if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
-    refuseHeldForRemoval(id, "it can be killed")
-    /* A conversation's custody is the conversation host's — but the verb's
-       shape is this one: custody stops first (rest), the owner's hook runs
-       outside the writer lock, and the removal commit re-judges the walls
-       through the guard. */
-    if (found.session.run?.kind === "conversation") {
-      const releaseConversationHold =
-        lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "kill")
-      try {
-        await conversationsOr().rest(id)
-        if (lifecycleOwner !== undefined) {
-          await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
-        }
-        await conversationsOr().kill(id, {
-          guard: (record, ownerStationId) => {
-            lease?.assertLive()
-            if (
-              credentialToken !== undefined &&
-              record.token !== credentialToken
-            ) {
-              speakably("The Tend session credential is invalid.")
-            }
-            requireOwnership(
-              id,
-              ownerStationId,
-              withinStationId,
-              "a station kills only its own sessions",
-            )
-          },
-        })
-      } finally {
-        releaseConversationHold()
-      }
-      return
-    }
-    /* Only an owned kill dispatches a hook, so only an owned kill has side
-       effects the commit cannot take back — an unowned one keeps its old,
-       narrower span. */
-    const releaseHold =
-      lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "kill")
-    try {
-      const adapter = adapterFor(found.stationId, found.session.terminal)
-      const terminalSessionId = found.session.terminalSessionId
-      const expected = incarnationOf(found.session)
-      let killedExternally = false
-      /* §11: the user must be able to kill what a removed station left
-         behind. A gone adapter means the terminal side is beyond reach —
-         the record still leaves, loudly noted, like archive's stance. */
-      if (adapter === undefined) {
-        report(
-          `[tend] the "${found.session.terminal}" adapter behind "${id}" is gone; removing the record — its terminal session, if any, is beyond reach.`,
-        )
-      } else if (terminalSessionId !== null) {
-        await throughAdapter(
-          found.stationId,
-          () => adapter.kill(terminalSessionId),
-          {
-            lease,
-            compensate: async () => markTerminalDead(id, terminalSessionId),
-          },
-        )
-        killedExternally = true
-      }
-      try {
-        /* §5's ordering: custody is stopped above, the owner's hook runs here —
-           outside the writer lock — and only its success reaches the commit
-           below. A refusal leaves the stopped session resting on the board. */
-        if (lifecycleOwner !== undefined) {
-          await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
-        }
-        await writer.write((document: StateDocument) => {
-          lease?.assertLive()
-          const current = requireCurrentIncarnation(
-            document,
-            id,
-            expected,
-            `The session "${id}" left the board mid-kill.`,
-            isIncarnationOrItsDeath,
-          )
-          if (
-            credentialToken !== undefined &&
-            current.session.token !== credentialToken
-          ) {
-            speakably("The Tend session credential is invalid.")
-          }
-          requireOwnership(
-            id,
-            current.stationId,
-            withinStationId,
-            "a station kills only its own sessions",
-          )
-          return {
-            ...document,
-            stations: document.stations.map((candidate) => ({
-              ...candidate,
-              sessions: candidate.sessions.filter(
-                (session) => session.id !== id,
-              ),
-            })),
-          }
-        })
-      } catch (error) {
-        if (killedExternally && terminalSessionId !== null) {
-          await markTerminalDead(id, terminalSessionId)
-        }
-        throw error
-      }
-      pruneAdapterRegistry()
-    } finally {
-      releaseHold()
-    }
   }
 
   const reviveSession = async (
@@ -2798,7 +2658,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const select = (document: StateDocument) => {
       if (id !== undefined) {
         if (liveSessionIn(document, id) !== undefined) {
-          speakably(`The session "${id}" is not archived; archive it first, or kill it.`)
+          speakably(`The session "${id}" is not archived; archive it first.`)
         }
         const entry = document.archived.find(candidate => candidate.session.id === id)
         if (entry === undefined) speakably(`The session "${id}" is not in the archive.`)
@@ -3276,7 +3136,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       },
       grantCalls: (input) => readGrantCalls(stationId, input, lease),
       spawn: (input) => spawnInto(stationId, input, lease),
-      kill: (id) => killSession(id, stationId, lease),
       revive: (id) => reviveSession(id, stationId, lease),
       move: (id, targetStationId) =>
         moveSession(id, targetStationId, stationId, lease),
@@ -3301,7 +3160,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }),
     userVerbs: (): UserSessionVerbs => ({
       spawnInto: (stationId, input) => spawnInto(stationId, input),
-      kill: (id) => killSession(id),
       revive: (id) => reviveSession(id),
       move: (id, stationId) => moveSession(id, stationId),
       archive: (id) => archiveSession(id),

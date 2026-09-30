@@ -964,15 +964,6 @@ export function Shell({
       },
     )
   }
-  const killSession = (session: TendBoardSession) => {
-    const name = session.displayName.length > 0 ? session.displayName : session.id
-    setConfirm({
-      title: `Kill ${name}?`,
-      body: "The clone is kept.",
-      verb: "Kill",
-      run: () => void client.sessions.kill(session.id).catch(refuse),
-    })
-  }
   const archiveSession = (session: TendBoardSession) => {
     void client.sessions.archive(session.id).then(() => {
       /* Whichever tab held it goes: its desk (DK-09), or the session tab a
@@ -1573,7 +1564,6 @@ export function Shell({
           move: (stationId) => void client.sessions.move(session.id, stationId).catch(refuse),
           copyId: () => copyId(session.id),
           archive: () => archiveSession(session),
-          kill: () => killSession(session),
           revive: () => void client.sessions.revive(session.id).catch(refuse),
           openInWindow: () => openInWindow(session),
         }}
@@ -1964,7 +1954,6 @@ export function Shell({
       move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
       copyId: () => copyId(sessionId),
       archive: () => archiveSession(session),
-      kill: () => killSession(session),
       revive: () => void client.sessions.revive(sessionId).catch(refuse),
       openInWindow: () => openInWindow(session),
     }

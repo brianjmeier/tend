@@ -68,7 +68,7 @@ export default defineStation({ id: 'live-pi', title: 'Live Pi verification', mac
     assert.equal(revived.thinkingLevel, thinkingLevel)
     assert.deepEqual(revived.model, configured.model)
     assert.equal(revived.epoch, configured.epoch + 1)
-    await expectOk(world, "sessions.kill", { id })
+    await expectOk(world, "sessions.archive", { id })
     return {
       bunVersion: Bun.version, executable: pi,
       model: { provider: revived.model.provider, id: revived.model.id },

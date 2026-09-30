@@ -3478,7 +3478,6 @@ const refuseSpeakably = () =>
   Promise.reject(new Error("There is no daemon behind this board."))
 
 const unstagedVerbs = {
-  kill: refuseSpeakably,
   revive: refuseSpeakably,
   move: refuseSpeakably,
   archive: refuseSpeakably,

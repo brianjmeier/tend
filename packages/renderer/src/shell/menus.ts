@@ -37,7 +37,6 @@ export type SessionMenuVerbs = {
   readonly move: () => void
   readonly copyId: () => void
   readonly archive: () => void
-  readonly kill: () => void
   readonly revive: () => void
   readonly openInWindow: () => void
 }
@@ -52,7 +51,6 @@ export type SessionVerbId =
   | "move"
   | "copy-id"
   | "archive"
-  | "kill"
   | "revive"
   | "open-in-window"
 
@@ -94,7 +92,6 @@ export const sessionVerbGroups = (facts: SessionMenuFacts): readonly (readonly S
   [
     { verb: "archive", label: "Archive", kbd: "⌘E" },
     ...(facts.resting ? [{ verb: "revive" as const, label: "Revive" }] : []),
-    { verb: "kill", label: "Kill…", danger: true },
   ],
 ]
 
@@ -118,8 +115,6 @@ export const runSessionVerb = (verbs: SessionMenuVerbs, verb: SessionVerbId): vo
       return verbs.copyId()
     case "archive":
       return verbs.archive()
-    case "kill":
-      return verbs.kill()
     case "revive":
       return verbs.revive()
     case "open-in-window":
@@ -214,7 +209,7 @@ export const contextMenuItems = (
           disabled: facts.adrift.liveSessions > 0,
           title:
             facts.adrift.liveSessions > 0
-              ? `${facts.adrift.liveSessions} live — kill or archive them first`
+              ? `${facts.adrift.liveSessions} live — archive them first`
               : `Move to ${facts.adrift.declared}`,
           onSelect: verbs.release,
         },

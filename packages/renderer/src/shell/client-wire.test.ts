@@ -21,12 +21,6 @@ const verbCalls: readonly {
   readonly invoke: (sessions: TendSessionVerbsPort) => Promise<unknown>
 }[] = [
   {
-    name: "kill",
-    path: "/v1/rpc/sessions.kill",
-    keys: ["id"],
-    invoke: (sessions) => sessions.kill("sess-1"),
-  },
-  {
     name: "revive",
     path: "/v1/rpc/sessions.revive",
     keys: ["id"],

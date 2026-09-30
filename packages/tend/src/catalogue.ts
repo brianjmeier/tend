@@ -332,12 +332,6 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
-    name: "sessions.kill",
-    kind: "verb",
-    description: "Kill a session and remove it from the board.",
-    input: sessionIdInputSchema,
-  },
-  {
     name: "sessions.revive",
     kind: "verb",
     description: "Revive a dead session from its recorded launch.",

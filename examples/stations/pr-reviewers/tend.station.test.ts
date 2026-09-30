@@ -25,7 +25,6 @@ const recordingTend = () => {
   const regions: ReviewerRegion[] = []
   const spawned: unknown[] = []
   const drawn: Array<[string, ReviewerCard]> = []
-  const killed: string[] = []
   const archived: string[] = []
   const renamed: Array<[string, string]> = []
   const revived: string[] = []
@@ -44,9 +43,6 @@ const recordingTend = () => {
       rename: async (id: string, identity: { displayName: string }) => {
         renamed.push([id, identity.displayName])
       },
-      kill: async (id: string) => {
-        killed.push(id)
-      },
       archive: async (id: string) => {
         archived.push(id)
       },
@@ -55,7 +51,7 @@ const recordingTend = () => {
       },
     },
   } as unknown as Tend<ReviewerRegion, ReviewerCard>
-  return { tend, regions, spawned, drawn, killed, archived, renamed, revived }
+  return { tend, regions, spawned, drawn, archived, renamed, revived }
 }
 
 const recordingWorkspaces = () => {
@@ -254,7 +250,7 @@ describe("the PR Reviewers station", () => {
     expect(name.startsWith("#42 · ")).toBe(true)
   })
 
-  test("a merged pull request's session leaves through archive, not kill", async () => {
+  test("a merged pull request's session leaves through archive", async () => {
     const recording = recordingTend()
 
     await observeReviewRequests(
@@ -275,7 +271,6 @@ describe("the PR Reviewers station", () => {
     )
 
     expect(recording.archived).toEqual(["reviewing"])
-    expect(recording.killed).toEqual([])
   })
 
   test("the lifecycle hook removes the checkout of the session leaving", async () => {

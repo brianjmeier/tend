@@ -144,7 +144,6 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   expect(names).toEqual([
     "draw",
     "sessions.spawn",
-    "sessions.kill",
     "sessions.revive",
     "sessions.move",
     "sessions.draw",
@@ -197,14 +196,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty writes and eleven reads, each wearing its kind", () => {
+test("the catalogue is twenty-nine writes and eleven reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(30)
+  ).toHaveLength(29)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -418,9 +417,9 @@ test("coordination messages are served to agents with nothing implied away", () 
   )
 })
 
-test("an agent archives itself instead of permanently killing its record", () => {
+test("an agent archives itself without naming its own id", () => {
   const lifecycle = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
-    ["sessions.kill", "sessions.archive"].includes(name),
+    name === "sessions.archive",
   )
 
   expect(
@@ -429,7 +428,6 @@ test("an agent archives itself instead of permanently killing its record", () =>
       "agent" in entry ? entry.agent.omit : undefined,
     ]),
   ).toEqual([
-    ["sessions.kill", undefined],
     ["sessions.archive", ["id"]],
   ])
 })

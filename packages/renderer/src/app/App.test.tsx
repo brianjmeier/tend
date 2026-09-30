@@ -119,7 +119,6 @@ const renderBoardOnClock = (client: ReturnType<typeof createFakeTendClient>) => 
 const sessionVerbs = (
   overrides: Partial<TendSessionVerbsPort> = {},
 ): TendSessionVerbsPort => ({
-  kill: async () => {},
   revive: async () => {},
   move: async () => {},
   archive: async () => {},
@@ -2843,9 +2842,8 @@ describe("session affordances", () => {
     await waitFor(() => expect(renames).toEqual([{ id: "sess-w1", displayName: "Worker two" }]))
   })
 
-  test("the header's ⋯ archives the session and closes its tab; Kill asks first", async () => {
+  test("the header's ⋯ archives the session and closes its tab", async () => {
     const archived: string[] = []
-    const killed: string[] = []
     const client = createFakeTendClient(
       ready([aStation("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
       {
@@ -2853,27 +2851,12 @@ describe("session affordances", () => {
           archive: async (id) => {
             archived.push(id)
           },
-          kill: async (id) => {
-            killed.push(id)
-          },
         }),
         attachment: noAttachment,
       },
     )
     const view = renderBoard(client)
     fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
-
-    fireEvent.click(headerMore(view))
-    fireEvent.click(view.getByRole("menuitem", { name: "Kill…" }))
-    expect(killed).toEqual([])
-    expect(view.getByRole("alertdialog", { name: "Kill Worker one?" })).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
-    expect(killed).toEqual([])
-
-    fireEvent.click(headerMore(view))
-    fireEvent.click(view.getByRole("menuitem", { name: "Kill…" }))
-    fireEvent.click(view.getByRole("button", { name: "Kill" }))
-    await waitFor(() => expect(killed).toEqual(["sess-w1"]))
 
     fireEvent.click(headerMore(view))
     fireEvent.click(view.getByRole("menuitem", { name: /Archive/ }))

@@ -673,8 +673,6 @@ export interface Tend<Region = unknown, Card = unknown> {
             parent?: string
           },
     ): Promise<{ id: string }>
-    /** Verb: kill a session — removes it from the board. */
-    kill(id: string): Promise<void>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
      *  re-runs the recorded launch: same id, same card. Reviving an
      *  alive session is a successful no-op. */

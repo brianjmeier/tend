@@ -112,14 +112,14 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   expect(sessionById(world,worker.id).stationId).toBe("review")
   expect(sessionById(world,child.id).stationId).toBe("review")
   expect(JSON.stringify(world.writer.current().stations.find(station=>station.id==="review")?.conditions)).toContain("station-unavailable")
-  await expectOk(world,"sessions.kill",{id:worker.id})
+  await expectOk(world,"sessions.archive",{id:worker.id})
   await expect(stat(join(world.root,"authored","delivery","resources",worker.id))).rejects.toMatchObject({code:"ENOENT"})
   // A removed cleanup owner cannot truthfully claim it cleaned its resource.
-  expect((await rpc(world,"sessions.kill",{id:child.id})).status).not.toBe(200)
+  expect((await rpc(world,"sessions.archive",{id:child.id})).status).not.toBe(200)
   expect(await stat(join(world.root,"authored","review","resources",child.id))).toBeDefined()
   await cp(join(world.root,"template"),join(world.stationsRoot,"review"),{recursive:true})
   await world.host.tick()
-  await expectOk(world,"sessions.kill",{id:child.id})
+  await expectOk(world,"sessions.archive",{id:child.id})
   await expect(stat(join(world.root,"authored","review","resources",child.id))).rejects.toMatchObject({code:"ENOENT"})
 },45_000)
 
@@ -190,7 +190,7 @@ test("a worker moves into an already-active destination installed from source, w
   expect(exists(join(world.root,"written"))).toBe(false)
   expect(liveSessions(world)).toHaveLength(1)
   expect(await stat(join(world.root,"authored","delivery","resources",worker.id))).toBeDefined()
-  await expectOk(world,"sessions.kill",{id:worker.id})
+  await expectOk(world,"sessions.archive",{id:worker.id})
   await expect(stat(join(world.root,"authored","delivery","resources",worker.id))).rejects.toMatchObject({code:"ENOENT"})
 },30_000)
 
@@ -261,11 +261,11 @@ test("cleanup refuses while another authored generation owns resource setup, the
   const outstanding = previousGeneration.exclusive(async () => { admitted(); await gate })
   await entered
   try {
-    const refused = await rpc(world, "sessions.kill", { id: child.id })
+    const refused = await rpc(world, "sessions.archive", { id: child.id })
     expect(refused.status).not.toBe(200)
     expect(await readFile(join(directory, "resources", child.id, "brief.txt"), "utf8")).toBe("Keep resource ownership")
   } finally { release(); await outstanding }
-  await expectOk(world, "sessions.kill", { id: child.id })
+  await expectOk(world, "sessions.archive", { id: child.id })
   expect(liveSessions(world)).toHaveLength(0)
   await expect(stat(join(directory, "resources", child.id))).rejects.toMatchObject({ code: "ENOENT" })
 }, 30_000)
@@ -310,7 +310,7 @@ export default { ...base, actions: { ...base.actions, holdResources: {
     await publicReload(world, "chunks")
     const refused = await rpc(world, "actions.chunks.spawn", { key: "new", brief: "Next child", invocationId: "busy" })
     expect(refused.status).not.toBe(200)
-    expect((await rpc(world, "sessions.kill", { id: first.id })).status).not.toBe(200)
+    expect((await rpc(world, "sessions.archive", { id: first.id })).status).not.toBe(200)
     expect(liveSessions(world)).toHaveLength(1)
     expect(await readFile(join(world.root, "authored", "chunks", "resources", first.id, "brief.txt"), "utf8")).toBe("Original child")
   } finally {
@@ -323,7 +323,7 @@ export default { ...base, actions: { ...base.actions, holdResources: {
   expect(liveSessions(world)).toHaveLength(2)
   const claims = (await expectOk(world, "actions.chunks.inspect")).children
   expect(claims.map((claim: { sessionId: string }) => claim.sessionId)).toEqual([first.id, next.id])
-  await expectOk(world, "sessions.kill", { id: first.id })
+  await expectOk(world, "sessions.archive", { id: first.id })
   await expect(stat(join(world.root, "authored", "chunks", "resources", first.id))).rejects.toMatchObject({ code: "ENOENT" })
 }, 30_000)
 

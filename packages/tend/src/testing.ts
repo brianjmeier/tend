@@ -114,9 +114,9 @@ export type ConversationTestKit = {
     respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
     revive(id: string): Promise<void>
-    kill(id: string): Promise<void>
+    archive(id: string): Promise<void>
   }
-  /** Every lane spawned, in order, killed ones included. */
+  /** Every lane spawned, in order, archived ones included. */
   conversations: TestConversation[]
   /** The lane, or a speakable miss. */
   get(id: string): TestConversation
@@ -266,7 +266,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       revive: async (id) => {
         reviveLane(get(id))
       },
-      kill: async (id) => {
+      archive: async (id) => {
         get(id)
         onBoard.delete(id)
       },

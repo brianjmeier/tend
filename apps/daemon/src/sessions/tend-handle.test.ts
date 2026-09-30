@@ -39,7 +39,6 @@ const sessionVerbsRefusing = (): SessionVerbs => {
   const refuse = () => Promise.reject(new Error("not exercised"))
   return {
     spawn: refuse,
-    kill: refuse,
     revive: refuse,
     move: refuse,
     draw: refuse,
@@ -623,7 +622,6 @@ describe("session verbs before sessions land", () => {
     await expect(
       tend.sessions.spawn({ displayName: "PR #15", launch: { executable: "sh" } }),
     ).rejects.toThrow(/not built/)
-    await expect(tend.sessions.kill("s")).rejects.toThrow(/not built/)
     await expect(tend.sessions.revive("s")).rejects.toThrow(/not built/)
     await expect(tend.sessions.move("s", "c")).rejects.toThrow(/not built/)
     await expect(tend.sessions.draw("s", {})).rejects.toThrow(/not built/)

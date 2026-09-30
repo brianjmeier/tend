@@ -35,7 +35,7 @@ exactly.
   by exactly one station. Its machine and terminal are recorded at spawn
   from the station that spawned it and are its own facts for life.
   `alive` says whether its process still runs; a dead session stays on
-  the canvas, revivable from its recorded launch, until killed.
+  the canvas, revivable from its recorded launch, until archived.
 - **Ref** — what a session is on: `{kind, id, url?, target?}`, at most
   eight, set at spawn and replaced whole on rename's identity object
   (`null` or `[]` clears). Tend prints each as a chip beside the session's
@@ -61,10 +61,10 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the thirty SDK write operations (§4). The only writes
+- **Verb** — one of the twenty-nine SDK write operations (§4). The only writes
   Tend can do. The handle also carries eleven reads, which change nothing.
 - **SDK / the `tend` handle** — the object passed into every closure
-  Tend calls. It holds the thirty verbs, the reads, and `manage`, the
+  Tend calls. It holds the twenty-nine verbs, the reads, and `manage`, the
   public lifecycle boundary for activation-owned asynchronous work.
   Agents' tools and the app's affordances are derived only from the one
   descriptor catalogue (§4) — verbs and reads alike.
@@ -72,7 +72,7 @@ exactly.
   declared `input` schema, a `run(tend, input, ctx)` body, a JSON
   result. It is how an agent or the user asks a station to do something
   the station knows how to do — and the door to any power beyond an
-  agent's direct reach (§5): moving or killing other sessions is an
+  agent's direct reach (§5): moving or archiving other sessions is an
   action the station chooses to provide. `access: "user"` keeps it with
   the user, absent or `"station"` serves it to that station's agents,
   and `access: "all"` makes it eligible for agents in other stations on the
@@ -99,7 +99,7 @@ exactly.
   (`docs/adr/2026-09-23-station-request-routing.md`).
 - **Lifecycle owner** — the station recorded on a session at spawn when
   its spawning station declares a `sessionLifecycle` section (§6). The
-  one archive/kill/restore implementation dispatches that station's
+  one archive/delete/restore implementation dispatches that station's
   hooks before committing; the fact is immutable and rides the live and
   archived record through moves.
 - **Loop** — the closure Tend schedules on its `every`: looks at the
@@ -255,14 +255,14 @@ There are no magic export names and no implicit contracts:
 write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
 *One SDK.* The `tend` handle is passed into every closure Tend calls. Its
-thirty verbs and reads are the same SDK for the user's station code, for
+twenty-nine verbs and reads are the same SDK for the user's station code, for
 agents, and for the app: an agent's toolset and the app's affordances are
 mechanically derived from the one descriptor catalogue — each entry
 `kind: "verb"` or `kind: "read"`, one list read twice — and callers differ
 only in scope, enforced by identity (§5). Projections never fork behavior:
 an app affordance, a station closure, a direct API caller, and an
 authorized agent all reach the same verb implementation — there are no
-caller-specific archive, kill, restore, or cleanup paths (amendment,
+caller-specific archive, restore, or cleanup paths (amendment,
 2026-08-12). The handle also exposes
 activation-local lifecycle hosting through `manage`; it performs no write and
 never becomes an agent tool or app affordance. Every write carries its author
@@ -271,7 +271,7 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The thirty verbs — all Tend can do** (three joined by amendment,
+**The twenty-nine verbs — all Tend can do** (three joined by amendment,
 2026-08-03: the archive box and the rename pencil kept their meanings;
 send joined by amendment, 2026-08-12; permanent archive deletion joined by
 amendment, 2026-09-03):
@@ -279,7 +279,6 @@ amendment, 2026-09-03):
 - draw to the station
 - move sessions to another station
 - spawn a session
-- kill a session
 - revive a dead session
 - update a session's card ui
 - archive a session
@@ -439,8 +438,6 @@ export interface Tend<Region = unknown, Card = unknown> {
       refs?: SessionRef[]
       launch: { executable: string; args?: string[]; cwd?: string; env?: Record<string, string> }
     }): Promise<{ id: string }>
-    /** Verb: kill a session — removes it from the canvas. */
-    kill(id: string): Promise<void>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
      *  re-runs the recorded launch: same id, same card. Reviving an
      *  alive session is a successful no-op. */
@@ -567,7 +564,7 @@ export type ManagedWork<T> = {
 }
 ```
 
-- **Reads are props.** The thirty verbs are all writes. What a closure
+- **Reads are props.** The twenty-nine verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
   `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
   station's own identity and its sessions as
@@ -581,8 +578,8 @@ export type ManagedWork<T> = {
   a resting session commits first and then revives it through the ordinary
   lifecycle path; concurrent deliveries share one wake. A failed wake leaves
   the message durable and refuses the send. Move and daemon
-  restart preserve the mailbox; archive preserves it; kill deletes it
-  with the record. Bounds are explicit and fail speakably: a body is at
+  restart preserve the mailbox; archive preserves it; permanent deletion
+  of the archived record deletes it with the record. Bounds are explicit and fail speakably: a body is at
   most 16 KiB, and a mailbox retains at most 1,000 messages and 1 MiB —
   a full mailbox refuses further `send` rather than silently dropping
   speech. The snapshot carries only each session's
@@ -657,12 +654,15 @@ export type ManagedWork<T> = {
   to the station that holds its session. A session-owned station reads
   only its own requests.
 - **One implementation per verb, lifecycle hooks included.** The one
-  `sessions.archive` / `sessions.kill` implementation resolves the
+  `sessions.archive` / `sessions.delete` implementation resolves the
   session's recorded lifecycle owner (§6), stops terminal custody so the
   process can no longer write into its workspace, invokes that station's
   `sessionLifecycle.remove` hook outside the state-writer lock, and only
   after the hook succeeds commits the one requested disposition —
-  archive retains the whole dead record, kill removes it. Failure is
+  archive retains the whole dead record, delete removes an archived one
+  for good. There is no kill: archive already stops the whole process
+  group, and a session that should leave no record is archived and then
+  deleted (amendment, 2026-09-30). Failure is
   fail-closed and visible: a hook that throws, exceeds its bound, or
   cannot be reached refuses the verb with the speakable error, and the
   stopped session stays on the canvas as resting — retry is safe.
@@ -685,9 +685,9 @@ export type ManagedWork<T> = {
   declare the same machine and terminal — anything else is a labeled
   error. A move clears the card's station slot — the new owner hasn't
   spoken; the agent's slot rides along.
-- **Kill removes; death lingers.** `kill` takes the session off the
+- **Archive removes; death lingers.** `archive` takes the session off the
   canvas. A session whose process died on its own stays, `alive: false`,
-  revivable from its recorded launch, until killed or revived.
+  revivable from its recorded launch, until archived or revived.
 - **A verb's promise resolves on accept, not on render.** The call
   returns when the daemon has committed the write to the state document;
   the UI is a stream subscriber, never a participant in the call —
@@ -717,7 +717,7 @@ waking a resting recipient. Station authors choose the capabilities their
 sessions need in `sessionCapabilities`; nothing in core names a Worker role.
 
 **The station's reach.** A station closure acts within its own walls:
-its region, spawning into itself, and its own sessions — kill, revive,
+its region, spawning into itself, and its own sessions — revive,
 archive, restore, rename, card-draw the station slot, move away to
 another station. Mail widens like the agent's: a station closure may
 send to any session on its hosting daemon (author stamped
@@ -745,7 +745,7 @@ speak the wire with the credential directly. Identity rides the token — the da
 stamps each write into its author's slot and enforces the reach from it.
 
 **How the user holds it.** The app is the user's hand on the same SDK:
-the default components ship session affordances — take-over, kill,
+the default components ship session affordances — take-over, archive,
 move — wired to the verbs, and a view can dispatch its own station's
 actions (a button in `tend.view.tsx` invokes `babysit-pr`). Same
 routes, same scope model; the user's identity is the app. The user's
@@ -932,7 +932,7 @@ Hosting behavior — Tend's, never authored:
   declares one explicit section:
 
   ```ts
-  type SessionRemovalReason = "archive" | "kill"
+  type SessionRemovalReason = "archive" | "delete"
 
   type SessionLifecycleSection<Region, Card> = {
     remove(
@@ -958,7 +958,7 @@ Hosting behavior — Tend's, never authored:
   address that lets move, daemon restart, archive, and restore still
   reach the code owning the session's external resources. It rides the
   live and archived record and never changes on move. The one
-  archive/kill implementation dispatches `remove` per §5's ordering
+  archive/delete implementation dispatches `remove` per §5's ordering
   (custody stopped first, hook outside the writer lock, bounded at 60
   seconds per invocation, commit only after success); `restore`
   dispatches before an archived record returns, so the owner can
@@ -989,7 +989,7 @@ socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
 Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
-namespace, whole: the thirty verbs and `actions.<stationId>.<action>`,
+namespace, whole: the twenty-nine verbs and `actions.<stationId>.<action>`,
 mirroring the SDK; the read procedures — `sessions.attach` (answers the
 `AttachCommand`, §10), `sessions.archived` (the archived records, for
 the Session-history drawer), `sessions.messages` and `sessions.await`
@@ -1511,12 +1511,12 @@ own object rides opaque in `detail`, the deal a draw gets. The rules:
     the host — and never its argv, which the next program derives for
     itself. With no source program at hand the environment is kept whole
     and the switch's note says so. The source's own files stay until the
-    conversation is killed or deleted.
+    conversation is deleted.
   - *Retired directories.* The source's place in Tend's store (its state
     directory, or an older record's session file) is recorded on the run
     as `retired` — oldest first, at most 16, a switch past the bound
     removing the oldest once it commits — kept while the conversation
-    stands and removed at kill and at an archived delete, only inside the
+    stands and removed at an archived delete, only inside the
     store and never through a link. A killed conversation's current state
     directory stays, as it always has. A boot removes a `<id>-<nonce>`
     switch directory that a standing conversation names nowhere — a
@@ -2178,7 +2178,7 @@ complete aggregate finishes.
 - **A failed reload keeps the last working version.** Removing a station
   stops its code and keeps its sessions: they stay owned by the removed
   id, the region wears the `station-unavailable` frame, and the user
-  kills or moves them (move rules apply) through the app.
+  archives or moves them (move rules apply) through the app.
 - **Snapshots carry revisions**, complete and immutable; clients ignore
   stale ones.
 - **Never spawn a process per SDK call.**

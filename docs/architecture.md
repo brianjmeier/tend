@@ -466,7 +466,7 @@ every other key. When a station declares it, spawn records one narrow core
 fact on the session — `lifecycleOwner: {stationId}`. It is a durable
 dispatch address, not authored metadata: it rides the live and the archived
 record, survives daemon restart, and never changes on move, so archive,
-kill, and restore can still reach the code that owns the session's external
+delete, and restore can still reach the code that owns the session's external
 resources.
 
 **Provider credentials are the host's, read through the handle** (CFG-05).
@@ -577,8 +577,8 @@ natives.
 ### Sessions
 
 `apps/daemon/src/sessions/session-host.ts` owns session policy: authorization,
-recorded identity, spawn/revive/kill/move, and dispatch of the recorded lifecycle
-owner on the archive/kill/restore path (60 s per hook invocation).
+recorded identity, spawn/revive/move, and dispatch of the recorded lifecycle
+owner on the archive/delete/restore path (60 s per hook invocation).
 `apps/daemon/src/sessions/terminal-runtime.ts` owns terminal custody: adapter
 deadlines, unaccepted spawns, late completions, alive polling, and bounded orphan
 reconciliation. The public `Terminal` interface is the adapter boundary.
@@ -832,14 +832,14 @@ special privilege for these workflows.
 
 **Session lifecycle.** Spawn records machine + terminal as the session's
 own facts for life, records the `lifecycleOwner` when its station declares
-one, and injects the credential. Kill removes from the
+one, and injects the credential. Archive removes from the
 canvas; a self-died session lingers `alive: false`, revivable. Archive and
-kill are one implementation with one ordering: terminal custody stops first
+delete are one implementation with one ordering: terminal custody stops first
 (so the process can no longer write into its workspace), *then* the owner's
 `remove` hook runs outside the writer lock on that station's current
 activation, bounded at 60 s, and only its success reaches the commit — which
 is the single requested disposition, archive retaining the whole dead record
-and kill removing it with its mailbox. Failure is fail-closed and visible: a
+and delete removing an archived one with its mailbox. There is no kill (2026-09-30). Failure is fail-closed and visible: a
 hook that throws, outruns its bound, or whose owner is not running refuses
 the verb with the speakable sentence and leaves the stopped session on the
 canvas as resting, so retry is safe. A session already inside its own hook
@@ -1298,11 +1298,11 @@ The recurring laws, and where tests cross each interface:
   one takes them as its next turn, a resting recipient is revived to hear
   them, and a session's own note to the person is never spoken back at it;
   the mailbox rides a
-  move, survives a replacement daemon, is kept by archive and deleted by
-  kill; and a session credential reads only its own inbox
+  move, survives a replacement daemon, is kept by archive and deleted with
+  the archived record; and a session credential reads only its own inbox
   (`session-mail.test.ts`, and end to end over the real socket in
   `walking-skeleton.test.ts`).
-- **One path per verb, lifecycle hooks included.** Archive, kill, and
+- **One path per verb, lifecycle hooks included.** Archive, delete, and
   restore have no caller-specific variants: custody stops, the recorded
   owner's hook runs outside the writer lock under its 60 s bound, and only
   success commits — a refusal leaves the session resting and retryable, and

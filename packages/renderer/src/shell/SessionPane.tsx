@@ -26,7 +26,6 @@ export type SessionVerbs = {
   readonly move: (stationId: string) => void
   readonly copyId: () => void
   readonly archive: () => void
-  readonly kill: () => void
   readonly revive: () => void
   readonly openInWindow: () => void
 }
@@ -156,7 +155,6 @@ export function SessionPane({
           move: () => setMenu("move"),
           copyId: closing(verbs.copyId),
           archive: closing(verbs.archive),
-          kill: closing(verbs.kill),
           revive: closing(verbs.revive),
           openInWindow: closing(verbs.openInWindow),
         })

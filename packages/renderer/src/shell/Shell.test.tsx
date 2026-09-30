@@ -119,7 +119,6 @@ const pickFromTabMenu = async (view: RenderResult, tab: HTMLElement, verb: strin
 }
 /* A session port that records what was archived and answers nothing else. */
 const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
-  kill: async () => {},
   revive: async () => {},
   move: async () => {},
   archive: async (id) => {

@@ -246,7 +246,7 @@ describe("the session", () => {
     const client = createPageTendClient({ session, fetch })
 
     await client.start()
-    await client.sessions.kill("s-1")
+    await client.sessions.archive("s-1")
     await client.fetchViewBundle("/v1/views/prs/abc")
     client.chat.subscribe("s-1", { onLine: () => {}, onClosed: () => {} })
     await client.gateway.status()
@@ -254,7 +254,7 @@ describe("the session", () => {
 
     expect(calls.map((call) => call.path)).toEqual([
       "/v1/board/stream",
-      "/v1/rpc/sessions.kill",
+      "/v1/rpc/sessions.archive",
       "/v1/views/prs/abc",
       "/v1/sessions/s-1/conversation/stream",
       "/v1/rpc/gateway.status",
@@ -272,15 +272,15 @@ describe("the session", () => {
     const { fetch, calls } = fakeFetch(answerEverything)
     const client = createPageTendClient({ fetch })
     await client.start()
-    await client.sessions.kill("s-1")
-    expect(calls.map((call) => call.path)).toEqual(["/v1/board/stream", "/v1/rpc/sessions.kill"])
+    await client.sessions.archive("s-1")
+    expect(calls.map((call) => call.path)).toEqual(["/v1/board/stream", "/v1/rpc/sessions.archive"])
     expect(calls[1]?.headers.authorization).toBeUndefined()
   })
 
   test("an ended session is proven again once, quietly, and the call answered", async () => {
     let refusals = 1
     const { fetch, calls } = fakeFetch((call) => {
-      if (call.path === "/v1/rpc/sessions.kill" && refusals > 0) {
+      if (call.path === "/v1/rpc/sessions.archive" && refusals > 0) {
         refusals -= 1
         return sessionExpired()
       }
@@ -289,8 +289,8 @@ describe("the session", () => {
     const session = sessionPort()
     const client = createPageTendClient({ session, fetch })
     await client.start()
-    await client.sessions.kill("s-1")
-    expect(calls.filter((call) => call.path === "/v1/rpc/sessions.kill")).toHaveLength(2)
+    await client.sessions.archive("s-1")
+    expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(2)
     expect(session.opened).toBe(2)
     expect(client.getState().status).toBe("ready")
   })
@@ -408,11 +408,11 @@ describe("a 401 from the network arm", () => {
         machinePins: [],
       })
     }
-    await expect(client.sessions.kill("stale-session")).rejects.toThrow(
+    await expect(client.sessions.archive("stale-session")).rejects.toThrow(
       "Tend is reconnecting.",
     )
     expect(
-      calls.some((call) => call.path === "/v1/rpc/sessions.kill"),
+      calls.some((call) => call.path === "/v1/rpc/sessions.archive"),
     ).toBe(false)
     expect(reported).toEqual(["daemon-unavailable"])
     expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(
@@ -480,7 +480,7 @@ describe("a 401 from the network arm", () => {
   test("on an rpc rejects as DeviceUnpairedError", async () => {
     const { fetch } = fakeFetch(unpaired)
     const client = createPageTendClient({ session: sessionPort(), fetch })
-    await expect(client.sessions.kill("s-1")).rejects.toBeInstanceOf(
+    await expect(client.sessions.archive("s-1")).rejects.toBeInstanceOf(
       DeviceUnpairedError,
     )
   })
@@ -680,10 +680,10 @@ describe("stream generations", () => {
       expect(retrying.issue.code).toBe("daemon-unavailable")
       expect(retrying.snapshot?.revision).toBe(1)
     }
-    await expect(client.sessions.kill("stale-session")).rejects.toThrow(
+    await expect(client.sessions.archive("stale-session")).rejects.toThrow(
       "Tend is reconnecting.",
     )
-    expect(calls.filter((call) => call.path === "/v1/rpc/sessions.kill")).toHaveLength(0)
+    expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(0)
   })
 
   test("a fetch resolved after retry cannot publish its stale snapshot", async () => {

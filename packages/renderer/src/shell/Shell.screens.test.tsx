@@ -108,7 +108,6 @@ const wordsChat = (text: string): TendChatPort => ({
 const mount = () => render(standKit(<TendApp client={createFakeTendClient(world())} />, { tipDelay: 0 }))
 /* A session port that records every move and answers nothing else. */
 const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
-  kill: async () => {},
   revive: async () => {},
   move: async (id, stationId) => {
     moved.push([id, stationId])

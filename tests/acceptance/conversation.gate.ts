@@ -452,7 +452,7 @@ afterAll(() => {
 
 describe.each(programs)("the whole conversation surface on the wire, for $declared.name", (program) => {
   test(
-    "spawn, prompt in every declared mode, request and respond, configure accepted and refused, agentInfo, abort, await, history, revive, kill",
+    "spawn, prompt in every declared mode, request and respond, configure accepted and refused, agentInfo, abort, await, history, revive, archive",
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats", "", program.declared)
@@ -688,7 +688,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       const branchText = ((await transcriptOf(world, forked.id)).items as { item: { parts: { kind: string; text?: string }[] } }[])
         .flatMap((row) => row.item.parts.map((part) => part.text ?? "")).join("\n")
       expect(branchText.split(HANDOFF_OPEN).length - 1).toBe(1)
-      await expectOk(world, "sessions.kill", { id: forked.id })
+      await expectOk(world, "sessions.archive", { id: forked.id })
 
       /* await (SDK-01): parked on the lifecycle, woken by the verb. */
       const resting = expectOk(world, "sessions.await", { session: { id, until: "resting" }, timeoutMs: 10_000 })
@@ -722,8 +722,8 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       /* Reviving the alive session again is a successful no-op. */
       await expectOk(world, "sessions.revive", { id })
 
-      /* kill: the record leaves the board through conversation custody. */
-      await expectOk(world, "sessions.kill", { id })
+      /* archive: the record leaves the board through conversation custody. */
+      await expectOk(world, "sessions.archive", { id })
       expect(conversationRecord(world, id)).toBeUndefined()
     },
     TEST_TIMEOUT_MS * 2,
@@ -1063,7 +1063,7 @@ loop: {
         ((await transcriptOf(world, id)).items as { item: { role: string; parts: { kind: string; text?: string }[] } }[])
           .some((row) => row.item.role !== "user" && row.item.parts.some((part) => part.kind === "text" && (part.text ?? "").includes(HANDOFF_OPEN) && (part.text ?? "").includes("after the switch")))
           ? true : undefined)
-      await expectOk(world, "sessions.kill", { id })
+      await expectOk(world, "sessions.archive", { id })
     },
     TEST_TIMEOUT_MS,
   )

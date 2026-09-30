@@ -659,7 +659,6 @@ describe("an action over the wire — §7's complete integration", () => {
     expect(answer.tools.map(({ name }) => name)).toEqual([
       "draw",
       "sessions.spawn",
-      "sessions.kill",
       "sessions.revive",
       "sessions.move",
       "sessions.draw",

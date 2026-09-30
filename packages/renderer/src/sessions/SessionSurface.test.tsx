@@ -196,7 +196,6 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
 }
 
 const neverVerbs = {
-  kill: async () => {},
   revive: async () => {},
   move: async () => {},
   archive: async () => {},

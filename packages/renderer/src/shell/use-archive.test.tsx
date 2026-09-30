@@ -24,7 +24,6 @@ const archived = (id: string, displayName: string, subtitle?: string): TendArchi
 const sessions = (
   overrides: Partial<TendSessionVerbsPort>,
 ): TendSessionVerbsPort => ({
-  kill: async () => {},
   revive: async () => {},
   move: async () => {},
   archive: async () => {},
@@ -174,7 +173,7 @@ describe("the archive surface", () => {
         sessionPort={sessions({
           archiveListing: async () => ({ sessions: [archived("s1", "Loop backoff")], unreachable: [] }),
           delete: async () => {
-            throw new Error("Archive it first, or kill it.")
+            throw new Error("Archive it first.")
           },
         })}
       />,
@@ -185,7 +184,7 @@ describe("the archive surface", () => {
     const confirm = view.getByRole("alertdialog", { name: "Loop backoff" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete forever" }))
 
-    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Archive it first, or kill it."))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Archive it first."))
   })
 
   /* Ledger 300 (5): the stamp is what decides which listing may paint. A

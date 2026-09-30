@@ -110,13 +110,12 @@ const awaitedSessionIdOf = (input: unknown): string | undefined =>
  *  the parked call dies at five seconds on the wrong side of the tunnel. */
 const AWAIT_FORWARD_MARGIN_MS = 10_000
 
-/** The three verbs that may dispatch a session's lifecycle hook (§6) on the
+/** The two verbs that may dispatch a session's lifecycle hook (§6) on the
  *  hosting daemon. The hook is bounded there, but the flat unary deadline
  *  here is five seconds — it would abandon a cleanup still in progress and
  *  report a failure the far side never had. */
 const LIFECYCLE_VERBS = new Set([
   "sessions.archive",
-  "sessions.kill",
   "sessions.restore",
 ])
 const LIFECYCLE_FORWARD_DEADLINE_MS =
@@ -574,7 +573,6 @@ export const createRemoteProcedureRouter = (options: {
     }
   }
   for (const name of [
-    "sessions.kill",
     "sessions.revive",
     "sessions.draw",
     "sessions.archive",

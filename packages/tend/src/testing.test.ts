@@ -136,13 +136,13 @@ describe("the conversation test kit", () => {
     expect(kit.get(id).glance).toMatchObject({ epoch: 2, revision: 0 })
   })
 
-  test("a killed lane leaves the board but keeps its record", async () => {
+  test("an archived lane leaves the board but keeps its record", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "brief",
       conversation: {},
     })
-    await kit.sessions.kill(id)
+    await kit.sessions.archive(id)
     expect(kit.props()).toEqual([])
     expect(kit.conversations).toHaveLength(1)
     expect(() => kit.get(id)).toThrow(/not on the board/)

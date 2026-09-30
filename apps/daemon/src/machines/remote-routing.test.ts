@@ -140,7 +140,6 @@ const world = (options?: {
     [
       "draw",
       "sessions.spawn",
-      "sessions.kill",
       "sessions.revive",
       "sessions.move",
       "sessions.draw",
@@ -283,7 +282,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
   const routed = createRemoteProcedureRouter({
     local: {
       "sessions.spawn": localProcedure("sessions.spawn"),
-      "sessions.kill": localProcedure("sessions.kill"),
+      "sessions.archive": localProcedure("sessions.archive"),
       "sessions.archived": async () => ({ sessions: [] }),
     },
     localAction: (name) => name === "actions.workers.run"
@@ -315,10 +314,10 @@ test("an explicitly suspended remote owner keeps session routing while a local r
     launch: { executable: "sh" },
   })
   await routed.resolveProcedure("actions.workers.run")!({})
-  await routed.procedures["sessions.kill"]!({ id: "workers-session" })
+  await routed.procedures["sessions.archive"]!({ id: "workers-session" })
 
   expect(localCalls).toEqual(["sessions.spawn", "actions.workers.run"])
-  expect(remoteCalls).toEqual(["sessions.archived", "sessions.kill"])
+  expect(remoteCalls).toEqual(["sessions.archived", "sessions.archive"])
 })
 
 const stationForRouting = (
@@ -347,7 +346,7 @@ const stationForRouting = (
 })
 
 const expectLostResponseReplay = async (options: {
-  readonly name: "sessions.spawn" | "sessions.kill" | "actions.workers.run"
+  readonly name: "sessions.spawn" | "sessions.archive" | "actions.workers.run"
   readonly input: Record<string, unknown>
   readonly invocationId: string
   readonly retainAnswer?: true
@@ -370,7 +369,7 @@ const expectLostResponseReplay = async (options: {
     writer: hostingWriter,
     procedures: {
       "sessions.spawn": mutate,
-      "sessions.kill": mutate,
+      "sessions.archive": mutate,
     },
     resolveProcedure: (name) =>
       name === "actions.workers.run" ? mutate : undefined,
@@ -427,8 +426,8 @@ const expectLostResponseReplay = async (options: {
     "sessions.spawn": async () => {
       throw new Error("local spawn must not run")
     },
-    "sessions.kill": async () => {
-      throw new Error("local kill must not run")
+    "sessions.archive": async () => {
+      throw new Error("local archive must not run")
     },
   }
   const routed = createRemoteProcedureRouter({
@@ -894,17 +893,17 @@ test("a lost retained remote spawn response replays without spawning twice", asy
 
 test("a lost ordinary remote session response replays without applying twice", async () => {
   await expectLostResponseReplay({
-    name: "sessions.kill",
+    name: "sessions.archive",
     input: { id: "session-remote" },
-    invocationId: "kill-ordinary",
+    invocationId: "archive-ordinary",
   })
 })
 
 test("a lost retained remote session response replays without applying twice", async () => {
   await expectLostResponseReplay({
-    name: "sessions.kill",
+    name: "sessions.archive",
     input: { id: "session-remote" },
-    invocationId: "kill-retained",
+    invocationId: "archive-retained",
     retainAnswer: true,
   })
 })
@@ -996,7 +995,7 @@ test("an unreachable retained remote session never falls through to local execut
   let localCalls = 0
   const unavailable = createRemoteProcedureRouter({
     local: {
-      "sessions.kill": async () => {
+      "sessions.archive": async () => {
         localCalls += 1
       },
     },
@@ -1016,7 +1015,7 @@ test("an unreachable retained remote session never falls through to local execut
   })
 
   await expect(
-    unavailable.procedures["sessions.kill"]!({ id: "session-remote" }),
+    unavailable.procedures["sessions.archive"]!({ id: "session-remote" }),
   ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
   expect(localCalls).toBe(0)
 })
@@ -1027,8 +1026,8 @@ test("a live local session routes local while an archive-owning machine is unrea
   const routed = createRemoteProcedureRouter({
     local: {
       "sessions.archived": async () => ({ sessions: [] }),
-      "sessions.kill": async () => {
-        localCalls.push("sessions.kill")
+      "sessions.archive": async () => {
+        localCalls.push("sessions.archive")
       },
       "sessions.prompt": async () => {
         localCalls.push("sessions.prompt")
@@ -1053,14 +1052,14 @@ test("a live local session routes local while an archive-owning machine is unrea
   })
 
   /* The dead machine's archived claims are unknown, not a veto. */
-  await routed.procedures["sessions.kill"]!({ id: "session-local" })
+  await routed.procedures["sessions.archive"]!({ id: "session-local" })
   await expect(
     routed.procedures["board.read"]!({ session: "session-local", board: "plan" }),
   ).resolves.toEqual({ board: "plan" })
   await expect(
     routed.procedures["sessions.prompt"]!({ id: "session-local", text: "hi" }),
   ).resolves.toEqual({ accepted: true })
-  expect(localCalls).toEqual(["sessions.kill", "board.read", "sessions.prompt"])
+  expect(localCalls).toEqual(["sessions.archive", "board.read", "sessions.prompt"])
 
   /* The listing answers what it can reach and names the machine it cannot
      (h8): the local archive never goes dark because a remote is down. */
@@ -1339,7 +1338,7 @@ test("ambiguous station and action routes execute on neither claimant", async ()
     routed.resolveProcedure("actions.workers.run")!({}),
   ).rejects.toThrow('The station "workers" has duplicate declarations.')
   await expect(
-    routed.procedures["sessions.kill"]!({ id: "session-remote" }),
+    routed.procedures["sessions.archive"]!({ id: "session-remote" }),
   ).rejects.toThrow(
     'More than one machine claims the session "session-remote".',
   )
@@ -1349,21 +1348,21 @@ test("ambiguous station and action routes execute on neither claimant", async ()
 
 test("session-id verbs route by the owning machine while local sessions stay local", async () => {
   const { localCalls, remoteCalls, routed } = world()
-  await routed.procedures["sessions.kill"]!({ id: "session-remote" })
-  await routed.procedures["sessions.kill"]!({ id: "session-local" })
+  await routed.procedures["sessions.archive"]!({ id: "session-remote" })
+  await routed.procedures["sessions.archive"]!({ id: "session-local" })
 
   expect(
     remoteCalls.filter(({ name }) => name !== "sessions.archived"),
   ).toEqual([
     {
-      name: "sessions.kill",
+      name: "sessions.archive",
       input: { id: "session-remote" },
-      /* A kill may be holding the owner's lifecycle hook over there. */
+      /* An archive may be holding the owner's lifecycle hook over there. */
       deadlineMs: 70_000,
     },
   ])
   expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
-    [{ name: "sessions.kill", input: { id: "session-local" } }],
+    [{ name: "sessions.archive", input: { id: "session-local" } }],
   )
 })
 
@@ -1439,7 +1438,6 @@ test("every session-addressed route refuses a remote live session colliding with
   })
 
   for (const name of [
-    "sessions.kill",
     "sessions.revive",
     "sessions.draw",
     "sessions.archive",
@@ -1457,13 +1455,13 @@ test("every session-addressed route refuses a remote live session colliding with
     )
   }
   expect(localCalls).toEqual(
-    Array.from({ length: 7 }, () => ({
+    Array.from({ length: 6 }, () => ({
       name: "sessions.archived",
       input: {},
     })),
   )
   expect(remoteCalls).toEqual(
-    Array.from({ length: 7 }, () => ({
+    Array.from({ length: 6 }, () => ({
       name: "sessions.archived",
       input: {},
     })),
@@ -1501,7 +1499,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
   })
 
   await expect(
-    routed.procedures["sessions.kill"]!({ id: "session-remote" }),
+    routed.procedures["sessions.archive"]!({ id: "session-remote" }),
   ).rejects.toThrow(
     'More than one machine claims the session "session-remote".',
   )
@@ -1883,7 +1881,6 @@ test("distinct archive identities on one machine block every session-addressed r
   })
 
   for (const name of [
-    "sessions.kill",
     "sessions.revive",
     "sessions.draw",
     "sessions.archive",
@@ -2109,11 +2106,10 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
   expect(localRestores).toBe(1)
 })
 
-test("a forwarded archive, kill or restore outlives the owner's bounded lifecycle hook", async () => {
+test("a forwarded archive or restore outlives the owner's bounded lifecycle hook", async () => {
   const { remoteCalls, routed } = world()
 
   await routed.procedures["sessions.archive"]!({ id: "session-remote" })
-  await routed.procedures["sessions.kill"]!({ id: "session-remote" })
   await routed.procedures["sessions.restore"]!({ id: "session-remote" })
   await routed.procedures["sessions.rename"]!({
     id: "session-remote",
@@ -2135,7 +2131,6 @@ test("a forwarded archive, kill or restore outlives the owner's bounded lifecycl
       .map(({ name, deadlineMs }) => ({ name, deadlineMs })),
   ).toEqual([
     { name: "sessions.archive", deadlineMs: 70_000 },
-    { name: "sessions.kill", deadlineMs: 70_000 },
     { name: "sessions.restore", deadlineMs: 70_000 },
     { name: "sessions.rename", deadlineMs: undefined },
   ])

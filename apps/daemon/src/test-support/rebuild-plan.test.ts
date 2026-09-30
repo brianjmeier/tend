@@ -5,7 +5,7 @@ test("the rebuild plan names the catalogued SDK consistently", async () => {
     new URL("../../../../docs/rebuild-plan.md", import.meta.url),
   ).text()
 
-  expect(plan).toContain("The thirty verbs are all writes")
+  expect(plan).toContain("The twenty-nine verbs are all writes")
   expect(plan).toContain("- permanently delete one archived session")
   expect(plan).toContain(
     "- permanently delete every archived session in scope",
@@ -37,7 +37,7 @@ test("the amended law admits the 2026-08-12 collaboration contract", async () =>
   expect(plan).toContain("sessionLifecycle")
   // one implementation behind every projection.
   expect(plan).toMatch(
-    /no\s+caller-specific archive, kill, restore, or cleanup paths/,
+    /no\s+caller-specific archive, restore, or cleanup paths/,
   )
   // Worker semantics stay out of core.
   expect(plan).toContain("Roles are userland")

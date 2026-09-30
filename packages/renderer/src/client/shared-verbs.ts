@@ -477,9 +477,6 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
     },
     sessions: {
-      kill: async (id) => {
-        await call("sessions.kill", { id })
-      },
       revive: async (id) => {
         await call("sessions.revive", { id })
       },
