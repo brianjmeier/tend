@@ -3,7 +3,6 @@ import {
   chmod,
   lstat,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -11,7 +10,6 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { EventEmitter } from "node:events"
@@ -29,6 +27,9 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { daemonLogPathFor } from "../runtime/daemon-log"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -41,7 +42,7 @@ afterEach(async () => {
 })
 
 test("a directly launched daemon creates its missing state root privately", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-direct-state-root-"))
+  const root = await temporary.create("tend-direct-state-root-")
   const stateDirectory = join(root, "state")
   const stationsDirectory = join(root, "stations")
   const socketPath = join(stateDirectory, "tend.sock")
@@ -119,7 +120,7 @@ test("a directly launched daemon creates its missing state root privately", asyn
 })
 
 test("a remote daemon keeps durable state separate from its stable runtime socket", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-durable-state-"))
+  const root = await temporary.create("tend-remote-durable-state-")
   const runtimeDirectory = join(root, "runtime")
   const stateDirectory = join(root, "durable-state")
   const stationsDirectory = join(root, "stations")
@@ -224,7 +225,7 @@ const readFirstLine = async (response: Response): Promise<unknown> => {
 }
 
 test("a remote daemon captures its private active generation before serving", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-generation-"))
+  const root = await temporary.create("tend-remote-generation-")
   const stateDirectory = join(root, "state")
   const stationsDirectory = join(root, "stations")
   const activeDirectory = join(root, "active")
@@ -322,7 +323,7 @@ test("remote manifest startup failures happen before server publication", async 
 
   /* Three independent daemons, each in its own root: started together. */
   await Promise.all(scenarios.map(async (scenario) => {
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-generation-refusal-"))
+    const root = await temporary.create("tend-remote-generation-refusal-")
     const stateDirectory = join(root, "state")
     const stationsDirectory = join(root, "stations")
     const activeDirectory = join(root, "active")
@@ -588,7 +589,7 @@ test("private program adapters materialize before session process admission", as
 })
 
 test("startup rollback preserves lock and socket endpoints replaced by a successor owner", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-sidecar-endpoints-"))
+  const root = await temporary.create("tend-sidecar-endpoints-")
   const lockPath = join(root, "tend.sock.lock")
   const socketPath = join(root, "tend.sock")
   const successorLock = join(root, "successor.lock")
@@ -1076,7 +1077,7 @@ const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
 }
 
 test("an injected rejection in admitted code drains the daemon, removes its endpoints and leaves a log line", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-fatal-"))
+  const root = await temporary.create("tend-daemon-fatal-")
   await mkdir(join(root, "state"), { mode: 0o700 })
   const stationDirectory = join(root, "stations", "faulty")
   await mkdir(stationDirectory, { recursive: true })
@@ -1136,7 +1137,7 @@ export default defineStation({
 }, 20_000)
 
 test("a corrupt state document is set aside and the daemon boots empty, with the refusal and both file names in the log", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-corrupt-boot-"))
+  const root = await temporary.create("tend-daemon-corrupt-boot-")
   await mkdir(join(root, "state"), { mode: 0o700 })
   await mkdir(join(root, "stations"))
   const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
@@ -1168,7 +1169,7 @@ test("a corrupt state document is set aside and the daemon boots empty, with the
 }, 20_000)
 
 test("a state document a newer build wrote refuses boot, naming both versions, and is left in place", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-newer-boot-"))
+  const root = await temporary.create("tend-daemon-newer-boot-")
   await mkdir(join(root, "state"), { mode: 0o700 })
   await mkdir(join(root, "stations"))
   const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
@@ -1193,7 +1194,7 @@ test("a state document a newer build wrote refuses boot, naming both versions, a
 }, 20_000)
 
 test("a startup the daemon lock refuses leaves the state document untouched: no migration, no generation, nothing set aside", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-locked-boot-"))
+  const root = await temporary.create("tend-daemon-locked-boot-")
   await mkdir(join(root, "state"), { mode: 0o700 })
   await mkdir(join(root, "stations"))
   const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
