@@ -24,6 +24,7 @@ import {
   BOARD_MAX_MERMAID_CHARS,
   BOARD_MAX_SHAPES,
   BOARDS_MAX_PER_STATION,
+  BOARDS_MAX_CLOSED_PER_SESSION,
   BOARDS_MAX_PER_SESSION,
   type BoardShape,
   type BoardsRecord,
@@ -583,9 +584,9 @@ describe("board.patch", () => {
     await writer.close()
   })
 
-  test("a conversation's history of closed boards survives the next boot, however long", async () => {
+  test("a conversation keeps its most recently closed boards; closing one more forgets the oldest", async () => {
     const { writer, boards, directory } = await world()
-    const closed = Array.from({ length: BOARDS_MAX_PER_SESSION + 1 }, (_, index) => `plan-${index}`)
+    const closed = Array.from({ length: BOARDS_MAX_CLOSED_PER_SESSION + 2 }, (_, index) => `plan-${index}`)
     for (const board of closed) {
       await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "clear" }] }, user)
       await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
@@ -593,7 +594,53 @@ describe("board.patch", () => {
     await writer.close()
     const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const plan = reopened.current().contexts[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
-    expect(Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})).toEqual(closed)
+    expect(Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})).toEqual(
+      closed.slice(2),
+    )
+    const again = createSessionBoards({ writer: reopened })
+    await expect(again.patch({ session: "sess-plan", board: "plan-0", ops: [{ op: "restore" }] }, user)).rejects.toThrow(
+      /There is no closed board "plan-0" to restore/,
+    )
+    await again.patch({ session: "sess-plan", board: "plan-0", create: true, ops: [{ op: "clear" }] }, user)
+    await reopened.close()
+  })
+
+  test("a longer history an older build wrote still boots, and the next close trims it", async () => {
+    const { writer, directory } = await world()
+    const history = Object.fromEntries(
+      Array.from({ length: BOARDS_MAX_CLOSED_PER_SESSION + 3 }, (_, index) => [`old-${index}`, { revision: 1, shapes: [] }]),
+    )
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((candidate) =>
+          candidate.id === "sess-plan"
+            ? session("sess-plan", {
+                kind: "conversation",
+                program: "pi",
+                sessionFile: "/state/sess-plan.jsonl",
+                summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
+                archivedBoards: history,
+              })
+            : candidate,
+        ),
+      })),
+    }))
+    await writer.close()
+    const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const archiveOf = () => {
+      const plan = reopened.current().contexts[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
+      return Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})
+    }
+    expect(archiveOf()).toHaveLength(BOARDS_MAX_CLOSED_PER_SESSION + 3)
+    const again = createSessionBoards({ writer: reopened })
+    await again.patch({ session: "sess-plan", board: "fresh", create: true, ops: [{ op: "clear" }] }, user)
+    await again.patch({ session: "sess-plan", board: "fresh", ops: [{ op: "drop" }] }, user)
+    expect(archiveOf()).toEqual([
+      ...Object.keys(history).slice(-(BOARDS_MAX_CLOSED_PER_SESSION - 1)),
+      "fresh",
+    ])
     await reopened.close()
   })
 

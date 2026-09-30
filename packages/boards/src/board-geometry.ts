@@ -543,6 +543,9 @@ export const BOARDS_MAX_PER_SESSION = 8
 /** A station's boards are keyed by what the station draws about (a workspace
  *  may keep a notes board), so the shelf is wider than a conversation's. */
 export const BOARDS_MAX_PER_STATION = 64
+/** A conversation keeps its most recently closed boards for restore; closing
+ *  one more forgets the oldest. */
+export const BOARDS_MAX_CLOSED_PER_SESSION = 8
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000
 export const BOARD_MAX_HTML_CHARS = 131_072
@@ -979,8 +982,8 @@ export const decodeBoard = (
   return board
 }
 
-/** One owner's boards by id, at most `limit` of them — the most its writer
- *  lets it hold, so a read never refuses what a write accepted. Absent
+/** One owner's boards by id, at most `limit` of them — never fewer than its
+ *  writer lets it hold, so a read never refuses what a write accepted. Absent
  *  upstream means none; here an empty object is refused so "no boards" has
  *  exactly one spelling. */
 export const decodeBoards = (

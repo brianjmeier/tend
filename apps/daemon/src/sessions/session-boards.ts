@@ -25,6 +25,7 @@ import {
   BOARD_MAX_NAME_CHARS,
   BOARD_MAX_OPS_PER_PATCH,
   BOARD_MAX_SHAPES,
+  BOARDS_MAX_CLOSED_PER_SESSION,
   BOARDS_MAX_PER_STATION,
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
@@ -328,6 +329,11 @@ export const assertMayDrawStationBoard = (
  *  refusal says only that drafts stand, never a word of them. A station
  *  board's drop is also permanent for the person's sent threads, so another
  *  hand closes it only once each one is resolved. */
+/** A conversation's history with one more closed board, keeping only the
+ *  most recent BOARDS_MAX_CLOSED_PER_SESSION. */
+const withClosed = (history: BoardsRecord | undefined, boardId: string, board: BoardRecord): BoardsRecord =>
+  Object.fromEntries(Object.entries({ ...(history ?? {}), [boardId]: board }).slice(-BOARDS_MAX_CLOSED_PER_SESSION))
+
 const assertMayClose = (
   board: BoardRecord | undefined,
   boardId: string,
@@ -933,12 +939,7 @@ export const createSessionBoards = (options: {
             ? standingArchive === undefined
               ? {}
               : { archivedBoards: standingArchive }
-            : {
-                archivedBoards: {
-                  ...(standingArchive ?? {}),
-                  [boardId]: closedBoard,
-                },
-              }),
+            : { archivedBoards: withClosed(standingArchive, boardId, closedBoard) }),
           ...(Object.keys(viewers).length === 0 ? {} : { boardViewers: viewers }),
         }
       }
