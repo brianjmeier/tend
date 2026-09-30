@@ -70,6 +70,9 @@ const titleOf = (input: unknown): string => (isRecord(input) && isString(input.t
 const conversationTicketOf = (ticket: Ticket): ConversationTicket => ({ id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url })
 const sessionIdOf = (caller: ActionProps["caller"]): string | null => (caller.kind === "agent" ? caller.sessionId : null)
 const NO_ASKER = ""
+/** The conversations whose turn is over — resting on Brian's reply, or on his answer to what they ask. */
+const RESTING: readonly string[] = ["idle", "waiting"]
+const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => new Set(sessions.flatMap((session) => (session.conversation !== undefined && RESTING.includes(session.conversation.status) ? [session.id] : [])))
 const askerOf = (request: Pick<ContextRequest, "from">): string => (request.from.kind === "context" ? request.from.contextId : NO_ASKER)
 
 export const createBacklogStation = (profile: WorkflowProfile, settings: Settings = settingsOf(process.env, profile.repositories.catalog), seams: BacklogSeams = {}) => {
@@ -122,7 +125,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
   /** What Backlog holds as another station reads it, each ticket with the conversation standing on it as of this pass. */
   const itemsHeld = (standing: Store, ctx: StationProps) =>
-    itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo)
+    itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
   /** What Backlog holds, published for another station to name things by — once the source has been read, stamped with when. */
   const publish = async (standing: Store, ctx: StationProps) => {
     if (standing.read().refreshedAt === 0) return

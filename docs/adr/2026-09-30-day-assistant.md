@@ -260,3 +260,68 @@ that works, without him, only the items he agreed for the night:
   to that evening.
 - **Moving Tonight blocks to Later at Wrap up.** Wrap up keeps a block that
   is on tonight's list in the day, so Night can start it where it stands.
+
+## Needs you (the needs-you rulings, 2026-09-30)
+
+### Decision
+
+1. **One list inside Day.** `Needs you` replaces the NeedsYou band and the
+   Proposed by Day plate. It is Day's reading of what it already holds and
+   of what Workers, PRs and Backlog publish — never a second store
+   (`needs-you.ts`). Needs you means his attention or action; what he should
+   only know is a state word, a Log line and an info notice (`knowsOf`):
+   a spec conversation opened, a spec written, a land's pull request merged.
+2. **Groups are station names.** Each row carries the station it comes
+   from — name and icon, read from the station the item comes from, never
+   a category list. New rows lead a group, newest first; then rows where
+   someone is blocked, oldest first; then the rest, oldest first. The
+   group with the newest unseen row leads, else the one with the oldest
+   blocked row. Six rows show per group before `+ N more`.
+3. **Nothing leaves on read.** Seen is kept in `day.json` (`needs.seen`)
+   and is not acted. A row leaves by its own verb, by Dismiss (only where
+   nobody is blocked), by Clear (a land), or by Stands / Change (Catch
+   up). Snooze has two fixed lengths, an hour and tomorrow 08:00, never on
+   a blocked row; both ways are logged. Nothing expires: a proposal whose
+   span passed keeps Take, which places it at the same length at the next
+   free time today (`placedSpanOf`).
+4. **The one number.** `presentDay` returns `count`, the list's total; the
+   crumb, the Today lane head and ⌘K read the same number
+   (`needsCountOf`). Every row stands as a notice (its own severity —
+   Landed is `info`), then the to-know events, sliced to `NOTICES_MAX`.
+5. **The hop (v3 §3).** Every row carries one `DrawnHop`: ↗ is the agent
+   whose words are on the row, else the thing; ⋯ lists every other agent
+   (worker · double · checker · conversation · lane worker), a gone one
+   disabled with the reason, and Talk to Day last with the row quoted.
+   Opening pre-fills the composer (`stage.openSession(id, how,
+   {compose})`) and never sends; `talkToDayAbout {text}` ensures the
+   assistant and answers its id. What a worker is handed never names AFK
+   or doubles (`changeComposeOf`). A report's Apply row hops to the
+   assistant (the sweep is a job).
+6. **Every Take undoes.** A Goal Take puts the Goal back as it stood (or
+   takes a new one away, leaving what was attached to it unattached); a
+   Tonight Take takes it off the list — refused once its worker started
+   tonight; a spec Take is withdrawn: undo marks the spec `withdrawing`,
+   Day opens Backlog's `withdraw-ticket {key}` once it has a key, and
+   forgets the spec when Backlog answers. Redo never files a spec again.
+7. **Catch up.** Its presses are glyphs — Stands ✓, Change ✎ — with the
+   reading and the agents in ⋯. Change reviews the answer and opens its
+   worker with the question, the answer and the undo quoted. Answers are
+   kept per AFK window until each Stands or is Changed; each window is one
+   Day row. Held and declined questions stand on their worker's row in the
+   Workers group, not in Catch up.
+8. **Take all per group, in its ⋯.** It presses every row's own lead in
+   turn through the same dispatch as his own press, so an outward act gets
+   whatever confirmation its own press has (none today).
+9. **Backlog says when a spec waits on him.** Its published items carry
+   `isSpecWaiting` while the spec conversation rests on a ticket still
+   being specced; Day draws that as a blocked Backlog row.
+
+### Not chosen
+
+- **A category list (Answer · Review · Decide).** Ruled out for station
+  groups.
+- **Leaving on read or on age.** Nothing expires; only an act takes a row
+  off.
+- **A second store for the list.** The rows are read each draw from what
+  Day and the stations already hold; only seen, dismissed and snoozed are
+  kept.

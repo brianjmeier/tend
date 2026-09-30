@@ -16,8 +16,9 @@ const ageOf = (at: string, now: number): string => {
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, clock: PlanningClock, now: number, verified: boolean, checkReason?: string, escalation?: DrawnCatchUpRow["escalation"]): DrawnCatchUpRow => ({
-  id: claim.id, workerId: claim.sessionId, workerTitle: title,
+const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, clock: PlanningClock, now: number, verified: boolean, checkReason?: string, escalation?: DrawnCatchUpRow["escalation"], checkerId?: string): DrawnCatchUpRow => ({
+  id: claim.id, workerId: claim.sessionId, workerTitle: title, window: claim.epoch, doubleId: decision.doubleId,
+  ...(checkerId === undefined ? {} : { checkerId }),
   timeLabel: clock.timeOf(Date.parse(decision.recordedAt)),
   ageLabel: ageOf(decision.recordedAt, now),
   question: decision.question, answer: decision.answer,
@@ -56,7 +57,7 @@ export const catchUpOf = (
     const check = book.checks.find((entry) => entry.claimId === decision.claimId)
     const escalation = book.escalations.find((entry) => entry.claimId === decision.claimId)
     const escalationState = escalation?.state === "pending" && now >= Date.parse(decision.recordedAt) + 60_000 ? "observing" : escalation?.state
-    const row = rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId), check?.verdict === "waits" ? check.reason : undefined, escalationState)
+    const row = rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId), check?.verdict === "waits" ? check.reason : undefined, escalationState, check?.sessionId)
     if (verifiedDefaults.has(decision.claimId) && decision.proposedDefault !== undefined) {
       answered.push({ ...row, state: "answered", escalation: "answered", initialOutcome: decision.outcome === "held" ? "held" : "declined",
         answer: decision.proposedDefault, reason: `${row.reason} · The double's timed default was accepted by Workers.` })

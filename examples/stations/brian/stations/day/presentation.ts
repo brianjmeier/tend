@@ -1,9 +1,9 @@
-// presentation.ts — the one drawn shape the page reads (`DayDrawLike`) — a worker's proposed north among it —, the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle — Night's while it is on —, the icon — the sun, or the moon at night —, Day's entries in the station's one ⋯). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`) — a worker's proposed north among it —, the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle — Night's while it is on —, the icon — the sun, or the moon at night —, Day's entries in the station's one ⋯, the badge — Needs you's one number — and every row of it as a standing notice). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
 
-import type { ContextMenuEntry, StationPresenter, IconName, LifeState, RailBounds } from "tend/kit"
+import { NOTICE_HEADLINE_MAX, NOTICES_MAX, type ContextMenuEntry, type StationNotice, type StationPresenter, type IconName, type LifeState, type RailBounds } from "tend/kit"
 
 import type { CalendarScreen } from "./calendar/screen"
-import { countWord } from "./lib/text"
+import { clip, countWord } from "./lib/text"
 import type { Scope } from "./north"
 import type { LaneRow } from "./ordering"
 import { laneCountsOf } from "./page"
@@ -15,9 +15,9 @@ export type DrawnPress = { readonly action: string; readonly label: string; read
 /** A choice a ⋯ entry makes in place: the input field the value chosen goes under, and the values with the word each wears. */
 export type DrawnChoice = { readonly field: string; readonly options: readonly { readonly value: string; readonly label: string }[] }
 /** Something on the page a ⋯ entry brings into view: a block in the day or on the back burner, a row of Later, a north by its scope. */
-export type DrawnTarget = { readonly kind: "block" | "later" | "north" | "goal" | "report" | "worker"; readonly id: string }
-/** One entry of a row's ⋯: an action dispatched with the row's id, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen, or — with `opens` — that thing on the page selected and brought into view, the daemon asked nothing; with `reason`, drawn disabled, the reason naming what is missing. */
-export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly opens?: DrawnTarget; readonly reason?: string }
+export type DrawnTarget = { readonly kind: "block" | "later" | "north" | "goal" | "report" | "worker" | "proposal" | "goalProposal" | "catchUp" | "lastNight"; readonly id: string }
+/** One entry of a row's ⋯: an action dispatched with the row's id — or `subject`'s, when it names another —, or — with `href` — a link opened outside Tend, or — with `choice` — a choice made in place, dispatched with the row's id and the value chosen, or — with `opens` — that thing on the page selected and brought into view, the daemon asked nothing; with `reason`, drawn disabled, the reason naming what is missing. */
+export type DrawnMenuItem = { readonly label: string; readonly action: string; readonly danger?: boolean; readonly href?: string; readonly choice?: DrawnChoice; readonly opens?: DrawnTarget; readonly reason?: string; readonly subject?: string }
 
 type DrawnRow = {
   readonly id: string
@@ -38,7 +38,7 @@ type DrawnRow = {
   readonly menu: readonly DrawnMenuItem[]
 }
 
-/** A block in Brian's lane, positioned on the clock; its tickets, or a Land block's pull requests, are its children. `needsYou` counts it in the crumb's needs you — a Held land, for now (ruling 3; how needs you is organized is pending, ruling 14). */
+/** A block in Brian's lane, positioned on the clock; its tickets, or a Land block's pull requests, are its children. `needsYou` marks a Held land; only a draw from before the Needs you list counts it. */
 export type DrawnBlock = DrawnRow & {
   readonly purpose?: "afk"
   readonly needsYou?: boolean
@@ -62,7 +62,10 @@ export type DrawnWorker = DrawnRow & Omit<LaneRow, "children"> & {
 export type DrawnName = { readonly kind: "ticket" | "project"; readonly id: string; readonly key: string; readonly title: string; readonly lead: string }
 
 /** The line in the corner after an act or a step: what it was, with the press that walks the history back from it — or, once a step was refused, the press that tries it again and the reason; `key` tells one act from the next, and is empty when nothing was just done. */
-export type DrawnCorner = { readonly key: string; readonly words: string; readonly reason: string; readonly press: DrawnPress }
+export type DrawnCorner = { readonly key: string; readonly words: string; readonly reason: string; readonly press: DrawnPress; readonly fades?: boolean }
+
+/** The needs-you rulings: an ended land's corner line leaves by itself after this; the row it raised stays in Needs you. */
+export const CORNER_FADES_MS = 15_000
 
 export const NO_CORNER: DrawnCorner = { key: "", words: "", reason: "", press: { action: "undo", label: "Undo", icon: "chevron_l" } }
 
@@ -104,12 +107,25 @@ export type DrawnCatchUpRow = {
   readonly state: "answered" | "held" | "declined" | "unverified"
   readonly escalation?: "pending" | "observing" | "sent" | "suppressed" | "answered"
   readonly initialOutcome?: "held" | "declined"
+  /** The AFK window it was answered in, by its epoch. */
+  readonly window?: string
+  /** Who else was on it: the double that answered, the checker that read it — each a session, when known. */
+  readonly doubleId?: string
+  readonly checkerId?: string
+  /** Every agent on it; Change opens `change`, the worker with the question and the answer quoted and nothing sent. */
+  readonly hop?: DrawnHop
+  readonly change?: Hop
 }
+
+/** An AFK window Catch up holds answers from, by its epoch, with its span in Day's zone. */
+export type DrawnCatchUpWindow = { readonly id: string; readonly spanLabel: string; readonly from: number }
 
 export type DrawnCatchUp = {
   readonly waiting: readonly DrawnCatchUpRow[]
   readonly answered: readonly DrawnCatchUpRow[]
   readonly nothingNeeded: number
+  /** The windows its answered rows came from, oldest first; absent on a draw from before windows. */
+  readonly windows?: readonly DrawnCatchUpWindow[]
 }
 
 export const EMPTY_CATCH_UP: DrawnCatchUp = { waiting: [], answered: [], nothingNeeded: 0 }
@@ -163,7 +179,7 @@ export type DrawnGoalProposal =
     }
 
 /** A proposal of Day's assistant on the page: its words, the kind word beside them, `span · reason` under them, Take as its lead press — disabled with the reason once what it names is gone — and Drop in its ⋯. */
-export type DrawnDayProposal = { readonly id: string; readonly title: string; readonly word: string; readonly headline: string; readonly spanLabel: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[] }
+export type DrawnDayProposal = { readonly id: string; readonly title: string; readonly word: string; readonly headline: string; readonly spanLabel: string; readonly press: DrawnPress; readonly menu: readonly DrawnMenuItem[]; readonly at?: number }
 /** Day's assistant as the page sees it: whether this Day has one, and what it proposed. */
 export type DrawnAssistant = { readonly isWired: boolean; readonly proposals: readonly DrawnDayProposal[] }
 export const NO_DRAWN_ASSISTANT: DrawnAssistant = { isWired: false, proposals: [] }
@@ -175,6 +191,55 @@ export type DrawnTonight = { readonly id: string; readonly title: string; readon
 /** Night as the page sees it (slice 8): the rail's side, the hour it ends, what the shell's subtitle says while it is on, tonight's list, and Good night — Wrap up's second pill. */
 export type DrawnNight = { readonly mode: "day" | "night"; readonly untilLabel: string; readonly subtitle: string; readonly rows: readonly DrawnTonight[]; readonly goodNight: DrawnPress }
 export const NO_DRAWN_NIGHT: DrawnNight = { mode: "day", untilLabel: "", subtitle: "", rows: [], goodNight: { action: "night", label: "Good night", icon: "moon" } }
+
+/** Where a hop lands: an agent's session, Day's assistant, a thing on this page, another station's desk, or a page outside Tend. */
+export type HopTo =
+  | { readonly kind: "session"; readonly sessionId: string }
+  | { readonly kind: "day" }
+  | { readonly kind: "page"; readonly target: DrawnTarget }
+  | { readonly kind: "desk"; readonly context: string; readonly desk: string }
+  | { readonly kind: "href"; readonly href: string }
+/** One way to the agent involved (v3 §3): the words on its entry, where it lands, the words its composer opens holding — never sent —, and, for an agent that is gone, why it cannot be opened. */
+export type Hop = { readonly label: string; readonly to: HopTo; readonly compose: string; readonly reason?: string }
+/** ↗ — the agent whose words are on the row, else the thing — and every other agent involved, Talk to Day last. */
+export type DrawnHop = { readonly lead: Hop; readonly others: readonly Hop[] }
+
+/** The station an item comes from, as its group wears it. */
+export type DrawnNeedStation = { readonly id: string; readonly title: string; readonly icon: IconName }
+/** One thing that needs Brian (needs-you rulings): its stable id, the station it comes from, its words — the state word Capitalised, the reason after it —, when it arose, whether it is new to him and whether someone waits on it; its own lead press and ⋯ dispatched with `target`, `input` riding the lead; the hop to the agent on it; and whether Dismiss and Snooze may take it off the list. */
+export type DrawnNeed = {
+  readonly id: string
+  readonly station: DrawnNeedStation
+  readonly title: string
+  readonly word: string
+  readonly headline: string
+  readonly age: string
+  readonly at: number
+  readonly isNew: boolean
+  readonly isBlocked: boolean
+  readonly target: string
+  readonly lead: DrawnPress | null
+  readonly input?: Readonly<Record<string, unknown>>
+  readonly menu: readonly DrawnMenuItem[]
+  readonly opens?: DrawnTarget
+  readonly hop: DrawnHop
+  readonly canDismiss: boolean
+  readonly canSnooze: boolean
+  /** How its notice stands in the shell: `needs` until pressed, `info` fading — a Landed land. */
+  readonly severity: "needs" | "info"
+}
+export type DrawnNeedGroup = { readonly station: DrawnNeedStation; readonly rows: readonly DrawnNeed[]; readonly newCount: number }
+/** Needs you: the one number, how many are new, and the groups in the order the rulings set. */
+export type DrawnNeedsYou = { readonly total: number; readonly newCount: number; readonly groups: readonly DrawnNeedGroup[] }
+export const NO_NEEDS: DrawnNeedsYou = { total: 0, newCount: 0, groups: [] }
+/** The two fixed snoozes (needs-you rulings): an hour from now, or tomorrow at 08:00 in Day's zone; never on a row someone waits on. */
+export const SNOOZES = ["hour", "morning"] as const
+export type SnoozeFor = (typeof SNOOZES)[number]
+export const SNOOZE_WORDS: Readonly<Record<SnoozeFor, string>> = { hour: "Snooze · 1h", morning: "Snooze · tomorrow 08:00" }
+/** A station group shows this many rows before `+ N more` (v2). */
+export const NEEDS_FOLD_AT = 6
+/** Something he should know as it happens, and nothing to do: a notice that fades, and a Log line. */
+export type DrawnKnow = { readonly id: string; readonly headline: string; readonly at: number; readonly sessionId?: string }
 
 export type DayDrawLike = {
   readonly day: {
@@ -220,6 +285,9 @@ export type DayDrawLike = {
   readonly assistant?: DrawnAssistant
   /** Absent on a draw from before Night (slice 8). */
   readonly night?: DrawnNight
+  /** Absent on a draw from before the Needs you list. */
+  readonly needsYou?: DrawnNeedsYou
+  readonly knows?: readonly DrawnKnow[]
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
@@ -248,11 +316,15 @@ const workersHeaderOf = (workers: readonly DrawnWorker[]): string[] => {
 
 const isNeeding = (block: DrawnBlock): boolean => block.needsYou === true
 
+/** The one number (needs-you rulings): the Needs you list's total — the crumb, the Today lane, ⌘K and the sidebar badge all read it; a draw from before the list counts as it did. */
+export const needsCountOf = (draw: DayDrawLike): number =>
+  draw.needsYou === undefined ? laneCountsOf(draw.workers).needYou + draw.proposals.length + draw.goalProposals.length + draw.blocks.filter(isNeeding).length : draw.needsYou.total
+
 /** `Mon 21 Sep · 10:12 · <each source's label> · 2 workers · 1 needs you`, and each lane header's counts. */
 export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly lanes: { readonly you: string[]; readonly workers: string[] } } => {
   const counts = laneCountsOf(draw.workers)
   return {
-    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(counts.needYou + draw.proposals.length + draw.goalProposals.length + draw.blocks.filter(isNeeding).length)].join(" · "),
+    crumb: [draw.day.label, draw.day.nowLabel, ...draw.sources, ...unlessNone(counts.total, countWord(counts.total, "worker")), ...needYouWord(needsCountOf(draw))].join(" · "),
     lanes: { you: [String(draw.blocks.length)], workers: workersHeaderOf(draw.workers) },
   }
 }
@@ -278,9 +350,26 @@ export const NIGHT_ICON: Readonly<Record<DrawnNight["mode"], IconName>> = { day:
 
 const subtitleOf = (drawn: DayDrawLike, night: DrawnNight): string => (night.mode === "night" ? night.subtitle : crumbOf(drawn).crumb)
 
+const noticeHeadlineOf = (need: DrawnNeed): string => clip([need.station.title, need.title, need.word].filter(isWrittenWord).join(" · "), NOTICE_HEADLINE_MAX)
+
+const isWrittenWord = (words: string): boolean => words !== ""
+
+const opensOf = (hop: Hop): Pick<StationNotice, "opens"> => (hop.to.kind === "session" && hop.reason === undefined ? { opens: { sessionId: hop.to.sessionId } } : {})
+
+const needNoticeOf = (need: DrawnNeed): StationNotice => ({ id: need.id, headline: noticeHeadlineOf(need), severity: need.severity, ...opensOf(need.hop.lead) })
+
+const knowNoticeOf = (know: DrawnKnow): StationNotice => ({ id: know.id, headline: clip(know.headline, NOTICE_HEADLINE_MAX), severity: "info", ...(know.sessionId === undefined ? {} : { opens: { sessionId: know.sessionId } }) })
+
+/** Every row of Needs you as a standing notice — its own severity —, then what he should know, newest first; as many as a presentation may stand. */
+export const noticesOf = (drawn: DayDrawLike): StationNotice[] => {
+  const rows = (drawn.needsYou ?? NO_NEEDS).groups.flatMap((group) => group.rows)
+  const knows = [...(drawn.knows ?? [])].sort((left, right) => right.at - left.at)
+  return [...rows.map(needNoticeOf), ...knows.map(knowNoticeOf)].slice(0, NOTICES_MAX)
+}
+
 export const presentDay: StationPresenter = ({ draw }) => {
   const drawn = dayDrawOf(draw)
   if (drawn === null) return {}
   const night = drawn.night ?? NO_DRAWN_NIGHT
-  return { subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired) }
+  return { subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired), count: needsCountOf(drawn), notices: noticesOf(drawn) }
 }

@@ -1,4 +1,4 @@
-// published.ts — what Backlog publishes for other stations to name things by, in lib/published-items' shape: every ticket its read holds and every project the source lists, each project with the listed tickets inside it, done or not, each in the repository Backlog's builders work in, each ticket with how far its spec stands and what blocks it; how Backlog answers a `resolve-name` request with its own source — words that name exactly one project or ticket, by name, id or title in any case, are that item; anything else is none — and how it files a `file-ticket` request's words as a ticket of its source. Every mapping from the source into that shape lives here. Imports memory, rules, lib/errors, lib/published-items, sources/contract.
+// published.ts — what Backlog publishes for other stations to name things by, in lib/published-items' shape: every ticket its read holds and every project the source lists, each project with the listed tickets inside it, done or not, each in the repository Backlog's builders work in, each ticket with how far its spec stands, whether its spec conversation waits on Brian, and what blocks it; how Backlog answers a `resolve-name` request with its own source — words that name exactly one project or ticket, by name, id or title in any case, are that item; anything else is none — and how it files a `file-ticket` request's words as a ticket of its source. Every mapping from the source into that shape lives here. Imports memory, rules, lib/errors, lib/published-items, sources/contract.
 
 import { quietly } from "./lib/errors"
 import type { Item, Items, ItemTicket, Readiness, Resolved, SpecState } from "./lib/published-items"
@@ -42,18 +42,22 @@ const specSessionOf = (subject: Subject): string | undefined => {
   return worker !== undefined && isBeingSpecced(subject) ? worker.id : undefined
 }
 
-const readinessOf = (subject: Subject): Readiness => {
+/** The needs-you rulings: a spec conversation that rests while the ticket is still being specced waits on Brian's reply. */
+const isWaitingOn = (subject: Subject, session: string | undefined, resting: ReadonlySet<string>): boolean =>
+  session !== undefined && subject.conversation === session && resting.has(session) && specStateOf(subject) === "speccing"
+
+const readinessOf = (subject: Subject, resting: ReadonlySet<string>): Readiness => {
   const session = specSessionOf(subject)
-  return { spec: specStateOf(subject), ...(session === undefined ? {} : { specSessionId: session }), blockedBy: [...subject.ticket.blockedBy] }
+  return { spec: specStateOf(subject), ...(session === undefined ? {} : { specSessionId: session }), ...(isWaitingOn(subject, session, resting) ? { isSpecWaiting: true } : {}), blockedBy: [...subject.ticket.blockedBy] }
 }
 
-const publishedTicket = (repository: string) => (subject: Subject): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject) })
+const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Subject): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting) })
 
-/** `repository` is the managed repository Backlog's builders clone: every item Backlog publishes is worked there. */
-export const itemsOf = (subjects: readonly Subject[], projects: readonly Project[], source: string, at: number, repository: string): Items => {
+/** `repository` is the managed repository Backlog's builders clone: every item Backlog publishes is worked there. `resting` names the spec conversations that rest, their turn over. */
+export const itemsOf = (subjects: readonly Subject[], projects: readonly Project[], source: string, at: number, repository: string, resting: ReadonlySet<string> = new Set()): Items => {
   const listed = subjects.filter((subject) => isListed(subject.ticket))
   const tickets = listed.map((subject) => subject.ticket)
-  return { source, publishedAt: at, items: [...projects.map(projectItem(tickets, repository)), ...listed.map(publishedTicket(repository))] }
+  return { source, publishedAt: at, items: [...projects.map(projectItem(tickets, repository)), ...listed.map(publishedTicket(repository, resting))] }
 }
 
 export type ResolveWorld = {

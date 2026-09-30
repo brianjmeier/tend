@@ -1,4 +1,4 @@
-// land.ts — a Land block (slice 7; rulings 3 and 4, 2026-09-30): a block in Brian's lane that points at one of PRs' pull requests, by repository and number. Day interprets none of it: each member stands under the block in PRs' own words from the pr-items projection, a stack bottom first when the PR is a stack's root, a merged one as `Merged` while PRs keeps it listed; the block's lead is Land, Brian's press, which opens PRs' `land` request (tend.requests) for that stack or that one PR. PRs answers whether it took the land, and the land's standing — Landing, then Landed, Held with PRs' reason or Cancelled, which it reaches by itself — comes back through the projection as the block's state. Day writes a Log line when a land it asked for ends and raises it in the corner when it ended Landed or Held; a Held land counts in needs you. Once it ended, Clear in the block's ⋯ asks PRs to clear it (`clear-land`) and Day forgets its record of it; a land PRs no longer lists is forgotten at once. The assistant only proposes such a block; it never asks for a land. Imports block, lib/decode, lib/land-requests, log, time; types from asked, lib/pr-items, lib/request-pass, memory and presentation. No Tend import; nothing here reaches node.
+// land.ts — a Land block (slice 7; rulings 3 and 4, 2026-09-30): a block in Brian's lane that points at one of PRs' pull requests, by repository and number. Day interprets none of it: each member stands under the block in PRs' own words from the pr-items projection, a stack bottom first when the PR is a stack's root, a merged one as `Merged` while PRs keeps it listed; the block's lead is Land, Brian's press, which opens PRs' `land` request (tend.requests) for that stack or that one PR. PRs answers whether it took the land, and the land's standing — Landing, then Landed, Held with PRs' reason or Cancelled, which it reaches by itself — comes back through the projection as the block's state. Day writes a Log line when a land it asked for ends and raises it in the corner — fading — when it ended Landed or Held; a Landed or Held land stays a row of Needs you until cleared. Once it ended, Clear in the block's ⋯ asks PRs to clear it (`clear-land`) and Day forgets its record of it; a land PRs no longer lists is forgotten at once. The assistant only proposes such a block; it never asks for a land. Imports block, lib/decode, lib/land-requests, log, time; types from asked, lib/pr-items, lib/request-pass, memory and presentation. No Tend import; nothing here reaches node.
 
 import type { LifeState } from "tend/kit"
 
@@ -195,12 +195,12 @@ const NOTICED: readonly EndedState[] = ["Landed", "Held"]
 const isNotice = (state: State) => (ask: LandAsk): ask is LandAsk & { end: LandEnd } =>
   ask.state === "accepted" && ask.end !== null && NOTICED.includes(ask.end.state) && ask.end.at >= state.undo.last.at
 
-/** Ruling 3's notification, one corner line: the last land Day asked for that ended Landed or Held, standing until Brian's next act or its Clear; else the corner as it was. */
+/** Ruling 3's notification, one corner line: the last land Day asked for that ended Landed or Held — it fades after 15 s (needs-you rulings), its row staying in Needs you until Clear; a Cancelled land is a Log line only. Else the corner as it was. */
 export const landCornerOf = (state: State, otherwise: DrawnCorner): DrawnCorner => {
   const ask = state.lands.filter(isNotice(state)).sort((left, right) => right.end.at - left.end.at)[0]
   const block = ask === undefined ? undefined : state.blocks.find((each) => each.id === ask.block)
   if (ask === undefined || block === undefined) return otherwise
-  return { key: `land:${ask.id}:${ask.end.at}`, words: `${END_WORDS[ask.end.state](ask.end.reason)} · ${titleOf(block.name)}`, reason: "", press: SHOW_IN_LOG }
+  return { key: `land:${ask.id}:${ask.end.at}`, words: `${END_WORDS[ask.end.state](ask.end.reason)} · ${titleOf(block.name)}`, reason: "", press: SHOW_IN_LOG, fades: true }
 }
 
 const landPressOf = (feed: PrFeed, members: readonly PrItem[], ask: LandAsk | undefined, standing: Standing | null): DrawnPress => {

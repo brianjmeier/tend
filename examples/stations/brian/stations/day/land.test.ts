@@ -95,9 +95,9 @@ describe("a land ends by itself (rulings 3 and 4)", () => {
     expect(endedLands(withAsk, feedOf([pr(12)], "fresh", [landOn("Landed")]), NOW).state.log.at(-1)!.what).toBe("Landed · Land #12 · PR 12")
   })
 
-  test("a land that ended Landed or Held is one corner line until Brian's next act; a cancelled one is not", () => {
+  test("a land that ended Landed or Held is one corner line that fades, and goes at Brian's next act; a cancelled one is not", () => {
     const landed = endedLands(withAsk, feedOf([pr(12)], "fresh", [landOn("Landed")]), NOW).state
-    expect(landCornerOf(landed, NO_CORNER)).toEqual({ key: `land:land-b-1:${NOW}`, words: "Landed · Land #12 · PR 12", reason: "", press: { action: "showRecord", label: "Show in Log", icon: "chevron_r" } })
+    expect(landCornerOf(landed, NO_CORNER)).toEqual({ key: `land:land-b-1:${NOW}`, words: "Landed · Land #12 · PR 12", reason: "", press: { action: "showRecord", label: "Show in Log", icon: "chevron_r" }, fades: true })
     const acted = { ...landed, undo: { ...landed.undo, last: { ...landed.undo.last, what: "moved", at: NOW + 1 } } }
     expect(landCornerOf(acted, NO_CORNER)).toBe(NO_CORNER)
     const cancelled = endedLands(withAsk, feedOf([pr(12)], "fresh", [landOn("Cancelled")]), NOW).state

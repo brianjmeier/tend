@@ -1,10 +1,11 @@
-// assistant-proposal.ts — what Day's assistant proposes and Brian takes (Q1, Q4, 2026-09-30). A proposal is a row in day.json, checked by `if`s when it is filed (its span inside today, its Later row, item and Goal standing) and again when taken. Taking one runs the same act as Brian's own press — cut, plan from Later, put in Later, create or revise a Goal, cut a Land block, put a thing on tonight's list, ask Backlog to file and spec a ticket (ruling 11) — so it lands in the edit history like any press, and undoing it puts the proposal back on the plate (ruling 13); Take all is one entry. The kinds are a table, so a later slice adds a kind by adding a row. Imports block, goal, later, log, names, night, spec, undo; types from asked, memory, time and lib. No Tend import; nothing here reaches node.
+// assistant-proposal.ts — what Day's assistant proposes and Brian takes (Q1, Q4, 2026-09-30). A proposal is a row in day.json, checked by `if`s when it is filed (its span inside today, its Later row, item and Goal standing) and again when taken. Taking one runs the same act as Brian's own press — cut, plan from Later, put in Later, create or revise a Goal, cut a Land block, put a thing on tonight's list, ask Backlog to file and spec a ticket (ruling 11) — and every Take lands in the edit history (needs-you rulings): undoing it puts the proposal back on the plate (ruling 13), a Goal as it stood, tonight's list without it, and a spec asked of Backlog to withdraw; Take all is one entry. A block whose span passed is placed at the next free time today. The kinds are a table, so a later slice adds a kind by adding a row. Imports block, goal, later, log, names, night, spec, undo; types from asked, memory, time and lib. No Tend import; nothing here reaches node.
 
 import type { Opening } from "./asked"
 import { cutBlock, readName, textName, titleOf, type Block, type BlockName } from "./block"
 import { createGoal, goalOf, reviseGoal } from "./goal"
 import { encodePr, isPrRef } from "./land"
-import { addLaterRow, planRowAt } from "./later"
+import { hasLength, type Span } from "./cutting"
+import { addLaterRow, freeForDuration, planRowAt } from "./later"
 import { boundedLine, isRecord, isString, isTimestamp } from "./lib/decode"
 import type { PrRef } from "./lib/land-requests"
 import type { PrFeed } from "./lib/pr-items"
@@ -17,8 +18,8 @@ import { addTonight, isTonightRef, keyOf, titleOfRef, tonightRefusalOf, type Eli
 import type { DayRepositories } from "./repository"
 import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal } from "./presentation"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
-import { askSpec, specRequestOfTitle } from "./spec"
-import { squashedLast, withTakenProposal } from "./undo"
+import { askSpec, specRequestOfTitle, WITHDRAWING } from "./spec"
+import { acted, squashedLast, withTakenProposal } from "./undo"
 
 export type ItemRef = { kind: "ticket" | "project"; id: string }
 type Filed = { id: string; reason: string; at: Instant; cut: string }
@@ -162,55 +163,73 @@ export const proposeCut = (state: State, blocks: readonly ProposalInput[], ports
   return { state: withProposals(state, [...kept, ...proposed], ports.now, `Day proposed a cut · ${proposed.length} ${proposed.length === 1 ? "block" : "blocks"}`), ids: proposed.map((proposal) => proposal.id) }
 }
 
-export type TakingPorts = { clock: PlanningClock; items: Items; newId: () => string; newGoalId: () => string; at: Instant; repositories: DayRepositories }
-/** What taking one proposal did: the day after it, the blocks the calendar is told were cut, the requests to open with Backlog, and whether it was an act in the edit history. */
-type Taken = { state: State; cut: Block[]; isAct: boolean; asks: Opening[] }
+export type TakingPorts = { clock: PlanningClock; items: Items; newId: () => string; newGoalId: () => string; at: Instant; repositories: DayRepositories; rail: Span }
+/** What taking one proposal did: the day after it — every Take an act in the edit history (needs-you rulings) —, the blocks the calendar is told were cut, and the requests to open with Backlog. */
+type Taken = { state: State; cut: Block[]; asks: Opening[] }
+
+const NO_TIME_LEFT = "Its span passed and no free time is left today."
+
+/** Needs-you rulings: a proposed span that passed keeps Take — taking it places the block at the same length at the next free time today; none, when no such time is left. */
+export const placedSpanOf = (state: State, proposal: BlockProposal | LandProposal, rail: Span, at: Instant): Span =>
+  proposal.end > at ? { start: proposal.start, end: proposal.end } : freeForDuration(state.blocks, rail, at, proposal.end - proposal.start)
+
+const placedOrRefused = (state: State, proposal: BlockProposal | LandProposal, ports: TakingPorts): Span => {
+  const span = placedSpanOf(state, proposal, ports.rail, ports.at)
+  return hasLength(span) ? span : refuse(`${proposal.title}: ${NO_TIME_LEFT}`)
+}
 
 const nameOf = (title: string, item: ItemRef | undefined, items: Items): BlockName => (item === undefined ? textNameOf(title, items.items) : pickedName(items, item))
 
 const takeBlock = (state: State, proposal: BlockProposal, ports: TakingPorts): Taken => {
   const goalId = standingGoal(state, proposal.goalId)
-  const span = { start: proposal.start, end: proposal.end }
+  const span = placedOrRefused(state, proposal, ports)
   if (proposal.later !== "") {
     const planned = planRowAt(state, standingRow(state, proposal.later), span, ports.clock, ports.at, goalId)
-    return { ...planned, isAct: true, asks: [] }
+    return { ...planned, asks: [] }
   }
   const block: Block = { id: ports.newId(), name: nameOf(proposal.title, proposal.item, ports.items), ...span, reason: "", repository: "", ...(goalId === "" ? {} : { goalId }) }
-  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], isAct: true, asks: [] }
+  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], asks: [] }
 }
 
 const takeLater = (state: State, proposal: LaterProposal, ports: TakingPorts): Taken => {
   const goalId = standingGoal(state, proposal.goalId)
   const row = { id: ports.newId(), name: nameOf(proposal.title, proposal.item, ports.items), at: ports.at, isParked: false, isFiling: false, reason: "", ...(goalId === "" ? {} : { goalId }) }
-  return { state: addLaterRow(state, row, ports.at), cut: [], isAct: true, asks: [] }
+  return { state: addLaterRow(state, row, ports.at), cut: [], asks: [] }
 }
 
-/** A Goal's history is its own, outside the edit history, as when Brian creates or revises one by hand. */
+/** A Goal's own history is kept, and the Take undoes: undo puts the Goal back as it stood, or takes a new one away. */
 const takeGoal = (state: State, proposal: GoalLineProposal, ports: TakingPorts): Taken => {
   if (proposal.goalId === "") {
     const id = ports.newGoalId()
     const goals = createGoal(state.goals, { id, line: proposal.line, ...(proposal.repository === "" ? {} : { repository: proposal.repository }), at: ports.at })
-    return { state: { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal agreed · ${proposal.line}`, refersToGoal(id))] }, cut: [], isAct: false, asks: [] }
+    const next = { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal agreed · ${proposal.line}`, refersToGoal(id))] }
+    return { state: acted(state, next, { what: `took the Goal ${proposal.line}`, before: [], after: [], goals: { before: [], after: [goalOf(goals, id)!] } }, ports.at), cut: [], asks: [] }
   }
-  const goals = reviseGoal(state.goals, standingGoal(state, proposal.goalId), proposal.line, ports.at)
-  return { state: { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal revised · ${proposal.line}`, refersToGoal(proposal.goalId))] }, cut: [], isAct: false, asks: [] }
+  const before = goalOf(state.goals, standingGoal(state, proposal.goalId))!
+  const goals = reviseGoal(state.goals, before.id, proposal.line, ports.at)
+  const next = { ...state, goals, log: [...state.log, lineOf(ports.at, `Goal revised · ${proposal.line}`, refersToGoal(before.id))] }
+  return { state: acted(state, next, { what: `took the Goal ${proposal.line}`, before: [], after: [], goals: { before: [before], after: [goalOf(goals, before.id)!] } }, ports.at), cut: [], asks: [] }
 }
 
 const takeLand = (state: State, proposal: LandProposal, ports: TakingPorts): Taken => {
-  const block: Block = { id: ports.newId(), name: textName(proposal.title, false), start: proposal.start, end: proposal.end, reason: "", repository: "", pr: { ...proposal.pr } }
-  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], isAct: true, asks: [] }
+  const block: Block = { id: ports.newId(), name: textName(proposal.title, false), ...placedOrRefused(state, proposal, ports), reason: "", repository: "", pr: { ...proposal.pr } }
+  return { state: cutBlock(state, block, ports.clock, ports.at), cut: [block], asks: [] }
 }
 
-/** Tonight's list stands outside the edit history, as a Goal does. */
+/** Undo takes it off tonight's list again — refused once its worker started tonight. */
 const takeTonight = (state: State, proposal: TonightProposal, ports: TakingPorts): Taken => {
   const eligibility: Eligibility = { items: ports.items, repositories: ports.repositories }
-  return { state: addTonight(state, proposal.ref, proposal.note, eligibility, ports.at), cut: [], isAct: false, asks: [] }
+  const next = addTonight(state, proposal.ref, proposal.note, eligibility, ports.at)
+  const item = next.night.list.find((each) => keyOf(each.ref) === keyOf(proposal.ref))!
+  return { state: acted(state, next, { what: `took ${proposal.title} for tonight`, before: [], after: [], tonight: { before: [], after: [item] } }, ports.at), cut: [], asks: [] }
 }
 
-/** Ruling 11: a request to Backlog stands outside the edit history — no undo files a ticket back. */
+/** Ruling 11 and the needs-you rulings: the request to Backlog opens now, and undo asks Backlog to withdraw what it filed — no redo files it again. */
 const takeSpec = (state: State, proposal: SpecProposal, ports: TakingPorts): Taken => {
-  const asked = askSpec(state, { id: specRequestOfTitle(proposal.title), title: proposal.title, later: "", ...(proposal.notes === "" ? {} : { notes: proposal.notes }), ...(proposal.repository === "" ? {} : { repository: proposal.repository }) }, ports.at)
-  return { state: asked.state, cut: [], isAct: false, asks: [asked.request] }
+  const id = specRequestOfTitle(proposal.title)
+  const asked = askSpec(state, { id, title: proposal.title, later: "", ...(proposal.notes === "" ? {} : { notes: proposal.notes }), ...(proposal.repository === "" ? {} : { repository: proposal.repository }) }, ports.at)
+  const spec = asked.state.specs.find((each) => each.id === id)!
+  return { state: acted(state, asked.state, { what: `took the spec ${proposal.title}`, before: [], after: [], specs: { before: [], after: [spec] } }, ports.at), cut: [], asks: [asked.request] }
 }
 
 const TAKES: { readonly [K in DayProposal["kind"]]: (state: State, proposal: Extract<DayProposal, { kind: K }>, ports: TakingPorts) => Taken } = {
@@ -226,26 +245,23 @@ const takeOne = (state: State, proposal: DayProposal, ports: TakingPorts): Taken
   const take = TAKES[proposal.kind] as (state: State, proposal: DayProposal, ports: TakingPorts) => Taken
   const taken = take(state, proposal, ports)
   const off = { ...taken.state, assistantProposals: taken.state.assistantProposals.filter((each) => each.id !== proposal.id) }
-  return { ...taken, state: taken.isAct ? withTakenProposal(off, proposal) : off }
+  return { ...taken, state: withTakenProposal(off, proposal) }
 }
 
 const proposalIn = (state: State, id: string): DayProposal =>
   state.assistantProposals.find((proposal) => proposal.id === id) ?? refuse("That proposal is no longer waiting.")
 
-export const takeProposal = (state: State, id: string, ports: TakingPorts): { state: State; cut: Block[]; asks: Opening[] } => {
-  const taken = takeOne(state, proposalIn(state, id), ports)
-  return { state: taken.state, cut: taken.cut, asks: taken.asks }
-}
+export const takeProposal = (state: State, id: string, ports: TakingPorts): Taken => takeOne(state, proposalIn(state, id), ports)
 
 /** Every waiting proposal in the order it came, as one press: all land or none, and ⌘Z takes the day back whole. */
-export const takeAllProposals = (state: State, ports: TakingPorts): { state: State; cut: Block[]; asks: Opening[] } => {
+export const takeAllProposals = (state: State, ports: TakingPorts): Taken => {
   if (state.assistantProposals.length === 0) return refuse("Day has no proposals waiting.")
-  const done = state.assistantProposals.reduce((sofar: Taken & { acts: number }, proposal) => {
+  const done = state.assistantProposals.reduce((sofar: Taken, proposal) => {
     const taken = takeOne(sofar.state, proposal, ports)
-    return { state: taken.state, cut: [...sofar.cut, ...taken.cut], isAct: true, asks: [...sofar.asks, ...taken.asks], acts: sofar.acts + Number(taken.isAct) }
-  }, { state, cut: [], isAct: true, asks: [], acts: 0 })
+    return { state: taken.state, cut: [...sofar.cut, ...taken.cut], asks: [...sofar.asks, ...taken.asks] }
+  }, { state, cut: [], asks: [] })
   const what = `took ${countOf(state.assistantProposals.length)} from Day`
-  return { state: squashedLast(done.state, done.acts, what), cut: done.cut, asks: done.asks }
+  return { state: squashedLast(done.state, state.assistantProposals.length, what), cut: done.cut, asks: done.asks }
 }
 
 const countOf = (count: number): string => `${count} ${count === 1 ? "proposal" : "proposals"}`
@@ -271,6 +287,7 @@ export const staleReasonOf = (state: State, proposal: DayProposal): string => {
   if ((proposal.kind === "block" || proposal.kind === "later") && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "Its Goal is gone."
   if (proposal.kind === "goal" && proposal.goalId !== "" && goalOf(state.goals, proposal.goalId) === null) return "That Goal is gone."
   if (proposal.kind === "tonight" && state.night.list.some((item) => keyOf(item.ref) === keyOf(proposal.ref))) return "It is already on tonight's list."
+  if (proposal.kind === "spec" && state.specs.some((spec) => spec.id === specRequestOfTitle(proposal.title) && spec.state === "withdrawing")) return WITHDRAWING
   if (proposal.kind === "spec" && state.specs.some((spec) => spec.id === specRequestOfTitle(proposal.title) && spec.state !== "refused")) return "Backlog was already asked to spec it."
   return ""
 }
@@ -286,17 +303,30 @@ const factOf = (state: State, proposal: DayProposal): string => {
 
 const isWritten = (words: string): boolean => words !== ""
 
-/** A waiting proposal as the page draws it: Take leads, disabled saying why once what it names is gone; Drop in its ⋯. */
-export const drawnProposalOf = (state: State, clock: PlanningClock) => (proposal: DayProposal): DrawnDayProposal => {
-  const stale = staleReasonOf(state, proposal)
+/** Where a proposal's span stands now: its own while it has not passed; past it, where Take would place it, or nowhere. */
+type Placing = { rail: Span; at: Instant }
+const NOT_PLACING: Placing = { rail: { start: 0, end: 0 }, at: 0 }
+
+const passedWordsOf = (state: State, proposal: DayProposal, clock: PlanningClock, placing: Placing): { fact: string; stale: string } => {
+  if (!isPlacedProposal(proposal) || proposal.end > placing.at) return { fact: "", stale: "" }
+  const span = placedSpanOf(state, proposal, placing.rail, placing.at)
+  if (!hasLength(span)) return { fact: "span passed", stale: NO_TIME_LEFT }
+  return { fact: `span passed · Take places it ${clock.timeOf(span.start)} – ${clock.timeOf(span.end)}`, stale: "" }
+}
+
+/** A waiting proposal as the page draws it: Take leads, disabled saying why once what it names is gone, or its span passed with no time left today; a span that passed says where Take places it; Drop in its ⋯. */
+export const drawnProposalOf = (state: State, clock: PlanningClock, placing: Placing = NOT_PLACING) => (proposal: DayProposal): DrawnDayProposal => {
+  const passed = passedWordsOf(state, proposal, clock, placing)
+  const stale = staleReasonOf(state, proposal) || passed.stale
   return {
     id: proposal.id,
     title: titleOfProposal(proposal),
     word: WORDS[proposal.kind],
-    headline: [factOf(state, proposal), proposal.reason].filter(isWritten).join(" · "),
+    headline: [passed.fact, factOf(state, proposal), proposal.reason].filter(isWritten).join(" · "),
     spanLabel: isPlacedProposal(proposal) ? `${clock.timeOf(proposal.start)} – ${clock.timeOf(proposal.end)}` : "",
     press: stale === "" ? TAKE_PRESS : { ...TAKE_PRESS, reason: stale },
     menu: [DROP_PROPOSAL],
+    at: proposal.at,
   }
 }
 

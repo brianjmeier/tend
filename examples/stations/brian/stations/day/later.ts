@@ -115,7 +115,7 @@ export const planRowAt = (state: State, id: string, span: Span, clock: PlanningC
 }
 
 /** A planned break keeps its duration after Later; skip short gaps rather than quietly shorten it. */
-const freeForDuration = (blocks: readonly Block[], rail: Span, at: Instant, durationMs: number): Span => {
+export const freeForDuration = (blocks: readonly Block[], rail: Span, at: Instant, durationMs: number): Span => {
   let cursor = at
   while (cursor < rail.end) {
     const first = cutByPlus(blocks, rail, cursor)

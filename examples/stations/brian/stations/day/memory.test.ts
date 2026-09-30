@@ -41,6 +41,11 @@ const STATE: State = {
     window: { id: "n-1", epoch: "n-1", from: utc("2026-09-24T00:00:00Z"), until: utc("2026-09-24T10:00:00Z"), afkEpoch: "afk-1", endedAt: utc("2026-09-24T10:00:00Z"), endedBy: "the set hour" },
     started: [{ epoch: "n-1", item: "ticket:t-9", title: "Intake notes", block: "b-9", requestId: "night-a-b", refusal: "", at: utc("2026-09-24T00:00:00Z") }],
   },
+  needs: {
+    seen: [{ id: "worker:slot-7:2026-09-23T13:00:00.000Z", at: utc("2026-09-23T13:05:00Z") }],
+    dismissed: [{ id: "start:b1:1", at: utc("2026-09-23T13:06:00Z") }],
+    snoozed: [{ id: "report:r-1:1", title: "Report · Wed 23 Sep", until: utc("2026-09-23T14:06:00Z"), at: utc("2026-09-23T13:06:00Z") }],
+  },
 }
 
 describe("nothing in the store is a wall-clock string", () => {
@@ -79,8 +84,28 @@ describe("nothing in the store is a wall-clock string", () => {
         window: { id: "n-1", epoch: "n-1", from: "2026-09-24T00:00:00.000Z", until: "2026-09-24T10:00:00.000Z", afkEpoch: "afk-1", endedAt: "2026-09-24T10:00:00.000Z", endedBy: "the set hour" },
         started: [{ epoch: "n-1", item: "ticket:t-9", title: "Intake notes", block: "b-9", requestId: "night-a-b", refusal: "", at: "2026-09-24T00:00:00.000Z" }],
       },
+      needs: {
+        seen: [{ id: "worker:slot-7:2026-09-23T13:00:00.000Z", at: "2026-09-23T13:05:00.000Z" }],
+        dismissed: [{ id: "start:b1:1", at: "2026-09-23T13:06:00.000Z" }],
+        snoozed: [{ id: "report:r-1:1", title: "Report · Wed 23 Sep", until: "2026-09-23T14:06:00.000Z", at: "2026-09-23T13:06:00.000Z" }],
+      },
     })
     expect(decodeState(JSON.parse(JSON.stringify(written)))).toEqual(STATE)
+  })
+
+  test("a Take outside the blocks keeps its sides in the edit history across a restart: the Goal as it stood, the thing on tonight's list, the spec asked", () => {
+    const goal = { id: "g-1", line: "Ship Day", agreedAt: utc("2026-09-23T12:00:00Z"), revision: 1, history: [{ line: "Ship Day", at: utc("2026-09-23T12:00:00Z") }] }
+    const entry = { what: "took the Goal Ship Day", before: [], after: [], later: { before: [], after: [] }, focus: { before: [], after: [] },
+      goals: { before: [], after: [goal] },
+      tonight: { before: [], after: [{ ref: { kind: "ticket" as const, id: "t-9" }, note: "", at: utc("2026-09-23T21:00:00Z") }] },
+      specs: { before: [], after: [STATE.specs[0]!] } }
+    const taken: State = { ...STATE, goals: [goal], undo: { ...STATE.undo, entries: [entry], position: 1 } }
+    expect(decodeState(JSON.parse(JSON.stringify(encodeState(taken)))).undo.entries[0]).toEqual(entry)
+  })
+
+  test("a Day file written before Needs you remembers nothing seen, dismissed or snoozed", () => {
+    const { needs: _older, ...legacy } = encodeState(STATE)
+    expect(decodeState(legacy).needs).toEqual({ seen: [], dismissed: [], snoozed: [] })
   })
 
   test("a Day file written before Night reads back with an empty list and no night", () => {

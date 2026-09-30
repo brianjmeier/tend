@@ -1,21 +1,24 @@
-// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. Types from block, focus, later, memory and time. Imports log. No Tend import; nothing here reaches node.
+// undo.ts — the edit history ⌘Z walks: one entry per act of Brian's hand, holding every block, every row of Later and every back-burner stamp the act touched as each stood before and after, so an act that moved four blocks, or took a block out of today into Later, goes back as one; a position in it, undo walking back and redo forward, a fresh act dropping everything ahead; 200 entries at most, the oldest falling off, never reset at the day's turn. A step is a unit: its outbound half (the calendar's writes) goes first and the local half follows, and a step whose outbound failed lands nothing and says why. A Take outside the blocks undoes too: a Goal put back as it stood, a thing taken off tonight's list, a spec Backlog is asked to withdraw — which no redo files again. Types from block, focus, goal, later, memory, night and time. Imports log, spec. No Tend import; nothing here reaches node.
 
 import type { Block, BlockName } from "./block"
 import type { AfkWindow } from "./afk"
 import type { DayProposal } from "./assistant-proposal"
 import type { FocusStamp } from "./focus"
+import type { Goal } from "./goal"
 import type { LaterRow } from "./later"
 import { lineOf, NO_REFERENCE, refersTo, type Refers } from "./log"
 import type { State } from "./memory"
+import type { TonightItem } from "./night"
+import { withdrawingSpecs, type SpecAsk } from "./spec"
 import type { Instant, PlanningDay } from "./time"
 
 /** What an act did to one collection: each thing it touched as it stood before and as it stood after — absent from one side, it was added or taken away. */
 export type Sides<T> = { before: T[]; after: T[] }
-/** One act: the words the corner names it by, every block it touched before and after, every row of Later, every back-burner stamp, and — for a Take — the assistant's proposal it took (ruling 13). */
+/** One act: the words the corner names it by, every block it touched before and after, every row of Later, every back-burner stamp, and — for a Take — the assistant's proposal it took (ruling 13), and what a Take outside the day's blocks touched (needs-you rulings: every Take undoes): a Goal as it stood, a thing on tonight's list, a spec asked of Backlog. */
 export type RuleStamp = { rule: string; day: PlanningDay }
-export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; proposals?: Sides<DayProposal> }
+export type Entry = { what: string; before: Block[]; after: Block[]; later: Sides<LaterRow>; focus: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; proposals?: Sides<DayProposal>; goals?: Sides<Goal>; tonight?: Sides<TonightItem>; specs?: Sides<SpecAsk> }
 /** An act as its author hands it over: the collections it left alone may go unsaid. */
-export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow> }
+export type Act = { what: string; before: Block[]; after: Block[]; later?: Sides<LaterRow>; focus?: Sides<FocusStamp>; rules?: Sides<RuleStamp>; afk?: Sides<AfkWindow>; goals?: Sides<Goal>; tonight?: Sides<TonightItem>; specs?: Sides<SpecAsk> }
 
 export const LATER_UNTOUCHED: Sides<LaterRow> = { before: [], after: [] }
 export const FOCUS_UNTOUCHED: Sides<FocusStamp> = { before: [], after: [] }
@@ -42,7 +45,11 @@ const idsIn = (sides: Sides<{ id: string }>): string[] => [...new Set([...sides.
 const stampedIn = (sides: Sides<FocusStamp>): string[] => [...sides.before, ...sides.after].map((stamp) => stamp.block)
 const idsOf = (entry: Entry): string[] => [...new Set([...idsIn(entry), ...idsIn(entry.later), ...stampedIn(entry.focus)])]
 
-const entryOf = (act: Act): Entry => ({ what: act.what, before: act.before, after: act.after, later: act.later ?? LATER_UNTOUCHED, focus: act.focus ?? FOCUS_UNTOUCHED, ...(act.rules === undefined ? {} : { rules: act.rules }), ...(act.afk === undefined ? {} : { afk: act.afk }) })
+const entryOf = (act: Act): Entry => ({
+  what: act.what, before: act.before, after: act.after, later: act.later ?? LATER_UNTOUCHED, focus: act.focus ?? FOCUS_UNTOUCHED,
+  ...(act.rules === undefined ? {} : { rules: act.rules }), ...(act.afk === undefined ? {} : { afk: act.afk }),
+  ...(act.goals === undefined ? {} : { goals: act.goals }), ...(act.tonight === undefined ? {} : { tonight: act.tonight }), ...(act.specs === undefined ? {} : { specs: act.specs }),
+})
 
 /** The day after an act, its entry pushed at the position: everything ahead of the position dropped, the oldest entry past the height fallen off. */
 export const acted = (before: State, after: State, act: Act, at: Instant): State => {
@@ -104,6 +111,40 @@ const proposalsPutBack = (standing: readonly DayProposal[], sides: Sides<DayProp
   return [...standing.filter((proposal) => !touched.has(proposal.id)), ...to]
 }
 
+/** A Goal a step takes away leaves the blocks and rows of Later attached to it unattached; one an approved suggestion names stays. */
+const goalsPutBack = (state: State, sides: Sides<Goal>, to: readonly Goal[]): Pick<State, "goals" | "blocks" | "later"> => {
+  const touched = new Set(idsIn(sides))
+  const named = new Set(state.goalProposals.flatMap((proposal) => (proposal.status === "approved" ? [proposal.approvedGoalId] : [])))
+  const wanted = new Set(to.map((goal) => goal.id))
+  const kept = state.goals.filter((goal) => !touched.has(goal.id) || (named.has(goal.id) && !wanted.has(goal.id)))
+  const goals = [...kept.filter((goal) => !wanted.has(goal.id)), ...to]
+  const standing = new Set(goals.map((goal) => goal.id))
+  const unattached = <T extends { goalId?: string }>(each: T): T => {
+    if (each.goalId === undefined || standing.has(each.goalId)) return each
+    const { goalId: _gone, ...rest } = each
+    return rest as T
+  }
+  return { goals, blocks: state.blocks.map(unattached), later: state.later.map(unattached) }
+}
+
+const tonightKeyOf = (item: TonightItem): string => `${item.ref.kind}:${item.ref.id}`
+
+const tonightPutBack = (standing: readonly TonightItem[], sides: Sides<TonightItem>, to: readonly TonightItem[]): TonightItem[] => {
+  const touched = new Set([...sides.before, ...sides.after].map(tonightKeyOf))
+  return [...standing.filter((item) => !touched.has(tonightKeyOf(item))), ...to]
+}
+
+const sideOf = <T>(sides: Sides<T>, direction: Direction): T[] => (direction === "undo" ? sides.before : sides.after)
+
+/** What a step does outside the blocks: Goals and tonight's list put back; a spec it takes back asked of Backlog to withdraw (spec.ts). */
+const outsideStepped = (state: State, step: Step): State => {
+  const entry = step.entry
+  const goals = entry.goals === undefined ? {} : goalsPutBack(state, entry.goals, sideOf(entry.goals, step.direction))
+  const night = entry.tonight === undefined ? {} : { night: { ...state.night, list: tonightPutBack(state.night.list, entry.tonight, sideOf(entry.tonight, step.direction)) } }
+  const specs = entry.specs === undefined || step.direction === "redo" ? {} : { specs: withdrawingSpecs(state.specs, idsIn(entry.specs)) }
+  return { ...state, ...goals, ...night, ...specs }
+}
+
 const blocksAfter = (blocks: readonly Block[], step: Step): Block[] => putBack(blocks, step.entry, step.to)
 
 export const PAST: Record<Direction, string> = { undo: "undone", redo: "redone" }
@@ -116,10 +157,11 @@ const refersOfEntry = (entry: Entry): Refers => {
 
 export const steppedState = (state: State, step: Step, at: Instant): State => {
   if (step === NO_STEP) return state
+  const outside = outsideStepped(state, step)
   return {
-    ...state,
-    blocks: blocksAfter(state.blocks, step),
-    later: putBack(state.later, step.entry.later, step.laterTo),
+    ...outside,
+    blocks: blocksAfter(outside.blocks, step),
+    later: putBack(outside.later, step.entry.later, step.laterTo),
     focus: stampsPutBack(state.focus, step.entry.focus, step.focusTo),
     ...(step.entry.rules === undefined ? {} : { ran: rulesPutBack(state.ran, step.entry.rules, step.direction === "undo" ? step.entry.rules.before : step.entry.rules.after) }),
     ...(step.entry.afk === undefined ? {} : { afk: afkPutBack(state.afk, step.entry.afk, step.direction === "undo" ? step.entry.afk.before : step.entry.afk.after) }),
@@ -180,6 +222,9 @@ export const squashedLast = (state: State, count: number, what: string): State =
     ...(taken.some((each) => each.rules !== undefined) ? { rules: mergedSides(taken.map((each) => each.rules ?? { before: [], after: [] }), (stamp) => stamp.rule) } : {}),
     ...(taken.some((each) => each.afk !== undefined) ? { afk: mergedSides(taken.map((each) => each.afk ?? { before: [], after: [] }), byId) } : {}),
     ...(taken.some((each) => each.proposals !== undefined) ? { proposals: mergedSides(taken.map((each) => each.proposals ?? { before: [], after: [] }), byId) } : {}),
+    ...(taken.some((each) => each.goals !== undefined) ? { goals: mergedSides(taken.map((each) => each.goals ?? { before: [], after: [] }), byId) } : {}),
+    ...(taken.some((each) => each.tonight !== undefined) ? { tonight: mergedSides(taken.map((each) => each.tonight ?? { before: [], after: [] }), tonightKeyOf) } : {}),
+    ...(taken.some((each) => each.specs !== undefined) ? { specs: mergedSides(taken.map((each) => each.specs ?? { before: [], after: [] }), byId) } : {}),
   }
   const entries = [...state.undo.entries.slice(0, end - taken.length), entry]
   return { ...state, undo: { entries, position: entries.length, last: { ...state.undo.last, what, ids: idsOf(entry) } } }

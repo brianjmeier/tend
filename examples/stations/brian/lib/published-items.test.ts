@@ -139,6 +139,15 @@ describe("the published items", () => {
 		expect(await readItems(path)).toEqual(said);
 	});
 
+	test("a ticket whose spec conversation waits on Brian says so; read back as published, and a word that is not true or false is refused", async () => {
+		const path = join(directory(), "items.json");
+		const said: Items = { ...ITEMS, items: [{ ...ticket("ONE-5"), spec: "speccing", specSessionId: "s-conversation", isSpecWaiting: true, blockedBy: [] }] };
+		await publishItems(path, said);
+		expect(await readItems(path)).toEqual(said);
+		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [{ ...ticket("ONE-3"), isSpecWaiting: "yes" }] }));
+		expect(await readItems(path)).toEqual(NO_ITEMS);
+	});
+
 	test("a file written before tickets said their spec or blockers reads without them: the reader cannot tell, and says nothing", async () => {
 		const path = join(directory(), "items.json");
 		writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [ticket("ONE-3")] }));

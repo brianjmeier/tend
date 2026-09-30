@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactF
 import { ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, StationSettings, Suggestion, TimeBand, useControls, useRuntime, useScreen } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
+import { countWord } from "./lib/text";
 import type { CalendarScreen, MeetingBand, MeetingPromptDraw } from "./calendar/screen";
 import { openOutside } from "./lib/open-outside";
 import { dayCommandCenter } from "./command-center";
@@ -15,7 +16,8 @@ import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPA
 import { matchesOf, type Pick } from "./names";
 import { needingYouOf, openingsOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, DAY_OPENS, LEGEND, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnDayProposal, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { NeedsYouList } from "./needs-you-view";
+import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, LEGEND, needsCountOf, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, NO_NEEDS, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnCatchUpRow, type DrawnChild, type Hop, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
 /* Day renders one timed plan: personal blocks and blocks with Workers share the clock. Worker desks open beside Day, and the shared command center supplies attention and planning actions. The drawn words and lifecycle facts come from the trusted stations; this view keeps only selection, menus, and gestures. */
@@ -153,6 +155,12 @@ const rowActionOf = (event: KeyboardEvent): string => {
 /** The act or step just done, named in the corner with the press that walks back from it; one let go stays gone until the next. */
 function Corner({ corner, walk }: { readonly corner: DrawnCorner; readonly walk: (action: string) => void }) {
 	const [letGo, setLetGo] = useState("");
+	/* The needs-you rulings: an ended land's line leaves by itself; its row stays in Needs you. */
+	useEffect(() => {
+		if (corner.fades !== true || corner.key === "") return;
+		const timer = setTimeout(() => setLetGo(corner.key), CORNER_FADES_MS);
+		return () => clearTimeout(timer);
+	}, [corner.key, corner.fades]);
 	if (corner.key === "" || corner.key === letGo) return null;
 	const { action, label, icon } = corner.press;
 	return (
@@ -962,6 +970,9 @@ function LogPlate({ log, selected, more, select, open, onDay, busy, failure, ope
 	);
 }
 
+/** A target that brings a thing into view without selecting a row of the plan. */
+const UNSELECTED_TARGETS: readonly DrawnTarget["kind"][] = ["north", "goal", "proposal", "goalProposal", "catchUp"];
+
 /** Where a thing a line of Log names stands on the page. */
 const TARGET_SELECTOR: Readonly<Record<DrawnTarget["kind"], (id: string) => string>> = {
 	block: (id) => `[data-block="${id}"], [data-member="${id}"], [data-outside-block="${id}"], [data-planned-worker="${id}"], [data-foot-worker="${id}"]`,
@@ -970,6 +981,10 @@ const TARGET_SELECTOR: Readonly<Record<DrawnTarget["kind"], (id: string) => stri
 	goal: (id) => `[data-goal="${id}"]`,
 	report: (id) => `[data-report-draft="${id}"]`,
 	worker: (id) => `[data-planned-worker="${id}"], [data-foot-worker="${id}"]`,
+	proposal: (id) => `[data-proposal="${id}"]`,
+	goalProposal: (id) => `[data-goal-proposal="${id}"]`,
+	catchUp: (id) => `[data-catch-up-window="${id}"], [data-catch-up]`,
+	lastNight: (id) => `[data-report-draft="${id}"] [data-report-last-night]`,
 };
 
 function Worker({ worker, controls, more, openWorker, owner = "", selected = "", depth = 0 }: { readonly worker: DrawnWorker; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly owner?: string; readonly selected?: string; readonly depth?: number }) {
@@ -982,49 +997,6 @@ function Worker({ worker, controls, more, openWorker, owner = "", selected = "",
 			/>
 			{worker.children.map((child) => <Worker key={child.id} worker={child} controls={controls} more={more} openWorker={openWorker} selected={selected} depth={depth + 1} />)}
 		</>
-	);
-}
-
-/** One glance into the Worker rows already on this draw, with no second queue. */
-function NeedsYou({ workers, proposals, goalProposals, openWorker, focusProposal, focusGoalProposal }: { readonly workers: readonly DrawnWorker[]; readonly proposals: readonly DrawnProposal[]; readonly goalProposals: readonly DrawnGoalProposal[]; readonly openWorker: (worker: DrawnWorker) => void; readonly focusProposal: (id: string) => void; readonly focusGoalProposal: (id: string) => void }) {
-	const count = workers.length + proposals.length + goalProposals.length;
-	if (count === 0) return null;
-	return (
-		<div data-day-attention="" className="mb-2 ml-[60px] overflow-hidden rounded-card border border-line bg-card shadow-card">
-			<div className="px-3 py-2 text-note font-semibold text-warning-text">{count} {count === 1 ? "needs" : "need"} you</div>
-			{workers.map((worker) => (
-				<Row key={worker.id} name={worker.title} state="needs" word="needs you" age={worker.age}
-					lead={<Press kind="quiet" size="sm" icon="arrow_ur" label={`Review ${worker.title}`} disabled={worker.sessionId === undefined} title={worker.sessionId === undefined ? "The Worker session has not appeared yet." : undefined} onClick={() => openWorker(worker)}>Review</Press>}
-				/>
-			))}
-			{proposals.map((proposal) => <Row key={proposal.id} name={proposal.line} state="needs" word={proposal.kind === "ticket" ? "ticket suggestion" : "goal proposal"} age=""
-				lead={<Press kind="quiet" size="sm" icon="arrow_ur" label={`Review ${proposal.line}`} onClick={() => focusProposal(proposal.id)}>Review</Press>} />)}
-			{goalProposals.map((proposal) => <Row key={proposal.id} name={proposal.status === "pending" ? proposal.line : proposal.ticket.title} state="needs" word={proposal.status === "pending" ? "Goal suggestion" : "ticket suggestion"} age=""
-				lead={<Press kind="quiet" size="sm" icon="arrow_ur" label={`Review ${proposal.line}`} onClick={() => focusGoalProposal(proposal.id)}>Review</Press>} />)}
-		</div>
-	);
-}
-
-/** What Day's assistant proposed (Q1, Q4): a plate like Later's, a row per proposal with Take leading and Drop in its ⋯, and Take all beside the fold. */
-function DayProposalPlate({ proposals, controls, more }: { readonly proposals: readonly DrawnDayProposal[]; readonly controls: Controls; readonly more: More }) {
-	const [isOpen, setIsOpen] = useState(true);
-	if (proposals.length === 0) return null;
-	const takingAll = controls.state("takeAllDayProposals");
-	return (
-		<div data-day-proposals="" className="mb-2 ml-[60px] phone:ml-0">
-			<Plate label="Proposed by Day" count={proposals.length} open={isOpen} onToggle={() => setIsOpen(!isOpen)}
-				verbs={<Press kind="quiet" size="sm" icon="check" busy={takingAll.busy === true} onClick={() => controls.run("takeAllDayProposals", "takeAllDayProposals", {})}>Take all</Press>} />
-			{isOpen ? proposals.map((proposal) => (
-				<div key={proposal.id} data-day-proposal={proposal.id}>
-					<Row name={proposal.title} state="resting" word={proposal.word} age="" hand={proposal.headline} trailing={spanCell(proposal.spanLabel)}
-						lead={leadOf(proposal.id, proposal.press, controls)} atRest="more" onMore={more(proposal.id, proposal.menu)} />
-				</div>
-			)) : null}
-			<div data-day-proposal-refusals="" className="pl-3 empty:hidden">
-				<Refusal text={takingAll.failure} />
-				{proposals.map((proposal) => [proposal.press.action, ...proposal.menu.map((item) => item.action)].map((action) => <Refusal key={`${proposal.id}:${action}`} text={controls.state(controlKey(action, proposal.id)).failure} />))}
-			</div>
-		</div>
 	);
 }
 
@@ -1045,17 +1017,6 @@ function TonightPlate({ rows, controls, more }: { readonly rows: readonly DrawnT
 			</div>
 		</div>
 	);
-}
-
-function LateWrapUp({ controls }: { readonly controls: Controls }) {
-	return <div data-late-wrap-up="" className="mb-2 ml-[60px] flex flex-wrap items-center gap-3 rounded-card border border-line bg-paper-deep px-3 py-2 text-note">
-		<strong className="text-ink">Wrap up needs review</strong>
-		<span className="text-muted">The scheduled hour passed while Day was away. Unfinished blocks are still here.</span>
-		<span className="ml-auto flex gap-2">
-			<Press kind="quiet" size="sm" onClick={() => controls.run("skipTonight", "skipTonight", {})}>Keep today open</Press>
-			<Press kind="quiet" size="sm" icon="sunset" onClick={() => controls.run("wrapUp", "wrapUp", {})}>Wrap up now</Press>
-		</span>
-	</div>;
 }
 
 export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLike>) {
@@ -1079,6 +1040,14 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		setCatchUpError("");
 		try {
 			await dispatch("standDoubleAnswer", claimId === undefined ? {} : { claimId });
+		} catch (error) { setCatchUpError(messageOf(error)); }
+	};
+	/** Change (plan v35): the answer reviewed, then its worker opened with the question and the answer quoted — nothing sent. */
+	const changeDouble = async (row: DrawnCatchUpRow) => {
+		setCatchUpError("");
+		try {
+			await dispatch("changeDoubleAnswer", { claimId: row.id });
+			if (row.change !== undefined) openHop(row.change);
 		} catch (error) { setCatchUpError(messageOf(error)); }
 	};
 	const showLogDay = async (day: string) => {
@@ -1267,9 +1236,34 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	/** A thing on the page a line of Log names: selected, Later opened onto it, and brought into view once it is drawn. */
 	const openTarget = (target: DrawnTarget) => {
 		if (target.kind === "worker") { stage?.openSession?.(target.id, "beside"); return; }
+		if (target.kind === "report") { void showReport(target.id); return; }
+		if (target.kind === "lastNight") { void showReport(target.id).then(() => requestAnimationFrame(() => page.current?.querySelector(TARGET_SELECTOR.lastNight(target.id))?.scrollIntoView({ block: "nearest" }))); return; }
 		if (target.kind === "later") setIsLaterOpen(true);
-		setSelected(target.kind === "north" || target.kind === "goal" ? "" : target.id);
+		setSelected(UNSELECTED_TARGETS.includes(target.kind) ? "" : target.id);
 		requestAnimationFrame(() => page.current?.querySelector(TARGET_SELECTOR[target.kind](target.id))?.scrollIntoView({ block: "nearest" }));
+	};
+	const [hopRefusal, setHopRefusal] = useState("");
+	/** Talk to Day about something on the page (v3 §3): the assistant opens beside, its composer holding the words, nothing sent. */
+	const talkToDayAbout = async (text: string) => {
+		setHopRefusal("");
+		try {
+			const answer = await dispatch("talkToDayAbout", { text });
+			if (!("id" in answer) || typeof answer.id !== "string") throw new Error("Day returned no assistant session.");
+			stage?.openSession?.(answer.id, "beside", { compose: text });
+		} catch (error) { setHopRefusal(messageOf(error)); }
+	};
+	const composing = (compose: string) => (compose === "" ? undefined : { compose });
+	const HOPS: { readonly [K in Hop["to"]["kind"]]: (to: Extract<Hop["to"], { kind: K }>, compose: string) => void } = {
+		session: (to, compose) => stage?.openSession?.(to.sessionId, "beside", composing(compose)),
+		day: (_to, compose) => { void talkToDayAbout(compose); },
+		page: (to) => openTarget(to.target),
+		desk: (to) => stage?.openDesk?.({ context: to.context, desk: to.desk }, "beside"),
+		href: (to) => openOutside(openExternal, to.href),
+	};
+	/** A hop opens where it lands, its composer pre-filled and never sent; one to an agent that is gone does nothing. */
+	const openHop = (hop: Hop) => {
+		if (hop.reason !== undefined) return;
+		(HOPS[hop.to.kind] as (to: Hop["to"], compose: string) => void)(hop.to, hop.compose);
 	};
 	const focusProposal = (id: string) => requestAnimationFrame(() => page.current?.querySelector(`[data-proposal="${id}"]`)?.scrollIntoView({ block: "nearest" }));
 	const focusGoalProposal = (id: string) => requestAnimationFrame(() => page.current?.querySelector(`[data-goal-proposal="${id}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -1333,6 +1327,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const lane = useRef<HTMLDivElement>(null);
 	const commandMode = () => dayCommandCenter(draw!, needingYouOf(draw!.workers), {
 		openWorker,
+		openHop,
 		cut: (input) => { void controls.run("cut", "cut", input); },
 		startAfk: (name) => { void controls.run("afk", "afk", name === "" ? {} : { name }); },
 		showNeeds: () => setOnlyNeeds(true),
@@ -1396,7 +1391,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	}
 
 	const workers = workersLaneOf(draw.workers, draw.day.now);
-	const needs = needingYouOf(draw.workers);
+	const needsCount = needsCountOf(draw);
 	const needsWork = (worker: DrawnWorker): boolean => needingYouOf([worker]).length > 0;
 	const shownWorkers = onlyNeeds ? draw.workers.filter(needsWork) : draw.workers;
 	const linkedBlocks = new Set(shownWorkers.map((worker) => worker.blockId).filter((id): id is string => id !== undefined));
@@ -1474,19 +1469,18 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				</div> : null}
 				{draw.afk === "on" ? <DoubledBand band={draw.doubled} controls={controls} onMore={(event) => setDoubledAt({ x: event.clientX, y: event.clientY })} /> : null}
 				{draw.calendar.prompt !== null && draw.afk === "off" ? <MeetingPrompt prompt={draw.calendar.prompt} controls={controls} /> : null}
-				{draw.day.now > draw.wrapUp.span.start + 60 * 60 * 1000 && draw.wrapUp.state !== "settled" && draw.wrapUp.press.reason === undefined ? <LateWrapUp controls={controls} /> : null}
-				<NeedsYou workers={needs} proposals={draw.proposals} goalProposals={draw.goalProposals} openWorker={openWorker} focusProposal={focusProposal} focusGoalProposal={focusGoalProposal} />
-				<DayProposalPlate proposals={assistant.proposals} controls={controls} more={more} />
+				<NeedsYouList needs={draw.needsYou ?? NO_NEEDS} hands={{ controls, dispatch, openHop, openTarget, openHref: (href) => openOutside(openExternal, href) }} />
 				<TonightPlate rows={night.rows} controls={controls} more={more} />
 				{onlyNeeds ? <div data-needs-filter="" className="mb-2 ml-[60px] flex items-center gap-2 text-note text-warning-text">Showing blocks whose Workers need you <Press kind="quiet" size="sm" onClick={() => setOnlyNeeds(false)}>Show all</Press></div> : null}
 				<div className="grid gap-x-3" style={{ gridTemplateColumns: "48px minmax(0, 1fr)" }}>
 					<span />
-					<LaneHead lane="planned" word="Today" counts={[`${plannedCount} blocks`, ...(shownMeetings.length === 0 ? [] : [`${shownMeetings.length} meetings`]), `${workerCount(shownWorkers)} workers`, ...(needs.length + draw.proposals.length + draw.goalProposals.length === 0 ? [] : [`${needs.length + draw.proposals.length + draw.goalProposals.length} ${needs.length + draw.proposals.length + draw.goalProposals.length === 1 ? "needs" : "need"} you`])]} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
+					<LaneHead lane="planned" word="Today" counts={[`${plannedCount} blocks`, ...(shownMeetings.length === 0 ? [] : [`${shownMeetings.length} meetings`]), `${workerCount(shownWorkers)} workers`, ...(needsCount === 0 ? [] : [countWord(needsCount, "needs you", "need you")])]} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
 				</div>
 				<AllDayShelf allDay={draw.calendar.allDay} />
 				<div data-refusals="" className="pb-2 pl-[60px] empty:hidden">
 					<Refusal text={openRefusal} />
 					<Refusal text={assistantRefusal} />
+					<Refusal text={hopRefusal} />
 					<Refusal text={cutting.failure} />
 					<Refusal text={arranging.failure} />
 					<Refusal text={undoing.failure} />
@@ -1546,7 +1540,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 						{foot.map((worker) => <div key={worker.id} data-foot-worker={worker.id}><Worker worker={worker} controls={controls} more={more} openWorker={openWorker} selected={selected} depth={1} /></div>)}
 					</div>
 				)}
-					<CatchUpView catchUp={draw.catchUp} openWorker={(id) => stage?.openSession?.(id, "beside")} stand={(id) => { void standDouble(id); }} error={catchUpError} />
+					<CatchUpView catchUp={draw.catchUp} openHop={openHop} stand={(id) => { void standDouble(id); }} change={(row) => { void changeDouble(row); }} error={catchUpError} />
 					<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
 					<LogPlate log={logPage ?? draw.log} selected={selected} more={more} select={select} open={(line) => { const item = line.menu[0]; if (item !== undefined && item.reason === undefined) choose(line.key, item)(); }} onDay={(day) => { void showLogDay(day); }} busy={logBusy} failure={logFailure} openRequest={logOpenRequest} />
 				{reportDraft === null ? null : <div data-report-open="" className={cx(BOX, "ml-[60px] mt-2 phone:ml-0")}>

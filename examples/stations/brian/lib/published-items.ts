@@ -1,4 +1,4 @@
-// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, a ticket's spec state and blockers when the publisher says, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, `file-ticket` asks it to file some words as a ticket, `file-and-spec` asks it to file one and open a spec conversation with Brian about it, and `withdraw-ticket` asks it to take back a ticket it filed for the asker. Imports decode, durable-file, private-state, text.
+// published-items.ts — what a station publishes of its items for other stations to name things by: tickets and projects, each with an opaque id, the key it prints, a title, done or not, the link the source opens it at and the repository the publisher works it in, a project's tickets inside it, a ticket's spec state, whether its spec conversation waits on Brian, and its blockers when the publisher says, the source's label, and when the source was read. The publisher owns every mapping into this shape; a reader interprets nothing. One durable file under the publisher's state root, written on its tick and bounded; `resolve-name` asks the publisher, through tend.requests, whether some words name one of its items, `file-ticket` asks it to file some words as a ticket, `file-and-spec` asks it to file one and open a spec conversation with Brian about it, and `withdraw-ticket` asks it to take back a ticket it filed for the asker. Imports decode, durable-file, private-state, text.
 
 import { join } from "node:path";
 
@@ -13,8 +13,8 @@ type Placed = { url: string; repository: string };
 /** How far a ticket's spec stands: none, being specced (a conversation or a worker on it), or specced. */
 export type SpecState = "none" | "speccing" | "specced";
 export const SPEC_STATES: readonly SpecState[] = ["none", "speccing", "specced"];
-/** What a publisher that knows says of a ticket's readiness; absent when it says nothing (one written before tickets said so). `specSessionId` is the session the spec is being written in, when there is one to open; `blockedBy` the keys of the open tickets that block it. */
-export type Readiness = { spec?: SpecState; specSessionId?: string; blockedBy?: string[] };
+/** What a publisher that knows says of a ticket's readiness; absent when it says nothing (one written before tickets said so). `specSessionId` is the session the spec is being written in, when there is one to open; `isSpecWaiting` true while that conversation rests waiting on Brian's reply; `blockedBy` the keys of the open tickets that block it. */
+export type Readiness = { spec?: SpecState; specSessionId?: string; isSpecWaiting?: boolean; blockedBy?: string[] };
 export type Item = ({ kind: "ticket" } & ItemTicket & Placed & Readiness) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket & Placed);
 /** `publishedAt` is when the publisher last read its source: 0 when nothing was ever published. */
 export type Items = { source: string; publishedAt: number; items: Item[] };
@@ -58,9 +58,10 @@ const lineOf = (text: string): string => clip(text.replace(/\s+/g, " ").trim(), 
 
 const boundedTicket = (ticket: ItemTicket): ItemTicket => ({ id: ticket.id, key: ticket.key, title: lineOf(ticket.title), isDone: ticket.isDone });
 
-const boundedReadiness = ({ spec, specSessionId, blockedBy }: Readiness): Readiness => ({
+const boundedReadiness = ({ spec, specSessionId, isSpecWaiting, blockedBy }: Readiness): Readiness => ({
 	...(spec === undefined ? {} : { spec }),
 	...(specSessionId === undefined ? {} : { specSessionId }),
+	...(isSpecWaiting === true ? { isSpecWaiting } : {}),
 	...(blockedBy === undefined ? {} : { blockedBy: blockedBy.slice(0, BLOCKERS_AT_MOST) }),
 });
 
@@ -101,6 +102,7 @@ const isBlockers = (value: unknown): value is string[] => Array.isArray(value) &
 const hasReadinessOrNone = (value: Record<string, unknown>): boolean =>
 	(value.spec === undefined || isSpecState(value.spec)) &&
 	(value.specSessionId === undefined || boundedLine(value.specSessionId, SESSION_ID_AT_MOST)) &&
+	(value.isSpecWaiting === undefined || typeof value.isSpecWaiting === "boolean") &&
 	(value.blockedBy === undefined || isBlockers(value.blockedBy));
 
 type WrittenItem = Record<string, unknown> & ItemTicket;

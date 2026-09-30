@@ -198,10 +198,15 @@ const hasStartedWorker = (start: NightStart | undefined): boolean => start !== u
 const listedBy = (night: Night, id: string): TonightItem =>
   night.list.find((item) => keyOf(item.ref) === id || ((item.ref.kind === "block" || item.ref.kind === "later") && item.ref.id === id)) ?? refuse("It is not on tonight's list.")
 
+/** Whether the thing under this key started its worker tonight — so it keeps running, and stays on the list. */
+export const isStartedTonight = (night: Night, key: string): boolean => isNightOn(night) && hasStartedWorker(startedTonight(night, key))
+
+export const STARTED_TONIGHT = "It started tonight; its worker keeps running."
+
 export const removeTonight = (state: State, id: string, items: Items, at: Instant): State => {
   const item = listedBy(state.night, id)
   const key = keyOf(item.ref)
-  if (isNightOn(state.night) && hasStartedWorker(startedTonight(state.night, key))) return refuse("It started tonight; its worker keeps running.")
+  if (isStartedTonight(state.night, key)) return refuse(STARTED_TONIGHT)
   return { ...state, night: { ...state.night, list: state.night.list.filter((each) => keyOf(each.ref) !== key) }, log: [...state.log, lineOf(at, `off Tonight · ${titleOfRef(state, item.ref, items)}`, refersOf(item.ref))] }
 }
 
@@ -468,8 +473,10 @@ export const withTonight = <T extends DrawnBlock | DrawnLater>(state: State, kin
 
 const encodeRef = (ref: TonightRef): TonightRef => ({ kind: ref.kind, id: ref.id })
 
+export const encodeTonightItem = (item: TonightItem) => ({ ref: encodeRef(item.ref), note: item.note, at: writtenOf(item.at) })
+
 export const encodeNight = (night: Night) => ({
-  list: night.list.map((item) => ({ ref: encodeRef(item.ref), note: item.note, at: writtenOf(item.at) })),
+  list: night.list.map(encodeTonightItem),
   ...(night.window === undefined ? {} : { window: {
     ...night.window, from: writtenOf(night.window.from), until: writtenOf(night.window.until),
     ...(night.window.endedAt === undefined ? {} : { endedAt: writtenOf(night.window.endedAt) }),
@@ -484,6 +491,8 @@ const isIdOrNone = (value: unknown): value is string => value === "" || isId(val
 export const isTonightRef = (value: unknown): value is TonightRef => isRecord(value) && TONIGHT_KINDS.includes(value.kind as TonightRef["kind"]) && isId(value.id)
 
 const notNight = (): never => refuse(`Night in ${STORE} is not one: its list, its window and what it started.`)
+
+export const decodeTonightItem = (value: unknown): TonightItem => itemOf(value)
 
 const itemOf = (value: unknown): TonightItem => {
   if (!isRecord(value) || !isTonightRef(value.ref) || !isString(value.note) || value.note.length > NOTE_AT_MOST || !isTimestamp(value.at)) return notNight()

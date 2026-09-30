@@ -64,6 +64,15 @@ describe("the items Backlog publishes", () => {
     ])
   })
 
+  test("a spec conversation that rests while its ticket is still being specced waits on Brian; one that runs, or rests on a specced ticket, does not", () => {
+    const published = itemsOf([
+      subject(ticket("THE-1"), {}, "s-resting"),
+      subject(ticket("THE-2"), {}, "s-running"),
+      subject(ticket("THE-3"), { handled: { spec: "abc" } }, "s-done"),
+    ], [], "Linear · THE", AT, "monorepo", new Set(["s-resting", "s-done"])).items
+    expect(published.map((item) => (item.kind === "ticket" ? item.isSpecWaiting === true : null))).toEqual([true, false, false])
+  })
+
   test("a ticket the source no longer lists is not published", () => {
     expect(itemsOf([subject(ticket("THE-9", { isGone: true }))], [], "Linear · THE", AT, "monorepo").items).toEqual([])
   })

@@ -32,7 +32,8 @@ const counter = (prefix: string) => {
 }
 const REPOSITORIES = { catalog: repositoriesOf(["brianjmeier/tend"]), fallback: "" }
 const filing = (): FilingPorts => ({ clock, now: at("08:05"), items: ITEMS, newId: counter("dp"), repositories: REPOSITORIES })
-const taking = (): TakingPorts => ({ clock, items: ITEMS, newId: counter("b"), newGoalId: counter("g-new"), at: at("08:10"), repositories: REPOSITORIES })
+const RAIL = { start: at("09:00"), end: at("17:00") }
+const taking = (over: Partial<TakingPorts> = {}): TakingPorts => ({ clock, items: ITEMS, newId: counter("b"), newGoalId: counter("g-new"), at: at("08:10"), repositories: REPOSITORIES, rail: RAIL, ...over })
 const undo = (state: State): State => steppedState(state, stepOf(state.undo, "undo"), at("08:20"))
 
 const BLOCK = { title: "Review the intake", start: at("10:00"), end: at("11:00"), reason: "The intake is blocking two workers." }
@@ -88,13 +89,35 @@ describe("taking a proposal is Brian's own act", () => {
     expect(undo(taken.state).later.map((row) => row.id)).toEqual(["l-idea"])
   })
 
-  test("a Later row is put in Later; a Goal is agreed outside the edit history", () => {
+  test("a Later row is put in Later; a Goal is agreed, and undo takes the new Goal away and puts the proposal back", () => {
     const filed = proposeGoalLine(proposeLater(day, { title: "Try the moon icon", reason: "Night." }, filing()).state, { line: "Keep review clear", reason: "Why." }, { ...filing(), newId: () => "dp-goal" }).state
     const row = takeProposal(filed, "dp-1", taking()).state
     expect(row.later.map((each) => each.name)).toContainEqual(textName("Try the moon icon", true))
     const goal = takeProposal(row, "dp-goal", taking()).state
     expect(goal.goals.map((each) => each.line)).toEqual(["Ship Day's assistant", "Keep review clear"])
-    expect(goal.undo.entries).toHaveLength(row.undo.entries.length)
+    expect(goal.undo.last.what).toBe("took the Goal Keep review clear")
+    const back = undo(goal)
+    expect(back.goals.map((each) => each.line)).toEqual(["Ship Day's assistant"])
+    expect(back.assistantProposals.map((proposal) => proposal.id)).toEqual(["dp-goal"])
+  })
+
+  test("a revised Goal goes back to its line and revision on undo, and a block attached to a Goal undo took away is left unattached", () => {
+    const revised = takeProposal(proposeGoalLine(day, { line: "Ship Day and Night", goalId: "g-1", reason: "Night landed." }, filing()).state, "dp-1", taking()).state
+    expect(revised.goals[0]).toMatchObject({ line: "Ship Day and Night", revision: 2 })
+    expect(undo(revised).goals).toEqual([GOAL])
+    const created = takeProposal(proposeGoalLine(day, { line: "Keep review clear", reason: "Why." }, filing()).state, "dp-1", taking()).state
+    const attached = { ...created, blocks: [{ id: "b-x", name: textName("Review", false), start: at("10:00"), end: at("11:00"), reason: "", repository: "", goalId: "g-new-1" }] }
+    expect(undo(attached).blocks[0]).not.toHaveProperty("goalId")
+  })
+
+  test("a proposed span that passed keeps Take: it places the block at the same length at the next free time today", () => {
+    const filed = proposeBlock(day, BLOCK, filing()).state
+    const late = taking({ at: at("12:20") })
+    expect(drawnProposalOf(filed, clock, { rail: RAIL, at: at("12:20") })(filed.assistantProposals[0]!)).toMatchObject({ headline: "span passed · Take places it 12:30 – 13:30 · The intake is blocking two workers.", press: { action: "takeDayProposal" } })
+    expect(takeProposal(filed, "dp-1", late).state.blocks).toMatchObject([{ start: at("12:30"), end: at("13:30") }])
+    const full = { ...filed, blocks: [{ id: "b-full", name: textName("All afternoon", false), start: at("12:30"), end: at("17:00"), reason: "", repository: "" }] }
+    expect(drawnProposalOf(full, clock, { rail: RAIL, at: at("12:20") })(full.assistantProposals[0]!).press.reason).toBe("Its span passed and no free time is left today.")
+    expect(() => takeProposal(full, "dp-1", late)).toThrow("no free time is left today")
   })
 
   test("a proposal whose Later row went since is refused on Take, and draws Take disabled saying why", () => {
@@ -153,12 +176,12 @@ test("a proposal draws with its kind, span and reason, Take leading and Drop in 
   const filed = proposeBlock(day, { ...BLOCK, later: "l-idea" }, filing()).state
   expect(drawnProposalOf(filed, clock)(filed.assistantProposals[0]!)).toEqual({
     id: "dp-1", title: "Review the intake", word: "block", headline: "from Later · The intake is blocking two workers.", spanLabel: "10:00 – 11:00",
-    press: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }],
+    press: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }], at: at("08:05"),
   })
 })
 
 describe("a spec with Backlog is a proposal Brian takes (ruling 11)", () => {
-  test("filed with its notes and reason; taking it asks Backlog to file and spec, outside the edit history", () => {
+  test("filed with its notes and reason; taking it asks Backlog to file and spec, undoable: undo asks Backlog to withdraw it and puts the proposal back", () => {
     const filed = proposeSpec(day, { title: "Intake   notes", notes: "Fold them in.", reason: "Brian asked for a ticket." }, filing())
     expect(filed.state.assistantProposals).toEqual([{ id: "dp-1", kind: "spec", title: "Intake notes", notes: "Fold them in.", repository: "", reason: "Brian asked for a ticket.", at: at("08:05"), cut: "" }])
     expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!)).toMatchObject({ title: "Intake notes", word: "Spec", headline: "Brian asked for a ticket.", spanLabel: "" })
@@ -166,7 +189,11 @@ describe("a spec with Backlog is a proposal Brian takes (ruling 11)", () => {
     expect(taken.asks).toEqual([{ id: expect.stringMatching(/^spec-/), kind: "file-and-spec", input: { title: "Intake notes", notes: "Fold them in." } }])
     expect(taken.state.specs).toMatchObject([{ title: "Intake notes", later: "", state: "asked" }])
     expect(taken.state.assistantProposals).toEqual([])
-    expect(taken.state.undo).toEqual(filed.state.undo)
+    expect(taken.state.undo.last.what).toBe("took the spec Intake notes")
+    const back = undo(taken.state)
+    expect(back.specs).toMatchObject([{ title: "Intake notes", state: "withdrawing", key: "" }])
+    expect(back.assistantProposals.map((proposal) => proposal.id)).toEqual(["dp-1"])
+    expect(drawnProposalOf(back, clock)(back.assistantProposals[0]!).press.reason).toBe("Backlog is taking it back; ask again once it has.")
   })
 
   test("is refused once asked or already proposed, and stands stale once Backlog was asked", () => {
@@ -210,14 +237,15 @@ describe("a Land block proposal (slice 7)", () => {
 })
 
 describe("a Tonight proposal (slice 8, Q6)", () => {
-  test("files a candidate that passes Night's if; taking it puts it on tonight's list, outside the edit history", () => {
+  test("files a candidate that passes Night's if; taking it puts it on tonight's list, and undo takes it off again", () => {
     const filed = proposeTonight(day, { ref: { kind: "ticket", id: "t-10" }, reason: "Specced and small." }, filing())
     expect(filed.state.assistantProposals).toEqual([{ id: "dp-1", kind: "tonight", title: "Wire the day cut", ref: { kind: "ticket", id: "t-10" }, note: "", reason: "Specced and small.", at: at("08:05"), cut: "" }])
     expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!)).toMatchObject({ word: "Tonight", headline: "Specced and small.", spanLabel: "" })
     const taken = takeProposal(filed.state, "dp-1", taking())
     expect(taken.state.night.list).toEqual([{ ref: { kind: "ticket", id: "t-10" }, note: "", at: at("08:10") }])
     expect(taken.state.assistantProposals).toEqual([])
-    expect(taken.state.undo).toEqual(filed.state.undo)
+    expect(taken.state.undo.last.what).toBe("took Wire the day cut for tonight")
+    expect(undo(taken.state).night.list).toEqual([])
     expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
   })
 

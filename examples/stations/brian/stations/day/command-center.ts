@@ -1,10 +1,12 @@
 import type { CommandCenterMode, CommandCenterSection } from "tend/kit"
 
-import type { DayDrawLike, DrawnWorker } from "./presentation"
+import { needsCountOf, type DayDrawLike, type DrawnNeed, type DrawnWorker, type Hop } from "./presentation"
 import { planningClockOf } from "./time"
 
 export type DayCommandActions = {
   readonly openWorker: (worker: DrawnWorker) => void
+  /** Needs you's hop: ↗ from ⌘K lands where the row's own ↗ does. */
+  readonly openHop: (hop: Hop) => void
   readonly cut: (input: { name: string; start: number; end: number; purpose?: "afk" }) => void
   readonly startAfk: (name: string) => void
   readonly showNeeds: () => void
@@ -39,13 +41,32 @@ export const timedTaskOf = (query: string, draw: DayDrawLike): TimedTask | null 
   return { name, start: start.at, end }
 }
 
+/** A Needs you row in ⌘K: its words, its station and state, and its ↗. */
+const needRowOf = (actions: DayCommandActions) => (row: DrawnNeed) => ({
+  id: `need:${row.id}`,
+  title: row.title,
+  subtitle: [row.station.title, row.word, row.age].filter(Boolean).join(" · "),
+  icon: "arrow_ur" as const,
+  disabled: row.hop.lead.reason !== undefined,
+  onSelect: () => actions.openHop(row.hop.lead),
+})
+
 export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorker[], actions: DayCommandActions): CommandCenterMode => {
   const proposals = draw.proposals
   const goalProposals = draw.goalProposals
-  const attentionCount = needing.length + proposals.length + goalProposals.length
+  const attentionCount = needsCountOf(draw)
+  const listed = draw.needsYou?.groups.flatMap((group) => group.rows)
   const goalSuggestionTitle = (proposal: DayDrawLike["goalProposals"][number]): string => proposal.status === "approved" ? proposal.ticket.title : proposal.line
   const goalSuggestionWord = (proposal: DayDrawLike["goalProposals"][number]): string => proposal.status === "approved" ? "Ticket suggestion" : "Goal suggestion"
-  const needs = (): CommandCenterMode => ({
+  const needs = (): CommandCenterMode => listed === undefined ? legacyNeeds() : ({
+    title: "Needs you",
+    placeholder: "Find what waits on you…",
+    search: (query): readonly CommandCenterSection[] => (draw.needsYou?.groups ?? []).map((group) => ({
+      label: group.station.title,
+      rows: group.rows.filter((row) => wordsMatch(query, row.title, row.word, row.headline, group.station.title)).map(needRowOf(actions)),
+    })).filter((section) => section.rows.length > 0),
+  })
+  const legacyNeeds = (): CommandCenterMode => ({
     title: "Needs you",
     placeholder: "Find a Worker waiting on you…",
     search: (query): readonly CommandCenterSection[] => [{
@@ -75,6 +96,13 @@ export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorke
       }))),
     }],
   })
+
+  /** A draw from before Needs you: its rows read as they did. */
+  const legacyRows = () => [
+    ...needing.slice(0, 5).map((worker) => ({ id: `worker:${worker.id}`, title: worker.title, subtitle: ["needs you", worker.age].filter(Boolean).join(" · "), icon: "arrow_ur" as const, disabled: worker.sessionId === undefined, onSelect: () => actions.openWorker(worker) })),
+          ...proposals.slice(0, 5).map((proposal) => ({ id: `proposal:${proposal.id}`, title: proposal.line, subtitle: proposal.kind === "ticket" ? "Ticket suggestion · needs you" : "Goal proposal · needs you", icon: "arrow_ur" as const, onSelect: () => actions.focusProposal(proposal.id) })),
+          ...goalProposals.slice(0, 5).map((proposal) => ({ id: `goal-suggestion:${proposal.id}`, title: goalSuggestionTitle(proposal), subtitle: `${goalSuggestionWord(proposal)} · needs you`, icon: "arrow_ur" as const, onSelect: () => actions.focusGoalProposal(proposal.id) })),
+  ]
 
   const create = (): CommandCenterMode => ({
     title: "Create a block",
@@ -141,10 +169,9 @@ export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorke
       const task = timedTaskOf(query, draw)
       const sections: CommandCenterSection[] = [
         { label: "Needs you", rows: [
-          { id: "needs", title: "Review what needs you", subtitle: `${attentionCount} decisions waiting on you`, icon: "arrow_ur", disabled: attentionCount === 0, onSelect: needs },
-          ...needing.slice(0, 5).map((worker) => ({ id: `worker:${worker.id}`, title: worker.title, subtitle: ["needs you", worker.age].filter(Boolean).join(" · "), icon: "arrow_ur" as const, disabled: worker.sessionId === undefined, onSelect: () => actions.openWorker(worker) })),
-          ...proposals.slice(0, 5).map((proposal) => ({ id: `proposal:${proposal.id}`, title: proposal.line, subtitle: proposal.kind === "ticket" ? "Ticket suggestion · needs you" : "Goal proposal · needs you", icon: "arrow_ur" as const, onSelect: () => actions.focusProposal(proposal.id) })),
-          ...goalProposals.slice(0, 5).map((proposal) => ({ id: `goal-suggestion:${proposal.id}`, title: goalSuggestionTitle(proposal), subtitle: `${goalSuggestionWord(proposal)} · needs you`, icon: "arrow_ur" as const, onSelect: () => actions.focusGoalProposal(proposal.id) })),
+          { id: "needs", title: "Review what needs you", subtitle: `${attentionCount} waiting on you`, icon: "arrow_ur", disabled: attentionCount === 0, onSelect: needs },
+          ...(listed ?? []).slice(0, 5).map(needRowOf(actions)),
+          ...(listed === undefined ? legacyRows() : []),
         ] },
         { label: "Plan", rows: [
           { id: "create", title: "Create a block at a time", subtitle: "Name the work and its hour", icon: "plus", onSelect: create },

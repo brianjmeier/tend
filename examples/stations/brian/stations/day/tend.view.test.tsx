@@ -9,7 +9,7 @@ import { TendViewProvider, type CommandCenterMode, type RegionStage, type TendVi
 
 import DayView, { present } from "./tend.view"
 import type { ReportDraft } from "./report"
-import { EMPTY_CATCH_UP, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnLog, type DrawnWorker } from "./presentation"
+import { EMPTY_CATCH_UP, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnLog, type DrawnNeed, type DrawnWorker } from "./presentation"
 import { NO_CALENDAR_SCREEN } from "./calendar/screen"
 
 afterEach(cleanup)
@@ -155,6 +155,7 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     if (action === "beginCalendarAuthorization") return { url: "https://accounts.google.com/o/oauth2/v2/auth?state=transient" }
     if (action === "completeCalendarAuthorization") return { connected: true }
     if (action === "openAssistant" || action === "planWithDay") return { id: "s-day" }
+    if (action === "talkToDayAbout") return { id: "s-day", ...input }
     if (action === "editReportDraft" && reportAnswer !== undefined) return { draft: { ...reportAnswer, ...input, revision: reportAnswer.revision + 1 } }
     return {}
   }
@@ -178,24 +179,49 @@ const q = (view: ReturnType<typeof render>, selector: string): HTMLElement => vi
 const qa = (view: ReturnType<typeof render>, selector: string): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>(selector)]
 const laneOf = (view: ReturnType<typeof render>, lane: string): HTMLElement => q(view, `[data-lane="${lane}"]`)
 
-test("Catch up opens waiting questions first and reviews an observed answer without resending it", async () => {
-  const opened: { id: string; placement: string }[] = []
-  const staged = { ...stage, openSession: (id: string, placement: string) => { opened.push({ id, placement }) } } as RegionStage
+const DAY_STATION = { id: "day", title: "Day", icon: "sun" as const }
+const WORKERS_STATION = { id: "workers", title: "Workers", icon: "users" as const }
+const need = (id: string, over: Partial<DrawnNeed> = {}): DrawnNeed => ({
+  id, station: DAY_STATION, title: id, word: "", headline: "", age: "1h", at: NOW, isNew: false, isBlocked: false, target: "", lead: null, menu: [],
+  hop: { lead: { label: "Talk to Day", to: { kind: "day" }, compose: "" }, others: [] }, canDismiss: false, canSnooze: false, severity: "needs", ...over,
+})
+const withNeeds: DayDrawLike = { ...draw, needsYou: { total: 3, newCount: 1, groups: [
+  { station: WORKERS_STATION, newCount: 1, rows: [need("worker:ask", { station: WORKERS_STATION, title: "Prototype the focus-group view", word: "Asks", isNew: true, isBlocked: true,
+    hop: { lead: { label: "Talk to the worker", to: { kind: "session", sessionId: "sess-4402" }, compose: "" }, others: [{ label: "Talk to Day", to: { kind: "day" }, compose: "About it" }] } })] },
+  { station: DAY_STATION, newCount: 0, rows: [
+    need("proposal:dp-1", { title: "Review the intake", word: "block proposed", target: "dp-1", lead: { action: "takeDayProposal", label: "Take", icon: "check" }, menu: [{ label: "Drop", action: "dropDayProposal", danger: true }], canSnooze: true }),
+    need("start:b-loop:1", { title: "Close the loop", word: "Start failed", headline: "no repository", target: "b-loop", lead: { action: "start", label: "Retry", icon: "bolt" }, canDismiss: true, canSnooze: true,
+      hop: { lead: { label: "Show the block", to: { kind: "page", target: { kind: "block", id: "b-loop" } }, compose: "" }, others: [{ label: "Talk to the worker", to: { kind: "session", sessionId: "" }, compose: "", reason: "It has no session yet." }, { label: "Talk to Day", to: { kind: "day" }, compose: "Start of \"Close the loop\" failed: no repository. " }] } }),
+  ] },
+] } }
+
+test("Catch up lists what was answered, per AFK window: Stands and Change are glyphs, the reading and the agents in ⋯; a question still waiting stands in Needs you, not here", async () => {
+  const opened: { id: string; placement: string; compose?: string }[] = []
+  const staged = { ...stage, openSession: (id: string, placement: string, options?: { compose: string }) => { opened.push({ id, placement, ...(options === undefined ? {} : { compose: options.compose }) }) } } as RegionStage
+  const change = { label: "Change", to: { kind: "session" as const, sessionId: "worker-answered" }, compose: 'On "Keep it?" the answer was "Keep it.". To undo it: Revert reply.. Instead: ' }
   const catchUp = {
-    waiting: [{ id: "claim-held", workerId: "worker-held", workerTitle: "Choose API name", timeLabel: "12:02", ageLabel: "3m", question: "Which name?", answer: "", reason: "Two readings remain.", undo: "", reading: "Recent transcript page: the Worker named both public APIs.", reach: "product" as const, state: "held" as const }],
-    answered: [{ id: "claim-answered", workerId: "worker-answered", workerTitle: "Check decoder", timeLabel: "12:03", ageLabel: "2m", question: "Keep it?", answer: "Keep it.", reason: "Goal says preserve behavior.", undo: "Revert reply.", reach: "local" as const, state: "answered" as const }],
+    waiting: [{ id: "claim-held", workerId: "worker-held", workerTitle: "Choose API name", timeLabel: "12:02", ageLabel: "3m", question: "Which name?", answer: "", reason: "Two readings remain.", undo: "", reach: "product" as const, state: "held" as const }],
+    answered: [{ id: "claim-answered", workerId: "worker-answered", workerTitle: "Check decoder", timeLabel: "12:03", ageLabel: "2m", question: "Keep it?", answer: "Keep it.", reason: "Goal says preserve behavior.", undo: "Revert reply.", reach: "local" as const, state: "answered" as const, window: "afk-1",
+      reading: "Recent transcript page: the Worker named both public APIs.", change,
+      hop: { lead: change, others: [{ label: "Talk to the double", to: { kind: "session" as const, sessionId: "s-double" }, compose: "You answered" }, { label: "Talk to Day", to: { kind: "day" as const }, compose: "About it" }] } }],
     nothingNeeded: 3,
+    windows: [{ id: "afk-1", spanLabel: "12:00–12:30", from: NOW }],
   }
   const { view, dispatched } = mount({ ...draw, catchUp }, "", staged)
-  expect(view.getByText("Waiting for you · 1")).toBeTruthy()
+  expect(view.queryByText("Waiting for you · 1")).toBeNull()
   expect(view.getByText("Answered for you · 1")).toBeTruthy()
-  expect(q(view, "[data-catch-up-waiting]").compareDocumentPosition(q(view, "[data-catch-up-answered]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  fireEvent.click(view.getByRole("button", { name: "Open Choose API name" }))
-  expect(opened).toEqual([{ id: "worker-held", placement: "beside" }])
-  fireEvent.click(view.getByRole("button", { name: "Show reading" }))
-  expect(q(view, '[data-double-reading="claim-held"]').textContent).toContain("the Worker named both public APIs")
-  fireEvent.click(view.getByRole("button", { name: "Stands" }))
+  expect(q(view, '[data-catch-up-window="afk-1"]').textContent).toContain("12:00–12:30")
+  fireEvent.click(view.getByRole("button", { name: "Open Check decoder" }))
+  expect(opened).toEqual([{ id: "worker-answered", placement: "beside" }])
+  const row = q(view, '[data-catch-up-row="claim-answered"]')
+  fireEvent.click(within(row).getByRole("button", { name: "More" }))
+  fireEvent.click(view.getByRole("menuitem", { name: "Show the reading" }))
+  expect(q(view, '[data-double-reading="claim-answered"]').textContent).toContain("the Worker named both public APIs")
+  fireEvent.click(within(row).getByRole("button", { name: "Stands" }))
   await waitFor(() => expect(dispatched).toContainEqual({ action: "standDoubleAnswer", input: { claimId: "claim-answered" } }))
+  fireEvent.click(within(row).getByRole("button", { name: "Change" }))
+  await waitFor(() => expect(dispatched).toContainEqual({ action: "changeDoubleAnswer", input: { claimId: "claim-answered" } }))
+  await waitFor(() => expect(opened.at(-1)).toEqual({ id: "worker-answered", placement: "beside", compose: change.compose }))
 })
 
 test("Catch up names a journal-verified default as accepted by Workers", () => {
@@ -865,35 +891,59 @@ describe("one planned Day surface", () => {
     expect(q(view, '[data-foot-group]').compareDocumentPosition(q(view, '[data-hour-rail]')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   })
 
-  test("a Worker waiting on a decision is prominent on Day and opens its session beside Day", () => {
-    const calls: Array<[string, string]> = []
-    const waiting: DayDrawLike = {
-      ...draw,
-      workers: draw.workers.map((row) => row.id === "read-path"
-        ? { ...row, children: row.children.map((child) => child.id === "THE-4402" ? { ...child, sessionId: "sess-4402" } : child) }
-        : row),
-    }
-    const { view } = mount(waiting, "", { ...stage, openSession: (id, how) => calls.push([id, how]) })
-    const attention = q(view, "[data-day-attention]")
-    expect(attention.textContent).toContain("1 needs you")
-    expect(attention.textContent).toContain("Prototype the focus-group view")
-    fireEvent.click(within(attention).getByRole("button", { name: /Review Prototype the focus-group view/ }))
-    expect(calls).toEqual([["sess-4402", "beside"]])
-    expect(q(view, '[data-lane="planned"]')).not.toBeNull()
+  test("Needs you: a group per station, its name and icon; ↗ opens the worker beside with nothing pre-filled, and marks the row seen", async () => {
+    const calls: { id: string; how: string; compose?: string }[] = []
+    const { view, dispatched } = mount(withNeeds, "", { ...stage, openSession: (id, how, options) => calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) }) })
+    const list = q(view, "[data-needs-you]")
+    expect(within(list).getByRole("button", { name: /Needs you/ }).textContent).toContain("3")
+    expect(qa(view, "[data-need-group]").map((group) => group.getAttribute("data-need-group"))).toEqual(["workers", "day"])
+    const asks = q(view, '[data-need="worker:ask"]')
+    expect(asks.textContent).toContain("Prototype the focus-group view")
+    expect(asks.hasAttribute("data-blocked")).toBe(true)
+    fireEvent.click(within(asks).getByRole("button", { name: "Talk to the worker" }))
+    expect(calls).toEqual([{ id: "sess-4402", how: "beside" }])
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "seeNeeds", input: { ids: ["worker:ask"] } }))
   })
 
-  test("a ticket suggestion left after goal approval appears in Needs you and can create its ticket", async () => {
-    const suggestion: DayDrawLike = { ...draw, proposals: [{
-      id: "p-ticket", kind: "ticket", scope: { kind: "project", id: "p-tend", name: "Tend" },
-      line: "Fold the notes", facts: "goal approved 10:45 · suggested", ticket: { title: "Fold the notes", word: "suggested", tone: "none" },
-      press: { action: "fileProposalTicket", label: "Create ticket", icon: "plus" }, menu: [{ action: "dismissProposal", label: "Dismiss", danger: true }],
-    }] }
-    const { view, dispatched } = mount(suggestion)
-    const attention = q(view, "[data-day-attention]")
-    expect(attention.textContent).toContain("2 need you")
-    expect(attention.textContent).toContain("Fold the notes")
-    fireEvent.click(within(q(view, '[data-proposal="p-ticket"]')).getByRole("button", { name: "Create ticket" }))
-    await waitFor(() => expect(dispatched).toContainEqual({ action: "fileProposalTicket", input: { id: "p-ticket" } }))
+  test("a row's own lead dispatches its act; its ⋯ holds its own entries, every agent — a gone one disabled saying why —, Talk to Day, then Snooze and Dismiss", async () => {
+    const calls: { id: string; how: string; compose?: string }[] = []
+    const { view, dispatched } = mount(withNeeds, "", { ...stage, openSession: (id, how, options) => calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) }) })
+    const row = q(view, '[data-need="proposal:dp-1"]')
+    fireEvent.click(within(row).getByRole("button", { name: "Take" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "takeDayProposal", input: { id: "dp-1" } }))
+    const start = q(view, '[data-need="start:b-loop:1"]')
+    fireEvent.click(within(start).getByRole("button", { name: "More" }))
+    expect(view.getByRole("menuitem", { name: "Talk to the worker" }).getAttribute("aria-disabled")).toBe("true")
+    expect(view.getByRole("menuitem", { name: "Talk to the worker" }).getAttribute("title")).toBe("It has no session yet.")
+    expect(view.getByRole("menuitem", { name: "Snooze · 1h" })).toBeTruthy()
+    fireEvent.click(view.getByRole("menuitem", { name: "Talk to Day" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "talkToDayAbout", input: { text: "Start of \"Close the loop\" failed: no repository. " } }))
+    await waitFor(() => expect(calls).toContainEqual({ id: "s-day", how: "beside", compose: "Start of \"Close the loop\" failed: no repository. " }))
+    fireEvent.click(within(start).getByRole("button", { name: "More" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Snooze · tomorrow 08:00" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "snoozeNeed", input: { id: "start:b-loop:1", until: "morning" } }))
+    fireEvent.click(within(q(view, '[data-need="worker:ask"]')).getByRole("button", { name: "More" }))
+    expect(view.queryByRole("menuitem", { name: "Dismiss" })).toBeNull()
+    expect(view.queryByRole("menuitem", { name: "Snooze · 1h" })).toBeNull()
+  })
+
+  test("Take all stands in a group's ⋯ only, and presses every row's own lead in turn", async () => {
+    const { view, dispatched } = mount(withNeeds)
+    expect(within(q(view, "[data-needs-you]")).queryByRole("button", { name: /Take all/ })).toBeNull()
+    fireEvent.click(within(q(view, '[data-need-group="day"]')).getByRole("button", { name: "More on Day" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Take all · 2" }))
+    await waitFor(() => expect(dispatched.filter((each) => each.action !== "seeNeeds")).toEqual([
+      { action: "takeDayProposal", input: { id: "dp-1" } },
+      { action: "start", input: { id: "b-loop" } },
+    ]))
+  })
+
+  test("a group folds at six: + N more opens the rest in place", () => {
+    const rows = Array.from({ length: 8 }, (_, index) => need(`r-${index}`, { title: `Row ${index}` }))
+    const { view } = mount({ ...draw, needsYou: { total: 8, newCount: 0, groups: [{ station: DAY_STATION, rows, newCount: 0 }] } })
+    expect(qa(view, "[data-need]")).toHaveLength(6)
+    fireEvent.click(view.getByRole("button", { name: "+ 2 more" }))
+    expect(qa(view, "[data-need]")).toHaveLength(8)
   })
 
   test("a scheduled AFK block starts its linked live period from the clock", async () => {
@@ -935,6 +985,19 @@ describe("one planned Day surface", () => {
     const schedule = mode!.search("Schedule AFK").flatMap((section) => section.rows).find((row) => row.title === "Schedule AFK event")!.onSelect() as CommandCenterMode
     schedule.search("Coffee break at 14:00 for 20m").flatMap((section) => section.rows).find((row) => row.title === "Plan Coffee break")!.onSelect()
     await waitFor(() => expect(dispatched).toContainEqual({ action: "cut", input: { name: "Coffee break", start: utc("2026-09-21T17:00:00Z"), end: utc("2026-09-21T17:20:00Z"), purpose: "afk" } }))
+  })
+
+  test("⌘K reads Needs you: the one number, the rows grouped by station, and each row's ↗ landing where the row's own does", () => {
+    let mode: CommandCenterMode | undefined
+    const opened: { id: string; how: string }[] = []
+    const { view } = mount(withNeeds, "", { ...stage, openSession: (id, how) => opened.push({ id, how }), openCommandCenter: (next) => { mode = next; return () => {} } })
+    fireEvent.click(view.getByRole("button", { name: "Day commands" }))
+    const review = mode!.search("").flatMap((section) => section.rows).find((row) => row.title === "Review what needs you")!
+    expect(review.subtitle).toBe("3 waiting on you")
+    const needs = review.onSelect() as CommandCenterMode
+    expect(needs.search("").map((section) => section.label)).toEqual(["Workers", "Day"])
+    needs.search("focus-group").flatMap((section) => section.rows)[0]!.onSelect()
+    expect(opened).toEqual([{ id: "sess-4402", how: "beside" }])
   })
 
   test("Day commands include durable Goal and ticket suggestions in Needs you", () => {
@@ -1608,15 +1671,6 @@ describe("Back-burner and Bring back (A8)", () => {
 describe("the Wrap up band (A9)", () => {
   const bandOf = (view: ReturnType<typeof render>): HTMLElement => q(view, "[data-wrap-up]")
 
-  test("returning more than an hour late asks whether to wrap up or keep the day open", () => {
-    const late = { ...draw, day: { ...draw.day, now: utc("2026-09-22T02:00:00Z"), nowLabel: "23:00" } }
-    const { view, dispatched } = mount(late)
-    const prompt = q(view, "[data-late-wrap-up]")
-    expect(prompt.textContent).toContain("Wrap up needs review")
-    fireEvent.click(within(prompt).getByRole("button", { name: "Keep today open" }))
-    expect(dispatched).toEqual([{ action: "skipTonight", input: {} }])
-  })
-
   test("it stands across both lanes on the rail at its time, an hour tall: the time, Wrap up, and the headline naming the closure list", () => {
     const { view } = mount(draw)
     const band = bandOf(view)
@@ -1834,25 +1888,6 @@ describe("Day's assistant (Q1, Q4)", () => {
     await waitFor(() => expect(view.getByText("This Day has no assistant configured.")).toBeTruthy())
   })
 
-  test("the proposal plate: Take leads each row, Take all stands beside the fold, Drop waits in ⋯", async () => {
-    const { view, dispatched } = mount({ ...draw, assistant })
-    const plate = q(view, "[data-day-proposals]")
-    expect(plate.textContent).toContain("Proposed by Day")
-    expect(q(view, '[data-day-proposal="dp-1"]').textContent).toContain("Two workers wait on it.")
-    fireEvent.click(q(view, '[data-day-proposal="dp-1"]').querySelector('button[aria-label="Take"]') as HTMLElement)
-    await waitFor(() => expect(dispatched).toEqual([{ action: "takeDayProposal", input: { id: "dp-1" } }]))
-    expect((q(view, '[data-day-proposal="dp-2"]').querySelector('button[aria-label="Take"]') as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(within(plate).getByRole("button", { name: "Take all" }))
-    await waitFor(() => expect(dispatched).toContainEqual({ action: "takeAllDayProposals", input: {} }))
-    fireEvent.click(q(view, '[data-day-proposal="dp-1"]').querySelector('button[aria-label="More"]') as HTMLElement)
-    fireEvent.click(view.getByRole("menuitem", { name: "Drop" }))
-    await waitFor(() => expect(dispatched).toContainEqual({ action: "dropDayProposal", input: { id: "dp-1" } }))
-  })
-
-  test("no proposals, no plate", () => {
-    const { view } = mount({ ...draw, assistant: { isWired: true, proposals: [] } })
-    expect(view.container.querySelector("[data-day-proposals]")).toBeNull()
-  })
 })
 
 describe("a Land block (slice 7)", () => {

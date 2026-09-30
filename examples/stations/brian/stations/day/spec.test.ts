@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { textName } from "./block"
 import { EMPTY_STATE, type State } from "./memory"
-import { askRowSpec, askSpec, decodeSpec, encodeSpec, heardSpecs, specLinesOf, specRequestOfTitle } from "./spec"
+import { askRowSpec, askSpec, decodeSpec, encodeSpec, heardSpecs, heardWithdraws, specLinesOf, specRequestOfTitle, withdrawingSpecs, withdrawOpeningsOf } from "./spec"
 
 const NOW = Date.parse("2026-09-30T10:00:00Z")
 const ROW = { id: "l-1", name: textName("Fold the intake notes", false), at: NOW, isParked: false, isFiling: false, reason: "" }
@@ -52,5 +52,38 @@ describe("a spec Day asks of Backlog", () => {
     const spec = { id: "spec-l-1", title: "x", later: "l-1", state: "speccing" as const, key: "ONE-9", sessionId: "s-spec", reason: "", at: NOW }
     expect(decodeSpec(JSON.parse(JSON.stringify(encodeSpec(spec))))).toEqual(spec)
     expect(() => decodeSpec({ id: "x" })).toThrow("spec Day asked")
+  })
+})
+
+describe("a spec Brian took back (needs-you rulings: every Take undoes)", () => {
+  const settled = (result: unknown) => ({ state: "settled" as const, result, at: "" })
+  const speccing = heardSpecs(askSpec(day, { id: "spec-a", title: "Intake notes", later: "" }, NOW).state, new Map([["spec-a", settled(FILED)]]), NOW).state
+
+  test("one Backlog filed is asked back by its key, and forgotten once Backlog withdrew it", () => {
+    const back = { ...speccing, specs: withdrawingSpecs(speccing.specs, ["spec-a"]) }
+    expect(withdrawOpeningsOf(back)).toEqual([{ id: "withdraw-spec-a", kind: "withdraw-ticket", input: { key: "ONE-9" } }])
+    const heard = heardWithdraws(back, new Map([["withdraw-spec-a", settled({ withdrawn: "ONE-9" })]]), NOW)
+    expect(heard.heard).toEqual(["withdraw-spec-a"])
+    expect(heard.state.specs).toEqual([])
+    expect(heard.state.log.at(-1)!.what).toBe("Backlog withdrew ONE-9 · Intake notes")
+  })
+
+  test("one Backlog has not answered yet waits for its key, then is asked back; one Backlog refused is forgotten at once", () => {
+    const asked = askSpec(day, { id: "spec-a", title: "Intake notes", later: "" }, NOW).state
+    const back = { ...asked, specs: withdrawingSpecs(asked.specs, ["spec-a"]) }
+    expect(withdrawOpeningsOf(back)).toEqual([])
+    const filed = heardSpecs(back, new Map([["spec-a", settled(FILED)]]), NOW)
+    expect(filed.state.specs).toMatchObject([{ state: "withdrawing", key: "ONE-9" }])
+    expect(withdrawOpeningsOf(filed.state).map((opening) => opening.id)).toEqual(["withdraw-spec-a"])
+    const refused = heardSpecs(back, new Map([["spec-a", { state: "refused" as const, refusal: "No such repository.", at: "" }]]), NOW)
+    expect(refused.state.specs).toEqual([])
+  })
+
+  test("a withdraw Backlog refused stays, with its words, and is not asked again; asking the same spec again waits until it is gone", () => {
+    const back = { ...speccing, specs: withdrawingSpecs(speccing.specs, ["spec-a"]) }
+    const refused = heardWithdraws(back, new Map([["withdraw-spec-a", { state: "refused" as const, refusal: "It was not filed for Day.", at: "" }]]), NOW)
+    expect(refused.state.specs).toMatchObject([{ state: "withdrawing", key: "", reason: "It was not filed for Day." }])
+    expect(withdrawOpeningsOf(refused.state)).toEqual([])
+    expect(() => askSpec(back, { id: "spec-a", title: "Intake notes", later: "" }, NOW)).toThrow("Backlog is taking it back")
   })
 })
