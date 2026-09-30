@@ -65,6 +65,8 @@ export type ConversationSnapshot = {
   readonly epoch: number
   readonly revision: number
   readonly draft: string
+  /** The person's sent words, oldest first: the composer's ↑ / ↓. */
+  readonly sent: readonly string[]
   readonly status: ConversationWireStatus
   readonly busy: string | null
   readonly items: readonly ConversationTranscriptRow[]

@@ -25,6 +25,8 @@ import { normalize } from "node:path"
 import {
   STATION_AGENT_FACE_KEYS,
   CONVERSATION_DRAFT_MAX_BYTES,
+  CONVERSATION_SENT_MAX,
+  CONVERSATION_SENT_MAX_BYTES,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   FRAME_KINDS,
@@ -271,6 +273,9 @@ export type ConversationRunRecord = {
   /** The user's unsent composer words. Private record state: it rides
    *  the conversation stream, never the board snapshot. Absent = empty. */
   draft?: string
+  /** The person's sent words, oldest first, for the composer's ↑ / ↓.
+   *  Private record state like the draft. Absent = none. */
+  sent?: readonly string[]
   configured?: ConversationConfigured
   /** The Tend-owned places earlier programs of this conversation kept
    *  their state, retired by a program switch: each a directory (or an
@@ -1308,6 +1313,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "sessionFile",
         "resume",
         "draft",
+        "sent",
         "configured",
         "files",
         "boards",
@@ -1376,6 +1382,16 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     ) {
       refuse(`${where}.draft must be at most ${CONVERSATION_DRAFT_MAX_BYTES} UTF-8 bytes`)
     }
+    let sent: string[] | undefined
+    if (Object.hasOwn(record, "sent")) {
+      if (!Array.isArray(record.sent) || record.sent.length > CONVERSATION_SENT_MAX) {
+        refuse(`${where}.sent must be a list of at most ${CONVERSATION_SENT_MAX} entries`)
+      }
+      sent = (record.sent as unknown[]).map((entry, at) => expectString(entry, `${where}.sent[${at}]`))
+      if (sent.reduce((sum, entry) => sum + new TextEncoder().encode(entry).byteLength, 0) > CONVERSATION_SENT_MAX_BYTES) {
+        refuse(`${where}.sent must be at most ${CONVERSATION_SENT_MAX_BYTES} UTF-8 bytes`)
+      }
+    }
     return {
       kind: "conversation",
       program: expectString(record.program, `${where}.program`),
@@ -1387,6 +1403,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       ...(files === undefined ? {} : { files }),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
       ...(draft === undefined ? {} : { draft }),
+      ...(sent === undefined ? {} : { sent }),
       ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
       ...(interruptedTurn === undefined ? {} : { interruptedTurn }),
       ...(Object.hasOwn(record, "transcriptAccess")

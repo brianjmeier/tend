@@ -75,7 +75,7 @@ import { printFactsOf } from "./print-line"
 import { LevelSlider, modelKey } from "./model-menu"
 import { CombinedModelPicker } from "./combined-model-picker"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
-import { historyStep, sentOf, type HistoryBrowse } from "./composer-history"
+import { historyStep, type HistoryBrowse } from "./composer-history"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
 import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
 import { catalogAgeFromInfo, modelsFromInfo, splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelCatalogAge, type ModelChoice, type PaletteCommand } from "./use-chat"
@@ -655,8 +655,8 @@ function Connected({
         setDraft("")
         setAttachments([])
         void (onPrompt === undefined
-          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, files.length > 0 ? [...files] : undefined))
-          : controller.prompt(spoken, files.length > 0 ? [...files] : undefined))
+          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, files.length > 0 ? [...files] : undefined, { recall: words }))
+          : controller.prompt(spoken, files.length > 0 ? [...files] : undefined, { recall: words }))
           .then(prepared.remember)
           .catch((error: unknown) => {
             setWaking(false)
@@ -672,6 +672,7 @@ function Connected({
         draftVersion: model.draftVersion,
         message: spoken,
         attachments: files,
+        recall: words,
         ...(mode === "follow-up" ? queuedModeOf(model.modes) === undefined ? {} : { mode: queuedModeOf(model.modes) }
           : pendingAsks.length > 0 && ask === undefined && steerModeOf(model.modes) !== undefined ? { mode: steerModeOf(model.modes) } : {}),
       })
@@ -870,7 +871,7 @@ function Connected({
       },
     )
     if (command?.kind === "history") {
-      const recalled = historyStep(sentOf(model.entries), historyBrowse.current, draft, command.delta)
+      const recalled = historyStep(model.sent, historyBrowse.current, draft, command.delta)
       if (recalled === null) return
       event.preventDefault()
       historyBrowse.current = recalled.browse

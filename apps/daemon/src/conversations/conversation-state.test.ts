@@ -4,6 +4,7 @@ import {
   contextPercentOf,
   initialConversationState,
   reduceConversationEvent,
+  sentAfter,
   summarizeConversation,
   withConversationDraft,
   withExit,
@@ -12,6 +13,7 @@ import {
   type ConversationState,
 } from "./conversation-state"
 import type { ConversationAskRequest, ConversationEvent } from "../../../../packages/tend/src/index"
+import { CONVERSATION_DRAFT_MAX_BYTES, CONVERSATION_SENT_MAX, CONVERSATION_SENT_MAX_BYTES } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const fold = (events: readonly ConversationEvent[], from: ConversationState = initialConversationState(1)) =>
   events.reduce((state, event) => reduceConversationEvent(state, event).state, from)
@@ -35,6 +37,26 @@ describe("the daemon-owned draft", () => {
     expect(state.draft).toBe("my precious draft")
     expect(state.revision).toBe(1)
     expect(coarse).toBe(true)
+  })
+})
+
+describe("the sent list", () => {
+  test("keeps the newest words once each, and not blank or over-long ones", () => {
+    expect(sentAfter(["a"], " b ")).toEqual(["a", "b"])
+    const same = ["a", "b"]
+    expect(sentAfter(same, "b")).toBe(same)
+    expect(sentAfter(same, "   ")).toBe(same)
+    expect(sentAfter(same, "x".repeat(CONVERSATION_DRAFT_MAX_BYTES + 1))).toBe(same)
+  })
+
+  test("drops the oldest past the count and the byte bound", () => {
+    const full = Array.from({ length: CONVERSATION_SENT_MAX }, (_, at) => `m${at}`)
+    expect(sentAfter(full, "next")).toEqual([...full.slice(1), "next"])
+    const heavy = Array.from({ length: 4 }, (_, at) => `${at}${"x".repeat(CONVERSATION_DRAFT_MAX_BYTES - 1)}`)
+    const kept = sentAfter(heavy, "light")
+    expect(kept.at(-1)).toBe("light")
+    expect(kept.reduce((sum, entry) => sum + entry.length, 0)).toBeLessThanOrEqual(CONVERSATION_SENT_MAX_BYTES)
+    expect(kept).toEqual([...heavy.slice(1), "light"])
   })
 })
 

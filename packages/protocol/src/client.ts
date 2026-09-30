@@ -654,6 +654,8 @@ export interface TendChatPort {
        *  design §9.20); the daemon refuses an undeclared one. */
       readonly mode?: string
       readonly invocationId?: string
+      /** The words as typed, kept for the composer's ↑ / ↓. */
+      readonly recall?: string
     },
   ) => Promise<void>
   /** Replace the conversation's daemon-backed unsent composer text. */

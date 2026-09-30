@@ -356,7 +356,7 @@ describe("dropping files on the conversation", () => {
     await view.findByText("notes.txt · 1kb")
     fireEvent.input(field(view), { target: { value: "read this" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [attachment] }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [attachment], recall: "read this" }]))
   })
 
   test("dragging something that is not a file stands no target", async () => {
@@ -509,7 +509,7 @@ describe("the composer", () => {
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
     expect(spoken.prompts).toEqual([])
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "hello" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "hello", recall: "hello" }]))
     expect(box.value).toBe("")
   })
 
@@ -547,7 +547,7 @@ describe("the composer", () => {
     await waitFor(() => expect(live.view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.input(field(live.view), { target: { value: "later" } })
     fireEvent.keyDown(field(live.view), { key: "Tab" })
-    await waitFor(() => expect(live.spoken.prompts).toEqual([{ message: "later", mode: "followUp" }]))
+    await waitFor(() => expect(live.spoken.prompts).toEqual([{ message: "later", mode: "followUp", recall: "later" }]))
     /* The queued row prints under the live work with its caption (no chip). */
     await waitFor(() => expect(live.view.getByText("Queued…")).toBeDefined())
     cleanup()
@@ -568,15 +568,9 @@ describe("the composer", () => {
     await waitFor(() => expect(spoken.aborts).toBe(1))
   })
 
-  test("↑ / ↓ walk the sent messages, and past the newest the draft comes back", async () => {
-    const { view, spoken } = mount({ status: "idle", items: [] })
+  test("↑ / ↓ walk the sent words the daemon keeps, and past the newest the draft comes back", async () => {
+    const { view } = mount({ status: "idle", items: [], sent: ["first", "second"] })
     await ready(view)
-    for (const words of ["first", "second"]) {
-      fireEvent.input(field(view), { target: { value: words } })
-      fireEvent.keyDown(field(view), { key: "Enter" })
-      await waitFor(() => expect(field(view).value).toBe(""))
-    }
-    await waitFor(() => expect(spoken.prompts).toHaveLength(2))
     fireEvent.input(field(view), { target: { value: "half typed" } })
     fireEvent.keyDown(field(view), { key: "ArrowUp" })
     await waitFor(() => expect(field(view).value).toBe("second"))
@@ -586,6 +580,15 @@ describe("the composer", () => {
     await waitFor(() => expect(field(view).value).toBe("second"))
     fireEvent.keyDown(field(view), { key: "ArrowDown" })
     await waitFor(() => expect(field(view).value).toBe("half typed"))
+  })
+
+  test("a send hands the daemon the words as typed, apart from what Tend attached", async () => {
+    const { view, spoken } = mount({ status: "idle", items: [] })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "look at this" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toHaveLength(1))
+    expect(spoken.prompts[0]).toMatchObject({ recall: "look at this" })
   })
 })
 
@@ -1051,7 +1054,7 @@ describe("the transcript", () => {
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", recall: "one more thing" }]))
     expect(spoken.revives).toBe(1)
     expect(view.getByRole("button", { name: "Reviving…" })).toBeDefined()
   })
@@ -1798,8 +1801,8 @@ test("Compact, then send keeps the composer available for additional queued mess
   expect(spoken.prompts).toEqual([])
   pushSnapshot("s1", { status: "running", revision: 3, items: [user("original")], pendingRequests: [] })
   await waitFor(() => expect(spoken.prompts).toEqual([
-    { message: "additional one", mode: "followUp" },
-    { message: "additional two", mode: "followUp" },
+    { message: "additional one", mode: "followUp", recall: "additional one" },
+    { message: "additional two", mode: "followUp", recall: "additional two" },
   ]))
 })
 
@@ -1997,7 +2000,7 @@ describe("diff notes in ordinary chat", () => {
     expect(spoken.mails).toEqual([])
     const words = field(view).value
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, mode: "steer" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, mode: "steer", recall: words }]))
   })
 
   test("remove and discard leave the existing draft untouched", async () => {
@@ -2098,7 +2101,7 @@ test("review transfer preserves an attachment through ordinary explicit prompt d
   act(() => pushSnapshot("s1", { ...reviewDiff, status: "idle", revision: 2 }))
   await waitFor(() => expect(view.queryByRole("button", { name: "Stop" })).toBeNull())
   fireEvent.keyDown(field(view), { key: "Enter" })
-  await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, attachments: [attachment] }]))
+  await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, attachments: [attachment], recall: words }]))
 
 })
 

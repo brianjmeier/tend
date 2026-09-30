@@ -30,6 +30,8 @@ export type OutgoingMessage = {
   readonly attachments: readonly TendUploadedFile[]
   /** One of the program's declared delivery modes; absent is a plain prompt. */
   readonly mode?: string
+  /** The words as typed, for the daemon's sent history; absent = `text`. */
+  readonly recall?: string
   /** The daemon's exactly-once key for this send: every attempt, automatic
    *  or the person's Retry, carries the same one, so a message whose answer
    *  was lost in flight is never prompted twice. */
@@ -53,8 +55,8 @@ export class OutgoingMessages {
   private epoch = 0
   private remoteQueue: QueuedMessage[] = []
 
-  add(key: string, text: string, attachments: readonly TendUploadedFile[] = [], mode?: string, held = false): OutgoingMessage {
-    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, invocationId: mintId(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
+  add(key: string, text: string, attachments: readonly TendUploadedFile[] = [], mode?: string, held = false, recall?: string): OutgoingMessage {
+    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, recall, invocationId: mintId(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
     this.pending.set(key, message)
     return message
   }

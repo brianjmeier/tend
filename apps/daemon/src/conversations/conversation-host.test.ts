@@ -1014,6 +1014,26 @@ describe("the conversation host", () => {
     expect(await rebooted.host.readRestingTranscript({ ...run, program: "never-seen" }, undefined)).toEqual([])
   })
 
+  test("a prompt's recall joins the sent list on the record and the snapshot, and survives a restart and a revive", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Recall", program: fakeProgram })
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "typed\n\n[tend selection]\nshape 1", recall: "typed" }), "You said: typed")
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "automation" }), "You said: automation")
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "typed", recall: "typed" }), "You said: typed")
+    expect(runOf(writer, id).sent).toEqual(["typed"])
+    expect(host.transcript(id)?.sent).toEqual(["typed"])
+
+    await host.rest(id)
+    await host.stop()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    expect(runOf(rebooted.writer, id).sent).toEqual(["typed"])
+    await rebooted.host.revive(id, { program: fakeProgram })
+    expect(rebooted.host.transcript(id)?.sent).toEqual(["typed"])
+  })
+
   test("a resting draft survives daemon restart and clears without a tombstone", async () => {
     const { host, writer, directory } = await world()
     const id = "sess-draft"

@@ -44,7 +44,7 @@ const CONTROL_BYTES = 128 * 1024
 // replacement bookkeeping. Original items remain owned by the host.
 const ROW_OVERHEAD = 640
 const CONTROL_FIELDS = [
-  "draft", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "modes",
+  "draft", "sent", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "modes",
 ] as const
 type ControlField = (typeof CONTROL_FIELDS)[number]
 

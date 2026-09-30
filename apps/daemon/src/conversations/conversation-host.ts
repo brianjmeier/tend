@@ -105,6 +105,7 @@ import {
   RESERVED_SETTINGS,
   settingOf,
   initialConversationState,
+  sentAfter,
   reduceConversationEvent,
   summarizeConversation,
   withExit,
@@ -1096,6 +1097,8 @@ export type ConversationHost = {
       attachments?: UploadedFile[]
       /** One of the program's declared modes; absent = a plain prompt. */
       mode?: string
+      /** Words to keep in the sent history once the prompt is taken. */
+      recall?: string
     },
   ): Promise<void>
   /** Speak committed mail into a standing lane: a turn of its own when the
@@ -2025,6 +2028,7 @@ export const createConversationHost = (options: {
     epoch: number
     token: string
     draft: string
+    sent?: readonly string[]
     transport: ConversationTransport
     resume: unknown
     executable: string
@@ -2073,7 +2077,7 @@ export const createConversationHost = (options: {
       client,
       transport: input.transport,
       state: {
-        ...initialConversationState(input.epoch, input.draft, input.transport.modes ?? []),
+        ...initialConversationState(input.epoch, input.draft, input.transport.modes ?? [], input.sent),
         status: "idle",
         items: input.prefix === undefined ? [] : [...input.prefix],
       },
@@ -2894,6 +2898,7 @@ export const createConversationHost = (options: {
           epoch,
           token,
           draft: run.draft ?? "",
+          ...(run.sent === undefined ? {} : { sent: run.sent }),
           transport,
           resume: derived.run.resume,
           executable: derived.runtime.executable,
@@ -3034,6 +3039,7 @@ export const createConversationHost = (options: {
       message: string
       attachments?: UploadedFile[]
       mode?: string
+      recall?: string
     },
   ): Promise<void> => {
     const entry = requireRunning(id)
@@ -3054,6 +3060,7 @@ export const createConversationHost = (options: {
       const attachments = input.attachments === undefined || input.attachments.length === 0
         ? undefined
         : await prepareAttachments(id, input.attachments)
+      if (input.recall !== undefined) await keepSent(live, input.recall)
       const handoff = live.handoff
       const envelope = envelopeOf(live)
       if (handoff?.lifecycle === "pending" && envelope !== undefined) {
@@ -3094,6 +3101,28 @@ export const createConversationHost = (options: {
       })
       if (outcome.kind === "refused") speakably(outcome.message)
     })
+  }
+
+  /** A prompt's typed words join the record's sent list and every
+   *  subscriber's snapshot before the program hears them — the history is
+   *  what was typed, whatever the delivery does. Runs inside the caller's
+   *  gate. */
+  const keepSent = async (entry: Running, words: string): Promise<void> => {
+    const sent = sentAfter(entry.state.sent, words)
+    if (sent === entry.state.sent) return
+    await writer.writeIfChanged(
+      (document) => {
+        const { document: next, changed } = mapRecord(document, entry.sessionId, (session) =>
+          session.run?.kind === "conversation" ? mapConversationRun(session, (run) => ({ ...run, sent })) : session,
+        )
+        return changed ? next : undefined
+      },
+      () => {
+        if (running.get(entry.sessionId) !== entry) return
+        entry.state = { ...entry.state, revision: entry.state.revision + 1, sent }
+        broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
+      },
+    )
   }
 
   /** A prompt Tend sends, and — for a program read from its events alone
@@ -3615,6 +3644,7 @@ export const createConversationHost = (options: {
           epoch,
           token,
           draft: run.draft ?? "",
+          ...(run.sent === undefined ? {} : { sent: run.sent }),
           transport,
           resume: undefined,
           executable: launch.executable,

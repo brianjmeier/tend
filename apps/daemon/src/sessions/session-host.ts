@@ -505,6 +505,12 @@ export type SessionHost = {
   stop(): Promise<void>
 }
 
+/** The words a prompt leaves in the person's sent history: their own
+ *  prompts always, as typed when the renderer says so; a context's only
+ *  when it names the words — its automation never lands in their ↑. */
+export const recallOf = (input: ConversationPromptInput, withinContextId?: string): string | undefined =>
+  withinContextId === undefined ? input.recall ?? input.message : input.recall
+
 export const createSessionHost = (options: {
   scope: DaemonScope
   writer: StateWriter
@@ -1157,12 +1163,14 @@ export const createSessionHost = (options: {
       clause,
     )
     await advanceInputRevision(input.id, withinStationId, clause)
+    const recall = recallOf(input, withinStationId)
     await conversationsOr().prompt(input.id, {
       message: input.message,
       ...(input.attachments === undefined
         ? {}
         : { attachments: input.attachments }),
       ...(input.mode === undefined ? {} : { mode: input.mode }),
+      ...(recall === undefined ? {} : { recall }),
     })
   }
 
@@ -1384,7 +1392,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             throw new ConversationReadFailure("stale-cursor", "The conversation changed while history was loading. Refresh this view.")
           }
           source = {
-            ...withItems(initialConversationState(current.summary.epoch, current.draft ?? ""), rows),
+            ...withItems(initialConversationState(current.summary.epoch, current.draft ?? "", [], current.sent), rows),
             revision: current.summary.revision,
             status: current.summary.status === "waiting" || current.summary.status === "compacting" ? "idle" : current.summary.status,
           }

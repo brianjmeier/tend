@@ -470,6 +470,8 @@ export const TEND_TOOL_DEFINITIONS = [
         /* A delivery mode the program declared (SDK-03 `modes`), in the
            program's own words; an undeclared one is refused with them. */
         mode: { type: "string", minLength: 1, maxLength: 80 },
+        /* The typed words, kept for the composer's ↑ / ↓. */
+        recall: { type: "string", maxLength: CONVERSATION_DRAFT_MAX_BYTES },
       },
     },
     /* No agent projection: the agent credential gets no conversation

@@ -20,6 +20,7 @@ import { join } from "node:path"
 
 import {
   createSessionHost,
+  recallOf,
   type HostingPort,
   type StartingAgentIdentity,
 } from "./session-host"
@@ -5252,4 +5253,13 @@ describe("a program switch through sessions.configure", () => {
 
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
+})
+
+describe("the words a prompt leaves in the sent history", () => {
+  test("the person's are kept as typed, or as sent; a context's only when it names them", () => {
+    expect(recallOf({ id: "s", message: "typed\n\n[tend selection]", recall: "typed" })).toBe("typed")
+    expect(recallOf({ id: "s", message: "from the palette" })).toBe("from the palette")
+    expect(recallOf({ id: "s", message: "automation" }, "workers")).toBeUndefined()
+    expect(recallOf({ id: "s", message: "intake", recall: "intake" }, "workers")).toBe("intake")
+  })
 })

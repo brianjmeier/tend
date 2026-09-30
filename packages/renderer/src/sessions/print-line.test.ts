@@ -11,6 +11,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   epoch: 1,
   draft: "",
   draftVersion: 0,
+  sent: [],
   modelName: "Kimi K3",
   modelValue: "moonshot/kimi-k3",
   effort: "xhigh",

@@ -126,6 +126,12 @@ export const isIconName = (value: unknown): value is IconName =>
  * ceiling after JSON framing, including multi-byte UTF-8. */
 export const CONVERSATION_DRAFT_MAX_BYTES = 16 * 1024
 
+/** The person's sent words a conversation keeps for the composer's ↑ / ↓:
+ *  the newest this many, and never more than these bytes in all, so the
+ *  list rides every snapshot inside the control budget. */
+export const CONVERSATION_SENT_MAX = 100
+export const CONVERSATION_SENT_MAX_BYTES = 64 * 1024
+
 /**
  * Exact-key checking, the reason Tend's decoders are hostile rather than
  * merely careful: an object carrying a field the wire never promised is a
