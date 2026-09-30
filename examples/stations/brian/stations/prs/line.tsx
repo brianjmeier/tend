@@ -8,8 +8,8 @@ import type { Node } from "./page";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { prAge, stateOf } from "./presentation";
-import { GATE_LABEL, type Gate, type GateId, type Row, type Tone } from "./view";
-import { failureOf, HIT_32, hoverVerbsOf, isMergedRow, leadOf, leadPressOf, rowMenuOf } from "./verbs";
+import { GATE_LABEL, isMergedRow, type Gate, type GateId, type Row, type Tone } from "./view";
+import { failureOf, HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf } from "./verbs";
 
 type Stage = RegionProps["stage"];
 

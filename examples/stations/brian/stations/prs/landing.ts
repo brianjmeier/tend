@@ -103,16 +103,12 @@ export const endOf = (intent: LandIntent, standings: Standing[]): LandEnd | null
   return held === undefined ? null : { state: "Held", pr: held.pr, reason: held.reason }
 }
 
-const PUBLISHED_REASON: Record<LandEnd["state"], (end: LandEnd) => string> = {
-  Landed: () => "",
-  Held: (end) => (end.state === "Held" ? `#${end.pr} ${end.reason}` : ""),
-  Cancelled: () => "",
-}
+const endReasonOf = (end: LandEnd): string => (end.state === "Held" ? `#${end.pr} ${end.reason}` : "")
 
 /** A land as PRs publishes it: `Landing` with the lowest PR's words while it stands, else how it ended. */
 export const publishedOf = (intent: LandIntent, standings: Standing[]): PrLand => {
   const prs = intent.members.map((member) => member.pr)
-  if (intent.end !== null) return { root: intent.root, prs, state: intent.end.state, reason: PUBLISHED_REASON[intent.end.state](intent.end), endedAt: intent.end.at }
+  if (intent.end !== null) return { root: intent.root, prs, state: intent.end.state, reason: endReasonOf(intent.end), endedAt: intent.end.at }
   const lead = standings.find((standing) => standing.state !== "Merged")
   return { root: intent.root, prs, state: "Landing", reason: lead === undefined ? "" : `#${lead.pr} ${said(lead)}`, endedAt: null }
 }

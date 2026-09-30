@@ -1,6 +1,6 @@
 // store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, the lands Brian asked for, and the presses only a PR has. Imports facts, memory, rules, briefs, lanes, view, landing, published, lib/lanes, lib/pr-items.
 
-import { quietly } from "./lib/errors"
+import { messageOf, quietly } from "./lib/errors"
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
 import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
@@ -319,7 +319,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: n })) as ParentPage
     return page.repository.pullRequest?.merged === true
   }
-  const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
   // Each step is the land's own act on one PR; a refusal holds the land there with GitHub's or the lane's words, never retried behind Brian's back.
   const STEPS: Record<NonNullable<Standing["step"]>, (intent: LandIntent, n: number) => Promise<LandIntent>> = {
     check: async (intent, n) => {
@@ -371,10 +370,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     new Map([...lands.values()].flatMap((intent) => [...wordsOfLand(intent)].map(([n, reason]) => [n, { intent, reason }] as const)))
   const landOfRow = (n: number, word: { intent: LandIntent; reason: string } | undefined): Row["land"] =>
     word === undefined ? null : { root: word.intent.root, reason: word.reason, isMerged: word.intent.merged.includes(n), hasEnded: word.intent.end !== null }
-  /** Each land PRs keeps, as it publishes it. */
   /** The lane sessions each land kept of the PRs it holds, as they stood when last read open. */
   const landSessions = (): Map<number, PrSession[]> =>
     new Map([...lands.values()].flatMap((intent) => intent.members.flatMap((member) => (member.sessions === undefined ? [] : [[member.pr, member.sessions] as const]))))
+  /** Each land PRs keeps, as it publishes it. */
   const landsPublished = (): PrLand[] => [...lands.values()].map((intent) => publishedOf(intent, standingsOf(intent, openPr, io.settings.me)))
 
   const read = (): StoreState => {

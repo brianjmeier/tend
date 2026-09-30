@@ -3,7 +3,7 @@
 import type { PrItem, PrItems, PrLand, PrSession, PrStack } from "./lib/pr-items"
 import { sessionsOf, type Memory, type PullRequest } from "./memory"
 import { PLATE_LABEL } from "./presentation"
-import { GATE_LABEL, type Row } from "./view"
+import { GATE_LABEL, isMergedRow, type Row } from "./view"
 
 /** The row's words as its line prints them: the gate's name before the headline, the plate's name where the headline says nothing. */
 export const reasonOf = (row: Row): string => {
@@ -37,8 +37,6 @@ const sessionsFieldOf = (pr: PullRequest | undefined, kept: PrSession[] | undefi
   return kept === undefined ? {} : { sessions: kept }
 }
 
-const isMergedByLand = (row: Row): boolean => row.land !== null && row.land.isMerged
-
 /** `publishedAt` is when GitHub was last read; an open PR's `updatedAt` when its head was pushed, as that read saw it, a merged one's that read. A merged PR's sessions are the ones its land kept from when it was last read open, `landSessions`; none where the land kept none. */
 export const prItemsOf = (listed: readonly PullRequest[], rows: readonly Row[], repository: string, publishedAt: number, lands: readonly PrLand[], landSessions: ReadonlyMap<number, PrSession[]> = new Map()): PrItems => {
   const byNumber = new Map(rows.map((row) => [row.number, row]))
@@ -53,7 +51,7 @@ export const prItemsOf = (listed: readonly PullRequest[], rows: readonly Row[], 
   })
   const items = rows.flatMap((row): PrItem[] => {
     const pr = open.get(row.number)
-    if (pr === undefined && !isMergedByLand(row)) return []
+    if (pr === undefined && !isMergedRow(row)) return []
     return [itemOf(row, pr)]
   })
   return { repository, publishedAt, items, lands: [...lands] }

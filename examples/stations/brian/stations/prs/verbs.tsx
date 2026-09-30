@@ -5,7 +5,7 @@ import { controlKey, type Controls, type IconName, menuGroups, type MenuEntry, t
 
 import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { PRESS_LABEL, verbOf } from "./presentation";
-import type { Press as PressId, Row } from "./view";
+import { isMergedRow, type Press as PressId, type Row } from "./view";
 
 export type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
 
@@ -53,9 +53,6 @@ export const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onO
 
 /** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse for good (nothing owed, not yours); a wait (CI not green, a parent owing a fix) takes the press and queues it — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
 export const hoverVerbsOf = (row: Row): Verb[] => (isMergedRow(row) ? [] : openVerbsOf(row));
-
-/** A PR a land merged is gone from GitHub's open list: nothing but the land's own verbs reaches it. */
-export const isMergedRow = (row: Row): boolean => row.land !== null && row.land.isMerged;
 
 const openVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine ? [VERB.setDraft(row)] : []),

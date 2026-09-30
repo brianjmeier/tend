@@ -44,8 +44,10 @@ export type LandPolicy = { asker: string; repository: string };
 /** The lander records the land asked under a request id and answers the PRs it will land, bottom first; it throws the words of a refusal. */
 export type Lander = (id: string, number: number, isStack: boolean) => Promise<number[]>;
 
+const isFromAsker = (request: Pick<ContextRequest, "from">, policy: LandPolicy): boolean => request.from.kind === "context" && request.from.contextId === policy.asker;
+
 const askedOf = (request: Pick<ContextRequest, "from" | "input">, policy: LandPolicy): { land: Land } | { refusal: string } => {
-	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} asks for a land, on Brian's press there.` };
+	if (!isFromAsker(request, policy)) return { refusal: `Only ${policy.asker} asks for a land, on Brian's press there.` };
 	const land = decodeLand(request.input);
 	if (land === null) return { refusal: "A land request names one pull request, { pr }, or one stack root, { stackRoot }, each as { repository, number }." };
 	if (targetOf(land).ref.repository !== policy.repository) return { refusal: `Only pull requests of ${policy.repository} land here.` };
@@ -85,7 +87,7 @@ export type Clearer = (number: number) => Promise<void>;
 
 /** The answer to one clear-land request: cleared, or a refusal saying why — a stranger's ask, a shape that is not one, another repository, or PRs' own refusal. */
 export const answerClearLand = async (request: Pick<ContextRequest, "from" | "input">, policy: LandPolicy, clearer: Clearer): Promise<Answer<ClearedLand>> => {
-	if (request.from.kind !== "context" || request.from.contextId !== policy.asker) return { refusal: `Only ${policy.asker} asks to clear a land, on Brian's press there.` };
+	if (!isFromAsker(request, policy)) return { refusal: `Only ${policy.asker} asks to clear a land, on Brian's press there.` };
 	const clear = decodeClearLand(request.input);
 	if (clear === null) return { refusal: "A clear-land request names the land's root, { root }, as { repository, number }." };
 	if (clear.root.repository !== policy.repository) return { refusal: `Only lands of ${policy.repository} clear here.` };

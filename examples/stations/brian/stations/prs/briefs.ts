@@ -41,19 +41,20 @@ const REVIEW_REPORT = [
 // The managed clone is `--single-branch`: `origin/<base>` is no ref there, and a hand-made one goes stale. The rebase is told the base's real tip and the one fetch that reaches it.
 const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`
 
-/** A fix of the PR at its head: what GitHub says it owes, and — sent from the desk — the review its fixer should answer. */
 const PROMOTED: Readonly<Record<string, { what: string; after: string }>> = {
   true: { what: "draft", after: " After a pushed report, the PRs station marks this PR ready for review." },
   false: { what: "PR", after: "" },
 }
 
+/** A fix of the PR at its head: what GitHub says it owes, and — sent from the desk — the review its fixer should answer. */
 export const fixBrief = (pr: PullRequest, me: string, review: Review | null = null) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
+  const promoted = PROMOTED[String(pr.gh.isDraft)]
   return lines([
     `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
     "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
     pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
-    pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${PROMOTED[String(pr.gh.isDraft)].what} now points to main. ${rebaseOnto(pr)}.${PROMOTED[String(pr.gh.isDraft)].after}`,
+    pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${promoted.what} now points to main. ${rebaseOnto(pr)}.${promoted.after}`,
     pr.gh.dequeuedReason !== null && `- The merge queue dropped this PR (${pr.gh.dequeuedReason}): ${rebaseOnto(pr)}, make the queue's CI pass, then re-enable auto merge.`,
     pr.gh.isCiFailing && `- CI is failing; make it green.`,
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,

@@ -53,6 +53,9 @@ export type Row = {
   land: { root: number; reason: string; isMerged: boolean; hasEnded: boolean } | null
 }
 
+/** A PR a land merged is gone from GitHub's open list: nothing but the land's own verbs reaches it. */
+export const isMergedRow = (row: Row): boolean => row.land !== null && row.land.isMerged
+
 const wasDequeued = (gh: GitHubFacts) => gh.dequeuedReason !== null
 const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && !wasDequeued(gh)
 const isLanding = (gh: GitHubFacts) => gh.isQueued || gh.isAutoMergeOn
