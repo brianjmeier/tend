@@ -14,6 +14,7 @@ import {
   chmod,
   cp,
   mkdir,
+  mkdtemp,
   readFile,
   readdir,
   rename,
@@ -24,6 +25,7 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { realpathSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {

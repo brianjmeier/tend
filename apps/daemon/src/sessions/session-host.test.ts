@@ -1910,6 +1910,21 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("an unlisted spawn is recorded and projected unlisted until its own station shows it", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({ displayName: "Draft", launch: { executable: "sh" }, unlisted: true })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ id, unlisted: true })
+    expect(projectSnapshot(writer.current()).stations.find((station) => station.id === "workers")?.sessions[0]).toMatchObject({ id, unlisted: true })
+    await expect(host.verbsFor("planner").show(id)).rejects.toThrow(/workers/)
+    await host.verbsFor("workers").show(id)
+    expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("unlisted")
+    expect(projectSnapshot(writer.current()).stations.find((station) => station.id === "workers")?.sessions[0]).not.toHaveProperty("unlisted")
+    await host.verbsFor("workers").show(id)
+    const { id: listed } = await host.verbsFor("workers").spawn({ displayName: "Listed", launch: { executable: "sh" } })
+    expect(sessionsOf(writer, "workers").find((session) => session.id === listed)).not.toHaveProperty("unlisted")
+    await runtime.dispose(); await writer.close()
+  })
+
   test("restore into a missing owner is refused speakably", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({

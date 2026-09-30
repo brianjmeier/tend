@@ -61,10 +61,10 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the twenty-nine SDK write operations (§4). The only writes
+- **Verb** — one of the thirty SDK write operations (§4). The only writes
   Tend can do. The handle also carries eleven reads, which change nothing.
 - **SDK / the `tend` handle** — the object passed into every closure
-  Tend calls. It holds the twenty-nine verbs, the reads, and `manage`, the
+  Tend calls. It holds the thirty verbs, the reads, and `manage`, the
   public lifecycle boundary for activation-owned asynchronous work.
   Agents' tools and the app's affordances are derived only from the one
   descriptor catalogue (§4) — verbs and reads alike.
@@ -255,7 +255,7 @@ There are no magic export names and no implicit contracts:
 write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
 *One SDK.* The `tend` handle is passed into every closure Tend calls. Its
-twenty-nine verbs and reads are the same SDK for the user's station code, for
+thirty verbs and reads are the same SDK for the user's station code, for
 agents, and for the app: an agent's toolset and the app's affordances are
 mechanically derived from the one descriptor catalogue — each entry
 `kind: "verb"` or `kind: "read"`, one list read twice — and callers differ
@@ -271,10 +271,10 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The twenty-nine verbs — all Tend can do** (three joined by amendment,
+**The thirty verbs — all Tend can do** (three joined by amendment,
 2026-08-03: the archive box and the rename pencil kept their meanings;
 send joined by amendment, 2026-08-12; permanent archive deletion joined by
-amendment, 2026-09-03):
+amendment, 2026-09-03; show joined by amendment, 2026-09-30):
 
 - draw to the station
 - move sessions to another station
@@ -286,6 +286,10 @@ amendment, 2026-09-03):
 - permanently delete one archived session
 - permanently delete every archived session in scope
 - rename a session
+- show a session spawned unlisted (amendment, 2026-09-30): a spawn may be
+  `unlisted` — openable by id and seen by its owning station, but named by
+  no sidebar, palette, count or picker — until `sessions.show` lists it.
+  Workers starts a New worker this way before its first word
 - send a message to a session
 - open, settle and forget a request between stations (amendment,
   2026-09-23; SDK-08)
@@ -437,6 +441,8 @@ export interface Tend<Region = unknown, Card = unknown> {
       subtitle?: string
       refs?: SessionRef[]
       launch: { executable: string; args?: string[]; cwd?: string; env?: Record<string, string> }
+      /** Off every list until `show`; openable by id, seen by its station. */
+      unlisted?: boolean
     }): Promise<{ id: string }>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
      *  re-runs the recorded launch: same id, same card. Reviving an
@@ -462,6 +468,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: rename a session — literal display text, optional subtitle,
      *  and the refs it is on (a whole list; `null` or `[]` clears). */
     rename(id: string, identity: { displayName: string; subtitle?: string | null; refs?: SessionRef[] | null }): Promise<void>
+    /** Verb: list a session spawned unlisted. */
+    show(id: string): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
      *  from the caller's credential, never from input. The send ends at the
      *  commit; the daemon then delivers the message to the recipient. */
@@ -564,7 +572,7 @@ export type ManagedWork<T> = {
 }
 ```
 
-- **Reads are props.** The twenty-nine verbs are all writes. What a closure
+- **Reads are props.** The thirty verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
   `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
   station's own identity and its sessions as
@@ -991,7 +999,7 @@ socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
 Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
-namespace, whole: the twenty-nine verbs and `actions.<stationId>.<action>`,
+namespace, whole: the thirty verbs and `actions.<stationId>.<action>`,
 mirroring the SDK; the read procedures — `sessions.attach` (answers the
 `AttachCommand`, §10), `sessions.archived` (the archived records, for
 the Session-history drawer), `sessions.messages` and `sessions.await`

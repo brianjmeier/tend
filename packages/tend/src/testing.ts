@@ -67,6 +67,10 @@ export type TestConversation = {
   subtitle?: string
   refs?: SessionRef[]
   alive: boolean
+  /** Spawned unlisted and not shown yet. */
+  unlisted?: true
+  /** The composer's unsent words, as the daemon keeps them. */
+  draft?: string
   /** What the spawn asked for, verbatim. */
   details: ConversationSpawnDetails
   /** The glance the props answer — the test scripts it via settle/rest. */
@@ -93,10 +97,15 @@ export type ConversationTestKit = {
       subtitle?: string
       refs?: SessionRef[]
       conversation: ConversationSpawnDetails
+      unlisted?: boolean
     }): Promise<{ id: string }>
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
      *  preserved, `null` clears, a value replaces. */
     rename(id: string, identity: SessionIdentity): Promise<void>
+    /** Lists a lane spawned unlisted. */
+    show(id: string): Promise<void>
+    /** Replaces the lane's unsent composer words. */
+    draft(input: { id: string; draft: string }): Promise<void>
     /** The daemon's mail: recorded on the lane, and a resting one is
      *  revived to hear it, exactly as `revive` would. */
     send(input: { id: string; body: string; to?: "user" }): Promise<void>
@@ -133,6 +142,7 @@ export type ConversationTestKit = {
     refs?: SessionRef[]
     alive: boolean
     conversation: ConversationGlance
+    unlisted?: true
   }[]
 }
 
@@ -188,6 +198,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           displayName: input.displayName,
           ...identityOf(input),
           alive: true,
+          ...(input.unlisted === true ? { unlisted: true as const } : {}),
           details: input.conversation,
           glance: {
             program: "test",
@@ -270,6 +281,12 @@ export const conversationTestKit = (): ConversationTestKit => {
         get(id)
         onBoard.delete(id)
       },
+      show: async (id) => {
+        delete get(id).unlisted
+      },
+      draft: async ({ id, draft }) => {
+        get(id).draft = draft
+      },
     },
     conversations: lanes,
     get,
@@ -299,6 +316,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           ...identityOf(lane),
           alive: lane.alive,
           conversation: { ...lane.glance },
+          ...(lane.unlisted === true ? { unlisted: true as const } : {}),
         })),
   }
 }

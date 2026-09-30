@@ -814,6 +814,7 @@ export const startStationHosting = (options: {
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
         ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
+        ...(session.unlisted === true ? { unlisted: true as const } : {}),
         /* The same glance the board carries — program beside the summary,
            exactly the wire projection's shape. */
         ...(session.run?.kind === "conversation"

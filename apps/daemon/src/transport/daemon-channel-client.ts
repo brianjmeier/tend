@@ -198,7 +198,7 @@ const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
   /* `conversation` (absent = terminal) and the clocks / parent are the
      optional session keys. */
-  const optional = ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs"].filter((key) =>
+  const optional = ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs", "unlisted"].filter((key) =>
     Object.hasOwn(value, key),
   )
   const record = exact(value, [...SESSION_KEYS, ...optional])
@@ -227,6 +227,7 @@ const decodeSession = (value: unknown): WireSession => {
     /* A remote daemon's remembered desk crosses as it is: a string of a
        bounded length, never parsed (DK-08). */
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
+    ...(record.unlisted === true ? { unlisted: true as const } : Object.hasOwn(record, "unlisted") ? refuse() : {}),
   }
 }
 

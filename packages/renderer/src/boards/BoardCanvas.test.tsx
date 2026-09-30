@@ -606,11 +606,11 @@ describe("the Board", () => {
       { id: "workers", title: "Workers", sessions: [{ ...worker, id: "w-extract" }] },
       { id: "review", title: "Review", ownerSessionId: "w-extract", sessions: [codex] },
     ] as unknown as readonly TendBoardStation[]
-    const view = render(<BoardCanvas client={it.client} session={session({ plan: sized(200) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} contexts={owned} />)
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: sized(200) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} stations={owned} />)
     const state = () => view.container.querySelector('[data-glance="w"] [data-card="state"] text')?.textContent
     const face = () => view.container.querySelector('[data-glance="w"] [data-card="state"] [data-program-face]')?.textContent
     expect([state(), face()]).toEqual(["working", "gpt-6-sol"])
-    view.rerender(<BoardCanvas client={it.client} session={session({ plan: sized(320) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} contexts={owned} />)
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: sized(320) })} resolveSession={(id) => (id === "sess-w1" ? codex : undefined)} stations={owned} />)
     expect([state(), face()]).toEqual(["working · Review", "gpt-6-sol"])
   })
 

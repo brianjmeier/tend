@@ -91,13 +91,14 @@ const paint = (value: unknown, what: string): unknown => {
 export type SessionVerbs = {
   spawn(
     input:
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; unlisted?: boolean }
       | {
           displayName: string
           subtitle?: string
           refs?: SessionRef[]
           conversation: ConversationSpawnDetails
           launch?: never
+          unlisted?: boolean
         },
   ): Promise<{ id: string }>
   revive(id: string): Promise<void>
@@ -108,6 +109,7 @@ export type SessionVerbs = {
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
+  show(id: string): Promise<void>
   send(input: SessionSendInput): Promise<SessionSendAnswer | void>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
@@ -174,6 +176,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   delete: () => notBuilt("delete"),
   deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
+  show: () => notBuilt("show"),
   send: () => notBuilt("send"),
   messages: () => notBuilt("messages"),
   await: () => notBuilt("await"),
@@ -464,6 +467,10 @@ export const makeTendHandle = (options: {
       rename: async (id, identity) => {
         assertLive()
         return sessionVerbs.rename(id, identity)
+      },
+      show: async (id) => {
+        assertLive()
+        return sessionVerbs.show(id)
       },
       send: async (input) => {
         assertLive()

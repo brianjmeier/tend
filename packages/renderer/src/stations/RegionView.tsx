@@ -341,6 +341,7 @@ export const regionPropsOf = (
     /* The remembered desk, straight across (DK-08): bytes the shell carries
        and never looks inside. */
     ...(session.desk === undefined ? {} : { desk: session.desk }),
+    ...(session.unlisted === true ? { unlisted: true as const } : {}),
   })),
   frame:
     station.frame === null

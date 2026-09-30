@@ -18,6 +18,7 @@ import { StationHistoryMenu } from "./station-history-menu"
 import { ModelMenu, stationDefaultChange } from "../sessions/model-menu"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
+import { listedSessions } from "../sessions/listed"
 import { modelsFromInfo, paletteOf, type ModelChoice } from "../sessions/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { sessionState } from "./sidebar-model"
@@ -26,15 +27,16 @@ import { focusIsDropped, useDismiss } from "./use-dismiss"
 /** An authored subtitle, or generic session and machine facts. */
 export const subtitleOf = (station: TendBoardStation, machine: string | undefined): string => {
   if (station.presentation?.subtitle !== undefined) return station.presentation.subtitle
-  const related = childrenIndexOf(station.presentation, station.sessions)
-  const known = new Set(station.sessions.map((session) => session.id))
-  const children = station.sessions.filter((session) => {
+  const sessions = listedSessions(station.sessions)
+  const related = childrenIndexOf(station.presentation, sessions)
+  const known = new Set(sessions.map((session) => session.id))
+  const children = sessions.filter((session) => {
     const child = related.get(session.id)
     return child !== undefined && child.parent !== session.id && known.has(child.parent)
   })
   const inside = children.filter((session) => related.get(session.id)?.live === true).length
   const childIds = new Set(children.map((session) => session.id))
-  const top = station.sessions.filter((session) => !childIds.has(session.id))
+  const top = sessions.filter((session) => !childIds.has(session.id))
   const live = top.filter((session) => sessionState(session) !== "resting").length
   return [machine, `${top.length} sessions`, inside === 0 ? undefined : `${inside} inside`, `${live} live`]
     .filter((part): part is string => part !== undefined)
@@ -45,9 +47,10 @@ export const subtitleOf = (station: TendBoardStation, machine: string | undefine
  *  not alive — a declared child (live or returned) is its parent's, never
  *  a resting row of the plate. */
 export const restingSessionsOf = (station: TendBoardStation): readonly TendBoardSession[] => {
-  const related = childrenIndexOf(station.presentation, station.sessions)
-  const known = new Set(station.sessions.map((session) => session.id))
-  return station.sessions.filter((session) => {
+  const sessions = listedSessions(station.sessions)
+  const related = childrenIndexOf(station.presentation, sessions)
+  const known = new Set(sessions.map((session) => session.id))
+  return sessions.filter((session) => {
     const child = related.get(session.id)
     const isChild = child !== undefined && child.parent !== session.id && known.has(child.parent)
     return !session.alive && !isChild

@@ -424,6 +424,10 @@ export const buildProcedures = (options: {
         },
       )
     },
+    "sessions.show": async (input, execution) => {
+      requireUser(execution)
+      await user.show((input as Record<string, unknown>).id as string)
+    },
     /* The conversation verbs (chat-surface §5): user + owning-station only —
        and station calls arrive through the tend handle, not this wire, so
        here every one refuses the agent credential outright. */

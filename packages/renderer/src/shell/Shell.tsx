@@ -120,6 +120,7 @@ import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } fro
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
+import { listedSessions } from "../sessions/listed"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
@@ -2269,7 +2270,7 @@ export function Shell({
                         label="Open a station"
                         items={stations.map((station) => ({
                           label: station.title,
-                          fact: String(station.sessions.length),
+                          fact: String(listedSessions(station.sessions).length),
                           onSelect: closing(() => openTab(pageTab(station.id))),
                         }))}
                       />

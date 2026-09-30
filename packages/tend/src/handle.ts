@@ -700,7 +700,7 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  runtime refusal. */
     spawn(
       input:
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: boolean }
         | {
             displayName: string
             subtitle?: string
@@ -714,6 +714,10 @@ export interface Tend<Region = unknown, Card = unknown> {
              *  parent, in the same station; the wire carries it as
              *  `parentId` (ledger 18 a, 57). */
             parent?: string
+            /** Kept out of every list the person reads — sidebar, palette,
+             *  counts — until `sessions.show`; still openable by id and
+             *  seen by its owning station. */
+            unlisted?: boolean
           },
     ): Promise<{ id: string }>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
@@ -740,6 +744,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  preserved, `null` clears it, and a string replaces it. Omitted refs
      *  are preserved; a list replaces them whole; `null` or `[]` clears. */
     rename(id: string, identity: SessionIdentity): Promise<void>
+    /** Verb: list a session spawned `unlisted` — it joins the sidebar,
+     *  palette and counts. Showing a listed session is a no-op. */
+    show(id: string): Promise<void>
     /** Verb: send a coordination message to a session's mailbox. The author
      *  is stamped from the caller's credential, never from input. The send
      *  ends at a durable commit; the daemon then delivers the message to
@@ -1046,6 +1053,8 @@ export type StationProps = {
     lastActiveAt?: string
     /** The session that delegated it, when it is a child. */
     parentId?: string
+    /** Spawned unlisted and not shown yet. */
+    unlisted?: true
   }>
   /** Requests addressed to this station that are still pending, oldest
    *  first. Settle each with `tend.requests.settle`. */

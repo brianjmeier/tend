@@ -336,6 +336,8 @@ export const TEND_TOOL_DEFINITIONS = [
         },
         /* The delegating session, in the same station: the child's tether. */
         parent: nonEmptyStringToolSchema,
+        /* Kept out of every list until sessions.show; openable by id. */
+        unlisted: { type: "boolean" },
       },
     },
   },
@@ -416,6 +418,17 @@ export const TEND_TOOL_DEFINITIONS = [
         subtitle: { type: ["string", "null"] },
         refs: { ...sessionRefsToolSchema, type: ["array", "null"] },
       },
+    },
+  },
+  {
+    name: "sessions.show",
+    kind: "verb",
+    description: "List a session spawned unlisted: it joins the sidebar, palette and counts.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
     },
   },
   {

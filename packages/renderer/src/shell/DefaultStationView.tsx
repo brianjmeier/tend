@@ -16,6 +16,7 @@ import type { TendBoardSession } from "../../../protocol/src/client"
 import { ageOf, Chip, EmptyState, Link, Plate, Press, Refusal, RegionIntake, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
 import { useNow } from "./clock"
 import { insideChildrenOf, primaryActionOf, sessionState } from "./sidebar-model"
+import { listedSessions } from "../sessions/listed"
 
 /** The pinned shape a view-less station may draw (§9). */
 export type DefaultRegionDraw = {
@@ -199,6 +200,7 @@ export function DefaultStationView({ now: given }: { readonly now?: number }) {
   const { station, stage } = useRuntime()
   const reading = readRegionDraw(station.draw ?? null)
   const startIntake = <DefaultStart />
+  const listed = listedSessions(station.sessions)
   /* A child folds into the parent standing in the SAME list; one whose
      parent is not on this list keeps its own row, so nothing is hidden. */
   const rows = (sessions: readonly TendBoardSession[]): ReactNode => {
@@ -224,11 +226,11 @@ export function DefaultStationView({ now: given }: { readonly now?: number }) {
     return (
       <>
         {startIntake}
-        {station.sessions.length === 0 ? (
+        {listed.length === 0 ? (
           <EmptyState icon="leaf">No sessions</EmptyState>
         ) : (
           <div className="px-2 pb-2 pt-1" data-default-view="">
-            {rows(station.sessions)}
+            {rows(listed)}
           </div>
         )}
       </>
@@ -236,7 +238,7 @@ export function DefaultStationView({ now: given }: { readonly now?: number }) {
   }
   const placed = new Set<string>()
   for (const section of reading.sections) for (const item of section.items) if (item.sessionId !== undefined) placed.add(item.sessionId)
-  const loose = station.sessions.filter((session) => !placed.has(session.id))
+  const loose = listed.filter((session) => !placed.has(session.id))
   const drewNothing = reading.sections.every((section) => section.items.length === 0)
   const bySession = new Map(station.sessions.map((session) => [session.id, session] as const))
   return (

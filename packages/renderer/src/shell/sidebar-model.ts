@@ -107,6 +107,7 @@ export type SidebarSectionModel = {
 
 export { sessionState } from "../sessions/session-state"
 import { sessionState } from "../sessions/session-state"
+import { listedStations } from "../sessions/listed"
 
 /** The words a state prints beside its dot. */
 export const stateWord = (state: SidebarRowState): string => STATE_WORD[state]
@@ -197,7 +198,7 @@ export const addVerbOf = (station: Pick<TendBoardStation, "id" | "title" | "icon
 /* ——— sections ——— */
 
 export const sidebarSections = ({
-  stations,
+  stations: everyStation,
   machinePins,
   folded,
   expanded,
@@ -226,6 +227,7 @@ export const sidebarSections = ({
   readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] => {
   const clock = now ?? Date.now()
+  const stations = listedStations(everyStation)
   const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, clock, detachedSessionIds, stations))
   const landings = landingsOf(homes)
   const drawnElsewhere = new Set(landings.keys())

@@ -1431,6 +1431,14 @@ test("a session's remembered desk restores as the bytes it was, and a desk bigge
   expect(() => decodeStateDocument(withDesk("x".repeat(SESSION_DESK_MAX_BYTES)))).not.toThrow()
 })
 
+test("an unlisted session restores unlisted; the key is true or absent, never false", () => {
+  const document = populatedDocument()
+  const withUnlisted = (unlisted: unknown): unknown =>
+    JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, sessions: [{ ...document.stations[0]!.sessions[0]!, unlisted }] }] }))
+  expect(decodeStateDocument(withUnlisted(true)).stations[0]?.sessions[0]?.unlisted).toBe(true)
+  expect(() => decodeStateDocument(withUnlisted(false))).toThrow(/unlisted must be true when present/)
+})
+
 /* Ledger 210 (#12) and 300 (3): the document's decoder is the hostile one —
    a tampered state file must not restore into a board that breaks its own
    invariants. Each of these decoded before: shape-valid and untrue. */

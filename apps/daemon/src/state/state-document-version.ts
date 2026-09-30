@@ -442,6 +442,9 @@ const agentPolicy: StateDocumentRung = {
     return { ...raw, ...mapped(raw, "stations", (stations) => mapArray(stations, withAgentOverride)) }
   },
 }
+/** A session may be spawned `unlisted` and keep it until it is shown; an
+ *  older document has none. */
+const unlistedSessions = bumpOnly("sessions spawned unlisted stay off every list until shown")
 
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is
@@ -458,6 +461,7 @@ const LADDER: readonly StateDocumentRung[] = [
   stationRename,
   sentWords,
   agentPolicy,
+  unlistedSessions,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

@@ -17,6 +17,7 @@ import { useCallback, useRef, useState } from "react"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { sessionStateWord } from "./glance"
+import { listedSessions } from "../sessions/listed"
 
 /** Past this many rows the panel grows a filter field (the composer's rule). */
 export const FILTER_FROM = 12
@@ -40,7 +41,7 @@ export const linkChoices = (
   stations
     .map((station) => ({
       label: station.title,
-      items: station.sessions
+      items: listedSessions(station.sessions)
         .filter((session) => session.id !== owner)
         .map((session) => ({
           id: session.id,

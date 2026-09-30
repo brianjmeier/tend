@@ -591,6 +591,7 @@ export const createRemoteProcedureRouter = (options: {
     "sessions.draw",
     "sessions.archive",
     "sessions.rename",
+    "sessions.show",
     /* The remembered desk lives in the session's own record, so it follows
        the session like every other session-addressed call (DK-08). */
     "sessions.desk",

@@ -197,6 +197,8 @@ export interface TendBoardSession {
    *  decoders, not the renderer — reads a field of them. Absent = never
    *  arranged, so a desk opens on its own default. */
   readonly desk?: string
+  /** Kept out of every list the person reads; still opens by key. */
+  readonly unlisted?: true
 }
 
 /** One titled action a station declares (ledger 177): its route name, the

@@ -106,6 +106,8 @@ export type RegionProps<Region = unknown, Card = unknown> = {
      *  Tend's (D-01). A desk reads it here and writes back through
      *  `DeskProps.rememberDesk`. Absent = never arranged. */
     desk?: string
+    /** Spawned unlisted and not shown yet: off every list, still openable. */
+    unlisted?: true
   }>
   frame: { kind: string; detail: string } | null
   dispatch: (action: string, input: object) => Promise<object>

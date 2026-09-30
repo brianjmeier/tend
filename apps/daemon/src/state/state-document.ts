@@ -397,6 +397,10 @@ type SessionRecordCommon = {
    *  desk opens on its own default and every document written before the
    *  key restores unchanged. */
   desk?: string
+  /** Kept out of every list the person reads — sidebar, palette, counts —
+   *  while it stays openable by key and visible to its owning station.
+   *  Absent = listed; `sessions.show` clears it. */
+  unlisted?: true
 }
 
 /** A raw, verbatim launch — a terminal's, or a conversation's written before
@@ -678,6 +682,7 @@ export type WireSession = {
   parentId?: string
   /** The session's remembered desk — opaque bytes, carried, never read. */
   desk?: string
+  unlisted?: true
 }
 
 export type WireStation = {
@@ -853,6 +858,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
     /* The desk the person left, straight through: the projection copies the
        string and reads nothing inside it (DK-08). */
     ...(session.desk === undefined ? {} : { desk: session.desk }),
+    ...(session.unlisted === true ? { unlisted: true as const } : {}),
     /* The state directory (or an older record's session file) never rides
        the wire — like the launch and the token, it is a path on the owning
        machine, a revive fact and not a board fact; nor does `resume`. */
@@ -1512,6 +1518,8 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
   refuse(`${where}.kind must be "terminal" or "conversation"`)
 }
 
+const unlistedOf = (value: unknown, where: string): true => value === true ? true : refuse(`${where} must be true when present`)
+
 const decodeSession = (value: unknown, where: string): SessionRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1543,6 +1551,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "desk",
       "subtitle",
       "refs",
+      "unlisted",
     ],
     where,
   )
@@ -1592,6 +1601,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     ...(Object.hasOwn(record, "desk")
       ? { desk: expectDesk(record.desk, `${where}.desk`) }
       : {}),
+    ...(Object.hasOwn(record, "unlisted") ? { unlisted: unlistedOf(record.unlisted, `${where}.unlisted`) } : {}),
   }
   if (isConfiguredAgentLaunch(launch)) {
     if (run?.kind !== "conversation") {

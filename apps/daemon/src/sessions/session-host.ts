@@ -162,7 +162,7 @@ type SpawnInput = (
       refs?: SessionRef[]
       conversation: ConversationSpawnDetails
     }
-) & { link?: SpawnLink; parent?: string }
+) & { link?: SpawnLink; parent?: string; unlisted?: true }
 
 /** Rename's identity object as a patch on the record, one rule per way a
  *  line of identity can be given: absent keeps what stands, `null` (and an
@@ -218,8 +218,9 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   const refs = decoded.refs === undefined ? {} : { refs: decoded.refs as SessionRef[] }
   const link = decoded.link === undefined ? {} : { link: decoded.link as SpawnLink }
   const parent = decoded.parent === undefined ? {} : { parent: decoded.parent as string }
+  const unlisted = decoded.unlisted === true ? { unlisted: true as const } : {}
   return kind === "launch"
-    ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent }
+    ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent, ...unlisted }
     : {
         kind: "conversation",
         displayName,
@@ -228,6 +229,7 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
         conversation: decoded.conversation as ConversationSpawnDetails,
         ...link,
         ...parent,
+        ...unlisted,
       }
 }
 
@@ -281,6 +283,7 @@ export type UserSessionVerbs = {
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
+  show(id: string): Promise<void>
   /** How this session's desk was left (DK-08). The daemon keeps the string
    *  beside the session and hands it back on the next snapshot; it never
    *  looks inside. `null` forgets. */
@@ -1995,6 +1998,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
         ...(link === undefined ? {} : { link }),
         ...(parent === undefined ? {} : { parent }),
+        ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
       })
     }
     const { displayName, subtitle, refs, launch } = input
@@ -2088,6 +2092,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         ...(parent !== undefined && candidate.sessions.some((session) => session.id === parent)
                           ? { parentId: parent }
                           : {}),
+                        ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
                       },
                     ],
                   }
@@ -2815,6 +2820,33 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     })
   }
 
+  /** Lists a session spawned unlisted; a listed one is left alone. */
+  const showSession = async (
+    id: string,
+    withinStationId?: string,
+    lease?: MutationLease,
+  ) => {
+    const found = requireSession(id)
+    requireOwnership(id, found.stationId, withinStationId, "a station shows only its own sessions")
+    await writer.writeIfChanged((document: StateDocument) => {
+      lease?.assertLive()
+      const current = requireSessionAtCommit(document, id, `The session "${id}" left the board before it was shown.`)
+      requireOwnership(id, current.stationId, withinStationId, "a station shows only its own sessions")
+      if (current.session.unlisted !== true) return document
+      return {
+        ...document,
+        stations: document.stations.map((candidate) => ({
+          ...candidate,
+          sessions: candidate.sessions.map((session) => {
+            if (session.id !== id) return session
+            const { unlisted: _, ...listed } = session
+            return listed
+          }),
+        })),
+      }
+    })
+  }
+
   /**
    * The desk this session was left on (DK-08). Written whole, read never:
    * the only questions asked of the value are *is it a string* and *is it
@@ -3169,6 +3201,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       deleteArchived: () => deleteArchivedSessions(stationId, lease),
       rename: (id, identity) =>
         renameSession(id, identity, stationId, lease),
+      show: (id) => showSession(id, stationId, lease),
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
       prompt: (input) => conversationPrompt(input, stationId),
@@ -3191,6 +3224,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       delete: (id) => deleteSession(id),
       deleteArchived: () => deleteArchivedSessions(),
       rename: (id, identity) => renameSession(id, identity),
+      show: (id) => showSession(id),
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
       prompt: (input) => conversationPrompt(input),

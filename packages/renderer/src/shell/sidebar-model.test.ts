@@ -65,6 +65,14 @@ test("sidebar rows carry subtitles only from verified session targets", () => {
   expect(sidebarSections({ stations: [desk], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBeUndefined()
 })
 
+test("an unlisted session is off the sidebar and its count until it is shown", () => {
+  const draft = session("s2", "New worker", { unlisted: true, conversation: glance("waiting", 1) })
+  const section = sidebarSections({ stations: [station("c", "C", [session("s1", "Listed"), draft])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!
+  expect(section.rows.map((row) => row.sessionId)).toEqual(["s1"])
+  expect(section.count).toBe(1)
+  expect(section.needsYou).toBe(0)
+})
+
 /* Ledger 119 (a) / 280: ONE rule for 'N inside' on the whole screen. */
 describe("the children that count as inside", () => {
   test("the live ones only — a returned roster child is inside nothing", () => {

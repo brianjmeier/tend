@@ -214,7 +214,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
-    ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs"],
+    ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs", "unlisted"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -252,8 +252,11 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
        nothing else. Reading a field of it here is the one thing this
        decoder must not do — the shape belongs to the desk that wrote it. */
     ...(Object.hasOwn(record, "desk") ? { desk: expectString(record.desk, `${where}.desk`) } : {}),
+    ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrue(record.unlisted, `${where}.unlisted`) } : {}),
   }
 }
+
+const expectTrue = (value: unknown, where: string): true => (value === true ? true : refuse(`${where} must be true when present`))
 
 const expectStamp = (value: unknown, where: string): string => {
   const stamp = expectString(value, where)

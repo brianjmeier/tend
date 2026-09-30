@@ -284,6 +284,16 @@ describe("createBoardStreamConsumer", () => {
     expect(refusing.failures.join(" ")).toContain("desk must be a string")
   })
 
+  test("an unlisted session rides the snapshot unlisted", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const unlisted = { id: "sess-d", displayName: "New worker", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, unlisted: true }
+    consumer.receive(snapshotLine({ revision: 1, stations: [wireStation({ sessions: [unlisted] })] }, 2))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].stations[0].sessions[0].unlisted).toBe(true)
+  })
+
   test("a conversation's boards ride the glance whole; a stray key inside a shape refuses the frame, named", () => {
     const receive = (conversation: unknown) => {
       const world = collect()
