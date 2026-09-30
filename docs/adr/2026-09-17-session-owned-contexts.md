@@ -112,9 +112,12 @@ changes 4 and 5.
   station's id, already in `owned-contexts-v1.json`, is kept beside the owner
   session. The declared facts, the agent program, the program catalogue and
   its read scope answer from that station (`runsOn` in
-  `context-hosting.ts`). A node tree declares a machine but no program, and a
-  Claude Code, Codex or OpenCode session in a node revives as the owner
-  taught it.
+  `context-hosting.ts`). An owned activation prepares no model catalog and
+  runs no program check of its own, and its station record publishes its
+  owner's agent. A node tree still writes its machine explicitly, as every
+  station does, and hosting refuses one that differs from its owner's
+  (transport, host, terminal). A Claude Code, Codex or OpenCode session in a
+  node revives as the owner taught it.
 - **Decision 4 is superseded.** No kit is copied into a node. A node's tree
   grants its sessions the owner's `next`, `leave` and `delegate`, which are
   `access: "all"`, so a moved session's catalogue still reaches them. The

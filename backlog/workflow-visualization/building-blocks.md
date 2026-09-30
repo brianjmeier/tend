@@ -158,10 +158,16 @@ the record, the handoff store (salvaged), the node tree, the board rules
 stays in Workers; only its sub-Workers stand in nodes, which is what lets
 Workers move them through the daemon's owner door.
 
-A `delegate { node }` launch is written into the record as pending until its
-session lands. The landing hook takes it into its node, and Workers' loop sweeps
-the pending list every tick, so a reload between acceptance and landing
-still takes it in. A launch that failed or was archived first is forgotten.
+A `delegate { node }` launch carries its destination on the durable launch
+recipe (`workflow: { owner, node, from?, handoff? }`, opaque to the
+delegation), so acceptance is the one durable write. The landing hook takes
+it into its node, and Workers' loop sweeps the roster every tick, so a
+landing nobody heard — a reload in between — still goes in, once. A refused
+launch discards the handoff stored for it.
+
+An owned station publishes its owner's agent, prepares no catalog of its
+own, and must declare its owner's machine; the node tree still writes it
+explicitly, because every station does (`docs/rebuild-plan.md` §2).
 
 Not built yet: promotion, nested workflows, and the cross-program move by
 transcript handoff.
