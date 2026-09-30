@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto"
 import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
 import { join } from "node:path"
 
+import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   OWN_ACCOUNT,
@@ -89,23 +90,17 @@ const USER_CODE = /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/
 const TERMINAL_CONTROL = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]/g
 const CLOSED_MESSAGE = "The account registry is closed; no sign-in can start."
 
-const refuse = (message: string): never => {
-  throw new Error(message)
-}
-
-const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
-
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
 
 const accountsOf = (program: string): ProgramAccounts =>
   PROGRAM_ACCOUNTS.find((candidate) => candidate.program === program) ??
-  refuse(`${JSON.stringify(program)} has no accounts; only ${PROGRAM_ACCOUNTS.map((each) => each.label).join(" and ")} do.`)
+  speakably(`${JSON.stringify(program)} has no accounts; only ${PROGRAM_ACCOUNTS.map((each) => each.label).join(" and ")} do.`)
 
 const expectNewName = (name: string): string => {
-  if (name === OWN_ACCOUNT) refuse(`"${OWN_ACCOUNT}" is your own home; it is always there and cannot be added.`)
+  if (name === OWN_ACCOUNT) speakably(`"${OWN_ACCOUNT}" is your own home; it is always there and cannot be added.`)
   return STATION_ID.test(name)
     ? name
-    : refuse(`The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`)
+    : speakably(`The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`)
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -131,7 +126,7 @@ const decodeRegistry = (text: string, path: string): RegistryFile => {
     Array.isArray(parsed.exhaustion) && parsed.exhaustion.every(isExhaustionEntry)
   return isRegistry
     ? { accounts: parsed.accounts as AccountRecord[], exhaustion: parsed.exhaustion as ExhaustionEntry[] }
-    : refuse(`The account registry at ${path} is not in the expected shape.`)
+    : speakably(`The account registry at ${path} is not in the expected shape.`)
 }
 
 const readRegistry = async (path: string): Promise<RegistryFile> => {
@@ -241,7 +236,7 @@ export const openAgentAccounts = async (options: {
 
   const expectRecord = (kind: ProgramAccounts, name: string): AccountRecord =>
     accounts.find((record) => isAccount(record, kind, name)) ??
-    refuse(`No ${kind.label} account is named ${JSON.stringify(name)} on this machine.`)
+    speakably(`No ${kind.label} account is named ${JSON.stringify(name)} on this machine.`)
 
   const exhaustedEntry = (program: string, account: string | undefined, at: Date): ExhaustionEntry | undefined => {
     const name = account ?? OWN_ACCOUNT
@@ -283,7 +278,7 @@ export const openAgentAccounts = async (options: {
   const add = (program: string, requested: string): Promise<AccountRow> => serially(async () => {
     const kind = accountsOf(program)
     const name = expectNewName(requested)
-    if (accounts.some((record) => isAccount(record, kind, name))) refuse(`A ${kind.label} account named ${JSON.stringify(name)} already exists.`)
+    if (accounts.some((record) => isAccount(record, kind, name))) speakably(`A ${kind.label} account named ${JSON.stringify(name)} already exists.`)
     const home = homeOf(kind, name)
     await rm(home, { recursive: true, force: true })
     await mkdir(home, { recursive: true, mode: 0o700 })
@@ -295,7 +290,7 @@ export const openAgentAccounts = async (options: {
 
   const remove = async (program: string, name: string): Promise<void> => {
     const kind = accountsOf(program)
-    if (name === OWN_ACCOUNT) refuse(`"${OWN_ACCOUNT}" is your own home; it cannot be removed.`)
+    if (name === OWN_ACCOUNT) speakably(`"${OWN_ACCOUNT}" is your own home; it cannot be removed.`)
     expectRecord(kind, name)
     await stopPending(kind, name, "The account was removed.")
     await serially(async () => {
@@ -319,7 +314,7 @@ export const openAgentAccounts = async (options: {
 
   const markExhausted = (program: string, account: string | undefined, marked: Exhaustion): Promise<void> =>
     serially(async () => {
-      if (Number.isNaN(Date.parse(marked.until))) refuse(`${JSON.stringify(marked.until)} is not a time.`)
+      if (Number.isNaN(Date.parse(marked.until))) speakably(`${JSON.stringify(marked.until)} is not a time.`)
       const name = account ?? OWN_ACCOUNT
       const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
       exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until }]
@@ -397,7 +392,7 @@ export const openAgentAccounts = async (options: {
       status: { state: "pending" },
       settled,
       answer: async (code) => {
-        if (answered !== "") refuse("That sign-in already has its code.")
+        if (answered !== "") speakably("That sign-in already has its code.")
         answered = code
         child.stdin.write(`${code}\n`)
         await child.stdin.end()
@@ -420,11 +415,11 @@ export const openAgentAccounts = async (options: {
   const beginSignIn = async (program: string, name: string): Promise<SignInStarted> => {
     const kind = accountsOf(program)
     const [command] = kind.signIn
-    if (name === OWN_ACCOUNT) refuse(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
+    if (name === OWN_ACCOUNT) speakably(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
     expectRecord(kind, name)
-    if (!options.scope.accepting) refuse(CLOSED_MESSAGE)
+    if (!options.scope.accepting) speakably(CLOSED_MESSAGE)
     const executable = Bun.which(command, { PATH: environment.PATH ?? "" }) ??
-      refuse(`${kind.label} is not installed on this machine.`)
+      speakably(`${kind.label} is not installed on this machine.`)
     await stopPending(kind, name, "A newer sign-in replaced this one.")
     const { run, offered } = startSignIn(kind, name, executable)
     runs.set(run.key, run)
@@ -433,18 +428,18 @@ export const openAgentAccounts = async (options: {
     if ("url" in started) return { key: run.key, ...started }
     runs.delete(run.key)
     const detail = "detail" in started ? started.detail : "it ended before offering one"
-    return refuse(`${kind.label} did not offer a sign-in address: ${detail}`)
+    return speakably(`${kind.label} did not offer a sign-in address: ${detail}`)
   }
 
   const runOf = (key: string): SignInRun =>
-    runs.get(key) ?? refuse("No sign-in is known under that key.")
+    runs.get(key) ?? speakably("No sign-in is known under that key.")
 
   const completeSignIn = async (key: string, code: string): Promise<SignInStatus> => {
     const run = runOf(key)
-    if (run.kind.isDeviceFlow) refuse(`${run.kind.label} completes its device sign-in on its own; ask for its status.`)
-    if (run.status.state !== "pending") refuse("That sign-in has already ended.")
+    if (run.kind.isDeviceFlow) speakably(`${run.kind.label} completes its device sign-in on its own; ask for its status.`)
+    if (run.status.state !== "pending") speakably("That sign-in has already ended.")
     const trimmed = typeof code === "string" ? code.trim() : ""
-    if (trimmed === "" || trimmed.length > CODE_AT_MOST) refuse(`A sign-in code must be a non-empty string of at most ${CODE_AT_MOST} characters.`)
+    if (trimmed === "" || trimmed.length > CODE_AT_MOST) speakably(`A sign-in code must be a non-empty string of at most ${CODE_AT_MOST} characters.`)
     return run.answer(trimmed)
   }
 

@@ -1147,11 +1147,15 @@ export const createSessionHost = (options: {
 
   /** The one resolution a conversation that does not exist yet is judged
    *  by: the spawn's words over the station's layers. */
-  const stationChoiceOf = (stationId: string, explicit: AgentOverride): AgentChoice =>
+  const stationChoiceOf = (
+    stationId: string,
+    offered: readonly AgentProgram[],
+    explicit: AgentOverride,
+  ): AgentChoice =>
     resolveStationChoice(writer.current(), {
       stationId,
       declared: hostingPort?.agentProgram(stationId)?.id,
-      offered: offeredPrograms(stationId).map((program) => program.id),
+      offered: offered.map((program) => program.id),
     }, explicit) ?? speakably(noAgentProgram(stationId))
 
   const programNamed = (stationId: string, programId: string): AgentProgram | undefined => {
@@ -1654,7 +1658,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (programs === undefined) {
       speakably("The daemon hosting this station does not offer its machine's agent programs.")
     }
-    return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, NO_AGENT_OVERRIDE).program)
+    return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, offeredPrograms(stationId), NO_AGENT_OVERRIDE).program)
   }
 
   /** The credential, laid over the recorded launch: minted at spawn,
@@ -1961,12 +1965,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
          the spawn's own words over the station's override, the daemon's
          default and the declared agent — a program the station does not
          offer refuses before anything launches. */
-      const choice = stationChoiceOf(stationId, {
+      const offered = offeredPrograms(stationId)
+      const choice = stationChoiceOf(stationId, offered, {
         program: input.conversation.program,
         model: input.conversation.model,
         effort: input.conversation.thinkingLevel,
       })
-      const program = offeredPrograms(stationId).find((candidate) => candidate.id === choice.program)
+      const program = offered.find((candidate) => candidate.id === choice.program)
       if (program === undefined) speakably(noAgentProgram(stationId))
       const owner =
         hostingPort?.declaresSessionLifecycle(stationId) === true

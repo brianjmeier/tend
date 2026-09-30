@@ -109,10 +109,7 @@ export const createAgentSettings = (options: {
   /* A station that runs no agent — or is not running — offers no programs
      and has no row here. */
   const stationRowsOf = async (context: ContextRecord, policy: AgentPolicyRecord): Promise<readonly AgentStationRow[]> => {
-    const offered = await options.stations.contextPrograms({ contextId: context.id }).then(
-      (answer) => answer,
-      () => undefined,
-    )
+    const offered = await options.stations.contextPrograms({ contextId: context.id }).catch(() => undefined)
     if (offered === undefined) return NO_STATION
     const override = context.defaults?.agent
     return [{

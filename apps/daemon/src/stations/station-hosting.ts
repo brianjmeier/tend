@@ -1094,17 +1094,17 @@ export const startStationHosting = (options: {
       : undefined
   }
 
-  const handoffStrategies = (): readonly HandoffStrategy[] =>
-    [...directories.values()].flatMap((state) => {
-      const activation = state.activation
-      return activation === undefined || activation.ownerSessionId !== undefined ? [] : activation.config.handoffs ?? []
-    })
-
   /** Every peer a running station's machine offers, in catalog order. An
    *  unavailable station declares nothing, so it offers nothing. */
   const agentPrograms = (stationId: string): readonly AgentProgram[] => {
     return activationOf(stationId)?.programs ?? []
   }
+
+  const handoffStrategies = (): readonly HandoffStrategy[] =>
+    [...directories.values()].flatMap((state) => {
+      const activation = state.activation
+      return activation === undefined || activation.ownerSessionId !== undefined ? [] : activation.config.handoffs ?? []
+    })
 
   const catalogGeneration = (stationId: string): object | undefined => activationOf(stationId)
   const catalogReadScope = (stationId: string, generation: object): DaemonScope | undefined => {

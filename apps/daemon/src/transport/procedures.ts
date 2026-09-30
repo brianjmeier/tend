@@ -123,8 +123,8 @@ const expectOnly = (
 
 const refuseProcedure = (detail: string): never => speakably(`${detail}.`)
 
-const expectNullableHandoff = (value: unknown): string | null =>
-  value === null ? null : expectString(value, "handoff")
+const nullOr = <T>(value: unknown, decode: (value: unknown) => T): T | null =>
+  value === null ? null : decode(value)
 
 const expectUploadedFile = (input: unknown, procedure: string): UploadedFile => {
   const body = expectOnly(input, procedure, [
@@ -855,9 +855,9 @@ export const buildProcedures = (options: {
       }
       const agents = requireAgents()
       await agents.configure({
-        ...(body.default === undefined ? {} : { default: body.default === null ? null : decodeAgentChoice(body.default, "default", refuseProcedure) }),
+        ...(body.default === undefined ? {} : { default: nullOr(body.default, (choice) => decodeAgentChoice(choice, "default", refuseProcedure)) }),
         ...(body.fallback === undefined ? {} : { fallback: body.fallback.map((rung, index) => decodeAgentChoice(rung, `fallback[${index}]`, refuseProcedure)) }),
-        ...(body.handoff === undefined ? {} : { handoff: expectNullableHandoff(body.handoff) }),
+        ...(body.handoff === undefined ? {} : { handoff: nullOr(body.handoff, (handoff) => expectString(handoff, "handoff")) }),
       })
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }
     },
