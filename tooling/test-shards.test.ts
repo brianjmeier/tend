@@ -1,15 +1,17 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   assign,
   bunSpawn,
+  bunVersionRefusal,
   discoverTestFiles,
   formatResults,
   gateFiles,
   isTestFile,
   mergeSummaries,
+  MINIMUM_BUN_VERSION,
   parseSummary,
   runShards,
   SHARD_TARGETS,
@@ -336,4 +338,22 @@ test("the wall clock a shard reports comes from the injected clock", async () =>
     stderr: () => {},
   })
   expect(results[0]?.seconds).toBe(42.5)
+})
+
+test("a Bun older than the minimum refuses the run with both versions named, and the minimum or newer runs", () => {
+  expect(bunVersionRefusal("1.3.2")).toContain("1.3.2")
+  expect(bunVersionRefusal("1.3.2")).toContain(MINIMUM_BUN_VERSION)
+  expect(bunVersionRefusal(MINIMUM_BUN_VERSION)).toBeUndefined()
+  expect(bunVersionRefusal("9.0.0")).toBeUndefined()
+})
+
+test("the minimum Bun is the version every workflow pins", async () => {
+  const workflows = join(repository, ".github/workflows")
+  const pins: string[] = []
+  for (const name of await readdir(workflows)) {
+    const text = await readFile(join(workflows, name), "utf8")
+    for (const [, version] of text.matchAll(/bun-version:\s*([\w.]+)/g)) pins.push(version!)
+  }
+  expect(pins.length).toBeGreaterThan(0)
+  expect(new Set(pins)).toEqual(new Set([MINIMUM_BUN_VERSION]))
 })
