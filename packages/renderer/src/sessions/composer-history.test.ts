@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test"
 
-import { HISTORY_LIMIT, historyRecord, historyStep } from "./composer-history"
+import type { ChatEntry } from "../chat/chat-session"
+import { historyStep, sentOf } from "./composer-history"
 
 describe("the composer's sent history", () => {
-  test("a send appends its words; blanks and a repeat of the newest are not new entries", () => {
-    expect(historyRecord(["a"], " b ")).toEqual(["a", "b"])
-    expect(historyRecord(["a", "b"], "b")).toEqual(["a", "b"])
-    expect(historyRecord(["a"], "  ")).toEqual(["a"])
-    const full = Array.from({ length: HISTORY_LIMIT }, (_, at) => `m${at}`)
-    expect(historyRecord(full, "next")).toEqual([...full.slice(1), "next"])
+  test("the history is the person's own messages in the transcript, whole and without repeats", () => {
+    const user = (text: string, omitted: { bytes: number; lines: number } | null = null): ChatEntry =>
+      ({ kind: "user", key: text, text, imageCount: 0, local: false, entryId: null, omitted })
+    const reply: ChatEntry = { kind: "assistant", key: "r", textParts: ["ok"], thinkingParts: [], tools: [], aborted: false, errorMessage: null }
+    expect(sentOf([user(" first "), reply, user("first"), user("  "), user("cut", { bytes: 9, lines: 1 }), user("second")])).toEqual(["first", "second"])
   })
 
   test("↑ walks back from the draft, ↓ walks forward, and past the newest the draft returns", () => {

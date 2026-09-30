@@ -75,7 +75,7 @@ import { printFactsOf } from "./print-line"
 import { LevelSlider, modelKey } from "./model-menu"
 import { CombinedModelPicker } from "./combined-model-picker"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
-import { historyRecord, historyStep, loadHistory as loadSentHistory, saveHistory as saveSentHistory, type HistoryBrowse } from "./composer-history"
+import { historyStep, sentOf, type HistoryBrowse } from "./composer-history"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
 import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
 import { catalogAgeFromInfo, modelsFromInfo, splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelCatalogAge, type ModelChoice, type PaletteCommand } from "./use-chat"
@@ -170,31 +170,6 @@ function useStash(sessionId: string): {
     setStash: (next) => {
       hold(next)
       saveStash(sessionId, next)
-    },
-  }
-}
-
-/** The session's sent words (↑ / ↓), written through to local storage,
- *  and where the walk through them stands. */
-function useSentHistory(sessionId: string): {
-  readonly record: (words: string) => void
-  readonly step: (draft: string, delta: 1 | -1) => string | null
-} {
-  const [history, hold] = useState<readonly string[]>(() => loadSentHistory(sessionId))
-  const browse = useRef<HistoryBrowse | null>(null)
-  return {
-    record: (words) => {
-      const next = historyRecord(history, words)
-      browse.current = null
-      if (next === history) return
-      hold(next)
-      saveSentHistory(sessionId, next)
-    },
-    step: (draft, delta) => {
-      const next = historyStep(history, browse.current, draft, delta)
-      if (next === null) return null
-      browse.current = next.browse
-      return next.draft
     },
   }
 }
@@ -402,7 +377,7 @@ function Connected({
   const sendingBoardFile = useRef(false)
   const { isDraggingFiles, dropHandlers } = useFileDrop(attachFiles)
   const { stash, setStash } = useStash(sessionId)
-  const sentHistory = useSentHistory(sessionId)
+  const historyBrowse = useRef<HistoryBrowse | null>(null)
   const [slashIndex, setSlashIndex] = useState(0)
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
@@ -618,7 +593,7 @@ function Connected({
     if (sendingBoardFile.current) return
     const words = draft.trim()
     if (words === "" && attachments.length === 0) return
-    sentHistory.record(words)
+    historyBrowse.current = null
     if (runLocalCommand(words)) {
       setDraft("")
       return
@@ -895,10 +870,11 @@ function Connected({
       },
     )
     if (command?.kind === "history") {
-      const recalled = sentHistory.step(draft, command.delta)
+      const recalled = historyStep(sentOf(model.entries), historyBrowse.current, draft, command.delta)
       if (recalled === null) return
       event.preventDefault()
-      setDraft(recalled)
+      historyBrowse.current = recalled.browse
+      setDraft(recalled.draft)
       return
     }
     if (command === null) return

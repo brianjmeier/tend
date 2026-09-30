@@ -569,7 +569,6 @@ describe("the composer", () => {
   })
 
   test("↑ / ↓ walk the sent messages, and past the newest the draft comes back", async () => {
-    window.localStorage.removeItem("tend.chat.history.s1")
     const { view, spoken } = mount({ status: "idle", items: [] })
     await ready(view)
     for (const words of ["first", "second"]) {

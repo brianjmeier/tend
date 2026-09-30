@@ -1,39 +1,24 @@
 /**
- * The composer's sent history (↑ / ↓): the words the person sent in this
- * session, oldest first, kept per session in local storage. ↑ walks back
+ * The composer's sent history (↑ / ↓): the person's messages in this
+ * session's transcript, which the daemon keeps. ↑ walks back
  * through them, ↓ walks forward, and past the newest the draft being typed
  * returns — the draft is always the last entry. Editing a recalled entry
- * makes it the draft. Pure over a storage.
+ * makes it the draft. Pure.
  */
 
-const keyFor = (sessionId: string): string => `tend.chat.history.${sessionId}`
+import type { ChatEntry } from "../chat/chat-session"
 
-export const HISTORY_LIMIT = 100
-
-export const loadHistory = (sessionId: string, storage: Storage | undefined = typeof window === "undefined" ? undefined : window.localStorage): readonly string[] => {
-  try {
-    const raw = storage?.getItem(keyFor(sessionId)) ?? null
-    const parsed = raw === null ? [] : (JSON.parse(raw) as unknown)
-    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : []
-  } catch {
-    return []
-  }
-}
-
-export const saveHistory = (sessionId: string, history: readonly string[], storage: Storage | undefined = typeof window === "undefined" ? undefined : window.localStorage): void => {
-  try {
-    storage?.setItem(keyFor(sessionId), JSON.stringify(history))
-  } catch {
-    /* a full or absent storage only costs persistence */
-  }
-}
-
-/** A send appends its words; a repeat of the newest entry is not a new one. */
-export const historyRecord = (history: readonly string[], words: string): readonly string[] => {
-  const sent = words.trim()
-  if (sent === "" || history[history.length - 1] === sent) return history
-  return [...history, sent].slice(-HISTORY_LIMIT)
-}
+/** The person's own messages in the loaded transcript, oldest first: a
+ *  row cut short by its page is not the whole message and a repeat of the
+ *  previous one is not a new entry. */
+export const sentOf = (entries: readonly ChatEntry[]): readonly string[] =>
+  entries.reduce<string[]>((sent, entry) => {
+    if (entry.kind !== "user" || entry.omitted) return sent
+    const words = entry.text.trim()
+    if (words === "" || sent[sent.length - 1] === words) return sent
+    sent.push(words)
+    return sent
+  }, [])
 
 /** Where ↑ / ↓ stand: the recalled entry, and the draft held below it. */
 export type HistoryBrowse = { readonly index: number; readonly held: string }
