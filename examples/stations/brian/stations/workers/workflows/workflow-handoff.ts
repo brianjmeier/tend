@@ -145,6 +145,8 @@ export const handoffStore = (root: string) => {
 			prune(input.edge);
 			return stored;
 		},
+		/** Gone, files and all: a launch that would have carried it was refused. */
+		remove: (id: string): void => rmSync(directory(id), { recursive: true, force: true }),
 		/** Whom it reached; a delivery already recorded stands. */
 		deliver: (id: string, deliveredTo: { readonly session: string; readonly at: string }): StoredHandoff | null => {
 			const stored = read(id);

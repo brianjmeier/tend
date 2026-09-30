@@ -18,6 +18,7 @@ import {
 	validLink,
 	validOrigin,
 	validRefs,
+	validWorkflow,
 	validWorkspaceChoice,
 	type DelegateWorkerInput,
 	type WorkerAdmission,
@@ -262,6 +263,7 @@ export const createWorkerLaunches = ({
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
 			...(input.refs === undefined || input.refs.length === 0 ? {} : { refs: validRefs(input.refs) }),
+			...(input.workflow === undefined ? {} : { workflow: validWorkflow(input.workflow) }),
 		};
 		// This atomic write is the acknowledgement boundary. No clone, remote
 		// command, or session process is touched before the recipe is durable.

@@ -82,12 +82,13 @@ const stages = {
 	edges: [{ from: "research", to: "build", handoff: { name: "findings" } }],
 };
 
-/** A sub-Worker delegated into a node and landed there. */
-const land = async (f: ReturnType<typeof fixture>, slot: string, session: string, node: string, from: string = OWNER) => {
-	const delegation = await f.actions.delegating(props(from), { role: "background", node });
-	f.entries.push(worker(slot, session, from === OWNER ? {} : { supervisor: from, origin: { kind: "session", sessionId: from } }));
-	await f.actions.pend(f.tend, slot, delegation);
-	return delegation;
+/** A sub-Worker delegated into a node: its launch accepted with the node on it, and — unless `landsLater` — its session landed. */
+const land = async (f: ReturnType<typeof fixture>, slot: string, session: string, node: string, from: string = OWNER, handoff?: { name: string; text: string }) => {
+	const delegation = await f.actions.delegating(props(from), { role: "background", node, ...(handoff === undefined ? {} : { handoff }) });
+	const recipe = { workspace: { mode: "conversation" as const }, workflow: f.actions.carry(delegation) };
+	f.entries.push(worker(slot, session, { recipe, ...(from === OWNER ? {} : { supervisor: from, origin: { kind: "session", sessionId: from } }) }));
+	await f.actions.landed(f.tend, { slot, sessionId: session });
+	return { delegation, recipe };
 };
 
 test("defineWorkflow hosts one station per box for its orchestrator, titles from the labels, programs per node, edges from the drawn arrows, and draws the frame, muted boxes and the orchestrator card", async () => {
@@ -125,7 +126,7 @@ test("delegate { node } starts on the node's program, model and effort unless na
 	expect(await f.actions.delegating(props(OWNER), { role: "background", node: "build", program: "pi" })).toMatchObject({ program: "pi" });
 	expect(await f.actions.delegating(props(OWNER), { role: "background", node: "build", program: "pi" })).not.toHaveProperty("model");
 
-	const delegation = await land(f, "slot-r", "sess-r", "research");
+	const { delegation } = await land(f, "slot-r", "sess-r", "research");
 	expect(delegation).toMatchObject({ program: "claude-code", model: "opus", thinkingLevel: "high" });
 	expect(f.moves).toEqual([{ id: "sess-r", to: nodeStationId(OWNER, "research") }]);
 	expect(f.mail.at(-1)).toMatchObject({ id: "sess-r" });
@@ -174,7 +175,7 @@ test("a Worker standing in a node delegates on into the next one, on that node's
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	await land(f, "slot-b", "sess-b", "build");
-	const delegation = await land(f, "slot-v", "sess-v", "review", "sess-b");
+	const { delegation } = await land(f, "slot-v", "sess-v", "review", "sess-b");
 	expect(delegation).toMatchObject({ from: "build", node: { id: "review" } });
 	expect(f.moves.at(-1)).toEqual({ id: "sess-v", to: nodeStationId(OWNER, "review") });
 	expect(f.shape("a2")?.color).toBe("green");
@@ -200,33 +201,34 @@ test("re-defining refuses to drop a node someone stands in and releases one nobo
 	expect(await f.records.read(OWNER)).toBeNull();
 });
 
-test("a delegate { node } accepted before a reload still lands in its node: the launch is on the record, and the reloaded Workers' loop takes it in with its handoff, once; a launch that failed is forgotten", async () => {
+test("a delegate { node } accepted before a reload still lands in its node: the node rides the launch, and the reloaded Workers' loop takes it in with its handoff, once; a refused launch leaves no handoff behind", async () => {
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	await land(f, "slot-r", "sess-r", "research");
 	const delegation = await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
-	const launch = worker("slot-b", undefined, { supervisor: "sess-r", origin: { kind: "session", sessionId: "sess-r" } });
+	const workflow = f.actions.carry(delegation);
+	expect(workflow).toEqual({ owner: OWNER, node: "build", from: "research", handoff: expect.stringMatching(/^hd-/) });
+	const launch = worker("slot-b", undefined, { supervisor: "sess-r", origin: { kind: "session", sessionId: "sess-r" }, recipe: { workspace: { mode: "conversation" }, workflow } });
 	f.entries.push(launch);
-	await f.actions.pend(f.tend, "slot-b", delegation);
-	expect((await f.record()).pending).toEqual([{ slot: "slot-b", node: "build", from: "research", handoff: expect.stringMatching(/^hd-/) }]);
 	const moved = f.moves.length;
 
-	/* The reload: a new instance knows nothing but the record. The session lands with nobody told. */
+	/* The reload: a new instance knows nothing but the roster and the record. The session lands with nobody told. */
 	const reloaded = f.restart();
 	f.entries.splice(f.entries.indexOf(launch), 1, { ...launch, sessionId: "sess-b" });
 	await reloaded.settle(f.tend);
 	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }]);
 	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts"))).toBe(true);
-	expect((await f.record()).pending).toBeUndefined();
 	expect(f.shape("a1")?.color).toBe("green");
-	/* The landing hook heard late, and the sweep again: nothing moves twice. */
+	/* The landing hook heard late, the sweep again, and again after it left: nothing moves it back. */
 	await Promise.all([reloaded.landed(f.tend, { slot: "slot-b", sessionId: "sess-b" }), reloaded.settle(f.tend)]);
-	expect(f.moves.slice(moved)).toHaveLength(1);
-
-	const failed = await reloaded.delegating(props(OWNER), { role: "background", node: "review" });
-	f.entries.push(worker("slot-x", undefined, { launchFailure: { at: "2026-09-30T12:00:00.000Z", message: "clone refused" } }));
-	await reloaded.pend(f.tend, "slot-x", failed);
+	await reloaded.leave.run(f.tend, { outcome: "wired" } as never, props("sess-b"));
 	await reloaded.settle(f.tend);
-	expect((await f.record()).pending).toBeUndefined();
-	expect(f.moves.slice(moved)).toHaveLength(1);
+	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }, { id: "sess-b", to: "workers" }]);
+
+	/* A launch the delegation refuses: the handoff stored for it goes. */
+	const refused = reloaded.carry(await reloaded.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "never" } }));
+	const store = handoffStore(f.records.handoffs(OWNER));
+	expect(store.read(refused.handoff!)).not.toBeNull();
+	reloaded.discard(refused);
+	expect(store.read(refused.handoff!)).toBeNull();
 });

@@ -9,7 +9,7 @@ import { isManagedRepository, type ManagedRepositories, type ManagedRepository }
 import { validModelRoute } from "./model-route";
 import { goalTitle } from "./text";
 import { REPOSITORY_NOT_CONFIGURED } from "./workflow-settings";
-import type { WorkerLaunchLink, WorkerLaunchRef, WorkerOrigin, WorkerRole } from "./worker-roster";
+import type { WorkerLaunchLink, WorkerLaunchRef, WorkerLaunchWorkflow, WorkerOrigin, WorkerRole } from "./worker-roster";
 
 export type WorkspaceChoice =
 	/** A conversation with no checkout or repository. */
@@ -46,6 +46,8 @@ export type DelegateWorkerInput = {
 	/** What the Worker is on — the ticket it builds — worn from spawn as the
 	 *  session's refs; rides the durable launch like the link. At most eight. */
 	refs?: WorkerLaunchRef[];
+	/** The workflow node the landed session goes into; rides the durable launch like the link. */
+	workflow?: WorkerLaunchWorkflow;
 	/** The durable request another station asked for this Worker by (lib/delegate-requests): admission is idempotent on it, so a replay answers with the slot it already started. */
 	requestId?: string;
 };
@@ -104,6 +106,14 @@ const validRef = (ref: WorkerLaunchRef): WorkerLaunchRef => {
 	const target = ref.target === undefined ? undefined : { station: boundedText(ref.target.station, "ref target station", 80), desk: boundedText(ref.target.desk, "ref target desk", 200) };
 	return { kind: ref.kind, id, ...(url === undefined ? {} : { url }), ...(target === undefined ? {} : { target }) };
 };
+/** A workflow destination as the launch keeps it: bounded ids, nothing read. */
+export const validWorkflow = (workflow: WorkerLaunchWorkflow): WorkerLaunchWorkflow => ({
+	owner: boundedText(workflow.owner, "workflow owner", 200),
+	node: boundedText(workflow.node, "workflow node", 40),
+	...(workflow.from === undefined ? {} : { from: boundedText(workflow.from, "workflow from", 40) }),
+	...(workflow.handoff === undefined ? {} : { handoff: boundedText(workflow.handoff, "workflow handoff", 80) }),
+});
+
 export const validRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
 	if (refs.length > REFS_AT_MOST) throw new Error(`A Worker wears at most ${REFS_AT_MOST} refs.`);
 	return refs.map(validRef);

@@ -40,6 +40,12 @@ export type WorkerLaunchLink = { session?: string; board: string; shape: string 
 /** What the Worker is on — a ticket, a PR — as its session wears it from spawn (the daemon's SessionRef): the chip prints the id, `url` is where it lives outside Tend, `target` the desk inside Tend that stands for it. */
 export type WorkerLaunchRef = { kind: string; id: string; url?: string; target?: { station: string; desk: string } };
 
+/** Where a launch goes once its session lands, when a workflow delegated it:
+ *  the orchestrator whose workflow it is, the node, the node it was delegated
+ *  from, and the stored handoff it carries. The delegation carries it
+ *  durably with the launch and never reads it; Workers' workflows do. */
+export type WorkerLaunchWorkflow = { owner: string; node: string; from?: string; handoff?: string };
+
 export type WorkerLaunch = {
 	workspace: WorkerLaunchWorkspace;
 	/** Chosen at acceptance so a resumed launch keeps the same program. */
@@ -49,6 +55,7 @@ export type WorkerLaunch = {
 	interactive?: boolean;
 	link?: WorkerLaunchLink;
 	refs?: WorkerLaunchRef[];
+	workflow?: WorkerLaunchWorkflow;
 };
 
 export type RosterEntry = {

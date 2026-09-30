@@ -53,6 +53,7 @@ export type {
 	WorkerLaunch,
 	WorkerLaunchLink,
 	WorkerLaunchRef,
+	WorkerLaunchWorkflow,
 	WorkerLaunchWorkspace,
 	WorkerOrigin,
 	WorkerRole,

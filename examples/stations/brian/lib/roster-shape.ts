@@ -6,6 +6,7 @@ import type {
 	WorkerLaunch,
 	WorkerLaunchLink,
 	WorkerLaunchRef,
+	WorkerLaunchWorkflow,
 	WorkerLaunchWorkspace,
 	WorkerOrigin,
 	WorkerRole,
@@ -156,9 +157,18 @@ const exactLaunchRef = (value: unknown): WorkerLaunchRef => {
 
 const exactLaunchRefs = (value: unknown): WorkerLaunchRef[] => (Array.isArray(value) ? value.map(exactLaunchRef) : shape());
 
+const exactLaunchWorkflow = (value: unknown): WorkerLaunchWorkflow => {
+	const record = exactly(value, ["owner", "node"], ["from", "handoff"]);
+	return { owner: text(record.owner), node: text(record.node), ...optional(record, "from", text), ...optional(record, "handoff", text) };
+};
+
+/* Keys launches carried before 2026-09-30, when a workflow node rode the
+   launch as `node` and `handoff`: read and dropped, so a roster written then
+   still loads; the next write leaves them out. */
+const RETIRED_LAUNCH_KEYS = ["node", "handoff"] as const;
+
 const exactLaunch = (value: unknown): WorkerLaunch => {
-	/* `node` and `handoff` are read and dropped: launches written while Workers had node workflows. */
-	const record = exactly(value, ["workspace"], ["program", "model", "thinkingLevel", "interactive", "link", "refs", "node", "handoff"]);
+	const record = exactly(value, ["workspace"], ["program", "model", "thinkingLevel", "interactive", "link", "refs", "workflow", ...RETIRED_LAUNCH_KEYS]);
 	return {
 		workspace: exactLaunchWorkspace(record.workspace),
 		...optional(record, "program", text),
@@ -167,6 +177,7 @@ const exactLaunch = (value: unknown): WorkerLaunch => {
 		...optional(record, "interactive", flag),
 		...optional(record, "link", exactLaunchLink),
 		...optional(record, "refs", exactLaunchRefs),
+		...optional(record, "workflow", exactLaunchWorkflow),
 	};
 };
 

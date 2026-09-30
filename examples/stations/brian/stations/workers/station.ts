@@ -344,7 +344,7 @@ export const createWorkersStation = (
 				   the person to archive it on this page. */
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
 				const projection = await workerController.reconcile(tend, ctx);
-				/* Workers delegated into a workflow node that landed while no
+				/* Workers launched for a workflow node that landed while no
 				   landing hook heard them — a reload in between — go in now. */
 				await quietly(workflows.settle(tend));
 				/* What no protocol here reads is refused, not left to hold Workers' room. */
@@ -463,20 +463,27 @@ export const createWorkersStation = (
 					const model = toNode?.model ?? input.model;
 					const thinkingLevel = toNode?.thinkingLevel ?? input.thinkingLevel;
 					const selected = await workerController.validateSelection(tend, ctx, { program, model, thinkingLevel });
-					const accepted = await workerController.enqueue(tend, ctx, {
-						role: input.role,
-						goal: input.goal,
-						origin: originOf(ctx.caller),
-						...opt("program", program),
-						...opt("workspace", workspaceChoice(input.workspace)),
-						...opt("model", model),
-						...opt("thinkingLevel", thinkingLevel),
-						...opt("interactive", input.interactive),
-						...opt("link", input.link),
-						...opt("refs", input.refs),
-					}, selected);
-					if (toNode !== null) await workflows.pend(tend, accepted.slot, toNode);
-					return accepted;
+					/* The node rides the durable launch; its handoff is stored
+					   for it, and goes again if the launch is refused. */
+					const workflow = toNode === null ? undefined : workflows.carry(toNode);
+					try {
+						return await workerController.enqueue(tend, ctx, {
+							role: input.role,
+							goal: input.goal,
+							origin: originOf(ctx.caller),
+							...opt("program", program),
+							...opt("workspace", workspaceChoice(input.workspace)),
+							...opt("model", model),
+							...opt("thinkingLevel", thinkingLevel),
+							...opt("interactive", input.interactive),
+							...opt("link", input.link),
+							...opt("refs", input.refs),
+							...opt("workflow", workflow),
+						}, selected);
+					} catch (error) {
+						if (workflow !== undefined) workflows.discard(workflow);
+						throw error;
+					}
 				},
 			},
 			...shelf.actions,

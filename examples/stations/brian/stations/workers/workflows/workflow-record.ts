@@ -1,7 +1,7 @@
 // workflow-record.ts — the durable record of one orchestrator's workflow: the
 // nodes it defined off boxes on its board (each an owned station), the
-// sub-Workers that stood in each, the arrows between them, and the launches
-// still on their way into a node. One file per orchestrator; deleted with its
+// sub-Workers that stood in each, and the arrows between them. One file per
+// orchestrator; deleted with its
 // node trees and handoffs when the orchestrator leaves.
 import { createHash } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
@@ -26,17 +26,6 @@ export type Stay = {
 	readonly enteredAt: string;
 	readonly leftAt?: string;
 	readonly outcome?: string;
-};
-
-/** A `delegate { node }` accepted and not yet landed: its roster slot, the
- *  node it goes into, the node it was delegated from, and the stored
- *  handoff it carries. Durable, so a reload between acceptance and landing
- *  still takes the Worker into its node. */
-export type PendingLaunch = {
-	readonly slot: string;
-	readonly node: string;
-	readonly from?: string;
-	readonly handoff?: string;
 };
 
 /** A shape Workers added for the workflow, or the person's word that it stays gone. */
@@ -74,7 +63,6 @@ export type WorkflowRecord = {
 	readonly name?: string;
 	readonly nodes: readonly WorkflowNode[];
 	readonly edges: readonly WorkflowEdge[];
-	readonly pending?: readonly PendingLaunch[];
 	readonly frame?: OwnShape;
 	readonly ownerCard?: OwnShape;
 };
@@ -134,18 +122,6 @@ export const withTaken = (record: WorkflowRecord, from: string, to: string, sess
 	const taken = { session, at };
 	if (standing !== undefined) return { ...record, edges: record.edges.map((edge) => (edge === standing ? { ...edge, taken: [...edge.taken, taken] } : edge)) };
 	return { ...record, edges: [...record.edges, { from, to, shape: drawnShape, drawn: "workers", taken: [taken] }] };
-};
-
-export const withPending = (record: WorkflowRecord, launch: PendingLaunch): WorkflowRecord => ({
-	...record,
-	pending: [...(record.pending ?? []).filter((held) => held.slot !== launch.slot), launch],
-});
-
-/** The record without a pending launch; `pending` goes when it empties. */
-export const withoutPending = (record: WorkflowRecord, slot: string): WorkflowRecord => {
-	const { pending: _, ...rest } = record;
-	const kept = (record.pending ?? []).filter((held) => held.slot !== slot);
-	return kept.length === 0 ? rest : { ...rest, pending: kept };
 };
 
 const decodeRecord = (path: string) => (value: unknown): File | null => {
