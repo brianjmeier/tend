@@ -9,7 +9,7 @@ import type { ConnectionFailureReason } from "../../../../packages/protocol/src/
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
 import { relateBuilds } from "../../../../packages/protocol/src/build-version"
-import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
+import { BOARDS_MAX_PER_STATION, BOARDS_MAX_PER_SESSION, decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
 import {
   decodeStationActions,
@@ -175,7 +175,7 @@ const decodeConversation = (
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()
   if (Object.hasOwn(value, "boards")) {
-    summary.boards = decodeBoards(value.boards, "boards", () => refuse())
+    summary.boards = decodeBoards(value.boards, "boards", () => refuse(), BOARDS_MAX_PER_SESSION)
   }
   if (Object.hasOwn(value, "boardViewers")) {
     summary.boardViewers = decodeBoardViewers(value.boardViewers, "boardViewers", () => refuse())
@@ -316,7 +316,7 @@ const decodeStation = (value: unknown): WireStation => {
       ? { defaults: decodeDefaults(record.defaults) }
       : {}),
     ...(Object.hasOwn(record, "boards")
-      ? { boards: decodeBoards(record.boards, "station.boards", () => refuse()) }
+      ? { boards: decodeBoards(record.boards, "station.boards", () => refuse(), BOARDS_MAX_PER_STATION) }
       : {}),
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),

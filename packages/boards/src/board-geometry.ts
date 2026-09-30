@@ -979,19 +979,20 @@ export const decodeBoard = (
   return board
 }
 
-/** A session's boards by id. Absent upstream means none; here an empty
- *  object is refused so "no boards" has exactly one spelling. */
+/** One owner's boards by id, at most `limit` of them — the most its writer
+ *  lets it hold, so a read never refuses what a write accepted. Absent
+ *  upstream means none; here an empty object is refused so "no boards" has
+ *  exactly one spelling. */
 export const decodeBoards = (
   value: unknown,
   where: string,
   refuse: Refuse,
+  limit: number,
 ): BoardsRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const ids = Object.keys(value)
   if (ids.length === 0) refuse(`${where} must hold at least one board`)
-  if (ids.length > BOARDS_MAX_PER_SESSION) {
-    refuse(`${where} must hold at most ${BOARDS_MAX_PER_SESSION} boards`)
-  }
+  if (ids.length > limit) refuse(`${where} must hold at most ${limit} boards`)
   const boards: BoardsRecord = {}
   for (const id of ids) {
     expectId(id, `${where} board id`, refuse)

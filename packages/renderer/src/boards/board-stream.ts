@@ -14,7 +14,7 @@
  */
 
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } from "../../../protocol/src/stream-objects"
-import { decodeBoards } from "../../../boards/src/board-geometry"
+import { BOARDS_MAX_PER_STATION, BOARDS_MAX_PER_SESSION, decodeBoards } from "../../../boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../boards/src/board-hands"
 import {
   STATION_AGENT_FACE_KEYS,
@@ -194,7 +194,7 @@ const decodeConversation = (
     )
   }
   if (Object.hasOwn(record, "boards")) {
-    summary.boards = decodeBoards(record.boards, `${where}.boards`, refuse)
+    summary.boards = decodeBoards(record.boards, `${where}.boards`, refuse, BOARDS_MAX_PER_SESSION)
   }
   if (Object.hasOwn(record, "boardViewers")) {
     summary.boardViewers = decodeBoardViewers(
@@ -365,7 +365,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
   return {
     ...(defaults === undefined ? {} : { defaults }),
     ...(Object.hasOwn(record, "boards")
-      ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
+      ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse, BOARDS_MAX_PER_STATION) }
       : {}),
     id: expectString(record.id, `${where}.id`),
     title: expectString(record.title, `${where}.title`),

@@ -51,6 +51,8 @@ import { emptyRecord } from "./state-records"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
+  BOARDS_MAX_PER_STATION,
+  BOARDS_MAX_PER_SESSION,
   decodeBoards,
   type BoardsRecord,
 } from "../../../../packages/boards/src/board-geometry"
@@ -1405,7 +1407,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
             ),
           }),
       ...(Object.hasOwn(record, "boards")
-        ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
+        ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse, BOARDS_MAX_PER_SESSION) }
         : {}),
       ...(Object.hasOwn(record, "archivedBoards")
         ? {
@@ -1413,6 +1415,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
               record.archivedBoards,
               `${where}.archivedBoards`,
               refuse,
+              Number.POSITIVE_INFINITY,
             ),
           }
         : {}),
@@ -1696,7 +1699,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       ? { defaults: decodeStationDefaults(record.defaults, `${where}.defaults`) }
       : {}),
     ...(Object.hasOwn(record, "boards")
-      ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
+      ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse, BOARDS_MAX_PER_STATION) }
       : {}),
     ...(Object.hasOwn(record, "icon")
       ? { icon: expectIconName(record.icon, `${where}.icon`) }

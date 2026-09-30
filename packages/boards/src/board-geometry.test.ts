@@ -9,6 +9,7 @@ import {
   BOARD_MAX_TEXT_CHARS,
   BOARD_PATH_WIDTH_MAX,
   BOARD_ROUTE_CORNER_PX,
+  BOARDS_MAX_PER_STATION,
   BOARDS_MAX_PER_SESSION,
   cloneBoards,
   cloneBoardShape,
@@ -377,19 +378,24 @@ describe("decodeBoard and decodeBoards", () => {
     ).toThrow(/b\.selectedBy carries an unknown key "by"/)
   })
 
-  test("no boards has one spelling: absence, never an empty map", () => {
-    expect(() => decodeBoards({}, "boards", refuse)).toThrow(/at least one board/)
-    expect(decodeBoards({ plan: board }, "boards", refuse)).toEqual({ plan: board })
-    const tooMany = Object.fromEntries(
-      Array.from({ length: BOARDS_MAX_PER_SESSION + 1 }, (_, index) => [
-        `b${index}`,
-        { revision: 0, shapes: [] },
-      ]),
-    )
-    expect(() => decodeBoards(tooMany, "boards", refuse)).toThrow(
+  test("an owner holds as many boards as its writer allows, and no more", () => {
+    const shelf = (count: number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, index) => [`b${index}`, { revision: 0, shapes: [] }]))
+    expect(() => decodeBoards(shelf(BOARDS_MAX_PER_SESSION + 1), "boards", refuse, BOARDS_MAX_PER_SESSION)).toThrow(
       new RegExp(`at most ${BOARDS_MAX_PER_SESSION} boards`),
     )
-    expect(() => decodeBoards({ plan: { revision: 0 } }, "boards", refuse)).toThrow(
+    expect(Object.keys(decodeBoards(shelf(BOARDS_MAX_PER_STATION), "boards", refuse, BOARDS_MAX_PER_STATION))).toHaveLength(
+      BOARDS_MAX_PER_STATION,
+    )
+    expect(() => decodeBoards(shelf(BOARDS_MAX_PER_STATION + 1), "boards", refuse, BOARDS_MAX_PER_STATION)).toThrow(
+      new RegExp(`at most ${BOARDS_MAX_PER_STATION} boards`),
+    )
+  })
+
+  test("no boards has one spelling: absence, never an empty map", () => {
+    expect(() => decodeBoards({}, "boards", refuse, BOARDS_MAX_PER_SESSION)).toThrow(/at least one board/)
+    expect(decodeBoards({ plan: board }, "boards", refuse, BOARDS_MAX_PER_SESSION)).toEqual({ plan: board })
+    expect(() => decodeBoards({ plan: { revision: 0 } }, "boards", refuse, BOARDS_MAX_PER_SESSION)).toThrow(
       /boards\.plan is missing "shapes"/,
     )
   })

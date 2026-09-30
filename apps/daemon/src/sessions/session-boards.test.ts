@@ -78,6 +78,7 @@ const world = async (): Promise<{
   writer: StateWriter
   boards: SessionBoards
   boardsOf: (id: string) => BoardsRecord | undefined
+  directory: string
 }> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-boards-"))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
@@ -107,7 +108,7 @@ const world = async (): Promise<{
     }
     return undefined
   }
-  return { writer, boards: createSessionBoards({ writer }), boardsOf }
+  return { writer, boards: createSessionBoards({ writer }), boardsOf, directory }
 }
 
 const rect = (id: string, x = 0) => ({ id, kind: "rect" as const, x, y: 0, w: 100, h: 40, text: id })
@@ -580,6 +581,20 @@ describe("board.patch", () => {
       two: { revision: 1, shapes: [rect("a")] },
     })
     await writer.close()
+  })
+
+  test("a conversation's history of closed boards survives the next boot, however long", async () => {
+    const { writer, boards, directory } = await world()
+    const closed = Array.from({ length: BOARDS_MAX_PER_SESSION + 1 }, (_, index) => `plan-${index}`)
+    for (const board of closed) {
+      await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "clear" }] }, user)
+      await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
+    }
+    await writer.close()
+    const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const plan = reopened.current().contexts[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
+    expect(Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})).toEqual(closed)
+    await reopened.close()
   })
 
   test("the bounds refuse whole rather than trimming", async () => {
@@ -1396,7 +1411,7 @@ describe("station boards", () => {
       ],
     }))
     const held = () => writer.current().stations.find((c) => c.id === "prs")?.boards
-    return { writer, boards: createSessionBoards({ writer }), held }
+    return { writer, boards: createSessionBoards({ writer }), held, directory }
   }
   const review = { kind: "agent", sessionId: "sess-review" } as const
   const fixer = { kind: "agent", sessionId: "sess-fix" } as const
@@ -1505,6 +1520,18 @@ describe("station boards", () => {
       boards.patch({ station: "prs", board: "pr:one-more", create: true, ops: [{ op: "clear" }] }, user),
     ).rejects.toThrow(new RegExp(`The station "prs" already holds ${BOARDS_MAX_PER_STATION} boards`))
     await writer.close()
+  })
+
+  test("a full shelf survives the next boot", async () => {
+    const { writer, boards, directory } = await twoStations()
+    for (let index = 0; index < BOARDS_MAX_PER_STATION; index += 1) {
+      await boards.patch({ station: "prs", board: `pr:${index}`, create: true, ops: [{ op: "clear" }] }, user)
+    }
+    await writer.close()
+    const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const prs = reopened.current().stations.find((station) => station.id === "prs")
+    expect(Object.keys(prs?.boards ?? {})).toHaveLength(BOARDS_MAX_PER_STATION)
+    await reopened.close()
   })
 
   test("station boards ride the snapshot whole, beside the station's sessions", async () => {
