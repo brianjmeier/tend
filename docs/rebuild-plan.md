@@ -704,7 +704,9 @@ export type ManagedWork<T> = {
 - Errors are plain thrown `Error`s with speakable messages.
 
 **The agent's direct reach.** An agent may draw its own card slot, archive
-itself, read its own inbox, and await its own mail or lifecycle. Other
+itself, read its own inbox, await its own mail or lifecycle, and read its own
+station's model catalogue (amendment, 2026-09-30; ADR
+`2026-09-30-agent-policy.md`). Other
 catalogued tools and actions require exact `for: "session"` grants from its
 current owner. `access: "all"` publishes an action across stations but grants
 no authority by itself. A user-only action requires its own explicit

@@ -290,6 +290,10 @@ Settings are the shell's truth (`settings.rs`, `settings.json` in the app
 config dir), never the daemon's. `stationsDirectory` names the stations root;
 a file written before the station rename says `contextsDirectory`, which reads
 as the same key and is saved under the new one.
+The agent policy is the exception: which program, model, effort and account a
+conversation runs on is resolved where it spawns, so the Tend-wide default, the
+fallback ladder and each station's override live in that hosting daemon's
+state document (`docs/adr/2026-09-30-agent-policy.md`).
 
 ### The wire
 
