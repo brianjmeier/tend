@@ -39,6 +39,7 @@ import {
   type ConversationItem,
   type ProgramDescription,
   type ProgramSetting,
+  type UsageLimit,
 } from "../../../../packages/tend/src/index"
 
 /** One transcript row: the item and, once the durable record named it, the
@@ -112,6 +113,12 @@ export type ConversationState = {
    *  every `described` it spoke. */
   program: ProgramDescription
   exit: { code: number | null; reason?: string } | null
+  /** The usage limit the program last reported, replace-whole. A settle
+   *  keeps the limit its own turn reported and clears one no turn since
+   *  has reported again. */
+  limit?: UsageLimit
+  /** Whether `limit` was reported after the last settle. */
+  isLimitNew?: true
 }
 
 export const initialConversationState = (
@@ -226,6 +233,15 @@ const mergeDescription = (standing: ProgramDescription, partial: Partial<Program
 
 const bumped = (state: ConversationState): ConversationState => ({ ...state, revision: state.revision + 1 })
 
+const reduceSettled = (state: ConversationState): Reduction => {
+  if (state.isLimitNew === true) {
+    const { isLimitNew: _reported, ...kept } = state
+    return { state: bumped(kept), coarse: false }
+  }
+  const { limit, ...settled } = state
+  return { state: bumped(settled), coarse: limit !== undefined }
+}
+
 export const reduceConversationEvent = (
   state: ConversationState,
   event: ConversationEvent,
@@ -274,7 +290,10 @@ export const reduceConversationEvent = (
       return { state: { ...bumped(state), program: mergeDescription(state.program, event.program) }, coarse: true }
     case "exited":
       return { state: withExit(state, { code: event.code, ...(event.reason === undefined ? {} : { reason: event.reason }) }), coarse: true }
+    case "limit":
+      return { state: { ...bumped(state), limit: event.limit, isLimitNew: true }, coarse: true }
     case "settled":
+      return reduceSettled(state)
     case "delta":
     case "history":
     case "resume":

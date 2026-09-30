@@ -28,6 +28,7 @@ import {
   CLAUDE_APPROVALS_TAPE,
   CLAUDE_APPROVALS_VERDICTS,
   CLAUDE_QUESTION_RESULTS,
+  CLAUDE_RATE_LIMIT_REJECTED_UNVERIFIED,
   CLAUDE_RESUME_SESSION_TAIL,
   CLAUDE_RESUME_TAPE,
   CLAUDE_SESSION_LINES,
@@ -236,6 +237,7 @@ describe("decode folds the recording into Tend's events", () => {
       { type: "active_goal", value: null, uuid: "x" },
       { type: "autocompact_state", value: { enabled: true } },
       { type: "rate_limit_event", rate_limit_info: {} },
+      { type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: 1790132400, rateLimitType: "seven_day" } },
       { type: "system", subtype: "thinking_tokens", estimated_tokens: 50 },
       { type: "system", subtype: "task_started", task_id: "a611887e54f9bfe66", task_type: "local_agent", description: "Run printf sub" },
       { type: "system", subtype: "background_tasks_changed", tasks: [] },
@@ -246,6 +248,38 @@ describe("decode folds the recording into Tend's events", () => {
     ]) {
       expect(transport.decode(stranger, CLAUDE_MEMO0)).toEqual({ events: [], memo: CLAUDE_MEMO0 })
     }
+  })
+})
+
+describe("a rate_limit_event is a usage limit", () => {
+  test("the recorded allowed_warning is a limit not yet reached, with its window, reset and utilization", () => {
+    const warning = CLAUDE_APPROVALS_TAPE.find(frame => frame.type === "rate_limit_event")
+    expect(transport.decode(warning, CLAUDE_MEMO0)).toEqual({
+      events: [{ kind: "limit", limit: {
+        window: "seven_day",
+        resetsAt: "2026-09-23T03:00:00.000Z",
+        utilization: 0.42,
+        exhausted: false,
+        detail: "Claude Code's seven_day limit is 42% used.",
+      } }],
+      memo: CLAUDE_MEMO0,
+    })
+  })
+
+  test("rejected (UNVERIFIED: never recorded) is the limit exhausted", () => {
+    expect(of(transport.decode(CLAUDE_RATE_LIMIT_REJECTED_UNVERIFIED, CLAUDE_MEMO0).events, "limit")).toEqual([{ kind: "limit", limit: {
+      window: "five_hour",
+      resetsAt: "2026-09-16T16:20:00.000Z",
+      utilization: 1,
+      exhausted: true,
+      detail: "Claude Code's five_hour limit is reached.",
+    } }])
+  })
+
+  test("a limit naming no window or reset still reports what it states", () => {
+    expect(of(transport.decode({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }, CLAUDE_MEMO0).events, "limit")).toEqual([
+      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "Claude Code's usage limit is reached." } },
+    ])
   })
 })
 

@@ -24,6 +24,7 @@ import type {
   ConversationTranscriptRow,
   ProgramDescription,
   ProgramSetting,
+  UsageLimit,
 } from "../../tend/src/index"
 import type { ConversationPage, ConversationWidget } from "./conversation-pages"
 import { ASK_KINDS, CONVERSATION_PROGRAM_STATES, isProgramLabel } from "./wire-vocabulary"
@@ -78,6 +79,9 @@ export type ConversationSnapshot = {
   readonly modes: readonly ConversationMode[]
   readonly program: ProgramDescription
   readonly exit: ConversationExit | null
+  /** The usage limit the program last reported, until a turn settles
+   *  without reporting one. */
+  readonly limit?: UsageLimit
   readonly page?: ConversationPage
 }
 
@@ -307,6 +311,25 @@ export const decodeQueued = (value: unknown, where: string, refuse: Refuse): Con
     expectKeys(record, ["message"], ["mode"], at, refuse)
     return { message: expectString(record.message, `${at}.message`, refuse), ...spread("mode", optionalString(record, "mode", at, refuse)) }
   })
+}
+
+/** A usage limit, read hostile: a named window, a reset moment Date can
+ *  read, a non-negative utilization, and the program's sentence. */
+export const decodeUsageLimit = (value: unknown, where: string, refuse: Refuse): UsageLimit => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["window", "exhausted", "detail"], ["resetsAt", "utilization"], where, refuse)
+  const resetsAt = optionalString(record, "resetsAt", where, refuse)
+  if (resetsAt !== undefined && Number.isNaN(Date.parse(resetsAt))) refuse(`${where}.resetsAt must be a date`)
+  const utilization = record.utilization
+  const isUtilizationRead = typeof utilization === "number" && Number.isFinite(utilization) && utilization >= 0
+  if (Object.hasOwn(record, "utilization") && !isUtilizationRead) refuse(`${where}.utilization must be a non-negative number`)
+  return {
+    window: expectNonEmptyString(record.window, `${where}.window`, refuse),
+    ...spread("resetsAt", resetsAt),
+    ...(isUtilizationRead ? { utilization } : {}),
+    exhausted: expectBoolean(record.exhausted, `${where}.exhausted`, refuse),
+    detail: expectString(record.detail, `${where}.detail`, refuse),
+  }
 }
 
 /** One progress payload, exactly — a stranger is a protocol refusal, the

@@ -9,8 +9,8 @@
  * consequence is one dropped event and a diagnostic rather than a dead
  * conversation. Shapes shared with the wire are checked by the wire's own
  * decoders, so the two cannot disagree; the kinds that never cross the
- * wire (`widget`, `described`, `history`, `resume`, `accepted`, `refused`)
- * are checked to the SDK's published shape. `detail`, `resume` and a
+ * wire (`widget`, `described`, `history`, `resume`, `accepted`, `refused`,
+ * `limit`) are checked to the SDK's published shape. `detail`, `resume` and a
  * description's `detail` are the program's own and are not read.
  */
 
@@ -26,6 +26,7 @@ import {
   decodeChips,
   decodeConversationItem,
   decodeConversationProgress,
+  decodeUsageLimit,
   optionalString,
   spread,
 } from "../../../../packages/protocol/src/conversation-wire"
@@ -33,7 +34,7 @@ import type { ConversationEvent, ProgramDescription, ProgramSetting } from "../.
 
 export const CONVERSATION_EVENT_KINDS = Object.freeze([
   "status", "settled", "item", "delta", "request", "answered", "statusLine", "chips", "widget", "draft", "queue",
-  "described", "history", "resume", "accepted", "refused", "exited",
+  "described", "history", "resume", "accepted", "refused", "exited", "limit",
 ] as const)
 
 const decodeOption = (value: unknown, where: string, refuse: Refuse): { value: string; label: string; description?: string } => {
@@ -168,5 +169,8 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
     case "refused":
       expectKeys(record, ["kind", "commandId", "message"], [], where, refuse)
       return { kind, commandId: expectString(record.commandId, `${where}.commandId`, refuse), message: expectString(record.message, `${where}.message`, refuse) }
+    case "limit":
+      expectKeys(record, ["kind", "limit"], [], where, refuse)
+      return { kind, limit: decodeUsageLimit(record.limit, `${where}.limit`, refuse) }
   }
 }

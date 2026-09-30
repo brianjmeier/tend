@@ -97,6 +97,35 @@ describe("the run pill", () => {
   })
 })
 
+describe("the usage limit", () => {
+  const warning = { window: "seven_day", resetsAt: "2026-09-23T03:00:00.000Z", utilization: 0.42, exhausted: false, detail: "42% used." }
+  const spent = { window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", exhausted: true, detail: "You've hit your usage limit." }
+
+  test("a reported limit is snapshot truth, replaced whole by the next", () => {
+    const reported = reduceConversationEvent(initialConversationState(1), { kind: "limit", limit: warning })
+    expect(reported.coarse).toBe(true)
+    expect(reported.state.limit).toEqual(warning)
+    expect(fold([{ kind: "limit", limit: spent }], reported.state).limit).toEqual(spent)
+  })
+
+  test("the turn that reported it settles with it standing", () => {
+    const failed = fold([{ kind: "status", status: "running" }, { kind: "limit", limit: spent }, { kind: "status", status: "idle" }, { kind: "settled" }])
+    expect(failed.limit).toEqual(spent)
+  })
+
+  test("the next turn that settles without reporting one clears it", () => {
+    const failed = fold([{ kind: "limit", limit: spent }, { kind: "settled" }])
+    const cleared = reduceConversationEvent(fold([{ kind: "status", status: "running" }, { kind: "status", status: "idle" }], failed), { kind: "settled" })
+    expect(cleared.state.limit).toBeUndefined()
+    expect(cleared.coarse).toBe(true)
+  })
+
+  test("a turn that reports it again keeps it standing", () => {
+    const failed = fold([{ kind: "limit", limit: spent }, { kind: "settled" }])
+    expect(fold([{ kind: "limit", limit: spent }, { kind: "settled" }], failed).limit).toEqual(spent)
+  })
+})
+
 describe("the transcript", () => {
   test("items append as the program completes them; the reconcile replaces them whole", () => {
     const item = { role: "agent" as const, parts: [{ kind: "text" as const, text: "hello" }] }

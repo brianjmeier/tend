@@ -15,6 +15,9 @@
  * exactly and reads what arrives tolerantly; a notification it does not
  * know (`thread/status/changed`, `turn/diff/updated`, `hook/started`, the
  * `rawResponse*` family, anything a later build adds) yields no events.
+ * Usage limits are read from `account/rateLimits/updated` and from a turn
+ * whose error's `codexErrorInfo` is `usageLimitExceeded` (both shapes as
+ * `codex app-server generate-ts` of codex-cli 0.157.1 states them).
  *
  * The lines here are pinned to the protocol as its sources state it
  * (`codex-rs/app-server-protocol`, `codex-rs/history`, `codex-rs/rollout`
@@ -109,9 +112,10 @@ import type {
   ConversationRequest,
   ProgramDescription,
   ProgramSetting,
+  UsageLimit,
 } from "./index"
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
-import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, withoutKey, type ToolPart } from "./transport-helpers"
+import { elicitationAsk, elicitationResult, isRecord, limitReachedDetailOf, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 // ---------------------------------------------------------------------------
 // Where the program keeps its state — inside the directory Tend owns.
@@ -693,6 +697,8 @@ export type CodexMemo = {
     readonly models?: readonly { readonly value: string; readonly model: string; readonly label: string; readonly description?: string; readonly efforts?: readonly string[]; readonly defaultEffort?: string; readonly legacy?: boolean }[]
     readonly contextTokens?: number
     readonly contextWindow?: number
+    /** The usage limit the program last reported. */
+    readonly limit?: UsageLimit
   }
 }
 
@@ -1268,6 +1274,54 @@ const turnEndingOf = (turn: Record<string, unknown>): ConversationItem | undefin
   return undefined
 }
 
+const RATE_LIMIT_SLOTS = ["primary", "secondary"] as const
+const USAGE_LIMIT_EXCEEDED = "usageLimitExceeded"
+const NO_LIMIT_REPORTED: UsageLimit = Object.freeze({ window: UNNAMED_LIMIT_WINDOW, exhausted: false, detail: "" })
+
+const recordAt = (record: Record<string, unknown>, key: string): Record<string, unknown> => {
+  const value = record[key]
+  return isRecord(value) ? value : {}
+}
+
+const windowNameOf = (minutes: number | undefined, slot: string): string => {
+  if (minutes === undefined || minutes <= 0) return slot
+  if (minutes % 1440 === 0) return `${minutes / 1440}_day`
+  if (minutes % 60 === 0) return `${minutes / 60}_hour`
+  return `${minutes}_minute`
+}
+
+/** A rate-limit snapshot's fullest window, as Tend's usage limit: used up
+ *  at 100 percent. A sparse update naming no window reports nothing. */
+const rateLimitOf = (snapshot: unknown): UsageLimit | undefined => {
+  const record = isRecord(snapshot) ? snapshot : {}
+  const windows = RATE_LIMIT_SLOTS.flatMap((slot) => {
+    const window = recordAt(record, slot)
+    const used = numberOf(window.usedPercent)
+    return used === undefined ? [] : [{ slot, used, window }]
+  })
+  const fullest = windows.reduce<(typeof windows)[number] | undefined>((most, window) => (most === undefined || window.used > most.used ? window : most), undefined)
+  if (fullest === undefined) return undefined
+  return usageLimitOf("Codex", windowNameOf(numberOf(fullest.window.windowDurationMins), fullest.slot), {
+    resetsAtSeconds: numberOf(fullest.window.resetsAt),
+    utilization: fullest.used / 100,
+    exhausted: fullest.used >= 100,
+  })
+}
+
+/** A turn that failed on the usage limit, as that limit exhausted: the
+ *  window and reset the program last reported, in the error's own words. */
+const exhaustionOf = (memo: CodexMemo, turn: Record<string, unknown>): UsageLimit | undefined => {
+  const error = isRecord(turn.error) ? turn.error : {}
+  if (error.codexErrorInfo !== USAGE_LIMIT_EXCEEDED) return undefined
+  const standing = memo.facts.limit ?? NO_LIMIT_REPORTED
+  return {
+    window: standing.window,
+    ...(standing.resetsAt === undefined ? {} : { resetsAt: standing.resetsAt }),
+    exhausted: true,
+    detail: stringOf(error.message) ?? limitReachedDetailOf("Codex", standing.window),
+  }
+}
+
 const decodeNotification = (memo: CodexMemo, method: string, params: Record<string, unknown>): Fold => {
   switch (method) {
     case "thread/started": {
@@ -1296,10 +1350,12 @@ const decodeNotification = (memo: CodexMemo, method: string, params: Record<stri
     case "turn/completed": {
       const turn = turnOf(params)
       const ending = turnEndingOf(turn)
+      const exhausted = exhaustionOf(memo, turn)
       const next: CodexMemo = { ...memo, status: "idle", busy: undefined, compacting: false, turnId: undefined, parts: {}, nextPart: 0, changes: {} }
       return {
         events: [
           ...(ending === undefined ? [] : [{ kind: "item" as const, item: ending }]),
+          ...(exhausted === undefined ? [] : [{ kind: "limit" as const, limit: exhausted }]),
           statusEvent(next),
           { kind: "settled", ...(typeof turn.id === "string" ? { cursor: turn.id } : {}) },
           chipsOf(next),
@@ -1377,6 +1433,11 @@ const decodeNotification = (memo: CodexMemo, method: string, params: Record<stri
       if (total === undefined) return nothing(memo)
       const next: CodexMemo = { ...memo, facts: { ...memo.facts, contextTokens: Math.max(0, total - reasoning), ...(window === undefined ? {} : { contextWindow: window }) } }
       return { events: [chipsOf(next)], memo: next }
+    }
+    case "account/rateLimits/updated": {
+      const limit = rateLimitOf(params.rateLimits)
+      if (limit === undefined) return nothing(memo)
+      return { events: [{ kind: "limit", limit }], memo: { ...memo, facts: { ...memo.facts, limit } } }
     }
     case "thread/compacted":
       return { events: [{ kind: "item", item: { role: "note", parts: [{ kind: "note", text: "Codex compacted its context.", note: "compaction" }], detail: params } }], memo }

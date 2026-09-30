@@ -401,3 +401,10 @@ export const CLAUDE_RESUME_SESSION_TAIL: readonly Record<string, unknown>[] = [
   {"type": "last-prompt", "lastPrompt": "Which fruit did I choose earlier in this conversation? Reply with the word only.", "leafUuid": "dd6cc713-31c3-4567-93d9-48212b1b31ef"},
   {"type": "mode", "mode": "normal"},
 ]
+
+/** An exhausted limit's frame: NOT recorded. Every `rate_limit_event` the
+ *  installed binary printed is `allowed_warning`; `rejected` is the Agent
+ *  SDK's published status for a refused request, taken on trust and
+ *  UNVERIFIED until a session is recorded running out. */
+export const CLAUDE_RATE_LIMIT_REJECTED_UNVERIFIED: Record<string, unknown> =
+  {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1789575600, "rateLimitType": "five_hour", "utilization": 1, "isUsingOverage": false}, "uuid": "3f1c9a4e-0000-4000-8000-000000000001", "session_id": "77777777-7777-4777-7777-777777777777"}

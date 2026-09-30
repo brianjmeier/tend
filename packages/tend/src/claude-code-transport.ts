@@ -11,8 +11,9 @@
  * vendor upgrade reach into Tend's type graph (`bun run check-deps` exists
  * to stop exactly that closure). This adapter types what it sends exactly
  * and reads what arrives tolerantly: the program volunteers frames in no
- * published schema (`active_goal`, `autocompact_state`, `rate_limit_event`,
- * `thinking_tokens`, the `task_*` family), and those yield no events.
+ * published schema (`active_goal`, `autocompact_state`, `thinking_tokens`,
+ * the `task_*` family), and those yield no events. `rate_limit_event` is
+ * the one volunteered frame read: its `status` is a usage limit's.
  *
  * Every line here is pinned to recordings of the installed binary (claude
  * 2.1.273, `claude-code-transport.fixtures.ts`, tested in
@@ -104,7 +105,7 @@ import type {
 } from "./index"
 import { join, resolve } from "node:path"
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
-import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, withoutKey, type ToolPart } from "./transport-helpers"
+import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 // A no-prompt catalog connection uses the same initialization control frame
 // as `describe`, but it belongs to no conversation and carries no session id.
@@ -1135,6 +1136,24 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
   return { events, memo: next }
 }
 
+/** Whether each `rate_limit_info.status` Claude Code prints means the
+ *  program refuses turns. `allowed_warning` is recorded (claude 2.1.273);
+ *  `rejected` is the Agent SDK's published value for an exhausted limit
+ *  and is UNVERIFIED against a recording. `allowed` reports nothing. */
+const EXHAUSTED_BY_LIMIT_STATUS = new Map<unknown, boolean>([["allowed_warning", false], ["rejected", true]])
+
+const decodeRateLimit = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
+  const info = isRecord(frame.rate_limit_info) ? frame.rate_limit_info : {}
+  const exhausted = EXHAUSTED_BY_LIMIT_STATUS.get(info.status)
+  if (exhausted === undefined) return nothing(memo)
+  const limit = usageLimitOf("Claude Code", stringOf(info.rateLimitType) ?? UNNAMED_LIMIT_WINDOW, {
+    resetsAtSeconds: numberOf(info.resetsAt),
+    utilization: numberOf(info.utilization),
+    exhausted,
+  })
+  return { events: [{ kind: "limit", limit }], memo }
+}
+
 /** The program's own error-shaped answer to a control request: what it
  *  prints for a subtype it does not serve, and what it takes from a host
  *  for one the host does not — a `hook_callback` so answered is "no
@@ -1276,6 +1295,8 @@ const decodeWith = (memo0: ClaudeMemo): ChildTransport["decode"] => (frame, prev
       return decodeUser(memo, frame)
     case "result":
       return decodeResult(memo, frame)
+    case "rate_limit_event":
+      return decodeRateLimit(memo, frame)
     default:
       return nothing(memo)
   }

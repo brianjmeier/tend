@@ -42,6 +42,8 @@ describe("the seam's decoder", () => {
       { kind: "accepted", commandId: "tend-cmd-3" },
       { kind: "refused", commandId: "tend-cmd-4", message: "no" },
       { kind: "exited", code: null, reason: "gone" },
+      { kind: "limit", limit: { window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", utilization: 0.87, exhausted: false, detail: "87% used." } },
+      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "You've hit your usage limit." } },
     ]
     for (const event of events) expect(decode(event)).toEqual(event as ConversationEvent)
   })
@@ -86,6 +88,14 @@ describe("the seam's decoder", () => {
     expect(() => decode({ kind: "refused", commandId: "c" })).toThrow('event is missing "message"')
     expect(() => decode({ kind: "exited", code: 1.5 })).toThrow("event.code")
     expect(() => decode("status")).toThrow("event must be an object")
+    const limit = (fields: object) => decode({ kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "spent", ...fields } })
+    expect(() => limit({ window: "" })).toThrow("event.limit.window")
+    expect(() => limit({ exhausted: "yes" })).toThrow("event.limit.exhausted must be a boolean")
+    expect(() => limit({ resetsAt: "soon" })).toThrow("event.limit.resetsAt must be a date")
+    expect(() => limit({ utilization: -0.1 })).toThrow("event.limit.utilization must be a non-negative number")
+    expect(() => limit({ utilization: "87%" })).toThrow("event.limit.utilization must be a non-negative number")
+    expect(() => limit({ plan: "pro" })).toThrow('event.limit carries an unknown key "plan"')
+    expect(() => decode({ kind: "limit", limit: { window: "five_hour", exhausted: true } })).toThrow('event.limit is missing "detail"')
   })
 
   test("a partial description keeps only the keys it names", () => {

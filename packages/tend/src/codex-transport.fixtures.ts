@@ -180,5 +180,34 @@ export const CODEX_ROLLOUT_LINES: readonly Record<string, unknown>[] = [
   { timestamp: "2026-09-16T15:02:50.000Z", type: "compacted", payload: { message: "The person asked for the secret word and had hello printed.", replacement_history: null } },
 ]
 
+/** A usage limit running out, in the app server's camelCase shapes as
+ *  `codex app-server generate-ts` (codex-cli 0.157.1) states them, carrying
+ *  the facts of a REAL rollout recorded 2026-09-10: its
+ *  `token_count.rate_limits` (`limit_id: "codex"`, `primary.used_percent:
+ *  100`, `window_minutes: 10080`, `resets_at: 1789467500`, no secondary)
+ *  and its `task_complete` error (`codex_error_info: "usage_limit_exceeded"`,
+ *  which the app server speaks as `usageLimitExceeded`). The rollout's own
+ *  snake_case lines are the recording; these app-server lines are derived. */
+export const CODEX_USAGE_EXHAUSTED_TAPE: readonly Record<string, unknown>[] = [
+  { method: "account/rateLimits/updated", params: { rateLimits: {
+    limitId: "codex", limitName: null, normalModelSlug: null,
+    primary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: 1789467500 }, secondary: null,
+    credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null,
+  } } },
+  { method: "turn/completed", params: { threadId: THREAD, turn: turn("turn_5", "failed", { error: {
+    message: "You've hit your usage limit. ... try again at Sep 15th, 2026 7:18 AM.",
+    codexErrorInfo: "usageLimitExceeded", additionalDetails: null, misalignment: null,
+  } }) } },
+]
+
+/** A rolling update with both windows in use and neither spent: derived
+ *  from the same protocol reading, not recorded. */
+export const CODEX_RATE_LIMITS_WARNING: Record<string, unknown> = { method: "account/rateLimits/updated", params: { rateLimits: {
+  limitId: "codex", limitName: null, normalModelSlug: null,
+  primary: { usedPercent: 87, windowDurationMins: 300, resetsAt: 1789450000 },
+  secondary: { usedPercent: 42, windowDurationMins: 10080, resetsAt: 1789467500 },
+  credits: null, individualLimit: null, spendControlReached: null, planType: null, rateLimitReachedType: null,
+} } }
+
 export const CODEX_THREAD_ID = THREAD
 export const CODEX_ROLLOUT_RELATIVE = `sessions/2026/09/16/rollout-2026-09-16T15-02-11-${THREAD}.jsonl`

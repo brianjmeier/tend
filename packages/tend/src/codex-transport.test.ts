@@ -26,11 +26,13 @@ import {
 } from "./codex-transport"
 import {
   CODEX_HISTORY_ANSWER,
+  CODEX_RATE_LIMITS_WARNING,
   CODEX_RESUME_TAPE,
   CODEX_ROLLOUT_LINES,
   CODEX_ROLLOUT_RELATIVE,
   CODEX_TAPE,
   CODEX_THREAD_ID,
+  CODEX_USAGE_EXHAUSTED_TAPE,
 } from "./codex-transport.fixtures"
 import { TEND_CLI_GUIDANCE } from "./cli-guidance"
 import type { AgentProgram, ChildTransport, ConversationEvent } from "./index"
@@ -226,6 +228,7 @@ describe("decode folds the protocol into Tend's events", () => {
       { method: "turn/diff/updated", params: {} },
       { method: "rawResponseItem/completed", params: {} },
       { method: "hook/started", params: {} },
+      { method: "account/rateLimits/updated", params: { rateLimits: { limitId: "codex", primary: null, secondary: null } } },
       { id: 42, result: {} },
       { id: "no-hash", result: {} },
       { id: "tend-cmd-99#unknownstep", result: {} },
@@ -318,6 +321,42 @@ describe("decode folds the protocol into Tend's events", () => {
 })
 
 /* ————— asks ————— */
+
+describe("a usage limit is read from the rate-limit snapshot and the turn's error", () => {
+  test("the recorded exhaustion: a spent window, then the turn it refused, with the program's own words", () => {
+    const { events, memo } = fold(CODEX_USAGE_EXHAUSTED_TAPE)
+    const window = { window: "7_day", resetsAt: "2026-09-15T10:18:20.000Z" }
+    expect(of(events, "limit")).toEqual([
+      { kind: "limit", limit: { ...window, utilization: 1, exhausted: true, detail: "Codex's 7_day limit is reached." } },
+      { kind: "limit", limit: { ...window, exhausted: true, detail: "You've hit your usage limit. ... try again at Sep 15th, 2026 7:18 AM." } },
+    ])
+    expect(kinds(events).slice(-5)).toEqual(["item", "limit", "status", "settled", "chips"])
+    expect(memo.facts.limit?.exhausted).toBe(true)
+  })
+
+  test("a rolling update reports its fullest window, used but not spent", () => {
+    expect(of(fold([CODEX_RATE_LIMITS_WARNING]).events, "limit")).toEqual([{ kind: "limit", limit: {
+      window: "5_hour",
+      resetsAt: "2026-09-15T05:26:40.000Z",
+      utilization: 0.87,
+      exhausted: false,
+      detail: "Codex's 5_hour limit is 87% used.",
+    } }])
+  })
+
+  test("a usage-limit failure with no snapshot before it names no window", () => {
+    const failed = CODEX_USAGE_EXHAUSTED_TAPE[1]!
+    expect(of(fold([failed]).events, "limit")).toEqual([
+      { kind: "limit", limit: { window: "usage", exhausted: true, detail: "You've hit your usage limit. ... try again at Sep 15th, 2026 7:18 AM." } },
+    ])
+  })
+
+  test("any other turn failure is a note and no limit", () => {
+    const { events } = fold([{ method: "turn/completed", params: { threadId: CODEX_THREAD_ID, turn: { id: "turn_9", status: "failed", error: { message: "Too many requests.", codexErrorInfo: "rateLimitExceeded", additionalDetails: null } } } }])
+    expect(of(events, "limit")).toEqual([])
+    expect(of(events, "item")).toHaveLength(1)
+  })
+})
 
 describe("a server request is a Tend ask, and the desk's answer is the program's reply", () => {
   const memo = described()

@@ -15,6 +15,7 @@ import type {
   ConversationPart,
   ConversationQuestion,
   ConversationQuestionAnswer,
+  UsageLimit,
 } from "./index"
 
 export const speakably: (message: string) => never = (message) => {
@@ -27,6 +28,40 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const stringOf = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined)
 
 export const numberOf = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined)
+
+/** The window a limit names when the program's frame names none. */
+export const UNNAMED_LIMIT_WINDOW = "usage"
+
+const LATEST_EPOCH_SECONDS = 8_640_000_000_000
+
+export const limitReachedDetailOf = (program: string, window: string): string => `${program}'s ${window} limit is reached.`
+
+const limitDetailOf = (program: string, window: string, facts: UsageLimitFacts): string => {
+  if (facts.exhausted) return limitReachedDetailOf(program, window)
+  if (facts.utilization === undefined) return `${program} reported its ${window} limit.`
+  return `${program}'s ${window} limit is ${Math.round(facts.utilization * 100)}% used.`
+}
+
+export type UsageLimitFacts = {
+  readonly resetsAtSeconds: number | undefined
+  readonly utilization: number | undefined
+  readonly exhausted: boolean
+  readonly detail?: string
+}
+
+/** A usage limit as Tend carries it, from the facts a program's frame
+ *  states: the reset moment in epoch seconds becomes an ISO string. */
+export const usageLimitOf = (program: string, window: string, facts: UsageLimitFacts): UsageLimit => {
+  const seconds = facts.resetsAtSeconds
+  const isResetKnown = seconds !== undefined && Math.abs(seconds) <= LATEST_EPOCH_SECONDS
+  return {
+    window,
+    ...(isResetKnown ? { resetsAt: new Date(seconds * 1000).toISOString() } : {}),
+    ...(facts.utilization === undefined ? {} : { utilization: facts.utilization }),
+    exhausted: facts.exhausted,
+    detail: facts.detail ?? limitDetailOf(program, window, facts),
+  }
+}
 
 export const withoutKey = <Value>(record: Readonly<Record<string, Value>>, key: string): Record<string, Value> =>
   Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key))

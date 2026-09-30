@@ -443,6 +443,11 @@ export type ConversationProgramsAnswer = {
   programs: readonly ConversationProgram[]
 }
 
+/** A usage limit the program reported in its own structured frames: the
+ *  window it names, when that window resets (ISO 8601), how much of it is
+ *  used (0 to 1), and whether the program refuses turns until then. */
+export type UsageLimit = { readonly window: string; readonly resetsAt?: string; readonly utilization?: number; readonly exhausted: boolean; readonly detail: string }
+
 export type StationLoadManifest = {
   readonly version: 1
   readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string }[]
