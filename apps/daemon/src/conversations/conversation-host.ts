@@ -264,6 +264,17 @@ const keptFactsOf = (summary: ConversationSummary): ConversationKeptFacts => ({
   ...(summary.thinkingLevel === undefined ? {} : { thinkingLevel: summary.thinkingLevel }),
 })
 
+/** An account by the name a record keeps: the program's own sign-in is
+ *  no name at all. */
+const accountNamed = (account: string | undefined): string | undefined =>
+  account === undefined || account === OWN_ACCOUNT ? undefined : account
+
+/** The file a handoff strategy is handed the carried conversation in. */
+const CARRIED_FILE = "tend-carried.md"
+
+const HANDOFF_UNCONFIRMED = "The conversation's retained history was handed to its program but the handoff was not confirmed; switch the program again before sending another message."
+const HANDOFF_UNDER_WAY = "The conversation is moving to another agent after a usage limit; wait for the move to finish."
+
 /** Of two limits heard in one turn, the one the policy acts on: a spent
  *  limit outranks a warning heard after it; otherwise the latest stands. */
 const graverLimit = (held: UsageLimit | undefined, heard: UsageLimit): UsageLimit =>
@@ -1388,10 +1399,6 @@ export const createConversationHost = (options: {
   const now = options.now ?? Date.now
   const programStatus = createProgramStatusReader({ run: options.statusRun ?? boundedStatusRun, now })
   const policy = options.policy
-  /** An account by the name a record keeps: the program's own sign-in is
-   *  no name at all. */
-  const accountNamed = (account: string | undefined): string | undefined =>
-    account === undefined || account === OWN_ACCOUNT ? undefined : account
   const pathPolicy =
     options.programAdapterBinDirectory === undefined
       ? undefined
@@ -3085,9 +3092,6 @@ export const createConversationHost = (options: {
     })
   }
 
-  const HANDOFF_UNCONFIRMED = "The conversation's retained history was handed to its program but the handoff was not confirmed; switch the program again before sending another message."
-  const HANDOFF_UNDER_WAY = "The conversation is moving to another agent after a usage limit; wait for the move to finish."
-
   const prompt = async (
     id: string,
     input: {
@@ -3802,6 +3806,8 @@ export const createConversationHost = (options: {
           }
         }
         const wornEffort = settingOf(live.state.program, RESERVED_SETTINGS.effort) === undefined ? undefined : options?.effort
+        const { thinkingLevel: _unworn, ...unworn } = launchConfigured
+        const configured = wornEffort === undefined ? unworn : launchConfigured
         if (failure === undefined && probe.kind === "complete" && wornEffort !== undefined) {
           await request(live, { kind: "configure", setting: RESERVED_SETTINGS.effort, value: wornEffort })
         }
@@ -3812,8 +3818,7 @@ export const createConversationHost = (options: {
           throw failure ?? provisional.failure ?? new Error("The new program's history could not be read.")
         }
         if (wornEffort === undefined && wear.effort !== undefined) {
-          const { effort: _unworn, ...withoutEffort } = wear
-          carried = carriedWearing(withoutEffort)
+          carried = carriedWearing(wearOf(configured))
           prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
           live.prefix = carried.rows
         }
@@ -3838,11 +3843,6 @@ export const createConversationHost = (options: {
         const source = run.stateDir ?? run.sessionFile
         const allRetired = [...(run.retired ?? []), ...(source !== undefined && isDirectlyInside(source, conversationsDirectory) ? [source] : [])]
         const retired = allRetired.slice(-CONVERSATION_RETIRED_MAX)
-        const configured: ConversationConfigured = {
-          ...(targetModel === undefined ? {} : { model: { provider: targetModel.provider, modelId: targetModel.id } }),
-          ...(wornEffort === undefined ? {} : { thinkingLevel: wornEffort }),
-          ...(account === undefined ? {} : { account }),
-        }
         const nextRun: ConversationRunRecord = {
           ...restRun,
           program: program.id,
@@ -3930,9 +3930,6 @@ export const createConversationHost = (options: {
       switching.delete(id)
     }
   }
-
-  /** The file a handoff strategy is handed the carried conversation in. */
-  const CARRIED_FILE = "tend-carried.md"
 
   /** The exhaustion ledger as the fallback ladder reads it. */
   const ledgerOf = (accounts: ConversationPolicy["accounts"]): ExhaustionLedger => {
