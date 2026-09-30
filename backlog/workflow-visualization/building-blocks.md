@@ -128,7 +128,42 @@ the node rows in the Workers list, and `promote`/`landPromotion` (Brian's
   starting a Worker on the target program with that transcript as its brief.
   So `define` does not have to refuse such an arrow for ever.
 
-## 6. Order, if accepted
+## 6. What was built, 2026-09-30
+
+Two of the three proposed core changes turned out unnecessary. The one core
+change is the first.
+
+1. **Owned stations run their owner's machine and programs**
+   (`apps/daemon/src/contexts/context-hosting.ts`, `runsOn`). The owner's
+   station id was already persisted in `owned-contexts-v1.json`; it is now
+   kept in memory, and the declared facts, agent program, catalogue and read
+   scope answer from that station.
+2. **No new action access level.** A node's `tend.station.ts` grants its
+   sessions `actions.workers.{next,leave,delegate}`, and those verbs are
+   `access: "all"`. That was already enough for the tools to reach a
+   sub-Worker standing in a node.
+3. **No station link.** Workers draws a chip — its own small linked box —
+   under a node's box for every other Worker who stood there. The box links
+   the first one standing, else the last who stood, so a finished stage
+   still opens its Worker. The shape link stayed session-only.
+
+The renderer change: a linked board card prints the program face (mark,
+model, effort) at its state row's end, cut to the room the word leaves,
+dropping the effort before cutting the model.
+
+The Workers module (`examples/contexts/brian/contexts/workers/workflows/`):
+the record, the handoff store (salvaged), the node tree, the board rules
+(salvaged and extended with chips), and the verbs `defineWorkflow`,
+`enter`, `next`, `leave` and `delegate { node, handoff? }`. The orchestrator
+stays in Workers; only its sub-Workers stand in nodes, which is what lets
+Workers move them through the daemon's owner door.
+
+Not built yet: promotion, nested workflows, the cross-program move by
+transcript handoff, and pending `delegate { node }` launches surviving a
+reload (a sub-Worker whose launch lands after a reload stays in Workers for
+its orchestrator to `enter`).
+
+## 7. Order, if accepted
 
 1. Core 1 (inherit machine and programs), then delete `nodeMachineSource`. Mixed providers work.
 2. Core 3 (station link), then boxes show every Worker and tapping opens a conversation. Retire the desk diagram.
