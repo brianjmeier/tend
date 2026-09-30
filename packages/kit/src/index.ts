@@ -241,6 +241,7 @@ export {
   mermaidRoute,
   placeBeside,
   readDestination,
+  readWholeBoard,
   relativePlacement,
   readEr,
   readClassDiagram,

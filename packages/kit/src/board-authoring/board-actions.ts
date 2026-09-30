@@ -96,6 +96,15 @@ const isBoardRevisionConflict = (error: unknown, boardId: string, expectedRevisi
 	return /^\d+$/.test(error.message.slice(prefix.length, -suffix.length));
 };
 
+/** A session's board as one whole read: its geometry, or an empty board it has not drawn yet — never an unchanged-revision answer. */
+export async function readWholeBoard(tend: Pick<Tend, "board">, target: { session: string; board: string }): Promise<Extract<BoardReadBoard, { shapes: unknown }>> {
+	const answer = await tend.board.read(target);
+	if (!("boards" in answer)) throw new Error("Expected full board geometry.");
+	const board: BoardReadBoard = answer.boards[target.board] ?? { revision: 0, shapes: [] };
+	if (!("shapes" in board)) throw new Error("Expected a full board read, not an unchanged revision.");
+	return board;
+}
+
 /** Where a board action may draw (ST-08): an agent on its own conversation's
  *  board, the person on a session of this station they name. Station actions
  *  hold broader authority than an agent does, so the destination is fixed
@@ -108,11 +117,7 @@ export async function readDestination(tend: Pick<Tend, "board">, input: { sessio
 	if (!ctx.sessions.some((entry) => entry.id === session)) throw new Error("The session does not belong to this station.");
 	if (!input.board.trim()) throw new Error("A board ID is required.");
 	const target = { session, board: input.board };
-	const answer = await tend.board.read(target);
-	if (!("boards" in answer)) throw new Error("Expected full board geometry.");
-	const board: BoardReadBoard = answer.boards[input.board] ?? { revision: 0, shapes: [] };
-	if (!("shapes" in board)) throw new Error("Expected a full board read, not an unchanged revision.");
-	return { target, board };
+	return { target, board: await readWholeBoard(tend, target) };
 }
 
 type OriginInput = { x?: number; y?: number; anchor?: string; relation?: RelativePlacementInput["relation"]; gap?: number; alignment?: RelativePlacementInput["alignment"] };

@@ -18,6 +18,7 @@
 //     and never adds the frame or the owner card back once the person
 //     removed them.
 import type { BoardOp, BoardReadBoard, Tend } from "tend";
+import { readWholeBoard } from "tend/kit";
 
 import { opt } from "../lib/decode";
 import { nodeState, occupantsOf, sessionHash, workflowName, type NodeState, type OwnShape, type Stay, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
@@ -215,13 +216,8 @@ const releaseOps = (record: WorkflowRecord, nodes: readonly WorkflowNode[], boar
 		];
 	});
 
-export const readWorkflowBoard = async (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> => {
-	const answer = await tend.board.read({ session: record.owner, board: record.board });
-	if (!("boards" in answer)) throw new Error("Expected the board's geometry.");
-	const board = answer.boards[record.board] ?? { revision: 0, shapes: [] };
-	if (!("shapes" in board)) throw new Error("Expected the whole board, not an unchanged revision.");
-	return board;
-};
+export const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>
+	readWholeBoard(tend, { session: record.owner, board: record.board });
 
 /** Read the orchestrator's board and patch it to the record. */
 export const drawWorkflow = async (tend: Pick<Tend, "board">, record: WorkflowRecord, released: readonly WorkflowNode[] = []): Promise<{ ops: BoardOp[]; board: Board }> => {

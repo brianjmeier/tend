@@ -9,6 +9,7 @@ export {
   boardActions,
   mermaidRoute,
   readDestination,
+  readWholeBoard,
 } from "./board-actions"
 export { planLegacyConversion, type LegacyConversionInput } from "./legacy-conversion"
 export {

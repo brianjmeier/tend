@@ -365,6 +365,7 @@ export const STATION_VIEW_MODULES: Readonly<
        served too (STATION_CONTROLLER_KIT_SPECIFIER). */
     "boardActions",
     "readDestination",
+    "readWholeBoard",
     "relativePlacement",
     "placeBeside",
     "mermaidFlowchart",
