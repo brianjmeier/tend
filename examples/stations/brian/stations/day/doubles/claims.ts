@@ -2,8 +2,6 @@ import { createHash } from "node:crypto"
 
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-feed"
-import type { DoubleCheckVerdict } from "./checker"
-import { decodeDoubleCheckVerdict } from "./checker"
 
 /** A ticket a Worker suggested (needs-you rulings): the proposal it rides on — a north's or a Goal's —, by its id, and the words. */
 export type DoubleTicket = { readonly kind: "north" | "goal"; readonly proposalId: string; readonly title: string }
@@ -63,8 +61,8 @@ export type DoubleClaimBook = {
   readonly decisions: readonly DoubleDecision[]
   /** Saved only after the daemon confirms that worker's epoch is revoked. */
   readonly closedEpochs: readonly { workerId: string; epoch: string }[]
+  /** Claims whose answer Brian marked Stands or Change. */
   readonly reviewed: readonly string[]
-  readonly checks: readonly ({ readonly claimId: string; readonly sessionId?: string } & Partial<DoubleCheckVerdict>)[]
   readonly escalations: readonly DoubleEscalation[]
   /** What each filed ticket claim asked Backlog, and what became of it. */
   readonly tickets?: readonly DoubleTicketFiling[]
@@ -72,6 +70,24 @@ export type DoubleClaimBook = {
   readonly undoGrants?: readonly DoubleUndoGrant[]
   /** Doubles archived once their Worker retired and every answer they gave was reviewed. */
   readonly retiredDoubles?: readonly DoubleRetirement[]
+  /** Day's review of each call a double made under a reviewed grant, saved before the verdict returns (the gate). */
+  readonly reviews?: readonly DoubleReview[]
+}
+
+/** One reviewed call: the claim it was judged under, the call's identity as the daemon journals it — so the journal entry joins it —, the words it would put to the worker, and the verdict with the checker session that gave it. */
+export type DoubleReview = {
+  readonly claimId: string
+  readonly doubleId: string
+  readonly operation: string
+  readonly resource: string
+  readonly grantEpoch: string
+  readonly inputHash: string
+  readonly said: string
+  readonly question: string
+  readonly verdict: "allow" | "refuse"
+  readonly reason: string
+  readonly checkerId?: string
+  readonly at: string
 }
 
 /** `withdraw` is "" until Change or the double's undo asks Backlog to take the ticket back. */
@@ -91,7 +107,7 @@ export type DoubleRetirement = { readonly doubleId: string; readonly workerId: s
 
 export type DoubleEscalation = { readonly claimId: string; readonly state: "pending" | "sent" | "suppressed"; readonly at?: string }
 
-export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], doubleSessions: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [], escalations: [] }
+export const EMPTY_DOUBLE_CLAIMS: DoubleClaimBook = { claims: [], doubleSessions: [], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], escalations: [] }
 
 export const assignDouble = (book: DoubleClaimBook, workerId: string, epoch: string, doubleId: string): DoubleClaimBook => {
   const claims = book.claims.filter((claim) => claim.sessionId === workerId && claim.epoch === epoch)
@@ -111,20 +127,11 @@ export const assignDouble = (book: DoubleClaimBook, workerId: string, epoch: str
   }
 }
 
-export const attachDoubleCheckSession = (book: DoubleClaimBook, claimId: string, sessionId: string): DoubleClaimBook => {
-  if (!book.decisions.some((decision) => decision.claimId === claimId) || sessionId.length === 0) throw new Error("The double check has no decision or session.")
-  const prior = book.checks.find((check) => check.claimId === claimId)
-  if (prior?.sessionId === sessionId) return book
-  if (prior?.sessionId !== undefined) throw new Error("This double decision already has a checker session.")
-  return { ...book, checks: [...book.checks.filter((check) => check.claimId !== claimId), { ...prior, claimId, sessionId }] }
-}
-
-export const settleDoubleCheck = (book: DoubleClaimBook, claimId: string, verdict: DoubleCheckVerdict): DoubleClaimBook => {
-  if (!book.decisions.some((decision) => decision.claimId === claimId)) throw new Error("The double check has no decision.")
-  const bounded = decodeDoubleCheckVerdict(verdict)
-  const prior = book.checks.find((check) => check.claimId === claimId)
-  if (prior?.verdict !== undefined) return book
-  return { ...book, checks: [...book.checks.filter((check) => check.claimId !== claimId), { ...prior, claimId, ...bounded }] }
+/** Saved once per review, before its verdict returns; the same review again is the same record. */
+export const recordReview = (book: DoubleClaimBook, review: DoubleReview): DoubleClaimBook => {
+  const bounded = decodeReview(book.claims)(review)
+  const reviews = book.reviews ?? []
+  return reviews.some((each) => JSON.stringify(each) === JSON.stringify(bounded)) ? book : { ...book, reviews: [...reviews, bounded] }
 }
 
 const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
@@ -259,16 +266,15 @@ const hasDefaultItNeeds = (claim: DoubleSignal, input: DoubleDecisionInput): boo
   return !(input.reach === "local" || input.reach === "shared") || input.proposedDefault !== undefined
 }
 
-/** The decision is double-supplied. The daemon grant journal remains the fact
- * of which answer actions really ran; Catch up must reconcile the two. */
+/** The decision is the double's optional account. The daemon grant journal is
+ * the fact of which calls ran; Catch up joins the account onto them. */
 export const settleClaim = (book: DoubleClaimBook, input: DoubleDecisionInput, doubleId: string, recordedAt: string): DoubleClaimBook => {
   const claim = book.claims.find((entry) => entry.id === input.claimId && entry.sessionId === input.workerId)
   if (claim === undefined) throw new Error("That double claim is not for this Worker.")
   if (!decisionIsBounded(input) || doubleId.length === 0 || !Number.isFinite(Date.parse(recordedAt)) ||
       input.outcome === "answered" && input.answer.trim() === "" ||
       input.outcome !== "answered" && input.answer !== "" ||
-      !hasDefaultItNeeds(claim, input) ||
-      input.outcome === "answered" && input.performedInputJson === undefined) throw new Error("The double decision is malformed.")
+      !hasDefaultItNeeds(claim, input)) throw new Error("The double decision is malformed.")
   const previous = book.decisions.find((entry) => entry.claimId === input.claimId)
   if (previous !== undefined) {
     if (!isSameDecision(previous, input, doubleId)) throw new Error("This claim already has a different decision.")
@@ -303,9 +309,9 @@ export const rememberDouble = (book: DoubleClaimBook, workerId: string, epoch: s
   return { ...book, claims: book.claims.map((claim) => claim.sessionId === workerId && claim.epoch === epoch ? { ...claim, doubleId } : claim) }
 }
 
-export const reviewDoubleAnswers = (book: DoubleClaimBook, claimIds: readonly string[], verifiedDefaults: ReadonlySet<string> = new Set()): DoubleClaimBook => {
-  const known = new Set([...book.decisions.filter((decision) => decision.outcome === "answered").map((decision) => decision.claimId), ...verifiedDefaults])
-  if (claimIds.some((id) => !known.has(id))) throw new Error("Only a recorded answer can stand in Catch up.")
+/** `answered` is what the daemon journal shows reached the worker: only those can stand. */
+export const reviewDoubleAnswers = (book: DoubleClaimBook, claimIds: readonly string[], answered: ReadonlySet<string>): DoubleClaimBook => {
+  if (claimIds.some((id) => !answered.has(id) || !book.claims.some((claim) => claim.id === id))) throw new Error("Only an answer that reached the worker can stand in Catch up.")
   const reviewed = new Set([...book.reviewed, ...claimIds])
   return reviewed.size === book.reviewed.length ? book : { ...book, reviewed: [...reviewed] }
 }
@@ -415,8 +421,18 @@ const decodeRetirement = (value: unknown): DoubleRetirement => {
 }
 
 /** The parts a later slice added, each absent from a book written before it. */
-const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles"> => {
-  const parts: { tickets?: DoubleTicketFiling[]; undoGrants?: DoubleUndoGrant[]; retiredDoubles?: DoubleRetirement[] } = {}
+const decodeReview = (claims: readonly DoubleSignal[]) => (value: unknown): DoubleReview => {
+  if (!isRecord(value) || !claims.some((claim) => claim.id === value.claimId) || !isLabel(value.doubleId) || !isLabel(value.operation) || !isLabel(value.resource) ||
+      !isLabel(value.grantEpoch) || !isLabel(value.inputHash) || !isText(value.said, 2_000) || !isText(value.question, 2_000) ||
+      (value.verdict !== "allow" && value.verdict !== "refuse") || !isText(value.reason, 2_000) || value.reason.trim() === "" ||
+      !(value.checkerId === undefined || isLabel(value.checkerId)) || !isInstantText(value.at)) throw malformedBook()
+  return { claimId: value.claimId as string, doubleId: value.doubleId, operation: value.operation, resource: value.resource, grantEpoch: value.grantEpoch,
+    inputHash: value.inputHash, said: value.said, question: value.question, verdict: value.verdict, reason: value.reason,
+    ...(value.checkerId === undefined ? {} : { checkerId: value.checkerId }), at: value.at }
+}
+
+const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles" | "reviews"> => {
+  const parts: { tickets?: DoubleTicketFiling[]; undoGrants?: DoubleUndoGrant[]; retiredDoubles?: DoubleRetirement[]; reviews?: DoubleReview[] } = {}
   if (value.tickets !== undefined) {
     if (!Array.isArray(value.tickets)) throw malformedBook()
     parts.tickets = value.tickets.map(decodeTicketFiling(claims))
@@ -432,6 +448,10 @@ const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSig
     parts.retiredDoubles = value.retiredDoubles.map(decodeRetirement)
     if (new Set(parts.retiredDoubles.map((entry) => entry.doubleId)).size !== parts.retiredDoubles.length) throw malformedBook()
   }
+  if (value.reviews !== undefined) {
+    if (!Array.isArray(value.reviews)) throw malformedBook()
+    parts.reviews = value.reviews.map(decodeReview(claims))
+  }
   return parts
 }
 
@@ -443,10 +463,9 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
   const rawDoubleSessions = value.doubleSessions ?? []
   const rawClosed = value.closedEpochs ?? []
   const rawReviewed = value.reviewed ?? []
-  const rawChecks = value.checks ?? []
   const rawEscalations = value.escalations ?? []
   if (!Array.isArray(rawDecisions) || !Array.isArray(rawDoubleSessions) || !Array.isArray(rawClosed) || !Array.isArray(rawReviewed) ||
-      !Array.isArray(rawChecks) || !Array.isArray(rawEscalations) ||
+      !Array.isArray(rawEscalations) ||
       !rawReviewed.every((id: unknown) => isText(id, 128))) throw malformedBook()
   const doubleSessions: NonNullable<DoubleClaimBook["doubleSessions"]>[number][] = rawDoubleSessions.map((entry: unknown) => {
     if (!isRecord(entry) || !isText(entry.workerId, 200) || !isText(entry.epoch, 128) || !isText(entry.doubleId, 200) ||
@@ -474,16 +493,6 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
     if (double !== undefined && double.doubleId !== decision.doubleId) throw malformedBook()
   }
   const closedEpochs = rawClosed.map((entry) => decodeClosedEpoch(entry, claims))
-  const checks = rawChecks.map((entry: unknown) => {
-    if (!isRecord(entry) || !isText(entry.claimId, 128) ||
-        !(entry.sessionId === undefined || isText(entry.sessionId, 200) && entry.sessionId.length > 0) ||
-        !(entry.verdict === undefined || entry.verdict === "stands" || entry.verdict === "waits") ||
-        !(entry.reason === undefined || isText(entry.reason, 500) && entry.reason.trim().length > 0) ||
-        (entry.verdict === undefined) !== (entry.reason === undefined) ||
-        !decisions.some((decision) => decision.claimId === entry.claimId)) throw malformedBook()
-    return { claimId: entry.claimId, ...(entry.sessionId === undefined ? {} : { sessionId: entry.sessionId }),
-      ...(entry.verdict === undefined ? {} : { verdict: entry.verdict as DoubleCheckVerdict["verdict"], reason: entry.reason as string }) }
-  })
   const escalations: DoubleEscalation[] = rawEscalations.map((entry: unknown) => {
     if (!isRecord(entry) || !isText(entry.claimId, 128) ||
         (entry.state !== "pending" && entry.state !== "sent" && entry.state !== "suppressed") ||
@@ -498,10 +507,8 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
   if (new Set(claims.map((claim) => claim.id)).size !== claims.length ||
       new Set(decisions.map((entry) => entry.claimId)).size !== decisions.length ||
       new Set(closedEpochs.map((entry) => JSON.stringify([entry.workerId, entry.epoch]))).size !== closedEpochs.length ||
-      new Set(checks.map((entry) => entry.claimId)).size !== checks.length ||
       new Set(escalations.map((entry) => entry.claimId)).size !== escalations.length ||
       new Set(rawReviewed).size !== rawReviewed.length ||
-      rawReviewed.some((id: string) => !decisions.some((decision) => decision.claimId === id &&
-        (decision.outcome === "answered" || escalations.some((entry) => entry.claimId === id))))) throw malformedBook()
-  return { claims, ...(value.doubleSessions === undefined && normalizedDoubleSessions.length === 0 ? {} : { doubleSessions: normalizedDoubleSessions }), retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[], checks, escalations, ...laterPartsOf(value, claims) }
+      rawReviewed.some((id: string) => !claims.some((claim) => claim.id === id))) throw malformedBook()
+  return { claims, ...(value.doubleSessions === undefined && normalizedDoubleSessions.length === 0 ? {} : { doubleSessions: normalizedDoubleSessions }), retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[], escalations, ...laterPartsOf(value, claims) }
 }

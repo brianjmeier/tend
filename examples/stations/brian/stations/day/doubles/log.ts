@@ -2,7 +2,7 @@ import type { GrantCallSummary } from "tend"
 
 import type { Settlement } from "../presentation"
 import { grantEpochOf, type DoubleClaimBook, type DoubleDecision } from "./claims"
-import { decisionInputHash, verifiedAnswerCalls, verifiedDefaultCalls } from "./verification"
+import { claimOfCall, decisionInputHash, doorKindOf, executedAnswers, reviewOfCall } from "./verification"
 
 export type DoubleLogEntry = { id: string; at: number; what: string; settlement: Settlement; workerId: string; reading?: string; checkerReason?: string }
 
@@ -21,56 +21,48 @@ const actionWord = (operation: string): string => {
   return name === undefined ? "used a granted action" : words[name] ?? "used a granted action"
 }
 
-const questionOf = (decision: DoubleDecision): string => decision.question.replace(/\s+/g, " ").trim().slice(0, 180) || "nothing needed"
+const oneLine = (words: string): string => words.replace(/\s+/g, " ").trim().slice(0, 180)
 
-/** Every returned daemon call gets one Log line. Model words enrich only a
- * call whose exact input digest matches the saved decision. */
+const refusalOf = (call: GrantCallSummary): string =>
+  call.review !== undefined && call.review.verdict !== "allowed" ? call.review.reason : "refused"
+
+/** Every returned daemon call gets one Log line. An answer that reached the worker reads as answered, with the gate's reason; a call the gate refused reads as refused, with why; the double's own account enriches only the line of the call it matches. */
 export const doubleLogEntries = (
   book: DoubleClaimBook,
   calls: readonly GrantCallSummary[],
   dayId: string,
   workersId: string,
 ): DoubleLogEntry[] => {
-  const claims = book.claims
+  const doors = { dayId, workersId }
   const decisionByCall = new Map(book.decisions.flatMap((decision) => {
-    const claim = claims.find((entry) => entry.id === decision.claimId)
+    const claim = book.claims.find((entry) => entry.id === decision.claimId)
     return claim === undefined ? [] : [[decisionKey(grantEpochOf(claim), decision.doubleId, decision.workerId, decisionInputHash(decision)), decision] as const]
   }))
-  const verified = verifiedAnswerCalls(book, calls, workersId, dayId)
-  const checks = new Map(book.checks.map((check) => [check.claimId, check]))
-  const answerByCall = new Map([...verified].flatMap(([claimId, call]) => {
-    const decision = book.decisions.find((entry) => entry.claimId === claimId)
-    return decision === undefined ? [] : [[call.id, decision] as const]
-  }))
-  const defaultByCall = new Map([...verifiedDefaultCalls(book, calls, workersId)].flatMap(([claimId, call]) => {
-    const decision = book.decisions.find((entry) => entry.claimId === claimId)
-    return decision === undefined ? [] : [[call.id, decision] as const]
-  }))
+  const answering = new Set([...executedAnswers(book, calls, doors).values()].map((call) => call.id))
+  const decisionOf = (claimId: string | undefined): DoubleDecision | undefined => book.decisions.find((entry) => entry.claimId === claimId)
   return calls.map((call): DoubleLogEntry => {
-    const regranted = (book.undoGrants ?? []).find((grant) => grant.epoch === call.epoch && grant.doubleId === call.sessionId)?.claimId
-    const claim = claims.find((entry) => entry.id === regranted || grantEpochOf(entry) === call.epoch && (entry.sessionId === call.resource || entry.ticket?.proposalId === call.resource))
+    const claim = claimOfCall(book, call)
     const title = claim?.workerTitle ?? call.resource
     const at = Date.parse(call.at)
     if (!Number.isFinite(at)) throw new Error("Day's grant journal has an invalid call time.")
     const base = { id: call.id, at, workerId: claim?.sessionId ?? call.resource }
-    const answered = answerByCall.get(call.id)
-    if (answered !== undefined) {
-      const check = checks.get(answered.claimId)
-      return { ...base, what: `${title} · ${questionOf(answered)} · answered · ${answered.reach}${check?.verdict === "waits" ? " · checker waits" : ""}`,
-        settlement: "answered",
-        ...(answered.reading === undefined ? {} : { reading: answered.reading }),
-        ...(check?.verdict === "waits" ? { checkerReason: check.reason } : {}) }
+    const review = reviewOfCall(book, call)
+    if (answering.has(call.id)) {
+      const decision = decisionOf(claim?.id)
+      const question = oneLine(decision?.question ?? review?.question ?? "") || "the worker's question"
+      return { ...base, what: [title, question, "answered", ...(decision === undefined ? [] : [decision.reach])].join(" · "), settlement: "answered",
+        ...(decision?.reading === undefined ? {} : { reading: decision.reading }),
+        ...(review === undefined ? {} : { checkerReason: review.reason }) }
     }
-    const defaulted = defaultByCall.get(call.id)
-    if (defaulted !== undefined) return { ...base,
-      what: `${title} · ${questionOf(defaulted)} · timed default answered · ${defaulted.reach}`,
-      settlement: "answered", ...(defaulted.reading === undefined ? {} : { reading: defaulted.reading }) }
+    if (call.outcome === "refused" && doorKindOf(doors, call.operation) !== "read") {
+      return { ...base, what: `${title} · ${actionWord(call.operation)} · refused · ${oneLine(refusalOf(call))}`, settlement: "", checkerReason: refusalOf(call) }
+    }
     const decision = call.operation === `actions.${dayId}.recordDoubleDecision`
       ? decisionByCall.get(decisionKey(call.epoch, call.sessionId, call.resource, call.inputHash))
       : undefined
     if (decision !== undefined && call.outcome === "succeeded") {
       const settlement = decision.outcome === "answered" ? "" : decision.outcome
-      return { ...base, what: `${title} · ${questionOf(decision)} · double reported ${decision.outcome} · ${decision.reach}`, settlement,
+      return { ...base, what: `${title} · ${oneLine(decision.question) || "nothing needed"} · double reported ${decision.outcome} · ${decision.reach}`, settlement,
         ...(decision.reading === undefined ? {} : { reading: decision.reading }) }
     }
     return { ...base, what: `${title} · ${actionWord(call.operation)} · ${call.outcome}`, settlement: "" }

@@ -6,7 +6,7 @@ import { markUndoRevoked, openUndoGrant, recordUndo, UNDO_GRANT_MS, undoGrantsTo
 
 const signal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Claim one", doubleId: "double-one" }
 const claim: DoubleSignal = { ...signal, id: doubleSignalId(signal) }
-const answered = settleClaim({ claims: [claim], doubleSessions: [{ workerId: "worker-one", epoch: "afk-one", doubleId: "double-one" }], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], checks: [], escalations: [] },
+const answered = settleClaim({ claims: [claim], doubleSessions: [{ workerId: "worker-one", epoch: "afk-one", doubleId: "double-one" }], retiredSlots: [], decisions: [], closedEpochs: [], reviewed: [], escalations: [] },
   { claimId: claim.id, workerId: "worker-one", outcome: "answered", question: "Keep the decoder?", options: ["keep", "replace"], answer: "Keep it.", reason: "The Goal keeps behaviour.", undo: "Reply replace.", reach: "local",
     performedOperation: "actions.workers.answer", performedInputJson: "{}" }, "double-one", "2026-09-21T12:03:00Z")
 const doors = { dayId: "day", workersId: "workers" }
@@ -33,6 +33,14 @@ test("after Back it is re-granted for that one claim: its Worker, the doors it u
   expect(later.kind === "mint" && later.grant.epoch !== plan.grant.epoch).toBe(true)
 })
 
+test("a double that filed no account is re-granted for the claim it was handed, and briefed only that it answered", () => {
+  const unrecorded = closed({ ...answered, decisions: [] })
+  const plan = undoPlanOf(unrecorded, claim.id, now, doors)
+  if (plan.kind !== "mint") throw new Error("expected a mint")
+  expect(plan.doubleId).toBe("double-one")
+  expect(plan.brief).toContain("you answered the Worker's question.")
+})
+
 test("the double's undo is recorded once under its standing re-grant, which then ends; an unused one ends at its time", () => {
   const plan = undoPlanOf(closed(answered), claim.id, now, doors)
   if (plan.kind !== "mint") throw new Error("expected a mint")
@@ -47,17 +55,19 @@ test("the double's undo is recorded once under its standing re-grant, which then
   expect(() => recordUndo(revoked, { claimId: claim.id, workerId: "worker-one", what: "Again.", reason: "" }, "double-one", now + 60_000)).toThrow()
 })
 
-test("a double retires once its worker retired, its windows closed and its answers were reviewed — and a retired one is never re-granted", () => {
+test("a double retires once its worker retired, its windows closed and every answer that reached the worker was reviewed — and a retired one is never re-granted", () => {
   const stale = { status: "stale" as const, at: now, workers: [] }
   const retiredFeed = { status: "fresh" as const, at: now, workers: [{ slot: "slot-one", sessionId: "worker-one", title: "Worker one", work: "done" as const, ownNeeds: false, word: "retired", hand: "", at: null, lifecycle: "retired" as const, children: [] }] }
-  expect(retiringDoublesOf(closed(answered), stale)).toEqual([])
-  expect(retiringDoublesOf(answered, retiredFeed)).toEqual([])
-  expect(retiringDoublesOf(closed(answered), retiredFeed)).toEqual([])
+  const reached = new Set([claim.id])
+  expect(retiringDoublesOf(closed(answered), stale, reached)).toEqual([])
+  expect(retiringDoublesOf(answered, retiredFeed, reached)).toEqual([])
+  expect(retiringDoublesOf(closed(answered), retiredFeed, reached)).toEqual([])
+  expect(retiringDoublesOf(closed(answered), retiredFeed, new Set())).toEqual([{ doubleId: "double-one", workerId: "worker-one" }])
   const reviewed = { ...closed(answered), reviewed: [claim.id] }
-  expect(retiringDoublesOf(reviewed, retiredFeed)).toEqual([{ doubleId: "double-one", workerId: "worker-one" }])
-  expect(retiringDoublesOf({ ...reviewed, retiredSlots: ["slot-one"] }, stale)).toEqual([{ doubleId: "double-one", workerId: "worker-one" }])
+  expect(retiringDoublesOf(reviewed, retiredFeed, reached)).toEqual([{ doubleId: "double-one", workerId: "worker-one" }])
+  expect(retiringDoublesOf({ ...reviewed, retiredSlots: ["slot-one"] }, stale, reached)).toEqual([{ doubleId: "double-one", workerId: "worker-one" }])
   const retired = markDoubleRetired(reviewed, { doubleId: "double-one", workerId: "worker-one", at: "2026-09-21T14:00:00.000Z" })
-  expect(retiringDoublesOf(retired, retiredFeed)).toEqual([])
+  expect(retiringDoublesOf(retired, retiredFeed, reached)).toEqual([])
   expect(decodeDoubleClaimBook(JSON.parse(JSON.stringify(retired)))).toEqual(retired)
   expect(() => undoPlanOf(retired, claim.id, now, doors)).toThrow("That double is archived.")
 })

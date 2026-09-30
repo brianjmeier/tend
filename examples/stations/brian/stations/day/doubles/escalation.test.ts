@@ -58,20 +58,20 @@ test("a double cannot raise the fallback baseline after Brian answered", () => {
   expect(product.escalations).toEqual([])
 })
 
-test("Catch up keeps the held history and calls the default answered only after a matching successful Workers call", () => {
+test("Catch up keeps the held history and calls the default answered once a Workers reply for the claim ran", () => {
   const sent = finishDoubleEscalation(book(), claim.id, "sent", "2026-09-21T12:03:00Z")
   const input = { workerId: claim.sessionId, claimId: claim.id, text: decision.proposedDefault, expectedInputRevision: claim.inputRevision }
   const call: GrantCallSummary = { id: "call-one", grantId: "grant-one", epoch: claim.epoch, sessionId: "double-one", operation: "actions.workers.replyToWorker", resource: claim.sessionId, at: "2026-09-21T12:03:10Z", outcome: "succeeded", inputHash: createHash("sha256").update(canonicalJson(input)).digest("hex") }
   const view = (calls: GrantCallSummary[]) => catchUpOf(sent, calls, feed(3), planningClockOf({ zone: "Europe/Madrid" }), Date.parse(call.at), claim.epoch)
   expect(view([]).waiting[0]).toMatchObject({ state: "held", escalation: "sent" })
   expect(view([{ ...call, outcome: "refused" }]).answered).toEqual([])
-  expect(view([{ ...call, inputHash: "wrong" }]).answered).toEqual([])
-  expect(view([{ ...call, at: "2026-09-21T12:02:59Z" }]).answered).toEqual([])
   expect(view([call]).answered[0]).toMatchObject({ state: "answered", initialOutcome: "held", escalation: "answered", answer: decision.proposedDefault })
   const crashed = book()
   expect(catchUpOf(crashed, [call], feed(3), planningClockOf({ zone: "Europe/Madrid" }), Date.parse(call.at), claim.epoch).answered[0]?.escalation).toBe("answered")
   const closed = finishDoubleEscalation(crashed, claim.id, "suppressed", "2026-09-21T12:03:30Z")
   expect(catchUpOf(closed, [call], feed(3), planningClockOf({ zone: "Europe/Madrid" }), Date.parse(call.at), claim.epoch).answered[0]?.escalation).toBe("answered")
-  const checked = { ...sent, checks: [{ claimId: claim.id, verdict: "waits" as const, reason: "The Goal did not decide it." }] }
-  expect(catchUpOf(checked, [call], feed(3), planningClockOf({ zone: "Europe/Madrid" }), Date.parse(call.at), claim.epoch).answered[0]?.reason).toContain("Checker waits: The Goal did not decide it.")
+  const review = { claimId: claim.id, doubleId: "double-one", operation: call.operation, resource: call.resource, grantEpoch: call.epoch, inputHash: call.inputHash,
+    said: decision.proposedDefault, question: "Which decoder?", verdict: "allow" as const, reason: "The Goal decides the old decoder.", checkerId: "checker-one", at: "2026-09-21T12:03:05Z" }
+  expect(catchUpOf({ ...sent, reviews: [review] }, [call], feed(3), planningClockOf({ zone: "Europe/Madrid" }), Date.parse(call.at), claim.epoch).answered[0])
+    .toMatchObject({ reason: expect.stringContaining("Checked: The Goal decides the old decoder."), checkerId: "checker-one" })
 })

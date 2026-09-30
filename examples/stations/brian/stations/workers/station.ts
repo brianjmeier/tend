@@ -159,9 +159,11 @@ export const createWorkersStation = (
 			return [];
 		}
 	};
+	const sentDoubleReplies = new Set<string>();
 	const interactionFor = (ctx: ActionProps) => workerInteractionFor(ctx, {
 		openAsks: asks.openAsks,
 		isRostered: async (sessionId) => (await workerNamed({ sessionId })) !== null,
+		sentDoubleReplies,
 	});
 	/* A request the record does not know is pi's dialog (R10): the row's
 	   answer rides `sessions.respond`, the verb the desk's cards and
@@ -723,7 +725,7 @@ export const createWorkersStation = (
 					interactionFor(ctx).read(tend, input),
 			},
 			replyToWorker: {
-				description: "Reply to a Worker. The person's reply is an ordinary chat prompt; a granted double's claim is a retry-safe message, signed by the double and tagged an answer.",
+				description: "Reply to a Worker. The Worker receives it as an ordinary chat prompt, the person's own or a granted double's for its claim alike; the double stays recorded as the caller, and its exact retry is not sent twice.",
 				input: replyToWorkerInput,
 				mail: { tags: ["answer"] },
 				access: "user",

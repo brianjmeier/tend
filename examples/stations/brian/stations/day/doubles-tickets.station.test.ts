@@ -126,7 +126,7 @@ test("a worker's ticket suggestion while AFK: its double files it, Catch up says
   const claim = (await readDoubleClaimBook(day.root)).claims.find((entry) => entry.ticket?.proposalId === proposalId)!
   expect(claim).toMatchObject({ sessionId: "s-notes", lifecycle: "ticket-suggested", ticket: { kind: "north", title: SUGGESTED } })
   expect(day.minted).toEqual([{ sessionId: "double-notes", for: "user", resources: ["s-notes", proposalId], epoch: grantEpochOf(claim),
-    operations: ["actions.day.doubleBrief", "actions.day.recordDoubleDecision", "actions.workers.readWorkerTranscript", "actions.day.fileProposalTicket"] } as never])
+    operations: ["actions.day.doubleBrief", "actions.day.recordDoubleDecision", "actions.workers.readWorkerTranscript", "actions.day.fileProposalTicket"], review: "issuer" } as never])
   expect(day.mail.map((each) => each.body).join("\n")).toContain(`proposal ${proposalId}`)
   expect(day.mail.every((each) => each.id === "double-notes")).toBe(true)
 
@@ -188,7 +188,7 @@ test("after Back, Talk to the double re-grants it for that one claim; it withdra
   await day.run("talkToDouble", { claimId: claim.id })
   const regrant = day.minted.at(-1)!
   expect(day.minted).toHaveLength(2)
-  expect(regrant).toMatchObject({ sessionId: "double-notes", resources: ["s-notes", proposalId],
+  expect(regrant).toMatchObject({ sessionId: "double-notes", resources: ["s-notes", proposalId], review: "issuer",
     operations: ["actions.workers.readWorkerTranscript", "actions.day.recordDoubleUndo", "actions.day.withdrawFiledTicket"] })
   expect(regrant.epoch).not.toBe(grantEpochOf(claim))
   expect(day.mail.at(-1)!.body).toContain("undo or correct your own earlier decision on this one claim")

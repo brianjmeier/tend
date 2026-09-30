@@ -11,12 +11,15 @@ type ReplyInput = InferActionInput<typeof replyToWorkerInput>
 type Ports = {
   openAsks(): readonly Ask[]
   isRostered(sessionId: string): Promise<boolean>
+  /** A double's replies already prompted, by Worker, claim and words: its exact retry says nothing twice. */
+  sentDoubleReplies?: Set<string>
 }
 
-/** Workers presents one conversation to either audience. The person uses the
- * ordinary chat prompt; a granted double uses retry-safe mail because its
- * signal arrives when the Worker is resting. Both see the same standing ask
- * and answer it through Workers' single `answer` action. */
+/** Workers presents one conversation to either audience. The Worker hears a
+ * granted double's reply exactly as it hears the person's own prompt — the
+ * double stays the caller only in the daemon's journal (Brian, 2026-09-30).
+ * Both see the same standing ask and answer it through Workers' single
+ * `answer` action. */
 export type WorkerInteraction = {
   answers: AnswerAudience
   read(tend: Tend<WorkerRegion, WorkerCard>, input: TranscriptInput): Promise<unknown>
@@ -75,6 +78,15 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
 	},
 })
 
+const NO_SENT_REPLIES = new Set<string>()
+
+/** A timed default goes only while the Worker has had no newer input than the one it named. */
+const assertNoNewerInput = (ctx: ActionProps, input: ReplyInput): void => {
+  if (input.expectedInputRevision === undefined) return
+  const current = ctx.sessions.find((session) => session.id === input.workerId)?.inputRevision ?? 0
+  if (current !== input.expectedInputRevision) throw new Error("The Worker has had newer input since that revision; the reply was not sent.")
+}
+
 const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
   answers: answerAudienceFor(ctx),
   assertReach: async (workerId) => {
@@ -83,15 +95,16 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
 	reply: async (tend, input) => {
 		if ((input.attachments?.length ?? 0) > 0 || input.mode !== undefined) throw new Error("A double reply cannot include attachments or choose a delivery mode.")
 		const claimId = doubleClaim(input)
-    await tend.sessions.send({
-      id: input.workerId,
-      body: replyText(input.text),
-      delivery: "queue",
-      requestId: `reply-${claimId}`,
-      ...(input.expectedInputRevision === undefined ? {} : { expectedInputRevision: input.expectedInputRevision }),
-    })
-    return { claimId }
-  },
+		const text = replyText(input.text)
+		const sent = ports.sentDoubleReplies ?? NO_SENT_REPLIES
+		const key = JSON.stringify([input.workerId, claimId, text])
+		if (sent.has(key)) return { claimId }
+		assertNoNewerInput(ctx, input)
+		if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
+		await tend.sessions.prompt({ id: input.workerId, message: text })
+		sent.add(key)
+		return { claimId }
+	},
 })
 
 export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInteraction => {

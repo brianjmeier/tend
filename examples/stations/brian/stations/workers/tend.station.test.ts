@@ -434,17 +434,30 @@ test("a granted double reads only the named Worker's bounded transcript pages", 
   expect(f.transcriptReads).toHaveLength(2)
 })
 
-test("the person and a granted double can each reply to one Worker through their own conversation transport", async () => {
+test("a granted double's reply reaches the Worker exactly as the person's own prompt, once per claim and words", async () => {
   const f = await fixture()
   const claimId = `double-claim-${"a".repeat(64)}`
   const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
   await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  expect(f.mail.at(-1)).toEqual({ id: f.isolated.id, body: "Keep the existing name.", delivery: "queue", requestId: `reply-${claimId}` })
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name." }])
+  expect(f.mail).toEqual([])
+  await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
+  expect(f.kit.get(f.isolated.id).prompts).toHaveLength(1)
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." })
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name." }, { message: "Keep the existing name." }])
+  await expect(f.invoke("replyToWorker", { ...input, claimId: `double-claim-${"b".repeat(64)}`, text: "Default.", expectedInputRevision: 7 }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("newer input")
+})
+
+test("the person and a granted double can each reply to one Worker", async () => {
+  const f = await fixture()
+  const claimId = `double-claim-${"a".repeat(64)}`
+  const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
+  await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
   await expect(f.invoke("replyToWorker", { ...input, workerId: f.unrostered.id }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("not on Workers' board")
   await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Another option" }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("needs one claim")
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
   expect(f.kit.get(f.isolated.id).prompts.at(-1)).toMatchObject({ message: "Let's discuss it." })
-  expect(f.mail).toHaveLength(1)
+  expect(f.mail).toHaveLength(0)
   f.kit.rest(f.shared.id)
   await f.invoke("replyToWorker", { workerId: f.shared.id, text: "One more thing." }, { kind: "user" }, f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })))
   expect(f.kit.get(f.shared.id).revives).toBe(1)

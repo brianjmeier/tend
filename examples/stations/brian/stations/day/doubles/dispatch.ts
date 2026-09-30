@@ -61,9 +61,10 @@ export const dispatchDoubleClaims = async (
   ports: DoublePorts,
   book: DoubleClaimBook,
   epoch: string,
+  answered: ReadonlySet<string> = new Set(),
 ): Promise<void> => {
   const sessions = [...ports.sessions]
-  const settled = new Set(book.decisions.map((decision) => decision.claimId))
+  const settled = new Set([...book.decisions.map((decision) => decision.claimId), ...answered])
   const closed = new Set(book.closedEpochs.map((entry) => JSON.stringify([entry.workerId, entry.epoch])))
   for (const claim of book.claims.filter((entry) => entry.epoch === epoch && !settled.has(entry.id))) {
     if (book.claims.some((older) => older.sessionId === claim.sessionId && older.epoch !== epoch && !closed.has(JSON.stringify([older.sessionId, older.epoch])))) continue

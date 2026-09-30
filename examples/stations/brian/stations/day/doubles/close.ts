@@ -29,9 +29,10 @@ const hasUnfinishedMail = async (
 /** Back admits no new claim. A present double with delivered mail keeps its
  * grant until handover. An archived or moved double cannot finish that handover,
  * so Back revokes its remembered grant before closing the epoch — the window's
- * grant and each ticket claim's own. */
-export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook): Promise<void> => {
-  const decided = new Set(book.decisions.map((decision) => decision.claimId))
+ * grant and each ticket claim's own. A claim is handed over once the double
+ * accounted for it or its answer reached the worker (`answered`). */
+export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook, answered: ReadonlySet<string> = new Set()): Promise<void> => {
+  const decided = new Set([...book.decisions.map((decision) => decision.claimId), ...answered])
   const closed = new Set(book.closedEpochs.map((entry) => epochKey(entry.workerId, entry.epoch)))
   const visited = new Set<string>()
   for (const claim of book.claims) {

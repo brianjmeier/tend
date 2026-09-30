@@ -117,3 +117,11 @@ test("a loop claim and a double decision share the durable book turn", async () 
     expect(saved.decisions).toMatchObject([{ claimId: input.claimId, doubleId: "double-one" }])
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test("the double's account is optional: an answer settles without naming its call, and a book from before the gate still reads", () => {
+  const { book, added } = claimSignals(EMPTY_DOUBLE_CLAIMS, feed("fresh", [worker("resting", "2026-09-21T12:01:00Z")]), window)
+  const answered = settleClaim(book, { claimId: added[0]!.id, workerId: "s-1", outcome: "answered", question: "Keep it?", options: [], answer: "Keep it.", reason: "The Goal.", undo: "", reach: "local" }, "double-one", "2026-09-21T12:02:00Z")
+  expect(answered.decisions).toHaveLength(1)
+  const legacy = { ...JSON.parse(JSON.stringify(answered)), checks: [{ claimId: added[0]!.id, sessionId: "checker-one", verdict: "waits", reason: "Old advice." }] }
+  expect(decodeDoubleClaimBook(legacy)).toEqual(answered)
+})

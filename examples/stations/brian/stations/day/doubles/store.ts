@@ -1,8 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, syncPrivateDirectory, writePrivateJson } from "../lib/private-state"
-import { assignDouble, attachDoubleCheckSession, claimSignals, claimTicketSuggestions, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput, type TicketSuggestion } from "./claims"
-import type { DoubleCheckVerdict } from "./checker"
+import { assignDouble, claimSignals, claimTicketSuggestions, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, recordReview, reviewDoubleAnswers, settleClaim, type DoubleClaimBook, type DoubleDecisionInput, type DoubleReview, type TicketSuggestion } from "./claims"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
 
@@ -66,8 +65,8 @@ export const assignDoubleAndSave = (root: string, workerId: string, epoch: strin
     return { book: assigned, answer: assigned }
   })
 
-/** A double's account is durable before its action returns. The daemon's
- * separate grant journal proves which answer calls actually took place. */
+/** A double's optional account is durable before its action returns. The
+ * daemon's grant journal is the fact of which calls took place. */
 export const recordDoubleDecision = (root: string, input: DoubleDecisionInput, doubleId: string, recordedAt: string) =>
   updateBook(root, (book) => {
     const settled = settleClaim(book, input, doubleId, recordedAt)
@@ -81,9 +80,9 @@ export const closeDoubleEpoch = (root: string, workerId: string, epoch: string) 
     return { book: closed, answer: closed }
   })
 
-export const standDoubleAnswers = (root: string, claimIds: readonly string[], verifiedDefaults: ReadonlySet<string> = new Set()) =>
+export const standDoubleAnswers = (root: string, claimIds: readonly string[], answered: ReadonlySet<string>) =>
   updateBook(root, (book) => {
-    const reviewed = reviewDoubleAnswers(book, claimIds, verifiedDefaults)
+    const reviewed = reviewDoubleAnswers(book, claimIds, answered)
     return { book: reviewed, answer: reviewed }
   })
 
@@ -103,14 +102,9 @@ export const suppressClosedDoubleEscalations = (root: string, openEpoch: string 
     return { book: changed, answer: changed }
   })
 
-export const saveDoubleCheckSession = (root: string, claimId: string, sessionId: string) =>
+/** The gate's review, saved before its verdict returns to the daemon. */
+export const saveDoubleReview = (root: string, review: DoubleReview) =>
   updateBook(root, (book) => {
-    const changed = attachDoubleCheckSession(book, claimId, sessionId)
-    return { book: changed, answer: changed }
-  })
-
-export const saveDoubleCheckVerdict = (root: string, claimId: string, verdict: DoubleCheckVerdict) =>
-  updateBook(root, (book) => {
-    const changed = settleDoubleCheck(book, claimId, verdict)
+    const changed = recordReview(book, review)
     return { book: changed, answer: changed }
   })

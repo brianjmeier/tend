@@ -33,32 +33,40 @@ export const undoScopeOf = (doors: Doors, claim: DoubleSignal): { resources: str
 
 const OUTCOME_WORDS: Readonly<Record<DoubleDecision["outcome"], string>> = { answered: "answered", held: "held", declined: "declined", "nothing needed": "found nothing needed on" }
 
+/** A double that filed no account of its claim acted all the same: the brief says only that it answered. */
+const accountOf = (decision: DoubleDecision | undefined): Pick<DoubleDecision, "outcome" | "question" | "answer" | "reason"> =>
+  decision ?? { outcome: "answered", question: "the Worker's question", answer: "", reason: "" }
+
 /** The double's brief for this mode (ruling): undo or correct your own earlier decision, only — and never say to the Worker who answered or why. */
-export const undoBriefOf = (doors: Doors, claim: DoubleSignal, decision: DoubleDecision, grant: DoubleUndoGrant): string => {
-  const what = claim.ticket === undefined ? `"${decision.question}"` : `the ticket the Worker suggested, "${claim.ticket.title}"`
+export const undoBriefOf = (doors: Doors, claim: DoubleSignal, recorded: DoubleDecision | undefined, grant: DoubleUndoGrant): string => {
+  const decision = accountOf(recorded)
+  const asked = recorded === undefined ? decision.question : `"${decision.question}"`
+  const what = claim.ticket === undefined ? asked : `the ticket the Worker suggested, "${claim.ticket.title}"`
   const answer = decision.answer === "" ? "" : ` with "${decision.answer}"`
+  const because = decision.reason === "" ? "." : ` because ${decision.reason}`
   const door = claim.ticket === undefined
     ? `To correct it, use actions.${doors.workersId}.answer or actions.${doors.workersId}.replyToWorker on Worker ${claim.sessionId}, as before.`
     : `To take the ticket back, call actions.${doors.dayId}.${WITHDRAW_DOOR} with {"id": "${claim.ticket.proposalId}"}; Backlog withdraws it.`
   return [
-    `Brian is back and is talking with you about claim ${claim.id}: you ${OUTCOME_WORDS[decision.outcome]} ${what}${answer} because ${decision.reason}`,
+    `Brian is back and is talking with you about claim ${claim.id}: you ${OUTCOME_WORDS[decision.outcome]} ${what}${answer}${because}`,
     `Until ${grant.until} you may undo or correct your own earlier decision on this one claim — nothing else. ${door} You may read Worker ${claim.sessionId} through actions.${doors.workersId}.readWorkerTranscript.`,
     `Once you have undone or corrected it, or Brian and you agree it stands, record that once through actions.${doors.dayId}.${UNDO_ACTION} with the claimId, the workerId, what you did and why. That ends this permission.`,
     "Do not tell the Worker who answered before or why Brian was away.",
   ].join("\n\n")
 }
 
-/** Talk to the double (ruling): a double whose window closed is re-granted for this one claim under a fresh epoch; while its window's grant or a standing re-grant holds, it only opens. A double that did not decide the claim, or that retired, is refused. */
+/** Talk to the double (ruling): a double whose window closed is re-granted for this one claim under a fresh epoch; while its window's grant or a standing re-grant holds, it only opens. A claim no double was handed, or whose double retired, is refused. The double's own account is optional: the claim names its double. */
 export const undoPlanOf = (book: DoubleClaimBook, claimId: string, at: number, doors: Doors): UndoPlan => {
   const claim = book.claims.find((entry) => entry.id === claimId)
   const decision = book.decisions.find((entry) => entry.claimId === claimId)
-  if (claim === undefined || decision === undefined) throw new Error("No double decided that.")
-  if ((book.retiredDoubles ?? []).some((entry) => entry.doubleId === decision.doubleId)) throw new Error("That double is archived.")
-  if (!isClosed(book, claim) || standingGrantOf(book, claimId, at) !== undefined) return { kind: "open", doubleId: decision.doubleId }
+  const doubleId = decision?.doubleId ?? claim?.doubleId
+  if (claim === undefined || doubleId === undefined) throw new Error("No double decided that.")
+  if ((book.retiredDoubles ?? []).some((entry) => entry.doubleId === doubleId)) throw new Error("That double is archived.")
+  if (!isClosed(book, claim) || standingGrantOf(book, claimId, at) !== undefined) return { kind: "open", doubleId }
   const since = new Date(at).toISOString()
-  const grant: DoubleUndoGrant = { claimId, doubleId: decision.doubleId, epoch: epochOf(claimId, since), ...undoScopeOf(doors, claim),
+  const grant: DoubleUndoGrant = { claimId, doubleId, epoch: epochOf(claimId, since), ...undoScopeOf(doors, claim),
     at: since, until: new Date(at + UNDO_GRANT_MS).toISOString(), state: "active" }
-  return { kind: "mint", doubleId: decision.doubleId, grant, brief: undoBriefOf(doors, claim, decision, grant) }
+  return { kind: "mint", doubleId, grant, brief: undoBriefOf(doors, claim, decision, grant) }
 }
 
 /** Saved before the mint: a crash between the two leaves a record whose expiry revokes the epoch, minted or not. */

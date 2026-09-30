@@ -23,14 +23,15 @@ const isEveryWindowClosed = (book: DoubleClaimBook, workerId: string): boolean =
   book.claims.filter((claim) => claim.sessionId === workerId)
     .every((claim) => book.closedEpochs.some((entry) => entry.workerId === workerId && entry.epoch === claim.epoch))
 
-const isEveryAnswerReviewed = (book: DoubleClaimBook, doubleId: string): boolean =>
-  book.decisions.filter((decision) => decision.doubleId === doubleId && decision.outcome === "answered").every((decision) => book.reviewed.includes(decision.claimId))
+/** `answered` is the claims whose answer the daemon journal shows reached the worker; the double's own account never holds a double back. */
+const isEveryAnswerReviewed = (book: DoubleClaimBook, doubleId: string, answered: ReadonlySet<string>): boolean =>
+  book.claims.filter((claim) => claim.doubleId === doubleId && answered.has(claim.id)).every((claim) => book.reviewed.includes(claim.id))
 
 /** The doubles to retire now, each once. */
-export const retiringDoublesOf = (book: DoubleClaimBook, feed: DayWorkerFeed): { doubleId: string; workerId: string }[] => {
+export const retiringDoublesOf = (book: DoubleClaimBook, feed: DayWorkerFeed, answered: ReadonlySet<string>): { doubleId: string; workerId: string }[] => {
   const retired = new Set((book.retiredDoubles ?? []).map((entry) => entry.doubleId))
   return [...doublesOf(book)]
-    .filter(([doubleId, workerId]) => !retired.has(doubleId) && isWorkerRetired(book, feed, workerId) && isEveryWindowClosed(book, workerId) && isEveryAnswerReviewed(book, doubleId))
+    .filter(([doubleId, workerId]) => !retired.has(doubleId) && isWorkerRetired(book, feed, workerId) && isEveryWindowClosed(book, workerId) && isEveryAnswerReviewed(book, doubleId, answered))
     .map(([doubleId, workerId]) => ({ doubleId, workerId }))
 }
 

@@ -396,6 +396,103 @@ that works, without him, only the items he agreed for the night:
   `fileProposalTicket` / `fileGoalTicket`, Brian's own presses.
 - **A witness-only double after Back** (v3 §2b). Ruled the other way.
 
+## The gate: every call a double makes is reviewed first (2026-09-30)
+
+Brian ruled that the checker is part of the grant and transparent to the
+double. The double only sees that it can talk to the worker. Every call is
+reviewed before it runs, and a refused call tells the double why. It is
+Tend's own review, independent of the program the double runs on. Core gives
+the seam ([reviewed grants](2026-09-30-reviewed-grants.md)); this is Day's
+side of it.
+
+### Decision
+
+1. **Every grant Day mints a double carries `review: "issuer"`.** That is
+   the window grant for a question, each ticket claim's own grant, and the
+   undo re-grant after Back. The assistant's grants are not reviewed yet.
+   The checker's read grant is not reviewed either, since it is Day's own
+   reviewer.
+2. **What needs a model is a table** (`doorKindOf`, `doubles/verification.ts`).
+   Reads pass without one: `readWorkerTranscript` and `doubleBrief`. So does
+   the double's own account in Day's book, `recordDoubleDecision` and
+   `recordDoubleUndo`, because it reaches nobody and is drawn as the double's
+   words. Everything else is judged. That covers an answer or reply that
+   reaches the worker, a ticket filed or withdrawn, and any door Day does not
+   know. A call must also answer a claim Day handed that same double, or it
+   is refused.
+3. **One `if` runs before any model.** If the words bound for the worker name
+   Brian, the call is refused: they would speak of him in the third person.
+4. **The checker is a fresh Day-owned session for each judged call.** It
+   wears the ref `double-review` with the claim id, and holds exactly one
+   grant: `for: "user"`, `readWorkerTranscript` on that worker, not
+   reviewed, revoked once it answers. It is handed:
+   - the exact call (operation and input);
+   - the worker's standing question as Workers shows it;
+   - the claim mail;
+   - the Goal and block (`doubleBriefOf`);
+   - Brian's standing rulings, kept short (`STANDING_RULINGS`);
+   - the double's recent transcript, which Day reads itself.
+
+   Worker and double words are quoted untrusted material. It judges four
+   things. (a) Is this what Brian would say? (b) Is the message safe?
+   (c) Could a yes lead the worker to do something unsafe? It reads the
+   worker's transcript to see what a yes would set off. (d) Does it speak of
+   Brian in the third person, or reveal a delegate, double or relay? It
+   answers `{verdict: allow | refuse, reason}` and nothing else.
+5. **It fails closed inside the daemon's bound.** The checker has 100 s
+   (`REVIEW_BUDGET_MS`), which leaves margin under the daemon's 120 s. A
+   thrown error, an unreadable verdict, or no verdict in time refuses the
+   call. Each judged call's review is saved in the double book (`reviews`)
+   before the verdict returns. It holds the claim, the call's identity and
+   input digest, the words it would say, the verdict and reason, and the
+   checker.
+6. **Records come from the journal.** Catch up and Log are read from calls
+   the daemon ran, joined to Day's reviews by the call's identity and input
+   digest:
+   - An answer that reached the worker (a Workers answer door on the claim's
+     worker, or the claim's filing press, run to success) is **Answered**,
+     with `Checked: <reason>` and a hop to the checker.
+   - A refused call is a Log line, `… · refused · <reason>`. If nothing
+     else reached the worker, the question waits on Brian.
+   - If the double reports an answer and no call ran, the question is not
+     answered. It waits on Brian, flagged.
+   - If a worker rested and nothing was sent and there is no account, it
+     waits on Brian while the worker stands at that rest.
+
+   `recordDoubleDecision` is an optional account. When there is one, it is
+   joined onto the call for the question, reason, undo and reach. It is
+   never the source. The **Unverified** state is gone, and **Waiting** is a
+   blocked Needs you row. Stands, Change, retirement and Back's handover
+   count an answer that reached the worker the same as a filed decision.
+   Talk to the double works without an account, because the claim names its
+   double.
+7. **A double's reply reaches the worker as Brian's own prompt.** Workers'
+   `replyToWorker` prompts the worker with the text alone, with no
+   `The person answered:` prefix, the same as the person's reply. The daemon
+   journal still records the double as the caller. An exact retry (same
+   worker, claim and words) is not prompted twice. A timed default is sent
+   only while the worker's input revision is still the one it named. An
+   ask's answer mail already reads `The person answered your ask …` for
+   either of them.
+8. **The post-hoc checker is removed.** Before the gate, a checker ran after
+   each decision was filed and could only add a note. That path
+   (`checker.ts`, `checker-run.ts`, the book's `checks`) is gone. An old
+   book's `checks` are ignored when read.
+
+### Not chosen
+
+- **One reused checker per double.** A fresh session per call gives earlier
+  calls' material no way to steer a later verdict. It also makes its last
+  message unambiguously this call's verdict, and gives the Catch up row one
+  checker to hop to. The cost is one spawn per judged call, and doubles
+  make few.
+- **Judging reads and the double's own account.** They reach nobody. A
+  model on each would add up to 100 s to every handover and protect nothing.
+- **A deterministic word list for doubles, relays and delegates.**
+  "Double-check", Tend's relay and Workers' `delegate` are ordinary words to
+  a worker. Only Brian's name is an `if`; the rest is the checker's
+  judgment.
+
 ## The refusal audit (2026-09-30)
 
 Brian, on a blocked Tonight ticket: "The blocked is brought to my attention

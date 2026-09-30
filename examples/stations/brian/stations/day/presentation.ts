@@ -104,12 +104,13 @@ export type DrawnCatchUpRow = {
   readonly undo: string
   readonly reading?: string
   readonly reach: "local" | "shared" | "product" | "architecture"
-  readonly state: "answered" | "held" | "declined" | "unverified"
+  /** `waiting`: nothing reached the worker — refused by the gate, never sent, or reported by the double with no call to show — so the question is Brian's. */
+  readonly state: "answered" | "held" | "declined" | "waiting"
   readonly escalation?: "pending" | "observing" | "sent" | "suppressed" | "answered"
   readonly initialOutcome?: "held" | "declined"
   /** The AFK window it was answered in, by its epoch. */
   readonly window?: string
-  /** Who else was on it: the double that answered, the checker that read it — each a session, when known. */
+  /** Who else was on it: the double that answered, the gate's checker that judged its call — each a session, when known. */
   readonly doubleId?: string
   readonly checkerId?: string
   /** Every agent on it; Change opens `change`, the worker with the question and the answer quoted and nothing sent. */

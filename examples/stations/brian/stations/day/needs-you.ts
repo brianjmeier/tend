@@ -109,7 +109,8 @@ const standingGone = (standing: ReadonlySet<string>, id: string | undefined, who
 
 /** Talk to the double: opening it after Back re-grants it for this one claim, so it can undo its own decision (needs-you rulings). */
 const doubleHopOf = (row: DrawnCatchUpRow, standing: ReadonlySet<string>): Hop => {
-  const hop = sessionHop("Talk to the double", row.doubleId ?? null, `You ${row.state} "${row.question}" because ${row.reason}. `, standingGone(standing, row.doubleId, "double"))
+  const compose = row.state === "waiting" ? `About "${row.question}": ${row.reason} ` : `You ${row.state} "${row.question}" because ${row.reason}. `
+  const hop = sessionHop("Talk to the double", row.doubleId ?? null, compose, standingGone(standing, row.doubleId, "double"))
   return hop.reason === undefined ? { ...hop, to: { kind: "double", sessionId: row.doubleId!, claimId: row.id } } : hop
 }
 
@@ -145,18 +146,19 @@ const workerRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[
   }
 }
 
-const CATCH_UP_WORDS: Readonly<Record<DrawnCatchUpRow["state"], string>> = { answered: "Answered", held: "Held", declined: "Declined", unverified: "Unverified" }
+const CATCH_UP_WORDS: Readonly<Record<DrawnCatchUpRow["state"], string>> = { answered: "Answered", held: "Held", declined: "Declined", waiting: "Waiting" }
 
-/** An answer the double says it gave with no call to show for it (v2 #28): Check the worker — ↗ opens it —; the double and the checker in ⋯. A held or declined question stands on its worker's own row while the worker waits (v2 #27). */
+/** A question nothing answered while he was away — the gate refused the call, nothing was sent, or the double reported an answer the daemon never ran — waits on Brian, blocked: Talk to the worker — ↗ opens it —; the double and the checker in ⋯. A held or declined question stands on its worker's own row while the worker waits (v2 #27). */
 const doubleRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[]) => (row: DrawnCatchUpRow): Raw => {
   const station = inputs.stations.workers
   const word = CATCH_UP_WORDS[row.state]
   const headline = [row.question, row.reason].filter(isWritten).join(" · ")
   return {
     id: `double:${row.id}`, station, title: row.workerTitle, word, headline, at: inputs.now - ageMsOf(row.ageLabel),
-    isBlocked: false, target: "", lead: null, menu: [],
-    hop: hopOf(sessionHop("Check the worker", row.workerId, "", workerGoneOf(facts, row.workerId)), doubleHopsOf(row, inputs.standing), talkToDayOf(quoteOf(station, row.workerTitle, word, headline))),
-    canDismiss: true, canSnooze: true, severity: "needs",
+    target: "", lead: null, menu: [],
+    isBlocked: true,
+    hop: hopOf(sessionHop("Talk to the worker", row.workerId, "", workerGoneOf(facts, row.workerId)), doubleHopsOf(row, inputs.standing), talkToDayOf(quoteOf(station, row.workerTitle, word, headline))),
+    canDismiss: false, canSnooze: false, severity: "needs",
   }
 }
 
@@ -548,7 +550,7 @@ const rawRowsOf = (inputs: NeedInputs): Raw[] => {
   const waiting = new Map(inputs.catchUp.waiting.map((row) => [row.workerId, row] as const))
   return [
     ...needing.map(workerRowOf(inputs, facts, waiting)),
-    ...inputs.catchUp.waiting.filter((row) => row.state === "unverified" && !needingSessions.has(row.workerId)).map(doubleRowOf(inputs, facts)),
+    ...inputs.catchUp.waiting.filter((row) => row.state === "waiting" && !needingSessions.has(row.workerId)).map(doubleRowOf(inputs, facts)),
     ...inputs.proposals.map(northRowOf(inputs, facts)),
     ...inputs.goalProposals.map(goalProposalRowOf(inputs, facts)),
     ...tidyRowsOf(inputs, facts),
