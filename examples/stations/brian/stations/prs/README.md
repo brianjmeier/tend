@@ -236,7 +236,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   archive keeps it as its author: the self-review still runs at each head,
   and its word restores that Worker. A conversation woken
   after resting past the prompt cache's life (`PROMPT_CACHE_LIFE_MS`, five
-  minutes) is compacted first — nobody is at the keyboard to choose.
+  minutes) is compacted first — nobody is at the keyboard to choose — when
+  its own context reading is at least `COMPACTION_FLOOR_PERCENT` (20%) of its
+  window (`lib/cold-compaction.ts`): pi refuses anything smaller, Claude Code
+  skips it silently, and Codex and OpenCode would spend a model call on it.
+  Integrate with tend#452, whose user-configured handoff strategy compacts
+  too: one place should decide whether a conversation compacts.
 - **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
   when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
   settle the workers' reports, count a session that stopped with no report as

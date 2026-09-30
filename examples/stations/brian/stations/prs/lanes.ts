@@ -29,7 +29,7 @@ export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName>
 /** The ref a worker wears from spawn: the PR it is on, so its report can find the PR even when no memory holds the session. */
 const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
 
-/** How long a model provider keeps a conversation's prompt cache: Anthropic's is five minutes. A PR's conversation woken later than this — no one is at the keyboard — is compacted first. */
+/** How long a model provider keeps a conversation's prompt cache: Anthropic's is five minutes. A PR's conversation woken later than this — no one is at the keyboard — is compacted first, when it is big enough to (`lib/cold-compaction.ts`; to fold into tend#452's handoff strategy once it lands). */
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
 export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })

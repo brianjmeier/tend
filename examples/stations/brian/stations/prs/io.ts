@@ -11,6 +11,7 @@ import { appendLedger, ledgerPath } from "./lib/ledger";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
+import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, sessionOfProvided } from "./lib/lane-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
@@ -135,15 +136,9 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			stop: (session) => current().tend.sessions.archive(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),
-			/* A resting conversation has no process to compact in: revive it, then ask again. */
-			compact: async (session) => {
-				const { sessions } = current().tend;
-				const compact = () => sessions.configure({ id: session.id, setting: "compact", value: null });
-				try { await compact(); }
-				catch {
-					await sessions.revive(session.id);
-					await compact();
-				}
+			compact: (session) => {
+				const { tend, ctx } = current();
+				return compactIfWorthIt(tend.sessions, session.id, ctx.sessions.find((entry) => entry.id === session.id));
 			},
 			/* A merged PR's worker is archived; its clone goes with the archive unless it holds work nothing else does. */
 			retire: (session) => current().tend.sessions.archive(session.id),
