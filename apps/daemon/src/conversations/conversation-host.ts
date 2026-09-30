@@ -43,7 +43,9 @@
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import {
   expectConversationTransport,
+  type AgentChoice,
   type AgentProgram,
+  type AgentWear,
   type ConversationAnswer,
   type ConversationAskRequest,
   type ConversationEvent,
@@ -59,7 +61,11 @@ import {
   type ProgramFace,
   type SessionRef,
   type SpawnLink,
+  type HandoffOperations,
+  type HandoffPrompt,
+  type HandoffStrategy,
   type UploadedFile,
+  type UsageLimit,
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
@@ -124,8 +130,11 @@ import {
   HANDOFF_HISTORY_FILE,
   canonicalRows,
   carriedRowsOf,
+  handoffHistoryText,
   handoffMessageOf,
   handoffNonce,
+  limitReasonOf,
+  noFallbackNoteOf,
   prefixRowsOf,
   stripHandoffEnvelope,
   type CarriedHistory,
@@ -136,7 +145,10 @@ import {
   type HandoffUnread,
   type UnreadHistory,
 } from "./conversation-handoff"
-import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
+import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
+import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
+import { nextFallback, type ExhaustionLedger } from "./agent-policy"
+import { handoffStrategyOf } from "./handoff-strategies"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
 import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
@@ -228,18 +240,20 @@ const faceOfRun = (run: Pick<ConversationRunRecord, "program" | "programLabel" |
 
 /** Both sides of a switch as its note names them: the program the record
  *  runs, wearing the model and effort its glance last kept, and the program
- *  taking it — whose model and effort are not known until it describes
- *  itself, so its face names the program alone. */
+ *  taking it — named with the model and effort the switch dresses it in,
+ *  and the program alone when it names none, since what it wears is not
+ *  known until it describes itself. */
 const switchFacesOf = (
   run: Pick<ConversationRunRecord, "program" | "programLabel" | "programIcon" | "summary">,
   target: AgentProgram,
+  wear: AgentWear,
 ): { from: ProgramFace; to: ProgramFace } => ({
   from: {
     ...faceOfRun(run),
     ...(run.summary.model === undefined ? {} : { model: run.summary.model }),
     ...(run.summary.thinkingLevel === undefined ? {} : { effort: run.summary.thinkingLevel }),
   },
-  to: faceOfRun({ program: target.id, ...programFaceOf(target) }),
+  to: { ...faceOfRun({ program: target.id, ...programFaceOf(target) }), ...wear },
 })
 
 /** The model and effort a summary kept, for the next incarnation's glance
@@ -248,6 +262,24 @@ const keptFactsOf = (summary: ConversationSummary): ConversationKeptFacts => ({
   ...(summary.model === undefined ? {} : { model: summary.model }),
   ...(summary.thinkingLevel === undefined ? {} : { thinkingLevel: summary.thinkingLevel }),
 })
+
+/** Of two limits heard in one turn, the one the policy acts on: a spent
+ *  limit outranks a warning heard after it; otherwise the latest stands. */
+const graverLimit = (held: UsageLimit | undefined, heard: UsageLimit): UsageLimit =>
+  held?.exhausted === true && !heard.exhausted ? held : heard
+
+/** The last words the agent said, as text: what a handoff prompt answers. */
+const lastReplyOf = (rows: readonly ConversationRow[]): string => {
+  const reply = rows.filter(row => row.item.role === "agent").at(-1)
+  return reply === undefined ? "" : textOfItem(reply.item)
+}
+
+/** The words of the last message the person sent, when the host did not
+ *  see them go (a spawn's first prompt). */
+const lastUserPromptOf = (rows: readonly ConversationRow[]): HandoffPrompt | undefined => {
+  const sent = rows.filter(row => row.item.role === "user").at(-1)
+  return sent === undefined ? undefined : { message: textOfItem(sent.item) }
+}
 
 /** A summary at rest: the child is gone, and so is anything waiting on
  *  it — including the hand-line and the question it was asking; a dead
@@ -960,14 +992,15 @@ const NO_ACCOUNTS: AccountHomes = Object.freeze({
     account === undefined ? {} : speakably(`This daemon keeps no agent accounts, so "${account}" cannot be worn.`),
 })
 
+/** A model as a program's model setting names it. */
+const modelValueOf = (model: { readonly provider: string; readonly modelId: string }): string =>
+  model.provider === "" ? model.modelId : `${model.provider}/${model.modelId}`
+
 /** The recorded configuration as the setting changes a standing child is
  *  asked to wear, in a fixed order: the model, the effort, then every other
  *  worn setting as the record holds them. */
 const wornChanges = (configured: ConversationConfigured): ConversationSettingChange[] => [
-  ...(configured.model === undefined ? [] : [{
-    setting: RESERVED_SETTINGS.model,
-    value: configured.model.provider === "" ? configured.model.modelId : `${configured.model.provider}/${configured.model.modelId}`,
-  }]),
+  ...(configured.model === undefined ? [] : [{ setting: RESERVED_SETTINGS.model, value: modelValueOf(configured.model) }]),
   ...(configured.thinkingLevel === undefined ? [] : [{ setting: RESERVED_SETTINGS.effort, value: configured.thinkingLevel }]),
   ...Object.entries(configured.settings ?? {}).map(([setting, value]) => ({ setting, value })),
 ]
@@ -1084,6 +1117,40 @@ export const answerOf = (ask: ConversationAskRequest, given: ConversationAnswer)
  *  directory. Without it the recorded launch is re-run verbatim. */
 export type ProgramAtHand = { program?: AgentProgram }
 
+/** What the host consults when a program reports a usage limit
+ *  (docs/adr/2026-09-30-agent-policy.md): the account registry with its
+ *  exhaustion ledger, the programs a station offers, and the handoff
+ *  strategies running stations supply. Without one a limit is shown on the
+ *  lane and never acted on. */
+export type ConversationPolicy = {
+  /** The registry's half the host reads (`agent-accounts.ts`). */
+  readonly accounts: {
+    markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string }): Promise<void>
+    exhaustedAt(at?: Date): readonly { readonly program: string; readonly account: string; readonly until: string }[]
+    overlayOf(program: string, account?: string): Readonly<Record<string, string>>
+  }
+  programOf(contextId: string, programId: string): AgentProgram | undefined
+  strategies(): readonly HandoffStrategy[]
+}
+
+/** How a relaunch dresses its target, beyond the program itself. */
+export type RelaunchOptions = {
+  guard?: (record: SessionRecord, ownerStationId: string) => void
+  /** The program the record runs now, when its station has it at hand. */
+  source?: AgentProgram
+  /** The exact model value the target wears, checked against its own
+   *  options before the record moves. */
+  targetModel?: { value: string }
+  /** The effort the target wears. */
+  effort?: string
+  /** The account the target runs under; absent is the program's own
+   *  sign-in. */
+  account?: string
+  /** Why Tend moved the conversation itself; the switch note leads with
+   *  it. Absent for a move the person made. */
+  reason?: string
+}
+
 export type ConversationHost = {
   /** Private planned-update fence. It bars new provider work before observing
    *  active turns; an idle but alive session does not delay the update. */
@@ -1147,11 +1214,11 @@ export type ConversationHost = {
    *  at hand — what reads a resting history, revives a source whose history
    *  lives inside it, and tells a legacy launch's authored environment from
    *  its program's. */
-  switchProgram(
-    id: string,
-    program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
-  ): Promise<void>
+  switchProgram(id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void>
+  /** The switch generalised to a whole agent choice: the same program on
+   *  another account, model or effort relaunches too. `switchProgram` is
+   *  this verb. */
+  relaunch(id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   /** Every candidate the session's machine offers, each judged against the
    *  launch the record would run: executable presence only, no child, no
@@ -1220,6 +1287,12 @@ type Running = {
   /** When the summary last reached the writer — the heartbeat throttle's
    *  clock, so a long streaming turn still moves the durable revision. */
   summaryWrittenAt?: number
+  /** A usage limit the program reported that the policy has not acted on
+   *  yet: acted on once the turn it arrived in settles. */
+  heardLimit?: UsageLimit
+  /** The person's last words to this incarnation, as sent: what a spent
+   *  limit re-sends on the agent it moves to. */
+  lastPrompt?: HandoffPrompt
   /** Event-driven throttle only; no timer or second lifecycle owner. */
   diagnosticReportedAt?: number
 }
@@ -1305,6 +1378,8 @@ export const createConversationHost = (options: {
   /** The daemon's agent accounts: the home an account's launch runs under,
    *  laid beneath the author's own environment. */
   accounts?: AccountHomes
+  /** The agent policy a usage limit is handed to. */
+  policy?: ConversationPolicy
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
   const machineFiles = options.files
@@ -1314,6 +1389,16 @@ export const createConversationHost = (options: {
   const daemonCwd = options.cwd ?? (() => process.cwd())
   const now = options.now ?? Date.now
   const programStatus = createProgramStatusReader({ run: options.statusRun ?? boundedStatusRun, now })
+  const policy = options.policy
+  /** An account by the name a record keeps: the program's own sign-in is
+   *  no name at all. */
+  const accountNamed = (account: string | undefined): string | undefined =>
+    account === undefined || account === OWN_ACCOUNT ? undefined : account
+  const accountOverlayOf = (program: string, account: string | undefined): Readonly<Record<string, string>> => {
+    if (account === undefined) return {}
+    if (policy === undefined) return speakably(`This daemon keeps no agent accounts; "${account}" cannot be worn.`)
+    return policy.accounts.overlayOf(program, account)
+  }
   const pathPolicy =
     options.programAdapterBinDirectory === undefined
       ? undefined
@@ -1460,6 +1545,9 @@ export const createConversationHost = (options: {
   const gates = new Map<string, Promise<void>>()
   const gateHeld = new Set<string>()
   const switching = new Set<string>()
+  /** Sessions a usage limit is moving: the composer and mail wait until the
+   *  handoff strategy finishes. */
+  const governing = new Set<string>()
   /** One answer per (session, epoch, request) in flight: a second press
    *  while the program is being told joins the first attempt instead of
    *  speaking to it twice. */
@@ -1729,8 +1817,12 @@ export const createConversationHost = (options: {
   /** Tend's own line on the transcript when the program's file can no
    *  longer be re-read: appended once — the same words are not repeated at
    *  every settle — and replaced whole by the next read that succeeds. */
-  const withReadFailure = (state: ConversationState, failure: string): ConversationState => {
-    const text = `Tend can no longer re-read this conversation's transcript: ${failure} The card shows what was read last.`
+  const withReadFailure = (state: ConversationState, failure: string): ConversationState =>
+    withSystemNote(state, `Tend can no longer re-read this conversation's transcript: ${failure} The card shows what was read last.`)
+
+  /** Tend's own line at the end of the transcript, once: the same words
+   *  already standing are not said again. The next read replaces it. */
+  const withSystemNote = (state: ConversationState, text: string): ConversationState => {
     const said = state.items.some(row =>
       row.item.role === "note" && row.item.parts.some(part => part.kind === "note" && part.text === text))
     return said ? state : withItems(state, [...state.items, { item: { role: "note", parts: [{ kind: "note", text, note: "system" }] } }])
@@ -2016,6 +2108,7 @@ export const createConversationHost = (options: {
          speaks must not replace what the turn delivered. */
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) entry.reconcileGeneration += 1
       if (event.kind === "settled") settled = true
+      if (event.kind === "limit") entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
       const reduction = reduceConversationEvent(entry.state, event)
       entry.state = reduction.state
       reportConversationDiagnostic(entry, reduction.diagnostic, diagnose, now())
@@ -2050,8 +2143,13 @@ export const createConversationHost = (options: {
       writeSummaryReported(entry)
     }
     if (settled) {
-      report(entry.scope, async () => { await reconcile(entry) },
+      const reconciled = Promise.withResolvers<void>()
+      report(entry.scope, async () => { try { await reconcile(entry) } finally { reconciled.resolve() } },
         `[tend] a settle reconcile failed for "${entry.sessionId}":`)
+      if (!entry.scope.accepting) reconciled.resolve()
+      actOnLimit(entry, reconciled.promise)
+    } else if (entry.state.status === "idle") {
+      actOnLimit(entry, Promise.resolve())
     }
   }
 
@@ -2990,6 +3088,9 @@ export const createConversationHost = (options: {
     })
   }
 
+  const HANDOFF_UNCONFIRMED = "The conversation's retained history was handed to its program but the handoff was not confirmed; switch the program again before sending another message."
+  const HANDOFF_UNDER_WAY = "The conversation is moving to another agent after a usage limit; wait for the move to finish."
+
   const prompt = async (
     id: string,
     input: {
@@ -3006,58 +3107,69 @@ export const createConversationHost = (options: {
     if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
       speakably("A prompt needs words or an attachment.")
     }
-    if (entry.handoff?.lifecycle === "sending") {
-      speakably("The conversation's retained history was handed to its program but the handoff was not confirmed; switch the program again before sending another message.")
-    }
+    if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+    if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
     return withGate(id, async () => {
       const live = requireRunning(id)
-      if (live.handoff?.lifecycle === "sending") {
-        speakably("The conversation's retained history was handed to its program but the handoff was not confirmed; switch the program again before sending another message.")
-      }
-      const attachments = input.attachments === undefined || input.attachments.length === 0
-        ? undefined
-        : await prepareAttachments(id, input.attachments)
-      if (input.recall !== undefined) await keepSent(live, input.recall)
-      const handoff = live.handoff
-      const envelope = envelopeOf(live)
-      if (handoff?.lifecycle === "pending" && envelope !== undefined) {
-        const own = new Set((input.attachments ?? []).map(file => file.id))
-        const { images, reattached } = await handedImagesOf(id, own, attachments ?? [])
-        const sending: ConversationHandoffRecord = { ...handoff, lifecycle: "sending" }
-        await writeHandoff(live, sending)
-        live.handoff = sending
-        const handed = [...reattached, ...(attachments ?? [])]
-        const outcome = await sendPrompt(live, {
-          kind: "prompt",
-          message: handoffMessageOf(live.prefix, input.message, envelope, images),
-          ...(handed.length === 0 ? {} : { attachments: handed }),
-          ...(input.mode === undefined ? {} : { mode: input.mode }),
-        })
-        if (outcome.kind === "refused") {
-          /* A refusal the program provably never took (nothing written, or
-             the program's own no) leaves the history still to carry: the
-             lane stays open and the next message carries it. Only a refusal
-             after the frames went out — a deadline, an exit — keeps it
-             "sending", since the program may hold it. */
-          if (outcome.untaken === true) {
-            await writeHandoff(live, handoff)
-            live.handoff = handoff
-          }
-          speakably(`The conversation refused its retained history: ${outcome.message}`)
-        }
-        const sent: ConversationHandoffRecord = { ...sending, lifecycle: "sent" }
-        await writeHandoff(live, sent)
-        live.handoff = sent
-        return
-      }
+      live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
+      await promptLive(live, input, true)
+    })
+  }
+
+  /** One prompt into the standing child, under the caller's gate. While a
+   *  handoff is pending, `doesCarry` hands the retained history with it, once;
+   *  otherwise the words go alone and the history waits for the next that
+   *  carries it. */
+  const promptLive = async (
+    live: Running,
+    input: { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly mode?: string; readonly recall?: string },
+    doesCarry: boolean,
+  ): Promise<void> => {
+    const id = live.sessionId
+    if (live.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+    const attachments = input.attachments === undefined || input.attachments.length === 0
+      ? undefined
+      : await prepareAttachments(id, input.attachments)
+    if (input.recall !== undefined) await keepSent(live, input.recall)
+    const handoff = live.handoff
+    const envelope = envelopeOf(live)
+    if (doesCarry && handoff?.lifecycle === "pending" && envelope !== undefined) {
+      const own = new Set((input.attachments ?? []).map(file => file.id))
+      const { images, reattached } = await handedImagesOf(id, own, attachments ?? [])
+      const sending: ConversationHandoffRecord = { ...handoff, lifecycle: "sending" }
+      await writeHandoff(live, sending)
+      live.handoff = sending
+      const handed = [...reattached, ...(attachments ?? [])]
       const outcome = await sendPrompt(live, {
         kind: "prompt",
-        message: input.message,
-        ...(attachments === undefined ? {} : { attachments }),
+        message: handoffMessageOf(live.prefix, input.message, envelope, images),
+        ...(handed.length === 0 ? {} : { attachments: handed }),
         ...(input.mode === undefined ? {} : { mode: input.mode }),
       })
-      if (outcome.kind === "refused") speakably(outcome.message)
+      if (outcome.kind === "refused") {
+        /* A refusal the program provably never took (nothing written, or
+           the program's own no) leaves the history still to carry: the
+           lane stays open and the next message carries it. Only a refusal
+           after the frames went out — a deadline, an exit — keeps it
+           "sending", since the program may hold it. */
+        if (outcome.untaken === true) {
+          await writeHandoff(live, handoff)
+          live.handoff = handoff
+        }
+        speakably(`The conversation refused its retained history: ${outcome.message}`)
+      }
+      const sent: ConversationHandoffRecord = { ...sending, lifecycle: "sent" }
+      await writeHandoff(live, sent)
+      live.handoff = sent
+      return
+    }
+    const outcome = await sendPrompt(live, {
+      kind: "prompt",
+      message: input.message,
+      ...(attachments === undefined ? {} : { attachments }),
+      ...(input.mode === undefined ? {} : { mode: input.mode }),
     })
+    if (outcome.kind === "refused") speakably(outcome.message)
   }
 
   /** A prompt's typed words join the record's sent list and every
@@ -3160,6 +3272,8 @@ export const createConversationHost = (options: {
     if (switching.has(id)) {
       speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
     }
+    if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
+    entry.lastPrompt = { message }
     const queued = (entry.transport.modes ?? []).find(mode => mode.queued === true)
     const steering = delivery === "queue" ? undefined : steeringModeOf(entry.transport)
     const midTurn = steering ?? queued
@@ -3438,10 +3552,10 @@ export const createConversationHost = (options: {
     return { files, manifest }
   }
 
-  const switchProgram = async (
+  const relaunch = async (
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
+    options?: RelaunchOptions,
   ): Promise<void> => {
     /* The environment and the daemon's own directory, captured before the
        gate's first await: the target's launch and a source revive both run
@@ -3456,7 +3570,17 @@ export const createConversationHost = (options: {
       if (found.session.run?.kind !== "conversation") {
         speakably(`The session "${id}" is not a conversation.`)
       }
-      if (found.session.run.program === program.id) return
+      const standingAccount = accountNamed(found.session.run.configured?.account)
+      const isSameProgram = found.session.run.program === program.id
+      const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(options?.account)
+      const wear: AgentWear = {
+        ...(options?.targetModel === undefined ? {} : { model: options.targetModel.value }),
+        ...(options?.effort === undefined ? {} : { effort: options.effort }),
+      }
+      const isSameAccount = account === standingAccount
+      const isWearing = Object.keys(wear).length > 0
+      if (isSameProgram && isSameAccount && !isWearing) return
+      const overlay = accountOverlayOf(program.id, account)
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       remember(program)
       const source = options?.source !== undefined && options.source.id === found.session.run.program ? options.source : undefined
@@ -3481,7 +3605,8 @@ export const createConversationHost = (options: {
           return program.command({
             stateDir: found.session.run.stateDir ?? stateDirOf(id),
             ...(targetFiles === undefined ? {} : { files: targetFiles }),
-            environment: launchEnvironment(inherited, found.session.launch.env),
+            environment: launchEnvironment(inherited, { ...found.session.launch.env, ...overlay }),
+            wear,
           })
         } catch { return undefined }
       })()
@@ -3581,7 +3706,18 @@ export const createConversationHost = (options: {
       const held = (await heldImagesOf(id)).length
       const carried = carriedRowsOf(
         prefixRowsOf(history ?? []),
-        { switched: { from: source?.label ?? run.program, faces: switchFacesOf(run, program) }, to: program.label ?? program.id, kept, held, ...(unread === undefined ? {} : { unread }) },
+        {
+          switched: {
+            from: source?.label ?? run.program,
+            faces: switchFacesOf(run, program, wear),
+            ...(options?.reason === undefined ? {} : { reason: options.reason }),
+            ...(account === undefined ? {} : { account }),
+          },
+          to: program.label ?? program.id,
+          kept,
+          held,
+          ...(unread === undefined ? {} : { unread }),
+        },
         join(targetDir, HANDOFF_HISTORY_FILE),
         new Date(now()).toISOString(),
       )
@@ -3604,9 +3740,10 @@ export const createConversationHost = (options: {
         const prepared = await prepareSwitchLaunchFiles(id, program.files)
         await mkdir(targetDir, { mode: 0o700 })
         const prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
-        const environment = launchEnvironment(inherited, configuredLaunch.env)
-        const launch = program.command({ stateDir: targetDir, files: prepared.files, environment })
-        const childEnv = effectiveEnv(inherited, launch.env, configuredLaunch.env, token)
+        const authored = { ...configuredLaunch.env, ...overlay }
+        const environment = launchEnvironment(inherited, authored)
+        const launch = program.command({ stateDir: targetDir, files: prepared.files, environment, wear })
+        const childEnv = effectiveEnv(inherited, launch.env, authored, token)
         const access = await captureAccess(program, {
           stateDir: targetDir,
           cwd: actualCwd,
@@ -3662,6 +3799,10 @@ export const createConversationHost = (options: {
             speakably(`The target program did not confirm model "${value}".`)
           }
         }
+        const wornEffort = settingOf(live.state.program, RESERVED_SETTINGS.effort) === undefined ? undefined : options?.effort
+        if (failure === undefined && probe.kind === "complete" && wornEffort !== undefined) {
+          await request(live, { kind: "configure", setting: RESERVED_SETTINGS.effort, value: wornEffort })
+        }
         const didTargetLeave = provisional.failure !== undefined
         const hasTargetAsked = live.state.pendingRequests.length > 0
         const isTargetBusy = live.state.busy !== null
@@ -3690,10 +3831,15 @@ export const createConversationHost = (options: {
         const allRetired = [...(run.retired ?? []), ...(source !== undefined && isDirectlyInside(source, conversationsDirectory) ? [source] : [])]
         const retired = allRetired.slice(-CONVERSATION_RETIRED_MAX)
         const targetModel = options?.targetModel === undefined ? undefined : splitModelValue(options.targetModel.value)
+        const configured: ConversationConfigured = {
+          ...(targetModel === undefined ? {} : { model: { provider: targetModel.provider, modelId: targetModel.id } }),
+          ...(wornEffort === undefined ? {} : { thinkingLevel: wornEffort }),
+          ...(account === undefined ? {} : { account }),
+        }
         const nextRun: ConversationRunRecord = {
           ...restRun,
           program: program.id,
-          ...(targetModel === undefined ? {} : { configured: { model: { provider: targetModel.provider, modelId: targetModel.id } } }),
+          ...(Object.keys(configured).length === 0 ? {} : { configured }),
           ...programFaceOf(program),
           stateDir: targetDir,
           ...(retired.length === 0 ? {} : { retired }),
@@ -3775,6 +3921,152 @@ export const createConversationHost = (options: {
       })
     } finally {
       switching.delete(id)
+    }
+  }
+
+  /** The file a handoff strategy is handed the carried conversation in. */
+  const CARRIED_FILE = "tend-carried.md"
+
+  /** The exhaustion ledger as the fallback ladder reads it. */
+  const ledgerOf = (accounts: ConversationPolicy["accounts"]): ExhaustionLedger => {
+    const at = new Date(now())
+    return {
+      at: at.getTime(),
+      marks: accounts.exhaustedAt(at).map(entry => {
+        const account = accountNamed(entry.account)
+        return { program: entry.program, until: entry.until, ...(account === undefined ? {} : { account }) }
+      }),
+    }
+  }
+
+  /** What a record runs on, as the ladder names a choice. */
+  const choiceOfRun = (run: ConversationRunRecord): AgentChoice => {
+    const configured = run.configured ?? {}
+    const account = accountNamed(configured.account)
+    return {
+      program: run.program,
+      ...(configured.model === undefined ? {} : { model: configured.model }),
+      ...(configured.thinkingLevel === undefined ? {} : { effort: configured.thinkingLevel }),
+      ...(account === undefined ? {} : { account }),
+    }
+  }
+
+  const noteOn = (id: string, text: string): void => {
+    const entry = running.get(id)
+    if (entry === undefined) return
+    entry.state = withSystemNote(entry.state, text)
+    broadcast(id, { type: "snapshot", state: entry.state })
+  }
+
+  /** One prompt as a handoff speaks it, answered with the agent's reply once
+   *  the turn settles. A child that leaves first, or a daemon that stops,
+   *  refuses it. */
+  const replyTo = async (id: string, prompt: HandoffPrompt, doesCarry: boolean): Promise<string> => {
+    const settled = Promise.withResolvers<void>()
+    void settled.promise.catch(() => undefined)
+    const waiting = scope.child(() => { settled.reject(new Error("The daemon is stopping.")) })
+    const unsubscribe = subscribe(id, (line) => {
+      if (line.type === "end") settled.reject(new Error("The conversation left the board before its turn settled."))
+      if (line.type !== "progress") return
+      if (line.event.kind === "settled") settled.resolve()
+      if (line.event.kind === "exited") settled.reject(new Error("The agent program exited before its turn settled."))
+    })
+    try {
+      await withGate(id, () => promptLive(requireRunning(id), prompt, doesCarry))
+      await settled.promise
+    } finally {
+      unsubscribe()
+      void waiting.close().catch(reportClose(`a handoff turn on the conversation "${id}"`))
+    }
+    return lastReplyOf(requireRunning(id).state.items)
+  }
+
+  /** Hand a heard usage limit to the policy, after the turn it arrived in
+   *  has been read back. */
+  const actOnLimit = (entry: Running, after: Promise<void>): void => {
+    const limit = entry.heardLimit
+    if (limit === undefined || policy === undefined) return
+    entry.heardLimit = undefined
+    report(operations, async () => {
+      await after
+      await governLimit(policy, entry, limit)
+    }, `[tend] the usage limit of "${entry.sessionId}" could not be acted on:`)
+  }
+
+  /** A usage limit, acted on (docs/adr/2026-09-30-agent-policy.md): a spent
+   *  `(program, account)` is marked on the ledger until it resets; the
+   *  ladder's next unspent rung the station offers is the target; the
+   *  configured handoff strategy decides how it starts. A warning runs the
+   *  strategy with the source still usable, and it may stay. Nothing ever
+   *  moves back on its own. */
+  const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit): Promise<void> => {
+    const id = entry.sessionId
+    if (running.get(id) !== entry || governing.has(id)) return
+    const found = requireConversation(id)
+    if (found.session.run?.kind !== "conversation") return
+    const run = found.session.run
+    const current = choiceOfRun(run)
+    const label = programLabelOf(run)
+    const reason = limitReasonOf(label, limit)
+    if (limit.exhausted && limit.resetsAt !== undefined) {
+      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: limit.resetsAt })
+        .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
+    }
+    const agents = writer.current().agents
+    const offered = (agents?.fallback ?? []).filter(rung => agentPolicy.programOf(found.contextId, rung.program) !== undefined)
+    const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
+    if (target === undefined) {
+      if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
+      return
+    }
+    const strategy = handoffStrategyOf(agents?.handoff, agentPolicy.strategies())
+    if (strategy === undefined) {
+      noteOn(id, `${reason}; the handoff strategy "${agents?.handoff ?? ""}" is not supplied by any running station, so the conversation stays.`)
+      return
+    }
+    const targetProgram = agentPolicy.programOf(found.contextId, target.program)!
+    const sourceProgram = agentPolicy.programOf(found.contextId, run.program)
+    const sourceDir = run.stateDir ?? stateDirOf(id)
+    const failedPrompt = limit.exhausted ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
+    let hasStood = false
+    const stand = async (): Promise<void> => {
+      if (hasStood) return
+      await relaunch(id, targetProgram, {
+        ...(sourceProgram === undefined ? {} : { source: sourceProgram }),
+        ...(target.model === undefined ? {} : { targetModel: { value: modelValueOf(target.model) } }),
+        ...(target.effort === undefined ? {} : { effort: target.effort }),
+        ...(target.account === undefined ? {} : { account: target.account }),
+        reason,
+      })
+      hasStood = true
+    }
+    const handoffOperations: HandoffOperations = {
+      promptSource: async (prompt) => {
+        if (limit.exhausted) speakably(`${label} cannot take a prompt: ${reason}.`)
+        if (hasStood) speakably(`${label} no longer holds this conversation; it moved to ${targetProgram.label ?? targetProgram.id}.`)
+        return replyTo(id, prompt, false)
+      },
+      handOverToTarget: async (prompt) => { await stand(); return replyTo(id, prompt, true) },
+      promptTarget: async (prompt) => { await stand(); return replyTo(id, prompt, false) },
+      compactTarget: async () => { await stand(); await configure(id, { setting: RESERVED_SETTINGS.compact, value: null }) },
+      writeFile: (name, text) => writeStrategyFile(sourceDir, name, text),
+      readFile: (name) => readStrategyFile(sourceDir, name),
+    }
+    governing.add(id)
+    try {
+      const historyFile = await writeStrategyFile(sourceDir, CARRIED_FILE, handoffHistoryText(prefixRowsOf(entry.state.items)))
+      const outcome = await strategy.handOff({
+        source: { ...current, isExhausted: limit.exhausted },
+        target,
+        carried: { rows: entry.state.items.length, historyFile },
+        ...(failedPrompt === undefined ? {} : { failedPrompt }),
+        limit,
+      }, handoffOperations)
+      if (outcome === "moved") await stand()
+    } catch (error) {
+      noteOn(id, `${reason}; the move to ${target.program} did not finish: ${messageOf(error)}`)
+    } finally {
+      governing.delete(id)
     }
   }
 
@@ -4137,7 +4429,8 @@ export const createConversationHost = (options: {
     canSteer,
     draft: admitted(draft),
     fork: admittedStart(fork),
-    switchProgram: admittedStart(switchProgram),
+    switchProgram: admittedStart(relaunch),
+    relaunch: admittedStart(relaunch),
     readRestingTranscript: admitted(async (source: TranscriptSource, transport: ConversationTransport | undefined) => {
       const shaping = transport ?? (source.program === undefined ? undefined : transportsById.get(source.program))
       const native = shaping === undefined ? [] : await readRestingTranscript(source, shaping)

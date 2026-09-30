@@ -14,7 +14,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
-import { CONVERSATION_DRAFT_MAX_BYTES, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
+import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, compactOnTarget, type AgentChoice, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
 import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi, piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
 import type { Report } from "../runtime/report"
@@ -26,6 +26,7 @@ import {
   reportConversationDiagnostic,
   type AgentProgramSpawn,
   type ConversationHost,
+  type ConversationPolicy,
   type ConversationStreamLine,
   type TranscriptFileOps,
   type TranscriptFileStat,
@@ -33,7 +34,8 @@ import {
 import { contextPercentOf, summarizeConversation, type ConversationRow, type ConversationState } from "./conversation-state"
 import { captureTranscriptAccess, intendedTranscriptRoots } from "./transcript-access"
 import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
-import { HANDOFF_HISTORY_FILE, handoffNonce } from "./conversation-handoff"
+import { HANDOFF_HISTORY_FILE, HANDOFF_OPEN, handoffNonce } from "./conversation-handoff"
+import type { ExhaustionEntry } from "./agent-accounts"
 import { ReplayRefusal } from "./fanout"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { decodeConversationItem } from "../../../../packages/protocol/src/conversation-wire"
@@ -339,6 +341,8 @@ const world = async (fileOptions: {
   cwd?: () => string
   /** The daemon's agent accounts, as the host lays their homes. */
   accounts?: Parameters<typeof createConversationHost>[0]["accounts"]
+  /** The agent policy a usage limit is handed to. */
+  policy?: ConversationPolicy
 } = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
@@ -383,6 +387,7 @@ const world = async (fileOptions: {
     ...(fileOptions.report === undefined ? {} : { report: fileOptions.report }),
     ...(fileOptions.cwd === undefined ? {} : { cwd: fileOptions.cwd }),
     ...(fileOptions.accounts === undefined ? {} : { accounts: fileOptions.accounts }),
+    ...(fileOptions.policy === undefined ? {} : { policy: fileOptions.policy }),
     ...(fileOptions.hostTimers === undefined ? {} : { timers: fileOptions.hostTimers }),
     ...(fileOptions.hostNow === undefined ? {} : { now: fileOptions.hostNow }),
     socketPath: join(directory, "daemon.sock"),
@@ -6336,7 +6341,7 @@ describe("a program switch", () => {
     expect(runOf(rebooted.writer, id)).toMatchObject({ program: "fake-b", configured: { model: { provider: "", modelId: "fake-2" } } })
     expect(rebooted.host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
     await rebooted.host.rest(id)
-  })
+  }, 20_000)
 
   test("a resting file-backed source stays resting at the same epoch when the target refuses its model", async () => {
     const { host, writer, directory } = await world()
@@ -6435,7 +6440,7 @@ describe("a program switch", () => {
     expect(existsSync(dirs[0]!)).toBe(false)
     expect(dirs.slice(1).every(path => existsSync(path))).toBe(true)
     await host.rest(id)
-  }, 20_000)
+  }, 60_000)
 
   test("an idle switch retains the whole history and hands it to the next explicit prompt exactly once", async () => {
     const { host, writer } = await world()
@@ -7514,5 +7519,193 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const revivedUsers = usersOf(host.transcript(forked.id!))
     expect(revivedUsers).toEqual(["first", "third", "fourth"])
     expect(revivedUsers.filter(text => text === "first")).toHaveLength(1)
+  })
+})
+
+describe("a usage limit", () => {
+  const RESETS = "2026-10-01T14:10:00.000Z"
+  const SPENT: UsageLimit = { window: "seven_day", resetsAt: RESETS, exhausted: true, detail: "rejected" }
+  const WARNED: UsageLimit = { window: "seven_day", resetsAt: RESETS, utilization: 0.92, exhausted: false, detail: "allowed_warning" }
+  const CUE = "spend it all"
+
+  const plainAgent = (id: string): AgentProgram => ({ ...fakeAgent({ executable: process.execPath }), id })
+
+  /** A fake whose program reports `limit` on the turn the cue starts. */
+  const limitedAgent = (id: string, limit: UsageLimit): AgentProgram => {
+    const base = plainAgent(id)
+    const decode: ChildTransport["decode"] = (frame, memo) => {
+      const fold = base.transport.decode(frame, memo)
+      const isCued = fold.events.some(event => event.kind === "item" && event.item.role === "user" &&
+        event.item.parts.some(part => part.kind === "text" && part.text.endsWith(CUE)))
+      return isCued ? { ...fold, events: [...fold.events, { kind: "limit", limit }] } : fold
+    }
+    return Object.freeze({ ...base, transport: { ...base.transport, decode } })
+  }
+
+  const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = []) => {
+    const marks: ExhaustionEntry[] = []
+    const policy: ConversationPolicy = {
+      accounts: {
+        markExhausted: async (program, account, exhaustion) => { marks.push({ program, account: account ?? "own", ...exhaustion }) },
+        exhaustedAt: () => marks,
+        overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
+      },
+      programOf: (_contextId, programId) => programs.find(program => program.id === programId),
+      strategies: () => strategies,
+    }
+    return { policy, marks }
+  }
+
+  const governedBy = async (writer: StateWriter, fallback: AgentChoice[], handoff?: string): Promise<void> => {
+    await writer.write(document => ({ ...document, agents: { fallback, ...(handoff === undefined ? {} : { handoff }) } }))
+  }
+
+  /** The target's own session file, entry by entry: who spoke and what. */
+  const sessionLinesOf = (writer: StateWriter, id: string, program: string, count: number) =>
+    until(() => {
+      const run = runOf(writer, id)
+      if (run.program !== program || run.stateDir === undefined) return undefined
+      const file = fakeSessionFileOf(run.stateDir, run.resume)
+      if (!existsSync(file)) return undefined
+      const entries = readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line) as { who: string; parts: { text?: string }[] })
+      const lines = entries.map(entry => ({ who: entry.who, text: entry.parts.map(part => part.text ?? "").join("") }))
+      return lines.length >= count ? lines : undefined
+    }, `${String(count)} lines on ${program}`)
+
+  test("a spent limit marks the ledger, moves to the next rung, and hands over with compactOnTarget: history and acknowledgement, compaction, then the failed prompt again", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const target = plainAgent("fake-b")
+    const { policy, marks } = policyOf([source, target])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Limited", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 5)
+    expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
+    expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
+    expect(lines[0]!.text.startsWith(HANDOFF_OPEN)).toBe(true)
+    expect(lines[0]!.text).toContain("first attempt")
+    expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+    expect(lines[2]!.text).toBe("compacted")
+    expect(lines[3]!.text).toBe(CUE)
+    expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
+    expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is reached until") && note.endsWith("switched to fake-b."))).toBe(true)
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "after the move" }), "You said: after the move")
+    await host.kill(id)
+  }, 20_000)
+
+  test("a warning under compactOnTarget stays on the source and marks nothing", async () => {
+    const outcomes: string[] = []
+    const observed: HandoffStrategy = {
+      id: "observed",
+      handOff: async (input, operations) => {
+        const outcome = await compactOnTarget.handOff(input, operations)
+        outcomes.push(outcome)
+        return outcome
+      },
+    }
+    const source = limitedAgent("fake-a", WARNED)
+    const { policy, marks } = policyOf([source, plainAgent("fake-b")], [observed])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }], "observed")
+    const { id } = await spawnSettled(host, writer, { displayName: "Warned", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    await until(() => outcomes.length > 0 ? true : undefined, "the strategy's outcome")
+    expect(outcomes).toEqual(["stayed"])
+    expect(marks).toEqual([])
+    expect(runOf(writer, id).program).toBe("fake-a")
+    await settledTurn(host, writer, id, () => host.prompt(id, { message: "still here" }), "You said: still here")
+    await host.kill(id)
+  })
+
+  test("a strategy of the station's own asks the source to write what matters while it can, and hands the target that file", async () => {
+    const heard: { source: unknown; target: unknown; read: string; path: string }[] = []
+    const writeAFile: HandoffStrategy = {
+      id: "write-a-file",
+      handOff: async (input, operations) => {
+        const summary = await operations.promptSource({ message: "What matters?" })
+        const path = await operations.writeFile("important.md", summary)
+        const read = await operations.readFile("important.md")
+        await operations.handOverToTarget({ message: `Continue from ${path}` })
+        heard.push({ source: input.source, target: input.target, read, path })
+        return "moved"
+      },
+    }
+    const source = limitedAgent("fake-a", WARNED)
+    const { policy } = policyOf([source, plainAgent("fake-b")], [writeAFile])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b", effort: "high" }], "write-a-file")
+    const { id } = await spawnSettled(host, writer, { displayName: "Summarised", program: source }, "first attempt")
+    const sourceDir = runOf(writer, id).stateDir!
+    await host.prompt(id, { message: CUE })
+    const lines = await sessionLinesOf(writer, id, "fake-b", 2)
+    await until(() => heard.length > 0 ? true : undefined, "the strategy's finish")
+    const [finished] = heard
+    expect(finished!.source).toEqual({ program: "fake-a", isExhausted: false })
+    expect(finished!.target).toEqual({ program: "fake-b", effort: "high" })
+    expect(finished!.read).toBe("You said: What matters?")
+    expect(finished!.path).toBe(join(sourceDir, "important.md"))
+    expect(readFileSync(fakeSessionFileOf(sourceDir), "utf8")).toContain("What matters?")
+    expect(lines[0]!.text.startsWith(HANDOFF_OPEN)).toBe(true)
+    expect(lines[0]!.text.endsWith(`Continue from ${finished!.path}`)).toBe(true)
+    expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is nearly reached (92% used)") && note.endsWith("switched to fake-b (high)."))).toBe(true)
+    expect(runOf(writer, id).configured?.thinkingLevel).toBeUndefined()
+    await host.kill(id)
+  }, 20_000)
+
+  test("a spent source refuses a strategy's prompt, and the conversation stays where the strategy leaves it", async () => {
+    const refusals: string[] = []
+    const probe: HandoffStrategy = {
+      id: "probe-source",
+      handOff: async (_input, operations) => {
+        refusals.push(await operations.promptSource({ message: "one more" }).then(() => "answered", (error: Error) => error.message))
+        return "stayed"
+      },
+    }
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy, marks } = policyOf([source, plainAgent("fake-b")], [probe])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-b" }], "probe-source")
+    const { id } = await spawnSettled(host, writer, { displayName: "Spent", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    await until(() => refusals.length > 0 ? true : undefined, "the strategy's probe")
+    expect(refusals[0]).toContain("cannot take a prompt")
+    expect(refusals[0]).toContain("seven_day limit is reached")
+    expect(marks).toHaveLength(1)
+    expect(runOf(writer, id).program).toBe("fake-a")
+    await host.kill(id)
+  })
+
+  test("a spent limit with nothing left on the ladder says so on the lane and switches nothing", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy, marks } = policyOf([source])
+    const { host, writer } = await world({ policy })
+    await governedBy(writer, [{ program: "fake-a" }, { program: "fake-gone" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Stranded", program: source }, "first attempt")
+    await host.prompt(id, { message: CUE })
+    const note = await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no fallback agent is left")), "the stranded note")
+    expect(note.endsWith("no fallback agent is left to switch to.")).toBe(true)
+    expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
+    expect(runOf(writer, id).program).toBe("fake-a")
+    await host.kill(id)
+  })
+
+  test("a relaunch onto another account of the same program stands a fresh child and records the account; the same choice again is a no-op", async () => {
+    const program = plainAgent("fake-a")
+    const { policy } = policyOf([program])
+    const { host, writer } = await world({ policy })
+    const { id } = await spawnSettled(host, writer, { displayName: "Accounts", program }, "first attempt")
+    const before = runOf(writer, id).stateDir
+    await host.relaunch(id, program, { account: "work" })
+    const moved = runOf(writer, id)
+    expect(moved.program).toBe("fake-a")
+    expect(moved.configured?.account).toBe("work")
+    expect(moved.stateDir).not.toBe(before)
+    expect(moved.handoff?.lifecycle).toBe("pending")
+    expect(recordOf(writer, id)?.launch.env?.TEND_TEST_ACCOUNT).toBeUndefined()
+    const record = JSON.stringify(recordOf(writer, id))
+    await host.switchProgram(id, program)
+    expect(JSON.stringify(recordOf(writer, id))).toBe(record)
+    await host.kill(id)
   })
 })

@@ -74,7 +74,12 @@ the state document, per hosting daemon.
    exhaustion it hands the conversation to the target with "Acknowledge with
    one word.", compacts the target (the exhausted source cannot compact: that
    is a model call), then re-sends the failed prompt. Two large calls, then
-   small turns.
+   small turns. A station supplies its own strategies as code, like every
+   other section: `defineStation({ handoffs: [strategy] })`. When a limit
+   arrives the daemon reads the strategies of its running stations (never a
+   session-owned one) and runs the one the document names; an id no running
+   station supplies leaves the conversation where it is, with a note on the
+   lane. The id `compact-on-target` is Tend's own.
 
 6. **Exhaustion acts only on structured frames** (the determinism ruling: no
    prose matching of error notes).

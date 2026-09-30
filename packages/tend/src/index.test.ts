@@ -742,6 +742,15 @@ describe("defineStation", () => {
     expect(typeof station.arrival?.run).toBe("function")
   })
 
+  test("a station supplies handoff strategies by id, each once, never under Tend's own id", () => {
+    const writeAFile = { id: "write-a-file", handOff: async () => "moved" as const }
+    expect(defineStation({ ...minimalConfig(), handoffs: [writeAFile] }).handoffs).toEqual([writeAFile])
+    expect(() => defineStation({ ...minimalConfig(), handoffs: writeAFile as never })).toThrow("handoffs must be an array")
+    expect(() => defineStation({ ...minimalConfig(), handoffs: [{ id: "no.dots", handOff: writeAFile.handOff }] })).toThrow("A handoff strategy is { id, handOff(input, operations) }")
+    expect(() => defineStation({ ...minimalConfig(), handoffs: [{ id: "compact-on-target", handOff: writeAFile.handOff }] })).toThrow("is Tend's own")
+    expect(() => defineStation({ ...minimalConfig(), handoffs: [writeAFile, writeAFile] })).toThrow('"write-a-file" is declared twice')
+  })
+
   test("a sessionLifecycle needs its remove, and takes restore beside it", () => {
     expect(() =>
       defineStation({

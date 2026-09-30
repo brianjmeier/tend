@@ -29,6 +29,7 @@ import {
   wellFormedName,
 } from "./refusals"
 import { isSettingsSchema } from "./settings"
+import { compactOnTarget } from "./handoff"
 
 const CONFIG_KEYS = Object.keys({
   id: true,
@@ -43,6 +44,7 @@ const CONFIG_KEYS = Object.keys({
   sessionCapabilities: true,
   arrival: true,
   sessionLifecycle: true,
+  handoffs: true,
 } satisfies Record<keyof StationConfig, true>)
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
 const ACTION_KEYS = Object.keys({
@@ -195,6 +197,19 @@ const expectSessionLifecycleSection = (section: unknown): void => {
   }
 }
 
+const expectHandoffs = (handoffs: unknown): void => {
+  if (!Array.isArray(handoffs)) speakably("handoffs must be an array of handoff strategies: { id, handOff }.")
+  const seen = new Set<string>()
+  for (const strategy of handoffs) {
+    if (!isNonNullObject(strategy) || typeof strategy.id !== "string" || !wellFormedName.test(strategy.id) || typeof strategy.handOff !== "function") {
+      speakably("A handoff strategy is { id, handOff(input, operations) }: its id letters, digits, hyphens or underscores.")
+    }
+    if (strategy.id === compactOnTarget.id) speakably(`The handoff strategy id "${compactOnTarget.id}" is Tend's own; name yours another way.`)
+    if (seen.has(strategy.id)) speakably(`The handoff strategy "${strategy.id}" is declared twice.`)
+    seen.add(strategy.id)
+  }
+}
+
 /** Every refusal a station config can meet, in the order its author meets
  *  them. `defineStation` calls this once, then freezes what passed. */
 export const admitStation = (config: unknown): void => {
@@ -249,6 +264,7 @@ export const admitStation = (config: unknown): void => {
   if (config.sessionLifecycle !== undefined) {
     expectSessionLifecycleSection(config.sessionLifecycle)
   }
+  if (config.handoffs !== undefined) expectHandoffs(config.handoffs)
 }
 
 /** The titled actions as the board lists them (ledger 177): name · title ·

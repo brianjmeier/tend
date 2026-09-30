@@ -129,3 +129,27 @@ export const readHandoffRows = async (
   if (rows.length !== reference.rows) unreadable(file, `holds ${String(rows.length)} rows where ${String(reference.rows)} were written`)
   return rows
 }
+
+/** The strategy's own files: plain names directly inside the conversation's
+ *  state directory, owner-only, never through a link. */
+const strategyPathOf = (stateDir: string, name: string): string => {
+  if (!PLAIN_FILENAME.test(name) || name === HANDOFF_PREFIX_FILE || name === HANDOFF_HISTORY_FILE) {
+    throw new Error(`A handoff file needs a plain name of its own, not ${JSON.stringify(name)}.`)
+  }
+  return join(stateDir, name)
+}
+
+export const writeStrategyFile = async (stateDir: string, name: string, text: string): Promise<string> => {
+  const path = strategyPathOf(stateDir, name)
+  await writeOwnerFile(path, text, 0o600)
+  return path
+}
+
+export const readStrategyFile = async (stateDir: string, name: string): Promise<string> => {
+  const handle = await open(strategyPathOf(stateDir, name), constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    return await handle.readFile("utf8")
+  } finally {
+    await handle.close()
+  }
+}

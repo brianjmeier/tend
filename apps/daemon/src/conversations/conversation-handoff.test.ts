@@ -10,7 +10,9 @@ import {
   handoffMessageOf,
   handoffNoteText,
   imagesIn,
+  limitReasonOf,
   needsHistoryFile,
+  noFallbackNoteOf,
   prefixRowsOf,
   stripHandoffEnvelope,
   withinCarryBounds,
@@ -203,6 +205,23 @@ describe("a long carried history", () => {
 })
 
 describe("the note a carry ends with", () => {
+  test("a switch a usage limit made leads with why, and names the target with the account, model and effort it wears", () => {
+    const resetsAt = new Date(2026, 8, 30, 14, 10).toISOString()
+    const spent = { window: "seven_day", resetsAt, exhausted: true, detail: "rejected" }
+    const reason = limitReasonOf("Claude Code", spent)
+    expect(reason).toBe("Claude Code's seven_day limit is reached until 14:10")
+    const face = { program: "codex", label: "Codex", model: "gpt-5.6", effort: "high" }
+    const from = { program: "claude-code", label: "Claude Code" }
+    expect(handoffNoteText({ switched: { from: "Claude Code", faces: { from, to: face }, reason }, to: "Codex", images: 0 }))
+      .toBe("Claude Code's seven_day limit is reached until 14:10; switched to Codex (gpt-5.6, high).")
+    expect(handoffNoteText({ switched: { from: "Claude Code", faces: { from, to: { program: "claude-code", label: "Claude Code" } }, reason, account: "work" }, to: "Claude Code", images: 0 }))
+      .toBe("Claude Code's seven_day limit is reached until 14:10; switched to Claude Code (work).")
+    expect(limitReasonOf("Codex", { window: "five_hour", utilization: 0.92, exhausted: false, detail: "warning" }))
+      .toBe("Codex's five_hour limit is nearly reached (92% used)")
+    expect(noFallbackNoteOf("Codex", { window: "five_hour", exhausted: true, detail: "spent" }))
+      .toBe("Codex's five_hour limit is reached; no fallback agent is left to switch to.")
+  })
+
   test("a switch always says what moved, and each caveat appears exactly when its condition holds", () => {
     const plain = handoffNoteText({ switched: { from: "Pi" }, to: "Claude Code", images: 0 })
     expect(plain).toBe("Switched from Pi to Claude Code. Claude Code gets this conversation's earlier history with your next message.")

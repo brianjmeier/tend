@@ -1,6 +1,6 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
-import type { StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
+import type { HandoffStrategy, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
@@ -620,6 +620,9 @@ export type StationHost = {
   /** Every program a running station's machine offers — shipped, custom and
    *  explicit peers alike. An unavailable station offers none. */
   agentPrograms(stationId: string): readonly AgentProgram[]
+  /** Every handoff strategy a running station supplies (`handoffs`); a
+   *  session-owned station supplies none. */
+  handoffStrategies(): readonly HandoffStrategy[]
   /** Opaque active generation for cache-read fencing. */
   catalogGeneration(stationId: string): object | undefined
   /** The activation scope that cancels an authored catalog read on reload. */
@@ -1090,6 +1093,12 @@ export const startStationHosting = (options: {
       ? REPAIR_PROGRAM
       : undefined
   }
+
+  const handoffStrategies = (): readonly HandoffStrategy[] =>
+    [...directories.values()].flatMap((state) => {
+      const activation = state.activation
+      return activation === undefined || activation.ownerSessionId !== undefined ? [] : activation.config.handoffs ?? []
+    })
 
   /** Every peer a running station's machine offers, in catalog order. An
    *  unavailable station declares nothing, so it offers nothing. */
@@ -4118,6 +4127,7 @@ export const startStationHosting = (options: {
     },
     agentProgram,
     agentPrograms,
+    handoffStrategies,
     sessionCapabilityGeneration,
     runSessionCapabilities,
     catalogGeneration,

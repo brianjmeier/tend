@@ -9,6 +9,10 @@ import { isAbsolute, join } from "node:path"
 
 export type AccountProgramId = "claude-code" | "codex"
 
+/** The program's own sign-in, in the home it would use without Tend: the
+ *  account a choice names by naming none. */
+export const OWN_ACCOUNT = "own"
+
 export type HeldElsewhereMarker = { readonly file: string; readonly key: string }
 
 export type ProgramAccounts = {

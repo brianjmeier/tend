@@ -16,6 +16,7 @@ import { join } from "node:path"
 
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
+  OWN_ACCOUNT,
   PROGRAM_ACCOUNTS,
   type AccountProgramId,
   type ProgramAccounts,
@@ -28,7 +29,7 @@ import { reportFailure, reporterOf, type Report } from "../runtime/report"
 import { realTimers, type Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
 
-export const OWN_ACCOUNT = "own"
+export { OWN_ACCOUNT }
 export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
 
 export type Exhaustion = { readonly window: string; readonly until: string }

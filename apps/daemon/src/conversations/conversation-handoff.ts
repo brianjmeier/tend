@@ -20,7 +20,7 @@
  * text are functions of their inputs. `handoff-file.ts` does the I/O.
  */
 
-import type { ConversationItem, ConversationPart, ConversationSwitch, ProgramFace } from "../../../../packages/tend/src/index"
+import type { ConversationItem, ConversationPart, ConversationSwitch, ProgramFace, UsageLimit } from "../../../../packages/tend/src/index"
 import {
   TRANSCRIPT_MAX_BYTES,
   TRANSCRIPT_MAX_ROWS,
@@ -336,7 +336,15 @@ export type HandoffNoteFacts = {
   /** A switch: the source's name, and — when the switch knows them — both
    *  programs' faces, which ride the note beside its words so a renderer
    *  can show each as its mark, model and effort. */
-  readonly switched?: { readonly from: string; readonly faces?: { readonly from: ProgramFace; readonly to: ProgramFace } }
+  readonly switched?: {
+    readonly from: string
+    readonly faces?: { readonly from: ProgramFace; readonly to: ProgramFace }
+    /** Why Tend moved the conversation on its own — a usage limit, in
+     *  Tend's words; absent for a move the person made. */
+    readonly reason?: string
+    /** The account the target wears, when it names one. */
+    readonly account?: string
+  }
   /** The program that receives the history. */
   readonly to: string
   /** Image parts in rows the person wrote: images they attached. */
@@ -358,6 +366,13 @@ export type HandoffNoteFacts = {
 }
 
 const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many)
+
+/** A program as a switch it did not ask for names it: its label, then the
+ *  account, model and effort it wears — "Codex (gpt-5.6, high)". */
+const wornName = (label: string, face: ProgramFace | undefined, account: string | undefined): string => {
+  const worn = [account, face?.model, face?.effort].filter((word): word is string => word !== undefined && word !== "")
+  return worn.length === 0 ? label : `${label} (${worn.join(", ")})`
+}
 
 export const handoffNoteText = (facts: HandoffNoteFacts): string | undefined => {
   const said = handoffNoteSaid(facts)
@@ -396,6 +411,9 @@ const handoffNoteSaid = (facts: HandoffNoteFacts): { headline: string; caveats: 
         `(${TRANSCRIPT_MAX_ROWS.toLocaleString("en-US")} entries or ${String(TRANSCRIPT_MAX_BYTES / (1024 * 1024))} MiB) and ` +
         `${plural(facts.left, "is", "are")} only in ${facts.history ?? "the history file"}.`,
     )
+  }
+  if (facts.switched?.reason !== undefined) {
+    return { headline: `${facts.switched.reason}; switched to ${wornName(facts.to, facts.switched.faces?.to, facts.switched.account)}.`, caveats }
   }
   if (facts.switched !== undefined) {
     return {
@@ -444,3 +462,20 @@ export const carriedRowsOf = (
   const ended = left > 0 || needsHistoryFile(short) ? note(historyPath) : note()
   return { rows: [...rows, ...ended], whole: [...(left > 0 ? history : rows), ...ended] }
 }
+
+const clockOf = (at: Date): string =>
+  `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
+
+/** Why a usage limit moves a conversation, in Tend's words: "Claude Code's
+ *  seven_day limit is reached until 14:10", or "… is nearly reached (92%
+ *  used)" for a warning. The reset time reads on the daemon's clock. */
+export const limitReasonOf = (program: string, limit: UsageLimit): string => {
+  const resets = limit.resetsAt === undefined || Number.isNaN(Date.parse(limit.resetsAt)) ? "" : ` until ${clockOf(new Date(limit.resetsAt))}`
+  if (limit.exhausted) return `${program}'s ${limit.window} limit is reached${resets}`
+  const used = limit.utilization === undefined ? "" : ` (${String(Math.round(limit.utilization * 100))}% used)`
+  return `${program}'s ${limit.window} limit is nearly reached${used}`
+}
+
+/** The note when a spent limit has nowhere to go. */
+export const noFallbackNoteOf = (program: string, limit: UsageLimit): string =>
+  `${limitReasonOf(program, limit)}; no fallback agent is left to switch to.`

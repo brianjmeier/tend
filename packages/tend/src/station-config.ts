@@ -10,6 +10,7 @@ import type { ActionInputSchema } from "./action-schema"
 import type { SessionRef, StationProps, Tend } from "./handle"
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
+import type { HandoffStrategy } from "./handoff"
 import type { SettingsSchema } from "./settings"
 import { admitStation } from "./station-admission"
 
@@ -53,6 +54,11 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  run its hooks first — a throw refuses the verb, so write them
    *  idempotent. */
   sessionLifecycle?: SessionLifecycleSection<Region, Card>
+  /** Handoff strategies this station supplies while it runs: the daemon's
+   *  agent policy names one by `id` (Settings › Agents) to move a
+   *  conversation a usage limit stops. Ids are unique across the station
+   *  and never "compact-on-target", the one Tend ships. */
+  handoffs?: readonly HandoffStrategy[]
   /* view — a file, not a key: `tend.view.tsx` beside this entry exports the
      region's React, and may export `present(ctx)` (§8). Absent = the
      default view. */
