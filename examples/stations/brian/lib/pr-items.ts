@@ -1,0 +1,94 @@
+// pr-items.ts — what PRs publishes of its pull requests for other stations to read: per PR its number, repository, title and link, the state it stands in as PRs' own rows say it, the stack it sits in, draft or not, auto merge on or off, whether Brian wrote it, when its head last moved, and — while a land stands on it — what the land waits on. PRs owns every word here; a reader interprets nothing and places the reason beside its own rows. One durable file under PRs' state root, written on its tick and bounded; a reader marks it missing, fresh or stale. Imports decode, durable-file, private-state, text.
+
+import { join } from "node:path";
+
+import { boundedLine, isRecord, isString, isTimestamp } from "./decode";
+import { loadDurableFile, saveDurableFile } from "./durable-file";
+import { stateRoot } from "./private-state";
+import { clip } from "./text";
+
+/** `root` is the stack's bottom PR, `position` 0 for the root and one more per PR above it, `parent` the PR it is stacked on. */
+export type PrStack = { root: number; position: number; parent: number | null };
+/** `reason` is the row's words — `Merge · auto merge on`, `Fix ready · held: …`, `reviewing`; `landing` the land's words on this PR — `Landing · #12 next`, `Waiting · after #11`, `Held · CI · failing` — none while no land stands on it. `updatedAt` is when the head last moved. */
+export type PrItem = {
+	number: number;
+	repository: string;
+	title: string;
+	url: string;
+	reason: string;
+	stack: PrStack;
+	isDraft: boolean;
+	isAutoMergeOn: boolean;
+	isMine: boolean;
+	landing: string | null;
+	updatedAt: number;
+};
+/** `publishedAt` is when PRs last read GitHub: 0 when nothing was ever published. */
+export type PrItems = { repository: string; publishedAt: number; items: PrItem[] };
+export type PrFeed = PrItems & { status: "missing" | "fresh" | "stale" };
+
+export const NO_PR_ITEMS: PrItems = { repository: "", publishedAt: 0, items: [] };
+export const PR_ITEMS_FILE = "pr-items.json";
+export const PR_ITEMS_AT_MOST = 500;
+const TITLE_AT_MOST = 200;
+const REASON_AT_MOST = 300;
+const REPOSITORY_AT_MOST = 200;
+const URL_AT_MOST = 2048;
+/* GitHub is read every one to four minutes, slower under the budget's floor; past this the read is not today's picture. */
+export const PR_ITEMS_STALE_MS = 15 * 60_000;
+const SKEW_MS = 5_000;
+
+export const prItemsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), PR_ITEMS_FILE);
+
+const lineOf = (text: string, most: number): string => clip(text.replace(/\s+/g, " ").trim(), most);
+
+const boundedItem = (item: PrItem): PrItem => ({ ...item, title: lineOf(item.title, TITLE_AT_MOST), reason: lineOf(item.reason, REASON_AT_MOST), landing: item.landing === null ? null : lineOf(item.landing, REASON_AT_MOST) });
+
+export const boundedPrItems = (items: PrItems): PrItems => ({ repository: items.repository, publishedAt: items.publishedAt, items: items.items.slice(0, PR_ITEMS_AT_MOST).map(boundedItem) });
+
+const iso = (at: number): string => new Date(at).toISOString();
+
+export const encodePrItems = (items: PrItems) => {
+	const bounded = boundedPrItems(items);
+	return { version: 1, repository: bounded.repository, publishedAt: iso(bounded.publishedAt), items: bounded.items.map((item) => ({ ...item, updatedAt: iso(item.updatedAt) })) };
+};
+
+export const publishPrItems = (path: string, items: PrItems): Promise<void> => saveDurableFile(path, encodePrItems(items));
+
+const SHAPE = "Not published pull requests.";
+const isNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+const isText = (value: unknown, most: number): value is string => isString(value) && value.length <= most;
+const isUrl = (value: unknown): value is string => isText(value, URL_AT_MOST) && /^https?:\/\//.test(value);
+const isStack = (value: unknown): value is PrStack =>
+	isRecord(value) && isNumber(value.root) && Number.isSafeInteger(value.position) && (value.position as number) >= 0 && (value.parent === null || isNumber(value.parent));
+
+const isItem = (value: unknown): boolean =>
+	isRecord(value) && isNumber(value.number) && boundedLine(value.repository, REPOSITORY_AT_MOST) && isText(value.title, TITLE_AT_MOST) && isUrl(value.url) &&
+	isText(value.reason, REASON_AT_MOST) && isStack(value.stack) && typeof value.isDraft === "boolean" && typeof value.isAutoMergeOn === "boolean" &&
+	typeof value.isMine === "boolean" && (value.landing === null || isText(value.landing, REASON_AT_MOST)) && isTimestamp(value.updatedAt);
+
+const itemOf = (value: Record<string, unknown>): PrItem => {
+	const stack = value.stack as PrStack;
+	return {
+		number: value.number as number, repository: value.repository as string, title: value.title as string, url: value.url as string,
+		reason: value.reason as string, stack: { root: stack.root, position: stack.position, parent: stack.parent },
+		isDraft: value.isDraft as boolean, isAutoMergeOn: value.isAutoMergeOn as boolean, isMine: value.isMine as boolean,
+		landing: value.landing as string | null, updatedAt: Date.parse(value.updatedAt as string),
+	};
+};
+
+export const decodePrItems = (value: unknown): PrItems => {
+	if (!isRecord(value) || value.version !== 1 || !isText(value.repository, REPOSITORY_AT_MOST) || !isTimestamp(value.publishedAt) || !Array.isArray(value.items)) throw new Error(SHAPE);
+	if (value.items.length > PR_ITEMS_AT_MOST || !value.items.every(isItem)) throw new Error(SHAPE);
+	return { repository: value.repository, publishedAt: Date.parse(value.publishedAt), items: (value.items as Record<string, unknown>[]).map(itemOf) };
+};
+
+const statusOf = (publishedAt: number, now: number): PrFeed["status"] =>
+	publishedAt > now + SKEW_MS || now - publishedAt > PR_ITEMS_STALE_MS ? "stale" : "fresh";
+
+/** What PRs last wrote, and whether it is today's picture: nothing written, or a file that does not read as one, is missing; a read older than a quarter hour, or from the future, is stale. */
+export const readPrItems = async (path: string, now: number = Date.now()): Promise<PrFeed> => {
+	const loaded = await loadDurableFile(path, { decode: decodePrItems, missing: () => NO_PR_ITEMS });
+	if (!loaded.ok || loaded.value.publishedAt === 0) return { ...NO_PR_ITEMS, status: "missing" };
+	return { ...loaded.value, status: statusOf(loaded.value.publishedAt, now) };
+};

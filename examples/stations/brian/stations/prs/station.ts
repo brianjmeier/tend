@@ -1,6 +1,6 @@
 // station.ts — the station: the store's one activation, the loop, the actions, and the reports' way in. Imports everything to its left.
 //
-//   facts ← memory ← rules ← briefs ← lanes ← view ← store ← report ← io ← station
+//   facts ← memory ← rules ← briefs ← lanes ← view ← landing ← store ← published ← report ← io ← station
 //   (each file imports only from the ones to its left)
 
 import { dirname, join } from "node:path";
@@ -17,7 +17,9 @@ import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
 import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
-import { refuseUnread } from "./lib/request-pass";
+import { isStillPending, refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
+import { answerLand, LAND } from "./lib/land-requests";
+import { PR_ITEMS_FILE, publishPrItems } from "./lib/pr-items";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { settingsOf } from "./lib/prs-settings";
 import { activationOf } from "./lib/lane-session";
@@ -26,6 +28,7 @@ import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Mode, Report } from "./memory";
 import { reportInput, reportOnto } from "./report";
+import { prItemsOf } from "./published";
 import { makeStore, type Store } from "./store";
 import type { PrsDraw } from "./view";
 
@@ -64,6 +67,23 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 		const now = Date.now();
 		await standing.actions.adopt(pr, { id: sessionId, running: true, checkout: "", startedAt: now, lastActiveAt: now });
 		return pr;
+	};
+
+	const dayId = profile.state.contextId("day");
+	const prItemsFile = join(dirname(settings.statePath), PR_ITEMS_FILE);
+	/** What PRs holds, published for another station to read — once GitHub has been read, stamped with when. */
+	const publish = async (standing: Store) => {
+		const { refreshedAt } = standing.read();
+		if (refreshedAt === 0) return;
+		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt));
+	};
+	/* Only Day's press asks for a land: no other station, and no agent, merges through PRs. */
+	const landPolicy = { asker: dayId, repository };
+	/** Each land asked of PRs is recorded, or refused saying why; the land itself goes on over the ticks that follow. */
+	const settleLands = async (standing: Store, pass: RequestPass) => {
+		for (const request of pass.ctx.requests.filter((candidate) => candidate.kind === LAND)) {
+			if (await isStillPending(pass.tend.requests, request.id)) await settleOnce(pass.tend.requests, request.id, await answerLand(request, landPolicy, standing.actions.land));
+		}
 	};
 
 	const drawOf = (standing: Store): PrsDraw => {
@@ -117,9 +137,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 					},
 					legacy: legacyQueue(stationId, legacyRequestsRoot()),
 				});
+				await quietly(settleLands(standing, { tend, ctx }));
 				/* What no protocol here reads is refused, not left to hold PRs' room. */
-				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
+				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND], "Pull Requests"));
 				await standing.tick();
+				await quietly(publish(standing));
 				await tend.draw(drawOf(standing));
 			},
 		},
@@ -202,6 +224,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings = 
 				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
 				input: autoMergeInput, access: "user",
 				run: pressing((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
+			},
+			"stop-landing": {
+				description: "Stop landing the stack this pull request is in: the land is withdrawn, and auto merge goes off on every PR of it not yet merged.",
+				input: prInput, access: "user",
+				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.stopLanding(input.pr)),
 			},
 			fixing: {
 				description: "Whether fixing starts on its own for pull requests of mine: off, or on (every one that owes a fix gets a worker, which pushes or holds the fix for my eyes and says why).",

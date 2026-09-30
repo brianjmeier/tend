@@ -147,6 +147,7 @@ const seenOf = (row: Row): Seen => ({
   isMuted: row.isMuted,
   landing: row.landing === null ? null : { land: row.landing.land, why: row.landing.why },
   refusal: row.actionError,
+  land: row.land === null ? null : row.land.reason,
 })
 
 /** Every row on the page, in the order the page draws them. */

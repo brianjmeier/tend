@@ -166,6 +166,8 @@ export type Seen = {
 	landing: { land: boolean; why: string } | null;
 	/** The red line under the row: a start that was refused, until the head moves or the next outcome. */
 	refusal: string | null;
+	/** What a land Brian asked for waits on here — `Landing · #12 next`, `Waiting · after #11`; null while none stands on it. */
+	land: string | null;
 };
 
 /** What Tend did out in the world: workers started, spoken to and stopped, GitHub written to. */

@@ -243,7 +243,10 @@ export const tendOf = async (world: World) => {
         }
         return { head: pull(number).head ?? headOf(number), isDraft: pull(number).isDraft ?? false, baseRef: pull(number).base ?? "main" }
       },
-      autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
+      autoMerge: async (number, on) => {
+        happened.push({ kind: "autoMerge", pr: number, on })
+        pulls.set(number, { ...pull(number), isAutoMergeOn: on })
+      },
       setDraft: async (number, draft) => {
         if (draft && restoreRefusal !== null) {
           const reason = restoreRefusal
@@ -420,6 +423,9 @@ export const tendOf = async (world: World) => {
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
+      /** Day's land request, as PRs takes it: one PR, or the stack from it up. */
+      land: (pr: number, how: { stack?: boolean; id?: string } = {}) => store.actions.land(how.id ?? `land-${pr}`, pr, how.stack === true),
+      stopLanding: (pr: number) => store.actions.stopLanding(pr),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reports: {

@@ -21,6 +21,7 @@ export const VERB = {
 	post: (pr: number): Verb => ({ id: "post", label: "Post", icon: "send", action: "post", input: { pr } }),
 	sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
 	discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
+	stopLanding: (pr: number): Verb => ({ id: "stop-landing", label: "Stop landing", title: "Withdraw the land: auto merge goes off on every PR of it not yet merged.", icon: "square", action: "stop-landing", input: { pr }, danger: true }),
 };
 
 /* Push and Post let held work go, so they wear the one glyph: the work is sent. */
@@ -93,8 +94,11 @@ export function VerbPress({ verb, pr, controls, kind, instruction, onRun, lead =
 	);
 }
 
+/** The ⋯ offers what the pointer does, and Stop landing while a land stands on the PR. */
+const menuVerbsOf = (row: Row): Verb[] => [...hoverVerbsOf(row), ...(row.land === null ? [] : [VERB.stopLanding(row.number)])];
+
 export const verbItemsOf = (row: Row, controls: Controls): MenuItem[] =>
-	hoverVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
+	menuVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
 
 export const copyNumberItem = (row: Row): MenuItem => ({ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) });
 

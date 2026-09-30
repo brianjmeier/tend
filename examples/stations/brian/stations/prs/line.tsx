@@ -125,6 +125,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 					{depth === 0 && row.stackedOn !== null && row.parent === null ? <span className="ml-2 flex-none font-mono text-fact text-muted" title={`Stacked on PR #${row.stackedOn}`}>on #{row.stackedOn}</span> : null}
+					{row.land === null ? null : <span data-land="" className="ml-2 flex-none truncate text-fact text-muted" title={row.land.reason}>{row.land.reason}</span>}
 				</span>
 				<Tip text={row.headline}><span data-next="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
 					{row.pending ? (

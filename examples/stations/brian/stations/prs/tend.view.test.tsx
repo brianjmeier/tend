@@ -837,3 +837,26 @@ describe("a market PR's desk leads with the obligation (ruling 22)", () => {
    expect(view.queryByRole("menu", { name: "#3473" })).toBeNull();
   } finally { cleanup(); setScreenWidth(1440); }
  });
+
+describe("a landing stack on the page", () => {
+	test("the lowest PR says the stack's state and which PR is next, the one above what it waits on, and the ⋯ offers Stop landing", async () => {
+		const drawn = drawOf({ now: NOW, prs: [mine(1, { isApproved: true, branch: "feature/base" }), mine(2, { isApproved: true, branch: "feature/child", base: "feature/base" })] });
+		const landing: Record<number, string> = { 1: "Landing · #2 next", 2: "Waiting · after #1" };
+		const withLand: PrsDraw = { ...drawn, rows: drawn.rows.map((row) => ({ ...row, land: { root: 1, reason: landing[row.number]! } })) };
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = pageOf(withLand, async (action, input) => { calls.push({ action, input: input as object }); return {}; });
+		const root = view.container.querySelector('[data-pr="1"]') as HTMLElement;
+		expect(root.querySelector("[data-land]")?.textContent).toBe("Landing · #2 next");
+		expect(view.container.querySelector('[data-pr="2"] [data-land]')?.textContent).toBe("Waiting · after #1");
+		openMenu(within(root).getByRole("button", { name: "More on #1" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Stop landing" }));
+		await waitFor(() => expect(calls).toEqual([{ action: "stop-landing", input: { pr: 1 } }]));
+	});
+
+	test("a PR no land stands on offers no Stop landing", () => {
+		const view = pageOf(drawOf({ now: NOW, prs: [mine(1, { isApproved: true })] }));
+		openMenu(within(view.container.querySelector('[data-pr="1"]') as HTMLElement).getByRole("button", { name: "More on #1" }));
+		expect(view.queryByRole("menuitem", { name: "Stop landing" })).toBeNull();
+		expect(view.container.querySelector("[data-land]")).toBeNull();
+	});
+});

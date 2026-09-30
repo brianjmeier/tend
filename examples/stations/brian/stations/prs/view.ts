@@ -49,6 +49,8 @@ export type Row = {
   isReviewPublic: boolean; session: Session | null; instruction: string | null
   /** What would still refuse the lane after a press — a wait is not counted, a press stands pending behind it: empty where Fix or Review starts or queues something. */
   whyNot: { fix: string[]; review: string[] }
+  /** A land Brian asked for stands on this PR: the stack's bottom PR it was asked from, and what it waits on here — `Landing · #12 next` on the lowest open PR, `Waiting · after #11` above it. */
+  land: { root: number; reason: string } | null
 }
 
 const wasDequeued = (gh: GitHubFacts) => gh.dequeuedReason !== null
@@ -132,6 +134,14 @@ const gateSentence = (entry: Next, pr: PullRequest, me: string): string => `${GA
 const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
   const [first, ...rest] = pickAll(NEXT, pr.gh, me)
   return first === undefined ? [pick(LANDING, pr.gh, me)] : [first, ...rest]
+}
+
+/** Why auto merge would not land this PR now, in the words its row gives the gate; null where it would — an approval or CI still to come is auto merge's own to wait out. */
+export const landRefusalOf = (pr: PullRequest, me: string): string | null => {
+  if (!isMine.holds(pr, me)) return "not yours"
+  if (pr.gh.isDraft) return "draft"
+  const [nearest] = nextsOf(pr, me)
+  return nearest.tone === "bad" ? gateSentence(nearest, pr, me) : null
 }
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
@@ -308,5 +318,6 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, reviewOnDesk: reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
     whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
+    land: null,
   }
 }
