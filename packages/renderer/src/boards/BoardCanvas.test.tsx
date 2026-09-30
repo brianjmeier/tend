@@ -234,7 +234,7 @@ describe("the Board", () => {
     expect(face.getAttribute("title")).toBe("Claude Code")
     expect(face.textContent).toBe("claude-opus-5high")
     expect(view.container.querySelector('[data-glance="tight"] [data-card="program"]')).toBeNull()
-    view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes: [{ ...shapes[0]!, w: 190 }], selection: [] } })} resolveSession={() => claude} />)
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes: [{ id: "roomy", kind: "rect", x: 0, y: 0, w: 190, h: 150, text: "Build", link: { session: worker.id } }], selection: [] } })} resolveSession={() => claude} />)
     expect(view.container.querySelector('[data-glance="roomy"] [data-program-face]')?.textContent).toBe("claude-opus-5")
     view.unmount()
   })
