@@ -46,6 +46,9 @@ import { manualTimers } from "./test-support/manual-timers"
 import { until } from "./test-support/waits"
 
 import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
@@ -4728,13 +4731,12 @@ describe("the third program through the same host: Claude Code", () => {
   const program = claudeCode({ executable: FAKE_CLAUDE })
   /* A temporary home, so the child and its transcript never touch the real
      provider config. */
-  const CLAUDE_CONFIG = mkdtempSync(join(tmpdir(), "tend-claude-config-"))
+  const CLAUDE_CONFIG = temporary.createSync("tend-claude-config-")
   const priorClaudeConfigDir = process.env.CLAUDE_CONFIG_DIR
   beforeAll(() => { process.env.CLAUDE_CONFIG_DIR = CLAUDE_CONFIG })
   afterAll(() => {
     if (priorClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR
     else process.env.CLAUDE_CONFIG_DIR = priorClaudeConfigDir
-    rmSync(CLAUDE_CONFIG, { recursive: true, force: true })
   })
 
   /** The session's transcript, under the captured grant when it has one and
@@ -5110,13 +5112,12 @@ describe("the third program through the same host: Claude Code", () => {
 describe("Claude live transcript custody", () => {
   const FAKE_CLAUDE = new URL("../../../../tests/acceptance/agents/fake-claude", import.meta.url).pathname
   const program = claudeCode({ executable: FAKE_CLAUDE })
-  const CLAUDE_CONFIG = mkdtempSync(join(tmpdir(), "tend-claude-custody-"))
+  const CLAUDE_CONFIG = temporary.createSync("tend-claude-custody-")
   const priorClaudeConfigDir = process.env.CLAUDE_CONFIG_DIR
   beforeAll(() => { process.env.CLAUDE_CONFIG_DIR = CLAUDE_CONFIG })
   afterAll(() => {
     if (priorClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR
     else process.env.CLAUDE_CONFIG_DIR = priorClaudeConfigDir
-    rmSync(CLAUDE_CONFIG, { recursive: true, force: true })
   })
   const INJECTED = JSON.stringify({
     type: "user",
