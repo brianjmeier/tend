@@ -1,5 +1,7 @@
 // conversation.ts — a spec conversation: a session of Backlog's own that specs one ticket WITH Brian — New ticket, Spec with me, or another station's `file-and-spec` — beside the background spec lane, never instead of it. Its end is the spec written and visible on the ticket: it never starts the ticket (ruling 6, 2026-09-30). What it is told, what it wears (the ref that names it one of these, and its ticket's once there is one), what it may call, and which one already stands on a ticket. Pure: no Tend import, nothing that reaches node.
 
+import { lines } from "./briefs"
+import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
 import type { Ref, Subject } from "./memory"
 
 /** The ref every spec conversation wears: its id is the ticket's, or `new:<stamp>` before one is filed. */
@@ -13,12 +15,9 @@ export type Seed = { ticket: ConversationTicket | null; notes: string }
 /** Where it reads the repository: the shared read-only checkout, or none yet. */
 export type Reading = { repository: string; checkout: string | null }
 
-type WornRef = { kind: string; id: string; url?: string; target?: { context: string; desk: string } }
 type Glance = { id: string; alive?: boolean; refs?: readonly WornRef[] }
 
 const NEW = "new:"
-
-const lines = (parts: Array<string | false>) => parts.filter((part): part is string => part !== false).join("\n")
 
 const ticketLines = (ticket: ConversationTicket | null) =>
   ticket === null

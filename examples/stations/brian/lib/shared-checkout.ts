@@ -92,8 +92,7 @@ export const createSharedCheckouts = (world: SharedCheckoutWorld): SharedCheckou
 	/* A failed refresh waits out the same age before the next try: a clone that cannot reach its origin is not retried every tick. */
 	const startRefresh = (repository: ManagedRepository, standing: boolean) => {
 		refreshedAt.set(repository, world.now());
-		const running = refresh(repository, standing).finally(() => inFlight.delete(repository));
-		inFlight.set(repository, running);
+		inFlight.set(repository, refresh(repository, standing).finally(() => inFlight.delete(repository)));
 	};
 
 	return {

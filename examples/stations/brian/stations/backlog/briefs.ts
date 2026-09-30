@@ -4,7 +4,7 @@ import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import type { Subject } from "./memory"
 import type { Settings } from "./settings"
 
-const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
+export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
 const channelOf = (settings: Settings) => `#${settings.productChannel.replace(/^#/, "")}`
 
