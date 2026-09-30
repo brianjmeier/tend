@@ -881,13 +881,15 @@ export const startStationHosting = (options: {
     }
 
     const config = ready.config
-    const declaredPrograms = [config.machine.agent, ...(config.machine.agents ?? [])].filter((program): program is AgentProgram => program !== undefined)
+    /* A session-owned activation is narrowed here, not by its author: no
+       stations.*, no cross-station exports, no spawn — and no programs of its
+       own: its sessions run its owner's (`runsOn`), so it prepares no
+       catalog and checks no program. */
+    const isOwned = state.owner !== undefined
+    const declaredPrograms = isOwned ? [] : [config.machine.agent, ...(config.machine.agents ?? [])].filter((program): program is AgentProgram => program !== undefined)
     /* A station read has no future conversation cwd. The station source
        directory is the stable project scope of this activation's inventory. */
-    const modelCatalogs = prepareManagedModelCatalogs(agentProgramsFor(config.machine), declaredPrograms, state.directory)
-    /* A session-owned activation is narrowed here, not by its author: no
-       stations.*, no cross-station exports, no spawn. */
-    const isOwned = state.owner !== undefined
+    const modelCatalogs = prepareManagedModelCatalogs(isOwned ? [] : agentProgramsFor(config.machine), declaredPrograms, state.directory)
     /* Parsing is one of the few activation steps that may reject; do it now,
        before the document can be accepted. */
     const everyMs =
@@ -950,7 +952,7 @@ export const startStationHosting = (options: {
             }),
       startWork: (scope) => {
         modelCatalogs.start(scope)
-        if (programs !== undefined) scope.runFork(
+        if (programs !== undefined && !isOwned) scope.runFork(
           foreignPromise(
             (signal) => programs.check(config.machine, signal).then(
               (failure) => narratePrograms(next, failure),
@@ -1073,6 +1075,23 @@ export const startStationHosting = (options: {
   const runsOn = (stationId: string): Activation | undefined => {
     const activation = activationOf(stationId)
     return activation?.ownerStationId === undefined ? activation : activationOf(activation.ownerStationId)
+  }
+
+  /** The agent a station's record publishes: its own declared one, or — session-owned — its owner's, the one its sessions run. */
+  const publishedAgentOf = (state: DirectoryState, config: StationConfig<unknown, unknown>) => {
+    const agent = state.owner === undefined ? config.machine.agent : activationOf(state.owner.stationId)?.config.machine.agent
+    return agent === undefined ? {} : declaredAgentOf(agent)
+  }
+
+  /** A session-owned tree declares where it runs, as every station does, and that is where its owner runs: the same transport, host and terminal. */
+  const requireOwnersMachine = (config: StationConfig<unknown, unknown>, ownerStationId: string): void => {
+    const owner = activationOf(ownerStationId)?.config.machine
+    if (owner === undefined) return
+    const declared = config.machine
+    const sameHost = declared.transport === "local" ? owner.transport === "local" : owner.transport === "ssh" && declared.host === owner.host
+    if (!sameHost || declared.terminal.id !== owner.terminal.id) {
+      ownedRefusal(config.id, `it declares ${declared.transport} with ${declared.terminal.id}; its owner "${ownerStationId}" runs ${owner.transport} with ${owner.terminal.id}, and a session-owned station runs where its owner runs`)
+    }
   }
 
   const declaredFacts = (
@@ -1766,7 +1785,7 @@ export const startStationHosting = (options: {
             title: running.title,
             ...(running.icon === undefined ? {} : { icon: running.icon }),
             actions: stationActionFacts(running),
-            ...(running.machine.agent === undefined ? {} : declaredAgentOf(running.machine.agent)),
+            ...publishedAgentOf(state, running),
             conditions,
             real: true,
             hasLoop: running.loop !== undefined,
@@ -1812,7 +1831,7 @@ export const startStationHosting = (options: {
           title: willRun.title,
           ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
           actions: stationActionFacts(willRun),
-          ...(willRun.machine.agent === undefined ? {} : declaredAgentOf(willRun.machine.agent)),
+          ...publishedAgentOf(state, willRun),
           conditions,
           real: true,
           hasLoop: willRun.loop !== undefined,
@@ -3363,6 +3382,7 @@ export const startStationHosting = (options: {
       let ready: ReadyVersion
       try {
         ready = await buildOwned(canonical, expectedStationId, fingerprint)
+        requireOwnersMachine(ready.config, callerStationId)
       } catch (error) {
         /* A standing owned station keeps its record behind the failure,
            wearing reload-failing like a discovered one. */

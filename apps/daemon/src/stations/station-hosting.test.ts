@@ -6674,21 +6674,28 @@ export default defineStation({
 `)
     await world.host.tick()
     const { id: session } = await world.sessions.verbsFor("teacher").spawn({ displayName: "Worker", launch: { executable: "sh" } })
-    const directory = await mkdtemp(join(tmpdir(), "tend-owned-"))
-    await writeFile(join(directory, "tend.station.ts"), `
+    const nodeTree = async (id: string, terminalId: string) => {
+      const directory = await mkdtemp(join(tmpdir(), "tend-owned-"))
+      await writeFile(join(directory, "tend.station.ts"), `
 import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {
-  id: "node-terminal",
+  id: ${JSON.stringify(terminalId)},
   spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
   alive: async () => true,
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ id: "wf-taught", title: "Taught node", machine: local({ terminal }) })
+export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", machine: local({ terminal }) })
 `)
-    await world.host.invokeAction("teacher", "activate", { directory, session, stationId: "wf-taught" })
+      return directory
+    }
+    /* A node declares where it runs, and that is where its owner runs. */
+    await expect(world.host.invokeAction("teacher", "activate", { directory: await nodeTree("wf-elsewhere", "other-terminal"), session, stationId: "wf-elsewhere" }))
+      .rejects.toThrow('its owner "teacher" runs local with fake')
+    await world.host.invokeAction("teacher", "activate", { directory: await nodeTree("wf-taught", "fake"), session, stationId: "wf-taught" })
 
     expect(world.host.declaredFacts("wf-taught")).toEqual({ machine: "local", terminal: "fake", agent: "taught" })
+    expect(world.stationOf("wf-taught")).toMatchObject({ agent: "taught", agentLabel: "Taught" })
     expect(world.host.agentProgram("wf-taught")?.label).toBe("Taught")
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toEqual(world.host.agentPrograms("teacher").map(program => program.id))
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toContain("taught")

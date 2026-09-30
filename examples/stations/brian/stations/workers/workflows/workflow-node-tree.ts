@@ -12,12 +12,13 @@ import type { MachineDeclaration } from "tend";
 /** The Workers verbs a sub-Worker standing in a node is granted. */
 const NODE_VERBS = ["next", "leave", "delegate"] as const;
 
-const TERMINALS: Readonly<Record<string, string>> = { zellij: "zellij()", tmux: "tmux()" };
+/** The terminals Tend ships in `tend/terminals`: the only ones a generated file can name. */
+const SHIPPED_TERMINALS: Readonly<Record<string, string>> = { zellij: "zellij()", tmux: "tmux()" };
 
-/** Where the node runs: the orchestrator's machine and terminal, no program — the owner's are the node's. */
+/** Where the node runs — the orchestrator's machine and terminal, as hosting requires — and no program: the owner's are the node's. */
 const machineSource = (machine: MachineDeclaration): string => {
-	const terminal = TERMINALS[machine.terminal.id];
-	if (terminal === undefined) throw new Error(`A workflow node declares zellij or tmux terminals; this machine's is "${machine.terminal.id}".`);
+	const terminal = SHIPPED_TERMINALS[machine.terminal.id];
+	if (terminal === undefined) throw new Error(`Workers runs on the authored terminal "${machine.terminal.id}", which a generated workflow node cannot import; workflows need a terminal Tend ships (zellij or tmux).`);
 	return machine.transport === "local" ? `local({ terminal: ${terminal} })` : `ssh({ host: ${JSON.stringify(machine.host)}, terminal: ${terminal} })`;
 };
 

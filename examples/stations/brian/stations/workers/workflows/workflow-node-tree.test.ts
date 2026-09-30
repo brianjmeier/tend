@@ -37,5 +37,5 @@ test("a node tree is a station the SDK admits: the orchestrator's machine and te
 
 test("a node on a remote orchestrator declares the same host; a terminal the kit does not name is refused", () => {
 	expect(nodeTreeSource(node, ssh({ host: "dev-brian", terminal: tmux() }))).toContain('machine: ssh({ host: "dev-brian", terminal: tmux() })');
-	expect(() => nodeTreeSource(node, local({ terminal: { ...zellij(), id: "wezterm" } }))).toThrow('this machine\'s is "wezterm"');
+	expect(() => nodeTreeSource(node, local({ terminal: { ...zellij(), id: "wezterm" } }))).toThrow('the authored terminal "wezterm"');
 });
