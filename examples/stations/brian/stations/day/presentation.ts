@@ -1,6 +1,6 @@
-// presentation.ts — the one drawn shape the page reads (`DayDrawLike`) — a worker's proposed north among it —, the words on it (the crumb, the lane headers, the legend, Day's own header ⋯ with Wrap up now as the band has it), and what the shell reads of Day (the subtitle). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
+// presentation.ts — the one drawn shape the page reads (`DayDrawLike`) — a worker's proposed north among it —, the words on it (the crumb, the lane headers, the legend), and what the shell reads of Day (the subtitle, the icon, Day's entries in the station's one ⋯). Imports page, lib/text; types from ordering and tend/kit. Safe in a view bundle: nothing here reaches node or Tend's values.
 
-import type { StationPresenter, IconName, LifeState, RailBounds } from "tend/kit"
+import type { ContextMenuEntry, StationPresenter, IconName, LifeState, RailBounds } from "tend/kit"
 
 import type { CalendarScreen } from "./calendar/screen"
 import { countWord } from "./lib/text"
@@ -210,7 +210,7 @@ export const dayDrawOf = (draw: unknown): DayDrawLike | null => {
   return draw as DayDrawLike
 }
 
-export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up"
+export const LEGEND = "↑↓ move · ↵ open ⌥↵ open beside · double-click a block: Open its workers · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up"
 
 export const AFK_MODES: readonly { readonly value: "off" | "on"; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 
@@ -233,19 +233,23 @@ export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly l
   }
 }
 
-/** Day's own header ⋯, station-level acts and none per row: Settings first, Re-cut and the report waiting on their stories, each saying what is missing, and Wrap up now — the band's own press, waiting when it waits. The shell's ⋯ gets nothing of Day's: ↻ stands in the slot, so Refresh is in one place. */
 export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Open reports from Log; a direct last-night shortcut is not built yet." }
 
-export const headerMenuOf = (wrapUp: DrawnPress): readonly DrawnMenuItem[] => [
-  { label: "Settings", action: "settings" },
-  { label: "Calendars", action: "calendars" },
-  { label: "Re-cut the day", action: "recut", reason: "Re-cutting the day is not built yet (B8)." },
-  { label: "Wrap up now", action: wrapUp.action, ...(wrapUp.reason === undefined ? {} : { reason: wrapUp.reason }) },
-  OPEN_REPORT,
+/** What Day's entries in the station's one ⋯ ask the view to open (q41, q42). */
+export const DAY_OPENS = { calendars: "calendars", settings: "settings" } as const
+
+/** Day's entries in the station's one ⋯ (q41): what Day does — Wrap up now, while the band's press would run —, then what it reads, opened in place. Re-cut and last night's report stand nowhere until built (q43). */
+export const dayMenuOf = (wrapUp: DrawnPress): ContextMenuEntry[] => [
+  ...(wrapUp.reason === undefined ? [{ id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts" }] : []),
+  { id: "calendars", label: "Calendars", opens: DAY_OPENS.calendars, group: "reads" },
+  { id: "settings", label: "Settings", opens: DAY_OPENS.settings, group: "reads" },
 ]
+
+/* Q10: Day wears the sun; Night will turn it to the moon. */
+const DAY_ICON: IconName = "sun"
 
 export const presentDay: StationPresenter = ({ draw }) => {
   const drawn = dayDrawOf(draw)
   if (drawn === null) return {}
-  return { subtitle: crumbOf(drawn).crumb }
+  return { subtitle: crumbOf(drawn).crumb, icon: DAY_ICON, menu: dayMenuOf(drawn.wrapUp.press) }
 }

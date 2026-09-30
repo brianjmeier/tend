@@ -359,10 +359,18 @@ describe("the day as the daemon draws it", () => {
       const [row] = dayDrawOf(named, clock, HOURS, NOW, items, REPOS).workers
       expect(row!.press).toEqual({ action: "bringBack", label: "Bring back", icon: "arrow_ur" })
       expect(row!.menu).toEqual([
-        { label: "Open the session", action: "openSession", reason: "The session opens once Workers' roster lists the worker (B2)." },
+        { label: "Open the session", action: "openSession", reason: "The worker has no session yet." },
         { label: "Open the ticket", action: "openTicket", href: "https://tracker.example/ONE-10" },
       ])
       expect(row!.chips).toEqual(["ONE-10"])
+    })
+
+    test("once the worker's session is known, Open the session opens it beside Day; a retired worker's says why it cannot", () => {
+      const started = { state: "started" as const, requestId: "start-b-loop-a", slot: "slot-7", sessionId: "session-7", via: "delegate" as const, block: "b-loop", at: accepted.at }
+      const live: State = { ...burned(utc("2026-09-21T12:44:00Z")), starts: [started] }
+      expect(dayDrawOf(live, clock, HOURS, NOW, NO_ITEMS, REPOS).workers[0]!.menu[0]).toEqual({ label: "Open the session", action: "openSession", opens: { kind: "worker", id: "session-7" } })
+      const retired: State = { ...live, starts: [{ ...started, state: "retired", reason: "archived" }] }
+      expect(dayDrawOf(retired, clock, HOURS, NOW, NO_ITEMS, REPOS).workers[0]!.menu[0]).toEqual({ label: "Open the session", action: "openSession", reason: "The worker retired; its session is no longer on the board." })
     })
 
     test("past the last free hour Bring back waits with a reason instead of moving work into the past", () => {
@@ -570,9 +578,9 @@ describe("the Wrap up band (A9)", () => {
     expect(bandOf(burned, NOW, { time: "16:00", isReportWired: true }).headline).toBe("1 to close · 1 on the back burner, 3 days · writes the log · writes tonight's report")
   })
 
-  test("its lead press is Wrap up, a worded pill with the moon; its ⋯ holds Skip tonight, Change the time and the report B9 owns", () => {
+  test("its lead press is Wrap up, a worded pill with the sunset; its ⋯ holds Skip tonight, Change the time and the report B9 owns", () => {
     const band = bandOf(state)
-    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon" })
+    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "sunset" })
     expect(band.menu).toEqual([
       { label: "Skip tonight", action: "skipTonight" },
       { label: "Change the time", action: "settings" },
@@ -584,7 +592,7 @@ describe("the Wrap up band (A9)", () => {
     const skipped = skipTonight(state, clock, NOW)
     const band = bandOf(skipped)
     expect(band.headline).toBe("Skipped tonight · writes the log")
-    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon" })
+    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "sunset" })
     expect(band.menu[0]).toEqual({ label: "Skip tonight", action: "skipTonight", reason: "Tonight's Wrap up is already skipped." })
   })
 
@@ -592,13 +600,13 @@ describe("the Wrap up band (A9)", () => {
     const wrapped = wrapUp({ ...state, blocks: state.blocks.slice(0, 2) }, clock, NO_ITEMS, FIVE).state
     const band = bandOf(wrapped, FIVE + 60_000)
     expect(band).toMatchObject({ state: "settled", headline: "Wrapped up 17:00 · 2 to Later · 0 to the log" })
-    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "moon" })
+    expect(band.press).toEqual({ action: "wrapUp", label: "Wrap up", icon: "sunset" })
     expect(band.menu[0]).toEqual({ label: "Skip tonight", action: "skipTonight", reason: "The day is already wrapped up: it ran at 17:00." })
   })
 
   test("yesterday's Wrap up says nothing of today's", () => {
     const wrapped = wrapUp({ ...state, blocks: state.blocks.slice(0, 2) }, clock, NO_ITEMS, FIVE).state
-    expect(bandOf(wrapped, utc("2026-09-22T13:12:00Z"))).toMatchObject({ state: "resting", headline: "writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" } })
+    expect(bandOf(wrapped, utc("2026-09-22T13:12:00Z"))).toMatchObject({ state: "resting", headline: "writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "sunset" } })
   })
 
   test("a Wrap up time the clocks skip stands where the timer fires: shifted forward", () => {

@@ -80,7 +80,7 @@ import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
-import type { CommandCenterMode, IntakePrefill, IntakeRequest, RegionStage, SessionOpening } from "../../../kit/src/index"
+import type { CommandCenterMode, IntakePrefill, IntakeRequest, RegionOpenRequest, RegionStage, SessionOpening } from "../../../kit/src/index"
 import {
   activateTab,
   adjustDivider,
@@ -678,6 +678,19 @@ export function Shell({
     }
     void client.dispatchAction(stationId, primary.name, {}).catch(refuse)
   }
+  /* A station's ⋯ entry that opens something its view owns (q41): one
+     standing request per station, consumed by id like the intake's. */
+  const [openRequests, setOpenRequests] = useState<Readonly<Record<string, RegionOpenRequest>>>({})
+  const requestOpen = useCallback((stationId: string, key: string) => {
+    setOpenRequests((current) => ({ ...current, [stationId]: { id: (current[stationId]?.id ?? 0) + 1, key } }))
+  }, [])
+  const consumeOpenRequest = useCallback((stationId: string, id: number) => {
+    setOpenRequests((current) => {
+      if (current[stationId]?.id !== id) return current
+      const { [stationId]: _consumed, ...rest } = current
+      return rest
+    })
+  }, [])
   const consumeIntake = useCallback((stationId: string, id: number) => {
     setIntakeRequests((current) => {
       if (current[stationId]?.id !== id) return current
@@ -1124,6 +1137,8 @@ export function Shell({
           at,
         })
       },
+      ...(openRequests[stationId] === undefined ? {} : { openRequest: openRequests[stationId] }),
+      consumeOpenRequest: (id) => consumeOpenRequest(stationId, id),
       ...(intakeRequests[stationId] === undefined ? {} : { intakeRequest: intakeRequests[stationId] }),
       consumeIntake: () => {
         const standing = intakeRequests[stationId]
@@ -1449,8 +1464,8 @@ export function Shell({
         const station = stationsById.get(tabRef.stationId)
         return {
           label: station?.title ?? tabRef.stationId,
-          /* Stations share one tab kind; their icon is declared. */
           kind: "station",
+          ...(station === undefined ? {} : { icon: stationIcon(station) }),
         }
       }
       case "desk": {
@@ -1637,6 +1652,7 @@ export function Shell({
             names={requestNames}
             {...(fix === undefined ? {} : { onFix: () => void fix() })}
             renderBody={(host) => renderPage(station.id, host, stage)}
+            onOpen={(key) => requestOpen(station.id, key)}
             {...barOf(nav)}
           />
         )
@@ -1900,7 +1916,7 @@ export function Shell({
   }
 
   /* ————— menus as data ————— */
-  const sectionMenuItems = (stationId: string): readonly MenuItem[] => {
+  const sectionMenuItems = (stationId: string): readonly MenuEntry[] => {
     const station = stationsById.get(stationId)
     if (station === undefined) return []
     const pin = machinePins.get(stationId)

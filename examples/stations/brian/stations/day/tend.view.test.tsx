@@ -89,7 +89,7 @@ const draw: DayDrawLike = {
     timeLabel: "16:00",
     state: "resting",
     headline: "1 to close · 1 on the back burner, 3 days · writes the log",
-    press: { action: "wrapUp", label: "Wrap up", icon: "moon" },
+    press: { action: "wrapUp", label: "Wrap up", icon: "sunset" },
     menu: [
       { label: "Skip tonight", action: "skipTonight" },
       { label: "Change the time", action: "settings" },
@@ -157,12 +157,20 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
     if (action === "editReportDraft" && reportAnswer !== undefined) return { draft: { ...reportAnswer, ...input, revision: reportAnswer.revision + 1 } }
     return {}
   }
-  const view = render(
+  const tree = (on: RegionStage) => (
     <TendViewProvider runtime={runtimeOf(drawn, slot)}>
-      <DayView draw={drawn} sessions={[]} frame={null} dispatch={answer} stage={staged} />
-    </TendViewProvider>,
+      <DayView draw={drawn} sessions={[]} frame={null} dispatch={answer} stage={on} />
+    </TendViewProvider>
   )
-  return { view, dispatched, slot }
+  const view = render(tree(staged))
+  /** The station's ⋯ asking this page to open what it owns: a standing request on the stage, as the shell stands one. */
+  const consumed: number[] = []
+  let asked = 0
+  const openThroughMenu = (key: string, on: RegionStage = staged) => {
+    asked += 1
+    view.rerender(tree({ ...on, openRequest: { id: asked, key }, consumeOpenRequest: (id) => { consumed.push(id) } }))
+  }
+  return { view, dispatched, slot, openThroughMenu, consumed }
 }
 
 const q = (view: ReturnType<typeof render>, selector: string): HTMLElement => view.container.querySelector(selector) as HTMLElement
@@ -302,33 +310,22 @@ describe("the header", () => {
     expect(dispatched).toEqual([{ action: "refresh", input: {} }])
   })
 
-  test("the shell reads the crumb as the subtitle and nothing of Day's in its own ⋯", () => {
+  test("the shell reads the crumb, the sun and Day's entries in its one ⋯; Day draws no ⋯ of its own (q41)", () => {
     expect(present).toBe(presentDay)
-    expect(present({ draw, sessions: [] })).toEqual({ subtitle: "Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you" })
+    const presented = present({ draw, sessions: [] })
+    expect(presented.subtitle).toBe("Mon 21 Sep · 10:12 · Tracker · ONE · 5 workers · 1 needs you")
+    expect(presented.icon).toBe("sun")
+    expect(presented.menu?.map((entry) => entry.label)).toEqual(["Wrap up now", "Calendars", "Settings"])
+    const { slot } = mount(draw)
+    expect(slot.querySelector('button[aria-label="More on Day"]')).toBeNull()
   })
 
-  test("Day's ⋯ opens Calendars beside Settings, and keeps Wrap up available", () => {
-    const { view, slot, dispatched } = mount(draw)
-    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
-    const items = view.getAllByRole("menuitem")
-    expect(items.map((item) => item.textContent)).toEqual(["Settings", "Calendars", "Re-cut the day", "Wrap up now", "Open last night's report"])
-    expect(items.map((item) => [item.getAttribute("aria-disabled"), item.getAttribute("title")])).toEqual([
-      ["true", "This Tend lists no settings for Day."],
-      [null, null],
-      ["true", "Re-cutting the day is not built yet (B8)."],
-      [null, null],
-      ["true", "Open reports from Log; a direct last-night shortcut is not built yet."],
-    ])
-    fireEvent.click(view.getByRole("menuitem", { name: "Wrap up now" }))
-    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
-  })
-
-  test("calendar choices open inline and Save sends the selected ids", async () => {
+  test("calendar choices open inline when the ⋯ asks, the request is consumed, and Save sends the selected ids", async () => {
     const shown = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, selectedCalendarIds: ["work"] } }
-    const { view, slot, dispatched } = mount(shown)
-    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
-    fireEvent.click(view.getByRole("menuitem", { name: "Calendars" }))
+    const { view, dispatched, openThroughMenu, consumed } = mount(shown)
+    openThroughMenu("calendars")
     await waitFor(() => expect(view.getByRole("checkbox", { name: "Team" })).toBeTruthy())
+    expect(consumed).toEqual([1])
     expect((view.getByRole("checkbox", { name: "Team" }) as HTMLInputElement).checked).toBe(true)
     fireEvent.click(view.getByRole("checkbox", { name: "Personal" }))
     fireEvent.click(view.getByRole("button", { name: "Save calendars" }))
@@ -338,9 +335,8 @@ describe("the header", () => {
 
   test("calendar connection dispatches only the ephemeral consent URL and pasted redirect", async () => {
     const shown = { ...draw, calendarConnection: "Google Calendar" }
-    const { view, slot, dispatched } = mount(shown)
-    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
-    fireEvent.click(view.getByRole("menuitem", { name: "Calendars" }))
+    const { view, dispatched, openThroughMenu } = mount(shown)
+    openThroughMenu("calendars")
     fireEvent.click(view.getByRole("button", { name: "Open consent" }))
     await waitFor(() => expect(opened).toEqual(["https://accounts.google.com/o/oauth2/v2/auth?state=transient"]))
     expect(dispatched).toContainEqual({ action: "beginCalendarAuthorization", input: {} })
@@ -352,23 +348,23 @@ describe("the header", () => {
     expect(view.container.textContent).not.toContain("private-code")
   })
 
-  test("after the automatic run, Wrap up now remains available for a later manual pass", () => {
-    const { view, slot, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, state: "settled" } })
-    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
-    const item = view.getByRole("menuitem", { name: "Wrap up now" })
-    expect(item.getAttribute("aria-disabled")).toBeNull()
-    fireEvent.click(item)
-    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
-  })
-
-  test("without the station's settings on the stage, Settings is disabled and says so", () => {
-    const { view, slot } = mount(draw)
-    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
-    expect(view.getByRole("menuitem", { name: "Settings" }).getAttribute("title")).toBe("This Tend lists no settings for Day.")
+  test("without the station's settings on the stage, Settings asked from the ⋯ opens nothing and says why", () => {
+    const { view, openThroughMenu, consumed } = mount(draw)
+    openThroughMenu("settings")
     expect(view.container.querySelector("[data-day-settings]")).toBeNull()
+    expect(view.getByText("This Tend lists no settings for Day.")).toBeTruthy()
+    expect(consumed).toEqual([1])
   })
 
-  test("Settings opens Day's own settings sheet in place — the one every station draws — and Save hands the values to the stage; Cancel puts it away", async () => {
+  test("a key Day does not own is consumed and opens nothing", () => {
+    const { view, openThroughMenu, consumed, dispatched } = mount(draw)
+    openThroughMenu("someone-else's")
+    expect(consumed).toEqual([1])
+    expect(view.container.querySelector("[data-day-settings], [data-calendar-picker]")).toBeNull()
+    expect(dispatched).toEqual([])
+  })
+
+  test("Settings opens Day's own settings sheet in place (q42) — the one every station draws — and Save hands the values to the stage; Cancel puts it away", async () => {
     const configured: Record<string, unknown>[] = []
     const settings: NonNullable<RegionStage["settings"]> = {
       schema: { zone: { kind: "text", title: "Time zone" }, hours: { kind: "text", title: "Working hours", default: "09:00–17:00" } },
@@ -378,9 +374,9 @@ describe("the header", () => {
       configure: async (values) => { configured.push(values) },
       fix: async () => {},
     }
-    const { view, slot, dispatched } = mount(draw, "", { ...stage, settings })
-    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
-    fireEvent.click(view.getByRole("menuitem", { name: "Settings" }))
+    const staged = { ...stage, settings }
+    const { view, dispatched, openThroughMenu } = mount(draw, "", staged)
+    openThroughMenu("settings", staged)
     const sheet = view.container.querySelector("[data-day-settings]") as HTMLElement
     expect(sheet.querySelector("[data-intake-screen]")).toBeNull()
     expect(within(sheet).getByText("/Users/sample/.config/tend/stations/day/settings.json")).toBeDefined()
@@ -390,10 +386,63 @@ describe("the header", () => {
     expect(configured).toEqual([{ zone: "America/Argentina/Buenos_Aires", hours: "08:00–16:00" }])
     expect(dispatched).toEqual([])
     await waitFor(() => expect(view.container.querySelector("[data-day-settings]")).toBeNull())
-    fireEvent.click(slot.querySelector('button[aria-label="More on Day"]') as HTMLElement)
-    fireEvent.click(view.getByRole("menuitem", { name: "Settings" }))
+    openThroughMenu("settings", staged)
     fireEvent.click(within(view.container.querySelector("[data-day-settings]") as HTMLElement).getByRole("button", { name: "Cancel" }))
     expect(view.container.querySelector("[data-day-settings]")).toBeNull()
+  })
+})
+
+describe("a double-click on a block opens its workers (Q11)", () => {
+  const openedBy = () => {
+    const opened: { id: string; how: string }[] = []
+    const staged = { ...stage, openSession: (id: string, how: string) => { opened.push({ id, how }) } } as RegionStage
+    return { opened, staged }
+  }
+  const withWorkers = (...linked: DrawnWorker[]): DayDrawLike => ({ ...draw, workers: [...draw.workers, ...linked] })
+  const linkedTo = (block: string, id: string, sessionId?: string): DrawnWorker => worker(id, `Worker ${id}`, { blockId: block, ...(sessionId === undefined ? {} : { sessionId }) })
+
+  test("one worker with a session opens beside the page; the click before it still selects the block", () => {
+    const { opened, staged } = openedBy()
+    const { view } = mount(withWorkers(linkedTo("b-loop", "w-one", "s-one")), "", staged)
+    const band = q(view, '[data-block="b-loop"]')
+    expect(band.getAttribute("title")).toBe("Open its workers")
+    fireEvent.click(band)
+    fireEvent.doubleClick(band)
+    expect(q(view, '[data-block="b-loop"] [data-selected]')).not.toBeNull()
+    expect(opened).toEqual([{ id: "s-one", how: "beside" }])
+  })
+
+  test("several open as desk tabs, a worker still without a session left out", () => {
+    const { opened, staged } = openedBy()
+    const { view } = mount(withWorkers(linkedTo("b-loop", "w-one", "s-one"), linkedTo("b-loop", "w-two", "s-two"), linkedTo("b-loop", "w-three")), "", staged)
+    fireEvent.doubleClick(q(view, '[data-block="b-loop"]'))
+    expect(opened).toEqual([{ id: "s-one", how: "tab" }, { id: "s-two", how: "tab" }])
+  })
+
+  test("a block with no worker opens nothing and says nothing", () => {
+    const { opened, staged } = openedBy()
+    const { view } = mount(draw, "", staged)
+    const band = q(view, '[data-block="b-loop"]')
+    expect(band.getAttribute("title")).toBeNull()
+    fireEvent.doubleClick(band)
+    expect(opened).toEqual([])
+    expect(q(view, "[data-refusals]").textContent).toBe("")
+  })
+
+  test("a double-click on a press inside the block is the press's, not the block's", () => {
+    const { opened, staged } = openedBy()
+    const menu = [{ label: "Later", action: "later" }]
+    const { view } = mount({ ...withWorkers(linkedTo("b-loop", "w-one", "s-one")), blocks: [draw.blocks[0]!, { ...draw.blocks[1]!, menu }] }, "", staged)
+    fireEvent.doubleClick(q(view, '[data-block="b-loop"]').querySelector('button[aria-label="More"]') as HTMLElement)
+    expect(opened).toEqual([])
+  })
+
+  test("↵ on the selected block opens its workers the same way", () => {
+    const { opened, staged } = openedBy()
+    const { view } = mount(withWorkers(linkedTo("b-loop", "w-one", "s-one")), "", staged)
+    fireEvent.click(q(view, '[data-block="b-loop"]'))
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    expect(opened).toEqual([{ id: "s-one", how: "beside" }])
   })
 })
 
@@ -786,7 +835,7 @@ describe("the rail and the lanes", () => {
 
   test("the keyboard legend stands at the foot", () => {
     const { view } = mount(draw)
-    expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up")
+    expect(q(view, "[data-legend]").textContent).toBe("↑↓ move · ↵ open ⌥↵ open beside · double-click a block: Open its workers · ⌘Z undo ⌘⇧Z redo · P park · L later · T take over · ⌘⇧W wrap up")
   })
 })
 
@@ -1596,7 +1645,7 @@ describe("the Wrap up band (A9)", () => {
     expect(bandOf(view).textContent).toContain("16:00")
   })
 
-  test("its lead is a worded pill with the moon — the one-off a band carries — and asks the daemon to wrap up", () => {
+  test("its lead is a worded pill with the sunset — the one-off a band carries — and asks the daemon to wrap up", () => {
     const { view, dispatched } = mount(draw)
     const pill = within(bandOf(view)).getByRole("button", { name: "Wrap up" })
     expect(pill.textContent).toBe("Wrap up")

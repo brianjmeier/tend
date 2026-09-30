@@ -83,6 +83,7 @@ export function PaneTab({
   label,
   subtitle,
   kind,
+  icon = TAB_ICON[kind],
   active,
   state,
   tabId,
@@ -97,6 +98,8 @@ export function PaneTab({
   readonly label: string
   readonly subtitle?: string
   readonly kind: TabKind
+  /** The glyph over the kind's own — a station page wears its station's. */
+  readonly icon?: IconName
   readonly active?: boolean
   readonly state?: LifeState
   /** The tab's id, for the strip's geometry and the tests. */
@@ -150,7 +153,7 @@ export function PaneTab({
       }}
     >
       <span className="text-muted">
-        <Icon name={TAB_ICON[kind]} size={13} />
+        <Icon name={icon} size={13} />
       </span>
       <span className="min-w-0">
         <span className="block truncate">{label}</span>

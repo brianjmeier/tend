@@ -1,4 +1,5 @@
 import type { StationPresentation } from "../../../protocol/src/presentation"
+import { isIconName } from "../../../protocol/src/wire-vocabulary"
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -16,6 +17,11 @@ const navigationRow = (row: unknown): row is Record<string, unknown> => record(r
  *  action adding its control. */
 const press = (verb: unknown): verb is Record<string, unknown> => record(verb) && typeof verb.id === "string" &&
   typeof verb.label === "string" && typeof verb.action === "string" && (verb.input === undefined || record(verb.input))
+
+/** A ⋯ entry the station's own view answers: an opaque key, no action. */
+const isOpening = (entry: unknown): boolean => record(entry) && typeof entry.id === "string" &&
+  typeof entry.label === "string" && typeof entry.opens === "string" && entry.opens.length > 0 &&
+  entry.action === undefined && optionalString(entry.group)
 
 const searchRow = (row: unknown): boolean => {
   if (!navigationRow(row) || !optionalString(row.subtitle) || !optionalString(row.word) || !optionalString(row.age)) return false
@@ -63,9 +69,11 @@ export const validPresentation = (value: unknown): value is StationPresentation 
       state(row.state) && typeof row.live === "boolean" && optionalString(row.at) &&
       optionalString(row.summary) && optionalString(row.model))) return false
   }
+  if (value.icon !== undefined && !isIconName(value.icon)) return false
   if (value.menu !== undefined) {
     if (!Array.isArray(value.menu) || !value.menu.every((action: unknown) => {
-      if (!press(action)) return false
+      if (record(action) && "opens" in action) return isOpening(action)
+      if (!press(action) || !optionalString(action.group)) return false
       if (action.control === undefined) return true
       const control = action.control
       return record(control) && (typeof control.value === "boolean" || typeof control.value === "string") &&

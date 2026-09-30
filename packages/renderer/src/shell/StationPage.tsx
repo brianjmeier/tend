@@ -22,7 +22,7 @@ import { childrenIndexOf } from "../sessions/subagents"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
 import { modelsFromInfo, paletteOf, type ModelChoice } from "../sessions/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
-import { sessionState } from "./sidebar-model"
+import { contextIcon, sessionState } from "./sidebar-model"
 import { focusIsDropped, useDismiss } from "./use-dismiss"
 
 /** An authored subtitle, or generic session and machine facts. */
@@ -102,6 +102,8 @@ const usePageScrollMemory = (stationId: string) => {
   return { box, onScroll }
 }
 
+const OPENS_NOTHING = (_key: string): void => {}
+
 export function StationPage({
   station,
   pin,
@@ -116,6 +118,7 @@ export function StationPage({
   now = Date.now,
   names = UNNAMED,
   onFix,
+  onOpen = OPENS_NOTHING,
 }: {
   readonly station: TendBoardStation
   readonly pin: TendBoardMachinePin | undefined
@@ -141,6 +144,8 @@ export function StationPage({
   /** How a request's other party is named: the board's stations and
    *  sessions, which this page does not hold. */
   readonly names?: RequestNames
+  /** Hand an authored ⋯ entry's opaque `opens` key to this station's view. */
+  readonly onOpen?: (key: string) => void
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const scroll = usePageScrollMemory(station.id)
@@ -282,7 +287,7 @@ export function StationPage({
   const subtitle = useMemo(() => subtitleOf(station, pin?.pinned), [station, pin?.pinned])
   const adrift = pin !== undefined && pin.declared !== null && pin.declared !== pin.pinned
   const resting = restingSessionsOf(station).length
-  const authoredMenu = usePresentationMenu(station, client.dispatchAction, close, onRefuse)
+  const authoredMenu = usePresentationMenu(station, client.dispatchAction, close, onRefuse, onOpen)
   const items = contextMenuItems(
     {
       from: "page",
@@ -380,7 +385,7 @@ export function StationPage({
         {menu === "closed" ? null : (
           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
             {{
-              open: <Menu items={items} width={236} title={{ icon: "git", label: station.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) }} />,
+              open: <Menu items={items} width={236} title={{ icon: stationIcon(station), label: station.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) }} />,
               history: <StationHistoryMenu changes={history} />,
               model: (
                 <ModelMenu

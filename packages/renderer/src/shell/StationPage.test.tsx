@@ -442,3 +442,30 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
   })
 })
+
+describe("an authored ⋯ entry that opens something the view owns", () => {
+  test("the shell hands the view its opaque key and asks the daemon nothing; the author's groups lead the one menu", () => {
+    const opened: string[] = []
+    const dispatched: string[] = []
+    const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_context: string, action: string) => { dispatched.push(action); return {} } }
+    render(
+      <ContextPage
+        context={context({ presentation: { menu: [{ id: "now", label: "Do it now", action: "now", group: "acts" }, { id: "sheet", label: "Open the sheet", opens: "any-opaque-key", group: "reads" }] } })}
+        pin={pin}
+        client={client}
+        verbs={verbs}
+        onRefuse={() => {}}
+        onOpen={(key) => opened.push(key)}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+    fireEvent.click(document.querySelector("button[aria-label='Context menu']")!)
+    const menu = document.querySelector("[role='menu']") as HTMLElement
+    const rows = [...menu.querySelectorAll("[role='menuitem'], [role='separator']")].map((row) => row.getAttribute("role") === "separator" ? "—" : row.textContent)
+    expect(rows.slice(0, 4)).toEqual(["Do it now", "—", "Open the sheet", "—"])
+    fireEvent.click(within(menu).getByText("Open the sheet"))
+    expect(opened).toEqual(["any-opaque-key"])
+    expect(dispatched).toEqual([])
+    expect(document.querySelector("[role='menu']")).toBeNull()
+  })
+})

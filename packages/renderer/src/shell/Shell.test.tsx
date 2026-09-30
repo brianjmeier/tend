@@ -1697,3 +1697,40 @@ describe("recovering a failed view through the shell", () => {
     expect(view.container.querySelectorAll("[data-header-state]")).toHaveLength(1)
   })
 })
+
+describe("a station's presentation speaks through the shell's own furniture", () => {
+  test("its icon stands on the page tab, and a ⋯ entry that opens reaches the view as a standing request it consumes", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/opensfp", fingerprint: "opensfp" } }
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      {
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export const present = () => ({ icon: "sun", menu: [{ id: "sheet", label: "Open the sheet", opens: "sheet" }] })`,
+            `export default ({ stage }) => {`,
+            `  const [opened, setOpened] = runtime.useState([])`,
+            `  const request = stage?.openRequest`,
+            `  runtime.useEffect(() => {`,
+            `    if (request === undefined) return`,
+            `    setOpened((held) => [...held, request.key])`,
+            `    stage.consumeOpenRequest(request.id)`,
+            `  }, [request?.id])`,
+            `  return runtime.createElement("p", { "data-opened": opened.join(",") }, "Workers drawn")`,
+            `}`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => expect(view.getByText("Workers drawn")).toBeDefined())
+    await waitFor(() => expect(view.getByRole("tab", { name: /Workers/ }).querySelector("svg.lucide-sun")).not.toBeNull())
+    fireEvent.click(view.getByRole("button", { name: "Context menu" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Open the sheet" }))
+    await waitFor(() => expect(view.container.querySelector("[data-opened]")?.getAttribute("data-opened")).toBe("sheet"))
+    fireEvent.click(view.getByRole("button", { name: "Context menu" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Open the sheet" }))
+    await waitFor(() => expect(view.container.querySelector("[data-opened]")?.getAttribute("data-opened")).toBe("sheet,sheet"))
+  })
+})

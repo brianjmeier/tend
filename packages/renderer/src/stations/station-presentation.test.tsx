@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { presentStation, usePresentedStations } from "./station-presentation"
-import { sidebarSections } from "../shell/sidebar-model"
+import { stationIcon, sidebarSections } from "../shell/sidebar-model"
 import { presentPullRequests } from "../../../../examples/ui/pull-request-presentation"
 
 afterEach(cleanup)
@@ -64,6 +64,9 @@ test.each([
   { configurationKey: null },
   { configurationKey: "" },
   { configurationKey: 1 },
+  { icon: "not-an-icon" },
+  { menu: [{ id: "x", label: "X", opens: "" }] },
+  { menu: [{ id: "x", label: "X", opens: "sheet", action: "run" }] },
 ])("malformed authored presentation falls back without breaking navigation: %j", (answer) => {
   const value = station()
   const present = (() => answer) as unknown as import("../../../protocol/src/presentation").StationPresenter
@@ -77,6 +80,19 @@ test("a nonempty configuration key remains an opaque presentation fact", () => {
   const presented = presentStation(value, () => ({ configurationKey: "opaque-key" }))
   expect(presented.presentation?.configurationKey).toBe("opaque-key")
   expect(presented.sessions).toBe(value.sessions)
+})
+
+test("an authored icon stands over the declared one while the presentation says it", () => {
+  const value = context({ icon: "clock" })
+  expect(contextIcon(value)).toBe("clock")
+  expect(contextIcon(presentContext(value, () => ({ icon: "sun" })))).toBe("sun")
+  expect(sidebarSections({ contexts: [presentContext(value, () => ({ icon: "moon" }))], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.icon).toBe("moon")
+})
+
+test("a menu entry may ask the view to open something by an opaque key, grouped by the author", () => {
+  const value = context()
+  const menu = [{ id: "a", label: "Settings", opens: "anything-at-all", group: "reads" }, { id: "b", label: "Run", action: "run", group: "acts" }]
+  expect(presentContext(value, () => ({ menu })).presentation?.menu).toEqual(menu)
 })
 
 test("navigation accepts an optional literal subtitle", () => {

@@ -132,8 +132,9 @@ const rankOf = (row: SidebarRowModel): number => {
   return hasSession ? Math.min(STATE_RANK[row.state], STATE_RANK.working) : STATE_RANK[row.state]
 }
 
-/** The declared icon, with a neutral fallback for missing or unknown names. */
-export const stationIcon = (station: Pick<TendBoardStation, "id" | "title" | "icon">): IconName => {
+/** The presented icon, else the declared one, with a neutral fallback for missing or unknown names. */
+export const stationIcon = (station: Pick<TendBoardStation, "id" | "title" | "icon" | "presentation">): IconName => {
+  if (station.presentation?.icon !== undefined) return station.presentation.icon
   if (station.icon !== undefined && Object.hasOwn(ICONS, station.icon)) return station.icon as IconName
   return "leaf"
 }

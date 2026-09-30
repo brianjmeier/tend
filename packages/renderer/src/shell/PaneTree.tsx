@@ -8,7 +8,7 @@
 
 import { useEffect, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
-import { cx, Menu, PaneTab, PaneTabs, type LifeState, type MenuItem, type PaneNav, type TabKind } from "../../../kit/src/index"
+import { cx, Menu, PaneTab, PaneTabs, type IconName, type LifeState, type MenuItem, type PaneNav, type TabKind } from "../../../kit/src/index"
 import {
   samePath,
   TILE_MIN_HEIGHT,
@@ -21,6 +21,7 @@ export type TabFacts = {
   readonly label: string
   readonly subtitle?: string
   readonly kind: TabKind
+  readonly icon?: IconName
   readonly state?: LifeState
 }
 
@@ -132,6 +133,7 @@ function Pane({
                 label={facts.label}
                 subtitle={facts.subtitle}
                 kind={facts.kind}
+                {...(facts.icon === undefined ? {} : { icon: facts.icon })}
                 {...(facts.state === undefined ? {} : { state: facts.state })}
                 active={tabId === active}
                 id={tabElementId(path, tabId)}

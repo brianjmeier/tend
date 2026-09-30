@@ -177,7 +177,8 @@ export type ContextMenuFacts = {
   readonly adrift?: { readonly declared: string; readonly liveSessions: number }
   readonly pending: boolean
   readonly resting: number
-  readonly authored?: readonly MenuItem[]
+  /** The station's own entries, in the groups its author drew (q41). */
+  readonly authored?: readonly (readonly MenuItem[])[]
 }
 
 export type ContextMenuVerbs = {
@@ -192,41 +193,47 @@ export type ContextMenuVerbs = {
 
 }
 
+/** One menu for a station (q41): its own entries first, in the author's
+ *  groups; then the shell's station verbs; the ones that end things last. */
 export const contextMenuItems = (
   facts: ContextMenuFacts,
   verbs: ContextMenuVerbs,
-): readonly MenuItem[] => [
-  { label: "Default model", ...(facts.defaultModel === undefined ? {} : { fact: facts.defaultModel }), onSelect: verbs.defaultModel },
-  /* A menu row is a VERB (Brian, notes 3): the machine sits in the header
-     crumb and returns here only as 'Release from <machine>' when the pin
-     is adrift — never as a fact row. */
-  ...(facts.adrift === undefined
-    ? []
-    : [
-        {
-          label: `Release from ${facts.machine ?? "here"}`,
-          fact: facts.adrift.declared,
-          disabled: facts.adrift.liveSessions > 0,
-          title:
-            facts.adrift.liveSessions > 0
-              ? `${facts.adrift.liveSessions} live — archive them first`
-              : `Move to ${facts.adrift.declared}`,
-          onSelect: verbs.release,
-        },
-      ]),
+): readonly MenuEntry[] => menuGroups(
   ...(facts.authored ?? []),
-  ...(facts.pending ? [{ label: "Reload station", fact: "outdated", onSelect: verbs.reload }] : []),
-  /* The page has room for the list; the sidebar's menu is a column of verbs. */
-  ...(facts.from === "page" ? [{ label: "History", onSelect: verbs.history }] : []),
-  {
-    label: "Archive all resting",
-    fact: String(facts.resting),
-    disabled: facts.resting === 0,
-    title: facts.resting === 0 ? "Nothing is resting" : undefined,
-    onSelect: verbs.archiveResting,
-  },
-  /* Reveal in Finder / Copy path were dropped (ledger 106, Brian's ruling). */
-  facts.from === "sidebar"
-    ? { label: "Open page", onSelect: verbs.openPage }
-    : { label: "Close tab", fact: "⌘W", onSelect: verbs.closeTab },
-]
+  [
+    { label: "Default model", ...(facts.defaultModel === undefined ? {} : { fact: facts.defaultModel }), onSelect: verbs.defaultModel },
+    ...(facts.pending ? [{ label: "Reload station", fact: "outdated", onSelect: verbs.reload }] : []),
+    /* The page has room for the list; the sidebar's menu is a column of verbs. */
+    ...(facts.from === "page" ? [{ label: "History", onSelect: verbs.history }] : []),
+    /* A menu row is a VERB (Brian, notes 3): the machine sits in the header
+       crumb and returns here only as 'Release from <machine>' when the pin
+       is adrift — never as a fact row. */
+    ...(facts.adrift === undefined
+      ? []
+      : [
+          {
+            label: `Release from ${facts.machine ?? "here"}`,
+            fact: facts.adrift.declared,
+            disabled: facts.adrift.liveSessions > 0,
+            title:
+              facts.adrift.liveSessions > 0
+                ? `${facts.adrift.liveSessions} live — archive them first`
+                : `Move to ${facts.adrift.declared}`,
+            onSelect: verbs.release,
+          },
+        ]),
+  ],
+  [
+    {
+      label: "Archive all resting",
+      fact: String(facts.resting),
+      disabled: facts.resting === 0,
+      title: facts.resting === 0 ? "Nothing is resting" : undefined,
+      onSelect: verbs.archiveResting,
+    },
+    /* Reveal in Finder / Copy path were dropped (ledger 106, Brian's ruling). */
+    facts.from === "sidebar"
+      ? { label: "Open page", onSelect: verbs.openPage }
+      : { label: "Close tab", fact: "⌘W", onSelect: verbs.closeTab },
+  ],
+)

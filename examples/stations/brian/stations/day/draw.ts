@@ -57,7 +57,14 @@ const HAS_A_WORKER = "It has a worker: Later holds only work that is not running
 const PARK_HAS_A_WORKER: DrawnPress = { ...PARK, reason: HAS_A_WORKER }
 const LATER_HAS_A_WORKER: DrawnMenuItem = { ...LATER_ITEM, reason: HAS_A_WORKER }
 const BRING_BACK: DrawnPress = { action: "bringBack", label: "Bring back", icon: "arrow_ur" }
-const OPEN_SESSION_ITEM: DrawnMenuItem = { label: "Open the session", action: "openSession", reason: "The session opens once Workers' roster lists the worker (B2)." }
+const OPEN_SESSION_ITEM: DrawnMenuItem = { label: "Open the session", action: "openSession" }
+
+/** Open the session opens the worker's session beside Day once its id is known; before, and after the worker retired, it says why it cannot. */
+const openSessionItemOf = (start: WorkerStart): DrawnMenuItem => {
+  if (start.state === "started") return { ...OPEN_SESSION_ITEM, opens: { kind: "worker", id: start.sessionId } }
+  if (start.state === "retired") return { ...OPEN_SESSION_ITEM, reason: "The worker retired; its session is no longer on the board." }
+  return { ...OPEN_SESSION_ITEM, reason: "The worker has no session yet." }
+}
 const REPLAN_ITEM: DrawnMenuItem = { label: "Re-plan", action: "replan", reason: "Re-planning by keyboard is not built: a drag on the block moves it, a drag on its edge resizes it." }
 const DELEGATE_ITEM: DrawnMenuItem = { label: "Delegate to a worker", action: "delegate" }
 const PLAN_WITH_WORKER_ITEM: DrawnMenuItem = { label: "Plan with a worker", action: "planWithWorker" }
@@ -217,7 +224,7 @@ const backBurnerDrawn = (now: Instant, items: Items, state: State, rail: { start
     chips: chipsOf(name),
     age: ageOf(now - stamp.leftFocusAt),
     press,
-    menu: [OPEN_SESSION_ITEM, ...openTicketOf(linkOf(name, items))],
+    menu: [openSessionItemOf(worker), ...openTicketOf(linkOf(name, items))],
     standing: "back-burner",
     needsYou: false,
     edges: [],
@@ -428,7 +435,7 @@ const nameDrawn = (source: string) => (item: Item): DrawnName => ({
 /** What the evening holds: the local time Wrap up runs at, and whether a report is wired to run with it (B9). */
 export type Evening = { time: LocalTime; isReportWired: boolean }
 
-const WRAP_UP_PRESS: DrawnPress = { action: "wrapUp", label: "Wrap up", icon: "moon" }
+const WRAP_UP_PRESS: DrawnPress = { action: "wrapUp", label: "Wrap up", icon: "sunset" }
 const SKIP_TONIGHT: DrawnMenuItem = { label: "Skip tonight", action: "skipTonight" }
 const CHANGE_THE_TIME: DrawnMenuItem = { label: "Change the time", action: "settings" }
 

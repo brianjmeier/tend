@@ -481,7 +481,7 @@ describe("the Day scenes", () => {
     type Band = { span: { start: number; end: number }; timeLabel: string; state: string; headline: string; press: { action: string; label: string; icon: string; reason?: string }; menu: { label: string; action: string; reason?: string }[] }
     type Scene = { day: { nowLabel: string }; blocks: { id: string }[]; later: { id: string; title: string }[]; wrapUp: Band; corner: { words: string } }
     const scene = (name: string) => dayOf(name) as unknown as Scene
-    expect(scene("day").wrapUp).toMatchObject({ timeLabel: "16:00", state: "resting", headline: "1 to close · 1 on the back burner, 3 days · writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" } })
+    expect(scene("day").wrapUp).toMatchObject({ timeLabel: "16:00", state: "resting", headline: "1 to close · 1 on the back burner, 3 days · writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "sunset" } })
     expect(scene("day").wrapUp.span.end - scene("day").wrapUp.span.start).toBe(60 * 60 * 1000)
     expect(scene("day").wrapUp.menu.map((item) => item.label)).toEqual(["Skip tonight", "Change the time", "Open last night's report"])
     expect(scene("day-wrap-up").day.nowLabel).toBe("15:40")

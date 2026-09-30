@@ -1,6 +1,6 @@
 // page.ts — one timed plan for personal blocks and Workers, with overlapping spans grouped. Work without a planned time gathers below the clock. The helpers remain pure and safe in a view bundle.
 
-import type { LifeState } from "tend/kit"
+import type { LifeState, SessionOpening } from "tend/kit"
 
 import { countWord } from "./lib/text"
 import type { MeetingBand } from "./calendar/screen"
@@ -113,4 +113,14 @@ export const laneCountsOf = (rows: readonly DrawnWorker[]): LaneCounts => {
     backBurner: tally(workers, (worker) => !worker.needsYou && worker.standing === "back-burner"),
     outside: tally(workers, (worker) => !worker.needsYou && worker.standing === "outside"),
   }
+}
+
+/** Where one of a block's Workers opens, and how. */
+export type WorkerOpening = { readonly sessionId: string; readonly how: SessionOpening }
+
+/** Q11: a block's Workers open together — one beside the page, several as desk tabs; a block with none opens nothing. */
+export const openingsOf = (workers: readonly DrawnWorker[], blockId: string): WorkerOpening[] => {
+  const sessions = workers.flatMap((worker) => (worker.blockId === blockId && worker.sessionId !== undefined ? [worker.sessionId] : []))
+  const how: SessionOpening = sessions.length === 1 ? "beside" : "tab"
+  return sessions.map((sessionId) => ({ sessionId, how }))
 }

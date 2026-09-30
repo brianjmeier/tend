@@ -208,6 +208,7 @@ export {
   type DeskProps,
   type IntakePrefill,
   type IntakeRequest,
+  type RegionOpenRequest,
   type RegionStart,
   type LinkVariant,
   type RegionProps,
@@ -238,7 +239,7 @@ export {
   type S2ColourName,
 } from "./tokens"
 
-export type { StationPresenter, StationPresentation, StationNavigationRow, StationSessionGroup, StationSearchRow, StationSearchSection, StationSearchPreview, StationSearchVerb, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"
+export type { StationPresenter, StationPresentation, StationNavigationRow, StationSessionGroup, StationSearchRow, StationSearchSection, StationSearchPreview, StationSearchVerb, ContextMenuAction, ContextMenuEntry, ContextMenuOpening, RelatedSession } from "../../protocol/src/presentation"
 export { readWidgetHeading, readWidgetLine, type WidgetHeading, type WidgetLine, type WidgetReading } from "./widget-lines"
 export {
   boardActions,

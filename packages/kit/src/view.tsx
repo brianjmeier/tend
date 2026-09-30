@@ -122,6 +122,7 @@ export type IntakePrefill = {
   readonly link?: { readonly session: string; readonly board: string; readonly shape: string }
 }
 export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePrefill }
+export type RegionOpenRequest = { readonly id: number; readonly key: string }
 
 /** The program a session started from this region's intake wears (AG-03).
  *  Present when the station declares an agent: the intake then draws the
@@ -229,6 +230,12 @@ export type RegionStage = {
    *  mount is never stale (ledger 142). */
   readonly intakeRequest?: IntakeRequest
   readonly consumeIntake?: () => void
+  /** Standing while the station's ⋯ asks this view to open something it
+   *  owns — an authored menu entry's `opens` key, opaque to the shell. The
+   *  view opens it and consumes the request by id, so one present at mount
+   *  is never stale and one arriving after it stands. */
+  readonly openRequest?: RegionOpenRequest
+  readonly consumeOpenRequest?: (id: number) => void
   /** The key this region has on the stage, or null while nothing of its
    *  own is staged. */
   key: string | null

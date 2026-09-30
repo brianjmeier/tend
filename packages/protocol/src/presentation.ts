@@ -1,5 +1,6 @@
 import type { BoardShape } from "../../boards/src/board-geometry"
 import type { TendBoardSession } from "./client"
+import type { IconName } from "./wire-vocabulary"
 export type LifeState =
   | "working"
   /** A stop was asked for and has not landed: quiet, never a refusal. */
@@ -107,14 +108,31 @@ export type RelatedSession = {
   readonly model?: string
 }
 
+/** Entries sharing a `group` stand together in the ⋯, a rule between one
+ *  group and the next; the key is the author's and core never reads it. */
+type ContextMenuGrouping = { readonly group?: string }
+
 /** A row's verb (CK-04) with, for the ⋯ menu, an optional control. */
-export type ContextMenuAction = StationSearchVerb & {
+export type ContextMenuAction = StationSearchVerb & ContextMenuGrouping & {
   readonly control?: {
     readonly value: boolean | string
     readonly options?: readonly { readonly value: string; readonly label: string }[]
     readonly input: (value: boolean | string) => object
   }
 }
+
+/** A ⋯ entry that asks the station's own view to open something it owns —
+ *  a sheet, a panel — rather than asking the daemon. `opens` is opaque: the
+ *  shell hands it to the view as the stage's `openRequest` and never reads it. */
+export type ContextMenuOpening = ContextMenuGrouping & {
+  readonly id: string
+  readonly label: string
+  readonly opens: string
+}
+
+export type ContextMenuEntry = ContextMenuAction | ContextMenuOpening
+
+export const isMenuOpening = (entry: ContextMenuEntry): entry is ContextMenuOpening => "opens" in entry
 
 export type StationPresentation = {
   /** Opaque active configuration identity for a station-owned view. */
@@ -126,7 +144,10 @@ export type StationPresentation = {
    *  flat list the shell has always drawn. */
   readonly grouping?: readonly StationSessionGroup[]
   readonly subtitle?: string
-  readonly menu?: readonly ContextMenuAction[]
+  /** The station's icon while this presentation stands, over the one its
+   *  definition declares — so an icon can follow the station's state. */
+  readonly icon?: IconName
+  readonly menu?: readonly ContextMenuEntry[]
   readonly relatedSessions?: readonly RelatedSession[]
   /** A board's station action prefills the author's own intake vocabulary. */
   readonly boardIntake?: (source: { readonly session: string; readonly board: string; readonly shape: BoardShape }) => Readonly<Record<string, unknown>>

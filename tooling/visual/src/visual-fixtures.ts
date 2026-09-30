@@ -2140,7 +2140,7 @@ const DAY_LATER: readonly DayLater[] = [
 const DAY_WRAP_MENU = [{ label: "Skip tonight", action: "skipTonight" }, { label: "Change the time", action: "settings" }, { label: "Open last night's report", action: "openReport", reason: "Reports are not built yet (B9)." }]
 const DAY_WRAP_UP: DayWrapUp = {
   span: { start: dayAt("16:00"), end: dayAt("17:00") }, isOnRail: true, timeLabel: "16:00", state: "resting",
-  headline: "1 to close · 1 on the back burner, 3 days · writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "moon" }, menu: DAY_WRAP_MENU,
+  headline: "1 to close · 1 on the back burner, 3 days · writes the log", press: { action: "wrapUp", label: "Wrap up", icon: "sunset" }, menu: DAY_WRAP_MENU,
 }
 /* A10: Log, the record — the morning's own events from Day's store, oldest first, each line's ⋯ opening what it refers to where it still stands; Sunday behind it one press away. */
 const OPEN_REFERS = { label: "Open what it refers to", action: "openRefers" }
@@ -2469,7 +2469,7 @@ const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" |
   url: `https://github.com/example-org/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
   isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
-  question: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
+  question: null, land: null, draft: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
   ...over,
 })
 const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })

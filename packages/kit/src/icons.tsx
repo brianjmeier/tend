@@ -47,6 +47,8 @@ import {
   Shapes,
   Sparkles,
   Square,
+  Sun,
+  Sunset,
   Terminal,
   Trash2,
   Type,
@@ -111,6 +113,8 @@ export const ICONS = {
   /* A forward between two machines: a wire with two ends. */
   cable: Cable,
   moon: Moon,
+  sun: Sun,
+  sunset: Sunset,
 } as const
 
 /** The vocabulary a station declares from (ledger 177): the wire's list,

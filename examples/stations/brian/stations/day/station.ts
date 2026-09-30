@@ -849,7 +849,7 @@ export const createDayStation = (profile: WorkflowProfile, settings: DaySettings
   return defineStation<DayDraw>({
     id: dayId,
     title: "Day",
-    icon: "clock",
+    icon: "sun",
     settings: seams.settingsSchema ?? DAY_CORE_SETTINGS,
     machine: profile.execution.machine(sweep !== undefined),
     loop: {

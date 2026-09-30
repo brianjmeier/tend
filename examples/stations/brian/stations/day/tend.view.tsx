@@ -13,9 +13,9 @@ import type { ReportDraft } from "./report";
 import type { DayReportApply } from "./report-apply";
 import { cutByDrag, cutByPlus, emptyTimeAt, hasLength, isOnRail, movedBy, NO_SPAN, onTheRail, resizedBy, type Span, underThePointer } from "./cutting";
 import { matchesOf, type Pick } from "./names";
-import { needingYouOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
+import { needingYouOf, openingsOf, plannedGroupsOf, workersLaneOf, type PlannedEntry, type PlannedGroup } from "./page";
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
-import { AFK_MODES, crumbOf, headerMenuOf, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { AFK_MODES, crumbOf, DAY_OPENS, LEGEND, presentDay, type DayDrawLike, type DrawnBlock, type DrawnChild, type DrawnChoice, type DrawnCorner, type DrawnDoubled, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
 
 /* Day renders one timed plan: personal blocks and blocks with Workers share the clock. Worker desks open beside Day, and the shared command center supplies attention and planning actions. The drawn words and lifecycle facts come from the trusted stations; this view keeps only selection, menus, and gestures. */
@@ -39,6 +39,9 @@ const DRAG_SLOP_PX = 4;
 const TWO_LINES_PX = 48;
 const OUTSIDE_EMPTY_TIME = "[data-block], [data-group], [data-planned-worker], [data-meeting], [data-draft], [data-carry], button, input";
 const OUTSIDE_A_CARRY = "button, input, [role='menu']";
+/* A worker row inside a block opens itself; a double-click there is not the block's. */
+const OUTSIDE_A_BLOCK_OPEN = "button, input, [role='button'], [role='menu']";
+const OPEN_ITS_WORKERS = "Open its workers";
 const EDGE = "absolute inset-x-0 z-10 h-[6px] cursor-ns-resize";
 const FIELD = "min-w-0 border-0 bg-transparent p-0 font-sans text-row-title text-ink outline-none placeholder:text-faint";
 
@@ -135,6 +138,12 @@ const wrapUpKeyOf = (event: KeyboardEvent): string => {
 
 /** The act a letter asks of the row selected: P parks, L moves to Later; none with a modifier held, or in a field. */
 const ROW_KEYS: Readonly<Record<string, string>> = { p: "park", l: "later" };
+
+/** ↵ on the page opens the selected block's Workers, as a double-click on it does. */
+const openKeyOf = (event: KeyboardEvent): string => {
+	if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || isInAField(event) || event.defaultPrevented) return "";
+	return (event.target as Element).closest(OUTSIDE_A_BLOCK_OPEN) === null ? "openWorkers" : "";
+};
 
 const rowActionOf = (event: KeyboardEvent): string => {
 	if (event.metaKey || event.ctrlKey || event.altKey || isInAField(event) || event.defaultPrevented) return "";
@@ -633,7 +642,7 @@ function DaySettings({ settings, onClose }: { readonly settings: NonNullable<Reg
 
 const AFK_ACTION: Readonly<Record<DayDrawLike["afk"], string>> = { on: "afk", off: "back" };
 
-/** A station-level ⋯ as the kit draws it — the header's, the Wrap up band's, the AFK band's: an entry waiting on its story disabled with the reason, Settings (and Change the time) opening the settings sheet when the stage carries it, every other entry asking the daemon with nothing more. */
+/** A band's ⋯ as the kit draws it — the Wrap up band's, the AFK band's: an entry waiting on its story disabled with the reason, Settings (and Change the time) opening the settings sheet when the stage carries it, every other entry asking the daemon with nothing more. */
 const stationMenuOf = (menu: readonly DrawnMenuItem[], hasSettings: boolean, openSettings: () => void, run: (action: string) => void): MenuEntry[] =>
 	menu.map((item) => {
 		if (item.reason !== undefined) return { label: item.label, ...waitingOf(item) };
@@ -685,6 +694,8 @@ function Block({ block, workers = [], controls, more, openWorker, depth = 0, isO
 type PickUp = (block: DrawnBlock) => (event: ReactPointerEvent<HTMLElement>) => void;
 /** A click that selects the row it lands on — never one on a press inside it. */
 type Select = (id: string) => (event: { readonly target: EventTarget }) => void;
+/** A double-click on a block that opens its Workers (Q11) — never one on a press or a Worker row inside it. */
+type OpenWorkers = Select;
 
 /** While a pointer is held, the window's moves go to `move` and its release, or its loss, to `up`. */
 const usePointerHeld = (isHeld: boolean, move: (event: PointerEvent) => void, up: () => void): void => {
@@ -708,13 +719,16 @@ function Edge({ edge, span, rail }: { readonly edge: "start" | "end"; readonly s
 	return isOnRail(span[edge], rail) ? <div data-edge={edge} className={cx(EDGE, EDGE_SIDE[edge])} /> : null;
 }
 
+/** The tooltip a block wears while a double-click on it opens something. */
+const opensTitleOf = (workers: readonly DrawnWorker[]): string | undefined => (workers.some((worker) => worker.sessionId !== undefined) ? OPEN_ITS_WORKERS : undefined);
+
 const isOneLineOf = (span: Span, rail: DayDrawLike["day"]["rail"], hourPx: number): boolean => railSpanOf(span, rail, hourPx).height < TWO_LINES_PX;
 
 /** A block alone on the rail, an edge to carry wherever the rail shows one; one too short for two lines stands on one, at its true height. */
-function BlockBand({ block, workers, rail, hourPx, isCarried, isSelected, controls, more, openWorker, pickUp, select }: { readonly block: DrawnBlock; readonly workers: readonly DrawnWorker[]; readonly rail: DayDrawLike["day"]["rail"]; readonly hourPx: number; readonly isCarried: boolean; readonly isSelected: boolean; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select }) {
+function BlockBand({ block, workers, rail, hourPx, isCarried, isSelected, controls, more, openWorker, pickUp, select, openWorkers }: { readonly block: DrawnBlock; readonly workers: readonly DrawnWorker[]; readonly rail: DayDrawLike["day"]["rail"]; readonly hourPx: number; readonly isCarried: boolean; readonly isSelected: boolean; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select; readonly openWorkers: OpenWorkers }) {
 	const isOneLine = workers.length === 0 && isOneLineOf(block.span, rail, hourPx);
 	return (
-		<TimeBand span={block.span} data-block={block.id} data-planned-band="" data-span-hours={(block.span.end - block.span.start) / 3_600_000} data-owner={workers.length === 0 ? "mine" : "workers"} className={cx(isOneLine ? "flex items-center bg-paper-deep" : "min-h-fit", workers.length === 0 && "bg-paper-deep", isCarried && "opacity-50")} onPointerDown={pickUp(block)} onClick={select(block.id)}>
+		<TimeBand span={block.span} data-block={block.id} data-planned-band="" data-span-hours={(block.span.end - block.span.start) / 3_600_000} data-owner={workers.length === 0 ? "mine" : "workers"} className={cx(isOneLine ? "flex items-center bg-paper-deep" : "min-h-fit", workers.length === 0 && "bg-paper-deep", isCarried && "opacity-50")} title={opensTitleOf(workers)} onPointerDown={pickUp(block)} onClick={select(block.id)} onDoubleClick={openWorkers(block.id)}>
 			<Edge edge="start" span={block.span} rail={rail} />
 			<div data-band-content="" className="min-w-0 flex-1">
 				<Block block={block} workers={workers} controls={controls} more={more} openWorker={openWorker} isOneLine={isOneLine} isSelected={isSelected} />
@@ -778,13 +792,13 @@ function MeetingPrompt({ prompt, controls }: { readonly prompt: MeetingPromptDra
 }
 
 /** Overlapping personal and Worker blocks share one band on the one clock. */
-function GroupBand({ group, label, rail, carried, selected, controls, more, openWorker, pickUp, select, afkOn }: { readonly group: PlannedGroup; readonly label: string; readonly rail: DayDrawLike["day"]["rail"]; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select; readonly afkOn: boolean }) {
+function GroupBand({ group, label, rail, carried, selected, controls, more, openWorker, pickUp, select, openWorkers, afkOn }: { readonly group: PlannedGroup; readonly label: string; readonly rail: DayDrawLike["day"]["rail"]; readonly carried: string; readonly selected: string; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly pickUp: PickUp; readonly select: Select; readonly openWorkers: OpenWorkers; readonly afkOn: boolean }) {
 	return (
 		<TimeBand span={group.span} data-planned-band="" data-span-hours={(group.span.end - group.span.start) / 3_600_000} data-group={group.id} className="min-h-fit">
 			<div data-band-content="">
 			<Row name={group.title} state={group.state} word="" age="" trailing={spanCell(label)} />
 			{group.entries.map((entry: PlannedEntry) => entry.kind === "block" ? (
-				<div key={entry.id} data-member={entry.id} data-block={entry.id} data-owner={entry.workers.length === 0 ? "mine" : "workers"} className={cx("relative", entry.workers.length === 0 && "bg-paper-deep", carried === entry.id && "opacity-50")} onPointerDown={pickUp(entry.block)} onClick={select(entry.id)}>
+				<div key={entry.id} data-member={entry.id} data-block={entry.id} data-owner={entry.workers.length === 0 ? "mine" : "workers"} className={cx("relative", entry.workers.length === 0 && "bg-paper-deep", carried === entry.id && "opacity-50")} title={opensTitleOf(entry.workers)} onPointerDown={pickUp(entry.block)} onClick={select(entry.id)} onDoubleClick={openWorkers(entry.id)}>
 					<Edge edge="start" span={entry.span} rail={rail} />
 					<Block block={entry.block} workers={entry.workers} controls={controls} more={more} openWorker={openWorker} depth={1} isSelected={selected === entry.id} />
 					<Edge edge="end" span={entry.span} rail={rail} />
@@ -813,7 +827,7 @@ function BandPill({ press, controls, touch = false }: { readonly press: DrawnPre
 	);
 }
 
-/** The Wrap up band across both lanes, as the meeting band stands: the time, Wrap up, the headline, the worded pill with the moon — a band's one-off — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
+/** The Wrap up band across both lanes, as the meeting band stands: the time, Wrap up, the headline, the worded pill with the sunset — a band's one-off — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
 function WrapUpBand({ band, controls, onMore }: { readonly band: DrawnWrapUp; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
 	const phone = useScreen().kind === "phone";
 	if (phone) {
@@ -995,7 +1009,7 @@ function LateWrapUp({ controls }: { readonly controls: Controls }) {
 		<span className="text-muted">The scheduled hour passed while Day was away. Unfinished blocks are still here.</span>
 		<span className="ml-auto flex gap-2">
 			<Press kind="quiet" size="sm" onClick={() => controls.run("skipTonight", "skipTonight", {})}>Keep today open</Press>
-			<Press kind="quiet" size="sm" icon="moon" onClick={() => controls.run("wrapUp", "wrapUp", {})}>Wrap up now</Press>
+			<Press kind="quiet" size="sm" icon="sunset" onClick={() => controls.run("wrapUp", "wrapUp", {})}>Wrap up now</Press>
 		</span>
 	</div>;
 }
@@ -1089,7 +1103,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	};
 	const { openExternal } = useRuntime();
 	const [pressed, setPressed] = useState<Pressed | null>(null);
-	const [headerAt, setHeaderAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
 	const [bandAt, setBandAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
 	const [doubledAt, setDoubledAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
 	const [isConfiguring, setIsConfiguring] = useState(false);
@@ -1111,6 +1124,20 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		setCalendarPickerOpen(true);
 		void loadCalendars();
 	};
+	const [openRefusal, setOpenRefusal] = useState("");
+	const openSettings = () => {
+		if (settings === undefined) { setOpenRefusal(NO_SETTINGS); return; }
+		setOpenRefusal("");
+		setCalendarPickerOpen(false);
+		setIsConfiguring(true);
+	};
+	const opensOf: Readonly<Record<string, () => void>> = { [DAY_OPENS.calendars]: openCalendars, [DAY_OPENS.settings]: openSettings };
+	const openRequest = stage?.openRequest;
+	useEffect(() => {
+		if (openRequest === undefined || draw === null) return;
+		stage?.consumeOpenRequest?.(openRequest.id);
+		if (Object.hasOwn(opensOf, openRequest.key)) opensOf[openRequest.key]!();
+	}, [openRequest?.id, draw === null]);
 	const saveCalendars = async () => {
 		setCalendarBusy(true);
 		setCalendarError("");
@@ -1200,6 +1227,12 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const select: Select = (id) => (event) => {
 		if ((event.target as Element).closest("button, input, [role='menu']") === null) setSelected(id);
 	};
+	const openBlockWorkers = (id: string) => {
+		for (const opening of openingsOf(draw === null ? [] : draw.workers, id)) stage?.openSession?.(opening.sessionId, opening.how);
+	};
+	const openWorkers: OpenWorkers = (id) => (event) => {
+		if ((event.target as Element).closest(OUTSIDE_A_BLOCK_OPEN) === null) openBlockWorkers(id);
+	};
 	const refresh = controls.state("refresh");
 	const cutting = controls.state("cut");
 	const arranging = controls.state("arrange");
@@ -1220,6 +1253,9 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	usePageKeys(page, historyStepOf, walk);
 	usePageKeys(page, wrapUpKeyOf, (action) => {
 		if (draw !== null && draw.wrapUp.press.reason === undefined) walk(action);
+	});
+	usePageKeys(page, openKeyOf, () => {
+		if (draw?.blocks.some((block) => block.id === selected) === true) openBlockWorkers(selected);
 	});
 	usePageKeys(page, rowActionOf, (action) => {
 		const isBlock = draw?.blocks.some((block) => block.id === selected) === true;
@@ -1341,16 +1377,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				</span>
 				<IconButton name="refresh" label="Sync Day now" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
 				<IconButton name="search" label="Day commands" size={14} disabled={stage?.openCommandCenter === undefined} reason="The command center is unavailable here." onClick={openDayCommands} />
-				<IconButton
-					name="dots"
-					label="More on Day"
-					size={14}
-					active={headerAt !== null}
-					onClick={(event) => {
-						const box = event.currentTarget.getBoundingClientRect();
-						setHeaderAt({ x: box.right, y: box.bottom });
-					}}
-				/>
+				{/* Q1: Talk to Day, the sun, stands last here once the assistant is built; Day's ⋯ is the station's one (q41). */}
 			</RegionActions>
 			{isConfiguring && settings !== undefined ? <DaySettings settings={settings} onClose={() => setIsConfiguring(false)} /> : null}
 			{calendarPickerOpen ? <CalendarPicker selected={calendarSelected} choices={calendarChoices} busy={calendarBusy} error={calendarError} connection={calendarConnection}
@@ -1380,6 +1407,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				</div>
 				<AllDayShelf allDay={draw.calendar.allDay} />
 				<div data-refusals="" className="pb-2 pl-[60px] empty:hidden">
+					<Refusal text={openRefusal} />
 					<Refusal text={cutting.failure} />
 					<Refusal text={arranging.failure} />
 					<Refusal text={undoing.failure} />
@@ -1395,14 +1423,14 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 						{draw.doubled.span === null ? null : <TimeBand span={draw.doubled.span} data-afk-span="" aria-hidden="true" className="pointer-events-none z-0 border-accent bg-accent-wash shadow-none" />}
 						{visiblePlanned.map((group) => group.entries.length === 1 ? (
 							group.entries[0]!.kind === "block" ? (
-								<BlockBand key={group.id} block={group.entries[0]!.block} workers={group.entries[0]!.workers} rail={draw.day.rail} hourPx={hourPx} isCarried={carried === group.id} isSelected={selected === group.id} controls={controls} more={more} openWorker={openWorker} pickUp={pickUp} select={select} />
+								<BlockBand key={group.id} block={group.entries[0]!.block} workers={group.entries[0]!.workers} rail={draw.day.rail} hourPx={hourPx} isCarried={carried === group.id} isSelected={selected === group.id} controls={controls} more={more} openWorker={openWorker} pickUp={pickUp} select={select} openWorkers={openWorkers} />
 							) : group.entries[0]!.kind === "worker" ? (
 								<WorkerBand key={group.id} worker={group.entries[0]!.worker} span={group.entries[0]!.span} controls={controls} more={more} openWorker={openWorker} />
 							) : (
 								<MeetingBand key={group.id} meeting={group.entries[0]!.meeting} controls={controls} afkOn={draw.afk === "on"} />
 							)
 						) : (
-							<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} rail={draw.day.rail} carried={carried} selected={selected} controls={controls} more={more} openWorker={openWorker} pickUp={pickUp} select={select} afkOn={draw.afk === "on"} />
+							<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} rail={draw.day.rail} carried={carried} selected={selected} controls={controls} more={more} openWorker={openWorker} pickUp={pickUp} select={select} openWorkers={openWorkers} afkOn={draw.afk === "on"} />
 						))}
 							{carry.isCarrying ? (
 								<TimeBand span={carry.to} data-carry={carry.id} className={cx("pointer-events-none z-20 border-line-strong shadow-pop", isOneLineOf(carry.to, draw.day.rail, hourPx) && "flex items-center")}>
@@ -1423,7 +1451,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				{wrapUpOnRail ? null : wrapUpBand}
 				{outsidePlanned.length === 0 ? null : <div data-outside-hours="" className={cx(BOX, "ml-[60px] mt-2")}>
 					<Row name="Outside working hours" state="resting" word={`${outsidePlanned.length} planned`} age="" />
-					{outsidePlanned.map((entry) => entry.kind === "block" ? <div key={entry.id} data-outside-block={entry.id} onClick={select(entry.id)}>
+					{outsidePlanned.map((entry) => entry.kind === "block" ? <div key={entry.id} data-outside-block={entry.id} title={opensTitleOf(entry.workers)} onClick={select(entry.id)} onDoubleClick={openWorkers(entry.id)}>
 						<Block block={entry.block} workers={entry.workers} controls={controls} more={more} openWorker={openWorker} depth={1} isSelected={selected === entry.id} />
 					</div> : entry.kind === "worker" ? <div key={entry.id} data-planned-worker={entry.id}>
 						<Worker worker={entry.worker} controls={controls} more={more} openWorker={openWorker} depth={1} owner={`Workers ${workerCount([entry.worker])}`} />
@@ -1454,7 +1482,6 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			<Corner corner={draw.corner} walk={walk} />
 			{pressed === null ? null : <ContextMenu items={menuOf(pressed)} at={pressed.at} label={`More on ${pressed.id}`} onClose={() => setPressed(null)} />}
 			{choosing === null ? null : <ContextMenu items={optionsOf(choosing)} at={choosing.at} label={choosing.label} onClose={() => setChoosing(null)} />}
-			<ContextMenu items={stationMenuOf(headerMenuOf(draw.wrapUp.press), settings !== undefined, () => setIsConfiguring(true), walk)} at={headerAt} label="More on Day" onClose={() => setHeaderAt(null)} />
 			<ContextMenu items={stationMenuOf(draw.wrapUp.menu, settings !== undefined, () => setIsConfiguring(true), walk)} at={bandAt} label="More on Wrap up" onClose={() => setBandAt(null)} />
 			<ContextMenu items={stationMenuOf(draw.doubled.menu, settings !== undefined, () => setIsConfiguring(true), walk)} at={doubledAt} label="More on AFK" onClose={() => setDoubledAt(null)} />
 		</>

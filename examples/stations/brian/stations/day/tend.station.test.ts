@@ -59,7 +59,7 @@ const requestsOf = (): RequestTestKit => requestTestKit({ stations: ["day", "bac
 
 test("Day stands as a station of its own that declares the zone it keeps time in", () => {
   const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS), SETTINGS)
-  expect(station).toMatchObject({ id: "day", title: "Day", icon: "clock", settings: DAY_CORE_SETTINGS })
+  expect(station).toMatchObject({ id: "day", title: "Day", icon: "sun", settings: DAY_CORE_SETTINGS })
   expect(DAY_CORE_SETTINGS.zone).toMatchObject({ kind: "text", title: "Time zone — an IANA name like Europe/Madrid" })
 })
 

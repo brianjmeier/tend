@@ -70,16 +70,14 @@ describe("the session's ⋯", () => {
 })
 
 describe("the station's ⋯", () => {
-  test("generic from the page: Default model · History · Archive all resting · Close tab — never a Machine fact row (verbs only)", () => {
+  test("generic from the page: Default model · History, then Archive all resting · Close tab — never a Machine fact row (verbs only)", () => {
     const items = contextMenuItems(
       { from: "page", defaultModel: "Kimi K3 · xhigh", machine: "dev-brian", pending: false, resting: 1 },
       stationVerbs(),
     )
-    expect(items.map((item) => item.label)).toEqual([
-      "Default model", "History", "Archive all resting", "Close tab",
-    ])
-    expect(items[0]?.fact).toBe("Kimi K3 · xhigh")
-    expect(items[2]?.fact).toBe("1")
+    expect(printed(items)).toEqual(["Default model", "History", "—", "Archive all resting", "Close tab"])
+    expect(verbsOf(items)[0]?.fact).toBe("Kimi K3 · xhigh")
+    expect(verbsOf(items)[2]?.fact).toBe("1")
   })
 
   test("from the sidebar the last slot is Open page; pending adds Reload; no path verbs (ledger 106)", () => {
@@ -87,28 +85,26 @@ describe("the station's ⋯", () => {
       { from: "sidebar", pending: true, resting: 0 },
       stationVerbs(),
     )
-    expect(items.map((item) => item.label)).toEqual([
-      "Default model", "Reload station", "Archive all resting", "Open page",
-    ])
-    expect(items[2]?.disabled).toBe(true)
+    expect(printed(items)).toEqual(["Default model", "Reload station", "—", "Archive all resting", "Open page"])
+    expect(verbsOf(items)[2]?.disabled).toBe(true)
   })
 
-  test("an adrift pin offers Release, shut while sessions are alive with the reason", () => {
-    const shut = contextMenuItems(
-      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 2 }, pending: false, resting: 0 },
+  test("an adrift pin offers Release after the station's verbs, shut while sessions are alive with the reason", () => {
+    const shut = verbsOf(contextMenuItems(
+      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 2 }, pending: true, resting: 0 },
       stationVerbs(),
-    )
-    expect(shut[1]?.label).toBe("Release from dev-brian")
-    expect(shut[1]?.disabled).toBe(true)
-    expect(shut[1]?.title).toContain("2 live")
-    const open = contextMenuItems(
+    ))
+    expect(shut.map((item) => item.label).slice(0, 4)).toEqual(["Default model", "Reload station", "History", "Release from dev-brian"])
+    expect(shut[3]?.disabled).toBe(true)
+    expect(shut[3]?.title).toContain("2 live")
+    const open = verbsOf(contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
       stationVerbs(),
-    )
-    expect(open[1]?.disabled).toBe(false)
+    ))
+    expect(open.find((item) => item.label === "Release from dev-brian")?.disabled).toBe(false)
   })
 
-  test("Pull requests inserts its own after Default model; an adrift pin is the only Machine row", () => {
+  test("one menu (q41): the station's own groups lead, each behind a rule, then the shell's verbs, the ending ones last", () => {
     const toggled: string[] = []
     const items = contextMenuItems(
       {
@@ -117,28 +113,19 @@ describe("the station's ⋯", () => {
         pending: false,
         resting: 0,
         authored: [
-          { label: "Reviewing", switch: { on: true, onToggle: () => toggled.push("reviewing:false") } },
-          { label: "Fixing", switch: { on: false, onToggle: () => toggled.push("fixing:true") } },
-          { label: "Post review", choice: { value: "approval-required", options: [{ value: "agent-choice", label: "Agent decides" }, { value: "approval-required", label: "Ask me" }], onChoose: (policy) => toggled.push(`post:${policy}`) } },
-          { label: "Refresh", onSelect: () => {} },
+          [
+            { label: "Reviewing", switch: { on: true, onToggle: () => toggled.push("reviewing:false") } },
+            { label: "Post review", choice: { value: "approval-required", options: [{ value: "agent-choice", label: "Agent decides" }, { value: "approval-required", label: "Ask me" }], onChoose: (policy: string) => toggled.push(`post:${policy}`) } },
+          ],
+          [{ label: "Refresh", onSelect: () => {} }],
         ],
       },
       stationVerbs(),
     )
-    expect(items.slice(1, 5).map((item) => item.label)).toEqual(["Reviewing", "Fixing", "Post review", "Refresh"])
-    /* G20: switch rows carry the state and toggle it; the choice row carries
-       the policy and its options. */
-    expect(items[1]?.switch?.on).toBe(true)
-    expect(items[2]?.switch?.on).toBe(false)
-    items[1]?.switch?.onToggle()
-    items[2]?.switch?.onToggle()
-    expect(items[3]?.choice?.value).toBe("approval-required")
-    items[3]?.choice?.onChoose("agent-choice")
-    expect(toggled).toEqual(["reviewing:false", "fixing:true", "post:agent-choice"])
-    const adrift = contextMenuItems(
-      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
-      stationVerbs(),
-    )
-    expect(adrift[1]?.label).toBe("Release from dev-brian")
+    expect(printed(items)).toEqual(["Reviewing", "Post review", "—", "Refresh", "—", "Default model", "History", "—", "Archive all resting", "Close tab"])
+    const verbs = verbsOf(items)
+    verbs[0]?.switch?.onToggle()
+    verbs[1]?.choice?.onChoose("agent-choice")
+    expect(toggled).toEqual(["reviewing:false", "post:agent-choice"])
   })
 })
