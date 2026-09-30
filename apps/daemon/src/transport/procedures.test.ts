@@ -1120,7 +1120,7 @@ describe("the hosting procedures", () => {
         model: { provider: "litellm", modelId: "gpt-5.6-sol" },
       }),
     ).toBeUndefined()
-    expect(defaultsOf()).toEqual({ model: { provider: "litellm", modelId: "gpt-5.6-sol" } })
+    expect(defaultsOf()).toEqual({ agent: { model: { provider: "litellm", modelId: "gpt-5.6-sol" } } })
     await procedures["stations.configureDefaults"]({ stationId: "workers", model: null })
     expect(defaultsOf()).toBeUndefined()
     expect("defaults" in writer.current().stations[0]!).toBe(false)

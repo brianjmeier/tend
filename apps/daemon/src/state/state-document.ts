@@ -46,7 +46,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentOverride, decodeDeclaredAgent, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { MESSAGE_DELIVERIES, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageDelivery, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentOverride, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { emptyRecord } from "./state-records"
@@ -470,9 +470,9 @@ export type WireStationDefaults = {
   model?: { provider: string; modelId: string }
 }
 
-/** The user's agent override for the station rides the document only;
- *  the wire keeps the model the ★ draws. */
-export type StationDefaults = WireStationDefaults & {
+/** The user's agent override for the station, the one stored default:
+ *  the wire's model is its projection for the declared agent (the ★). */
+export type StationDefaults = {
   agent?: AgentOverride
 }
 
@@ -793,13 +793,19 @@ export const declaredAgentFieldsOf = (
   ...(source?.agentIcon === undefined ? {} : { agentIcon: source.agentIcon }),
 })
 
+/** The ★'s model: the station override's, when it stands on the declared
+ *  agent — naming no program, or naming that one. */
+const wireDefaultsOf = (station: StationRecord): Pick<WireStation, "defaults"> => {
+  const agent = station.defaults?.agent
+  const isOnDeclared = agent?.program === undefined || agent.program === station.agent
+  return agent?.model === undefined || !isOnDeclared ? {} : { defaults: { model: { ...agent.model } } }
+}
+
 export const projectStation = (station: StationRecord): WireStation => ({
   id: station.id,
   title: station.title,
   updatedRevision: station.updatedRevision,
-  ...(station.defaults?.model === undefined
-    ? {}
-    : { defaults: cloneStationDefaults(station.defaults) }),
+  ...wireDefaultsOf(station),
   ...(station.icon === undefined ? {} : { icon: station.icon }),
   ...(station.actions === undefined
     ? {}
@@ -1691,29 +1697,8 @@ const decodePendingVersion = (
   }
 }
 
-const decodeAgentModel = (value: unknown, where: string): { provider: string; modelId: string } => {
-  if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["provider", "modelId"], where)
-  return {
-    provider: expectString(value.provider, `${where}.provider`),
-    modelId: expectString(value.modelId, `${where}.modelId`),
-  }
-}
-
-const decodeAgentOverride = (value: unknown, where: string): AgentOverride => {
-  if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["program", "model", "effort", "account"], where)
-  if (value.program === "") refuse(`${where}.program must name a program`)
-  return {
-    ...(Object.hasOwn(value, "program") ? { program: expectString(value.program, `${where}.program`) } : {}),
-    ...(Object.hasOwn(value, "model") ? { model: decodeAgentModel(value.model, `${where}.model`) } : {}),
-    ...(Object.hasOwn(value, "effort") ? { effort: expectString(value.effort, `${where}.effort`) } : {}),
-    ...(Object.hasOwn(value, "account") ? { account: expectString(value.account, `${where}.account`) } : {}),
-  }
-}
-
 const decodeAgentChoice = (value: unknown, where: string): AgentChoice => {
-  const override = decodeAgentOverride(value, where)
+  const override = decodeAgentOverride(value, where, refuse)
   if (override.program === undefined) refuse(`${where}.program is required`)
   return { ...override, program: override.program }
 }
@@ -1738,11 +1723,8 @@ export const decodeStationDefaults = (
   where: string,
 ): StationDefaults => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["model", "agent"], where)
-  const defaults: StationDefaults = {}
-  if (Object.hasOwn(value, "agent")) defaults.agent = decodeAgentOverride(value.agent, `${where}.agent`)
-  if (Object.hasOwn(value, "model")) defaults.model = decodeAgentModel(value.model, `${where}.model`)
-  return defaults
+  expectKeys(value, [], ["agent"], where)
+  return Object.hasOwn(value, "agent") ? { agent: decodeAgentOverride(value.agent, `${where}.agent`, refuse) } : {}
 }
 
 const decodeStation = (value: unknown, where: string): StationRecord => {

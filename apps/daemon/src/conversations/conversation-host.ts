@@ -153,7 +153,7 @@ import {
 import { report as defaultReport, type Report } from "../runtime/report"
 import { realTimers, type Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import type { ConversationAgentInfoAnswer, MessageDelivery } from "../../../../packages/tend/src/index"
+import type { AgentWear, ConversationAgentInfoAnswer, MessageDelivery } from "../../../../packages/tend/src/index"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -887,6 +887,9 @@ export type ConversationSpawnInput = {
    *  the one way a lane carries an explicit model. */
   model?: { provider: string; modelId: string }
   thinkingLevel?: string
+  /** The account the conversation runs under, recorded and re-worn at
+   *  every revive; absent = the person's own home. */
+  account?: string
   /** The model and effort a source's record kept, for a branch of it that
    *  launches the same program: on the glance from the record's first
    *  write until the program names its own. */
@@ -937,6 +940,25 @@ const progressOf = (event: ConversationEvent): ConversationProgressEvent | undef
       return undefined
   }
 }
+
+/** What a launch hands the program's command line of the configuration it
+ *  wears: the model by its id, the effort as recorded. */
+const wearOf = (configured: ConversationConfigured): AgentWear => ({
+  ...(configured.model === undefined ? {} : { model: configured.model.modelId }),
+  ...(configured.thinkingLevel === undefined ? {} : { effort: configured.thinkingLevel }),
+})
+
+/** The home an agent account runs under, as environment laid beneath the
+ *  author's own — the `AgentAccounts` registry's half the host reads. */
+export type AccountHomes = {
+  overlayOf(program: string, account?: string): Readonly<Record<string, string>>
+}
+
+/** The environment an account runs under, where a daemon keeps none. */
+const NO_ACCOUNTS: AccountHomes = Object.freeze({
+  overlayOf: (_program: string, account?: string) =>
+    account === undefined ? {} : speakably(`This daemon keeps no agent accounts, so "${account}" cannot be worn.`),
+})
 
 /** The recorded configuration as the setting changes a standing child is
  *  asked to wear, in a fixed order: the model, the effort, then every other
@@ -1280,6 +1302,9 @@ export const createConversationHost = (options: {
   /** The daemon's own working directory, read once per launch: the parent a
    *  relative authored cwd resolves against. Production reads the process's. */
   cwd?: () => string
+  /** The daemon's agent accounts: the home an account's launch runs under,
+   *  laid beneath the author's own environment. */
+  accounts?: AccountHomes
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
   const machineFiles = options.files
@@ -1294,6 +1319,15 @@ export const createConversationHost = (options: {
       ? undefined
       : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
   const inheritedPath = options.inheritedPath
+  const accounts = options.accounts ?? NO_ACCOUNTS
+
+  /** The inherited environment with the worn account's home laid over it:
+   *  beneath the program's derived values and the author's own. */
+  const accountBaseOf = (
+    inherited: Readonly<Record<string, string>>,
+    program: string,
+    configured: ConversationConfigured | undefined,
+  ): Readonly<Record<string, string>> => Object.freeze({ ...inherited, ...accounts.overlayOf(program, configured?.account) })
 
   const running = new Map<string, Running>()
   let updateLease: { id: string; mode: "idle" | "force"; committed: boolean } | undefined
@@ -2192,6 +2226,11 @@ export const createConversationHost = (options: {
     }
     const transport = expectConversationTransport(input.program.transport, `The agent program "${input.program.id}"`)
     remember(input.program)
+    const configured: ConversationConfigured = {
+      ...(input.model === undefined ? {} : { model: input.model }),
+      ...(input.thinkingLevel === undefined ? {} : { thinkingLevel: input.thinkingLevel }),
+      ...(input.account === undefined ? {} : { account: input.account }),
+    }
     const displayName = input.displayName
     const subtitle = input.subtitle
     const refs = input.refs
@@ -2234,9 +2273,10 @@ export const createConversationHost = (options: {
       const handoff: ConversationHandoffRecord | undefined = input.handoff === undefined || carried === undefined
         ? undefined
         : { lifecycle: "pending", from: input.handoff.from, nonce: handoffNonce(), prefix: await writeHandoffFiles(stateDir, carried.rows, carried.whole) }
-      const environment = launchEnvironment(inherited, authoredEnv)
-      const launch = input.program.command({ stateDir, files: prepared.files, environment })
-      await requireInstalled(input.program, launch.executable, lookupPathOf(authoredEnv, launch.env, inherited), actualCwd)
+      const base = accountBaseOf(inherited, input.program.id, configured)
+      const environment = launchEnvironment(base, authoredEnv)
+      const launch = input.program.command({ stateDir, files: prepared.files, environment, wear: wearOf(configured) })
+      await requireInstalled(input.program, launch.executable, lookupPathOf(authoredEnv, launch.env, base), actualCwd)
       /* Only the author's explicit session overrides are durable; the
          program's executable, argv and derived environment are runtime-only. */
       const recordedLaunch: ConfiguredAgentLaunchRecord = {
@@ -2244,7 +2284,7 @@ export const createConversationHost = (options: {
         ...(cwd === undefined ? {} : { cwd }),
         ...(authoredEnv === undefined ? {} : { env: { ...authoredEnv } }),
       }
-      const childEnv = effectiveEnv(inherited, launch.env, authoredEnv, token)
+      const childEnv = effectiveEnv(base, launch.env, authoredEnv, token)
       /* Capture the declared read roots against the one final environment
          this child runs with, before the record commits or the child stands. */
       const access = await captureAccess(input.program, {
@@ -2313,19 +2353,7 @@ export const createConversationHost = (options: {
                           initialConversationState(1),
                           input.kept ?? {},
                         ),
-                        ...(input.model === undefined &&
-                        input.thinkingLevel === undefined
-                          ? {}
-                          : {
-                              configured: {
-                                ...(input.model === undefined
-                                  ? {}
-                                  : { model: input.model }),
-                                ...(input.thinkingLevel === undefined
-                                  ? {}
-                                  : { thinkingLevel: input.thinkingLevel }),
-                              },
-                            }),
+                        ...(Object.keys(configured).length === 0 ? {} : { configured }),
                       },
                     },
                   ],
@@ -2391,12 +2419,7 @@ export const createConversationHost = (options: {
         /* Dressed before it speaks or is read: the lane wears its
            configuration first, so the first glance already tells the truth
            about the model. */
-        const worn = await wearConfigured(entry, {
-          ...(input.model === undefined ? {} : { model: input.model }),
-          ...(input.thinkingLevel === undefined
-            ? {}
-            : { thinkingLevel: input.thinkingLevel }),
-        })
+        const worn = await wearConfigured(entry, configured)
         if (worn !== undefined) speakably(`The conversation refused its configuration: ${worn}.`)
         await seed(entry)
         writeSummaryReported(entry)
@@ -2430,7 +2453,8 @@ export const createConversationHost = (options: {
     entry: Running,
     configured: ConversationConfigured,
   ): Promise<string | undefined> => {
-    for (const change of wornChanges(configured)) {
+    const launchOnly = entry.transport.launchOnly ?? []
+    for (const change of wornChanges(configured).filter((worn) => !launchOnly.includes(worn.setting))) {
       const outcome = await entry.client.send({ kind: "configure", ...change })
       if (outcome.kind === "refused") return outcome.message
     }
@@ -2532,13 +2556,15 @@ export const createConversationHost = (options: {
       if (stateDir === undefined) {
         speakably(`The conversation "${id}" has no state directory to resume.`)
       }
+      const base = accountBaseOf(inherited, program.id, run.configured)
       const derived = program.command({
         stateDir,
         files: launchFilePaths(conversationsDirectory, id, run.files),
         ...(run.resume === undefined ? {} : { resume: run.resume }),
-        environment: launchEnvironment(inherited, launch.env),
+        environment: launchEnvironment(base, launch.env),
+        wear: wearOf(run.configured ?? {}),
       })
-      const runtimeEnv = effectiveEnv(inherited, derived.env, launch.env, token)
+      const runtimeEnv = effectiveEnv(base, derived.env, launch.env, token)
       const access = await captureAccess(program, {
         stateDir,
         cwd: actualCwd,
@@ -2556,7 +2582,7 @@ export const createConversationHost = (options: {
           args: derived.args,
           cwd: actualCwd,
           env: runtimeEnv,
-          lookupPath: lookupPathOf(launch.env, derived.env, inherited),
+          lookupPath: lookupPathOf(launch.env, derived.env, base),
         },
       }
     }
@@ -2612,13 +2638,15 @@ export const createConversationHost = (options: {
       const { sessionFile: _file, resume: _stale, ...rest } = run
       migrated = { ...rest, stateDir }
     }
+    const base = accountBaseOf(inherited, program.id, run.configured)
     const derived = program.command({
       stateDir,
       files: launchFilePaths(conversationsDirectory, id, run.files),
       ...(migrated.resume === undefined ? {} : { resume: migrated.resume }),
-      environment: launchEnvironment(inherited, launch.env),
+      environment: launchEnvironment(base, launch.env),
+      wear: wearOf(run.configured ?? {}),
     })
-    const runtimeEnv = effectiveEnv(inherited, derived.env, launch.env, token)
+    const runtimeEnv = effectiveEnv(base, derived.env, launch.env, token)
     const access = await captureAccess(program, {
       stateDir,
       cwd: actualCwd,
@@ -2639,7 +2667,7 @@ export const createConversationHost = (options: {
         args: derived.args,
         cwd: actualCwd,
         env: runtimeEnv,
-        lookupPath: lookupPathOf(launch.env, derived.env, inherited),
+        lookupPath: lookupPathOf(launch.env, derived.env, base),
       },
     }
   }

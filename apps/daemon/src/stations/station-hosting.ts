@@ -123,6 +123,7 @@ import {
   unpinnedActivationMessage,
 } from "../runtime/product-copy"
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
+import { resolveStationChoice } from "../conversations/agent-policy"
 import {
   cloneRefs,
   declaredAgentFieldsOf,
@@ -1235,11 +1236,16 @@ export const startStationHosting = (options: {
         "The Tend session credential cannot reach that procedure.",
       )
     }
-    /* A start's program is judged against the machine's catalog before the
-       action runs (AG-03): a name the station does not offer refuses here,
-       before the action prepares anything for a spawn it could never make. */
-    if (start !== undefined && !agentPrograms(stationId).some((program) => program.id === start.program)) {
-      throw new Error(`The station "${stationId}" does not offer a program "${start.program}".`)
+    /* A start's program is the explicit layer of the one resolution
+       (AG-03, docs/adr/2026-09-30-agent-policy.md), judged before the action
+       runs: a name the station does not offer refuses here, before the
+       action prepares anything for a spawn it could never make. */
+    if (start !== undefined) {
+      resolveStationChoice(writer.current(), {
+        stationId,
+        declared: agentProgram(stationId)?.id,
+        offered: agentPrograms(stationId).map((program) => program.id),
+      }, { program: start.program })
     }
     const runAction = async (): Promise<unknown> => {
       const props = stationProps(activation.config)()

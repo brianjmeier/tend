@@ -337,6 +337,8 @@ const world = async (fileOptions: {
   report?: Report
   /** The daemon's working directory, as the host reads it at each launch. */
   cwd?: () => string
+  /** The daemon's agent accounts, as the host lays their homes. */
+  accounts?: Parameters<typeof createConversationHost>[0]["accounts"]
 } = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
@@ -380,6 +382,7 @@ const world = async (fileOptions: {
     replayBudget: fileOptions.replayBudget,
     ...(fileOptions.report === undefined ? {} : { report: fileOptions.report }),
     ...(fileOptions.cwd === undefined ? {} : { cwd: fileOptions.cwd }),
+    ...(fileOptions.accounts === undefined ? {} : { accounts: fileOptions.accounts }),
     ...(fileOptions.hostTimers === undefined ? {} : { timers: fileOptions.hostTimers }),
     ...(fileOptions.hostNow === undefined ? {} : { now: fileOptions.hostNow }),
     socketPath: join(directory, "daemon.sock"),
@@ -3366,6 +3369,71 @@ describe("configured agent launch storage", () => {
     expect(env.TEND_SOCKET).toBe(join(directory, "daemon.sock"))
     expect(env.TEND_SESSION_TOKEN).toBe(recordOf(writer, id)!.token)
     await host.rest(id)
+  })
+
+  test("a worn account's home reaches the child beneath the author's env, the launch wears the recorded model and effort, and a revive wears all three again", async () => {
+    const launches: ChildSpawn[] = []
+    const commands: Array<{ wear: unknown; home: string | undefined }> = []
+    const accounts = {
+      overlayOf: (program: string, account?: string): Record<string, string> =>
+        account === undefined ? {} : { ACCOUNT_HOME: `/accounts/${program}/${account}`, SHARED: "account" },
+    }
+    const { host, writer } = await world({ accounts, spawnProcess: spawnCapturing((input) => launches.push(input)) })
+    const program: AgentProgram = {
+      ...fakeProgram,
+      command: (input) => {
+        commands.push({ wear: input.wear, home: input.environment?.ACCOUNT_HOME })
+        return fakeProgram.command(input)
+      },
+    }
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Work account",
+      program,
+      account: "work",
+      model: { provider: "fake", modelId: "fancy" },
+      thinkingLevel: "low",
+      env: { SHARED: "authored" },
+    })
+    expect(launches[0]!.env!.ACCOUNT_HOME).toBe("/accounts/fake-pi/work")
+    expect(launches[0]!.env!.SHARED).toBe("authored")
+    const record = recordOf(writer, id)
+    if (record?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(record.run.configured).toEqual({ model: { provider: "fake", modelId: "fancy" }, thinkingLevel: "low", account: "work" })
+    await host.rest(id)
+    await host.revive(id, { program })
+    expect(launches[1]!.env!.ACCOUNT_HOME).toBe("/accounts/fake-pi/work")
+    expect(launches[1]!.env!.SHARED).toBe("authored")
+    const worn = { wear: { model: "fancy", effort: "low" }, home: "/accounts/fake-pi/work" }
+    expect(commands).toEqual([worn, worn])
+    await host.kill(id)
+  })
+
+  test("a setting the transport takes only at launch is worn on the command line and never asked of the standing child", async () => {
+    const commands: unknown[] = []
+    const { host, writer } = await world()
+    const program: AgentProgram = {
+      ...fakeProgram,
+      transport: { ...fakeProgram.transport, launchOnly: ["effort"] },
+      command: (input) => {
+        commands.push(input.wear)
+        return fakeProgram.command(input)
+      },
+    }
+    const { id } = await host.spawnInto("workers", { displayName: "Launch effort", program, thinkingLevel: "low" })
+    expect(commands).toEqual([{ effort: "low" }])
+    const record = recordOf(writer, id)
+    if (record?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(record.run.configured).toEqual({ thinkingLevel: "low" })
+    expect(summarizeConversation(host.transcript(id)!).thinkingLevel).not.toBe("low")
+    await host.kill(id)
+  })
+
+  test("a daemon without accounts refuses a named account before anything launches", async () => {
+    const launches: ChildSpawn[] = []
+    const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
+    await expect(host.spawnInto("workers", { displayName: "Nowhere", program: fakeProgram, account: "work" })).rejects.toThrow(/keeps no agent accounts/)
+    expect(launches).toEqual([])
+    expect(writer.current().contexts[0]?.sessions).toEqual([])
   })
 
   test("a legacy raw record keeps its recorded environment across a revive and never gains a newly derived secret", async () => {

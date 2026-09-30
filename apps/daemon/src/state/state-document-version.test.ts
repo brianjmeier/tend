@@ -904,14 +904,18 @@ describe("the agent-policy rung", () => {
     },
   })
 
-  test("the rung adds nothing: a document written before it has no policy, no override and no worn account", () => {
+  test("a document written before it has no policy and no worn account; its default model becomes the override on the declared agent", () => {
     const legacy = documentOf([worn()])
-    legacy.stations[0]!.defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
-    const raw = { ...JSON.parse(encodeStateDocumentFile(legacy, BUILD)), schemaVersion: policyRung }
+    legacy.stations[0]!.agent = "claude-code"
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.schemaVersion = policyRung
+    raw.stations[0].defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
     const restored = restore(raw)
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(policyRung))
     expect(restored.document).not.toHaveProperty("agents")
-    expect(restored.document.stations[0]!.defaults).toEqual({ model: { provider: "anthropic", modelId: "claude-opus-5-5" } })
+    expect(restored.document.stations[0]!.defaults).toEqual({
+      agent: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" } },
+    })
     expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({ configured: { thinkingLevel: "medium" } })
     expect((restored.document.stations[0]!.sessions[0]!.run as { configured: object }).configured).not.toHaveProperty("account")
   })

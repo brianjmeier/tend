@@ -2463,9 +2463,7 @@ describe("the walking skeleton", () => {
       expect(Reflect.get(globalThis, prepared)).toBe(2)
       /* A program the station does not offer refuses before the action
          prepares anything: nothing runs, nothing spawns. */
-      await expect(host.invokeAction("chats", "chat", {}, undefined, { program: "kimi" })).rejects.toThrow(
-        'The station "chats" does not offer a program "kimi".',
-      )
+      await expect(host.invokeAction("chats", "chat", {}, undefined, { program: "kimi" })).rejects.toThrow(/does not offer the agent "kimi"/)
       expect(Reflect.get(globalThis, prepared)).toBe(2)
       expect(spawned).toEqual(["acme-agent", "codex"])
     } finally {

@@ -939,7 +939,7 @@ const historicalSession = { id: "survivor", displayName: "Survivor", alive: true
 test("prepared replacement changing ID preserves historical sessions and the old unavailable region", async () => {
   const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": controller.replace('id: "generation"', 'id: "successor"'), "tend.view.tsx": view })
   await setup.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
-    sessions: [historicalSession], draw: { retained: true }, defaults: { model: { provider: "test", modelId: "old" } } })) }))
+    sessions: [historicalSession], draw: { retained: true }, defaults: { agent: { model: { provider: "test", modelId: "old" } } } })) }))
   await setup.host.installPreparedReplacement(setup.replacement)
   expect(stationRecord(setup.writer)?.sessions).toEqual([historicalSession])
   expect(stationRecord(setup.writer)?.draw).toEqual({ retained: true })

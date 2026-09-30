@@ -19,11 +19,10 @@ const station = (id: string): StationRecord => ({
   sessions: [],
 })
 
-const wireStation = (id: string): WireStation => ({
-  ...station(id),
-  sessions: [],
-  frame: null,
-})
+const wireStation = (id: string): WireStation => {
+  const { defaults: _stored, ...record } = station(id)
+  return { ...record, sessions: [], frame: null }
+}
 
 /** Projections over one still document holding the named stations. */
 const projectionsFor = (machineId: string, ...stationIds: string[]) => {

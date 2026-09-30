@@ -77,6 +77,7 @@ import { createMachineFileStore } from "../machines/machine-files"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
+import { openAgentAccounts } from "../conversations/agent-accounts"
 import { startRemoteHostingController } from "../machines/remote-hosting"
 import {
   createRemoteStationCoordinator,
@@ -341,6 +342,9 @@ const boot = bootDaemonWithRollback({
     runtime.own(() => conversationPager.close(), "services")
     const grantStore = await openSessionGrantStore({ path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ path: join(stateDirectory, "grant-calls.json") })
+    /* The one agent-account registry this daemon keeps: the homes its
+       conversations run under, and the `accounts.*` procedures' store. */
+    const agentAccounts = await openAgentAccounts({ stateDirectory, scope: runtime.scope("services") })
     const sessions = createSessionHost({
       conversationPager,
       grantStore,
@@ -379,6 +383,7 @@ const boot = bootDaemonWithRollback({
       conversationsDirectory: join(stateDirectory, "conversations"),
       files: machineFiles,
       programAdapterBinDirectory: programAdapters.binDirectory,
+      accounts: agentAccounts,
     })
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)

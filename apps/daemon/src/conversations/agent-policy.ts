@@ -7,6 +7,7 @@
 
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { AgentChoice, AgentOverride } from "../../../../packages/tend/src/index"
+import type { StateDocument } from "../state/state-document"
 
 export type AgentLayers = {
   /** The spawn's own words. */
@@ -63,6 +64,38 @@ export const resolveAgentChoice = (layers: AgentLayers): AgentChoice => {
     speakably(`The station "${layers.stationTitle}" does not offer the agent "${choice.program}".`)
   }
   return choice
+}
+
+/** The station a spawn or a start resolves against, as its host sees it. */
+export type StationAgents = {
+  readonly contextId: string
+  readonly declared: string | undefined
+  readonly offered: readonly string[]
+}
+
+/** The document's layers for one station under the spawn's own words;
+ *  undefined when no layer names a program and the station declares none.
+ *  The daemon's default is a preference, not a demand: a station whose
+ *  machine does not offer its program stands on its own layers. */
+export const resolveStationChoice = (
+  document: StateDocument,
+  station: StationAgents,
+  explicit: AgentOverride,
+): AgentChoice | undefined => {
+  const context = document.contexts.find((candidate) => candidate.id === station.contextId)
+  const stationOverride = context?.defaults?.agent ?? NO_AGENT_OVERRIDE
+  const preferred = document.agents?.default
+  const global = preferred !== undefined && station.offered.includes(preferred.program) ? preferred : NO_AGENT_OVERRIDE
+  const isProgramNamed = [explicit, stationOverride, global].some((layer) => layer.program !== undefined)
+  if (station.declared === undefined && !isProgramNamed) return undefined
+  return resolveAgentChoice({
+    explicit,
+    station: stationOverride,
+    global,
+    declared: station.declared ?? "",
+    offered: station.offered,
+    stationTitle: context?.title ?? station.contextId,
+  })
 }
 
 const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>

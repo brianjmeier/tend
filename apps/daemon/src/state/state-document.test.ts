@@ -1064,34 +1064,35 @@ describe("decodeStateDocument", () => {
 
   test("a station's defaults are optional, exact, and survive the round trip", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
-    raw.stations[0].defaults = { model: { provider: "litellm", modelId: "gpt-5.6" } }
+    raw.stations[0].defaults = { agent: { model: { provider: "litellm", modelId: "gpt-5.6" } } }
     const decoded = decodeStateDocument(raw)
-    expect(decoded.stations[0].defaults).toEqual({
-      model: { provider: "litellm", modelId: "gpt-5.6" },
-    })
-    /* The wire carries them whole, as its own copy. */
-    const projected = projectStation(decoded.stations[0])
-    expect(projected.defaults).toEqual(decoded.stations[0].defaults)
-    expect(projected.defaults).not.toBe(decoded.stations[0].defaults)
+    expect(decoded.stations[0].defaults).toEqual({ agent: { model: { provider: "litellm", modelId: "gpt-5.6" } } })
     /* Absent means absent — never an empty object on the wire. */
     expect("defaults" in projectStation(decodeStateDocument(populatedDocument()).stations[0])).toBe(false)
 
     const stray = JSON.parse(JSON.stringify(raw))
     stray.stations[0].defaults.thinking = "high"
     expect(() => decodeStateDocument(stray)).toThrow(/thinking/)
+    const retired = JSON.parse(JSON.stringify(raw))
+    retired.stations[0].defaults.model = { provider: "litellm", modelId: "gpt-5.6" }
+    expect(() => decodeStateDocument(retired)).toThrow(/model/)
     const partial = JSON.parse(JSON.stringify(raw))
-    delete partial.stations[0].defaults.model.modelId
+    delete partial.stations[0].defaults.agent.model.modelId
     expect(() => decodeStateDocument(partial)).toThrow(/modelId/)
   })
 
-  test("a station's agent override stays in the document and never rides the wire", () => {
+  test("the wire's default model is the station override's, on the declared agent alone", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
-    raw.contexts[0].defaults = { agent: { program: "codex", effort: "high", account: "work" } }
-    const decoded = decodeStateDocument(raw)
-    expect(decoded.contexts[0].defaults).toEqual({ agent: { program: "codex", effort: "high", account: "work" } })
-    expect("defaults" in projectContext(decoded.contexts[0])).toBe(false)
-    raw.contexts[0].defaults.model = { provider: "litellm", modelId: "gpt-5.6" }
-    expect(projectContext(decodeStateDocument(raw).contexts[0]).defaults).toEqual({ model: { provider: "litellm", modelId: "gpt-5.6" } })
+    raw.contexts[0].agent = "pi"
+    const wireOf = (agent: unknown) => {
+      raw.contexts[0].defaults = { agent }
+      return projectContext(decodeStateDocument(raw).contexts[0])
+    }
+    const model = { provider: "litellm", modelId: "gpt-5.6" }
+    expect(wireOf({ model }).defaults).toEqual({ model })
+    expect(wireOf({ program: "pi", model, effort: "high" }).defaults).toEqual({ model })
+    expect("defaults" in wireOf({ program: "codex", model })).toBe(false)
+    expect("defaults" in wireOf({ program: "codex", effort: "high", account: "work" })).toBe(false)
     raw.contexts[0].defaults.agent.wear = "x"
     expect(() => decodeStateDocument(raw)).toThrow(/"wear"/)
   })

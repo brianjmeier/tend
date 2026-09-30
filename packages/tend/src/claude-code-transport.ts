@@ -1407,6 +1407,7 @@ const claudeCodeTransportWith = (memo0: ClaudeMemo): ChildTransport => Object.fr
   probe: [{ kind: "describe" as const }] as const,
   memo0,
   liveHistory: "transcript" as const,
+  launchOnly: [RESERVED.effort],
   transcript: {
     file: claudeSessionFileOf,
     select,

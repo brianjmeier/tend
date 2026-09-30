@@ -4146,7 +4146,7 @@ describe("the user's procedures", () => {
     await user.spawnInto("planner", { displayName: "Picked", conversation: { program: "claude-code" } })
     await expect(
       user.spawnInto("planner", { displayName: "Unknown", conversation: { program: "kimi" } }),
-    ).rejects.toThrow('The station "planner" does not offer a program "kimi".')
+    ).rejects.toThrow(/does not offer the agent "kimi"/)
     expect(spawns).toEqual([
       { displayName: "Default", program: "pi" },
       { displayName: "Picked", program: "claude-code" },
@@ -4196,6 +4196,122 @@ describe("the user's procedures", () => {
       { displayName: "Picked codex", program: "codex", model: undefined },
       { displayName: "Picked codex, named model", program: "codex", model: { provider: "codex", modelId: "careful" } },
     ])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a conversation runs on the spawn's words over the station's override, the daemon's default and the declared agent; a layer naming another program drops the lower model, effort and account", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<{ program: string; model?: unknown; thinkingLevel?: string; account?: string }> = []
+    const programOf = (id: string) => ({
+      id,
+      label: id,
+      command: () => ({ executable: id, args: [] as string[] }),
+      transport: piTransport(),
+    })
+    const pi = programOf("pi")
+    const claude = programOf("claude-code")
+    const codex = programOf("codex")
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
+        agentProgram: () => pi,
+        agentPrograms: () => [pi, claude, codex],
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_stationId: string, input: { program: { id: string }; model?: unknown; thinkingLevel?: string; account?: string }) => {
+        spawns.push({
+          program: input.program.id,
+          ...(input.model === undefined ? {} : { model: input.model }),
+          ...(input.thinkingLevel === undefined ? {} : { thinkingLevel: input.thinkingLevel }),
+          ...(input.account === undefined ? {} : { account: input.account }),
+        })
+        return { id: `conv-${spawns.length}` }
+      },
+      stationPrograms: async (_programs: unknown, currentProgram: string) => ({ currentProgram, programs: [] }),
+    } as never)
+    const opus = { provider: "anthropic", modelId: "claude-opus-5-5" }
+    const gpt = { provider: "openai", modelId: "gpt-5.6" }
+    const user = host.userVerbs()
+    const spawn = (conversation: Record<string, unknown> = {}) =>
+      user.spawnInto("planner", { displayName: "Chat", conversation })
+
+    await spawn()
+    await writer.write((document) => ({
+      ...document,
+      agents: { default: { program: "claude-code", model: opus, effort: "medium", account: "work" } },
+    }))
+    await spawn()
+    expect(await user.stationPrograms({ stationId: "planner" })).toMatchObject({ currentProgram: "claude-code" })
+    await user.configureStationDefaults("planner", { agent: { effort: "high" } })
+    await spawn()
+    await user.configureStationDefaults("planner", { agent: { program: "codex", model: gpt } })
+    await spawn()
+    await spawn({ program: "pi" })
+    await spawn({ program: "codex", thinkingLevel: "xhigh" })
+    await user.configureStationDefaults("planner", { agent: null })
+    await spawn({ program: "claude-code", model: gpt })
+    /* Another station's spawn stands on the daemon's default alone. */
+    await user.spawnInto("workers", { displayName: "Elsewhere", conversation: {} })
+
+    expect(spawns).toEqual([
+      { program: "pi" },
+      { program: "claude-code", model: opus, thinkingLevel: "medium", account: "work" },
+      { program: "claude-code", model: opus, thinkingLevel: "high", account: "work" },
+      { program: "codex", model: gpt },
+      { program: "pi" },
+      { program: "codex", model: gpt, thinkingLevel: "xhigh" },
+      { program: "claude-code", model: gpt, thinkingLevel: "medium", account: "work" },
+      { program: "claude-code", model: opus, thinkingLevel: "medium", account: "work" },
+    ])
+    expect(writer.current().stations.find((station) => station.id === "planner")).not.toHaveProperty("defaults")
+    await expect(user.configureStationDefaults("planner", { agent: { program: "" } })).rejects.toThrow(/agent\.program/)
+    await expect(user.configureStationDefaults("planner", { agent: { wear: "x" } } as never)).rejects.toThrow(/"wear"/)
+    await expect(spawn({ program: "kimi" })).rejects.toThrow(/does not offer the agent "kimi"/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the daemon's default is skipped on a station whose machine does not offer its program", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: string[] = []
+    const pi = { id: "pi", label: "pi", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
+        agentProgram: () => pi,
+        agentPrograms: () => [pi],
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_stationId: string, input: { program: { id: string } }) => {
+        spawns.push(input.program.id)
+        return { id: `conv-${spawns.length}` }
+      },
+    } as never)
+    await writer.write((document) => ({ ...document, agents: { default: { program: "codex", effort: "high" } } }))
+    await host.userVerbs().spawnInto("planner", { displayName: "Chat", conversation: {} })
+    expect(spawns).toEqual(["pi"])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the ★'s model is the station override on the declared agent: it gives way over another program, and clearing it leaves no pin", async () => {
+    const { writer, host } = await openWorld()
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => (station.id === "planner" ? { ...station, agent: "pi" } : station)),
+    }))
+    const user = host.userVerbs()
+    const defaultsOf = () => writer.current().stations.find((station) => station.id === "planner")?.defaults
+    const everyday = { provider: "litellm", modelId: "everyday" }
+    await user.configureStationDefaults("planner", { agent: { effort: "high" } })
+    await user.configureStationDefaults("planner", { model: everyday })
+    expect(defaultsOf()).toEqual({ agent: { program: "pi", effort: "high", model: everyday } })
+    await user.configureStationDefaults("planner", { agent: { program: "codex", effort: "high" } })
+    await user.configureStationDefaults("planner", { model: everyday })
+    expect(defaultsOf()).toEqual({ agent: { program: "pi", model: everyday } })
+    await user.configureStationDefaults("planner", { model: null })
+    expect(defaultsOf()).toBeUndefined()
+    await expect(user.configureStationDefaults("planner", { model: everyday, agent: null } as never)).rejects.toThrow(/exactly one change/)
     await runtime.dispose(); await writer.close()
   })
 

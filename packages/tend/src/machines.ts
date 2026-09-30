@@ -554,6 +554,10 @@ export interface ChildTransport {
    *  resting `"events"` session reads empty until revived, when the program
    *  replays its own history. */
   readonly liveHistory?: "history" | "transcript" | "events"
+  /** The reserved settings this program takes only at launch, through
+   *  `command({ wear })`: the daemon never asks a standing child to wear
+   *  one of them again. */
+  readonly launchOnly?: readonly string[]
   /** Where this program keeps the transcript a RESTING session is read
    *  from, and how to shape it. `file` is handed the same two facts
    *  `command` gets — the state directory and the program's last `resume`
@@ -619,10 +623,13 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
   const liveHistoryOk = transport?.liveHistory === undefined || transport.liveHistory === "history" ||
     (transport.liveHistory === "transcript" && transport.transcript !== undefined) ||
     (transport.liveHistory === "events" && transport.transcript === undefined)
+  const launchOnlyOk = transport?.launchOnly === undefined ||
+    (Array.isArray(transport.launchOnly) && transport.launchOnly.every(setting => typeof setting === "string" && setting !== ""))
   if (typeof transport !== "object" || transport === null || transport.kind !== "child" || transport.framing !== "ndjson" ||
-    !modesOk || !probeOk || !transcriptOk || !liveHistoryOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
+    !modesOk || !probeOk || !transcriptOk || !liveHistoryOk || !launchOnlyOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
     speakably(`${where} needs a transport implementing the ChildTransport interface — kind "child", framing "ndjson", ` +
-      "modes, a probe of at least one describe/history read, encode, decode, a transcript when liveHistory is \"transcript\", and none when it is \"events\".")
+      "modes, a probe of at least one describe/history read, encode, decode, a transcript when liveHistory is \"transcript\", and none when it is \"events\", " +
+      "and launchOnly, when present, a list of setting ids.")
   }
   return transport
 }

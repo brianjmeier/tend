@@ -426,9 +426,21 @@ const sentWords = bumpOnly("conversations keep the person's sent words")
  *  gains the daemon's `agents` record, a station's defaults gain an `agent`
  *  override, and a conversation's worn configuration gains its `account`. A
  *  document written before carries none of them, which is exactly no policy:
- *  the station's declared agent, its own account. The rung rewrites nothing;
- *  the bump is what tells an older build to refuse a newer document by name. */
-const agentPolicy = bumpOnly("the agent policy, station agent overrides and worn accounts arrive")
+ *  the station's declared agent, its own account. The one thing rewritten is
+ *  a station's default model, which becomes its agent override on the
+ *  declared agent it was set against. */
+const agentPolicy: StateDocumentRung = {
+  summary: "the agent policy, station agent overrides and worn accounts arrive",
+  apply: (raw) => {
+    const withAgentOverride = ifRecord((station) => {
+      if (!isRecord(station.defaults) || !Object.hasOwn(station.defaults, "model")) return station
+      const { model, ...defaults } = station.defaults
+      const program = typeof station.agent === "string" ? { program: station.agent } : {}
+      return { ...station, defaults: { ...defaults, agent: { ...program, model } } }
+    })
+    return { ...raw, ...mapped(raw, "stations", (stations) => mapArray(stations, withAgentOverride)) }
+  },
+}
 
 /** The ladder, oldest first. A rung's place is the version it lifts, and the
  *  ladder's length is the version this build writes: adding a migration is

@@ -33,7 +33,9 @@ import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
 import { SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
-import type { StationDefaults, StationRecord } from "../state/state-document"
+import type { StationRecord } from "../state/state-document"
+import { decodeAgentOverride } from "../../../../packages/protocol/src/decode"
+import { NO_AGENT_OVERRIDE, resolveStationChoice } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
@@ -68,6 +70,8 @@ import {
 import type {
   SpawnLink,
   MessageDelivery,
+  AgentChoice,
+  AgentOverride,
   AgentProgram,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
@@ -227,9 +231,52 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
       }
 }
 
-export type StationDefaultsChange = {
-  model?: { provider: string; modelId: string } | null
-  agent?: StationDefaults["agent"] | null
+/** One change to a station's agent override: the whole override (`null`
+ *  clears it), or the ★'s model on the declared agent (`null` clears it). */
+export type StationDefaultsChange =
+  | { model: { provider: string; modelId: string } | null }
+  | { agent: AgentOverride | null }
+
+type AgentModel = { provider: string; modelId: string }
+
+const refuseConfigure = (detail: string): never => speakably(`stations.configureDefaults: ${detail}.`)
+
+const expectDefaultModel = (model: unknown): AgentModel | null => {
+  if (model === null) return null
+  if (
+    !isRecord(model) ||
+    !hasExactKeys(model, ["provider", "modelId"]) ||
+    typeof model.provider !== "string" ||
+    model.provider === "" ||
+    typeof model.modelId !== "string" ||
+    model.modelId === ""
+  ) {
+    speakably("model must be null or { provider, modelId }.")
+  }
+  return { provider: model.provider, modelId: model.modelId }
+}
+
+const expectAgentOverride = (agent: unknown): AgentOverride | null =>
+  agent === null ? null : decodeAgentOverride(agent, "agent", refuseConfigure)
+
+type OverrideChange = (station: StationRecord) => AgentOverride | undefined
+
+const isEmptyOverride = (agent: AgentOverride): boolean => Object.keys(agent).length === 0
+
+const agentOverrideOf = (agent: AgentOverride | null): OverrideChange => () =>
+  agent === null || isEmptyOverride(agent) ? undefined : agent
+
+/** The ★'s model sets the override's model on the declared agent: an
+ *  override standing on another program gives way to it. */
+const modelOverrideOf = (model: AgentModel | null): OverrideChange => (station) => {
+  const standing = station.defaults?.agent ?? NO_AGENT_OVERRIDE
+  const isOnDeclared = standing.program === undefined || standing.program === station.agent
+  const declared: AgentOverride = station.agent === undefined ? {} : { program: station.agent }
+  const kept: AgentOverride = isOnDeclared ? { ...declared, ...standing } : declared
+  const { model: _replaced, ...rest } = kept
+  const next = model === null ? rest : { ...rest, model }
+  const isBareDeclaredPin = Object.keys(next).length === 1 && next.program !== undefined && next.program === station.agent
+  return isEmptyOverride(next) || isBareDeclaredPin ? undefined : next
 }
 
 export type UserSessionVerbs = {
@@ -260,8 +307,8 @@ export type UserSessionVerbs = {
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
-  /** The user's defaults on a station: what its new conversations wear
-   *  when the spawn names nothing. `model: null` clears the default. */
+  /** The user's agent override on a station: what its new conversations
+   *  wear under the spawn's own words. `null` clears what the change names. */
   configureStationDefaults(
     stationId: string,
     change: StationDefaultsChange,
@@ -1101,6 +1148,24 @@ export const createSessionHost = (options: {
   const noAgentProgram = (stationId: string): string =>
     `The station "${stationId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`
 
+  /** The machine's catalog, and the declared agent even where the catalog
+   *  lacks it — a gravestone's repair program. */
+  const offeredPrograms = (stationId: string): readonly AgentProgram[] => {
+    const declared = hostingPort?.agentProgram(stationId)
+    const catalog = hostingPort?.agentPrograms?.(stationId) ?? []
+    const isDeclaredListed = declared === undefined || catalog.some((program) => program.id === declared.id)
+    return isDeclaredListed ? catalog : [...catalog, declared]
+  }
+
+  /** The one resolution a conversation that does not exist yet is judged
+   *  by: the spawn's words over the station's layers. */
+  const stationChoiceOf = (stationId: string, explicit: AgentOverride): AgentChoice =>
+    resolveStationChoice(writer.current(), {
+      stationId,
+      declared: hostingPort?.agentProgram(stationId)?.id,
+      offered: offeredPrograms(stationId).map((program) => program.id),
+    }, explicit) ?? speakably(noAgentProgram(stationId))
+
   const programNamed = (stationId: string, programId: string): AgentProgram | undefined => {
     const catalog = hostingPort?.agentPrograms?.(stationId)
     if (catalog !== undefined) {
@@ -1597,15 +1662,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (!writer.current().stations.some((candidate) => candidate.id === stationId)) {
       speakably(`The station "${stationId}" is not on the board.`)
     }
-    const agent = hostingPort?.agentProgram(stationId)
-    if (agent === undefined) {
-      speakably(noAgentProgram(stationId))
-    }
     const programs = hostingPort?.agentPrograms(stationId)
     if (programs === undefined) {
       speakably("The daemon hosting this station does not offer its machine's agent programs.")
     }
-    return conversationsOr().stationPrograms(programs, agent.id)
+    return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, NO_AGENT_OVERRIDE).program)
   }
 
   /** The credential, laid over the recorded launch: minted at spawn,
@@ -1908,39 +1969,22 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
     }
     if (input.kind === "conversation") {
-      /* The program the conversation starts on (AG-03): the one the spawn
-         names, from the station's catalog — a name the station does not
-         offer refuses before anything launches — else the declared agent. */
-      const named = input.conversation.program
-      const declared = hostingPort?.agentProgram(stationId)
-      const program =
-        named === undefined
-          ? declared
-          : programNamed(stationId, named)
-      if (program === undefined) {
-        if (named !== undefined) {
-          speakably(`The station "${stationId}" does not offer a program "${named}".`)
-        }
-        speakably(noAgentProgram(stationId))
-      }
+      /* What the conversation runs on (docs/adr/2026-09-30-agent-policy.md):
+         the spawn's own words over the station's override, the daemon's
+         default and the declared agent — a program the station does not
+         offer refuses before anything launches. */
+      const choice = stationChoiceOf(stationId, {
+        program: input.conversation.program,
+        model: input.conversation.model,
+        effort: input.conversation.thinkingLevel,
+      })
+      const program = offeredPrograms(stationId).find((candidate) => candidate.id === choice.program)
+      if (program === undefined) speakably(noAgentProgram(stationId))
       const owner =
         hostingPort?.declaresSessionLifecycle(stationId) === true
           ? { stationId }
           : undefined
       lease?.assertLive()
-      /* A spawn that names no model wears the station's default, when the
-         user set one, and the conversation starts on the declared agent —
-         the program that default was set against: it names a provider and
-         a model, not the program they belong to, so a conversation picked
-         onto another program (AG-03) starts on that program's own default
-         rather than refusing a model it does not offer. A spawn that names
-         a model keeps its word. */
-      const onDeclared = declared !== undefined && program.id === declared.id
-      const model =
-        input.conversation.model ??
-        (onDeclared
-          ? writer.current().stations.find((candidate) => candidate.id === stationId)?.defaults?.model
-          : undefined)
       return conversationsOr().spawnInto(stationId, {
         displayName: input.displayName,
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
@@ -1958,10 +2002,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(input.conversation.env === undefined
           ? {}
           : { env: input.conversation.env }),
-        ...(model === undefined ? {} : { model }),
-        ...(input.conversation.thinkingLevel === undefined
-          ? {}
-          : { thinkingLevel: input.conversation.thinkingLevel }),
+        ...(choice.model === undefined ? {} : { model: choice.model }),
+        ...(choice.effort === undefined ? {} : { thinkingLevel: choice.effort }),
+        ...(choice.account === undefined ? {} : { account: choice.account }),
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
         ...(link === undefined ? {} : { link }),
         ...(parent === undefined ? {} : { parent }),
@@ -2857,21 +2900,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (typeof stationId !== "string" || stationId === "") {
       speakably("stations.configureDefaults needs a stationId.")
     }
-    if (!isRecord(change) || !hasExactKeys(change, ["model"])) {
-      speakably("stations.configureDefaults takes exactly one change: model.")
+    const isModelChange = isRecord(change) && hasExactKeys(change, ["model"])
+    const isAgentChange = isRecord(change) && hasExactKeys(change, ["agent"])
+    if (!isModelChange && !isAgentChange) {
+      speakably("stations.configureDefaults takes exactly one change: agent or model.")
     }
-    const model = change.model
-    if (
-      model !== null &&
-      (!isRecord(model) ||
-        !hasExactKeys(model, ["provider", "modelId"]) ||
-        typeof model.provider !== "string" ||
-        model.provider === "" ||
-        typeof model.modelId !== "string" ||
-        model.modelId === "")
-    ) {
-      speakably("model must be null or { provider, modelId }.")
-    }
+    const overrideOf = isModelChange
+      ? modelOverrideOf(expectDefaultModel((change as { model: unknown }).model))
+      : agentOverrideOf(expectAgentOverride((change as { agent: unknown }).agent))
     await writer.write((document: StateDocument) => {
       const station = document.stations.find(
         (candidate) => candidate.id === stationId,
@@ -2879,12 +2915,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (station === undefined) {
         speakably(`The station "${stationId}" is not on the board.`)
       }
-      const defaults: StationDefaults = { ...(station.defaults ?? {}) }
-      if (model === null) delete defaults.model
-      else defaults.model = { provider: model.provider, modelId: model.modelId }
+      const agent = overrideOf(station)
       const { defaults: _dropped, ...rest } = station
-      const next: StationRecord =
-        Object.keys(defaults).length === 0 ? rest : { ...rest, defaults }
+      const next: StationRecord = agent === undefined ? rest : { ...rest, defaults: { agent } }
       return {
         ...document,
         stations: document.stations.map((candidate) =>

@@ -699,7 +699,7 @@ test.each([
 ] as const)("replacement restart reconciles %s interrupted %s durability into a verified active pin", async (phase, timing) => {
   const world = await replacementWorld({ write: interruptOnce(phase, timing, "replacement crash boundary") })
   await world.owner.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
-    draw: { kept: true }, defaults: { model: { provider: "test", modelId: "retained" } } })) }))
+    draw: { kept: true }, defaults: { agent: { model: { provider: "test", modelId: "retained" } } } })) }))
   expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
   await world.owner.runtime.dispose()
   const next = await world.setup.open()
@@ -708,7 +708,7 @@ test.each([
   expect(answer.status).toBe("completed")
   expect(next.writer.current().stations.find(station => station.id === "captured")?.title).toBe("Replacement")
   expect(next.writer.current().stations.find(station => station.id === "captured")?.draw).toEqual({ kept: true })
-  expect(next.writer.current().stations.find(station => station.id === "captured")?.defaults).toEqual({ model: { provider: "test", modelId: "retained" } })
+  expect(next.writer.current().stations.find(station => station.id === "captured")?.defaults).toEqual({ agent: { model: { provider: "test", modelId: "retained" } } })
   if (answer.status !== "completed") throw answer
   const { readStationPin } = await import("./station-pin")
   const pin = await readStationPin({ stateDirectory: join(world.setup.options.authority.destinationRoot.directory, "state"), directoryName: "example" })

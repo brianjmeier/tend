@@ -135,6 +135,30 @@ export const decoderWith = (refuse: Refuse) => ({
   expectOneOf: <T extends string>(value: unknown, words: readonly T[], where: string) => expectOneOf(value, words, where, refuse),
 })
 
+/** One layer's words about an agent choice, exactly: a program id, a
+ *  model, an effort, an account — each optional, nothing else. */
+export const decodeAgentOverride = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): { program?: string; model?: { provider: string; modelId: string }; effort?: string; account?: string } => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, [], ["program", "model", "effort", "account"], where, refuse)
+  if (record.program === "") refuse(`${where}.program must name a program`)
+  const model = Object.hasOwn(record, "model") ? expectExactRecord(record.model, ["provider", "modelId"], `${where}.model`, refuse) : undefined
+  return {
+    ...(Object.hasOwn(record, "program") ? { program: expectString(record.program, `${where}.program`, refuse) } : {}),
+    ...(model === undefined ? {} : {
+      model: {
+        provider: expectString(model.provider, `${where}.model.provider`, refuse),
+        modelId: expectString(model.modelId, `${where}.model.modelId`, refuse),
+      },
+    }),
+    ...(Object.hasOwn(record, "effort") ? { effort: expectString(record.effort, `${where}.effort`, refuse) } : {}),
+    ...(Object.hasOwn(record, "account") ? { account: expectString(record.account, `${where}.account`, refuse) } : {}),
+  }
+}
+
 /** The most questions one `questions` ask may carry. */
 export const CONVERSATION_QUESTIONS_MAX = 32
 
