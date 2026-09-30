@@ -4,6 +4,7 @@ import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-fe
 import type { DrawnCatchUp, DrawnCatchUpRow } from "../presentation"
 import type { PlanningClock } from "../time"
 import type { DoubleClaimBook, DoubleDecision, DoubleSignal } from "./claims"
+import { ticketFilingOf, ticketWordsOf } from "./tickets"
 import { verifiedAnswerCalls, verifiedDefaultCalls } from "./verification"
 
 const workersIn = (workers: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
@@ -31,6 +32,13 @@ const rowFor = (claim: DoubleSignal, decision: DoubleDecision, title: string, cl
   state: decision.outcome === "answered" && !verified ? "unverified" : decision.outcome as DrawnCatchUpRow["state"],
 })
 
+/** A filed ticket reads as what Backlog made of it, never as the double's own words for it (needs-you rulings: "Filed THE-123 for you"). */
+const withTicket = (book: DoubleClaimBook, claim: DoubleSignal, row: DrawnCatchUpRow): DrawnCatchUpRow => {
+  if (claim.ticket === undefined || row.state !== "answered") return row
+  const words = ticketWordsOf(claim, ticketFilingOf(book, claim.id))
+  return { ...row, question: words.question, answer: words.answer, undo: words.undo, ticket: { proposalId: claim.ticket.proposalId, title: claim.ticket.title, key: words.key } }
+}
+
 /** The double supplies its account. Only a distinct successful daemon call
  * lets an answer enter the answered group; uncertain calls stay with Brian. */
 export const catchUpOf = (
@@ -41,10 +49,11 @@ export const catchUpOf = (
   now: number,
   epoch: string,
   workersId = "workers",
+  dayId = "day",
 ): DrawnCatchUp => {
   const claims = new Map(book.claims.filter((claim) => claim.epoch === epoch).map((claim) => [claim.id, claim]))
   const titles = new Map(workersIn(feed.workers).flatMap((worker) => worker.sessionId === null ? [] : [[worker.sessionId, worker.title] as const]))
-  const verified = verifiedAnswerCalls(book, calls, workersId)
+  const verified = verifiedAnswerCalls(book, calls, workersId, dayId)
   const verifiedDefaults = verifiedDefaultCalls(book, calls, workersId)
   const waiting: DrawnCatchUpRow[] = []
   const answered: DrawnCatchUpRow[] = []
@@ -57,7 +66,7 @@ export const catchUpOf = (
     const check = book.checks.find((entry) => entry.claimId === decision.claimId)
     const escalation = book.escalations.find((entry) => entry.claimId === decision.claimId)
     const escalationState = escalation?.state === "pending" && now >= Date.parse(decision.recordedAt) + 60_000 ? "observing" : escalation?.state
-    const row = rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId), check?.verdict === "waits" ? check.reason : undefined, escalationState, check?.sessionId)
+    const row = withTicket(book, claim, rowFor(claim, decision, titles.get(claim.sessionId) ?? claim.workerTitle, clock, now, verified.has(decision.claimId), check?.verdict === "waits" ? check.reason : undefined, escalationState, check?.sessionId))
     if (verifiedDefaults.has(decision.claimId) && decision.proposedDefault !== undefined) {
       answered.push({ ...row, state: "answered", escalation: "answered", initialOutcome: decision.outcome === "held" ? "held" : "declined",
         answer: decision.proposedDefault, reason: `${row.reason} · The double's timed default was accepted by Workers.` })

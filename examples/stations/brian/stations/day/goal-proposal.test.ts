@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { createGoal } from "./goal"
 import {
-  approveGoalProposal, askGoalTicket, decodeGoalProposal, dismissGoalProposal,
+  approveGoalProposal, askGoalTicket, askSuggestedGoalTicket, decodeGoalProposal, dismissGoalProposal,
   encodeGoalProposal, hearGoalTicketAnswers, proposeGoal, settleGoalTicket, type GoalProposalState,
 } from "./goal-proposal"
 import { EMPTY_STATE } from "./memory"
@@ -108,6 +108,21 @@ describe("Worker Goal proposals", () => {
     const filed = hearGoalTicketAnswers(retry.state, new Map([[retry.request.id, { state: "settled", result: { item: { kind: "ticket", id: "ticket-one", key: "TEND-1", title: "A Day ticket", isDone: false, url: "", repository: "" }, source: "Backlog" }, at: "2026-09-21T10:07:00Z" }]]), at("10:07"))
     expect(filed.goalProposals).toEqual([])
     expect(filed.log.at(-1)?.what).toContain("TEND-1")
+  })
+
+  test("a Worker's double may file the ticket of a Goal suggestion Brian has not decided; the suggestion stays his, without the ticket once filed", () => {
+    const proposed = proposeGoal(state(), "worker-one", seats, { id: "proposal-ticket", intent: { kind: "new", line: "Make Day useful" }, ticket: "A Day ticket" }, at("10:00"))
+    expect(() => askGoalTicket(proposed, "proposal-ticket")).toThrow("Approve the Goal before filing its suggested ticket.")
+    const asked = askSuggestedGoalTicket(proposed, "proposal-ticket")
+    expect(asked.request).toEqual({ id: "goal-ticket-proposal-ticket-1", proposalId: "proposal-ticket", title: "A Day ticket" })
+    expect(decodeGoalProposal(JSON.parse(JSON.stringify(encodeGoalProposal(asked.state.goalProposals[0]!))))).toEqual(asked.state.goalProposals[0]!)
+    expect(() => askSuggestedGoalTicket(asked.state, "proposal-ticket")).toThrow("The ticket is already being filed.")
+    const filed = hearGoalTicketAnswers(asked.state, new Map([[asked.request.id, { state: "settled", result: { item: { kind: "ticket", id: "ticket-one", key: "TEND-1", title: "A Day ticket", isDone: false, url: "", repository: "" }, source: "Backlog" }, at: "2026-09-21T10:07:00Z" }]]), at("10:07"))
+    expect(filed.goalProposals).toMatchObject([{ id: "proposal-ticket", status: "pending", ticket: null }])
+    expect(filed.log.at(-1)?.what).toBe("filed as a ticket · A Day ticket · TEND-1")
+    const refused = settleGoalTicket(asked.state, "proposal-ticket", { kind: "refused", reason: "Backlog unavailable" })
+    expect(refused.goalProposals[0]).toMatchObject({ status: "pending", ticket: { filing: "suggested", note: "Backlog unavailable" } })
+    expect(() => askSuggestedGoalTicket(filed, "proposal-ticket")).toThrow("This Goal suggestion carries no ticket.")
   })
 
   test("a proposal and its approved ticket round-trip through UTC storage, with malformed records refused", () => {

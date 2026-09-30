@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { DoubleClaimBook, DoubleSignal } from "./claims"
-import { assignDouble, decodeDoubleClaimBook, doubleSignalId, markDoubleEpochClosed, settleClaim } from "./claims"
+import { assignDouble, decodeDoubleClaimBook, doubleSignalId, grantEpochOf, markDoubleEpochClosed, settleClaim } from "./claims"
 import { closeDoubleEpochs } from "./close"
 import { DOUBLE_REF_KIND } from "./dispatch"
 
@@ -96,4 +96,14 @@ test("a legacy claim with no surviving double identity stays open until restore 
   ports.sessions.push({ id: "double-one", displayName: "Double", alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
   await closeDoubleEpochs(ports, legacy)
   expect(calls).toEqual(["revoke:double-one:afk-one", "close:worker-one:afk-one"])
+})
+
+test("Back revokes the window's grant and each ticket claim's own", async () => {
+  const ticketSignal = { ...signal, lifecycle: "ticket-suggested" as const, signalAt: "2026-09-21T12:02:00Z", ticket: { kind: "north" as const, proposalId: "p-1", title: "A ticket" } }
+  const ticketClaim: DoubleSignal = { ...ticketSignal, id: doubleSignalId(ticketSignal) }
+  const both: DoubleClaimBook = { ...book, claims: [claim, ticketClaim], doubleSessions: [{ workerId: claim.sessionId, epoch: claim.epoch, doubleId: "double-one" }] }
+  const revoked: string[] = []
+  await closeDoubleEpochs({ sessions: [], isOpen: async () => false, wasSent: async () => false,
+    revoke: async (_id, epoch) => { revoked.push(epoch) }, markClosed: async () => {} }, both)
+  expect(revoked).toEqual(["afk-one", grantEpochOf(ticketClaim)])
 })

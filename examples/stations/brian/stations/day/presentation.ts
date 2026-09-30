@@ -115,6 +115,8 @@ export type DrawnCatchUpRow = {
   /** Every agent on it; Change opens `change`, the worker with the question and the answer quoted and nothing sent. */
   readonly hop?: DrawnHop
   readonly change?: Hop
+  /** A ticket the Worker suggested and its double filed: Change asks Backlog to withdraw it by its key, once Backlog printed one. */
+  readonly ticket?: { readonly proposalId: string; readonly title: string; readonly key: string }
 }
 
 /** An AFK window Catch up holds answers from, by its epoch, with its span in Day's zone. */
@@ -195,6 +197,8 @@ export const NO_DRAWN_NIGHT: DrawnNight = { mode: "day", untilLabel: "", subtitl
 /** Where a hop lands: an agent's session, Day's assistant, a thing on this page, another station's desk, or a page outside Tend. */
 export type HopTo =
   | { readonly kind: "session"; readonly sessionId: string }
+  /** A double, by the one claim he talks to it about: after Back, opening it re-grants it for that claim alone (needs-you rulings). */
+  | { readonly kind: "double"; readonly sessionId: string; readonly claimId: string }
   | { readonly kind: "day" }
   | { readonly kind: "page"; readonly target: DrawnTarget }
   | { readonly kind: "desk"; readonly context: string; readonly desk: string }

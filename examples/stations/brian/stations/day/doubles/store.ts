@@ -1,7 +1,7 @@
 import { join } from "node:path"
 
 import { ensurePrivateDirectory, readPrivateJson, stateRoot, syncPrivateDirectory, writePrivateJson } from "../lib/private-state"
-import { assignDouble, attachDoubleCheckSession, claimSignals, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput } from "./claims"
+import { assignDouble, attachDoubleCheckSession, claimSignals, claimTicketSuggestions, decodeDoubleClaimBook, EMPTY_DOUBLE_CLAIMS, finishDoubleEscalation, markDoubleEpochClosed, reviewDoubleAnswers, settleClaim, settleDoubleCheck, type DoubleClaimBook, type DoubleDecisionInput, type TicketSuggestion } from "./claims"
 import type { DoubleCheckVerdict } from "./checker"
 import type { AfkWindow } from "../afk"
 import type { DayWorkerFeed } from "../lib/day-worker-feed"
@@ -44,11 +44,19 @@ const updateBook = async <T>(root: string, change: (book: DoubleClaimBook) => { 
   }
 }
 
-/** Persist newly claimed signals before returning them to any work scheduler. */
-export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined) =>
+/** Persist newly claimed signals — rests, and the tickets Workers suggested — before returning them to any work scheduler. */
+export const claimAndSave = (root: string, feed: DayWorkerFeed, openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined, suggestions: readonly TicketSuggestion[] = []) =>
   updateBook(root, (book) => {
-    const result = claimSignals(book, feed, openWindow)
-    return { book: result.book, answer: result }
+    const rests = claimSignals(book, feed, openWindow)
+    const tickets = claimTicketSuggestions(rests.book, suggestions, openWindow)
+    return { book: tickets.book, answer: { book: tickets.book, added: [...rests.added, ...tickets.added] } }
+  })
+
+/** One pure change over the book in its turn, saved only when it changed. */
+export const changeDoubleBook = (root: string, change: (book: DoubleClaimBook) => DoubleClaimBook) =>
+  updateBook(root, (book) => {
+    const changed = change(book)
+    return { book: changed, answer: changed }
   })
 
 /** Persist the double's identity before an epoch can mint authority or send mail. */

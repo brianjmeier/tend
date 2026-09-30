@@ -738,4 +738,10 @@ Built on tend#449 from `needs-you-rulings.md` over designs v2 and v3. Record: th
 - **Catch up:** glyph presses, Change built, answers kept per AFK window.
 - **The land corner line fades after 15 s**; Cancelled stays a Log line.
 
-Left for the next slice: the assistant's double, re-granting a double after Back to undo, a double's retirement, and turning hard-coded refusals into rows with an agent (the refusal audit).
+Left for the next slice: turning hard-coded refusals into rows with an agent (the refusal audit). The assistant's double is dropped (ruling).
+
+**Doubles round (tend#449).** Record: the ADR's Doubles round section.
+
+- **A worker's suggested ticket while AFK goes to its double.** A ticket suggested on a worker's north or Goal suggestion inside the AFK window is claimed for the worker's double under its own grant (the worker, that proposal, Day's filing press). The double files it through `fileProposalTicket` / `fileGoalTicket` or holds it. Catch up shows `Filed THE-123 for you · <reason> · Undo: withdraw` once the daemon journal holds the call, and Change asks Backlog `withdraw-ticket`. Code: `doubles/tickets.ts`, `doubles/claims.ts`, `goal-proposal.ts` (`askSuggestedGoalTicket`).
+- **Talk to the double after Back re-grants it for that one claim** — the doors it used, a fresh epoch, until it records its undo (`recordDoubleUndo`) or for 30 minutes — and briefs it to undo or correct its own decision only. Code: `doubles/undo-grant.ts`, `talkToDouble`, `withdrawFiledTicket`.
+- **A double retires** (archived, re-grants revoked) once its worker retired and every answer it gave is marked; until then it stays among Day's sessions. Code: `doubles/retire.ts`.

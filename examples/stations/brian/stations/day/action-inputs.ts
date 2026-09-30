@@ -261,6 +261,17 @@ export const talkInput = {
   text: { type: "string", description: "The words the assistant's composer opens holding; nothing is sent." },
 } as const
 
+export const talkToDoubleInput = {
+  claimId: { type: "string", description: "The Catch up or held row's claim Brian talks to its double about." },
+} as const
+
+export const undoInput = {
+  claimId: { type: "string", description: "The claim Brian re-granted you for, from Day's message." },
+  workerId: { type: "string", description: "The Worker that claim is about." },
+  what: { type: "string", description: "What you undid or corrected, or that it stands as Brian and you agreed; one or two sentences." },
+  reason: { type: "string", description: "Why." },
+} as const
+
 export const changeInput = {
   claimId: { type: "string", description: "The Catch up answer Brian changes through its worker." },
 } as const

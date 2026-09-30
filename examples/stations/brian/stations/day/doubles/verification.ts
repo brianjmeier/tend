@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import { canonicalJson, type GrantCallSummary } from "tend"
 
-import type { DoubleClaimBook, DoubleDecision, DoubleSignal } from "./claims"
+import { grantEpochOf, TICKET_DOORS, type DoubleClaimBook, type DoubleDecision, type DoubleSignal } from "./claims"
 
 const digestOf = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex")
 
@@ -14,15 +14,23 @@ export const decisionInputHash = (decision: DoubleDecision): string => {
 const performedHash = (decision: DoubleDecision): string | null =>
   decision.performedInputJson === undefined ? null : digestOf(JSON.parse(decision.performedInputJson))
 
-const matchesAnswer = (call: GrantCallSummary, claim: DoubleSignal, decision: DoubleDecision, workersId: string): boolean =>
-  call.outcome === "succeeded" &&
-  (call.operation === `actions.${workersId}.answer` || call.operation === `actions.${workersId}.replyToWorker`) &&
-  call.operation === decision.performedOperation && call.inputHash === performedHash(decision) &&
-  call.epoch === claim.epoch && call.resource === claim.sessionId && call.sessionId === decision.doubleId &&
-  Date.parse(call.at) >= Date.parse(claim.signalAt) && Date.parse(call.at) <= Date.parse(decision.recordedAt)
+/** The doors an answer can have gone through, and the resource its grant names: a Worker's question is answered at Workers, a suggested ticket filed through Day's own press. */
+const doorsOf = (claim: DoubleSignal, workersId: string, dayId: string): { operations: string[]; resource: string } =>
+  claim.ticket === undefined
+    ? { operations: [`actions.${workersId}.answer`, `actions.${workersId}.replyToWorker`], resource: claim.sessionId }
+    : { operations: [`actions.${dayId}.${TICKET_DOORS[claim.ticket.kind]}`], resource: claim.ticket.proposalId }
+
+const matchesAnswer = (call: GrantCallSummary, claim: DoubleSignal, decision: DoubleDecision, workersId: string, dayId: string): boolean => {
+  const doors = doorsOf(claim, workersId, dayId)
+  return call.outcome === "succeeded" &&
+    doors.operations.includes(call.operation) &&
+    call.operation === decision.performedOperation && call.inputHash === performedHash(decision) &&
+    call.epoch === grantEpochOf(claim) && call.resource === doors.resource && call.sessionId === decision.doubleId &&
+    Date.parse(call.at) >= Date.parse(claim.signalAt) && Date.parse(call.at) <= Date.parse(decision.recordedAt)
+}
 
 /** One completed action call proves at most one reported answer. */
-export const verifiedAnswerCalls = (book: DoubleClaimBook, calls: readonly GrantCallSummary[], workersId: string): Map<string, GrantCallSummary> => {
+export const verifiedAnswerCalls = (book: DoubleClaimBook, calls: readonly GrantCallSummary[], workersId: string, dayId = "day"): Map<string, GrantCallSummary> => {
   const claims = new Map(book.claims.map((claim) => [claim.id, claim]))
   const used = new Set<string>()
   const verified = new Map<string, GrantCallSummary>()
@@ -31,7 +39,7 @@ export const verifiedAnswerCalls = (book: DoubleClaimBook, calls: readonly Grant
   for (const decision of answers) {
     const claim = claims.get(decision.claimId)
     if (claim === undefined) continue
-    const call = calls.find((candidate) => !used.has(candidate.id) && matchesAnswer(candidate, claim, decision, workersId))
+    const call = calls.find((candidate) => !used.has(candidate.id) && matchesAnswer(candidate, claim, decision, workersId, dayId))
     if (call === undefined) continue
     used.add(call.id)
     verified.set(decision.claimId, call)

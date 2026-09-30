@@ -102,10 +102,16 @@ const standingGone = (standing: ReadonlySet<string>, id: string | undefined, who
   return standing.has(id) ? "" : `The ${who} is archived.`
 }
 
+/** Talk to the double: opening it after Back re-grants it for this one claim, so it can undo its own decision (needs-you rulings). */
+const doubleHopOf = (row: DrawnCatchUpRow, standing: ReadonlySet<string>): Hop => {
+  const hop = sessionHop("Talk to the double", row.doubleId ?? null, `You ${row.state} "${row.question}" because ${row.reason}. `, standingGone(standing, row.doubleId, "double"))
+  return hop.reason === undefined ? { ...hop, to: { kind: "double", sessionId: row.doubleId!, claimId: row.id } } : hop
+}
+
 /** The double and the checker on a question, each a hop — gone ones disabled saying why; nothing about them reaches the worker. */
 const doubleHopsOf = (row: DrawnCatchUpRow | undefined, standing: ReadonlySet<string>): Hop[] => {
   if (row === undefined) return []
-  const double = sessionHop("Talk to the double", row.doubleId ?? null, `You ${row.state} "${row.question}" because ${row.reason}. `, standingGone(standing, row.doubleId, "double"))
+  const double = doubleHopOf(row, standing)
   const checker = row.checkerId === undefined ? [] : [sessionHop("Talk to the checker", row.checkerId, `About "${row.question}": `, standingGone(standing, row.checkerId, "checker"))]
   return [double, ...checker]
 }
@@ -153,11 +159,18 @@ const doubleRowOf = (inputs: NeedInputs, facts: readonly DayWorkerLifecycleFact[
 export const changeComposeOf = (row: Pick<DrawnCatchUpRow, "question" | "answer" | "undo">): string =>
   [`On "${row.question}" the answer was "${row.answer}".`, ...(row.undo === "" ? [] : [`To undo it: ${row.undo}.`]), "Instead: "].join(" ")
 
+/** Change on a filed ticket takes it back through Backlog, then opens the worker told so — nothing sent, nothing said of who filed it —, or, the worker gone, stays on the row; with no key yet there is nothing to take back. */
+const ticketChangeOf = (row: DrawnCatchUpRow, ticket: NonNullable<DrawnCatchUpRow["ticket"]>, facts: readonly DayWorkerLifecycleFact[]): Hop => {
+  if (row.undo === "") return { label: "Change", to: { kind: "session", sessionId: row.workerId }, compose: "", reason: ticket.key === "" ? "Backlog has not filed it yet." : "It is already being taken back." }
+  if (workerGoneOf(facts, row.workerId) !== "") return pageHop("Change", { kind: "catchUp", id: row.id })
+  return sessionHop("Change", row.workerId, `The ticket you suggested, "${ticket.title}", was filed as ${ticket.key} and is now withdrawn. `, "")
+}
+
 /** Every answered row of Catch up with its hops: ↗ is Change, the worker; the double and the checker, then Talk to Day, in ⋯. */
 export const withCatchUpHops = (catchUp: DrawnCatchUp, feed: DayWorkerFeed, standing: ReadonlySet<string>): DrawnCatchUp => {
   const facts = factsOf(feed)
   const hopsOf = (row: DrawnCatchUpRow): DrawnCatchUpRow => {
-    const change = sessionHop("Change", row.workerId, changeComposeOf(row), workerGoneOf(facts, row.workerId))
+    const change = row.ticket === undefined ? sessionHop("Change", row.workerId, changeComposeOf(row), workerGoneOf(facts, row.workerId)) : ticketChangeOf(row, row.ticket, facts)
     const day = talkToDayOf(`About what was answered for me on "${row.question}" (${row.workerTitle}): "${row.answer}" because ${row.reason}. `)
     return { ...row, change, hop: hopOf(change, doubleHopsOf(row, standing), day) }
   }

@@ -1,7 +1,7 @@
 import type { GrantCallSummary } from "tend"
 
 import type { Settlement } from "../presentation"
-import type { DoubleClaimBook, DoubleDecision } from "./claims"
+import { grantEpochOf, type DoubleClaimBook, type DoubleDecision } from "./claims"
 import { decisionInputHash, verifiedAnswerCalls, verifiedDefaultCalls } from "./verification"
 
 export type DoubleLogEntry = { id: string; at: number; what: string; settlement: Settlement; workerId: string; reading?: string; checkerReason?: string }
@@ -15,6 +15,8 @@ const actionWord = (operation: string): string => {
     answer: "answered a structured ask", replyToWorker: "relayed a prose answer",
     readWorkerTranscript: "read Worker transcript", doubleBrief: "read current Day Goal",
     recordDoubleDecision: "filed a handover",
+    fileProposalTicket: "filed a suggested ticket", fileGoalTicket: "filed a suggested ticket",
+    withdrawFiledTicket: "asked Backlog to withdraw a ticket it filed", recordDoubleUndo: "recorded an undo",
   }
   return name === undefined ? "used a granted action" : words[name] ?? "used a granted action"
 }
@@ -32,9 +34,9 @@ export const doubleLogEntries = (
   const claims = book.claims
   const decisionByCall = new Map(book.decisions.flatMap((decision) => {
     const claim = claims.find((entry) => entry.id === decision.claimId)
-    return claim === undefined ? [] : [[decisionKey(claim.epoch, decision.doubleId, decision.workerId, decisionInputHash(decision)), decision] as const]
+    return claim === undefined ? [] : [[decisionKey(grantEpochOf(claim), decision.doubleId, decision.workerId, decisionInputHash(decision)), decision] as const]
   }))
-  const verified = verifiedAnswerCalls(book, calls, workersId)
+  const verified = verifiedAnswerCalls(book, calls, workersId, dayId)
   const checks = new Map(book.checks.map((check) => [check.claimId, check]))
   const answerByCall = new Map([...verified].flatMap(([claimId, call]) => {
     const decision = book.decisions.find((entry) => entry.claimId === claimId)
@@ -45,11 +47,12 @@ export const doubleLogEntries = (
     return decision === undefined ? [] : [[call.id, decision] as const]
   }))
   return calls.map((call): DoubleLogEntry => {
-    const claim = claims.find((entry) => entry.epoch === call.epoch && entry.sessionId === call.resource)
+    const regranted = (book.undoGrants ?? []).find((grant) => grant.epoch === call.epoch && grant.doubleId === call.sessionId)?.claimId
+    const claim = claims.find((entry) => entry.id === regranted || grantEpochOf(entry) === call.epoch && (entry.sessionId === call.resource || entry.ticket?.proposalId === call.resource))
     const title = claim?.workerTitle ?? call.resource
     const at = Date.parse(call.at)
     if (!Number.isFinite(at)) throw new Error("Day's grant journal has an invalid call time.")
-    const base = { id: call.id, at, workerId: call.resource }
+    const base = { id: call.id, at, workerId: claim?.sessionId ?? call.resource }
     const answered = answerByCall.get(call.id)
     if (answered !== undefined) {
       const check = checks.get(answered.claimId)

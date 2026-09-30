@@ -140,31 +140,46 @@ export const dismissGoalProposal = (state: GoalProposalState, id: string): GoalP
   return { ...state, goalProposals: without(state, id) }
 }
 
+const askedTicketOf = (state: GoalProposalState, proposal: GoalProposal, standing: GoalTicket): { state: GoalProposalState; request: GoalTicketRequest } => {
+  if (standing.filing === "asked") return refuse("The ticket is already being filed.")
+  const attempts = standing.attempts + 1
+  if (!Number.isSafeInteger(attempts)) return refuse("The ticket has too many filing attempts.")
+  const ticket: GoalTicket = { ...standing, filing: "asked", note: "", attempts }
+  return {
+    state: { ...state, goalProposals: state.goalProposals.map((entry) => entry.id === proposal.id ? { ...proposal, ticket } as GoalProposal : entry) },
+    request: { id: `goal-ticket-${proposal.id}-${attempts}`, proposalId: proposal.id, title: ticket.title },
+  }
+}
+
 /** Explicit user press to file. The caller opens this request before saving its returned state. */
 export const askGoalTicket = (state: GoalProposalState, id: string): { state: GoalProposalState; request: GoalTicketRequest } => {
   const proposal = proposalIn(state, id)
   if (proposal.status !== "approved") return refuse("Approve the Goal before filing its suggested ticket.")
-  if (proposal.ticket.filing === "asked") return refuse("The ticket is already being filed.")
-  const attempts = proposal.ticket.attempts + 1
-  if (!Number.isSafeInteger(attempts)) return refuse("The ticket has too many filing attempts.")
-  const ticket: GoalTicket = { ...proposal.ticket, filing: "asked", note: "", attempts }
-  return {
-    state: { ...state, goalProposals: state.goalProposals.map((entry) => entry.id === id ? { ...proposal, ticket } : entry) },
-    request: { id: `goal-ticket-${id}-${attempts}`, proposalId: id, title: ticket.title },
-  }
+  return askedTicketOf(state, proposal, proposal.ticket)
 }
 
-/** A filed suggestion leaves the attention list; a refusal remains actionable. */
+/** Needs-you rulings: a Worker's double may file the ticket its Worker suggested before Brian has decided the Goal; the Goal suggestion stays his. */
+export const askSuggestedGoalTicket = (state: GoalProposalState, id: string): { state: GoalProposalState; request: GoalTicketRequest } => {
+  const proposal = proposalIn(state, id)
+  if (proposal.ticket === null) return refuse("This Goal suggestion carries no ticket.")
+  return askedTicketOf(state, proposal, proposal.ticket)
+}
+
+const isFiling = (proposal: GoalProposal): boolean => proposal.ticket?.filing === "asked"
+
+/** A filed suggestion leaves the attention list — a pending Goal suggestion stays, without its ticket; a refusal remains actionable. */
 export const settleGoalTicket = (state: GoalProposalState, id: string, outcome: GoalTicketOutcome): GoalProposalState => {
   const proposal = proposalIn(state, id)
-  if (proposal.status !== "approved" || proposal.ticket.filing !== "asked") return refuse("This ticket was not awaiting a filing answer.")
+  if (!isFiling(proposal)) return refuse("This ticket was not awaiting a filing answer.")
+  const standing = proposal.ticket!
   if (outcome.kind === "filed") {
     if (!isLine(outcome.key)) return refuse("A filed ticket needs the publisher's key.")
-    return { ...state, goalProposals: without(state, id) }
+    if (proposal.status === "approved") return { ...state, goalProposals: without(state, id) }
+    return { ...state, goalProposals: state.goalProposals.map((entry) => entry.id === id ? { ...proposal, ticket: null } : entry) }
   }
   if (typeof outcome.reason !== "string" || outcome.reason.length === 0 || outcome.reason.length > MAX_NOTE) return refuse("A ticket refusal needs a reason.")
-  const ticket: GoalTicket = { ...proposal.ticket, filing: "suggested", note: outcome.reason }
-  return { ...state, goalProposals: state.goalProposals.map((entry) => entry.id === id ? { ...proposal, ticket } : entry) }
+  const ticket: GoalTicket = { ...standing, filing: "suggested", note: outcome.reason }
+  return { ...state, goalProposals: state.goalProposals.map((entry) => entry.id === id ? { ...proposal, ticket } as GoalProposal : entry) }
 }
 
 const filingAnswer = (outcome: NonNullable<ReturnType<Asked["get"]>>): GoalTicketOutcome => {
@@ -176,15 +191,16 @@ const filingAnswer = (outcome: NonNullable<ReturnType<Asked["get"]>>): GoalTicke
 /** Hear each answered filing once; a refused suggestion remains for another press. */
 export const hearGoalTicketAnswers = (state: GoalProposalState, asked: Asked, at: Instant): GoalProposalState => {
   let next = state
-  for (const proposal of state.goalProposals) {
-    if (proposal.status !== "approved" || proposal.ticket.filing !== "asked") continue
-    const outcome = asked.get(`goal-ticket-${proposal.id}-${proposal.ticket.attempts}`)
-    if (outcome === undefined || outcome.state === "pending") continue
-    const answer = filingAnswer(outcome)
+  const answered = state.goalProposals.filter(isFiling).flatMap((proposal) => {
+    const ticket = proposal.ticket!
+    const outcome = asked.get(`goal-ticket-${proposal.id}-${ticket.attempts}`)
+    return outcome === undefined || outcome.state === "pending" ? [] : [{ proposal, ticket, answer: filingAnswer(outcome) }]
+  })
+  for (const { proposal, ticket, answer } of answered) {
     next = settleGoalTicket(next, proposal.id, answer)
     const words = answer.kind === "filed"
-      ? `filed as a ticket · ${proposal.ticket.title} · ${answer.key}`
-      : `not filed · ${proposal.ticket.title} · ${answer.reason}`
+      ? `filed as a ticket · ${ticket.title} · ${answer.key}`
+      : `not filed · ${ticket.title} · ${answer.reason}`
     next = { ...next, log: [...next.log, lineOf(at, words)] }
   }
   return next
@@ -209,7 +225,7 @@ export const decodeGoalProposal = (value: unknown): GoalProposal => {
   if (!isRecord(value) || !isLine(value.id) || !isSource(value.source) || !isIntent(value.intent) || !isTimestamp(value.at) || (value.ticket !== null && !isTicket(value.ticket))) return invalid()
   const base = { id: value.id, source: { ...value.source }, intent: { ...value.intent }, at: Date.parse(value.at) }
   const ticket = value.ticket === null ? null : { ...value.ticket }
-  if (value.status === "pending" && exactKeys(value, ["id", "status", "source", "intent", "at", "ticket"]) && ticket?.filing !== "asked") return { ...base, status: "pending", ticket }
+  if (value.status === "pending" && exactKeys(value, ["id", "status", "source", "intent", "at", "ticket"])) return { ...base, status: "pending", ticket }
   if (value.status === "approved" && exactKeys(value, ["id", "status", "source", "intent", "at", "ticket", "approvedAt", "approvedGoalId", "attachedToBlock"]) && ticket !== null && isTimestamp(value.approvedAt) && Date.parse(value.approvedAt) >= base.at && isLine(value.approvedGoalId) && typeof value.attachedToBlock === "boolean") {
     return { ...base, status: "approved", approvedAt: Date.parse(value.approvedAt), approvedGoalId: value.approvedGoalId, attachedToBlock: value.attachedToBlock, ticket }
   }

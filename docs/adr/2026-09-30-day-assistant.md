@@ -325,3 +325,70 @@ that works, without him, only the items he agreed for the night:
 - **A second store for the list.** The rows are read each draw from what
   Day and the stations already hold; only seen, dismissed and snoozed are
   kept.
+
+## Doubles round (the needs-you rulings' last two bullets, 2026-09-30)
+
+### Decision
+
+1. **A worker's suggested ticket is its double's while he is away.** A
+   ticket a worker suggested — on its north proposal (`proposeNorth`
+   with `ticket`) or on its Goal suggestion (`proposeGoal` with
+   `ticket`) — that nobody filed is claimed for that worker's double
+   when it arose inside an open AFK window, once per window, like a
+   rest (`claimTicketSuggestions`, `doubles/tickets.ts`). One suggested
+   before AFK was his to see and stays his. The claim is served under a
+   grant of its own: the daemon never changes a grant's scope under an
+   epoch, and the window's grant is minted once per worker, so a ticket
+   claim carries its own epoch (`grantEpochOf`), resources the worker and
+   that proposal id, and operations Day's reading doors plus the one
+   filing press. `fileProposalTicket` and `fileGoalTicket` are
+   `delegable` with `grantResource: "id"`; Day checks the caller is the
+   double it handed that claim, for that proposal's worker. The mandate
+   says: file it only when it serves the scope's Goal and is cheaply
+   undone, else hold — a held ticket has no timed default, it stays in
+   Needs you. For a Goal suggestion the double may file the ticket
+   before Brian decides the Goal (`askSuggestedGoalTicket`); the
+   suggestion stays pending without its ticket once filed. Back revokes
+   every ticket claim's grant with the window's.
+2. **Catch up reads the filing as Backlog's fact.** The row is answered
+   only when the daemon journal holds the double's successful filing
+   call under that claim's grant, with the input digest it reported.
+   What the filing asked Backlog and its answer — the key, or the
+   refusal — are kept beside the claim in the double book (`tickets`),
+   read before the request is forgotten. The row reads `Filed THE-123
+   for you`, the double's reason, `Undo: withdraw`. **Change** on it
+   asks Backlog `withdraw-ticket {key}` (Backlog withdraws only what it
+   filed for Day, and file-ticket records that), reviews the row, and
+   opens the worker told the ticket was withdrawn — nothing sent, nothing
+   said of who filed it.
+3. **A double after Back can act to undo.** *Talk to the double* on a
+   Catch up or held row is a `double` hop: it asks `talkToDouble
+   {claimId}` before opening. While the window's grant still stands
+   nothing is minted. After Back Day saves, then mints, a grant for that
+   one claim (`undo-grant.ts`): the claim's worker and the proposal
+   involved, the doors it used (Workers' answer doors for a question,
+   `withdrawFiledTicket` for a ticket), `readWorkerTranscript` and
+   `recordDoubleUndo`, under a fresh epoch. It sends the double a brief
+   to undo or correct its own earlier decision only, and never to tell
+   the worker who answered or why he was away. The grant ends when the
+   double records its undo (`recordDoubleUndo`, once), or 30 minutes
+   after it was minted — the loop revokes it at the daemon, then marks
+   it. Day's Log says it was re-granted and what the double undid; the
+   daemon journal keeps its calls under that epoch. This reverses v3
+   §2(b), which kept a double a witness after Back.
+4. **A double retires late.** Day archives a double and revokes any
+   re-grant left only once its worker retired (Workers' feed, or a slot
+   Day saw retire), every window it served is closed, and every answer
+   it gave is marked Stands or Change (`retire.ts`). Until then it rests
+   and stays among Day's sessions in the sidebar — Day files no groups
+   of its own, so it is listed there as every Day session is. The book
+   keeps its claims, decisions, filings, re-grants and the retirement.
+
+### Not chosen
+
+- **Widening the window's grant for a new ticket.** A changed scope
+  under the same epoch is refused by the daemon; a grant per ticket
+  claim keeps each one exactly scoped.
+- **Filing through `file-and-spec`.** The ruling names Day's own
+  `fileProposalTicket` / `fileGoalTicket`, Brian's own presses.
+- **A witness-only double after Back** (v3 §2b). Ruled the other way.

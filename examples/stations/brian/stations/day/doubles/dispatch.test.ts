@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import type { SessionSummary } from "tend"
 
 import type { DoubleClaimBook, DoubleSignal } from "./claims"
-import { doubleSignalId, markDoubleEpochClosed, settleClaim } from "./claims"
+import { doubleSignalId, grantEpochOf, markDoubleEpochClosed, settleClaim } from "./claims"
 import { dispatchDoubleClaims, DOUBLE_REF_KIND } from "./dispatch"
 
 const firstSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "resting" as const, signalAt: "2026-09-21T12:01:00Z", mailBody: "Review the first rest." }
@@ -128,4 +128,23 @@ test("a new AFK epoch waits for the old claim to settle before reusing its doubl
   expect(sent).toEqual([])
   await dispatchDoubleClaims(ports, markDoubleEpochClosed(decided, claim.sessionId, claim.epoch), "afk-two")
   expect(sent).toContain(newer.id)
+})
+
+test("a question claim is served under its window's grant on the Worker; a ticket claim under its own, on the Worker and that proposal, with only Day's filing press", async () => {
+  const ticketSignal = { epoch: "afk-one", slot: "slot-one", sessionId: "worker-one", workerTitle: "Worker one", lifecycle: "ticket-suggested" as const, signalAt: "2026-09-21T12:02:00Z",
+    mailBody: "File it?", ticket: { kind: "goal" as const, proposalId: "gp-1", title: "A ticket" } }
+  const ticketClaim: DoubleSignal = { ...ticketSignal, id: doubleSignalId(ticketSignal) }
+  const grants: { grantEpoch: string; resources: string[]; operations: string[] }[] = []
+  const mandates: string[] = []
+  await dispatchDoubleClaims({
+    dayId: "day", workersId: "workers", sessions: [],
+    spawn: async () => ({ id: "double-one" }), rememberDouble: async () => {},
+    mint: async (input) => { grants.push(input); return { id: `grant-${grants.length}` } },
+    sendWhileOpen: async (_epoch, input) => { mandates.push(input.body); return true },
+    isOpen: async () => true,
+  }, book([claim, ticketClaim]), "afk-one")
+  expect(grants[0]).toMatchObject({ grantEpoch: "afk-one", resources: ["worker-one"] })
+  expect(grants[1]).toMatchObject({ grantEpoch: grantEpochOf(ticketClaim), resources: ["worker-one", "gp-1"],
+    operations: ["actions.day.doubleBrief", "actions.day.recordDoubleDecision", "actions.workers.readWorkerTranscript", "actions.day.fileGoalTicket"] })
+  expect(mandates[0]).toContain("actions.day.fileGoalTicket for a Goal suggestion")
 })

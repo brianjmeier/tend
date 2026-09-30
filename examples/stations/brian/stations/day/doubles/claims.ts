@@ -5,6 +5,14 @@ import type { DayWorkerFeed, DayWorkerLifecycleFact } from "../lib/day-worker-fe
 import type { DoubleCheckVerdict } from "./checker"
 import { decodeDoubleCheckVerdict } from "./checker"
 
+/** A ticket a Worker suggested (needs-you rulings): the proposal it rides on — a north's or a Goal's —, by its id, and the words. */
+export type DoubleTicket = { readonly kind: "north" | "goal"; readonly proposalId: string; readonly title: string }
+
+/** The Day action a double files each kind of suggestion through: Brian's own press, opened to it by a grant. */
+export const TICKET_DOORS: Readonly<Record<DoubleTicket["kind"], string>> = { north: "fileProposalTicket", goal: "fileGoalTicket" }
+/** The Day action that takes a double-filed ticket back, for the double undoing its own filing. */
+export const WITHDRAW_DOOR = "withdrawFiledTicket"
+
 export type DoubleSignal = {
   readonly id: string
   /** Saved before mint and delivery so an archived double can still be revoked. */
@@ -14,8 +22,10 @@ export type DoubleSignal = {
   readonly slot: string
   readonly sessionId: string
   readonly workerTitle: string
-  readonly lifecycle: "resting" | "dialog-waiting"
+  readonly lifecycle: "resting" | "dialog-waiting" | "ticket-suggested"
   readonly signalAt: string
+  /** Present exactly when the claim is a suggested ticket rather than a Worker's rest. */
+  readonly ticket?: DoubleTicket
   /** Captured from Workers' publication when Day claimed this signal. */
   readonly inputRevision?: number
   /** Committed with the claim so a retry says identical words after a reload. */
@@ -56,7 +66,28 @@ export type DoubleClaimBook = {
   readonly reviewed: readonly string[]
   readonly checks: readonly ({ readonly claimId: string; readonly sessionId?: string } & Partial<DoubleCheckVerdict>)[]
   readonly escalations: readonly DoubleEscalation[]
+  /** What each filed ticket claim asked Backlog, and what became of it. */
+  readonly tickets?: readonly DoubleTicketFiling[]
+  /** One-claim grants minted after Back so a double can undo its own decision (needs-you rulings). */
+  readonly undoGrants?: readonly DoubleUndoGrant[]
+  /** Doubles archived once their Worker retired and every answer they gave was reviewed. */
+  readonly retiredDoubles?: readonly DoubleRetirement[]
 }
+
+/** `withdraw` is "" until Change or the double's undo asks Backlog to take the ticket back. */
+export type DoubleTicketFiling = { readonly claimId: string; readonly requestId: string; readonly key: string; readonly refusal: string; readonly withdraw: "" | "asked" | "withdrawn" | "refused" }
+export type DoubleUndoGrant = {
+  readonly claimId: string
+  readonly doubleId: string
+  readonly epoch: string
+  readonly resources: readonly string[]
+  readonly operations: readonly string[]
+  readonly at: string
+  readonly until: string
+  readonly state: "active" | "revoked"
+  readonly undone?: { readonly what: string; readonly reason: string; readonly at: string }
+}
+export type DoubleRetirement = { readonly doubleId: string; readonly workerId: string; readonly at: string }
 
 export type DoubleEscalation = { readonly claimId: string; readonly state: "pending" | "sent" | "suppressed"; readonly at?: string }
 
@@ -99,15 +130,31 @@ export const settleDoubleCheck = (book: DoubleClaimBook, claimId: string, verdic
 const flattened = (facts: readonly DayWorkerLifecycleFact[]): DayWorkerLifecycleFact[] =>
   facts.flatMap((fact) => [fact, ...flattened(fact.children)])
 
-export const doubleSignalId = (signal: Pick<DoubleSignal, "epoch" | "sessionId" | "lifecycle" | "signalAt">): string =>
+const TICKET_ID_PARTS = (ticket: DoubleTicket | undefined): string[] => (ticket === undefined ? [] : [ticket.proposalId])
+
+export const doubleSignalId = (signal: Pick<DoubleSignal, "epoch" | "sessionId" | "lifecycle" | "signalAt" | "ticket">): string =>
   `double-claim-${createHash("sha256")
-    .update(JSON.stringify([signal.epoch, signal.sessionId, signal.lifecycle, signal.signalAt]))
+    .update(JSON.stringify([signal.epoch, signal.sessionId, signal.lifecycle, signal.signalAt, ...TICKET_ID_PARTS(signal.ticket)]))
     .digest("hex")}`
+
+/** A ticket claim holds a grant of its own: the Worker's grant for the window is minted once, and a daemon grant's scope never changes under its epoch. */
+export const grantEpochOf = (claim: Pick<DoubleSignal, "id" | "epoch" | "ticket">): string =>
+  claim.ticket === undefined ? claim.epoch : `double-ticket-${claim.id.slice("double-claim-".length, "double-claim-".length + 48)}`
+
+/** Every grant epoch a window's claims were served under: the window's own, and each ticket claim's. */
+export const grantEpochsOfWindow = (book: Pick<DoubleClaimBook, "claims">, epoch: string): string[] =>
+  [...new Set([epoch, ...book.claims.filter((claim) => claim.epoch === epoch).map(grantEpochOf)])]
+
+export const isTicketClaim = (claim: Pick<DoubleSignal, "ticket">): boolean => claim.ticket !== undefined
 
 const claimKey = (claim: DoubleSignal): string => claim.id
 
-const mailBodyFor = (signal: Pick<DoubleSignal, "id" | "sessionId" | "lifecycle" | "signalAt">): string =>
-  `Claim ${signal.id}: Worker ${signal.sessionId} became ${signal.lifecycle} at ${signal.signalAt}. Read what changed, decide under your mandate, and file one decision for this claim.`
+const mailBodyFor = (signal: Pick<DoubleSignal, "id" | "sessionId" | "lifecycle" | "signalAt" | "ticket">): string => {
+  if (signal.ticket !== undefined) {
+    return `Claim ${signal.id}: Worker ${signal.sessionId} suggested a ticket at ${signal.signalAt} on its ${signal.ticket.kind} proposal ${signal.ticket.proposalId}: "${signal.ticket.title}". Decide under your mandate whether to file it, and file one decision for this claim.`
+  }
+  return `Claim ${signal.id}: Worker ${signal.sessionId} became ${signal.lifecycle} at ${signal.signalAt}. Read what changed, decide under your mandate, and file one decision for this claim.`
+}
 
 /** Pure claim transition. Publication freshness, AFK epoch, and signal time
  * gate claims; durable state suppresses repeated ticks and survives restarts. */
@@ -133,6 +180,33 @@ export const claimSignals = (
     book: { ...book, claims: [...book.claims, ...added], retiredSlots: [...retired] },
     added,
   }
+}
+
+/** A ticket a Worker suggested, as Day holds it on the Worker's proposal. */
+export type TicketSuggestion = { readonly workerId: string; readonly slot: string; readonly workerTitle: string; readonly at: number; readonly ticket: DoubleTicket }
+
+const ticketSignalOf = (suggestion: TicketSuggestion, window: Pick<AfkWindow, "epoch">): DoubleSignal => {
+  const signal = { epoch: window.epoch, slot: suggestion.slot, sessionId: suggestion.workerId, workerTitle: suggestion.workerTitle,
+    lifecycle: "ticket-suggested" as const, signalAt: new Date(suggestion.at).toISOString(), ticket: suggestion.ticket }
+  const id = doubleSignalId(signal)
+  return { ...signal, id, mailBody: mailBodyFor({ ...signal, id }) }
+}
+
+/** Needs-you rulings: a ticket a Worker suggested while he is away is claimed for its double, once per window, as a rest is; one suggested before AFK was his to see and stays his. */
+export const claimTicketSuggestions = (
+  book: DoubleClaimBook,
+  suggestions: readonly TicketSuggestion[],
+  openWindow: Pick<AfkWindow, "epoch" | "from"> | undefined,
+): { readonly book: DoubleClaimBook; readonly added: readonly DoubleSignal[] } => {
+  if (openWindow === undefined) return { book, added: [] }
+  const known = new Set(book.claims.map(claimKey))
+  const retired = new Set(book.retiredSlots)
+  const added = suggestions
+    .filter((suggestion) => suggestion.at > openWindow.from && !retired.has(suggestion.slot))
+    .map((suggestion) => ticketSignalOf(suggestion, openWindow))
+    .filter((signal) => !known.has(claimKey(signal)))
+  if (added.length === 0) return { book, added }
+  return { book: { ...book, claims: [...book.claims, ...added] }, added }
 }
 
 const signalOf = (worker: DayWorkerLifecycleFact, window: Pick<AfkWindow, "epoch" | "from">, retired: ReadonlySet<string>): DoubleSignal | undefined => {
@@ -175,6 +249,16 @@ const isSameDecision = (standing: DoubleDecision, input: DoubleDecisionInput, do
   standing.proposedDefault === input.proposedDefault && standing.inputRevision === input.inputRevision &&
   standing.options.length === input.options.length && standing.options.every((option, index) => option === input.options[index])
 
+const isRefusal = (input: DoubleDecisionInput): boolean => input.outcome === "held" || input.outcome === "declined"
+
+/** A held question waits a minute for its default; a held ticket simply stays Brian's to file, so it carries none. */
+const hasDefaultItNeeds = (claim: DoubleSignal, input: DoubleDecisionInput): boolean => {
+  if (isTicketClaim(claim)) return input.proposedDefault === undefined && input.inputRevision === undefined
+  if (!isRefusal(input)) return true
+  if ((input.proposedDefault === undefined) !== (input.inputRevision === undefined)) return false
+  return !(input.reach === "local" || input.reach === "shared") || input.proposedDefault !== undefined
+}
+
 /** The decision is double-supplied. The daemon grant journal remains the fact
  * of which answer actions really ran; Catch up must reconcile the two. */
 export const settleClaim = (book: DoubleClaimBook, input: DoubleDecisionInput, doubleId: string, recordedAt: string): DoubleClaimBook => {
@@ -183,10 +267,7 @@ export const settleClaim = (book: DoubleClaimBook, input: DoubleDecisionInput, d
   if (!decisionIsBounded(input) || doubleId.length === 0 || !Number.isFinite(Date.parse(recordedAt)) ||
       input.outcome === "answered" && input.answer.trim() === "" ||
       input.outcome !== "answered" && input.answer !== "" ||
-      (input.outcome === "held" || input.outcome === "declined") &&
-        (input.reach === "local" || input.reach === "shared") &&
-        (input.proposedDefault === undefined || input.inputRevision === undefined) ||
-      (input.outcome === "held" || input.outcome === "declined") && (input.proposedDefault === undefined) !== (input.inputRevision === undefined) ||
+      !hasDefaultItNeeds(claim, input) ||
       input.outcome === "answered" && input.performedInputJson === undefined) throw new Error("The double decision is malformed.")
   const previous = book.decisions.find((entry) => entry.claimId === input.claimId)
   if (previous !== undefined) {
@@ -241,7 +322,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isText = (value: unknown, max = 2_000): value is string =>
   typeof value === "string" && value.length <= max
 const isSignalLife = (value: unknown): value is DoubleSignal["lifecycle"] =>
-  value === "resting" || value === "dialog-waiting"
+  value === "resting" || value === "dialog-waiting" || value === "ticket-suggested"
+const decodeTicket = (value: unknown): DoubleTicket => {
+  if (!isRecord(value) || (value.kind !== "north" && value.kind !== "goal") || !isText(value.proposalId, 200) || value.proposalId.length === 0 ||
+      !isText(value.title, 200) || value.title.length === 0) throw malformedBook()
+  return { kind: value.kind, proposalId: value.proposalId, title: value.title }
+}
+const ticketOf = (value: Record<string, unknown>): Pick<DoubleSignal, "ticket"> => {
+  if ((value.lifecycle === "ticket-suggested") !== (value.ticket !== undefined)) throw malformedBook()
+  return value.ticket === undefined ? {} : { ticket: decodeTicket(value.ticket) }
+}
 const isOutcome = (value: unknown): value is DoubleDecisionInput["outcome"] =>
   value === "answered" || value === "held" || value === "declined" || value === "nothing needed"
 const isReach = (value: unknown): value is DoubleDecisionInput["reach"] =>
@@ -255,7 +345,7 @@ const decodeSignal = (value: unknown): DoubleSignal => {
       !(value.inputRevision === undefined || Number.isSafeInteger(value.inputRevision) && (value.inputRevision as number) >= 0) ||
       !(value.mailBody === undefined || isText(value.mailBody, 1024) && value.mailBody.length > 0)) throw malformedBook()
   const signal = { epoch: claimEpochOf(value.epoch), slot: value.slot, sessionId: value.sessionId, workerTitle: value.workerTitle ?? value.slot,
-    lifecycle: value.lifecycle, signalAt: value.signalAt }
+    lifecycle: value.lifecycle, signalAt: value.signalAt, ...ticketOf(value) }
   const id = doubleSignalId(signal)
   if (value.id !== undefined && value.id !== id) throw malformedBook()
   return { ...signal, ...(value.doubleId === undefined ? {} : { doubleId: value.doubleId }), ...(value.inputRevision === undefined ? {} : { inputRevision: value.inputRevision as number }), id, mailBody: value.mailBody ?? mailBodyFor({ ...signal, id }) }
@@ -291,6 +381,58 @@ const decodeClosedEpoch = (value: unknown, claims: readonly DoubleSignal[]): { w
   if (!isRecord(value) || !isText(value.workerId, 200) || !isText(value.epoch, 128) ||
       !claims.some((claim) => claim.sessionId === value.workerId && claim.epoch === value.epoch)) throw malformedBook()
   return { workerId: value.workerId, epoch: value.epoch }
+}
+
+const isInstantText = (value: unknown): value is string => isText(value, 50) && Number.isFinite(Date.parse(value))
+const isLabel = (value: unknown): value is string => isText(value, 128) && value.length > 0
+const WITHDRAWS: readonly DoubleTicketFiling["withdraw"][] = ["", "asked", "withdrawn", "refused"]
+
+const decodeTicketFiling = (claims: readonly DoubleSignal[]) => (value: unknown): DoubleTicketFiling => {
+  if (!isRecord(value) || !isText(value.claimId, 128) || !isText(value.requestId, 200) || value.requestId.length === 0 ||
+      !isText(value.key, 200) || !isText(value.refusal, 1_000) || !WITHDRAWS.includes(value.withdraw as DoubleTicketFiling["withdraw"]) ||
+      !claims.some((claim) => claim.id === value.claimId && isTicketClaim(claim))) throw malformedBook()
+  return { claimId: value.claimId, requestId: value.requestId, key: value.key, refusal: value.refusal, withdraw: value.withdraw as DoubleTicketFiling["withdraw"] }
+}
+
+const decodeUndone = (value: unknown): DoubleUndoGrant["undone"] => {
+  if (!isRecord(value) || !isText(value.what, 2_000) || !isText(value.reason, 4_000) || !isInstantText(value.at)) throw malformedBook()
+  return { what: value.what, reason: value.reason, at: value.at }
+}
+
+const decodeUndoGrant = (claims: readonly DoubleSignal[]) => (value: unknown): DoubleUndoGrant => {
+  if (!isRecord(value) || !isText(value.claimId, 128) || !isText(value.doubleId, 200) || value.doubleId.length === 0 || !isLabel(value.epoch) ||
+      !Array.isArray(value.resources) || value.resources.length === 0 || !value.resources.every(isLabel) ||
+      !Array.isArray(value.operations) || value.operations.length === 0 || !value.operations.every(isLabel) ||
+      !isInstantText(value.at) || !isInstantText(value.until) || (value.state !== "active" && value.state !== "revoked") ||
+      !claims.some((claim) => claim.id === value.claimId)) throw malformedBook()
+  return { claimId: value.claimId, doubleId: value.doubleId, epoch: value.epoch, resources: [...value.resources as string[]], operations: [...value.operations as string[]],
+    at: value.at, until: value.until, state: value.state, ...(value.undone === undefined ? {} : { undone: decodeUndone(value.undone) }) }
+}
+
+const decodeRetirement = (value: unknown): DoubleRetirement => {
+  if (!isRecord(value) || !isText(value.doubleId, 200) || value.doubleId.length === 0 || !isText(value.workerId, 200) || !isInstantText(value.at)) throw malformedBook()
+  return { doubleId: value.doubleId, workerId: value.workerId, at: value.at }
+}
+
+/** The parts a later slice added, each absent from a book written before it. */
+const laterPartsOf = (value: Record<string, unknown>, claims: readonly DoubleSignal[]): Pick<DoubleClaimBook, "tickets" | "undoGrants" | "retiredDoubles"> => {
+  const parts: { tickets?: DoubleTicketFiling[]; undoGrants?: DoubleUndoGrant[]; retiredDoubles?: DoubleRetirement[] } = {}
+  if (value.tickets !== undefined) {
+    if (!Array.isArray(value.tickets)) throw malformedBook()
+    parts.tickets = value.tickets.map(decodeTicketFiling(claims))
+    if (new Set(parts.tickets.map((entry) => entry.claimId)).size !== parts.tickets.length) throw malformedBook()
+  }
+  if (value.undoGrants !== undefined) {
+    if (!Array.isArray(value.undoGrants)) throw malformedBook()
+    parts.undoGrants = value.undoGrants.map(decodeUndoGrant(claims))
+    if (new Set(parts.undoGrants.map((entry) => JSON.stringify([entry.doubleId, entry.epoch]))).size !== parts.undoGrants.length) throw malformedBook()
+  }
+  if (value.retiredDoubles !== undefined) {
+    if (!Array.isArray(value.retiredDoubles)) throw malformedBook()
+    parts.retiredDoubles = value.retiredDoubles.map(decodeRetirement)
+    if (new Set(parts.retiredDoubles.map((entry) => entry.doubleId)).size !== parts.retiredDoubles.length) throw malformedBook()
+  }
+  return parts
 }
 
 export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
@@ -361,5 +503,5 @@ export const decodeDoubleClaimBook = (value: unknown): DoubleClaimBook => {
       new Set(rawReviewed).size !== rawReviewed.length ||
       rawReviewed.some((id: string) => !decisions.some((decision) => decision.claimId === id &&
         (decision.outcome === "answered" || escalations.some((entry) => entry.claimId === id))))) throw malformedBook()
-  return { claims, ...(value.doubleSessions === undefined && normalizedDoubleSessions.length === 0 ? {} : { doubleSessions: normalizedDoubleSessions }), retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[], checks, escalations }
+  return { claims, ...(value.doubleSessions === undefined && normalizedDoubleSessions.length === 0 ? {} : { doubleSessions: normalizedDoubleSessions }), retiredSlots: [...value.retiredSlots] as string[], decisions, closedEpochs, reviewed: rawReviewed as string[], checks, escalations, ...laterPartsOf(value, claims) }
 }

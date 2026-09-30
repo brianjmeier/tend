@@ -1253,8 +1253,17 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		} catch (error) { setHopRefusal(messageOf(error)); }
 	};
 	const composing = (compose: string) => (compose === "" ? undefined : { compose });
+	/** Talk to the double (needs-you rulings): Day re-grants it for this one claim when its window closed, then it opens beside, its composer holding the words, nothing sent. */
+	const talkToDouble = async (to: Extract<Hop["to"], { kind: "double" }>, compose: string) => {
+		setHopRefusal("");
+		try {
+			await dispatch("talkToDouble", { claimId: to.claimId });
+			stage?.openSession?.(to.sessionId, "beside", composing(compose));
+		} catch (error) { setHopRefusal(messageOf(error)); }
+	};
 	const HOPS: { readonly [K in Hop["to"]["kind"]]: (to: Extract<Hop["to"], { kind: K }>, compose: string) => void } = {
 		session: (to, compose) => stage?.openSession?.(to.sessionId, "beside", composing(compose)),
+		double: (to, compose) => { void talkToDouble(to, compose); },
 		day: (_to, compose) => { void talkToDayAbout(compose); },
 		page: (to) => openTarget(to.target),
 		desk: (to) => stage?.openDesk?.({ context: to.context, desk: to.desk }, "beside"),

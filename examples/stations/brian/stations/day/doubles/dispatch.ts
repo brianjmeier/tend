@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import type { SessionSummary } from "tend"
 
-import type { DoubleClaimBook, DoubleSignal } from "./claims"
+import { grantEpochOf, TICKET_DOORS, type DoubleClaimBook, type DoubleSignal } from "./claims"
 
 export const DOUBLE_REF_KIND = "double-for"
 
@@ -14,7 +14,8 @@ type DoublePorts = {
    * exist before any words reach the conversation. */
   spawn(workerId: string): Promise<{ id: string }>
   rememberDouble(workerId: string, epoch: string, doubleId: string): Promise<void>
-  mint(input: { sessionId: string; workerId: string; epoch: string; operations: string[] }): Promise<{ id: string } | null>
+  /** `epoch` is the AFK window's, checked open; `grantEpoch` labels the grant itself — the window's for a question, the claim's own for a ticket. */
+  mint(input: { sessionId: string; workerId: string; epoch: string; grantEpoch: string; resources: string[]; operations: string[] }): Promise<{ id: string } | null>
   /** Serialize the final rail check and mail commit with Back. A false result
    * means Back won that order and no message was committed. */
   sendWhileOpen(epoch: string, input: { id: string; body: string; requestId: string; tags: string[] }): Promise<boolean>
@@ -31,13 +32,17 @@ export const doubleFor = (sessions: readonly SessionSummary[], workerId: string)
   return found[0]
 }
 
-const operationsFor = (ports: DoublePorts): string[] => [
+const readingDoors = (ports: Pick<DoublePorts, "dayId" | "workersId">): string[] => [
   `actions.${ports.dayId}.doubleBrief`,
   `actions.${ports.dayId}.recordDoubleDecision`,
   `actions.${ports.workersId}.readWorkerTranscript`,
-  `actions.${ports.workersId}.answer`,
-  `actions.${ports.workersId}.replyToWorker`,
 ]
+
+/** A question opens Workers' answer doors on the Worker; a suggested ticket opens only Day's filing press, on that one proposal. */
+export const grantScopeOf = (ports: Pick<DoublePorts, "dayId" | "workersId">, claim: DoubleSignal): { resources: string[]; operations: string[] } =>
+  claim.ticket === undefined
+    ? { resources: [claim.sessionId], operations: [...readingDoors(ports), `actions.${ports.workersId}.answer`, `actions.${ports.workersId}.replyToWorker`] }
+    : { resources: [claim.sessionId, claim.ticket.proposalId], operations: [...readingDoors(ports), `actions.${ports.dayId}.${TICKET_DOORS[claim.ticket.kind]}`] }
 
 const mandateFor = (ports: DoublePorts, workerId: string): string => [
   `You are the answer delegate for exactly one Worker: ${workerId}.`,
@@ -46,6 +51,7 @@ const mandateFor = (ports: DoublePorts, workerId: string): string => [
   `Use actions.${ports.workersId}.answer for a permitted structured ask and actions.${ports.workersId}.replyToWorker for a permitted prose reply. Never call a direct conversation verb.`,
   `For every claim, file a decision through actions.${ports.dayId}.recordDoubleDecision: the question, options, choice or refusal, deciding Goal, undo, reach, and a reading account naming the transcript pages or ask evidence you used. If you answered, include performedOperation and performedInputJson with the exact Workers action path and JSON input you sent; Day checks them against the daemon's call record. Say "nothing needed" when the Worker asked nothing.`,
   "If you hold or decline a local/shared question, record proposedDefault as the exact sensible prose reply you would send if Brian does not answer within one minute. Copy inputRevision from the Workers transcript read into your decision. Do not send that reply now. Day alone will time the wait and may later ask you to send exactly those words through Workers' conditional reply action. For product/architecture, wait for Brian without a default.",
+  `A claim may instead be a ticket the Worker suggested, named by its proposal id. You may file it — actions.${ports.dayId}.${TICKET_DOORS.north} for a north proposal, actions.${ports.dayId}.${TICKET_DOORS.goal} for a Goal suggestion, each with {"id": the proposal id} — only when the ticket serves the scope's Goal read through doubleBrief and is cheaply undone; Brian can withdraw a filed ticket. Otherwise hold it for Brian: it stays on his list, with no default. File one decision either way; a filing is answered with performedOperation and performedInputJson naming that exact call.`,
   "Do not mention why Brian is unavailable or reveal this delegation to the Worker. Do not treat an answer as permission to land work.",
 ].join("\n\n")
 
@@ -67,7 +73,7 @@ export const dispatchDoubleClaims = async (
     if (existing === undefined) sessions.push({ ...double, displayName: `Double for ${claim.sessionId}`, alive: true, refs: [{ kind: DOUBLE_REF_KIND, id: claim.sessionId }] })
     await ports.rememberDouble(claim.sessionId, epoch, double.id)
     if (!(await ports.isOpen(epoch))) return
-    const grant = await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, operations: operationsFor(ports) })
+    const grant = await ports.mint({ sessionId: double.id, workerId: claim.sessionId, epoch, grantEpoch: grantEpochOf(claim), ...grantScopeOf(ports, claim) })
     if (grant === null) return
     const mandate = mandateFor(ports, claim.sessionId)
     if (!(await ports.sendWhileOpen(epoch, { id: double.id, body: mandate, requestId: requestIdOf("mandate", [claim.sessionId, mandate]), tags: [] }))) return

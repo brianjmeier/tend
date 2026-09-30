@@ -1,6 +1,6 @@
 import type { SessionSummary } from "tend"
 
-import type { DoubleClaimBook, DoubleSignal } from "./claims"
+import { grantEpochOf, type DoubleClaimBook, type DoubleSignal } from "./claims"
 import { doubleFor } from "./dispatch"
 
 type ClosePorts = {
@@ -28,7 +28,8 @@ const hasUnfinishedMail = async (
 
 /** Back admits no new claim. A present double with delivered mail keeps its
  * grant until handover. An archived or moved double cannot finish that handover,
- * so Back revokes its remembered grant before closing the epoch. */
+ * so Back revokes its remembered grant before closing the epoch — the window's
+ * grant and each ticket claim's own. */
 export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook): Promise<void> => {
   const decided = new Set(book.decisions.map((decision) => decision.claimId))
   const closed = new Set(book.closedEpochs.map((entry) => epochKey(entry.workerId, entry.epoch)))
@@ -54,7 +55,9 @@ export const closeDoubleEpochs = async (ports: ClosePorts, book: DoubleClaimBook
       throw new Error("Day cannot identify a legacy double while it is archived; restore it so its epoch can close.")
     }
     if (double !== undefined && await hasUnfinishedMail(ports, doubleId, siblings, decided)) continue
-    if (doubleId !== undefined) await ports.revoke(doubleId, claim.epoch)
+    if (doubleId !== undefined) {
+      for (const grantEpoch of new Set(siblings.map(grantEpochOf))) await ports.revoke(doubleId, grantEpoch)
+    }
     await ports.markClosed(claim.sessionId, claim.epoch)
   }
 }
